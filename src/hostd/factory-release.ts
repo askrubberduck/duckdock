@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+
 import { ttlCache } from '../cache.ts'
 import type { ForgeLanded, ForgePr } from '../forges.ts'
 import {
@@ -238,10 +240,26 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const n = store.setRelease(r, tag)
     if (n) (logHere(r, because('released', { tag })), status(r.project, r.key))
   }
+  // The review of was's sha holds at head, the same patch: false when the item moved meanwhile.
+  function carry(now: ItemRow, was: ItemRow, head: string) {
+    if (cx.down || !hasPr(placeOf(now)) || now.run !== was.run || halted(was.project) || now.sha !== was.sha)
+      return false
+    store.carryVerdicts(now, was.sha!, head)
+    patch(now, {
+      sha: head,
+      check_out: null,
+      ...(now.went && { went: wentAt(now.went, was.sha, head) }),
+      ...(now.signed === was.sha && { signed: head }),
+      merge_why: null,
+    })
+    logHere(now, because('carried', { sha: head.slice(0, 12) }))
+    return true
+  }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
   // to that head, and the line judges it from its first judging step (settle: a pass back to pr on the same PR, a fail to the builder); the same
   // patch on a new base keeps its review instead (carried). Moved only from a clean tree whose HEAD is the reviewed
-  // commit or behind the head: no local work is lost. Else, and new lines that no step of its line judges, it waits on M2 with why logged once a head.
+  // commit or behind the head: no local work is lost. With its worktree gone (archived), the same patch alone is carried,
+  // read in the project's checkout (one object store). Else, and new lines that no step of its line judges, it waits on M2 with why logged once a head.
   async function rereview(r: ItemRow, head: string, fetched: Fetched, prBase?: string) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
@@ -249,15 +267,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!w?.dir || !dir || !c || isDoc(r)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
-    // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
-    const rm = settings.remote(r.project)
-    const base = `${rm}/${prBase || r.base || w.baseBranch}`,
-      was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
-      same = !!was && was === (await patchOf(w.dir, base, head, env))
-    let st = await sessions.workspaceStatus({ id: r.workspace! })
-    // Nothing on its line judges the new lines, by the new head's own paths.
-    const then = { ...r, ...(await mods().diffAt(r, st, head)) }
-    if (!same && !isJudging(leads({ ...then, ...raiseOf(then, c) }, 'moved'))) return false
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -265,6 +274,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         noted.add(k)
         return false
       }
+    // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
+    const rm = settings.remote(r.project)
+    const base = `${rm}/${prBase || r.base || w.baseBranch}`,
+      was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(dir, base, r.sha, env)),
+      same = !!was && was === (await patchOf(dir, base, head, env))
+    const gone = !!w.archivedAt || !existsSync(w.dir)
+    if (gone && same) return carry(must(r.project, r.key), r, head)
+    // no poll clears it: a failed step, so its place goes to the next PR (failed in prPoll)
+    if (gone) throw new Error('its workspace is archived: restore it')
+    let st = await sessions.workspaceStatus({ id: r.workspace! })
+    // Nothing on its line judges the new lines, by the new head's own paths.
+    const then = { ...r, ...(await mods().diffAt(r, st, head)) }
+    if (!same && !isJudging(leads({ ...then, ...raiseOf(then, c) }, 'moved'))) return false
     if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`)
     const here = st.head?.sha ?? null
     if (here !== head) {
@@ -289,18 +311,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = must(r.project, r.key)
     if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
-    if (same && now.sha === r.sha) {
-      store.carryVerdicts(now, r.sha!, head)
-      patch(now, {
-        sha: head,
-        check_out: null,
-        ...(now.went && { went: wentAt(now.went, r.sha, head) }),
-        ...(now.signed === r.sha && { signed: head }),
-        merge_why: null,
-      })
-      logHere(now, because('carried', { sha: head.slice(0, 12) }))
-      return true
-    }
+    if (same && now.sha === r.sha) return carry(now, r, head)
     patch(now, diff)
     mods().raise(now)
     advance(now, 'moved', because('headMoved', { sha: head }), {
@@ -814,10 +825,20 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (l) return land(r, l, dir)
         if (v.state === 'closed') return advance(r, 'closed', whyOf(r.why))
         const prBase = v.base ?? undefined
-        if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
+        const merges = m && mergeBy(r) && placeOf(r) === 'merge',
+          mergeAt = mergeHeads[r.project]
+        // A step that throws is its merge wait too: a failure counts, so a stuck head yields its place (mergeStepOf). Past
+        // its PR already (a rework whose message failed to go): the hold is serial's.
+        const failed = (e: unknown) => {
+          if (!merges || !hasPr(placeOf(must(r.project, r.key)))) throw e
+          const text = settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
+          mods().setWait(r, because('ghWait', { text }), mergeAt)
+          return true
+        }
+        if (moved && (await rereview(r, String(v.headSha), fetched, prBase).catch(failed))) return // moved: a sha
         if (v.state !== 'open') return
         if (!mergeBy(r)) return
-        if (m && placeOf(r) === 'merge') return mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
+        if (merges) return mods().mergeStep(r, m, v, dir, fetched, mergeAt).catch(failed)
         // No rule merges it here: what a merge waited for (an origin confirmed since) holds it no more.
         if (r.merge_why) (patch(r, { merge_why: null, merge_step: null }), status(r.project, r.key))
       })

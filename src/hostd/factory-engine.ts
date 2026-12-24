@@ -256,7 +256,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
         || !!mods().byStep(session),
       plans: (session: SessionId) => !!mods().byPlanner(session), // a planner chat: its MCP server lists factory_plan alone
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
-      // A workspace an item still on the line works in: session.start never puts a user's chat there.
+      // A workspace an item still on the line works in: session.start never puts a user's chat there, and an archive or a
+      // remove of it asks first.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !isOffLine(placeOf(r))),
     },
     midChats,

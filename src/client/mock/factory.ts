@@ -1032,6 +1032,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     answered: (session: string, ask: string) => {
       for (const i of fItems) if (i.session === session && i.ask?.id === ask) i.ask = null
     },
+    // As hostd's busy: an item still on the line works in the workspace.
+    worksIn: (workspace: string) => fItems.some((i) => i.workspace === workspace && !isOffLine(placeOf(i))),
     // As hostd's: an item on the line works or reviews with the chat.
     onLine: (session: string) =>
       fItems.some(

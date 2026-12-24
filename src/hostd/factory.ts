@@ -363,7 +363,7 @@ export type Ctx = Deps & {
   signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
   // factory-merge.ts: [factory.merge]'s facts on a pr item, the merge queue and the merge.
   mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
-  setWait(r: ItemRow, wait: FactoryWhy | null): void
+  setWait(r: ItemRow, wait: FactoryWhy | null, head?: string): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
   // factory-hooks.ts: the project's commands on an event of the line.
   runEnded(r: ItemRow | RunRow, to: EndId, why: FactoryWhy | null): void
