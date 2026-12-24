@@ -326,6 +326,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'term.attach': () => {
       throw new Error('no terminal on a mock host')
     },
+    'screen.attach': () => {
+      throw new HostError('browser', 'no screen on a mock host')
+    },
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)

@@ -33,6 +33,7 @@ export * from './protocol/folders.ts'
 export * from './protocol/groups.ts'
 export * from './protocol/archive.ts'
 export * from './protocol/hub.ts'
+export * from './protocol/screen.ts'
 export * from './protocol/adapter.ts'
 
 export type {
@@ -49,6 +50,7 @@ export type {
   ProjectId,
   RelayChat,
   RelayPost,
+  ScreenInput,
   SessionId,
   TicketDraft,
   TrackerArgs,

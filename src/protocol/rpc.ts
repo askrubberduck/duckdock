@@ -19,6 +19,7 @@ import type { FolderMethods } from './rpc-folders.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
+import type { ScreenMethods } from './rpc-screen.ts'
 import type { SessionMethods } from './rpc-session.ts'
 import type { WorkspaceMethods } from './rpc-workspace.ts'
 import type { Session, SessionEvent } from './session.ts'
@@ -36,7 +37,8 @@ interface Methods
     FactoryMethods,
     HubMethods,
     KitMethods,
-    FolderMethods {}
+    FolderMethods,
+    ScreenMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
@@ -193,6 +195,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'folders.allow',
   'folders.allowed',
   'folders.hosts',
+  'screen.attach', // a page behind the host's own logins
 ])
 export type Params<M extends Method> = ParamsOf[M]
 export type Result<M extends Method> = Methods[M]
@@ -306,6 +309,7 @@ export type RpcResponse = {
 // or does not answer (host names it, or 'unknown'; the human confirms).
 // behind: a move of the hub while a machine lacks the newest files of a synced folder: the human waits, or confirms.
 // installing: what the call needs installs on this machine now; the same call works later.
+// browser: a screen needs Chrome, and this host has none, or it does not start.
 // done: a ONCE call's retry whose first run ended past ONCE_MS, its row still kept: it ran, its result is gone; nothing
 // runs.
 export type ErrorKind =
@@ -324,6 +328,7 @@ export type ErrorKind =
   | 'choose'
   | 'behind'
   | 'installing'
+  | 'browser'
   // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a factory key's edit that
   // another write made unsafe: keyMoved; a plan's hand-off whose plan no longer waits, or whose chat is not the one its
   // hand-off made: handOffOk)

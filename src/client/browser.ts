@@ -21,8 +21,10 @@ const BROWSERS = [
 type Browser = { id: string; name: string; exe: string }
 // The Chromium-family browsers on this machine: only those take a SOCKS proxy and a profile dir from flags.
 // A Linux client with no display has none that can show: a login through the host is refused, with its URL.
-export function findBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
-  if (platform !== 'darwin' && !env.DISPLAY && !env.WAYLAND_DISPLAY) return []
+export const findBrowsers = (platform = process.platform, home = homedir(), env = process.env): Browser[] =>
+  platform !== 'darwin' && !env.DISPLAY && !env.WAYLAND_DISPLAY ? [] : installedBrowsers(platform, home, env)
+// With a display or without: a screen's Chrome (hostd/screen-web.ts) shows no window.
+export function installedBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
   return BROWSERS.flatMap(([id, name, cmds]) => {
     const exe =
       platform === 'darwin'

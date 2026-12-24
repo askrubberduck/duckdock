@@ -1,0 +1,599 @@
+// A workspace's screen as a page in this host's own Chrome (ScreenPort). A Chrome for each project, with a profile of
+// its own and never the human's; a tab for each workspace. It has no window and opens no port (cdp.ts).
+// A tab's picture: Chrome's screencast (a JPEG at one pixel a CSS pixel) goes to a helper page in the same Chrome,
+// whose VideoEncoder makes it H.264, an encoder for each viewer. Once the picture rests, a sharp JPEG follows.
+import { spawn } from 'node:child_process'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Readable, Writable } from 'node:stream'
+
+import { installedBrowsers } from '../client/browser.ts'
+import {
+  HostError,
+  type ProjectId,
+  SCREEN_FRAME,
+  SCREEN_SCALE,
+  type ScreenFrameKind,
+  type ScreenState,
+} from '../protocol.ts'
+import { type Cdp, createCdp } from './cdp.ts'
+import { killGroup, quiet, userHome, within } from './proc.ts'
+import type { Screen, ScreenAct, ScreenPort, ScreenSize } from './screens.ts'
+
+const RETELL_MS = 100,
+  BLANK_MS = 5000,
+  START_MS = 30_000, // a cold Chrome on a loaded host
+  CLOSE_MS = 3000,
+  REST_MS = 150, // a picture unchanged for so long rests
+  GAP_MAX_MS = 5000,
+  SHOT_MS = 4000 // a screenshot can fail or never answer, as the page navigates or changes its size
+
+const FLAGS = [
+  '--headless=new',
+  '--remote-debugging-pipe',
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-background-networking',
+  '--mute-audio',
+  // As the tabs' own (deviceScaleFactor): else Chrome changes a page's scale for each screenshot, and a click meanwhile
+  // lands elsewhere.
+  `--force-device-scale-factor=${SCREEN_SCALE}`,
+  // no question of the OS's keychain: the profile dir is this user's alone
+  '--password-store=basic',
+  '--use-mock-keychain',
+  // each tab draws while another one is in front
+  '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling',
+]
+
+// The helper page. hostd answers its request itself (Fetch.fulfillRequest): https makes it a secure context, which
+// VideoEncoder wants, and nothing listens. feed gives 'K' or 'D' and the frame in base64, '' when the encoder's rate
+// control dropped it.
+const HELPER_URL = 'https://screen.duckdock.invalid/'
+const HELPER = `<!doctype html><script>
+const all = new Map()
+const config = (codec, width, height) => ({ codec, width, height, bitrate: Math.max(1e6, width * height * 5), framerate: 30, latencyMode: 'realtime', avc: { format: 'annexb' } })
+const can = async (codec) => 'VideoEncoder' in window && (await VideoEncoder.isConfigSupported(config(codec, 640, 480))).supported === true
+const drop = (id) => { const x = all.get(id); all.delete(id); if (x && x.enc.state !== 'closed') x.enc.close() }
+const again = (id) => { const x = all.get(id); if (x) x.key = true }
+async function feed(id, codec, jpeg) {
+  const img = await createImageBitmap(new Blob([Uint8Array.from(atob(jpeg), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }))
+  const w = img.width & ~1, h = img.height & ~1
+  let x = all.get(id)
+  if (!x || x.w !== w || x.h !== h || x.enc.state === 'closed') {
+    drop(id)
+    const y = x = { w, h, key: true, got: null }
+    x.enc = new VideoEncoder({ output: (c) => { y.got = c }, error: () => {} })
+    x.enc.configure(config(codec, w, h))
+    all.set(id, x)
+  }
+  const f = new VideoFrame(img, { timestamp: Math.round(performance.now() * 1000) })
+  img.close()
+  const key = x.key
+  x.key = false // now: one asked for meanwhile is the next frame's
+  x.enc.encode(f, { keyFrame: key })
+  f.close()
+  await x.enc.flush()
+  const c = x.got
+  x.got = null
+  if (!c) return (x.key ||= key), ''
+  const b = new Uint8Array(c.byteLength)
+  c.copyTo(b)
+  let s = ''
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192))
+  return (c.type === 'key' ? 'K' : 'D') + btoa(s)
+}
+</script>`
+
+// Constrained Baseline, at the lowest level that takes the size: 3.1, 4.0, else 5.1.
+const avc = ({ width, height }: ScreenSize) => {
+  const blocks = Math.ceil(width / 16) * Math.ceil(height / 16)
+  return `avc1.42E0${blocks <= 3600 ? '1F' : blocks <= 8192 ? '28' : '33'}`
+}
+
+const STEADY_CARET = `{
+  const s = new CSSStyleSheet()
+  s.replaceSync(':root { caret-animation: manual }')
+  document.adoptedStyleSheets.push(s)
+}`
+
+type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] }
+type Frame = { data: string; sessionId: number } // sessionId: the frame's own number, for its ack
+type TargetInfo = { targetInfo: { targetId: string; type: string; openerId?: string } }
+type Viewer = {
+  id: number // its encoder's, in the helper page that all tabs of a Chrome share
+  h264: boolean
+  room: () => boolean
+  out: (kind: ScreenFrameKind, data: Uint8Array) => void
+  untold: boolean // the state did not go to it yet
+  late: boolean // the shown picture did not go to it yet
+  busy: boolean // its encoder works
+  sharp: boolean // it has the still
+}
+interface Browser {
+  cdp: Cdp
+  helper: <R>(call: string, ...args: (string | number)[]) => Promise<R>
+  h264: boolean
+  tabs: Map<string, Tab>
+  held: number // tabs, those that open too
+  closing: boolean
+  gone: Promise<void>
+  close(): void
+}
+interface Tab extends Screen {
+  changed(): void // its address or title
+  lost(): void // its page is gone
+}
+
+export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): ScreenPort {
+  const browsers = new Map<ProjectId, Promise<Browser>>(),
+    profile = (id: ProjectId) => join(o.dir, id)
+  let stopped = false
+
+  async function launch(project: ProjectId): Promise<Browser> {
+    const exe = installedBrowsers(process.platform, userHome())[0]?.exe
+    if (!exe) throw new HostError('browser', 'no Chrome on this host')
+    mkdirSync(profile(project), { recursive: true, mode: 0o700 })
+    const p = spawn(exe, [...FLAGS, `--user-data-dir=${profile(project)}`, 'about:blank'], {
+      stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
+      detached: true, // a group of its own, killed whole
+      cwd: profile(project),
+    })
+    let said = ''
+    p.stderr!.on('data', (b: Buffer) => (said = (said + b.toString()).slice(-8000)))
+    const tabs: Browser['tabs'] = new Map(),
+      from = p.stdio[4] as Readable,
+      cdp = createCdp(p.stdio[3] as Writable, from)
+    const gone = new Promise<void>((r) => {
+      p.on('error', () => r()) // no such program
+      p.on('exit', () => r())
+      from.on('close', () => r()) // Bun can lose an exit (proc.ts)
+    }).then(() => {
+      cdp.end()
+      if (p.pid) killGroup(p.pid, 'SIGKILL')
+      browsers.delete(project)
+      for (const t of tabs.values()) t.lost()
+    })
+    const b: Omit<Browser, 'helper' | 'h264'> = {
+      cdp,
+      tabs,
+      held: 0,
+      closing: false,
+      gone,
+      close() {
+        b.closing = true
+        void quiet(cdp.call('Browser.close')) // it writes its cookies first
+        const late = setTimeout(() => p.pid && killGroup(p.pid, 'SIGKILL'), CLOSE_MS)
+        void gone.then(() => clearTimeout(late))
+      },
+    }
+    try {
+      const helper = await within(Promise.race([begin(cdp, tabs), gone.then(() => null)]), START_MS, () => null)
+      if (!helper) throw new Error('no answer')
+      return Object.assign(b, helper)
+    } catch {
+      b.close()
+      if (p.pid) killGroup(p.pid, 'SIGKILL')
+      await gone // else its end would drop the next one's entry
+      const why = /No usable sandbox/i.test(said) ? 'its sandbox cannot start here' : 'it gave no answer'
+      throw new HostError('browser', `${exe} does not start: ${why}`)
+    }
+  }
+
+  // The browser's own events, and its helper page.
+  async function begin(cdp: Cdp, tabs: Browser['tabs']) {
+    cdp.hear('', (method, params) => {
+      if (method === 'Target.targetCreated') {
+        const { targetInfo: t } = params as TargetInfo
+        // a window that a page opened shows to nobody: its tab goes to the address instead (Page.windowOpen)
+        if (t.type === 'page' && t.openerId && tabs.has(t.openerId))
+          void quiet(cdp.call('Target.closeTarget', { targetId: t.targetId }))
+      } else if (method === 'Target.targetInfoChanged') tabs.get((params as TargetInfo).targetInfo.targetId)?.changed()
+      else if (method === 'Target.targetCrashed') tabs.get((params as { targetId: string }).targetId)?.close()
+      else if (method === 'Target.targetDestroyed') tabs.get((params as { targetId: string }).targetId)?.lost()
+    })
+    await cdp.call('Target.setDiscoverTargets', { discover: true })
+    await cdp.call('Browser.setDownloadBehavior', { behavior: 'deny' })
+    const { session } = await page(cdp),
+      loaded = Promise.withResolvers<void>()
+    cdp.hear(session, (method, params) => {
+      if (method === 'Page.loadEventFired') loaded.resolve()
+      if (method !== 'Fetch.requestPaused') return
+      const { requestId, request } = params as { requestId: string; request: { url: string } }
+      const ours = request.url === HELPER_URL
+      void quiet(
+        cdp.call(
+          'Fetch.fulfillRequest',
+          {
+            requestId,
+            responseCode: ours ? 200 : 404,
+            responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }],
+            body: ours ? btoa(HELPER) : '',
+          },
+          session,
+        ),
+      )
+    })
+    await cdp.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, session)
+    await cdp.call('Page.enable', {}, session)
+    await cdp.call('Page.navigate', { url: HELPER_URL }, session)
+    await loaded.promise
+    const { result } = await cdp.call<{ result: { objectId: string } }>(
+      'Runtime.evaluate',
+      { expression: 'globalThis' },
+      session,
+    )
+    const helper = async <R>(name: string, ...args: (string | number)[]) => {
+      const r = await cdp.call<{ result: { value: R }; exceptionDetails?: { text: string } }>(
+        'Runtime.callFunctionOn',
+        {
+          functionDeclaration: `(...a) => ${name}(...a)`,
+          objectId: result.objectId,
+          arguments: args.map((value) => ({ value })),
+          awaitPromise: true,
+          returnByValue: true,
+        },
+        session,
+      )
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
+      return r.result.value
+    }
+    return { helper, h264: await helper<boolean>('can', 'avc1.42E01F') }
+  }
+
+  async function page(cdp: Cdp) {
+    const { targetId } = await cdp.call<{ targetId: string }>('Target.createTarget', {
+      url: 'about:blank',
+      newWindow: true,
+    })
+    const { sessionId } = await cdp.call<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true })
+    // Its own about:blank first: a page opened before that is in place can crash the renderer.
+    for (const end = Date.now() + BLANK_MS; Date.now() < end; await Bun.sleep(10)) {
+      const h = await cdp.call<History>('Page.getNavigationHistory', {}, sessionId).catch(() => undefined)
+      if (h?.entries[h.currentIndex]?.url) return { target: targetId, session: sessionId }
+    }
+    void quiet(cdp.call('Target.closeTarget', { targetId }))
+    throw new HostError('browser', 'Chrome opened no tab')
+  }
+
+  // The project's Chrome with a place for one more tab.
+  async function browserOf(project: ProjectId) {
+    for (;;) {
+      if (stopped) throw new HostError('disconnected', 'this hostd stops')
+      let b = browsers.get(project)
+      if (!b) {
+        browsers.set(project, (b = launch(project)))
+        b.catch(() => browsers.get(project) === b && browsers.delete(project))
+      }
+      const x = await b
+      if (!x.closing) return (x.held++, x)
+      await x.gone
+    }
+  }
+
+  return {
+    async open(project, size, url) {
+      const b = await browserOf(project),
+        leave = () => void (--b.held || b.close())
+      const at = await page(b.cdp).catch((e: Error) => {
+        leave()
+        throw e
+      })
+      const tab = createTab(b, at.target, at.session, size)
+      b.tabs.set(at.target, tab)
+      void tab.closed.then(() => (b.tabs.delete(at.target), leave()))
+      if (url) tab.act({ do: 'open', url })
+      return tab
+    },
+    sweep() {
+      const live = new Set<string>(o.projects())
+      let dirs: string[] = []
+      try {
+        dirs = readdirSync(o.dir)
+      } catch {} // none yet
+      for (const d of dirs)
+        if (!live.has(d) && !browsers.has(d as ProjectId)) rmSync(join(o.dir, d), { recursive: true, force: true })
+    },
+    stop() {
+      stopped = true
+      for (const b of browsers.values())
+        b.then(
+          (x) => x.close(),
+          () => {},
+        )
+    },
+  }
+}
+
+let lastId = 0
+function createTab(b: Browser, target: string, session: string, first: ScreenSize): Tab {
+  const { cdp } = b,
+    tell = (method: string, params: object = {}) => void quiet(cdp.call(method, params, session))
+  const views = new Set<Viewer>(),
+    ended = Promise.withResolvers<void>()
+  let size = first,
+    over = false,
+    loading = false,
+    asked = '', // the last address opened here
+    state: ScreenState | undefined
+
+  // The picture. shown: the newest frame, sent or not. unacked: its ack waits until a viewer took it, so Chrome draws
+  // no faster than they read; a frame never acked would stop the screencast.
+  let shown: string | undefined,
+    unacked: Frame | undefined,
+    still: Uint8Array | undefined, // of shown
+    version = 0, // a frame or an input: a screenshot begun before it is old
+    gapMs = REST_MS, // between two stills of a page that moves by itself (a ticker): longer each time, till an input
+    nextAt = 0,
+    resting: Timer | undefined
+  let taking = false // a screenshot
+
+  const ack = (f: Frame) => tell('Page.screencastFrameAck', { sessionId: f.sessionId })
+  const took = () => {
+    if (unacked) ack(unacked)
+    unacked = undefined
+  }
+  const pump = (v: Viewer) => {
+    if (over || !views.has(v) || !v.room()) return
+    if (v.untold && state) {
+      v.untold = false
+      v.out(SCREEN_FRAME.state, new TextEncoder().encode(JSON.stringify(state)))
+    }
+    if (v.busy || !v.room()) return
+    if (v.late && shown) {
+      v.late = v.sharp = false
+      const jpeg = shown
+      took()
+      if (!v.h264) return v.out(SCREEN_FRAME.jpeg, Buffer.from(jpeg, 'base64'))
+      v.busy = true
+      void b
+        .helper<string>('feed', v.id, avc(size), jpeg)
+        .then(
+          (x) => {
+            if (!views.has(v)) return
+            if (x) v.out(x[0] === 'K' ? SCREEN_FRAME.key : SCREEN_FRAME.delta, Buffer.from(x.slice(1), 'base64'))
+            else v.late = true // the rate control dropped it: again, or a last frame would never show
+          },
+          () => {
+            v.h264 = false // no encoder for this size here
+            v.late = true
+          },
+        )
+        .finally(() => {
+          v.busy = false
+          if (views.has(v)) pump(v)
+          else forget(v)
+        })
+    } else if (!v.late && still && !v.sharp) {
+      v.sharp = true
+      v.out(SCREEN_FRAME.still, still)
+    }
+  }
+  const forget = (v: Viewer) => void quiet(b.helper('drop', v.id))
+  const show = (f: Frame) => {
+    took() // the one passed over
+    unacked = f
+    shown = f.data
+    still = undefined
+    version++
+    for (const v of views) v.late = true
+    for (const v of views) pump(v)
+    rest()
+  }
+  // a screenshot makes frames of what is shown already: Chrome gives the same bytes for the same picture
+  const came = (f: Frame) => (f.data === shown ? ack(f) : show(f))
+  const rest = () => {
+    clearTimeout(resting)
+    resting = setTimeout(() => void sharpen(), Math.max(REST_MS, nextAt - Date.now()))
+  }
+  const sharpen = async () => {
+    if (over || !views.size) return
+    if (taking) return rest()
+    taking = true
+    const at = version
+    gapMs = Math.min(gapMs * 2, GAP_MAX_MS)
+    nextAt = Date.now() + gapMs
+    const shot = await within(
+      cdp.call<{ data: string }>(
+        'Page.captureScreenshot',
+        { format: 'jpeg', quality: 60, optimizeForSpeed: true },
+        session,
+      ),
+      SHOT_MS,
+      () => undefined,
+    ).catch(() => undefined)
+    taking = false
+    if (!shot || at !== version) return rest()
+    still = Buffer.from(shot.data, 'base64')
+    for (const v of views) pump(v)
+  }
+
+  const cast = () =>
+    tell('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height })
+  const resize = (s: ScreenSize) => {
+    size = s
+    tell('Emulation.setDeviceMetricsOverride', {
+      width: s.width,
+      height: s.height,
+      deviceScaleFactor: SCREEN_SCALE,
+      mobile: s.touch,
+    })
+    tell('Emulation.setTouchEmulationEnabled', { enabled: s.touch, maxTouchPoints: s.touch ? 5 : 1 })
+    if (views.size) cast() // anew: it keeps the size it began with
+    void told()
+  }
+
+  const history = () => cdp.call<History>('Page.getNavigationHistory', {}, session)
+  const told = async () => {
+    const h = await history().catch(() => undefined),
+      now = h?.entries[h.currentIndex]
+    if (over) return
+    if (!h || !now) return void setTimeout(() => void told(), RETELL_MS) // refused while a page takes another's place
+    const { width, height, touch } = size
+    const next: ScreenState = {
+      url: now.url === 'about:blank' ? '' : now.url,
+      title: now.title,
+      loading,
+      back: h.currentIndex > 0,
+      forward: h.currentIndex < h.entries.length - 1,
+      width,
+      height,
+      touch,
+      codec: avc(size),
+    }
+    if (Bun.deepEquals(next, state)) return
+    state = next
+    for (const v of views) v.untold = true
+    for (const v of views) pump(v)
+  }
+  const open = (url: string) => {
+    asked = url
+    tell('Page.navigate', { url })
+  }
+
+  let pressed: 'left' | 'middle' | 'right' | undefined // a viewer cut in the middle of a press never lets go
+  const pointer = ({ type, x, y, button = 'left', clicks = 1, mods = 0 }: ScreenAct & { do: 'pointer' }) => {
+    if (type === 'down' && pressed) pointer({ do: 'pointer', type: 'up', x, y, button: pressed })
+    if (size.touch) {
+      if (type !== 'down' && !pressed) return // a finger touches nothing between two taps
+      pressed = type === 'up' ? undefined : 'left'
+      return tell('Input.dispatchTouchEvent', {
+        type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type],
+        touchPoints: type === 'up' ? [] : [{ x, y }],
+        modifiers: mods,
+      })
+    }
+    if (type !== 'move') pressed = type === 'down' ? button : undefined
+    const holds = type === 'move' ? pressed : button
+    tell('Input.dispatchMouseEvent', {
+      type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[type],
+      x,
+      y,
+      button: holds ?? 'none',
+      buttons: pressed ? { left: 1, right: 2, middle: 4 }[pressed] : 0,
+      clickCount: type === 'move' ? 0 : clicks,
+      modifiers: mods,
+    })
+  }
+  const act = (a: ScreenAct) => {
+    version++
+    gapMs = REST_MS
+    nextAt = 0
+    switch (a.do) {
+      case 'open':
+        return open(a.url)
+      case 'go':
+        if (a.to === 'reload') return tell('Page.reload')
+        return void history().then(
+          (h) => {
+            const to = h.entries[h.currentIndex + (a.to === 'back' ? -1 : 1)]
+            if (to) tell('Page.navigateToHistoryEntry', { entryId: to.id })
+          },
+          () => {},
+        )
+      case 'size':
+        return resize(a)
+      case 'pointer':
+        return pointer(a)
+      case 'wheel':
+        return tell('Input.dispatchMouseEvent', {
+          type: 'mouseWheel',
+          x: a.x,
+          y: a.y,
+          deltaX: a.dx,
+          deltaY: a.dy,
+          modifiers: a.mods ?? 0,
+        })
+      case 'key':
+        return tell('Input.dispatchKeyEvent', {
+          type: a.type === 'up' ? 'keyUp' : a.text ? 'keyDown' : 'rawKeyDown',
+          key: a.key,
+          code: a.code,
+          windowsVirtualKeyCode: a.keyCode,
+          ...(a.type === 'down' && a.text && { text: a.text }),
+          modifiers: a.mods ?? 0,
+        })
+      case 'text':
+        return tell('Input.insertText', { text: a.text })
+    }
+  }
+
+  cdp.hear(session, (method, params) => {
+    if (method === 'Page.screencastFrame') return came(params as Frame)
+    if (method === 'Page.frameStartedLoading' || method === 'Page.frameStoppedLoading') {
+      if ((params as { frameId: string }).frameId !== target) return // a frame within the page; its own has the tab's id
+      loading = method === 'Page.frameStartedLoading'
+      void told()
+    } else if (method === 'Page.javascriptDialogOpening') {
+      // shortcut: nobody is asked; a dialog left open would freeze the page. When the viewer can show one, ask it.
+      const { type } = params as { type: string }
+      tell('Page.handleJavaScriptDialog', { accept: type === 'alert' || type === 'beforeunload' })
+    } else if (method === 'Page.windowOpen') {
+      const { url, userGesture } = params as { url: string; userGesture: boolean }
+      if (userGesture && /^https?:/.test(url)) open(url)
+    }
+  })
+  tell('Page.enable')
+  // A caret that blinks is a new picture twice a second, and a page with a field in focus would never rest.
+  tell('Page.addScriptToEvaluateOnNewDocument', { source: STEADY_CARET, worldName: 'duckdock' })
+  tell('Emulation.setFocusEmulationEnabled', { enabled: true }) // else a field in it shows no caret and takes no key
+  resize(first)
+
+  const lost = () => {
+    if (over) return
+    over = true
+    clearTimeout(resting)
+    cdp.unhear(session)
+    ended.resolve()
+  }
+  return {
+    view(codecs, room, out) {
+      const v: Viewer = {
+        id: ++lastId,
+        h264: b.h264 && codecs.includes('h264'),
+        room,
+        out,
+        untold: true,
+        late: true,
+        busy: false,
+        sharp: false,
+      }
+      views.add(v)
+      if (views.size === 1) {
+        // nobody saw what came since: the first frame of a new screencast is the page as it is
+        shown = still = undefined
+        version++
+        cast()
+      }
+      pump(v)
+      return {
+        pump: () => pump(v),
+        again() {
+          v.late = true
+          quiet(b.helper('again', v.id)).then(
+            () => pump(v),
+            () => {},
+          )
+        },
+        end() {
+          views.delete(v)
+          if (!v.busy) forget(v)
+          if (views.size || over) return
+          clearTimeout(resting)
+          took()
+          tell('Page.stopScreencast')
+        },
+      }
+    },
+    act,
+    url: () => state?.url || asked,
+    changed: () => void told(),
+    close() {
+      quiet(cdp.call('Target.closeTarget', { targetId: target })).catch(() => {})
+      lost()
+    },
+    lost,
+    closed: ended.promise,
+  }
+}

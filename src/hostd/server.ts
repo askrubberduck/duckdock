@@ -86,12 +86,15 @@ import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
+import { createWebScreens } from './screen-web.ts'
+import { createScreens } from './screens.ts'
 import { createScripts } from './scripts.ts'
 import { factoryHandlers } from './server-factory.ts'
 import { folderHandlers } from './server-folders.ts'
 import { hostHandlers } from './server-host.ts'
 import { boardHandlers, hubHandlers } from './server-hub.ts'
 import { kitsHandlers } from './server-kits.ts'
+import { screenHandlers } from './server-screen.ts'
 import { sessionHandlers } from './server-session.ts'
 import { workspaceHandlers } from './server-workspace.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
@@ -118,7 +121,7 @@ interface Conn {
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
-  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe): its bytes are no RPC
+  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, screen.attach): its bytes are no RPC
   wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
 }
 const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
@@ -786,6 +789,13 @@ export async function startServer(
     recheck: () => void folderEngine.recheck().catch(failed('look at all files')),
     log: folderLog,
   })
+  const screens = createScreens({
+    port: createWebScreens({ dir: join(home, 'screens'), projects: () => db.projects().map((p) => p.id) }),
+    workspace: sessions.workspaceTerm,
+    live: (id) => db.workspaces().some((w) => w.id === id && !w.archivedAt),
+  })
+  life.add(screens.stop)
+  life.every(60_000, screens.tick, { unref: true, name: 'timer screens' })
   const kitAgent = createKitAgent({
     library,
     chat: (t) => db.get(sessions.chatCaller(t))!,
@@ -1052,6 +1062,7 @@ export async function startServer(
     ...folders.handlers,
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
+    ...screenHandlers(screens, raw),
   }
 
   // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's
