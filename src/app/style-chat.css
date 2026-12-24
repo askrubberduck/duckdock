@@ -48,6 +48,7 @@
   flex-direction: column;
 }
 .chat {
+  position: relative; /* holds what a message positions: outside the scroller it would stretch the pane */
   flex: 1;
   overflow: hidden auto;
   scrollbar-gutter: stable;
