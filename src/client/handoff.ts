@@ -42,8 +42,8 @@ export const handoffOf = (host: string, s: Session, plan: string, ask?: { id: st
   ...(ask && { waits: { ask: ask.id, seq: ask.seq } }),
 })
 
-// The plan as its card and the form's line name it.
-export const planName = (h: Pick<Handoff, 'title'>) => `${t('ap.planFrom')} «${h.title}»`
+// A plan's source as its block and the form's line name it.
+export const fromChat = (title: string) => `${t('msg.fromChat')} ${title}`
 
 // Where a new workspace is made (undefined: the chat's own is the place).
 export const handoffProject = (host: string, s: Session, at: HandoffAt) =>

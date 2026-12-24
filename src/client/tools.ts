@@ -638,13 +638,12 @@ function planDoc(plan: string): { title?: string; body: string } {
     .replace(/(`+)(.+?)\1|(\*\*?|~~)(.+?)\3|(?<![\p{L}\d])(__?)(.+?)\5(?![\p{L}\d])/gu, (...g) => g[2] ?? g[4] ?? g[6])
   return { ...(title && { title }), body: plan.slice(m[0].length) }
 }
-// A plan block's two lines: its title (none: the word "Plan", else said by kind) with its outcome once answered (approved:
-// this chat runs it; handed off: the chat of the approval_resolved's to does; denied), then its step count. body: the
-// plan less the title.
+// A plan block's head, one for every plan: "Plan" with its step count, and its outcome once answered (approved: this chat
+// runs it; handed off: the chat of the approval_resolved's to does; denied). name: the plan's own title, for the second
+// line. body: the plan less that title.
 interface PlanHead {
   title: string
-  kind?: string
-  steps?: string
+  name?: string
   outcome?: { glyph: string; text: string; role: Role }
   body: string
 }
@@ -663,9 +662,8 @@ export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: 
             role: 'muted' as const,
           }
   return {
-    title: title ?? t('ap.planTitle'),
-    ...(title && { kind: t('ap.planTitle') }),
-    ...(n && { steps: tn('count.steps', n) }),
+    title: [t('ap.planTitle'), n && tn('count.steps', n)].filter(Boolean).join(' · '),
+    ...(title && { name: title }),
     ...(outcome && { outcome }),
     body,
   }

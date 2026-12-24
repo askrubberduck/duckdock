@@ -6,7 +6,7 @@ import { exportChat } from '../../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
 import { unlessBusy } from '../../client/force.ts'
-import { type Handoff, handoffOf, handoffWs, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
+import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -517,7 +517,8 @@ export function chatActs(deps: ChatDeps) {
         ...(fast && { fast: true }),
         prompt,
       }
-      optimistic(undefined, host, prompt.trim() || !h ? prompt : planName(h), async (up) => {
+      const shown = prompt.trim() || !h ? prompt : `${t('ap.planTitle')} ${fromChat(h.title)}`
+      optimistic(undefined, host, shown, async (up) => {
         const workspace = await placeWs(deps.call, host, project, place)
         // made: a retry after a failed start reuses it
         if (place.k !== 'workspace')

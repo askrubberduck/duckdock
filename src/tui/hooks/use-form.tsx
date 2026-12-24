@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { startHandoff } from '../../client/handoff.ts'
+import { fromChat, startHandoff } from '../../client/handoff.ts'
 import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
@@ -118,7 +118,7 @@ export function useForm(m: FormModel) {
     // a plan handed off: where is fixed, each shown as its one choice; its chat starts out of plan mode
     if (m.handoff)
       return [
-        { key: 'planFrom', label: t('ap.planFrom'), choices: [`«${m.handoff.h.title}»`] },
+        { key: 'planFrom', label: t('ap.planTitle'), choices: [fromChat(m.handoff.h.title)] },
         { key: 'onHost', label: t('common.host'), choices: [m.handoff.host] },
         { key: 'inWs', label: t('common.workspace'), choices: [m.handoff.label] },
         agent,
@@ -209,7 +209,7 @@ export function useForm(m: FormModel) {
       ...(prompt && { prompt }),
       ...(place && { where: place.label }),
       ...(kit && { project: kit.projects[0]!.label, kitNote: t('kits.agentWaits') }),
-      ...(handoff && { planFrom: `«${handoff.h.title}»`, onHost: handoff.host, inWs: handoff.label }),
+      ...(handoff && { planFrom: fromChat(handoff.h.title), onHost: handoff.host, inWs: handoff.label }),
     }
     setFormRows(1)
     const m: FormPop = {

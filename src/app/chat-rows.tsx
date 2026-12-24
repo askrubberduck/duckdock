@@ -656,7 +656,7 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
   )
 
 // A plan in the stream, two lines (planHead), its rule coloured by state: plan (awaiting an answer, handed here or run)
-// or denied. from: where it came from, said in place of "Plan"; run: who runs it; say: the refusal's comment. cancel:
+// or denied. from: where it came from; run: who runs it; say: the refusal's comment. cancel:
 // the new-chat form's ×, it cancels the hand-off.
 export function PlanBlock({
   at,
@@ -681,8 +681,7 @@ export function PlanBlock({
   tools?: ReactNode
   cancel?: () => void
 }) {
-  const h = planHead(plan, ans),
-    kind = from ?? h.kind
+  const h = planHead(plan, ans)
   return (
     <div className={`decision ${denied ? 'denied' : 'plan'}`}>
       <Row
@@ -699,10 +698,10 @@ export function PlanBlock({
                   <span className={`flex-none ${h.outcome.role}`}>{`${h.outcome.glyph} ${h.outcome.text}`}</span>
                 )}
               </div>
-              {(kind || h.steps || runs) && (
+              {(from || h.name || runs) && (
                 <div className="dots">
-                  {kind && <span>{kind}</span>}
-                  {h.steps && <span>{h.steps}</span>}
+                  {from && <span>{from}</span>}
+                  {h.name && <span>{h.name}</span>}
                   {runs}
                 </div>
               )}
