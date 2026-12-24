@@ -64,14 +64,21 @@ export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) 
   isJudging(placeOf(r)) && r.criteria !== null
 
 // A wip place (tick): one built or judged holds it; finished before started, one waiting for the human
-// holds it too while it has a builder chat (session: its binding's, factory-store-line.ts toTick). One starting (reading its ticket, still queued, its project/key in busy) counts too;
+// holds it too while it has a builder chat (session: its binding's, factory-store-line.ts toTick), but one whose
+// builder asked the human (a question, a dispute; due: the answer is in) holds none: its answer starts it again at once,
+// over the limit if need be. One starting (reading its ticket, still queued, its project/key in busy) counts too;
 // a write item in busy is at its file step, never a start (canStart): none.
 export const holds = (
   x: Pick<ItemRow, 'project' | 'key' | keyof Standing | 'hold'> & { session: SessionId | null } & Partial<
-      Pick<ItemRow, 'file'>
+      Pick<ItemRow, 'file' | 'due'> & Record<'asking' | 'dispute', unknown>
     >,
   busy: Set<string>,
-) => (placeOf(x) === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : placeOf(x) !== 'hold' || !!x.session)
+) => {
+  const at = placeOf(x)
+  if (at === 'queued') return !x.file && busy.has(`${x.project}\n${x.key}`)
+  if (at === 'hold') return !!x.session
+  return !((x.asking || x.dispute) && !x.due)
+}
 // The wip places left: a project's (wipOf less the places its items hold) and the host's (hostWip less all held;
 // undefined: no host limit). The one wip rule of a start (picks).
 export const roomOf = (

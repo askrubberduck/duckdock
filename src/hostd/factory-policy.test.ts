@@ -257,12 +257,15 @@ describe('wip room', () => {
     rank,
     created_at: key.charCodeAt(0),
   })
-  test('queued ones hold a place only while starting; waiting-human only with a chat', () => {
+  test('queued ones hold a place only while starting; waiting-human only with a chat; none while its builder asks the human', () => {
     expect(holds(at('A', 'build'), new Set())).toBe(true)
     expect(holds(at('B', 'queued'), new Set())).toBe(false)
     expect(holds(at('B', 'queued'), new Set(['p\nB'])), 'starting').toBe(true)
     expect(holds(at('C', 'hold'), new Set())).toBe(false)
     expect(holds(at('C', 'hold', asSessionId('s1')), new Set())).toBe(true)
+    const asks = { ...at('D', 'build', asSessionId('s1')), asking: '{}', due: null }
+    expect(holds(asks, new Set())).toBe(false)
+    expect(holds({ ...asks, due: '[{}]' }, new Set()), 'answered').toBe(true)
   })
   test("a queued write item in busy (its file step, its project halted) holds no place: the host's one goes on", () => {
     const items = [

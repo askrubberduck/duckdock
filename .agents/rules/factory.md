@@ -149,6 +149,9 @@ paths:
   The human's requeue takes the project's present line.
 - A class with no reviewers stays unreviewed. Its check still runs.
 - A backward move spends an attempt, unless its outcome is `free` in `LINE`.
+- An item whose builder asked the human (a question, a dispute) holds no wip place (`holds`; the human, 2026-12-24). The
+  answer sends it on at once, over the limit if need be. A parked item keeps its place: a cause that parks every item
+  must not run through the whole queue.
 - An item at its build goes to the human with the code `stuck` when the facts say that it is lost: nobody works, nothing
   is due, no turn is unjudged and no wait is open. One time limit holds it back: a message or the end of background tasks
   may take `limits.factoryTurnMs` to begin a turn.
