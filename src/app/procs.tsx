@@ -2,10 +2,12 @@
 import { useState, type CSSProperties } from 'react'
 
 import { byteParts } from '../client/archive-rule.ts'
-import { cpuParts, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
+import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
+import { sandboxCount, sandboxName, sandboxWord } from '../client/sandbox.ts'
 import { useHostLoad } from '../client/scope.ts'
-import type { HostState } from '../client/types.ts'
+import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
+import type { WorkspaceId } from '../protocol.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
@@ -14,7 +16,7 @@ import { IconButton } from './ui/ui.tsx'
 const FEW = 10 // rows shown before Show more
 
 // The sidebar foot's resources button: the host's duckdock processes, their cpu and memory, read every 2 s while open.
-export function ProcsButton({ h }: { h: HostState }) {
+export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] }) {
   const [open, setOpen] = useState(false)
   return (
     <span className="procs-at">
@@ -29,6 +31,7 @@ export function ProcsButton({ h }: { h: HostState }) {
       {open && (
         <Procs
           h={h}
+          call={call}
           close={() => setOpen(false)}
         />
       )}
@@ -42,7 +45,7 @@ export function useHostProcs(host: string, on: boolean) {
   return { p: e?.procs ?? null, hist: e?.load ?? [], err: e?.procsErr ?? '' }
 }
 
-function Procs({ h, close }: { h: HostState; close: () => void }) {
+function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: () => void }) {
   const { p, hist, err } = useHostProcs(h.name, true)
   const [view, setView] = useState<ProcView>('tree')
   const [sort, setSort] = useState<ProcSort>('mem')
@@ -158,6 +161,75 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
           {t(all ? 'procs.less' : 'procs.more')}
         </button>
       )}
+      <Sandboxes
+        h={h}
+        call={call}
+      />
     </Popover>
+  )
+}
+
+// The host's sandboxes under its processes, while it has some.
+function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
+  const e = useHostLoad(h.name, 'sandboxes', true),
+    l = e?.sandboxes
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set()) // asked to go, till the answer
+  const [err, setErr] = useState('')
+  if (!l?.boxes.length) return null
+  const drop = (workspace: WorkspaceId) => {
+    const back = () => setGone((x) => new Set([...x].filter((y) => y !== workspace)))
+    setErr('')
+    setGone((x) => new Set([...x, workspace]))
+    call(h.name, 'sandbox.drop', { workspace })
+      .catch((x) => setErr(msg(x)))
+      .finally(back)
+  }
+  return (
+    <>
+      <header className="spread">
+        <h3>
+          {t('sandbox.title')} <span className="host-n">· {sandboxCount(l)}</span>
+        </h3>
+      </header>
+      {err && <p className="err">{err}</p>}
+      <table>
+        <colgroup>
+          <col />
+          <col className="procs-cpu" />
+          <col className="procs-mem" />
+          <col className="procs-act" />
+        </colgroup>
+        <tbody>
+          {l.boxes.map((b) => {
+            const name = sandboxName(b, h),
+              up = b.state !== 'stopped'
+            return (
+              <tr key={b.workspace}>
+                <td className="trunc">
+                  <span
+                    className="procs-name"
+                    title={`${name} · ${sandboxWord(b.state)}`}
+                  >
+                    <span className={b.state === 'run' ? 'ok' : 'muted'}>{up ? '●' : '○'}</span>
+                    <span className="leaf procs-label trunc">{name}</span>
+                  </span>
+                </td>
+                <td className="num trunc">{up ? cpuText(b.cpu) : '—'}</td>
+                <td className="num trunc">{up ? byteParts(b.rss).join(' ') : '—'}</td>
+                <td>
+                  <IconButton
+                    icon="trash"
+                    label={t('sandbox.drop')}
+                    aria-label={`${t('sandbox.drop')}: ${name}`}
+                    disabled={gone.has(b.workspace)}
+                    onClick={() => drop(b.workspace)}
+                  />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </>
   )
 }

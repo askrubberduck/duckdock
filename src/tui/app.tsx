@@ -517,6 +517,7 @@ export function App({ deps }: { deps: AppDeps }) {
     loadSignin: host.loadSignin,
     reread: host.reread,
     keep: host.keep,
+    sandbox: host.sandbox,
     group: host.group,
     setGroup: host.setGroup,
     blocked: host.blocked,

@@ -10,6 +10,7 @@ import {
   type SessionEvent,
   type StepKind,
   type TodoItem,
+  bareToolName,
 } from '../protocol.ts'
 import { BG_DONE_GLYPH } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
@@ -130,23 +131,34 @@ export function stepOf(
   const skill = kind === 'skill' ? (skillFile ?? str(o.skill) ?? str(o.name)) : undefined
   const act = duckActOf(name),
     duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
+  const sandbox = bareToolName(name) === 'sandbox_run' // a command as the shell's, its row says where it ran
   const title = duck
     ? duck.verb
-    : oneLine(
-        str(o.description)
-          ?? skill
-          ?? (instruction
-            ? t('step.instruction')
-            : change
-              ? t(change.write ? 'step.write' : 'step.edit')
-              : !r && runs !== undefined && kind === 'edit'
-                ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
-                : !r && runs && LIVE[kind]
-                  ? t(LIVE[kind])
-                  : kind === 'read' && (r || runs === undefined)
-                    ? t('step.read')
-                    : toolLabel(name)),
-      )
+    : sandbox
+      ? t('step.sandbox')
+      : oneLine(
+          str(o.description)
+            ?? skill
+            ?? (instruction
+              ? t('step.instruction')
+              : change
+                ? t(change.write ? 'step.write' : 'step.edit')
+                : !r && runs !== undefined && kind === 'edit'
+                  ? t(
+                      WRITE.test(name)
+                        ? runs
+                          ? 'step.writeLive'
+                          : 'step.write'
+                        : runs
+                          ? 'step.editLive'
+                          : 'step.edit',
+                    )
+                  : !r && runs && LIVE[kind]
+                    ? t(LIVE[kind])
+                    : kind === 'read' && (r || runs === undefined)
+                      ? t('step.read')
+                      : toolLabel(name)),
+        )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
   const where = ls
@@ -164,9 +176,11 @@ export function stepOf(
         ? (str(o.args) ?? '')
         : instruction
           ? instruction
-          : kind === 'shell' && str(o.description)
-            ? '' // its name says it; the open row shows the command
-            : where || change?.path || toolArg(name, input),
+          : sandbox
+            ? (str(o.command) ?? '')
+            : kind === 'shell' && str(o.description)
+              ? '' // its name says it; the open row shows the command
+              : where || change?.path || toolArg(name, input),
   )
   return {
     kind,

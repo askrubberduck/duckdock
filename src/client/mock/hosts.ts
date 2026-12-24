@@ -261,16 +261,30 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
 
   // hostd's sandboxes (sessions-sandbox.ts): on this Mac Docker Desktop isolates them, a Linux host needs gVisor first.
   const boxes = new Map<string, SandboxRow[]>()
-  const boxesOf = (host: string) => boxes.get(host) ?? boxes.set(host, []).get(host)!
+  const boxesOf = (host: string) => {
+    const seeded = (): SandboxRow[] =>
+      (cx.hosts.find((h) => h.name === host)?.workspaces ?? []).slice(0, 3).map(
+        (w, i) =>
+          ({
+            workspace: w.id,
+            ...([
+              { state: 'run', cpu: 186.2, rss: 1.2 * 2 ** 30 },
+              { state: 'idle', cpu: 0, rss: 210 * 2 ** 20 },
+            ][i] ?? { state: 'stopped', cpu: 0, rss: 0 }),
+          }) as SandboxRow,
+      )
+    return boxes.get(host) ?? boxes.set(host, seeded()).get(host)!
+  }
 
   const api = {
     'sandbox.list': (host) => {
-      const c = hostSettings.get(host)?.sandbox,
-        ready = !!c?.engine || host === 'local' || isThere(host, 'gvisor')
+      const c = hostSettings.get(host)?.sandbox
+      if (!c?.on) return { max: sandboxLimits(c).max, boxes: [] }
+      const ready = !!c.engine || host === 'local' || isThere(host, 'gvisor')
       return {
         engine: { state: ready ? 'ready' : 'gvisor', version: '29.1.3' },
         max: sandboxLimits(c).max,
-        boxes: c?.on && ready ? boxesOf(host) : [],
+        boxes: ready ? boxesOf(host) : [],
       }
     },
     'sandbox.drop': (host, p) => {
