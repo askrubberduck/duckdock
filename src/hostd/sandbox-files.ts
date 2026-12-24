@@ -24,9 +24,8 @@ const LOCKS =
 
 // A repository of the workspace: its folder in the sandbox ('' the workspace's own), and its files now.
 export type Part = { dir: string; at: string; tree: string }
-// null: a merge or a rebase is under way there.
-export const treeOf = async (dir: string, tmp: string) =>
-  (await snapshot(dir, tmp, gitLimits.longMs, secret))?.tree ?? null
+// null: a merge or a rebase is under way there. held: the files that it has not as they are here (secret).
+export const treeOf = (dir: string, tmp: string) => snapshot(dir, tmp, gitLimits.longMs, secret)
 
 // The lock files of a tree, as one word.
 export async function locksOf(repo: string, tree: string) {

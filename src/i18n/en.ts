@@ -2005,6 +2005,8 @@ export const en = {
   'sandbox.cores': 'cores',
   'sandbox.pcs': 'pcs',
   'sandbox.count': '{n} of {max}',
+  'sandbox.state.prepare': 'is being prepared',
+  'sandbox.building': 'builds its image',
   'sandbox.state.run': 'runs a command',
   'sandbox.state.idle': 'idle',
   'sandbox.state.stopped': 'stopped',

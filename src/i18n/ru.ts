@@ -2015,6 +2015,8 @@ export const ru: Record<keyof typeof en, string> = {
   'sandbox.cores': 'ядра',
   'sandbox.pcs': 'шт.',
   'sandbox.count': '{n} из {max}',
+  'sandbox.state.prepare': 'готовится',
+  'sandbox.building': 'собирает образ',
   'sandbox.state.run': 'выполняет команду',
   'sandbox.state.idle': 'простаивает',
   'sandbox.state.stopped': 'остановлена',

@@ -279,12 +279,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const api = {
     'sandbox.list': (host) => {
       const c = hostSettings.get(host)?.sandbox
-      if (!c?.on) return { max: sandboxLimits(c).max, boxes: [] }
+      if (!c?.on) return { max: sandboxLimits(c).max, boxes: [], builds: [] }
       const ready = !!c.engine || host === 'local' || isThere(host, 'gvisor')
       return {
         engine: { state: ready ? 'ready' : 'gvisor', version: '29.1.3' },
         max: sandboxLimits(c).max,
         boxes: ready ? boxesOf(host) : [],
+        builds: ready && host === 'local' ? [{ project: demo.id, cpu: 98, rss: 640 * 2 ** 20 }] : [],
       }
     },
     'sandbox.drop': (host, p) => {

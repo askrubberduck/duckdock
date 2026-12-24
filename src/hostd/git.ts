@@ -207,13 +207,13 @@ export const gitBusy = async (dir: string) => !!(await gitOp(dir))
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
-// but: a file that it names is in the tree as HEAD has it, or not at all.
+// but: a file that it names is in the tree as HEAD has it, or not at all; held: those that differ from here.
 export async function snapshot(
   dir: string,
   tmpRoot: string,
   timeoutMs?: number,
   but?: (path: string) => boolean,
-): Promise<{ tree: string; head: string | null } | null> {
+): Promise<{ tree: string; head: string | null; held: string[] } | null> {
   // Every git here is a process spawn (~10 ms on macOS): HEAD is read alongside the add.
   const gitDir = gitDirs(dir)?.own ?? (await tryGit(dir, ['rev-parse', '--absolute-git-dir']))
   if (!gitDir || midOp(gitDir)) return null
@@ -228,15 +228,19 @@ export async function snapshot(
       await copyFile(indexPath, env.GIT_INDEX_FILE)
       await utimes(env.GIT_INDEX_FILE, Math.floor(mtimeMs / 1000), Math.floor(mtimeMs / 1000))
     }
+    const held: string[] = []
     const add = async () => {
       await git(dir, ['add', '-A', '--', '.'], env, timeoutMs)
       if (but) {
         const raw = await git(dir, ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '-z'], env, timeoutMs)
         const f = raw.split('\0')
-        let back = ''
+        let back = '' // mode 000000 takes the path out
         for (let i = 0; i + 1 < f.length; i += 2) {
-          const [mode, now, sha] = f[i]!.slice(1).split(' ') // mode 000000 takes the path out
-          if (now !== '000000' && but(f[i + 1]!)) back += `${mode} ${sha}\t${f[i + 1]}\0`
+          const [mode, now, sha] = f[i]!.slice(1).split(' '),
+            path = f[i + 1]!
+          if (now === '000000' || !but(path)) continue
+          back += `${mode} ${sha}\t${path}\0`
+          held.push(path)
         }
         const put = ['git', 'update-index', '-z', '--index-info']
         const r = back ? await runFile(put, { cwd: dir, env, stdin: back, timeoutMs }) : null
@@ -245,7 +249,7 @@ export async function snapshot(
       return git(dir, ['write-tree'], env, timeoutMs)
     }
     const [tree, h] = await Promise.all([add(), head(dir)])
-    return { tree: tree.trim(), head: h }
+    return { tree: tree.trim(), head: h, held }
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }

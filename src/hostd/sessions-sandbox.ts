@@ -10,6 +10,7 @@ import type { Lifetime } from '../lifetime.ts'
 import {
   HostError,
   type Params,
+  type ProjectId,
   type Result,
   SANDBOX_IMAGE,
   type SandboxLimits,
@@ -90,11 +91,19 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     return next
   }
 
-  // A call under way in a workspace: whose, on which engine, and what ends it. on: its command runs. busy: those past
+  // A call under way in a workspace: whose, on which engine, how far it is, and what ends it. busy: those past
   // their turn, one a workspace.
-  type Run = { by: SessionId; ws: WorkspaceId; url: string; ctl: AbortController; on: boolean; late: boolean }
+  type Run = {
+    by: SessionId
+    ws: WorkspaceId
+    url: string
+    ctl: AbortController
+    at: 'queue' | 'prepare' | 'run'
+    late: boolean
+  }
   const runs = new Set<Run>()
-  const running = (id: WorkspaceId) => [...runs].some((r) => r.ws === id && r.on) // SandboxRow run
+  // Of a workspace's calls, the one past its turn.
+  const phase = (id: WorkspaceId) => [...runs].flatMap((r) => (r.ws === id && r.at !== 'queue' ? [r.at] : []))[0]
   const busy = new Set<WorkspaceId>()
   const freed = new Set<() => void>()
   const lastUse = new Map<WorkspaceId, number>()
@@ -150,7 +159,8 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   // what a chat writes on its branch gets into no other workspace's sandbox. No call waits for it: docker takes minutes
   // to store one. The sandbox that finds none runs setup itself, and then has it built for the next ones (build).
   type Layer = { image: string; tree: string; locks: string }
-  const building = new Map<string, { url: string; ctl: AbortController }>() // by engine and tag, as failed
+  type Build = { url: string; ctl: AbortController; project: ProjectId; name: string }
+  const building = new Map<string, Build>() // by engine and tag, as failed
   let builds: Promise<unknown> = Promise.resolve() // one at a time: they come on top of max
   const failed = ttlCache<true>(60 * 60_000, Infinity) // a setup that fails there is not tried for each sandbox
   async function layerOf(
@@ -176,9 +186,9 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     const had = await there()
     if (had) return { layer: { image: tag, tree: had, locks } }
     const key = `${e.url} ${tag}`
+    const name = nameOf(w.id).replace(/[^-]+$/, `layer-${tag.slice(-12)}`)
     const make = async (signal: AbortSignal) => {
       if (signal.aborted || (await there())) return // another sandbox's build ended meanwhile
-      const name = nameOf(w.id).replace(/[^-]+$/, `layer-${tag.slice(-12)}`)
       try {
         await e.create(name, image, null, l)
         signal.throwIfAborted()
@@ -196,7 +206,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     const build = () => {
       if (cx.down || failed.get(key) || building.has(key)) return
       const ctl = new AbortController()
-      building.set(key, { url: e.url, ctl })
+      building.set(key, { url: e.url, ctl, project: w.projectId, name })
       builds = builds
         .then(() => make(ctl.signal))
         .catch((err) => ctl.signal.aborted || complain(err))
@@ -217,13 +227,14 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     if (!used().includes(e.url)) setUsed([...used(), e.url])
     const name = nameOf(w.id)
     const image = settings.effective(w.projectId).sandbox?.image ?? SANDBOX_IMAGE
-    const parts: SetPart[] = []
+    const parts: SetPart[] = [],
+      held: string[] = []
     for (const x of mods().partsOf(w)) {
-      const tree = await treeOf(x.w.dir, tmp)
-      if (!tree)
-        throw new HostError('busy', `a merge or a rebase is under way${x.at && ` in ${x.at}`}: finish it first`)
+      const now = await treeOf(x.w.dir, tmp)
+      if (!now) throw new HostError('busy', `a merge or a rebase is under way${x.at && ` in ${x.at}`}: finish it first`)
       const setup = settings.effective(x.w.projectId).sandbox?.setup
-      parts.push({ dir: x.w.dir, at: x.at, tree, ...(setup && { setup }) })
+      parts.push({ dir: x.w.dir, at: x.at, tree: now.tree, ...(setup && { setup }) })
+      held.push(...now.held.map((f) => `${x.at}${f}`))
     }
     const key = sha(e.url, image, ...parts.map((p) => [p.at, p.setup]))
     let st = fresh ? null : readState(name)
@@ -263,7 +274,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       saveState(name, st)
     }
     build?.()
-    return { name, env }
+    return { name, env, held }
   }
 
   // take writes to the workspace with no ask: only for a chat whose own edits need none.
@@ -311,7 +322,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         l = sandboxLimits(c)
       const began = Date.now(),
         ms = (p.timeoutSec ?? TIMEOUT_SEC) * 1000
-      const run: Run = { by: s.id, ws: w.id, url: e.url, ctl: new AbortController(), on: false, late: false }
+      const run: Run = { by: s.id, ws: w.id, url: e.url, ctl: new AbortController(), at: 'queue', late: false }
       runs.add(run)
       const { signal } = run.ctl
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
@@ -319,9 +330,10 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         if (run.late || signal.aborted) return null
         try {
           const boxes = await place(w.id, l.max, e, signal)
-          const { name, env } = await prepare(e, boxes, w, l, !!p.fresh, signal)
+          run.at = 'prepare'
+          const { name, env, held } = await prepare(e, boxes, w, l, !!p.fresh, signal)
           if (run.late || signal.aborted) return null
-          run.on = true
+          run.at = 'run'
           const left = Math.min(ms, began + CALL_MS - Date.now())
           const r = await e.exec(name, shell(p.command), { env, ms: left, signal })
           const taken: string[] = [],
@@ -338,17 +350,20 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
             output: clean(r.output),
             ...(taken.length && { taken }),
             ...(refused.length && { refused: refused.map(clean) }),
+            ...(held.length && { held: held.slice(0, 20) }),
           }
         } finally {
           leave(w.id)
         }
       }).finally(() => runs.delete(run))
-      const none = (state: 'preparing' | 'stopped') => ({ state, code: null, output: '' })
-      const stopped = () => none(signal.aborted ? 'stopped' : 'preparing')
+      const none = (state: 'preparing' | 'waiting' | 'stopped') => ({ state, code: null, output: '' })
+      // Behind a call that prepares the sandbox, this one waits for the same preparation.
+      const waits = () => run.at === 'queue' && phase(w.id) !== 'prepare'
+      const stopped = () => none(signal.aborted ? 'stopped' : waits() ? 'waiting' : 'preparing')
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<null>((done) => {
         const end = () => {
-          if (run.on) return
+          if (run.at === 'run') return
           run.late = true
           done(null)
         }
@@ -372,19 +387,24 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       const c = conf(),
         e = engine(),
         { max } = sandboxLimits(c)
-      if (!c?.on) return { max, boxes: [] }
+      if (!c?.on) return { max, boxes: [], builds: [] }
       const state = await e.state(p.refresh)
-      if (state.state !== 'ready' || !used().includes(c.engine ?? '')) return { engine: state, max, boxes: [] }
-      const boxes = (await e.boxes()).filter((b) => b.workspace && db.workspace(b.workspace))
-      const stats = await e.stats(boxes.filter((b) => b.up).map((b) => b.name))
+      if (state.state !== 'ready' || !used().includes(c.engine ?? ''))
+        return { engine: state, max, boxes: [], builds: [] }
+      const all = await e.boxes()
+      const boxes = all.filter((b) => b.workspace && db.workspace(b.workspace)),
+        builds = [...building.values()].filter((x) => all.some((b) => b.name === x.name)) // docker pauses it while it stores the image
+      const stats = await e.stats([...boxes.filter((b) => b.up), ...builds].map((b) => b.name))
+      const use = (name: string) => stats.get(name) ?? { cpu: 0, rss: 0 }
       return {
         engine: state,
         max,
         boxes: boxes.map((b) => ({
           workspace: b.workspace!,
-          state: !b.up ? ('stopped' as const) : running(b.workspace!) ? ('run' as const) : ('idle' as const),
-          ...(stats.get(b.name) ?? { cpu: 0, rss: 0 }),
+          state: !b.up ? ('stopped' as const) : (phase(b.workspace!) ?? ('idle' as const)),
+          ...use(b.name),
         })),
+        builds: builds.map((x) => ({ project: x.project, ...use(x.name) })),
       }
     },
 
