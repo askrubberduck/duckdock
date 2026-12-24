@@ -25,7 +25,7 @@ import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
-import { dockerEngine, type SandboxEngine, sha } from './sandbox-docker.ts'
+import { dockerEngine, type SandboxBox, type SandboxEngine, sha } from './sandbox-docker.ts'
 import { hasTree, locksOf, type Part, send, take, treeOf } from './sandbox-files.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -121,12 +121,14 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     while (busy.size >= max) await orAbort(new Promise<void>((done) => freed.add(done)), signal)
     signal.throwIfAborted()
     busy.add(id)
-    const idle = (await e.boxes())
+    const boxes = await e.boxes()
+    const idle = boxes
       .flatMap((b) =>
         b.up && b.workspace && !busy.has(b.workspace) ? [{ name: b.name, at: usedAt(b.workspace) }] : [],
       )
       .sort((a, b) => a.at - b.at)
     for (const b of idle.slice(0, Math.max(0, idle.length + busy.size - max))) await e.down(b.name)
+    return boxes
   }
   const leave = (id: WorkspaceId) => {
     busy.delete(id)
@@ -204,7 +206,14 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   }
 
   // The workspace's sandbox, up and with the workspace's files as they are now. Its processes' env.
-  async function prepare(e: SandboxEngine, w: Workspace, l: SandboxLimits, fresh: boolean, signal: AbortSignal) {
+  async function prepare(
+    e: SandboxEngine,
+    boxes: SandboxBox[],
+    w: Workspace,
+    l: SandboxLimits,
+    fresh: boolean,
+    signal: AbortSignal,
+  ) {
     if (!used().includes(e.url)) setUsed([...used(), e.url])
     const name = nameOf(w.id)
     const image = settings.effective(w.projectId).sandbox?.image ?? SANDBOX_IMAGE
@@ -218,7 +227,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     }
     const key = sha(e.url, image, ...parts.map((p) => [p.at, p.setup]))
     let st = fresh ? null : readState(name)
-    if (st && (st.key !== key || !st.trees || !(await e.boxes()).some((b) => b.name === name))) st = null
+    if (st && (st.key !== key || !st.trees || !boxes.some((b) => b.name === name))) st = null
     for (const p of parts) if (st?.trees?.[p.at] && !(await hasTree(p.dir, st.trees[p.at]!))) st = null // git's gc took it
     signal.throwIfAborted()
     let build: (() => void) | undefined
@@ -309,8 +318,8 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       const work = inTurn(w.id, async (): Promise<Result<'sandbox.run'> | null> => {
         if (run.late || signal.aborted) return null
         try {
-          await place(w.id, l.max, e, signal)
-          const { name, env } = await prepare(e, w, l, !!p.fresh, signal)
+          const boxes = await place(w.id, l.max, e, signal)
+          const { name, env } = await prepare(e, boxes, w, l, !!p.fresh, signal)
           if (run.late || signal.aborted) return null
           run.on = true
           const left = Math.min(ms, began + CALL_MS - Date.now())

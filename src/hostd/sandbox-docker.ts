@@ -150,28 +150,51 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
 
   // The proxy, one for this hostd's sandboxes. Another script: a new one. The addresses of the engine's host go into
   // the one that runs: a new one would cut the commands under way from the network.
-  const hostAddresses = async () => {
-    if (!ssh) return Object.values(networkInterfaces()).flatMap((l) => l?.map((x) => x.address) ?? [])
-    const r = await runFile(on(['sh', '-c', 'ip -o addr 2>/dev/null || ifconfig -a']), { timeoutMs: CALL_MS })
-    const all = r.stdout.split(/[\s/%]+/).filter((x) => isIP(x))
-    if (r.code !== 0 || !all.length)
-      throw new Error(`the engine's host does not tell its addresses: ${words(r.stderr)}`)
-    return all
+  const WANT = createHash('sha256').update(EGRESS_IMAGE).update(EGRESS_SCRIPT).digest('hex').slice(0, 16)
+  // A sandbox and the proxy as they are now, and the host's addresses: all in one call, for over ssh each is most of a
+  // second. A container that is not there is undefined.
+  type Seen = { up: boolean; script: string; nets: Map<string, string> } // nets: its address on each
+  const look = async (name: string) => {
+    const f =
+      '{{.Name}}\t{{.State.Running}}\t{{index .Config.Labels "duckdock.egress"}}\t{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}'
+    const read = 'docker inspect --type container -f "$1" "$2" "$3"; echo; '
+    const r = await runFile(
+      on(['sh', '-c', `${read}${ssh ? 'ip -o addr 2>/dev/null || ifconfig -a' : ':'}`, 'sh', f, name, EGRESS]),
+      { timeoutMs: CALL_MS },
+    )
+    const seen = new Map<string, Seen>()
+    const rest: string[] = []
+    for (const l of r.stdout.split('\n')) {
+      const [n = '', up, script = '', nets] = l.split('\t')
+      if (nets === undefined) rest.push(l)
+      else
+        seen.set(n.replace(/^\//, ''), {
+          up: up === 'true',
+          script,
+          nets: new Map(nets.split(' ').flatMap((x) => (x ? [x.split('=') as [string, string]] : []))),
+        })
+    }
+    const all = ssh
+      ? rest.flatMap((l) => l.split(/[\s/%]+/)).filter((x) => isIP(x))
+      : Object.values(networkInterfaces()).flatMap((l) => l?.map((x) => x.address) ?? [])
+    if (r.code !== 0 || !all.length) throw new Error(`docker inspect: ${words(r.stderr)}`)
+    return { box: seen.get(name), egress: seen.get(EGRESS), deny: [...new Set(all)].sort().join('\n') }
   }
   let starting: Promise<void> | undefined
   let denied = '' // what the running proxy was told
-  const egressUp = () =>
+  type Look = Awaited<ReturnType<typeof look>>
+  const serves = (x: Look) => !!x.egress?.up && x.egress.script === WANT
+  const egressUp = (name: string) =>
     (starting ??= (async () => {
-      const deny = [...new Set(await hostAddresses())].sort().join('\n')
-      const want = createHash('sha256').update(EGRESS_IMAGE).update(EGRESS_SCRIPT).digest('hex').slice(0, 16)
-      const r = await cli(['inspect', '-f', '{{index .Config.Labels "duckdock.egress"}} {{.State.Running}}', EGRESS])
-      if (r.code !== 0 || r.stdout.trim() !== `${want} true`) {
+      const now = await look(name), // again: another sandbox may have started it meanwhile
+        { deny } = now
+      if (!serves(now)) {
         denied = ''
         await pull(EGRESS_IMAGE)
         await quietly(['rm', '-f', EGRESS], GONE)
         // Docker's own runtime: gVisor sees no network that comes after its start, and this code is duckdock's.
         await docker([
-          ...['run', '-d', '--name', EGRESS, '--label', mine, '--label', `duckdock.egress=${want}`],
+          ...['run', '-d', '--name', EGRESS, '--label', mine, '--label', `duckdock.egress=${WANT}`],
           ...[...shut(USER), '--read-only', '--tmpfs', '/tmp:size=1m', '--memory', '256m', '--pids-limit', '256'],
           ...['--entrypoint', 'node', EGRESS_IMAGE, '-e', EGRESS_SCRIPT],
         ])
@@ -252,24 +275,28 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
     },
     async up(name, l) {
       const f = await known()
-      const r = await docker(['inspect', '-f', '{{.State.Running}} {{len .NetworkSettings.Networks}}', name])
-      const [running, nets] = r.split(' ')
-      if (running !== 'true') {
+      let now = await look(name)
+      if (!now.box) throw new Error(`the sandbox ${name} is gone`)
+      if (!now.box.up) {
         await net(name)
         // Docker may keep a network's name on a stopped container after the network went: the new one has another id.
-        if (nets !== '0') await quietly(['network', 'disconnect', '-f', name, name], GONE)
+        if (now.box.nets.size) await quietly(['network', 'disconnect', '-f', name, name], GONE)
         await quietly(['network', 'connect', name, name], /already exists/)
         await docker(['update', ...caps(l, f), name])
         await docker(['start', name])
       }
       if (!l.network) {
-        await quietly(['network', 'disconnect', '-f', name, EGRESS], GONE)
+        if (now.egress?.nets.has(name)) await quietly(['network', 'disconnect', '-f', name, EGRESS], GONE)
         return {}
       }
-      await egressUp()
-      await quietly(['network', 'connect', name, EGRESS], /already exists/)
+      if (!serves(now) || now.deny !== denied || !now.egress?.nets.get(name)) {
+        await egressUp(name)
+        await quietly(['network', 'connect', name, EGRESS], /already exists/)
+        now = await look(name)
+      }
       // By address: a name of Docker's own DNS does not resolve under gVisor.
-      const ip = await docker(['inspect', '-f', `{{(index .NetworkSettings.Networks "${name}").IPAddress}}`, EGRESS])
+      const ip = now.egress?.nets.get(name)
+      if (!ip) throw new Error('the way out of the sandbox did not start')
       const proxy = `http://${ip}:${EGRESS_PORT}`,
         local = 'localhost,127.0.0.1,::1'
       return {
