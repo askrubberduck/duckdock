@@ -198,7 +198,6 @@ test('the ticket page: an answer goes to the wait it shows, and the need goes wi
     items: [it],
     log,
     projects: {},
-    decisions: [],
     lessons: [],
   })
   const client = {

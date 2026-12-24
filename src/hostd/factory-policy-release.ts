@@ -3,7 +3,7 @@ import type { ForgeLanded } from '../forges.ts'
 import { type FactoryWhy, because, type FactorySettings } from '../protocol.ts'
 import type { FactorySwitches } from './db.ts'
 import { DAY } from './factory-policy.ts'
-import type { DefectRow, ItemRow } from './factory-store.ts'
+import type { ItemRow } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
@@ -78,21 +78,3 @@ export const landedOutside = (prs: readonly ForgeLanded[], own: number | null, b
   }
   return null
 }
-
-// A late defect (factory-late.ts): how long after the merge a commit is looked at, and how many of the landed lines it
-// changes at least.
-export const LATE = { days: 14, lines: 3 }
-// Of a landed change's paths, those whose later change may repair it: no test, no translation.
-export const lateFiles = (paths: string[]) =>
-  paths.filter((p) => !/(^|\/)(tests?|__tests__|i18n|locales?)\/|[._-](test|spec)\.[^/]+$/.test(p))
-// A conventional commit says by its type whether it is a fix. Any other subject may be one when a model reads it first
-// (asked); with none, only one that names a fix: the human is not asked about every commit.
-export const mayFix = (subject: string, asked: boolean) =>
-  !/^(feat|docs|refactor|perf|test|build|ci|chore|style)(\([^)]*\))?!?:/i.test(subject)
-  && (asked || /\b(hot|bug)?fix(es|ed)?\b|\bbugs?\b|\bregression|^revert\b|исправ|почин/i.test(subject))
-// The old side's lines that a -U0 diff of one file removes or changes, as git blame -L takes them.
-export const oldLines = (diff: string) =>
-  [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+/gm)].flatMap(([, at, n = '1']) => (n === '0' ? [] : [`${at},+${n}`]))
-// The find that the human rules on now: a run's oldest open one, none once one of them is a defect.
-export const suspectOf = <D extends Pick<DefectRow, 'state'>>(ds: readonly D[]): D | undefined =>
-  ds.some((d) => d.state === 'defect') ? undefined : ds.find((d) => d.state === 'suspect')

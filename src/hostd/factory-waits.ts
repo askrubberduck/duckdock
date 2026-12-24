@@ -18,7 +18,6 @@ import {
   placeOf,
   isJudging,
   isReviewFail,
-  landed,
   type Standing,
   hasPr,
   isOwn,
@@ -32,7 +31,7 @@ import {
   wordsIn,
 } from '../protocol.ts'
 import { notReady, roleAcceptor } from './factory-policy.ts'
-import { type Asking, type DefectRow, type Dispute, answeredAs } from './factory-store-rows.ts'
+import { type Asking, type Dispute, answeredAs } from './factory-store-rows.ts'
 
 // What its step asks now, and whom (who: the role): null where its step asks nothing or has its answer, or it is parked.
 type Asks = Pick<WaitOf<'step'>, 'by' | 'who' | 'question' | 'outcomes'>
@@ -69,7 +68,6 @@ export interface WaitFacts extends Pick<
   ask: { id: string; questions: Question[]; ts: number } | null
   watch: string | null
   report: boolean
-  defect: Pick<DefectRow, 'fix' | 'subject' | 'lines'> | null // the find that waits (suspectOf)
   blocked: boolean
   waitUntil: number | null
   limit: (UsageLimit & { session: SessionId; agent: AgentKind }) | null // of the chat it runs or waits on now
@@ -189,17 +187,6 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       ...(sign && { sign: true as const }),
     }
   },
-  // an escape took the run's code back: what repaired it says nothing more
-  defect: ({ defect: d, ...f }) =>
-    d
-    && landed(placeOf(f), false) && {
-      kind: 'defect',
-      by: 'human',
-      id: d.fix,
-      fix: d.fix,
-      subject: d.subject,
-      lines: d.lines,
-    },
   release: ({ releaseWhy: why }, id) => !!why && { kind: 'release', by: why.code === 'R2' ? 'items' : 'line', id, why },
 }
 const waitsIn = (f: WaitFacts): Wait[] =>

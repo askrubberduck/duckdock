@@ -299,6 +299,48 @@ test("a 0.11 database's open product matters become the human's; its settled one
   expect(now()).toEqual(want)
 })
 
+// Before 0.14.0: what the decide model and a late defect had open holds no item.
+test("a 0.13 database's decide model and late defects go: a disputed item is the human's, a kept one waits for nothing", async () => {
+  const { home, p, c, s } = await line('hang')
+  const raw = openDb(home).raw
+  raw.run('CREATE TABLE factory_watch_evals (project TEXT, model TEXT)')
+  raw.run('CREATE TABLE factory_defects (project TEXT, key TEXT, run INTEGER, fix TEXT, state TEXT)')
+  raw.run('CREATE TABLE factory_late (project TEXT, key TEXT, run INTEGER, seen TEXT)')
+  raw.run("INSERT INTO factory_defects VALUES (?, 'ENG-2', 1, 'abc', 'suspect')", [p.id])
+  const put = (key: string, phase: string, end: string | null, dispute: string | null) =>
+    raw
+      .query(
+        "INSERT INTO factory_items (project, key, prompt, phase, end, dispute, class, class_by, created_at, updated_at) VALUES (?, ?, 'x', ?, ?, ?, 'deep', 'decide', 0, 0)",
+      )
+      .run(p.id, key, phase, end, dispute)
+  put('ENG-1', 'build', null, '{"criterion":"c1","text":"x","why":"y","evidence":"","ts":1}')
+  put('ENG-2', 'ended', 'kept', null)
+  raw
+    .query(
+      "INSERT INTO factory_decisions (project, key, run, subject, matter, by, outcome, at, watch_usd, ts, updated_at) VALUES (?, 'ENG-1', 1, 'dispute', 'c1', 'decide:typesafe', 'shadow', 0, 0.01, 0, 0)",
+    )
+    .run(p.id)
+  await c.call('factory.halt', { project: p.id, on: true }) // the rows alone, no builder
+  c.close()
+  await s.stop()
+  const c2 = await client((await start(home, agent('hang').factory)).path)
+  const { items } = await c2.call<Result<'factory.list'>>('factory.list', { project: p.id })
+  expect(
+    items
+      .toSorted((a, b) => a.key.localeCompare(b.key))
+      .map((i) => [i.key, placeOf(i), i.class, i.classBy, i.waits.map((w) => `${w.kind} ${w.by}`)]),
+  ).toEqual([
+    ['ENG-1', 'build', 'deep', 'default', ['dispute human']],
+    ['ENG-2', 'kept', 'deep', 'default', []],
+  ])
+  expect(
+    raw
+      .query("SELECT name FROM sqlite_master WHERE name IN ('factory_defects', 'factory_late', 'factory_watch_evals')")
+      .values(),
+  ).toEqual([])
+  expect(await c2.call<unknown[]>('factory.decisions', { project: p.id })).toHaveLength(1)
+}, 30_000)
+
 // Before 0.12.0: an open twin of a race drops, once; its item and the twins of old races stay as they are.
 test("a 0.11 database's open race ends: its item builds on alone", async () => {
   const raw = openDb(await temp()).raw

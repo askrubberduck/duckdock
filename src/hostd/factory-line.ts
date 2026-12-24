@@ -1,6 +1,5 @@
 import {
   FACTORY_DEFAULTS as DEFAULTS,
-  FACTORY_JUDGMENTS,
   FACTORY_PROTECTED,
   type FactoryLineView,
   type FactoryReady,
@@ -129,25 +128,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             why: undefined,
           }
         const queued = store.queuedCount(proj.id)
-        // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow
-        // while its question is not admitted (no decide model: every one).
-        const dc = mods().decideOf(proj.id),
-          run = get(proj.id, key)?.run
-        const judgments = FACTORY_JUDGMENTS.map((id) => {
-          const d = run == null ? null : store.gateAnswer(proj.id, key, run, id)
-          return {
-            id,
-            answer: d?.verdict ?? null,
-            reason: d ? `p ${(d.p as number).toFixed(2)}` : null,
-            shadow: !dc || !mods().admitted(proj.id, id, dc),
-          }
-        })
         return {
           key,
           title: v instanceof Error ? '' : v.ticket.title,
           epic: kids.length > 0,
           rows,
-          judgments,
           line: {
             agent: b.agent,
             model: b.model ?? null,

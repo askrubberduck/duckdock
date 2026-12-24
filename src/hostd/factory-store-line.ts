@@ -15,7 +15,6 @@ import {
   baseOf,
   placeOf,
   type Standing,
-  type FactoryReviewer,
   type FactoryVerdict,
   type FactoryLogCode,
   type FactoryLogWhy,
@@ -156,6 +155,16 @@ export function racesOver(raw: StoreCtx['raw']) {
       WHERE race IS NOT NULL AND phase != 'ended'
     `)
     .run(JSON.stringify(why), whyText(why))
+}
+
+// The line's decide model and its late defects, before 0.14.0, one time: their tables go, and a class that the model
+// set stays as the default's. A matter that the model had is the human's already.
+export function decideGone(raw: StoreCtx['raw']) {
+  if (!raw.query("SELECT 1 FROM sqlite_master WHERE name = 'factory_watch_evals'").get()) return
+  raw.transaction(() => {
+    raw.run("UPDATE factory_items SET class_by = 'default' WHERE class_by = 'decide'")
+    for (const t of ['factory_defects', 'factory_late', 'factory_watch_evals']) raw.run(`DROP TABLE IF EXISTS ${t}`)
+  })()
 }
 
 // The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
@@ -345,13 +354,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ? AND writes IS NOT NULL AND ${PLACE} IN (${PENDING})
         `)
         .all(project),
-    humanClass: (project: string, key: string) =>
-      raw
-        .query<Pick<ItemRow, 'class'>, Bind>(`
-          SELECT class FROM factory_items
-          WHERE project = ? AND key = ? AND class_by = 'human'
-        `)
-        .get(project, key)?.class,
     // The act rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
     queuedRanks: (project: string) =>
       raw
@@ -648,10 +650,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       const { code, reason } = loggedAs(why)
       raw
         .query(`
-          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run, by, p, code)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run, by, code)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        .run(r.project, r.key, Date.now(), from, to, reason, r.run, w.by ?? null, w.p ?? null, code)
+        .run(r.project, r.key, Date.now(), from, to, reason, r.run, w.by ?? null, code)
     },
     logOf: (project: string) =>
       raw.query<LogRow, Bind>('SELECT * FROM factory_log WHERE project = ? ORDER BY rowid').all(project),
@@ -738,8 +740,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(to)}) AND ts > ?
         `)
         .get(r.project, r.key, r.run, ts),
-    // The week cap's runs: those a rule, the product or the decide model let go since, the research the product made and
-    // the races' twins (before 0.12.0).
+    // The week cap's runs: those a rule let go since, before 0.14.0 the decide model, before 0.12.0 the product with
+    // its research and the races' twins.
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
     goesSince: (project: string, since: number) =>
       raw
@@ -888,24 +890,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .all(r.project, r.key, r.run, from)
         .map((v) => ({ ...v, criteria: JSON.parse(v.criteria) as FactoryVerdict['criteria'] })),
-    // Each review model's verdicts since then (FactoryReviewer); a verdict from before its agent was kept counts for none.
-    reviewersSince: (project: string, since: number) =>
-      raw
-        .query<FactoryReviewer, Bind>(`
-          SELECT agent, model, count(*) AS judged, sum(pass) AS passed, sum(
-            pass AND round = (
-              SELECT max(round) FROM factory_verdicts l WHERE l.project = v.project AND l.key = v.key AND l.run = v.run
-            ) AND EXISTS (
-              SELECT 1 FROM factory_defects d
-              WHERE d.project = v.project AND d.key = v.key AND d.run = v.run AND d.state = 'defect'
-            )
-          ) AS missed
-          FROM factory_verdicts v
-          WHERE project = ? AND ts > ? AND agent IS NOT NULL
-          GROUP BY agent, model
-          ORDER BY judged DESC, agent, model
-        `)
-        .all(project, since),
     // The run's verdicts of this round at from, moved to to: a base update that left its patch as it was.
     carryVerdicts: (r: Run & Pick<ItemRow, 'round'>, from: string, to: string) =>
       raw

@@ -1,7 +1,5 @@
 import {
-  FACTORY_ROUTE,
   counted,
-  DECIDE_QUESTIONS,
   originKey,
   type FactoryCounted,
   type LineProject,
@@ -32,17 +30,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId) =>
-    routeFrom(
-      project,
-      store.movesIn(project),
-      [...store.runsIn(project), ...store.itemsIn(project)],
-      Date.now(),
-      repairedIn(project),
-    )
-  // The runs (key, run) whose landed work a later commit repaired, by the human's word (factory-late.ts).
-  const repairedIn = (project: ProjectId) => new Set(store.defectsSince(project, 0).map((d) => `${d.key}\n${d.run}`))
-  // factory.list's: the open matters' decisions.
-  const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
+    routeFrom(project, store.movesIn(project), [...store.runsIn(project), ...store.itemsIn(project)], Date.now())
   // A project whose settings do not read (a broken trusted file): its error as it leaves hostd. The line runs without
   // them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
   const settingsErrorOf = (id: ProjectId) => {
@@ -138,7 +126,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         }
       },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
-        const decisions = decisionsOf(p.project)
         const items = mods().listView(store.listItems(p.project), p.project)
         const moves = store.listLog(p.project).map(logOf),
           said = store.listEvents(p.project)
@@ -151,7 +138,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           host: { wip: db.settings('host').factory?.wip ?? null, next: mods().next() },
           log: moves.map((l, i) => ({ ...l, reason: reasons[i]! })),
           events: said.map((e, i) => ({ ...e, text: texts[i]! })),
-          decisions,
           lessons: store.listLessons(p.project).map(mods().lessonOf),
           providers: store.providersOut().map(({ project: _, ...x }) => x),
         }
@@ -208,10 +194,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             escaped = n('escaped')
           // Its commits taken to its review, one a round; a run that no one reviews has none.
           const inspections = (x: (typeof all)[number]) => x.real.filter((l) => l.to_state === 'review')
-          const repaired = repairedIn(project)
           const clean = (x: (typeof all)[number]) =>
-            !repaired.has(x.k)
-            && !x.ls.some((l) => l.code === 'retry') // a defect sent back: a note
+            !x.ls.some((l) => l.code === 'retry') // a defect sent back: a note
             && !x.real.some(
               (l) =>
                 l.to_state === 'hold'
@@ -277,8 +261,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           })
           const watchUsd = store.watchUsd(project, since)
           const at = (x: (typeof all)[number], to: string) => x.real.filter((l) => l.to_state === to),
-            prs = all.filter((x) => at(x, 'pr').some((l) => l.ts >= since)),
-            dc = mods().decideOf(project)
+            prs = all.filter((x) => at(x, 'pr').some((l) => l.ts >= since))
           return {
             project,
             days,
@@ -292,7 +275,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             usd,
             usdPerKept: kept.length ? usd / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
-            defects: { k: merged.filter((x) => repaired.has(x.k)).length, n: merged.length },
             lead: leadOf(
               all.map((x) => x.moves),
               since,
@@ -312,37 +294,12 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.code === 'released')).length,
             reinspects: all.reduce((t, x) => t + inspections(x).filter((l, i) => i > 0 && l.ts >= since).length, 0),
             rounds: { prs: prs.length, n: prs.reduce((t, x) => t + inspections(x).length, 0) },
-            decisions: store.journalSince(project, since),
-            ...(dc && {
-              decide: {
-                model: dc.spec,
-                questions: DECIDE_QUESTIONS.flatMap((q) => {
-                  const e = store.decideEval(project, q)
-                  if (!e) return []
-                  const { stops, allow, refuse, undecided } = e
-                  return [
-                    {
-                      q,
-                      k: e.agree,
-                      n: e.n,
-                      admitted: mods().admitted(project, q, dc),
-                      ...(stops !== null
-                        && allow !== null
-                        && refuse !== null
-                        && undecided !== null && { stops, allow, refuse, undecided }),
-                    },
-                  ]
-                }),
-              },
-            }),
+            you: store.humanSince(project, since),
           }
         })
       },
       route: (p: Params<'factory.route'>): FactoryRoute[] =>
-        (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((id) => ({
-          ...routeOf(id),
-          reviewers: store.reviewersSince(id, Date.now() - FACTORY_ROUTE.days * 86_400_000),
-        })),
+        (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map(routeOf),
     },
     routeOf,
   }

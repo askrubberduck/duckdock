@@ -73,7 +73,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
   }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,
-  // when the caller has it. The paths of an escape or a late defect of the last RISK.escapeMs: its landed commit's against its first
+  // when the caller has it. The paths of an escape of the last RISK.escapeMs: its landed commit's against its first
   // parent. ponytail: a git diff per recent escape a round; cache by SHA if escapes pile up.
   const riskOf = async (
     r: ItemRow,
@@ -88,7 +88,8 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     const { paths, lines } = (await changed(r, st, sha)) ?? { paths: [], lines: 0 },
       landed = new Map(store.merges(r.project).map((l) => [`${l.key}\0${l.run}`, l.reason ?? ''])),
       since = Date.now() - RISK.escapeMs,
-      shas = [...store.escapesSince(r.project, since), ...store.defectsSince(r.project, since)]
+      shas = store
+        .escapesSince(r.project, since)
         .flatMap((l) => landed.get(`${l.key}\0${l.run}`) ?? [])
         .filter((x) => GIT_SHA.test(x))
     const escaped = repo

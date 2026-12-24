@@ -153,9 +153,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       )
       return act
         && actsOf(i, Date.now()).includes(act)
-        && (kind === 'review'
-          ? overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: goUsd(x, c) }) === null
-          : !store.dropSaid(x, disputeOf(x)!.ts)) // the decide model would drop it: the human's
+        && (kind !== 'review'
+          || overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: goUsd(x, c) }) === null)
         ? act
         : null
     }
@@ -203,7 +202,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   function look(r: ItemRow) {
     const c = config(r.project),
       model = foremanModel(c?.foreman)
-    if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed') || mods().thinks(r)) return
+    if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed')) return
     if (!c || cx.down || halted(r.project)) return
     const stop = stopOf(r)
     if (!stop || rules(r, stop)) return

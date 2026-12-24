@@ -810,7 +810,6 @@ describe('the held window', () => {
       held: { k: 2, n: 3, lo, hi },
       usdPerKept: 5,
       fpy: { k: 1, n: 4 },
-      defects: { k: 0, n: 4 },
       lead: { n: 4, median: 7, p90: 7 }, // the go to the merge of A, B, C and E
       // B went two times to build and review; D and G stopped at build, D's park ended, G's goes on
       stays: [
@@ -829,32 +828,27 @@ describe('the held window', () => {
       released: 1,
       reinspects: 1,
       rounds: { prs: 4, n: 5 },
-      decisions: { decide: 0, you: 0, shadow: 0, usd: 0 },
+      you: 0,
     })
     expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3)
     await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')
   })
 
-  test("autonomy from the journal, a decision each: decide's one ask, shadow but advice, the evals' dollars", async () => {
+  test("the human's decisions and the journal's dollars, the ones of the models before 0.14.0 too", async () => {
     const { c, p, home } = await line('hang')
     const db = openDb(home).raw,
       now = Date.now()
-    const d = (key: string, by: string, outcome: string, q: string | null, advice = 0, usd = 0, ago = 0) =>
+    const d = (key: string, by: string, outcome: string, usd = 0, ago = 0) =>
       db
         .query(
-          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, question, advice, watch_usd, ts, updated_at) VALUES (?, ?, 1, 'gate', 0, 'm', ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, watch_usd, ts, updated_at) VALUES (?, ?, 1, 'gate', 0, 'm', ?, ?, ?, ?, ?)",
         )
-        .run(p.id, key, by, outcome, q, advice, usd, now - ago, now - ago)
-    ;(d('A', 'decide:x', 'applied', 'one_task', 0, 0.01), d('A', 'decide:x', 'applied', 'clear', 0, 0.01)) // one matter
-    d('B', 'decide:x', 'shadow', 'one_task', 0, 0.01) // not admitted
-    d('C', 'decide:x', 'shadow', 'one_task', 1, 0.01) // advice on the human's go: no shadow, its dollars still decide's
-    ;(d('D', 'product:p', 'applied', null), d('E', 'product:p', 'confirmed', null), d('F', 'human', 'applied', null))
-    d('G', 'decide:x', 'applied', 'clear', 0, 1, 30 * DAY) // before the period
-    db.query(
-      "INSERT INTO factory_watch_evals (project, model, n, agree, at, watch_usd, done, question) VALUES (?, 'x', 10, 9, ?, 0.5, 1, 'clear')",
-    ).run(p.id, now)
+        .run(p.id, key, by, outcome, usd, now - ago, now - ago)
+    ;(d('A', 'decide:x', 'applied', 0.01), d('B', 'decide:x', 'shadow', 0.01))
+    ;(d('D', 'product:p', 'applied'), d('E', 'product:p', 'confirmed'), d('F', 'human', 'applied'))
+    d('G', 'decide:x', 'applied', 1, 30 * DAY) // before the period
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect(x!.decisions).toEqual({ decide: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
+    expect([x!.you, x!.watchUsd]).toEqual([2, expect.closeTo(0.02, 6)])
   })
 
   test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {

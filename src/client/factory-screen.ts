@@ -19,18 +19,7 @@ import {
   takesWip,
 } from '../protocol.ts'
 import { board, fmt, type Fmt, type FmtCtx } from './fmt.ts'
-import {
-  factoryCounts,
-  lineProjects,
-  owedOf,
-  needText,
-  queueIn,
-  short,
-  titleOf,
-  whyLine,
-  wipMax,
-  defectText,
-} from './lane.ts'
+import { factoryCounts, lineProjects, owedOf, needText, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
 export type ScreenChat = Pick<Session, 'id' | 'status' | 'workspace' | 'title'>
@@ -56,7 +45,6 @@ const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: Sc
   items: r.items.filter((i) => i.project === id),
   log: r.log.filter((l) => l.project === id),
   events: r.events.filter((e) => e.project === id),
-  decisions: r.decisions.filter((d) => d.project === id),
 })
 export type ScreenProject = ReturnType<typeof projectOf>
 // A ticket on the screen: its project, its item and its words; k: host/project/key.
@@ -90,7 +78,6 @@ export function questionOf({ i }: Pick<ScreenTok, 'i'>) {
       hold: needText,
       go: () => t('factory.q.gate', { title: titleOf(i) }),
       watch: needText,
-      defect: defectText,
       merge: (n) => t('factory.q.merge', { sha: short(n.id), wait: whyLine(n.why) }),
     },
     n,

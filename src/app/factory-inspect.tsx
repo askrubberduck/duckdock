@@ -10,7 +10,7 @@ import { AGENT_NAME, itemWord } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryItem, waitOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Stages, type FactoryProject } from './factory-parts.tsx'
+import { type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
 import { IconButton, InBody } from './ui/ui.tsx'
 
@@ -113,7 +113,6 @@ export function InspectBody({
   const d = {
     items: p.items,
     log: p.log,
-    decisions: p.decisions,
     config: p.config,
     ...got,
     now: Date.now(),
@@ -174,7 +173,6 @@ export function InspectBody({
                 </div>
               ))
             )}
-            {s.stages && <Stages s={s.stages.s} />}
           </div>
         </div>
       ))}

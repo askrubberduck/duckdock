@@ -5,7 +5,6 @@ import {
   because,
   HostError,
   whyText,
-  FACTORY_CLASSES,
   FACTORY_CLASS,
   classLimits,
   FACTORY_PROTECTED_CLASS,
@@ -36,14 +35,11 @@ import {
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
 import { openBlockers } from './factory-policy-merge.ts'
-import { suspectOf } from './factory-policy-release.ts'
 import { autopassOf, raiseOf, limitsOf, ruledOf, rulesOn } from './factory-policy-rules.ts'
 import {
-  byOf,
   classIn,
   cycleIn,
   kindIn,
-  gist,
   isDrafted,
   notReady,
   readOf,
@@ -56,8 +52,8 @@ import {
 import { keysOf, said, subtasksOf, whyOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-// A gate's verdict with its fields: the human's act, or decide's.
-export type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
+// The human's verdict at the gate with its fields.
+type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
   Extract<FactoryAct, { do: 'go' }>,
   'do'
 >
@@ -93,11 +89,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     patch(r, { class: cls, class_by: by, ...(by === 'human' && { reviewers: null }) }) // the human's: its own count again
     if (by !== 'default') logHere(r, `class ${cls} (${by})`) // the default's: no news
   }
-  // An item's class, set once: decide's answer (one of the built-in classes), else the default.
-  const fixClass = (r: ItemRow, answer?: string) => {
-    if (must(r.project, r.key).class != null) return
-    if (answer && Object.hasOwn(FACTORY_CLASSES, answer)) return setClass(r, answer, 'decide')
-    setClass(r, FACTORY_CLASS, 'default')
+  // An item with no class gets the default one.
+  const fixClass = (r: ItemRow) => {
+    if (must(r.project, r.key).class == null) setClass(r, FACTORY_CLASS, 'default')
   }
   // A started item raised (raiseOf): by the rules as its commits and its steps now have it, before its review opens on
   // them, or to what a protected path asks for.
@@ -117,8 +111,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const { reviewers } = classLimits(FACTORY_PROTECTED_CLASS)
     raise(r, { class: FACTORY_PROTECTED_CLASS, reviewers }, 'protected')
   }
-  // A class that a rule set the last time goes before the rules are read again: they may have changed. decide's class that
-  // it replaced does not come back: with no rule for the item any more, it gets the default one.
+  // A class that a rule set the last time goes before the rules are read again: they may have changed. With no
+  // rule for the item any more, it gets the default one.
   const unrule = (r: ItemRow) => r.class_by === 'rule' && patch(r, { class: null, class_by: null })
   // As its run starts: the rules of now, which the run then keeps. They may be other ones than it went on the line with,
   // or none had a say then (an error in the settings). The human's class stays, with its own count of reviewers. Not read
@@ -166,11 +160,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const autopass = (r: ItemRow) => {
     unrule(r)
     if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
-    if (isDrafted(r.prompt)) return void patch(r, said(because('drafted', {}))) // no rule and no model confirms what the foreman wrote
+    if (isDrafted(r.prompt)) return void patch(r, said(because('drafted', {}))) // no rule confirms what the foreman wrote
     const p = autopassOf(r, config(r.project), paused(r.project), () => mods().weekSpent(r.project))
     if ('rule' in p) return go(r, because('goByRule', { rule: p.rule }), {}, { by: `rule ${p.rule}` })
     patch(r, said(p.why))
-    mods().escalate(r, 'gate', 0, r.prompt)
   }
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
   // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
@@ -384,8 +377,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       throw new Error(`${key} is already on the line (${placeOf(old)})`)
   }
   // A human's enqueue of one ticket: proposed, a new run of its key (the earlier one's row in factory_runs), its facts
-  // checked as any source's; ready, at once the human's go (J1–J5 asked as advice), else it waits with why till its
-  // ticket changes (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
+  // checked as any source's; ready, at once the human's go, else it waits with why till its ticket changes
+  // (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
   function put(
     project: ProjectId,
     key: string,
@@ -406,8 +399,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
         ) // its report is on the item alone
-      const late = old && suspectOf(store.defectsOn(old))
-      if (late) throw new Error(`${key} waits for you to say whether ${late.fix.slice(0, 12)} repaired a defect of it`)
       if (old?.step && isOwn(old.step) && baseOf(old.step) === 'window')
         throw new Error(
           `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or skip it`,
@@ -512,12 +503,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     return { items, skipped }
   }
   // The human's go on a proposed ticket: queued (one with open blockers waits for them, checked again before it starts).
-  // J1–J5 asked as advice.
   const toLine = (r: ItemRow, reason: FactoryWhy, w?: By) => {
     go(r, reason, {}, w)
     const by = keysOf(r.blocked_by)
     patch(r, said(r.blocked ? because('blockers', { keys: by.join(', '), off: '' }) : null))
-    mods().advise(r)
     return mods().view(must(r.project, r.key))
   }
   // A ticket at the gate read again (protocol.ts FactoryFact): what it keeps of it as read; a fact failed: its reason
@@ -667,8 +656,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
-  // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. conf: the decide model's p.
-  async function gateBy(p: GateCall, by: string, conf: number | null = null): Promise<FactoryItem> {
+  // first, queued: the human's go; this one deferred after it). kind: set with the verdict.
+  async function gate(p: GateCall): Promise<FactoryItem> {
     if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase()))
       throw new Error(`${p.key}'s kind and blockers are its ticket's (its text and blocked-by links): edit the ticket`)
     if (p.blockedBy !== undefined && p.verdict !== 'go') throw new Error(`blockedBy goes with go, not ${p.verdict}`)
@@ -682,18 +671,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (p.rows !== undefined && (!r.writes || p.verdict !== 'go'))
       throw new Error('rows go with go on a batch of tracker writes')
     const note = p.note?.trim() || null,
-      w = byOf(by, conf),
-      agent = by !== 'the human',
-      words = note && (agent ? gist(note) : note)
-    // a defer's or kill's why: an agent's by, its gist; the human's own note as it is
-    const byWhy = (code: 'deferred' | 'killed', withNote: 'deferredNote' | 'killedNote') =>
-      agent
-        ? words
-          ? because(withNote, { by, note: words })
-          : because(code, { by })
-        : note
-          ? because('other', { text: note })
-          : because(code, { by: 'the human' })
+      w = { by: 'the human' }
+    const byWhy = (code: 'deferred' | 'killed') => (note ? because('other', { text: note }) : because(code, w))
     if (!atGate(placeOf(r)))
       throw new Error(`${r.key} is at ${placeOf(r)}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
@@ -705,7 +684,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // a fact failed: the ticket read again first
       const v = await mods().specTicket(r.project, r.key, true)
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
-      if (v.children?.length && by === 'the human' && placeOf(must(r.project, r.key)) === placeOf(r)) {
+      if (v.children?.length && placeOf(must(r.project, r.key)) === placeOf(r)) {
         // an epic at the gate: its open tickets go on, it leaves
         const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null)
         if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join('; '))
@@ -739,10 +718,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       if (p.verdict === 'go') {
         cycleOf(r.project, r.key, blockers)
-        const ruled = by.startsWith('decide:') // the week cap's, as a rule's
         go(
           r,
-          words ? because(ruled ? 'goByNote' : 'byNote', { by, note: words }) : because(ruled ? 'goBy' : 'by', { by }),
+          note ? because('byNote', { ...w, note }) : because('by', w),
           {
             ...kind, // the rules read it
             ...(blockers.length && {
@@ -756,7 +734,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       } else if (p.verdict === 'research') {
         // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
         const prompt =
-          `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note && !agent ? `\n\n${note}` : ''}\n\n`
+          `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note ? `\n\n${note}` : ''}\n\n`
           + '## Acceptance criteria\n- the questions the task leaves open are named and each answered, or marked as unknown with what would answer it\n'
           + '- the options for doing it are compared, each with its cost and its risk\n- one option is recommended, with why\n\n'
           + `## The task\n\n${r.prompt
@@ -770,25 +748,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             now = Date.now()
           store.putResearch(r.project, key, prompt, r.key, now)
           ruled(must(r.project, key))
-          log(
-            { project: r.project, key, run: 1 },
-            null,
-            'queued',
-            `research for ${r.key}${agent ? ` by ${by}` : ''}`,
-            w,
-          )
+          log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}`, w)
           const after = because('after', { key })
           if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
           else (logHere(r, after, w), patch(r, said(after)))
         })()
         setTimeout(mods().tick)
-      } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred', 'deferredNote'), {}, w)
-      else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed', 'killedNote'), {}, w)
+      } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred'), {}, w)
+      else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed'), {}, w)
       else {
         // clarify
         if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
         if (!note) throw new Error('clarify needs a note: what to clarify')
-        const what = agent ? because('clarifyBy', { by, note: gist(note) }) : because('clarify', { note })
+        const what = because('clarify', { note })
         logHere(r, what, w)
         patch(r, said(what))
         mods().status(r.project, r.key)
@@ -798,9 +770,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     })()
     return mods().view(must(r.project, r.key))
   }
-  // The human's verdict at the gate (gateBy), journaled.
+  // The human's verdict at the gate, journaled.
   async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
-    const i = await gateBy({ ...a, project: r.project, key: r.key, verdict }, 'the human')
+    const i = await gate({ ...a, project: r.project, key: r.key, verdict })
     const now = must(i.project, i.key)
     if (verdict === 'go' && atGate(placeOf(now))) return // shown the foreman's criteria first: no go yet
     store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())
@@ -958,8 +930,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     raise,
     raiseClass,
     startRules,
-    fixClass,
-    gateBy,
     cycleOf,
     intakePoll,
     recheck,

@@ -61,7 +61,7 @@ export const COLUMNS = {
 export type Column = keyof typeof COLUMNS
 export const columnOf = (p: Phase) => (Object.keys(COLUMNS) as Column[]).find((c) => COLUMNS[c].some((x) => x === p))!
 
-// What fmt reads besides the item: its project's items (queue place, blockers), settings, decisions, merge queue,
+// What fmt reads besides the item: its project's items (queue place, blockers), settings, merge queue,
 // release; the host's out providers; whether the project is halted.
 export interface FmtCtx {
   items?: FactoryItem[]
@@ -131,7 +131,6 @@ function youOf(i: FactoryItem): string | null {
           go: () => 'put on line?',
           watch: (n) => `watch ${n.note}`,
           merge: () => `merge ${prN(i)}?`,
-          defect: () => 'defect?',
         },
         n,
       )

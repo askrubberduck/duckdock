@@ -1,7 +1,7 @@
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryFact, FactoryJudgment, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
+import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
 // The readiness card's words (protocol.ts FactoryReady), the app's and the TUI's alike: a fact's label and its detail
-// or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the gate's judgment, the prompt's
+// or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
 import { stopsReady } from '../tickets-shared.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
@@ -87,14 +87,6 @@ export const fixesOf = (r: FactoryReadyRow) => {
 }
 export const fixLine = (r: FactoryReadyRow) =>
   stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) })
-// A judgment's label, and its model's advice (shadow: not admitted) or who decides it.
-export const judgmentText = (j: FactoryJudgment) => ({
-  label: t(`factory.ready.j.${j.id}`),
-  text:
-    j.answer === null
-      ? t('factory.ready.gateDecides')
-      : t(j.shadow ? 'factory.ready.shadow' : 'factory.ready.advice', { answer: j.answer }),
-})
 // where: the project and host; protected: the line's globs, whose paths a change touches need the human's accept.
 export function lineTags(r: FactoryReady, where: string): { text: string; warn?: true }[] {
   const l = r.line
@@ -145,10 +137,6 @@ export function readyDoc(r: FactoryReady, where: string): string {
             '',
           ]),
         ]),
-    ...r.judgments.map((j) => {
-      const w = judgmentText(j)
-      return `- ? ${w.label} — ${w.text}`
-    }),
     '',
     ...(one && !one.ready ? [`**${fixLine(one)}**`, ''] : []),
     ...(one ? [`## ${t('factory.ready.brief')}`, '', ...brief(one), ''] : []),

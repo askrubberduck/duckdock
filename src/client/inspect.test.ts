@@ -5,7 +5,7 @@ import { inspectOf, type InspectData } from './inspect.ts'
 import { item, log } from './lane-fixture.ts'
 
 const now = Date.UTC(2026, 10, 3, 14, 0)
-const data = (o: Partial<InspectData> = {}): InspectData => ({ items: [], log: [], decisions: [], now, ...o })
+const data = (o: Partial<InspectData> = {}): InspectData => ({ items: [], log: [], now, ...o })
 
 test('a reviewed item: its failed criterion and its open finding', () => {
   const r: FactoryReview = {

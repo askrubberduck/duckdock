@@ -346,9 +346,6 @@ describe('the readiness card', () => {
       line: [true, ''],
       epic: [true, '0'],
     })
-    expect(one.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual(
-      ['one_task', 'clear', 'fits', 'injected', 'duplicate'].map((id) => [id, null, true]),
-    ) // no model admitted: shadow
     expect(one.rows[0]!.ready).toBe(true)
     expect(facts((await ready('ENG-2')).rows[0]!)).toMatchObject({ criteria: [false, '0'], kind: [false, ''] })
     const three = (await ready('ENG-3')).rows[0]!

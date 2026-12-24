@@ -10,8 +10,6 @@ import type { Changes } from 'bun:sqlite'
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute). A document's acceptor may be a role: the same read-only role chat, its verdict
 // factory_outcome.
-// Before the human, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
-// dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
 import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
@@ -19,7 +17,6 @@ import {
   because,
   type Disputed,
   needOf,
-  factoryOf,
   lineConfig,
   lineModels,
   reviewerOrder,
@@ -29,7 +26,6 @@ import {
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
   type FactoryNext,
@@ -37,7 +33,6 @@ import {
   type FactoryRelease,
   type FactoryRole,
   type FactoryRoute,
-  type FactorySubject,
   type FactoryVerdict,
   type FactoryMerge,
   type FactoryWhy,
@@ -64,19 +59,17 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
-import type { gateEnv, Question } from './decide.ts'
+import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
 import { createCut } from './factory-cut.ts'
-import { createDecide } from './factory-decide.ts'
 import { createEngine } from './factory-engine.ts'
 import { createForeman } from './factory-foreman.ts'
-import { createGate, type GateCall } from './factory-gate.ts'
+import { createGate } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
 import { createJournal } from './factory-journal.ts'
-import { createLate } from './factory-late.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
@@ -96,7 +89,6 @@ import {
   askOf,
   createFactoryStore,
   viewStates,
-  type DecisionRow,
   type By,
   type ItemPatch,
   type ItemRow,
@@ -176,7 +168,6 @@ export type Deps = {
   bindings: Bindings
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 } & Machine
-type DecideModel = { spec: string; admit: number; admitN: number; admitStops: number; votes: number; pass: number }
 type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
 // others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.
@@ -290,7 +281,6 @@ export type Ctx = Deps & {
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: ItemRow | RunRow, name: string): Session | null
-  freshRole(r: ItemRow, name: string): void
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
   onRoleSession(s: Session): void
@@ -298,18 +288,12 @@ export type Ctx = Deps & {
   accepting(r: ItemRow): string | null
   roleOwes(r: ItemRow, name: string): boolean
   acceptorOf(r: ItemRow): FactoryAcceptor
-  disputeBy(
-    p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
-    by: string,
-    conf?: number | null,
-  ): FactoryItem
+  disputeBy(p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string }, by: string): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
-  gateBy(p: GateCall, by: string, conf?: number | null): Promise<FactoryItem>
   readTicket(project: ProjectId, k: string): Promise<TicketView> // refused: no ticket of the mapped tracker here
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
-  fixClass(r: ItemRow, answer?: string): void
   startRules(r: ItemRow): void // the project's, as its run starts
   raise(r: ItemRow): void // by its rules, on its work as it is now
   raiseClass(r: ItemRow): void
@@ -325,22 +309,7 @@ export type Ctx = Deps & {
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
   // factory-journal.ts: the journal, the week cap's count.
   weekSpent(project: ProjectId): number
-  openOf(d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>): ItemRow | null
-  decisionOf(d: DecisionRow): FactoryDecision
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
-  pinned(spec: string): string // an eval's model
-  // factory-decide.ts: the decide model's fast answers, its admission and evals.
-  surely(
-    project: ProjectId,
-    q: Question,
-    state: string,
-  ): Promise<{ by: string; p: number; usd: number; answer: string | null } | null>
-  escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
-  thinks(r: ItemRow): boolean // its dispute or question is still with the decide model
-  decideOf(project: ProjectId): DecideModel | null
-  admitted(project: ProjectId, q: string, dc: DecideModel): boolean
-  advise(r: ItemRow): void
-  decideTick(project: ProjectId): void
   // factory-release.ts: the PR, its ticket's status, held windows, escape, the poll.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
   owed(r: ItemRow): Promise<void>
@@ -356,8 +325,6 @@ export type Ctx = Deps & {
     env: Record<string, string>,
   ): Promise<{ code: number | null; stderr: string }>
   prPoll(): void
-  // factory-late.ts: later commits that repair landed work.
-  late(project: ProjectId, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<void>
   // factory-cut.ts: [factory.release]'s cut and its sign-off.
   cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<unknown>
   signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
@@ -377,7 +344,7 @@ export type Ctx = Deps & {
     facts: string,
     stat: { dir?: string; args: string[] } | null,
   ): Promise<void>
-  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed', back?: boolean): void
+  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
   lessonOf(l: LessonRow): FactoryLesson
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
@@ -489,7 +456,7 @@ export function createFactory({
       (s) => {
         const { steps, rules, ...f } = { ...DEFAULTS, ...s.factory },
           line = !ownLine(project).error && { ...(steps && { steps }), ...(rules && { rules }) }
-        return s.factory ? factoryOf(lineConfig({ ...f, ...line }, s.tasks)) : null
+        return s.factory ? lineConfig({ ...f, ...line }, s.tasks) : null
       },
       null,
     ),
@@ -645,10 +612,8 @@ export function createFactory({
   const { api: line } = createLine(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: journal, ...jn } = createJournal(deps)
-  const { api: decide, ...dc } = createDecide(deps, mods)
   const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
-  const { acts: lateActs, ...lt } = createLate(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps)
   const { api: metrics, ...m } = createMetrics(deps, mods)
@@ -661,7 +626,6 @@ export function createFactory({
     ...gateActs,
     ...releaseActs,
     ...cutActs,
-    ...lateActs,
   })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
@@ -679,10 +643,8 @@ export function createFactory({
     ...g,
     ...wr,
     ...jn,
-    ...dc,
     ...rl,
     ...ct,
-    ...lt,
     ...mg,
     ...ls,
     ...m,
@@ -758,7 +720,6 @@ export function createFactory({
     ...line,
     ...writes,
     ...journal,
-    ...decide,
     ...release,
     ...cut,
     ...lessons,

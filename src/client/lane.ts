@@ -13,12 +13,9 @@ import {
   because,
   factOf,
   type AgentKind,
-  DECIDE_QUESTIONS,
-  type DecideQuestion,
   FACTORY_CLASSES,
   FACTORY_DEFAULTS,
   FACTORY_LOOP,
-  type FactoryDecision,
   type FactoryHalt,
   type FactoryItem,
   type FactoryLog,
@@ -172,7 +169,7 @@ export const lineProjects = (r: Result<'factory.list'>) => {
   return [...new Set([...having('config'), ...r.items.map((i) => i.project), ...having('halted'), ...having('paused')])]
 }
 // A halt as the line shows it: who, and when.
-export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
+export const haltText = (h: FactoryHalt) => `${byText(h.by)} · ${fmtTime(h.at)}`
 
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 type Lane = (typeof LANES)[number]
@@ -302,13 +299,9 @@ export const needText = (n: Shown): string =>
       go: () => t('lane.need.go'),
       watch: (n) => n.note,
       merge: () => t('lane.need.merge'),
-      defect: () => t('lane.need.defect'),
     },
     n,
   )
-// What a late defect asks: the commit that may have repaired the item's work.
-export const defectText = (n: WaitOf<'defect'>) =>
-  t('factory.q.defect', { sha: short(n.fix), n: n.lines, subject: n.subject })
 // A merged run's window: what is left of it (ms) and how long it is (days); null without one.
 export const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
   i.heldUntil ? { left: Math.max(0, i.heldUntil - now), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays } : null
@@ -566,8 +559,6 @@ const CARD = [
   'dropCriterion',
   'choose',
   'seen',
-  'defect',
-  'notDefect',
   'go',
   'goAll',
   'kill',
@@ -843,53 +834,27 @@ export const reviewLine = (r: FactoryReview) =>
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
-// A journal move's by as the screens say it: the human → you, decide:<spec> → decide, opinion:<spec> → second
-// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, foreman (a rule of its level) → the foreman, a rule as is; then its p (.96). null, the line's own move: ''.
-export const fp = (p: number) => {
-  const n = Math.round(p * 100)
-  return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
-}
-export function byText(by: string | null, p: number | null): string {
+// A journal move's by as the screens say it: the human → you, decide:<spec> (a model before 0.14.0) → decide, opinion:<spec> → second
+// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, foreman (a rule of its level) → the foreman, a rule as is. null, the line's own move: ''.
+export function byText(by: string | null): string {
   if (!by) return ''
   const [k, name] = by.split(/:(.*)/)
-  const who =
-    by === 'the human'
-      ? t('factory.by.human')
-      : k === 'decide'
-        ? t('factory.by.decide')
-        : k === 'opinion'
-          ? t('factory.by.opinion')
-          : k === 'product'
-            ? t('factory.by.product')
-            : k === 'foreman'
-              ? t('foreman.name')
-              : k === 'role'
-                ? name!
-                : by
-  return p == null ? who : `${who} ${fp(p)}`
+  return by === 'the human'
+    ? t('factory.by.human')
+    : k === 'decide'
+      ? t('factory.by.decide')
+      : k === 'opinion'
+        ? t('factory.by.opinion')
+        : k === 'product'
+          ? t('factory.by.product')
+          : k === 'foreman'
+            ? t('foreman.name')
+            : k === 'role'
+              ? name!
+              : by
 }
 
-// Decide's answers on an item's run (factory.list's decisions): the latest a question, in DECIDE_QUESTIONS order.
-export const stagesOf = (ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>
-  ds
-    .filter((d): d is FactoryDecision & { question: DecideQuestion } => !!d.question)
-    .filter((d) => d.project === i.project && d.key === i.key && d.run === i.run)
-    .sort((a, b) => b.id - a.id)
-    .filter((d, n, xs) => xs.findIndex((x) => x.question === d.question) === n)
-    .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
-export type Stages = ReturnType<typeof stagesOf>
-// Who gave them (their models' byText, decide or second opinion), and what those in effect settled: the first word an answer
-// is; '' with none in effect (the matter is the human's).
-export const stagesBy = (s: Stages) => {
-  const whoOf = (xs: Stages) => [...new Set(xs.map((x) => byText(x.by, null)))].join(' · ')
-  const on = s.filter((x) => x.outcome === 'applied' && !(x.question === 'keep' && x.verdict === 'drop')) // a drop is the human's
-  const settled = [on.find((x) => answerWord(x.verdict))?.verdict, whoOf(on)].filter(Boolean).join(' · ')
-  return { who: whoOf(s), settled }
-}
-// A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
-export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')
-
-// The gate's verdict a journal row says (hostd's gateBy): a move out of the gate; a revision by the product before 0.12.0
+// The gate's verdict a journal row says (hostd's gate): a move out of the gate; a revision by the product before 0.12.0
 // (a go of a dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
 // (it stays proposed); an epic's go (it leaves, split into its tickets).
 const VERDICT: Partial<Record<Place, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
@@ -905,14 +870,14 @@ export function verdictOf(r: FactoryLog): GateVerdict | undefined {
   return VERDICT[r.to]
 }
 
-// A queue row's path, oldest first: each run's entry, each gate verdict (one step: who decided, its p), the rail's
+// A queue row's path, oldest first: each run's entry, each gate verdict (one step: who decided), the rail's
 // stations passed (railOf, none ahead, no run not started), then where it stands: at the gate, in the queue, or
 // railOf's current.
 export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const rows = log.filter((l) => l.key === i.key && l.project === i.project).sort((a, b) => a.ts - b.ts)
   const started = new Set(rows.filter((r) => isBegun(r.to)).map((r) => r.run))
   const steps = rows.flatMap((r): Station[] => {
-    const by = byText(r.by, r.p),
+    const by = byText(r.by),
       who = { run: r.run, ts: r.ts, reason: r.reason, ...(by && { by }) }
     if (!r.from) return [{ kind: 'in', mark: 'd', ...who }]
     const verdict = verdictOf(r)
@@ -986,7 +951,7 @@ export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'code'>): Rework | 
   r.from === 'build' && r.to === 'build' && r.code === 'retry'
     ? 'retry'
     : (r.from && REWORK[`${baseOf(r.from)}>${baseOf(r.to)}`]) || null
-// A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
+// A path step as one line: a gate step gate · go · you · its class, another its station and who moved it. Its
 // agent is not in it: the screens draw it in its colour after.
 // label: a station's word (a screen's own words; the app's stationLabel).
 export const pathText = (s: Station, label: (s: Station) => string = stationLabel) =>

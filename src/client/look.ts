@@ -70,7 +70,7 @@ export const AGENT_NAME: Record<AgentKind, string> = {
   antigravity: 'Antigravity',
   grok: 'Grok',
 }
-// TypeSafe's name: the factory's decide and watch model, a usage row's maker beside the agents.
+// TypeSafe's name: a gate's model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 
 // A chat's mark (store.ts MARKS): its text glyph (the TUI's) and role. working and bg are a dot in their own colours,

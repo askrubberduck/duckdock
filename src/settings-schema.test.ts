@@ -18,9 +18,9 @@ test("lenient: the deepest wrong key goes, an array's field whole, a table missi
     settings: { scripts: { run: { api: { command: 'y' } } } },
     dropped: ['project.scripts.run.dev.command must be a string'],
   })
-  expect(lenient({ factory: { decide: { y: 1 } } })).toEqual({
-    settings: { factory: { decide: {} } },
-    dropped: ['unknown setting project.factory.decide.y'],
+  expect(lenient({ factory: { foreman: { y: 1 } } })).toEqual({
+    settings: { factory: { foreman: {} } },
+    dropped: ['unknown setting project.factory.foreman.y'],
   })
   expect(lenient({ prompt: 'p', files: [1], factory: { maxUsd: 0 } })).toEqual({
     settings: { prompt: 'p', factory: {} },

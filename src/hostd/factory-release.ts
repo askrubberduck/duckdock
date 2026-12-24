@@ -32,7 +32,7 @@ import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
 import { heldOf, heldUntil, landedOutside } from './factory-policy-release.ts'
 import { raiseOf } from './factory-policy-rules.ts'
 import { tableOf } from './factory-policy-verdict.ts'
-import { descOf, fastLines, statusText, unready, isDoc, FP } from './factory-policy.ts'
+import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitRun, tryGit } from './git.ts'
@@ -121,7 +121,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           pr: store.movedTo(r, 'pr'),
           merged: store.movedTo(r, 'window'),
           runs: store.runStates(r.project, r.key),
-          fast: fastLines(store.fastOf(r)),
           why: whyOf(r.why),
         }),
       )
@@ -178,7 +177,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         !r
         || !c
         || c.tracker === false
-        || (placeOf(r) === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)
+        || (placeOf(r) === 'proposed' && !unready(r, whyOf(r.why)))
         || placeOf(r) === 'deferred'
       )
         return
@@ -469,10 +468,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         `escaped: ${reason ?? 'reverted'}`,
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
-    // one with a late defect is harmed already
-    const ended = (r: ItemRow | RunRow) => {
-      if (!store.defectsOn(r).some((d) => d.state === 'defect')) mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
-    }
+    const ended = (r: ItemRow | RunRow) => mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
       if (now.report) logHere(now, 'report closed (escaped)') // nothing left to see
@@ -788,8 +784,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         )
       })
     }
-    for (const x of db.projects())
-      if (x.git && config(x.id)) once(`late\n${x.id}`, () => mods().late(x.id, heads, fetched))
     // A run before pr whose work merged outside the line; one with its PR, after its own PR's state (below).
     for (const x of db.projects())
       if (x.git && config(x.id) && !halted(x.id))

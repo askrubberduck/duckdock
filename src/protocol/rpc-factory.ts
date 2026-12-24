@@ -1,6 +1,6 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
-import type { FactoryDecision, FactoryEval } from './factory-decisions.ts'
+import type { FactoryDecision } from './factory-decisions.ts'
 import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
@@ -54,8 +54,7 @@ export interface FactoryMethods {
   // now, with kind busy (the hub asks again). Only the hub's connection, with its epoch (hub.join).
   'factory.release': FactoryItem
   // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
-  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. decisions:
-  // of the matters still open, those pending (the human's), under way, or decide's answers (listed). lessons: those
+  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. lessons: those
   // proposed (the human's to approve). providers: the host's out ones. A fact of one project goes into LineProject, one
   // of the host into host: the factory notification (server.ts factorySeen) then sees it.
   'factory.list': {
@@ -64,7 +63,6 @@ export interface FactoryMethods {
     host: { wip: number | null; next: FactoryNext }
     log: FactoryLog[]
     events: FactoryEvent[]
-    decisions: FactoryDecision[]
     lessons: FactoryLesson[]
     providers: ProviderOut[]
   }
@@ -86,8 +84,7 @@ export interface FactoryMethods {
   //   At the gate: go queues it (an agent's FP-<n> gets a ticket in the repo's mapped tracker first, and its key; none
   //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
   //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
-  //   queued at once, this one deferred (reason "after FP-<n>"). A clarify whose note starts with J1–J5 or a question's
-  //   name (one_task, clear, fits, injected, duplicate) is the human's no to that question (FactoryEval.question).
+  //   queued at once, this one deferred (reason "after FP-<n>").
   //   kind: an FP-<n>'s kind from now on. class: the human's class. blockedBy: an FP-<n>'s, each on the line or a ticket
   //   of the mapped tracker, no cycle; a ticket's kind and blockers are its own: refused. rows: a write batch's checked
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
@@ -165,8 +162,6 @@ export interface FactoryMethods {
   'factory.resume': {}
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
-  // The human runs the project's decide model over each question's recorded set (FactoryEval.question).
-  'factory.decide_eval': FactoryEval[]
   // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
   // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
   'factory.lessons': FactoryLesson[]

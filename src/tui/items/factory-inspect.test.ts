@@ -3,14 +3,13 @@ import { expect, test } from 'bun:test'
 import { inspectOf } from '../../client/inspect.ts'
 import { factoryItem, logRow } from '../../client/lane-fixture.ts'
 import { asProjectId } from '../../ids.ts'
-import { type FactoryDecision } from '../../protocol.ts'
 import { inspectLines } from './factory-inspect.ts'
 import type { Cell } from './pop.ts'
 
 // The factory's cells (factory-term.ts) and the inspector's lines (factory-inspect.ts): the card's details.
 const txt = (l: Cell[]) => l.map((x) => (x === 'spin' ? '⠋' : x[0])).join('')
 const p1 = asProjectId('p1')
-// DD-7 under review: in, the gate's go by decide at .96 (its class), its run by claude and check passed; its three
+// DD-7 under review: in, the gate's go, its run by claude and check passed; its three
 // criteria, one failed, codex reviewing.
 const reviewed = {
   items: [
@@ -36,40 +35,19 @@ const reviewed = {
   ],
   log: [
     logRow(1, 1, null, 'proposed', null, 'DD-7'),
-    { ...logRow(1, 2, 'proposed', 'queued', null, 'DD-7'), by: 'decide:claude', p: 0.96 },
+    logRow(1, 2, 'proposed', 'queued', null, 'DD-7'),
     logRow(1, 3, 'queued', 'build', null, 'DD-7'),
     logRow(1, 4, 'build', 'check', null, 'DD-7'),
     logRow(1, 5, 'check', 'review', null, 'DD-7'),
   ],
 }
 
-// DD-142: the criteria inline; ◆ decide's answers.
-test("the inspector's panel: the criteria with their results, decide's answers", () => {
+// DD-142: the criteria inline.
+test("the inspector's panel: the criteria with their results", () => {
   const [i] = reviewed.items
-  const decision: FactoryDecision = {
-    id: 1,
-    project: p1,
-    key: 'DD-7',
-    run: 1,
-    subject: 'gate',
-    matter: 'fix it',
-    verdict: 'go',
-    reason: 'small',
-    text: null,
-    question: 'one_task',
-    p: 0.96,
-    by: 'decide:typesafe',
-    watch: null,
-    outcome: 'applied',
-    watchUsd: 0,
-    ts: 0,
-    updatedAt: 0,
-  }
-  const ls = inspectLines(
-    inspectOf(i!, { items: reviewed.items, log: reviewed.log, decisions: [decision], now: 0 }),
-    110,
-    { goal: 'ship v2', where: 'duckdock · mini-1' },
-  ).map(txt)
+  const ls = inspectLines(inspectOf(i!, { items: reviewed.items, log: reviewed.log, now: 0 }), 110, {
+    goal: 'ship v2',
+    where: 'duckdock · mini-1',
+  }).map(txt)
   expect(ls.some((l) => /✓ one\s+✕ two\s+· three/.test(l))).toBe(true)
-  expect(ls.join('\n')).toMatch(/one_task .*\.96/)
 })

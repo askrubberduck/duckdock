@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Agents › TypeSafe: the factory's decision model on every host, a row per host with its key and model.
+// Settings › Agents › TypeSafe: a decision model on every host, a row per host with its key and model.
 import { saveKey } from '../client/env-list.ts'
 import { typesafeOf } from '../client/models.ts'
 import { usePageRead } from '../client/scope.ts'
@@ -105,7 +105,7 @@ export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
+// TypeSafe on the host: the System One decisions API a gate may use (protocol.ts GateConfig), not a
 // chat agent. Its key, model and base URL HostSettings.decision.typesafe's (typesafeOf); its key TYPESAFE_KEY by default.
 function TypeSafe({
   client,

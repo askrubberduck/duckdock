@@ -25,7 +25,6 @@ import {
   roundLine,
   stationWord,
   outcomeText,
-  defectText,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
@@ -145,11 +144,11 @@ export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string
     outcomeText(o),
     o,
   ])
-const ACTED = ['go', 'merge', 'defect'] as const
+const ACTED = ['go', 'merge'] as const
 type Acted = (typeof ACTED)[number]
 export const hasActs = (n: Shown): n is { [K in Acted]: WaitOf<K> }[Acted] =>
   (ACTED as readonly string[]).includes(n.kind)
-// The answers of the gate's, a merge's and a late defect's need, their keys /factory's: the key, its word, the act. A write
+// The answers of the gate's and a merge's need, their keys /factory's: the key, its word, the act. A write
 // batch goes on only in /factory, where its rows show.
 export type NeedAct = [key: string, word: string, act: FactoryAct]
 export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
@@ -165,10 +164,6 @@ export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
         return pick ? acts.toSorted((a, b) => Number(b[2].do === pick) - Number(a[2].do === pick)) : acts
       },
       merge: ({ id }) => [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]],
-      defect: () => [
-        ['y', t('factory.defect'), { do: 'defect' }],
-        ['n', t('factory.notDefect'), { do: 'notDefect' }],
-      ],
     },
     n,
   )
@@ -236,9 +231,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                 ? whyLine(need.why)
                 : need.kind === 'go'
                   ? whyLine(i.why)
-                  : need.kind === 'defect'
-                    ? defectText(need)
-                    : ''
+                  : ''
     const keys =
       need.kind === 'hold'
         ? [resolveKeys(i, advisedFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')

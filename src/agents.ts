@@ -24,8 +24,6 @@ export interface AgentTraits {
   // Its chat can be a factory role's: read-only by its plan mode and denied tools (settings refuse
   // any other).
   roles: boolean
-  // A factory decision (watch, decide: a claude GateConfig) runs on its models: one turn, no tools.
-  decides: boolean
   // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item, or do a
   // project's step that does not commit.
   reviews: boolean
@@ -125,7 +123,6 @@ export const AGENT_TRAITS = {
     anthropic: true,
     plan: true,
     roles: true,
-    decides: true,
     reviews: true,
     transcripts: true,
     commands: true,
@@ -186,7 +183,6 @@ export const AGENT_TRAITS = {
     anthropic: false,
     plan: true,
     roles: false,
-    decides: false,
     reviews: true,
     transcripts: true,
     commands: true,
@@ -245,7 +241,6 @@ export const AGENT_TRAITS = {
     anthropic: false,
     plan: false,
     roles: false,
-    decides: false,
     reviews: false,
     transcripts: false,
     commands: true,
@@ -299,7 +294,6 @@ export const AGENT_TRAITS = {
     anthropic: false,
     plan: true,
     roles: false,
-    decides: false,
     reviews: false,
     transcripts: false,
     commands: false,
@@ -349,7 +343,6 @@ export const AGENT_TRAITS = {
     anthropic: false,
     plan: true,
     roles: false,
-    decides: false,
     reviews: false,
     transcripts: false,
     commands: true,

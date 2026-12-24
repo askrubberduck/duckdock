@@ -734,37 +734,6 @@ test("a card's Log and Diff, only with its workspace listed (M17)", async () => 
   n.done()
 })
 
-test('the Decide picker writes factory.decide.model to the local settings', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  await mock.call('local', 'settings.setHost', { patch: { typesafe: { model: 'jev-9' } } })
-  const calls: [string, any][] = []
-  const call = (h: string, m: string, p: any) => (
-    h === 'local' && m === 'settings.setLocal' && calls.push([m, p]),
-    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
-  )
-  const m = await mount({ tickets: mockTickets(), call } as never)
-  const picker = async () =>
-    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Decide')!.sub!
-  const set = async () => (await picker()).find((x) => x?.checked)!.label
-  expect((await picker()).map((x) => x!.label)).toEqual([
-    'Off',
-    'TypeSafe (jev-9)',
-    ...['opus', 'sonnet', 'haiku'].map((x) => `Claude Code ${x}`),
-  ])
-  for (const x of ['TypeSafe (jev-9)', 'Claude Code haiku', 'Off']) {
-    await m.lineMenu(`demo · local › Decide › ${x}`)
-    expect(await set()).toBe(x)
-  }
-  expect(calls).toEqual(
-    [{ agent: 'typesafe' }, { agent: 'claude', model: 'haiku' }, false].map((model) => [
-      'settings.setLocal',
-      { project: 'p1', patch: { factory: { decide: { model } } } },
-    ]),
-  )
-  m.done()
-})
-
 test("a ticket's class: its menu sets another", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -1004,7 +973,6 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
       ],
       events: [],
       lessons: [],
-      decisions: [],
     }
   }) as never
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'feed' })
@@ -1157,7 +1125,6 @@ test('the strip: an approval opens its chat, broken settings open their project'
       items: [],
       projects: { [p1]: lineProject({ settingsError: 'line 2: dup key' }) },
       lessons: [],
-      decisions: [],
     }
   }) as never
   const opened: string[] = []

@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { codesFromReasons, productGone, racesOver, standingFromState } from './factory-store-line.ts'
+import { codesFromReasons, decideGone, productGone, racesOver, standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -189,7 +189,6 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       run INTEGER NOT NULL DEFAULT 1,
       by TEXT,
-      p REAL,
       code TEXT
     )
   `,
@@ -297,10 +296,7 @@ export function factoryTables(raw: Database) {
   // The journal (FactoryDecision): the decisions on the items' matters, the human's too. at: the
   // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; pending,
   // sent, turns: the product's, before 0.12.0.
-  // journal: the journal as the watch saw it when the decision was made, before 0.12.0.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
-  // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so);
-  // advice: asked on the human's own go, journaled only.
   table(
     raw,
     `
@@ -325,41 +321,14 @@ export function factoryTables(raw: Database) {
       ts INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       revises INTEGER,
-      journal TEXT,
-      criterion TEXT NOT NULL DEFAULT '',
-      question TEXT,
-      p REAL,
-      hash TEXT,
-      advice INTEGER NOT NULL DEFAULT 0
+      criterion TEXT NOT NULL DEFAULT ''
     )
   `,
   )
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
-  // Each run of the decide model over a question's recorded set (FactoryEval, decideEval), made as it starts, its dollars
-  // added as they come; stops, allow, refuse, undecided: its FactoryMisses (NULL: an eval before they were counted, no admission);
-  // done: run through. The latest done is the admission's, and the weekly's last time.
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_watch_evals (
-      project TEXT NOT NULL,
-      model TEXT NOT NULL,
-      n INTEGER NOT NULL,
-      agree INTEGER NOT NULL,
-      at INTEGER NOT NULL,
-      weekly INTEGER NOT NULL DEFAULT 0,
-      watch_usd REAL NOT NULL DEFAULT 0,
-      done INTEGER NOT NULL DEFAULT 0,
-      question TEXT NOT NULL DEFAULT '',
-      stops INTEGER,
-      allow INTEGER,
-      refuse INTEGER,
-      undecided INTEGER
-    )
-  `,
-  )
   productGone(raw)
+  decideGone(raw)
   racesOver(raw)
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one.
@@ -515,38 +484,6 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_ruled_key ON factory_ruled (project, key, run)')
-  // Late defects (factory-late.ts): DefectRow; and the base's commit up to which a run's later commits were read.
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_defects (
-      project TEXT NOT NULL,
-      key TEXT NOT NULL,
-      run INTEGER NOT NULL,
-      fix TEXT NOT NULL,
-      subject TEXT NOT NULL,
-      lines INTEGER NOT NULL,
-      state TEXT NOT NULL,
-      by TEXT,
-      usd REAL NOT NULL DEFAULT 0,
-      ts INTEGER NOT NULL,
-      ruled_at INTEGER,
-      PRIMARY KEY (project, key, run, fix)
-    )
-  `,
-  )
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_late (
-      project TEXT NOT NULL,
-      key TEXT NOT NULL,
-      run INTEGER NOT NULL,
-      seen TEXT NOT NULL,
-      PRIMARY KEY (project, key, run)
-    )
-  `,
-  )
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,

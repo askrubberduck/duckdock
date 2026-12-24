@@ -52,8 +52,6 @@ export const ACTS: Record<ActId, ActRow> = {
   dropCriterion: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
   choose: { on: 'step', offer: (i) => by(i, 'step') === 'human' },
   seen: { on: 'report' },
-  defect: { on: 'defect' }, // the later commit repaired a mistake of its work
-  notDefect: { on: 'defect' },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
   defer: { ...gate, offer: isProposed },

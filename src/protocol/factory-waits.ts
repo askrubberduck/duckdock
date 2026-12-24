@@ -31,9 +31,6 @@ interface WaitData {
   blockers: { keys: string[]; off: string[] } // blockedBy, not all cleared yet; off: open tickets that nobody put on the line
   // a [factory.merge] fact (M1–M9) or the merge queue, null: none read yet. sign: the human may accept its sha
   merge: { why: FactoryWhy | null; sign?: true }
-  // a later commit of the base changed lines that its landed work wrote, and may repair a mistake of it. subject: that
-  // commit's (untrusted). lines: how many of its lines went
-  defect: { fix: string; subject: string; lines: number }
   release: { why: FactoryWhy } // a [factory.release] fact (R2–R5)
 }
 // The kinds, the first the most important: an item's waits stand in this order, and its first one of the human's is what
@@ -51,14 +48,13 @@ export const WAITS = [
   'watch',
   'blockers',
   'merge',
-  'defect',
   'release',
 ] as const
 export type WaitKind = (typeof WAITS)[number]
 // Never the human's. A release's sign-off is its project's (LineProject.signoff), not a ticket's.
 type Others = 'push' | 'outage' | 'blockers' | 'release'
 // id: the wait the human acts on: a question's and a dispute's time, an approval's ask, a
-// ruling's decision, a merge's sha, a defect's fix, else the item's ver. since, until:
+// ruling's decision, a merge's sha, else the item's ver. since, until:
 // absent when nothing says it. who: the role's name.
 export type WaitOf<K extends WaitKind> = {
   kind: K

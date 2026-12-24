@@ -1,9 +1,8 @@
 // The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume, autopass,
-// the Decide model, its settings).
+// its settings).
 import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
-import { configLabel } from '../../client/models.ts'
 import { t } from '../../i18n/index.ts'
-import { rankable, type FactoryItem, type GateConfig } from '../../protocol.ts'
+import { rankable, type FactoryItem } from '../../protocol.ts'
 import { type FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
@@ -16,25 +15,12 @@ export type LineMenuActions = {
   halt: (ps: FactoryProject[], on: boolean) => void
   resumeAuto: (p: FactoryProject) => void
   setUp: (host: string, id: string) => void
-  // a project's model picker: its options (the current one first known), the one set, and setting one
-  models: (p: FactoryProject) => { value: GateConfig | null; label: string }[]
-  setModel: (p: FactoryProject, model: GateConfig | null) => void
 }
 
 export const lineMenu = (
   { projects, form }: LineMenuModel,
-  { toggleForm, halt, resumeAuto, setUp, models, setModel }: LineMenuActions,
+  { toggleForm, halt, resumeAuto, setUp }: LineMenuActions,
 ): MenuItems => {
-  const model = (p: FactoryProject) => {
-    const opts = models(p),
-      cur = configLabel(p.config?.decide?.model), // as a key: the host's TypeSafe model left out on both sides
-      is = (o: { value: GateConfig | null }) => configLabel(o.value) === cur
-    return {
-      label: t('factory.decideModel'),
-      hint: opts.find(is)?.label,
-      sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, o.value) })),
-    }
-  }
   return [
     { label: t('factory.putOnGate'), kbd: 'G', checked: form, act: toggleForm },
     ...(projects.length ? [null] : []),
@@ -47,7 +33,7 @@ export const lineMenu = (
             ? { label: t('factory.resume'), hint: haltText(p.halted), act: () => halt([p], false) }
             : { label: t('factory.halt'), act: () => halt([p], true) },
           ...(p.paused ? [{ label: t('factory.resumeAuto'), act: () => resumeAuto(p) }] : []),
-          ...(p.config ? [model(p)] : [{ label: t('factory.notSetUp'), disabled: true }]),
+          ...(p.config ? [] : [{ label: t('factory.notSetUp'), disabled: true }]),
           null,
           { label: t('factory.settings'), act: () => setUp(p.host, p.id) },
         ],

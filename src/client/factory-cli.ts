@@ -23,7 +23,7 @@ import {
 } from '../protocol.ts'
 import { HIDDEN } from '../settings-schema.ts'
 import { termText } from './board.ts'
-import { decisionLine, missesOf } from './decisions.ts'
+import { decisionLine } from './decisions.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
@@ -34,12 +34,11 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
-       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|defect|not-defect|OUTCOME [note...]
+       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|OUTCOME [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
-       duckdock factory [--host H] decide-eval <project>
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
@@ -268,8 +267,6 @@ export async function main(argv: string[]) {
     const verdict = gateVerdict(rest[1]!)!
     await act(rest[0]!, { do: verdict, ...noted })
   } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
-  else if (cmd === 'accept' && rest.length === 2 && (rest[1] === 'defect' || rest[1] === 'not-defect'))
-    await act(rest[0]!, { do: rest[1] === 'defect' ? 'defect' : 'notDefect' })
   else if (cmd === 'accept' && rest.length >= 2) {
     const outcome = rest[1]!
     // an accept of one with its PR open signs its sha
@@ -302,9 +299,6 @@ export async function main(argv: string[]) {
     }))
       console.log(decisionLine(d))
   } else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
-  else if (cmd === 'decide-eval' && !rest.length)
-    for (const e of await call('factory.decide_eval', { project: pid(project) }))
-      console.log(`${e.question}\t${e.model}\t${[`${e.agree}/${e.n} agree`, ...missesOf(e.question, e)].join('\t')}`)
   else if (cmd === 'lessons' && !rest.length)
     for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
   else if (

@@ -17,7 +17,6 @@ import {
   stepChatOf,
   stepsOf,
 } from '../protocol.ts'
-import { suspectOf } from './factory-policy-release.ts'
 import { lineFacts, limitsOf } from './factory-policy-rules.ts'
 import { amendsOf, ownAsked } from './factory-policy-verdict.ts'
 import { inRound, askShown, isDoc } from './factory-policy.ts'
@@ -196,7 +195,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
-  const view = (r: ItemRow, light = false, cs = store.chatsOf(r), late = store.defectsOn(r)): FactoryItem => {
+  const view = (r: ItemRow, light = false, cs = store.chatsOf(r)): FactoryItem => {
     const c = config(r.project) ?? DEFAULTS,
       seats = mods().seatsNow(r, c)
     const shown = toItem(
@@ -226,8 +225,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       const s = limit && id ? db.get(id) : null
       return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
     })[0]
-    const suspect = suspectOf(late),
-      gate = at === 'proposed' && !q && !d,
+    const gate = at === 'proposed' && !q && !d,
       said = r.hold || q || d || gate ? store.adviceOn(r) : null,
       advice = gate && said?.did ? null : said // clarified: it was on the text before
     const amended = settings.redactStored(amendsOf(r))
@@ -255,7 +253,6 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         merges: cx.walks(r, 'merge'),
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
-        defect: suspect ? { ...suspect, subject: settings.redactStored(suspect.subject) } : null,
       }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
@@ -265,17 +262,14 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
     }
   }
-  // A list's items, of one project or all: their bindings and late defects read in one query each.
+  // A list's items, of one project or all: their bindings read in one query.
   const listView = (rs: ItemRow[], project?: ProjectId, light = false) => {
-    const late = Map.groupBy(store.defectsIn(project), (d) => `${d.project}\n${d.key}\n${d.run}`)
     const by = new Map<string, ShownChat[]>()
     for (const b of store.chatsIn(project)) {
       const k = `${b.project}\n${b.key}`
       by.set(k, [...(by.get(k) ?? []), b])
     }
-    return rs.map((r) =>
-      view(r, light, by.get(`${r.project}\n${r.key}`) ?? [], late.get(`${r.project}\n${r.key}\n${r.run}`) ?? []),
-    )
+    return rs.map((r) => view(r, light, by.get(`${r.project}\n${r.key}`) ?? []))
   }
   return {
     api: {

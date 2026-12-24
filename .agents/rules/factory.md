@@ -46,8 +46,7 @@ paths:
   queue's head or not. No chat or no attempt left: it stays with that wait. A cancelled check, or one that waits for an
   approval (`PrCheck.unrun`), goes to no builder. A PR with no pass and no accept on its commit waits for the human (M1).
 - The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question, a dispute and a
-  ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. It waits
-  while the decide model has the matter (`thinks`). Past half of its dollars a day it asks nothing new at the gate
+  ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. Past half of its dollars a day it asks nothing new at the gate
   (`spent`'s share): proposals leave the rest to the work under way. It is a model without tools (claude,
   `factory.foreman.model`) and it moves nothing: the human's button acts, or a rule. hostd builds the case,
   numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
@@ -84,20 +83,16 @@ paths:
   read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
   (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
-- A dispute asks `decide.model`, then it is the human's (the human, 2026-12-22): the row `opinion` picks a diverged run's
-  next builder alone. An admitted sure keep keeps the criterion. A sure drop is the human's alone.
-- No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone. The
-  decide model settles what the human admitted it to, a role answers its step, and the rest is the human's. The journal
+- A dispute goes straight to the human (the human, 2026-12-24). A rule of the foreman's level may keep the criterion:
+  only the human drops it. The row `opinion` picks a diverged run's next builder alone.
+- No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone, and so
+  is the line's decide model (the human, 2026-12-24). A role answers its step, and the rest is the human's. The journal
   keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
   way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
   answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
-  gate for the human: no rule and no model confirms them. A go covers the criteria that the item showed. Others,
+  gate for the human: no rule confirms them. A go covers the criteria that the item showed. Others,
   written since (`unseen`: an edit, a filed proposal), bring it back to the gate.
-- An eval of the decide model counts its misses apart (`FactoryMisses`): `allow` passes what the human stopped, `refuse`
-  stops what the human let go, `undecided` settles nothing. One `allow` keeps the question in shadow, at
-  any share of agreement. So do fewer than `admitStops` stops of the human's, where an answer can pass one (the human,
-  2026-12-23). An eval without these counts admits nothing.
 - A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
   before the build) and `rows.build: 'routine'` (`light` builds from the routine
   row; others `code`). Code reads the row, never a class's name.
@@ -112,7 +107,7 @@ paths:
   the human at once (`blockerNoTicket`).
 - Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
   `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
-  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape or a late defect of the last
+  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
   `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
@@ -129,13 +124,6 @@ paths:
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
-- A late defect is a later commit that repairs an item's landed work (the human, 2026-12-22). `factory-late.ts` looks at
-  code merged in the last `LATE.days`: a commit of the base that takes `LATE.lines` or more of its lines, by git blame.
-  Tests and translations do not count, nor does a conventional commit that says it is no fix (`mayFix`). The decide model
-  closes a sure no by itself, with no admission. The human rules on the rest (the wait `defect`).
-- A late defect never moves the item: its code is in use, and `escaped` holds its dependents and the release. A
-  confirmed one counts where an escape does: `riskOf`'s areas, its lessons' harm, a lesson, the router, the first pass,
-  the reviewers whose pass was the run's last (`reviewersSince`).
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
   (`src/hostd/factory-waits.ts`), never a new item field. `WAITS` is the one order of importance.
 - One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.

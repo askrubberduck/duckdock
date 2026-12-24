@@ -30,7 +30,6 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   events: [],
   projects: { [p1]: lineProject({ config: {} }) },
   host: { wip: 3, next: 'empty' },
-  decisions: [],
   lessons: [],
   providers: [],
   ...o,

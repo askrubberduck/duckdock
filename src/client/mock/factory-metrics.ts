@@ -13,8 +13,6 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
       [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
         const its = fItems.filter((i) => i.project === project),
           n = (s: Place) => its.filter((i) => placeOf(i) === s).length
-        const ds = fDecisions.filter((d) => d.project === project),
-          fast = ds.filter((d) => d.question)
         const prs = its.filter((i) => hasPr(placeOf(i))).length,
           k = n('kept'),
           all = k + n('escaped'),
@@ -29,7 +27,6 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           usd,
           usdPerKept: k ? usd / k : null,
           fpy: { k, n: all },
-          defects: { k: 0, n: all },
           // made up: the demo has no history
           lead: { n: 6, median: 95, p90: 410 },
           stays: [
@@ -46,25 +43,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           released: its.filter((i) => i.release).length,
           reinspects: 0,
           rounds: { prs, n: prs },
-          // as hostd's journalSince, the demo's without advice or evals
-          decisions: {
-            decide: new Set(
-              fast.filter((d) => d.outcome === 'applied').map((d) => `${d.key} ${d.run} ${d.subject} ${d.matter}`),
-            ).size,
-            you: ds.filter((d) => d.by === 'human').length,
-            shadow: fast.filter((d) => d.outcome === 'shadow').length,
-            usd: fast.reduce((t, d) => t + d.watchUsd, 0),
-          },
-          // made up too
-          ...(fast.length && {
-            decide: {
-              model: fast[0]!.by.replace(/^decide:/, ''),
-              questions: [
-                { q: 'one_task', k: 19, n: 20, admitted: true, stops: 3, allow: 0, refuse: 0, undecided: 1 },
-                { q: 'clear', k: 18, n: 20, admitted: false, stops: 4, allow: 1, refuse: 1, undecided: 0 },
-              ],
-            },
-          }),
+          you: fDecisions.filter((d) => d.project === project && d.by === 'human').length,
         }
       }),
     // From the items ended now, by kind and builder agent (the default model): the demo has no history.
@@ -75,10 +54,6 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           project,
           days: FACTORY_ROUTE.days,
           minN: FACTORY_ROUTE.minN,
-          reviewers: [
-            { agent: 'codex' as const, model: null, judged: 9, passed: 6, missed: 1 },
-            { agent: 'claude' as const, model: null, judged: 4, passed: 3, missed: 0 },
-          ], // made up, as the times
           auto: false,
           kinds: [...new Set(ended.map((i) => i.kind))].map((kind) => ({
             kind,
