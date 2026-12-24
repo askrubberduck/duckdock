@@ -19,7 +19,9 @@ import {
   placeOf,
   isLive,
   isJudging,
+  hasPr,
   isOwn,
+  prNumber,
   walkOf,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
@@ -44,7 +46,7 @@ import {
   type ItemRow,
 } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { gitLimits } from './git.ts'
+import { gitLimits, gitRun } from './git.ts'
 import { runFile } from './proc.ts'
 
 // The build stage: a run's start (its worktree, its builder chat), its builder's
@@ -149,7 +151,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const was = chat(r)
       if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r) // failed or gone: a new chat, in the same worktree
       // Moved (the human's stop) during an await below: what was made is kept, and nothing more is done.
-      // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
+      // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace, on
+      // its open PR's branch if it has one.
       // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
       if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
         const s = chat(r)
@@ -160,16 +163,22 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       }
       const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
       if (!r.workspace) {
+        const pr = await openPr(r)
+        if (!current(r)) return
         const w = await sessions.workspaceCreate({
           project: r.project,
           mode: 'worktree',
+          ...(pr && { pr }),
           ...(r.ticket_tracker && { ticket: { key: r.key, tracker: r.ticket_tracker } }),
           name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
-        patch(r, { workspace: w.id })
+        if (pr && db.inWorkspace(w.id).length) throw new Error(`the PR's branch is open in workspace ${w.name}`) // the human's
+        patch(r, { workspace: w.id, ...(!pr && { sha: null }) }) // a fresh branch has none of the work
         if (!current(r)) return
       }
+      await toHead(r)
+      if (!current(r)) return
       if (isOwn(placeOf(r))) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
@@ -190,13 +199,27 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       }
       await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
     })
+  // The number of the run's PR while it is open: its work is there. A forge that fails throws: a fresh branch would lose it.
+  const openPr = async (r: ItemRow) => {
+    const url = store.prOf(r),
+      dir = db.project(r.project)?.path
+    if (!url || !dir) return null
+    const h = settings.hostEnv(),
+      { f, cx } = mods().forge(r.project, dir, h.env)
+    const v = await f.pr(cx, url, 'state').catch((e) => {
+      throw new Error(settings.redact(String(e?.message ?? e), h.secrets))
+    })
+    return v.state === 'open' ? prNumber(url) : null
+  }
   // A new builder chat's first message: made as it goes, on the lessons and the likes of then.
   const briefOf = (r: ItemRow) => {
     const b = blocksOf(r),
       moved = chainOf(r).at(-1)!.why
     const before = moved
       ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
-      : ''
+      : r.sha && store.prOf(r)
+        ? `duckdock factory: another agent did this task. Its work is on this branch, and its PR is open: ${store.prOf(r)}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
+        : ''
     return b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
   }
   // The line told the chat its task: its first message (the human may have spoken to it before).
@@ -207,9 +230,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
   }
   // The only sender to a builder: the first message it is owed, once its chat ends its turn or its limit, the line runs
   // and its provider is in. One that the chat refuses (open in its own CLI, say) parks the item. The chat stores it and due loses it in one transaction, so a restart sends it once; another send of it, or a
-  // move meanwhile, drops this one; a park keeps due.
+  // move meanwhile, drops this one; a park keeps due. Its archived workspace is restored first, its branch at the PR's head.
   async function deliver(r: ItemRow, s: Session, [m, ...rest]: Due[]) {
     if (midTurn(s.status) || sessions.limitOf(s.id) || !apply(r) || (await mods().gated(r, s))) return
+    if (!(await sessions.workspaceRevive(r.workspace!))) return hold(r, because('workspaceGone', {}))
+    if (!current(r)) return
+    await toHead(r)
     await sessions.boardFactory({
       ...m!,
       to: s.id,
@@ -223,11 +249,29 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         }),
     })
   }
+  // With its PR, a worktree behind the item's commit goes to it: the forge took the base into the PR while the worktree was archived
+  // or gone. One with commits of its own stays.
+  async function toHead(r: ItemRow) {
+    const dir = db.workspace(r.workspace!)?.dir
+    if (!dir || !r.sha || !store.prOf(r)) return
+    const g = cx.gitEnv(),
+      within = async (a: string, b: string) => (await gitRun(dir, ['merge-base', '--is-ancestor', a, b], g)).code === 0
+    if ((await within(r.sha, 'HEAD')) || !(await within('HEAD', r.sha))) return
+    const o = await gitRun(dir, ['merge', '--quiet', '--ff-only', r.sha], g)
+    if (o.code !== 0) throw new Error(`git merge: ${o.stderr.trim() || `exit ${o.code}`}`)
+  }
   // Back to its builder with m on an outcome of its step: the move and the message as one, then sent. A document sent
-  // back is never delivered again unrevised.
+  // back is never delivered again unrevised. With its PR open, a builder that is gone is made again (start), and the new
+  // one gets m; before a PR, that is the human's.
   async function sendBack(r: ItemRow, outcome: string, why: FactoryWhy, m: Due, f?: ItemPatch, w?: By) {
-    if (!chat(r)) return (patch(r, { doc: null }), gone(r))
-    if (advance(r, outcome, why, { stall: 0, doc: null, ...f, due: dueAdd(r, m) }, w)) await judgeNow(r)
+    const here = !!chat(r)
+    if (!here && !hasPr(placeOf(r))) return (patch(r, { doc: null }), gone(r))
+    const moved = raw.transaction(() => {
+      if (!advance(r, outcome, why, { stall: 0, doc: null, ...f, due: dueAdd(r, m) }, w)) return false
+      if (!here) bindings.unbind(r)
+      return true
+    })()
+    if (moved) await (here ? judgeNow(r) : void setTimeout(mods().tick))
   }
   // read: the builder chat's last turn, its worktree and its commits' messages; decide: judgeOf; apply: the claim, the
   // human's hold, or a rework, each with the turn's judged mark (I4).

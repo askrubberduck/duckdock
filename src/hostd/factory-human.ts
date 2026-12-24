@@ -184,7 +184,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       requeue(r) {
         const lost = !chat(r) // its chat gone: start makes a new one
         const f = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0 }
-        const moved = transition(r, 'queued', HUMAN, { ...f, chain: chainMark(r) }, BY)
+        // what its lost builder never heard goes to the next one
+        const moved = transition(r, 'queued', HUMAN, { ...f, chain: chainMark(r), ...(lost && { due: r.due }) }, BY)
         if (moved && lost) bindings.unbind(r)
         setTimeout(mods().tick)
       },

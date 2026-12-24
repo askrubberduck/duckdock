@@ -255,13 +255,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
   // to that head, and the line judges it from its first judging step (settle: a pass back to pr on the same PR, a fail to the builder); the same
   // patch on a new base keeps its review instead (carried). Moved only from a clean tree whose HEAD is the reviewed
-  // commit or behind the head: no local work is lost. With its worktree gone (archived), the same patch alone is carried,
-  // read in the project's checkout (one object store). Else, and new lines that no step of its line judges, it waits on M2 with why logged once a head.
+  // commit or behind the head: no local work is lost. With its worktree gone, the same patch is carried,
+  // read in the project's checkout (one object store); for another patch an archived workspace is restored. Else, and new lines that no step of its line judges, it waits on M2 with why logged once a head.
   async function rereview(r: ItemRow, head: string, fetched: Fetched, prBase?: string) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
       dir = db.project(r.project)?.path
-    if (!w?.dir || !dir || !c || isDoc(r)) return false
+    if (!dir || !c || isDoc(r)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const k = `rereview\n${runKey(r)}\n${head}`,
@@ -273,13 +273,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       }
     // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
     const rm = settings.remote(r.project)
-    const base = `${rm}/${prBase || r.base || w.baseBranch}`,
+    const base = `${rm}/${prBase || r.base || w?.baseBranch}`,
       was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(dir, base, head, env))
-    const gone = !!w.archivedAt || !existsSync(w.dir)
+    const gone = !w || !!w.archivedAt || !existsSync(w.dir)
     if (gone && same) return carry(r, head)
-    // no poll clears it: a failed step, so it holds no other PR (failed in prPoll)
-    if (gone) throw new Error('its workspace is archived: restore it')
+    if (!w || (gone && !(await sessions.workspaceRevive(w.id)))) return no('its workspace is gone')
     let st = await sessions.workspaceStatus({ id: r.workspace! })
     // Nothing on its line judges the new lines, by the new head's own paths.
     const then = { ...r, ...(await mods().diffAt(r, st, head)) }
