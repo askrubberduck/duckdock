@@ -6,6 +6,7 @@
 // Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
 // Mac's own, takes no dock client's role, reads no secret value. A terminal only with the device's permission, off until
 // the Mac sets it (devices.ts term), and only a known workspace's or host's own: its argv is built here, never the device's.
+// So with a workspace's screen (devices.ts screen).
 // Trust limits, accepted (docs/remote.md): on this machine Origin proves nothing, since any local process can reach
 // 127.0.0.1 and send it. A process of this user, an agent included, can write remote.db (devices.ts) and act as a
 // paired device: the same limit hostd/peer.ts admits.
@@ -20,7 +21,7 @@ import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
 import { openState, type Snapshot } from '../client/state.ts'
-import type { Terminal } from '../client/types.ts'
+import type { Screen, Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { pairAsk, requestOp } from '../serve-schema.ts'
@@ -34,6 +35,7 @@ import {
   hostsFrame,
   known,
   loadoutMsg,
+  pageScreen,
   pageTerm,
   readFrame,
   sendAll,
@@ -52,6 +54,7 @@ import {
   Refused,
   refusal,
   REMOTE_DENIED_OPS,
+  REMOTE_SCREEN,
   REMOTE_TERM,
   REVOKED,
   type ToServe,
@@ -101,7 +104,10 @@ export async function main() {
     device: string
     name: string
     term: boolean // as its page was last told
+    screen: boolean // the same
+    lossy: boolean // its way can lose a frame rather than wait for it (rtc.ts)
     ptys: Map<number, Terminal>
+    screens: Map<number, Screen>
     silence?: Timer
     here?: boolean // this page is visible
   }>
@@ -113,7 +119,7 @@ export async function main() {
 
   let seq = 0 // the last host-state frame's (wire.ts)
   life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
-  const loadout = (ws: Sock) => send(ws, { ...loadoutMsg(), term: ws.data.term })
+  const loadout = (ws: Sock) => send(ws, { ...loadoutMsg(), term: ws.data.term, screen: ws.data.screen })
   life.add(watchLoadout(() => each(loadout)))
   life.add(watchLoadout(() => each(loadout), DOCK)) // its groupSteps
 
@@ -142,22 +148,26 @@ export async function main() {
   life.add(store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s))))
 
   // Revoked (`duckdock remote revoke`, another process): its sockets close now, not at their next message.
-  // So with its terminals turned off: each look closes them, one opened between an on and an off too. Closed before its
+  // So with its terminals or screens turned off: each look closes them, one opened between an on and an off too. Closed before its
   // page is told: it would close them itself, and be refused.
   const watch = (ws: Sock) => {
-    const { device, ptys } = ws.data
+    const { device, ptys, screens } = ws.data
     if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason)
     const term = devices.term(device)
+    const screen = devices.screen(device)
     if (!term) ptys.forEach((t) => t.close())
-    if (term === ws.data.term) return
-    ws.data.term = term
+    if (!screen) screens.forEach((s) => s.close())
+    if (term === ws.data.term && screen === ws.data.screen) return
+    Object.assign(ws.data, { term, screen })
     loadout(ws)
   }
   life.every(250, () => each(watch), { unref: true })
   // what: an op or a call's method
   const denied = (set: ReadonlySet<string>, what: string, device: string) =>
-    set.has(what) && !(REMOTE_TERM.has(what) && devices.term(device))
-  let ptyId = 0
+    set.has(what)
+    && !(REMOTE_TERM.has(what) && devices.term(device))
+    && !(REMOTE_SCREEN.has(what) && devices.screen(device))
+  let ptyId = 0 // terminals' and screens'
   // The terminal its argv names, of a known host or a workspace known there: the rest of that argv is not looked at.
   const termAt = (m: { host: string; argv: string[] }) => {
     const verb = tmuxVerb(m.argv)
@@ -240,6 +250,14 @@ export async function main() {
         ptys.set(id, pageTerm(client, ws, id, o, end))
         return { pty: id }
       }
+      case 'screen.open': {
+        const { id: _, op: _op, host, ...params } = m,
+          { screens, lossy, device } = ws.data
+        if (!client.hosts().some((h) => h.name === host && h.workspaces.some((w) => w.id === params.workspace)))
+          throw refused(m.op)
+        const still = () => socks.has(ws) && devices.screen(device)
+        return pageScreen(client, ws, ++ptyId, { host, params }, { screens, lossy, still })
+      }
       case 'push.key':
         return { key: vapid().pub }
       case 'push.subscribe': {
@@ -294,7 +312,15 @@ export async function main() {
           const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined
           if (!d || d.way !== way.id) return deny()
           return srv.upgrade(req, {
-            data: { device: d.id, name: d.name, term: d.term, ptys: new Map() },
+            data: {
+              device: d.id,
+              name: d.name,
+              term: d.term,
+              screen: d.screen,
+              lossy: way.id === 'rtc',
+              ptys: new Map(),
+              screens: new Map(),
+            },
             headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
           })
             ? undefined
@@ -367,6 +393,7 @@ export async function main() {
           sent.delete(ws)
           socks.delete(ws)
           ws.data.ptys.forEach((t) => t.close())
+          ws.data.screens.forEach((s) => s.close())
           clearTimeout(ws.data.silence)
           chats.flush()
         },
@@ -376,7 +403,7 @@ export async function main() {
           const f = readFrame(raw)
           if (!f) return
           seen(device)
-          // pty.input/resize/close without the permission: refused aloud, journaled without its data. With it, never journaled.
+          // pty.input/resize/close, screen.input/close without the permission: refused aloud, journaled without its data. With it, never journaled.
           const refuse = (op: string) => {
             devices.log(device, op, {}, true)
             send(ws, { type: 'refused', op, error: refusal(op) })
@@ -395,8 +422,9 @@ export async function main() {
           const { m } = f
           if (!('id' in m)) {
             if (m.op === 'pong') return void ws.data.silence?.refresh()
-            if (m.op === 'screen.input' || m.op === 'screen.close') return refuse(m.op)
             if (m.op === 'ssh.host.check.cancel' || denied(REMOTE_DENIED_OPS, m.op, device)) return refuse(m.op)
+            if (m.op === 'screen.input') return ws.data.screens.get(m.screen)?.input(m.input)
+            if (m.op === 'screen.close') return ws.data.screens.get(m.screen)?.close()
             const term = ws.data.ptys.get(m.pty) // none: it ended meanwhile
             return m.op === 'pty.input'
               ? term?.input(m.data)
@@ -421,11 +449,13 @@ export async function main() {
                 ? { key: m.key, status: got?.state }
                 : m.op === 'pty.open'
                   ? { host: m.host, workspace: termAt(m)?.workspace, id: termAt(m)?.n }
-                  : m.op === 'ticket.create'
-                    ? { key: got?.key }
-                    : m.op === 'ticket.comment'
-                      ? { key: m.key }
-                      : m
+                  : m.op === 'screen.open'
+                    ? { host: m.host, workspace: m.workspace }
+                    : m.op === 'ticket.create'
+                      ? { key: got?.key }
+                      : m.op === 'ticket.comment'
+                        ? { key: m.key }
+                        : m
           devices.log(device, m.op === 'call' ? m.method : m.op, logged, 'error' in r && r.kind === 'refused')
           sendFrame(ws, JSON.stringify(r))
         },
@@ -448,7 +478,7 @@ export async function main() {
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
-    socks.forEach((ws) => ws.data.ptys.forEach((t) => t.close()))
+    socks.forEach((ws) => [...ws.data.ptys.values(), ...ws.data.screens.values()].forEach((x) => x.close()))
     socks.clear()
     await Promise.all(live.map(async (x) => x.kept?.stop()))
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))

@@ -25,6 +25,7 @@ export type Prefs = {
   version?: string
   prefsFile?: string
   term?: boolean // this paired device may open terminals
+  screen?: boolean // and workspaces' screens
   update?: SelfUpdate | null // a newer duckdock, serve's check
   notify?: Notify // the TUI's alone
   statusLine?: StatusField[] // the TUI's alone

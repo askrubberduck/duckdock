@@ -264,6 +264,7 @@ const request = z.discriminatedUnion(
     req('devices.rename', { device: str, name: deviceName }),
     req('devices.revoke', { device: str }),
     req('devices.term', { device: str, on: bool }),
+    req('devices.screen', { device: str, on: bool }),
     // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of
     // hub, {members: {name, ok, why?}[]}; set: hub (null: none; own and behind: moveHub's, as confirmed), {} once set up, else an error naming the members left out.
     req('hub.check', { hub: str }),

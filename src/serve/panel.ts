@@ -377,6 +377,8 @@ export function panel(
     revoke: (id: string) => access(id, `revoke ${id}`, (d) => d.revoke(id), 'revoke'),
     setTerm: (id: string, v: boolean) =>
       access(id, `terminal ${id} ${v ? 'on' : 'off'}`, (d) => d.setTerm(id, v), v ? undefined : 'off'),
+    setScreen: (id: string, v: boolean) =>
+      access(id, `screen ${id} ${v ? 'on' : 'off'}`, (d) => d.setScreen(id, v), v ? undefined : 'off'),
     move(to: string, log: (s: string) => void = () => {}, hub?: Hub): Promise<Moved> {
       const next = queue.then(() => locked(() => moveOnce(to, log, hub)))
       queue = next.catch(() => {})

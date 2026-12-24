@@ -80,13 +80,13 @@ export type BarActions = {
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
   overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
   dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
-  phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: the right pane at Diff, Files or Run
+  phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: the right pane at Diff, Files or Run; the screen
   back?: () => void // a phone's head: back to the chat from the right pane
 }
 
 const WIDTHS = ['narrow', 'medium', 'full'] as const
 const WIDTH_ICON = { narrow: 'widthNarrow', medium: 'widthMedium', full: 'widthFull' } as const
-type PhoneTab = 'chat' | 'changes' | 'files' | 'run'
+type PhoneTab = 'chat' | 'changes' | 'files' | 'run' | 'screen'
 // Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
 const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
   const added = changes.sum('added'),
@@ -95,11 +95,12 @@ const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
 }
 
 // A phone's head (phone.html .phead): the menu, the host's dot, the workspace and its host, its PR, its menu; then one
-// tab row: Chat (its sheet), Diff with the +/− lines, Files, Run. The main area and the right pane share it.
+// tab row: Chat (its sheet), Diff with the +/− lines, Files, Run, an open screen. The main area and the right pane share it.
 export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | undefined) => {
   const { nav, wsRow, chats, cur, composing, chatsView, thePr } = m
-  const { wsMenu, pickChat, newChat, phoneTab, back } = a
+  const { wsMenu, pickChat, newChat, phoneTab, back, closeTab } = a
   if (!wsRow) return null
+  const screen = m.wsTabs.find((x) => x.screen)
   const d = lines(m.changes, wsRow)
   return (
     <>
@@ -167,6 +168,15 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | 
           {wsRow.ws.running ? <span className="dot ok" /> : null}
           {t('dock.run')}
         </Tab>
+        {screen && (
+          <Tab
+            on={on === 'screen'}
+            onClick={() => phoneTab?.('screen')}
+            close={() => closeTab(screen.id)}
+          >
+            {t('tab.screen')}
+          </Tab>
+        )}
       </Tabs>
     </>
   )
@@ -178,7 +188,11 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
   const { phone, nav, rightOpen, wsKey, wsRow, bare, project, cur, composing, activeTab, chatsView, thePr } = m
   const { toggleSide, call, pickChat, projectSettings, menuOn, wsMenu } = a
   if (phone && wsRow && !(activeTab && !activeTab.k && !activeTab.ws))
-    return phoneHead(m, a, activeTab?.changes ? 'changes' : activeTab?.file ? 'files' : 'chat')
+    return phoneHead(
+      m,
+      a,
+      activeTab?.changes ? 'changes' : activeTab?.file ? 'files' : activeTab?.screen ? 'screen' : 'chat',
+    )
   return (
     <>
       <div

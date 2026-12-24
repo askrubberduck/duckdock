@@ -31,6 +31,7 @@ import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
+import { lab } from './models.tsx'
 import { cells } from './pair.tsx'
 import { qr } from './qr.ts'
 import { AutoField, ChipFold, Err, Row, type Save, Sec, useLoad, useSave } from './settings-kit.tsx'
@@ -40,12 +41,14 @@ import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
+type Permission = 'term' | 'screen'
 type DevicesApi = {
   pair: (way?: WayId) => Promise<Issued>
   list: () => Promise<Device[]>
   rename: (device: string, name: string) => Promise<unknown>
   revoke: (device: string) => Promise<unknown>
   term: (device: string, on: boolean) => Promise<unknown>
+  screen: (device: string, on: boolean) => Promise<unknown>
   status: () => Promise<RemoteStatus>
   setOn: (on: boolean) => Promise<RemoteStatus>
   addr: (a: RemoteAddr) => Promise<RemoteStatus>
@@ -223,8 +226,8 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   }, [trouble])
 
   const [del, setDel] = useState<Device | null>(null)
-  const [termAsk, setTermAsk] = useState<Device | null>(null)
-  const term = (d: Device, on: boolean) => s.go(() => api.term(d.id, on).then(reload))
+  const [permitAsk, setPermitAsk] = useState<{ d: Device; what: Permission } | null>(null)
+  const permit = (d: Device, what: Permission, on: boolean) => s.go(() => api[what](d.id, on).then(reload))
   return (
     <>
       <Sec
@@ -392,7 +395,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                       ) : (
                         t('devices.never')
                       ),
-                      d.term ? t('devices.termWord') : '',
+                      [d.term && t('devices.termWord'), d.screen && t('devices.screenWord')].filter(Boolean).join(', '),
                     ]}
                     body={
                       <>
@@ -410,20 +413,27 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                             save={(x) => (x ? nm.go(() => api.rename(d.id, x).then(reload)) : Promise.resolve(false))}
                           />
                         </Row>
-                        <Row
-                          id={`device-term-${d.id}`}
-                          title={t('devices.term')}
-                          desc={t('devices.termHint')}
-                        >
-                          <Switch
-                            name={`device-term-${d.id}`}
-                            aria-label={`${t('devices.term')}: ${d.name}`}
-                            checked={d.term}
-                            disabled={s.busy}
-                            // On asks first, as the TUI does; off at once.
-                            onChange={(e) => (e.target.checked ? setTermAsk(d) : void term(d, false))}
-                          />
-                        </Row>
+                        {(['term', ...(lab('browser') || d.screen ? (['screen'] as const) : [])] as const).map(
+                          (what) => (
+                            <Row
+                              key={what}
+                              id={`device-${what}-${d.id}`}
+                              title={t(`devices.${what}`)}
+                              desc={t(`devices.${what}Hint`)}
+                            >
+                              <Switch
+                                name={`device-${what}-${d.id}`}
+                                aria-label={`${t(`devices.${what}`)}: ${d.name}`}
+                                checked={d[what]}
+                                disabled={s.busy}
+                                // On asks first, as the TUI does; off at once.
+                                onChange={(e) =>
+                                  e.target.checked ? setPermitAsk({ d, what }) : void permit(d, what, false)
+                                }
+                              />
+                            </Row>
+                          ),
+                        )}
                         <div className="ls-acts">
                           <span className="grow" />
                           <button
@@ -449,13 +459,16 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               act={() => s.go(() => api.revoke(del.id).then(reload))}
             />
           )}
-          {termAsk && (
+          {permitAsk && (
             <ConfirmDialog
-              text={asked(t('devices.termQ', { name: termAsk.name }), t('devices.termNote'))}
+              text={asked(
+                t(`devices.${permitAsk.what}Q`, { name: permitAsk.d.name }),
+                t(`devices.${permitAsk.what}Note`),
+              )}
               label={t('devices.termOn')}
               danger={false}
-              close={() => setTermAsk(null)}
-              act={() => term(termAsk, true)}
+              close={() => setPermitAsk(null)}
+              act={() => permit(permitAsk.d, permitAsk.what, true)}
             />
           )}
         </Sec>

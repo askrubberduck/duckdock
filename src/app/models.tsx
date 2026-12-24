@@ -68,6 +68,8 @@ export const hostBrowsing = prefsRead
 export const lab = labOn
 // Terminals are offered: always but on a paired device, there with its permission (serve refuses it anyway).
 export const terminals = () => !isRemote || !!prefsRead().term
+// So with a workspace's screen, behind its lab.
+export const screens = () => lab('browser') && (!isRemote || !!prefsRead().screen)
 // Settings › Agents: a chat folds back-to-back steps (dock.json's).
 export const groupSteps = () => prefsRead().groupSteps
 // Settings › Agents: a send mid-turn goes into the running turn (dock.json's).

@@ -25,6 +25,12 @@ paths:
   screenshot: a click meanwhile lands elsewhere, and the screencast gets false frames.
 - `Page.captureScreenshot` can fail or never answer while the page navigates. `Page.navigate` in a tab whose
   `about:blank` is not in place yet can crash it.
+- A paired device sees a screen only with its own permission (`devices.ts` `screen`, `REMOTE_SCREEN`).
+- Over WebRTC a delta frame goes on a channel that may lose it (`rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on the
+  first channel. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
+- A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
+  scale, which is not 1 on a phone's page with no layout for it.
+- The page's script runs in a world of its own. `field` tells a password field, so the viewer masks what is typed.
 - The human's input and the page's address never go to a log or an error's text. The address may be `http` or `https`
   only.
 - The test needs a Chrome. Name one in `CHROME` if the host has none installed. Only the test turns the

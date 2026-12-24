@@ -38,14 +38,17 @@ export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: num
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // A PTY's output or a screen's stream (protocol/screen.ts) is a binary frame: its id (u32, big-endian; one count for
 // both), then the raw bytes. No base64, no JSON.
-export function ptyFrame(pty: number, b: Uint8Array) {
+// LOSSY, in its id: a delta of a screen, whole, which may get lost on the way (rtc-wire.ts SCREEN_CHANNEL).
+const LOSSY = 0x80000000
+export const isLossy = (f: Uint8Array) => f[0]! >= 0x80
+export function ptyFrame(pty: number, b: Uint8Array, lossy = false) {
   const f = new Uint8Array(4 + b.length)
-  new DataView(f.buffer).setUint32(0, pty)
+  new DataView(f.buffer).setUint32(0, lossy ? pty + LOSSY : pty)
   f.set(b, 4)
   return f
 }
 export const readPtyFrame = (f: Uint8Array) => ({
-  pty: new DataView(f.buffer, f.byteOffset).getUint32(0),
+  pty: new DataView(f.buffer, f.byteOffset).getUint32(0) % LOSSY,
   data: f.subarray(4),
 })
 // devices.pair's answer: the code (shown once), when it expires, its way's origin (front.ts address) and link, what
@@ -54,13 +57,14 @@ export type Issued = { code: string; expires: number; origin?: string; link?: st
 
 // serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
 // its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
-// the dock's hub; a workspace's screen; a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
+// the dock's hub; a workspace's screen (but REMOTE_SCREEN); a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
 export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
   'devices.pair',
   'devices.list',
   'devices.rename',
   'devices.revoke',
   'devices.term',
+  'devices.screen',
   'remote.status',
   'remote.addr',
   'remote.set',
@@ -109,6 +113,13 @@ export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>(
   'pty.resize',
   'pty.close',
   'term.kill',
+])
+
+// The same while its screens are on (devices.ts screen).
+export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op']>([
+  'screen.open',
+  'screen.input',
+  'screen.close',
 ])
 
 // A page's frames: toServe (serve-schema.ts), parsed once where serve reads them.

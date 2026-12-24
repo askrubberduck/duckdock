@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 
 import { ttlCache } from '../cache.ts'
-import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
 import { t as tr } from '../i18n/index.ts'
@@ -44,7 +43,8 @@ import { interactiveLogin } from './hostlogin.ts'
 import { remoteBin } from './hosts.ts'
 import { hubPlaced } from './kit-look.ts'
 import { sharedLabs } from './labs.ts'
-import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
+import { connectLocal } from './local.ts'
+import { dockCopied, readHubTook, readLabs, writeHubTook } from './prefs.ts'
 import { ALIVE_OPTS, memberBridge, mux, routeOf } from './route.ts'
 import { hostScreen } from './screens.ts'
 import { hostTerm } from './terms.ts'
@@ -81,14 +81,7 @@ async function open(
   via?: Via,
 ): Promise<Transport> {
   if (host === 'local') {
-    // Off (prefs.ts setHostOn): no client starts it. One that started it meanwhile stops it held, as the off did.
-    if (readOff().includes('local')) throw new Error('local is off')
-    const s = await connectHostd()
-    if (readOff().includes('local')) {
-      s.destroy()
-      await shutdownHeld()
-      throw new Error('local is off')
-    }
+    const s = await connectLocal()
     s.setEncoding('utf8')
     s.on('data', onData)
     s.on('close', () => onClose()) // not its hadError flag as a reason

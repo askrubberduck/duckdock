@@ -7,7 +7,9 @@ import { msg } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind, type ScreenState, type WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { screenInput, shortAddress, webAddress } from './screen-input.ts'
+import { isPhone, touch } from './phone.tsx'
+import { useEcho } from './screen-echo.tsx'
+import { barAddress, screenInput, shortAddress, webAddress } from './screen-input.ts'
 import { type Player, screenPlayer } from './screen-player.ts'
 import { copy } from './tauri.ts'
 import { Chip } from './ui/menu.tsx'
@@ -17,12 +19,14 @@ import { Empty, IconButton, Loading } from './ui/ui.tsx'
 export type ScreenAsk = { url?: string }
 const taken = new WeakSet<ScreenAsk>()
 
-// computer: the tab's own size.
 const SIZES = {
+  computer: { width: 1280, height: 800, touch: false },
   tablet: { width: 820, height: 1180, touch: true },
   phone: { width: 390, height: 844, touch: true },
 }
-type Size = 'computer' | keyof typeof SIZES
+type Size = keyof typeof SIZES
+// This device's own kind: a page of that kind takes the tab's size.
+const ownSize = (): Size => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
 const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (params-screen-schema.ts)
 const RESIZE_MS = 200
 
@@ -56,22 +60,26 @@ export function ScreenPane({
     player = useRef<Player>(null),
     up = useRef(false), // the stream takes input
     page = useRef('') // the last one: a hostd that started anew does not know it
+  const [own] = useState(ownSize)
   const [state, setState] = useState<ScreenState>(),
     [phase, setPhase] = useState<'opening' | 'open' | 'cut'>('opening'),
     [error, setError] = useState<unknown>(),
     [tries, setTries] = useState(0),
-    [size, setSize] = useState<Size>('computer'),
+    [size, setSize] = useState<Size>(own),
     [typed, setTyped] = useState<string>(), // the address as edited; undefined: the page's
     [bad, setBad] = useState(false),
     [platform, setPlatform] = useState(''),
     [room, setRoom] = useState({ width: 0, height: 0 })
+  const echo = useEcho(state?.field ?? '', own !== 'computer')
   const cur = useRef({ size, platform, ask })
   cur.current = { size, platform, ask }
 
   const look = () => {
     const s = cur.current.size,
       el = box.current!
-    return s === 'computer' ? { width: side(el.clientWidth), height: side(el.clientHeight), touch: false } : SIZES[s]
+    return s === own
+      ? { width: side(el.clientWidth), height: side(el.clientHeight), touch: own !== 'computer' }
+      : SIZES[s]
   }
   const open = (url: string) => player.current?.input({ do: 'open', url })
   const openAsk = () => {
@@ -108,6 +116,7 @@ export function ScreenPane({
         page.current = s.url || page.current
         setState(s)
       },
+      drew: echo.drew,
       open: () => {
         up.current = true
         setPhase('open')
@@ -125,6 +134,11 @@ export function ScreenPane({
       mac: () => cur.current.platform.startsWith('darwin'),
       state: () => p.state,
       send: p.input,
+      touched: (e) => {
+        const r = box.current!.getBoundingClientRect()
+        echo.touched(e.clientX - r.left, e.clientY - r.top)
+      },
+      typed: echo.typed,
     })
     // The tab's room: the picture fits it, and a computer's page takes its size once a drag rests.
     let timer: ReturnType<typeof setTimeout> | undefined,
@@ -137,7 +151,7 @@ export function ScreenPane({
       if (had && had !== now) {
         clearTimeout(timer)
         timer = setTimeout(
-          () => up.current && cur.current.size === 'computer' && p.input({ do: 'size', ...look() }),
+          () => up.current && cur.current.size === own && p.input({ do: 'size', ...look() }),
           RESIZE_MS,
         )
       }
@@ -168,6 +182,7 @@ export function ScreenPane({
     player.current?.input({ do: 'size', ...look() })
   }
   const go = (to: 'back' | 'forward' | 'reload') => player.current?.input({ do: 'go', to })
+  const sizeHint = (s: Size) => (s === own ? t('screen.asTab') : `${SIZES[s].width}×${SIZES[s].height}`)
   const live = phase === 'open' && !error
   const fit = state && Math.min(1, room.width / state.width, room.height / state.height)
   return (
@@ -214,7 +229,7 @@ export function ScreenPane({
           autoComplete="off"
           spellCheck={false}
           disabled={!live}
-          value={typed ?? url}
+          value={typed ?? (own === 'phone' ? barAddress(url) : url)}
           onChange={(e) => (setTyped(e.target.value), setBad(false))}
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setTyped(undefined), setBad(false))}
@@ -223,12 +238,21 @@ export function ScreenPane({
           title={t('screen.size')}
           value={size}
           options={[
-            { value: 'computer', label: t('screen.computer'), hint: t('screen.computerHint') },
-            { value: 'tablet', label: t('screen.tablet'), hint: `${SIZES.tablet.width}×${SIZES.tablet.height}` },
-            { value: 'phone', label: t('screen.phone'), hint: `${SIZES.phone.width}×${SIZES.phone.height}` },
+            { value: 'computer', label: t('screen.computer'), hint: sizeHint('computer') },
+            { value: 'tablet', label: t('screen.tablet'), hint: sizeHint('tablet') },
+            { value: 'phone', label: t('screen.phone'), hint: sizeHint('phone') },
           ]}
           onChange={pick}
         />
+        {own !== 'computer' && (
+          <IconButton
+            icon="keyboard"
+            label={t('screen.keyboard')}
+            className={state?.field ? 'on' : undefined}
+            disabled={!live || !url}
+            onClick={() => keys.current?.focus({ preventScroll: true })}
+          />
+        )}
       </form>
       <div
         ref={box}
@@ -249,11 +273,13 @@ export function ScreenPane({
             {t(bad ? 'screen.badAddress' : 'screen.reconnecting')}
           </div>
         )}
+        {echo.view}
         <textarea
           ref={keys}
           className="screen-keys"
           aria-label={t('screen.keys')}
           autoCapitalize="off"
+          autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
         />

@@ -61,6 +61,16 @@ A device opens no terminal until you turn it on for that device: Settings › Re
 - `off` closes its open terminals within a quarter of a second. The programs in them run on.
 - The journal has each terminal that the device opens or ends. It never has what you type.
 
+## Screens
+
+A device opens no workspace's screen until you turn it on for that device: Settings › Remote access, the TUI's
+`/devices`, or `duckdock remote screen <id> on`. The device then sees and controls the pages in Chrome on your hosts,
+those that you logged in to there too.
+
+- It opens the screen of a known workspace only, at `http` and `https` addresses.
+- `off` closes its open screens within a quarter of a second.
+- The journal has each screen that the device opens. It never has an address or what you type.
+
 ## What it does not protect against
 
 On the machine running the panel, the panel trusts every process of your own user. These are known

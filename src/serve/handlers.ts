@@ -19,9 +19,9 @@ import {
   writeTrackers,
 } from '../client/prefs.ts'
 import { busy, type Snapshot, type State } from '../client/state.ts'
-import type { Client, ClientUpdate, TerminalOpts } from '../client/types.ts'
+import type { Client, ClientUpdate, Screen, ScreenOpts, TerminalOpts } from '../client/types.ts'
 import { type TicketAct } from '../params-schema.ts'
-import { VERSION } from '../protocol.ts'
+import { SCREEN_FRAME, screenFrame, screenFrames, VERSION } from '../protocol.ts'
 import { toServe } from '../serve-schema.ts'
 import { isObj, parse } from '../settings-schema.ts'
 import { ticketAct } from '../tickets-acts.ts'
@@ -99,6 +99,29 @@ export function pageTerm(
     exit,
     room: () => ws.getBufferedAmount() <= TERM_MAX,
   })
+}
+
+// A workspace's screen for a page: its stream as frames to that page, one a message. lossy: the page's way may lose a
+// delta (wire.ts ptyFrame). screens: the page's open ones; still: whether the page may have it, asked once it is open.
+export async function pageScreen(
+  client: Pick<Client, 'screen'>,
+  ws: ServerWebSocket<unknown>,
+  id: number,
+  { host, params }: Pick<ScreenOpts, 'host' | 'params'>,
+  o: { screens: Map<number, Screen>; lossy?: boolean; still: () => boolean },
+) {
+  const read = screenFrames()
+  const screen = await client.screen!({
+    host,
+    params,
+    data: (b) => {
+      for (const f of read(b)) sendFrame(ws, ptyFrame(id, screenFrame(f), o.lossy && f.kind === SCREEN_FRAME.delta))
+    },
+    exit: () => void (o.screens.delete(id) && sendMsg(ws, { type: 'screen.exit', screen: id })),
+  })
+  o.screens.set(id, screen)
+  if (!o.still()) screen.close()
+  return { screen: id }
 }
 
 // A hosts update as its frame: the row it names, else the host, else all hosts.

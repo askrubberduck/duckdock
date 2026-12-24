@@ -18,22 +18,25 @@ export interface ScreenState {
   width: number // CSS pixels: what an input's x and y count in
   height: number
   touch: boolean
+  field: '' | 'text' | 'secret' // what the page types into now; secret: a password. '': nothing known
   codec: string // what a VideoDecoder is configured with for the key and delta frames
 }
 
 export interface ScreenFrame {
   kind: ScreenFrameKind
   seq: number // 1, 2, 3… of this connection; the viewer acks it
+  video: number // 1, 2, 3… of its key and delta frames alone: a gap is a lost one, or one that is late. 0: another kind
   data: Uint8Array
 }
-// On the connection: [length of the rest u32][kind u8][seq u32][data], big-endian.
-const HEAD = 9
-export function screenFrame({ kind, seq, data }: ScreenFrame) {
+// On the connection: [length of the rest u32][kind u8][seq u32][video u32][data], big-endian.
+const HEAD = 13
+export function screenFrame({ kind, seq, video, data }: ScreenFrame) {
   const b = new Uint8Array(HEAD + data.length),
     v = new DataView(b.buffer)
   v.setUint32(0, HEAD - 4 + data.length)
   v.setUint8(4, kind)
   v.setUint32(5, seq)
+  v.setUint32(9, video)
   b.set(data, HEAD)
   return b
 }
@@ -48,7 +51,12 @@ export function screenFrames() {
     b.set(chunk, rest.length)
     let at = 0
     for (let end; b.length - at >= HEAD && (end = at + 4 + v.getUint32(at)) <= b.length; at = end)
-      out.push({ kind: v.getUint8(at + 4) as ScreenFrameKind, seq: v.getUint32(at + 5), data: b.slice(at + HEAD, end) })
+      out.push({
+        kind: v.getUint8(at + 4) as ScreenFrameKind,
+        seq: v.getUint32(at + 5),
+        video: v.getUint32(at + 9),
+        data: b.slice(at + HEAD, end),
+      })
     rest = b.slice(at)
     return out
   }
