@@ -118,8 +118,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const s = reviewerOf(r),
       v = verdictOf(r, r.round, r.seat)
     // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
-    // out by itself); with none in, it waits. The seat's turns stay counted: both chats share its budget, so
-    // providers out by turns never make a round endless.
+    // out by itself); with none in, it waits. The seat's messages stay counted, except the one a limit holds: both chats
+    // share its budget, so providers out by turns never make a round endless.
     const canReplace = (s: Session) => {
       const wait = sessions.limitOf(s.id)
       return !wait?.resuming && !wait?.uncertain
@@ -145,9 +145,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     if (act === 'replace') {
       const e = await mods().seat(r, c)
       if (!e || !apply(r) || !canReplace(s!)) return
-      const b = bindings.of(r, 'reviewer')
+      const sent = bindings.of(r, 'reviewer')?.sent ?? 0,
+        unread = sent && sessions.limitOf(s!.id) ? 1 : 0
       patch(r, { wait_until: null })
-      bindings.put(r, 'reviewer', r.seat, { session: null, agent: null, fallback: null, sent: b?.turns ?? 0 })
+      bindings.put(r, 'reviewer', r.seat, { session: null, agent: null, fallback: null, sent: sent - unread })
       sessions.clearLimit(s!.id)
       logHere(r, `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
       return mods().again(r)
@@ -169,10 +170,9 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // one with its verdict waits for nothing.
     if (act === 'wait') return
     // The verdict that the seat owes, asked of its settled chat: the brief (a fallback's new chat too), one reminder,
-    // then hold after two turns without it; a turn a restart cut short counts as one.
-    const { sent = 0, turns = 0 } = bindings.of(r, 'reviewer') ?? {}
-    const n = chatNext({ sent, turns }, !!v, () => !!db.lastEvent(s!.id, 'user'))
-    if ('cut' in n) bindings.put(r, 'reviewer', r.seat, { turns: sent })
+    // then hold after two turns without it.
+    const sent = bindings.of(r, 'reviewer')?.sent ?? 0
+    const n = chatNext(sent, !!v, () => !!db.lastEvent(s!.id, 'user'))
     if (n.to === 'park') return hold(r, n.reason)
     if (n.to === 'send') {
       const text = n.text === 'remind' ? REMIND : briefOf(r)
@@ -365,12 +365,12 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         if (!r) throw new Error('factory_verdict: this chat reviews no item now')
         if (verdictOf(r, r.round, r.seat)) throw new Error('factory_verdict: this round already has its verdict')
         // Only within a turn this round sent it: a call held from an earlier round, or after its turn, judges nothing.
-        const b = bindings.of(r, 'reviewer')
-        if (!b || b.turns >= b.sent) throw new Error('factory_verdict: no review turn of this round is under way')
+        const s = reviewerOf(r)! // byReviewer found it so
+        if (!bindings.of(r, 'reviewer')?.sent || settled(s.status))
+          throw new Error('factory_verdict: no review turn of this round is under way')
         const criteria = checkCriteria(JSON.parse(r.criteria ?? '[]'), p, (x) =>
           settings.redact(x, sessions.secrets(id)),
         )
-        const s = reviewerOf(r)! // byReviewer found it so
         const pass = criteria.every((x) => x.pass)
         store.putVerdict(
           r,

@@ -741,13 +741,7 @@ describe("a reviewer's verdict", () => {
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-15' })
     await reviewing(one.item, 'ENG-15')
     await answer(one.c, await reviewer(one.a.revs))
-    const two = await restart(
-      one,
-      (db) => (
-        db.raw.run("UPDATE factory_chats SET turns = 1 WHERE role = 'reviewer'"),
-        db.raw.run('UPDATE factory_items SET cost_usd = 2')
-      ),
-    )
+    const two = await restart(one, (db) => db.raw.run('UPDATE factory_items SET cost_usd = 2'))
     expect((await two.reach('hold')).reason).toBe('over $1')
     expect(prs()).toEqual([])
   }, 30_000)
@@ -810,7 +804,9 @@ describe("a reviewer's verdict", () => {
     await c.call('factory.halt', { project: p.id, on: true }) // nothing new is sent meanwhile
     openDb(home).raw.run("UPDATE factory_chats SET sent = 0 WHERE role = 'reviewer'") // a new round, its prompt not yet sent
     await expect(answer(c, i)).rejects.toThrow('no review turn of this round is under way')
-    openDb(home).raw.run("UPDATE factory_chats SET sent = 1, turns = 1 WHERE role = 'reviewer'") // its turn over and counted
+    openDb(home).raw.run("UPDATE factory_chats SET sent = 1 WHERE role = 'reviewer'")
+    end(i)
+    await waitStatus(c, (await item('ENG-20')).reviewer!, 'idle', 10_000) // its turn over
     await expect(answer(c, i)).rejects.toThrow('no review turn of this round is under way')
     expect((await item('ENG-20')).verdict).toBeUndefined()
   })

@@ -143,9 +143,8 @@ export type ItemRow = {
 }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, or reviewer (one a
 // seat). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
-// (ItemChat's). sent, turns: the messages the line sent it for the matter open now, and its
-// turns counted (fewer turns than messages: a turn a restart cut short). judged: a builder's, the seq of the chat's last
-// turn event the line judged (the human's engine v2 design, 2026-12-17, I4); a reviewer's answers are counted instead.
+// (ItemChat's). sent: the messages the line sent a reviewer this round. judged: a builder's, the seq of the chat's last
+// turn event the line judged (the human's engine v2 design, 2026-12-17, I4).
 export type ChatRole = ItemChat['role']
 export type ChatRow = {
   project: ProjectId
@@ -157,7 +156,6 @@ export type ChatRow = {
   agent: AgentKind | null
   fallback: AgentKind | null
   sent: number
-  turns: number
   judged: number
   created_at: number
 }
