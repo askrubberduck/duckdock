@@ -25,7 +25,7 @@ export function webAddress(text: string) {
   return u && /^https?:$/.test(u.protocol) ? u.href : null
 }
 // A page's address without what webAddress adds, for a phone's short row.
-export const barAddress = (url: string) => url.replace(/^http:\/\/localhost(?=:)|^https:\/\//, '')
+export const barAddress = (url: string) => url.replace(/^http:\/\/localhost(?=:)|^(https|app):\/\//, '')
 // A page's address as a tab names it: its port on the host itself, else its host.
 export const shortAddress = (url: string) => {
   const u = URL.parse(url)

@@ -1,6 +1,7 @@
 // The screens of this host's workspaces, one each, and their viewers (screen.attach). What a screen is (a page in
-// Chrome, screen-web.ts) is behind ScreenPort. Here: who looks at it, how much of it is on the way to each, and when it
+// Chrome, screen-web.ts; an Android device, screen-android.ts) is behind ScreenPort. Here: who looks at it, how much of it is on the way to each, and when it
 // closes.
+import { asWorkspaceId } from '../ids.ts'
 import { lineBuffer } from '../lines.ts'
 import { screenInput } from '../params-screen-schema.ts'
 import {
@@ -12,12 +13,14 @@ import {
   SCREEN_SIZES,
   type ScreenAgent,
   type ScreenAt,
+  type ScreenDevice,
   type ScreenDo,
   type ScreenFrameKind,
   type ScreenInput,
   type ScreenLog,
   type ScreenPage,
   screenFrame,
+  type SessionId,
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
@@ -49,26 +52,32 @@ export interface Screen {
   // clean: takes the secrets out, whatever it is given.
   tree(clean: Clean, under?: string): Promise<string>
   shot(): Promise<Uint8Array | undefined> // a JPEG, a pixel for a CSS pixel; none: the page changes right now
-  logs(clean: Clean): ScreenLog[]
+  logs(clean: Clean): ScreenLog[] | Promise<ScreenLog[]>
   hand(a: ScreenDo, go: (at?: ScreenAgent['at']) => void): Promise<void>
   open(url: string): Promise<void> // rejects with why the page did not load
+  start(app: string): Promise<void> // a device's app, by its package
   settled(): Promise<ScreenPage> // once what was done shows and the page has loaded, or not in time
   url(): string // '': nothing opened yet
   close(): void
   closed: Promise<void> // by close, by itself, or with its browser
 }
 export interface ScreenPort {
-  open(project: ProjectId, size: ScreenSize, url: string): Promise<Screen>
+  open(project: ProjectId, size: ScreenSize, url: string, device?: string): Promise<Screen>
   clear(project: ProjectId): Promise<void> // ends its screens and drops its profile
   sweep(): void // drops what a removed project left
   stop(): void
+}
+
+// The host's devices: a screen is one of them, whatever the project and the size.
+export interface DevicePort extends ScreenPort {
+  list(): Promise<ScreenDevice[]>
 }
 
 // An agent's call on its workspace's screen.
 type At<M extends 'screen.look' | 'screen.logs' | 'screen.open' | 'screen.act'> = Omit<
   Params<M>,
   'token' | 'description'
-> & { workspace: WorkspaceId }
+> & { workspace: WorkspaceId; by: SessionId }
 
 // On the way to a viewer, unacked: past it, a new picture waits, and only the newest one goes then. Bytes, as a slow
 // network's queue is what makes a click late; two frames always, else a far viewer gets one a round trip.
@@ -78,6 +87,7 @@ const LINE = 1 << 20 // a viewer's longest line
 
 export function createScreens(o: {
   port: ScreenPort
+  devices: DevicePort
   workspace(id: WorkspaceId): Workspace // throws unless it can take a screen now (a branch switch: not now)
   live(id: WorkspaceId): boolean // there, and not archived
 }) {
@@ -91,14 +101,23 @@ export function createScreens(o: {
     over?: Timer // that ends
     tell: Set<() => void> // the viewers', of agent
   }
-  const open = new Map<WorkspaceId, Entry>(),
-    urls = new Map<WorkspaceId, string>() // where a closed screen was: the next one opens there
+  // A workspace has a page, and a screen of each device that the human opened in it.
+  type Key = `${WorkspaceId} ${string}`
+  const keyOf = (id: WorkspaceId, device = ''): Key => `${id} ${device}`
+  const open = new Map<Key, Entry>(),
+    urls = new Map<Key, string>(), // where a closed screen was: the next one opens there
+    used = new Map<WorkspaceId, string>(), // the device used last, '': the page. An agent's calls go there
+    seen = new Map<SessionId, Key>(), // the screen that an agent looked at or opened last: its refs and places are of it
+    given = new Map<WorkspaceId, string>() // the device that the human opened last: an agent gets no other
   // at: where a new one opens
-  const entry = (w: Workspace, size: ScreenSize, at = urls.get(w.id) ?? ''): Entry => {
-    const was = open.get(w.id)
+  const entry = (w: Workspace, size: ScreenSize, device: string, to?: string): Entry => {
+    used.set(w.id, device)
+    const key = keyOf(w.id, device),
+      at = to ?? urls.get(key) ?? '',
+      was = open.get(key)
     if (was) return was
     const e: Entry = {
-      screen: o.port.open(w.projectId, size, at),
+      screen: device ? o.devices.open(w.projectId, size, '', device) : o.port.open(w.projectId, size, at),
       views: 0,
       idleAt: Date.now(),
       turn: Promise.resolve(),
@@ -106,9 +125,9 @@ export function createScreens(o: {
       agent: null,
       tell: new Set(),
     }
-    open.set(w.id, e)
-    const forget = () => void (open.get(w.id) === e && open.delete(w.id))
-    e.screen.then((s) => s.closed.then(() => (urls.set(w.id, s.url()), forget())), forget)
+    open.set(key, e)
+    const forget = () => void (open.get(key) === e && open.delete(key))
+    e.screen.then((s) => s.closed.then(() => (urls.set(key, s.url()), forget())), forget)
     return e
   }
 
@@ -138,9 +157,12 @@ export function createScreens(o: {
     e.turn = r.catch(() => {})
     return r
   }
-  const there = (id: WorkspaceId) => {
-    const e = open.get(o.workspace(id).id)
+  const there = (id: WorkspaceId, by?: SessionId) => {
+    const w = o.workspace(id),
+      key = keyOf(w.id, used.get(w.id)),
+      e = open.get(key)
     if (!e) throw new HostError('absent', "no page is open on the workspace's screen: screen_open opens one")
+    if (by) seen.set(by, key)
     return e
   }
 
@@ -210,8 +232,10 @@ export function createScreens(o: {
 
   return {
     // The screen, open: what then runs its stream on the viewer's connection.
-    async attach({ workspace, codecs, ahead, ...size }: Params<'screen.attach'>) {
-      const e = entry(o.workspace(workspace), size),
+    async attach({ workspace, codecs, ahead, device = '', ...size }: Params<'screen.attach'>) {
+      const w = o.workspace(workspace)
+      if (device) given.set(w.id, device)
+      const e = entry(w, size, device),
         first = !e.views++
       try {
         const screen = await e.screen
@@ -222,8 +246,8 @@ export function createScreens(o: {
         throw err
       }
     },
-    look: ({ workspace, ref, shot = true }: At<'screen.look'>, clean: Clean): Promise<Result<'screen.look'>> =>
-      inTurn(there(workspace), async (s) => {
+    look: ({ workspace, by, ref, shot = true }: At<'screen.look'>, clean: Clean): Promise<Result<'screen.look'>> =>
+      inTurn(there(workspace, by), async (s) => {
         const page = await s.settled(),
           tree = await s.tree(clean, ref),
           jpeg = shot ? await s.shot() : undefined
@@ -232,23 +256,31 @@ export function createScreens(o: {
     logs: ({ workspace, errors }: At<'screen.logs'>, clean: Clean): Promise<Result<'screen.logs'>> =>
       inTurn(there(workspace), async (s) => ({
         page: clean(await s.settled()),
-        logs: s.logs(clean).filter((l) => !errors || l.kind === 'error' || l.kind === 'failed'),
+        logs: (await s.logs(clean)).filter((l) => !errors || l.kind === 'error' || l.kind === 'failed'),
       })),
-    async open({ workspace, url, go, size }: At<'screen.open'>): Promise<ScreenPage> {
-      const w = o.workspace(workspace)
-      if (!url && !open.has(w.id)) there(w.id)
-      const e = entry(w, SCREEN_SIZES[size ?? 'computer'], url && '')
+    async open({ workspace, by, url, app, on, go, size }: At<'screen.open'>): Promise<ScreenPage> {
+      const w = o.workspace(workspace),
+        device = on === 'browser' ? '' : on === 'device' ? given.get(w.id) : (used.get(w.id) ?? '')
+      if (device === undefined)
+        throw new HostError('refused', 'the human opened no device here: ask them to open one on the Screen tab')
+      if (!device && !url && !open.has(keyOf(w.id))) (used.set(w.id, ''), there(w.id))
+      const e = entry(w, SCREEN_SIZES[size ?? 'computer'], device, url && '')
+      seen.set(by, keyOf(w.id, device))
       return inTurn(e, async (s) => {
         free(e)
         hand(e, {})
         if (size) s.act({ do: 'size', ...SCREEN_SIZES[size] })
-        if (url) await s.open(url)
+        if (app) await s.start(app)
+        else if (url) await s.open(url)
         else if (go) s.act({ do: 'go', to: go })
         return s.settled()
       })
     },
-    act({ workspace, ...a }: At<'screen.act'>): Promise<ScreenPage> {
-      const e = there(workspace)
+    async act({ workspace, by, ...a }: At<'screen.act'>): Promise<ScreenPage> {
+      const e = there(workspace),
+        was = seen.get(by)
+      if (was && open.get(was) !== e)
+        throw new HostError('stale', 'another screen is open here now: nothing was done. Call screen_look first')
       return inTurn(e, async (s) => {
         free(e)
         await s.hand(a, (at) => (free(e), hand(e, at ? { at } : {})))
@@ -261,15 +293,19 @@ export function createScreens(o: {
     },
     // Nobody looks for a while, or the workspace is archived or gone: the screen closes.
     tick() {
-      for (const id of urls.keys()) if (!o.live(id)) urls.delete(id)
-      for (const [id, e] of open)
-        if (!o.live(id) || (!e.views && Date.now() - e.idleAt > limits.screenIdleMs))
+      const dead = (key: Key) => !o.live(asWorkspaceId(key.split(' ')[0]!))
+      for (const key of urls.keys()) if (dead(key)) urls.delete(key)
+      for (const [by, key] of seen) if (dead(key)) seen.delete(by)
+      for (const m of [used, given]) for (const id of m.keys()) if (!o.live(id)) m.delete(id)
+      for (const [key, e] of open)
+        if (dead(key) || (!e.views && Date.now() - e.idleAt > limits.screenIdleMs))
           e.screen.then(
             (s) => s.close(),
             () => {},
           )
       o.port.sweep()
     },
-    stop: () => o.port.stop(),
+    devices: () => o.devices.list(),
+    stop: () => (o.port.stop(), o.devices.stop()),
   }
 }

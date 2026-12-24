@@ -30,21 +30,22 @@ export const screenHandlers = (o: {
       return {}
     },
     'screen.clear': screens.clear,
+    'screen.devices': screens.devices,
     'screen.look': ({ token, ...p }) => {
       const s = agent(token)
-      return screens.look({ ...p, workspace: s.workspace.id }, (v) => o.clean(s, v))
+      return screens.look({ ...p, workspace: s.workspace.id, by: s.id }, (v) => o.clean(s, v))
     },
     'screen.logs': ({ token, ...p }) => {
       const s = agent(token)
-      return screens.logs({ ...p, workspace: s.workspace.id }, (v) => o.clean(s, v))
+      return screens.logs({ ...p, workspace: s.workspace.id, by: s.id }, (v) => o.clean(s, v))
     },
     'screen.open': async ({ token, description: _, ...p }) => {
       const s = actor(token)
-      return o.clean(s, await screens.open({ ...p, workspace: s.workspace.id }))
+      return o.clean(s, await screens.open({ ...p, workspace: s.workspace.id, by: s.id }))
     },
     'screen.act': async ({ token, description: _, ...p }) => {
       const s = actor(token)
-      return o.clean(s, await screens.act({ ...p, workspace: s.workspace.id }))
+      return o.clean(s, await screens.act({ ...p, workspace: s.workspace.id, by: s.id }))
     },
   } satisfies Partial<Handlers>
 }

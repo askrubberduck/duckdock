@@ -1,4 +1,4 @@
-import type { ScreenLog, ScreenPage } from './screen.ts'
+import type { ScreenDevice, ScreenLog, ScreenPage } from './screen.ts'
 
 // JSON-RPC methods of a workspace's screen (hostd/screens.ts): name -> result (rpc.ts Methods).
 export interface ScreenMethods {
@@ -7,7 +7,10 @@ export interface ScreenMethods {
   // joins as the screen is. codecs: what the viewer takes besides jpeg, which it must take. ahead: it
   // scrolls the page by itself (screen.ts ScreenAhead). The connection ends with
   // the screen. kind browser: this host has no Chrome; sandbox: its Chrome may not start its sandbox here.
+  // device: that device's screen in place of the page (a ScreenDevice's id); it has a size of its own.
   'screen.attach': {}
+  // The devices connected to this host.
+  'screen.devices': ScreenDevice[]
   // The human's «Clear profile»: the project's Chrome ends, and its logins, cookies and storage go. Its viewers' streams
   // end; the next one opens a new Chrome.
   'screen.clear': {}

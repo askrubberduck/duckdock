@@ -140,8 +140,8 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 
 ## Screens
 
-A workspace's screen is a page in the host's own Chrome. It is a Labs feature, off by default (`src/hostd/screens.ts`,
-`src/hostd/screen-web.ts`):
+A workspace's screen is a page in the host's own Chrome, or an Android device that adb on the host knows. It is a Labs
+feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src/hostd/screen-android.ts`):
 
 - Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
@@ -150,6 +150,10 @@ A workspace's screen is a page in the host's own Chrome. It is a Labs feature, o
 - Your input takes the screen from the agent.
 - What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
 - «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
+- An agent gets only a device that you opened in its workspace. It asks for each act there too.
+- A paired phone or tablet cannot open a device's screen or list the devices.
+- hostd downloads scrcpy's server by a pinned sha256 and talks to it through a socket file. duckdock opens no port.
+- An agent reads the log of the app that shows, and of no other app.
 
 **Known limits:**
 

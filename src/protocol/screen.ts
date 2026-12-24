@@ -1,4 +1,5 @@
-// A workspace's screen: a page in the host's own Chrome, shown to each viewer as a stream (rpc-screen.ts screen.attach).
+// A workspace's screen: a page in the host's own Chrome, or a device connected to the host, shown to each viewer as a
+// stream (rpc-screen.ts screen.attach).
 // Zod- and node-free: the app bundles it.
 import type { ScreenPin } from '../params-schema.ts'
 
@@ -37,7 +38,15 @@ export interface ScreenState {
   height: number
   touch: boolean
   field: '' | 'text' | 'secret' // what the page types into now; secret: a password. '': nothing known
+  device?: true // no page: url is app://<package>, and there is no forward, reload, comment or size
   codec: string // what a VideoDecoder is configured with for the key and delta frames
+}
+
+// A device whose screen the host can show (screen.devices): an Android emulator or phone that adb knows.
+export interface ScreenDevice {
+  id: string // for screen.attach
+  name: string // its model
+  serial: string // adb's: it tells two of one model apart
 }
 
 export interface ScreenAgent {
@@ -51,7 +60,10 @@ export const SCREEN_SIZES = {
 }
 export type ScreenSizeName = keyof typeof SCREEN_SIZES
 // What an agent's call says of the page it leaves.
-export interface ScreenPage extends Pick<ScreenState, 'url' | 'title' | 'loading' | 'width' | 'height' | 'touch'> {}
+export interface ScreenPage extends Pick<
+  ScreenState,
+  'url' | 'title' | 'loading' | 'width' | 'height' | 'touch' | 'device'
+> {}
 // A line of the page's console or network, oldest first. failed: a request with an error or a status from 400. page: the
 // address the tab went to.
 export interface ScreenLog {

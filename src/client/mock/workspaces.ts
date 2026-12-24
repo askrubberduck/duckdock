@@ -334,6 +334,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       throw new HostError('browser', 'no screen on a mock host')
     },
     'screen.clear': () => ({}),
+    'screen.devices': () => [{ id: 'android:emulator-5554', name: 'Pixel 9', serial: 'emulator-5554' }],
     'screen.look': noAgents,
     'screen.logs': noAgents,
     'screen.open': noAgents,

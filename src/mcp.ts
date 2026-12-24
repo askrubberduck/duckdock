@@ -416,7 +416,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.look',
     description:
-      "See the page open on the workspace's screen, which the human watches too: a picture of what shows, and the whole page's elements, one a line, each with a ref (e12) that screen_act takes.",
+      "See what is open on the workspace's screen, which the human watches too: a picture of what shows, and the elements of the whole page (on a device, of what shows), one a line, each with a ref (e12) that screen_act takes.",
     args: PARAMS['screen.look'].omit(noToken),
     send: withToken,
     text: (r, a) =>
@@ -434,7 +434,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.logs',
     description:
-      "Read the console and the network requests of the page on the workspace's screen: the newest 300 lines, oldest first.",
+      "Read the console and the network requests of the page on the workspace's screen: the newest 300 lines, oldest first. On a device: the log of the app that shows.",
     args: PARAMS['screen.logs'].omit(noToken),
     send: withToken,
     text: (r) =>
@@ -450,7 +450,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.open',
     description:
-      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look.",
+      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look. The human can open an Android device there too: on, app and go then work on it, and localhost is this host there as well.",
     args: PARAMS['screen.open'].omit(noToken),
     send: withToken,
     text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,

@@ -6,14 +6,24 @@ paths:
   - "src/hostd/cdp.ts"
   - "src/hostd/screen*.ts"
   - "src/hostd/server-screen.ts"
+  - "src/hostd/android-tree.ts"
+  - "src/hostd/scrcpy.ts"
   - "src/client/screens.ts"
   - "src/app/screen*"
 ---
 
 # Screens
 
-- A workspace has one screen. `src/hostd/screens.ts` owns its viewers, the frames on the way to each, and its end.
-  What a screen is stays behind `ScreenPort`. `src/hostd/screen-web.ts` is a page in Chrome.
+- A workspace has a page, and a screen for each device that the human opens in it. `src/hostd/screens.ts` owns their
+  viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
+  `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows.
+- An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
+  kind `refused`. A paired device cannot open a device's screen (`remote.ts`).
+- hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never
+  a port. Take off each `adb forward`, `adb reverse` and file on the device at the end, but
+  no `adb reverse` that was there before.
+- `uiautomator dump` holds the screen's words: remove its file at once. Read only the log of the app that shows.
+- Test a device by hand, or name its serial in `ANDROID` for the test.
 - Chrome runs on the host, with a profile for each project (`<home>/screens/<project>`), never the human's own. hostd
   never turns its sandbox off and opens no port: CDP goes over a pipe, and hostd itself answers the helper page's
   request. A host with no Chrome is kind `browser`. A host whose sandbox cannot start is kind `sandbox`.

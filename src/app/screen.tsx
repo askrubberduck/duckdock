@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// A workspace's screen in its main-area tab (acts/tabs.ts openScreen): a page in the host's Chrome, live. active: its tab
-// shows; a hidden one holds no stream, and the host keeps the page for a while.
+// A workspace's screen in its main-area tab (acts/tabs.ts openScreen): a page in the host's Chrome or a device connected
+// to the host, live. active: its tab shows; a hidden one holds no stream, and the host keeps the page for a while.
 import { useEffect, useRef, useState } from 'react'
 
 import { callable, threadActs, threadsOn, useThreads } from '../client/artifacts.ts'
@@ -11,6 +11,7 @@ import {
   pageOf,
   quoteFor,
   SCREEN_PINS_MAX,
+  type ScreenDevice,
   type ProjectId,
   type ScreenLog,
   SCREEN_SIZES,
@@ -85,12 +86,15 @@ export function ScreenPane({
     [error, setError] = useState<unknown>(),
     [tries, setTries] = useState(0),
     [size, setSize] = useState<ScreenSizeName>(own),
+    [device, setDevice] = useState(''), // its id; '': the page
+    [devices, setDevices] = useState<ScreenDevice[]>([]),
     [typed, setTyped] = useState<string>(), // the address as edited; undefined: the page's
     [bad, setBad] = useState(false),
     [agent, setAgent] = useState(false), // it has the screen now
     [clearing, setClearing] = useState(false), // the profile: asked
     [platform, setPlatform] = useState(''),
     [room, setRoom] = useState({ width: 0, height: 0 })
+  const commented = device ? undefined : comment // a device has no comments yet
   const echo = useEcho(state?.field ?? '', own !== 'computer')
   const path = pageOf(state?.url ?? ''),
     threads = threadsOn(useThreads(client, host, workspace, active)?.v ?? undefined, path),
@@ -106,8 +110,9 @@ export function ScreenPane({
   const followed = threads.flatMap(({ id, pin }) => (pin ? [{ id, pin }] : [])).slice(0, SCREEN_PINS_MAX)
   const marks = marksOf(threads, places),
     opened = threads.filter((x) => x.state === 'open').length
-  const cur = useRef({ size, platform, ask, comments: !!comment, followed, console: !!logs })
-  cur.current = { size, platform, ask, comments: !!comment, followed, console: !!logs }
+  const now = { size, device, platform, ask, comments: !!commented, followed, console: !!logs },
+    cur = useRef(now)
+  cur.current = now
 
   const look = () => {
     const s = cur.current.size,
@@ -119,7 +124,9 @@ export function ScreenPane({
   const open = (url: string) => player.current?.input({ do: 'open', url })
   const openAsk = () => {
     const { ask } = cur.current
-    if (!ask.url || taken.has(ask) || !up.current) return
+    if (!ask.url || taken.has(ask)) return
+    if (cur.current.device) return choose('') // a link opens the page; its stream then takes the ask
+    if (!up.current) return
     taken.add(ask)
     page.current = ask.url
     open(ask.url)
@@ -138,6 +145,7 @@ export function ScreenPane({
     if (!active) return
     setError(undefined)
     setPhase('opening')
+    setAgent(false)
     let fresh = true, // before the first state of a connection
       back = false, // the last page is asked for again
       asked: ReturnType<typeof look> | undefined
@@ -145,16 +153,16 @@ export function ScreenPane({
       client,
       host,
       canvas: canvas.current!,
-      look: () => ({ workspace: workspace.id, ...(asked = look()) }),
-      finger: own !== 'computer',
+      look: () => ({ workspace: workspace.id, ...(asked = look()), ...(device && { device }) }),
+      finger: own !== 'computer' && !device,
       state: (s) => {
         const first = fresh
         fresh = false
         // Till it is back, no empty page is shown: that would drop a comment being typed.
-        back = !s.url && !!page.current && (first || back)
+        back = !device && !s.url && !!page.current && (first || back)
         if (first && back) open(page.current)
         if (back) return
-        page.current = s.url || page.current
+        if (!device) page.current = s.url || page.current
         setState(s)
       },
       agent: (a) => {
@@ -174,7 +182,7 @@ export function ScreenPane({
         up.current = true
         setPhase('open')
         const now = look() // it may have changed while the stream opened
-        if (now.width !== asked!.width || now.height !== asked!.height) p.input({ do: 'size', ...now })
+        if (!device && (now.width !== asked!.width || now.height !== asked!.height)) p.input({ do: 'size', ...now })
         p.input({ do: 'pins', list: cur.current.followed }) // the host follows them; a new connection knows none
         if (cur.current.console) p.input({ do: 'logs', on: true })
         openAsk()
@@ -209,7 +217,7 @@ export function ScreenPane({
       if (had && had !== now) {
         clearTimeout(timer)
         timer = setTimeout(
-          () => up.current && cur.current.size === own && p.input({ do: 'size', ...look() }),
+          () => up.current && !device && cur.current.size === own && p.input({ do: 'size', ...look() }),
           RESIZE_MS,
         )
       }
@@ -224,7 +232,7 @@ export function ScreenPane({
       up.current = false
       player.current = null
     }
-  }, [active, host, workspace.id, tries])
+  }, [active, host, workspace.id, device, tries])
   useEffect(openAsk, [ask])
 
   useEffect(() => {
@@ -244,11 +252,23 @@ export function ScreenPane({
   }
   const showThread = (id: string) => (setListed(true), setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 })))
   const pick = (s: ScreenSizeName) => {
+    choose('')
     setSize(s)
     cur.current.size = s
-    player.current?.input({ do: 'size', ...look() })
+    if (!device) player.current?.input({ do: 'size', ...look() })
   }
-  const go = (to: 'back' | 'forward' | 'reload') => player.current?.input({ do: 'go', to })
+  function choose(id: string) {
+    if (id === cur.current.device) return
+    cur.current.device = id
+    setDevice(id)
+    setState(undefined)
+    setPlaces({})
+    setErrors(0)
+    setLogs((x) => x && [])
+    setCommenting(false)
+  }
+  const loadDevices = () => void client.call(host, 'screen.devices', {}).then(setDevices, () => {}) // a paired device may not ask: no devices then
+  const go = (to: 'back' | 'forward' | 'reload' | 'home' | 'apps') => player.current?.input({ do: 'go', to })
   const sizeHint = (s: ScreenSizeName) =>
     s === own ? t('screen.asTab') : `${SCREEN_SIZES[s].width}×${SCREEN_SIZES[s].height}`
   const sizes = (['computer', 'tablet', 'phone'] as const).map((value) => ({
@@ -280,19 +300,38 @@ export function ScreenPane({
           disabled={!live || !state?.back}
           onClick={() => go('back')}
         />
-        <IconButton
-          icon="arrowLeft"
-          className="flip"
-          label={t('screen.forward')}
-          disabled={!live || !state?.forward}
-          onClick={() => go('forward')}
-        />
-        <IconButton
-          icon="refresh"
-          label={t('screen.reload')}
-          disabled={!live || !url}
-          onClick={() => go('reload')}
-        />
+        {device ? (
+          <>
+            <IconButton
+              icon="circle"
+              label={t('screen.home')}
+              disabled={!live}
+              onClick={() => go('home')}
+            />
+            <IconButton
+              icon="layers"
+              label={t('screen.apps')}
+              disabled={!live}
+              onClick={() => go('apps')}
+            />
+          </>
+        ) : (
+          <>
+            <IconButton
+              icon="arrowLeft"
+              className="flip"
+              label={t('screen.forward')}
+              disabled={!live || !state?.forward}
+              onClick={() => go('forward')}
+            />
+            <IconButton
+              icon="refresh"
+              label={t('screen.reload')}
+              disabled={!live || !url}
+              onClick={() => go('reload')}
+            />
+          </>
+        )}
         <input
           className="input mono grow"
           aria-label={t('screen.address')}
@@ -308,14 +347,19 @@ export function ScreenPane({
           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setTyped(undefined), setBad(false))}
         />
         {own !== 'phone' && (
-          <Chip<ScreenSizeName>
-            title={t('screen.size')}
-            value={size}
-            options={sizes}
-            onChange={pick}
+          <Chip
+            title={t('screen.which')}
+            value={device || size}
+            options={[...sizes, ...devices.map((d, i) => ({ value: d.id, label: d.name, hint: d.serial, sep: !i }))]}
+            onChange={(v) => {
+              const s = sizes.find((x) => x.value === v)
+              if (s) pick(s.value)
+              else choose(v)
+            }}
+            onOpen={loadDevices}
           />
         )}
-        {comment
+        {commented
           && own !== 'phone' && ( // a phone's finger rests on the element
             <IconButton
               icon="quote"
@@ -367,17 +411,25 @@ export function ScreenPane({
           <MenuButton
             className="icon"
             label={t('menu.more')}
+            onOpen={own === 'phone' ? loadDevices : undefined}
             items={() => [
               ...(own === 'phone'
                 ? sizes.map((s) => ({
                     label: s.label,
                     hint: s.hint,
-                    checked: s.value === size,
+                    checked: !device && s.value === size,
                     act: () => pick(s.value),
                   }))
                 : []),
               ...(own === 'phone'
                 ? [
+                    ...(devices.length ? [null] : []),
+                    ...devices.map((d) => ({
+                      label: d.name,
+                      hint: d.serial,
+                      checked: d.id === device,
+                      act: () => choose(d.id),
+                    })),
                     null,
                     {
                       label: t('screen.console'),
@@ -426,16 +478,22 @@ export function ScreenPane({
                 places={places}
                 marks={marks}
                 labels={new Map(threads.map((x) => [x.id, x.quote?.split('\n')[0] ?? '']))}
-                on={commenting && !!comment}
+                on={commenting && !!commented}
                 held={held}
                 took={() => setHeld(undefined)}
                 sheet={own === 'phone'}
                 close={() => setCommenting(false)}
-                chats={comment ? callable(comment.session) : []}
+                chats={commented ? callable(commented.session) : []}
                 open={showThread}
                 send={async (at, shot, text) =>
-                  !!comment
-                  && acts.start({ session: comment.session, text, quote: at.quote, pin: at.pin, ...(shot && { shot }) })
+                  !!commented
+                  && acts.start({
+                    session: commented.session,
+                    text,
+                    quote: at.quote,
+                    pin: at.pin,
+                    ...(shot && { shot }),
+                  })
                 }
                 add={(at, text) => comment?.reply(`${path}: ${quoteFor({ path, quote: at.quote })}`, text)}
               />
@@ -520,7 +578,9 @@ export function ScreenPane({
         <ScreenConsole
           logs={logs}
           threads={threads}
-          send={comment && ((quote) => acts.open({ session: comment.session, text: t('screen.toChatNote'), quote }))}
+          send={
+            commented && ((quote) => acts.open({ session: commented.session, text: t('screen.toChatNote'), quote }))
+          }
           open={showThread}
           close={() => showLogs(false)}
         />
