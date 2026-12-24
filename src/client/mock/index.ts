@@ -65,6 +65,7 @@ export type Ctx = Deps & {
   lineAsk(s: Session, id: string, input: unknown): void
   answered(session: string, ask: string): void
   onLine(session: string): boolean
+  worksIn(workspace: string): boolean
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
   envOf(host: string): Record<string, string> // the host's own over the shared one

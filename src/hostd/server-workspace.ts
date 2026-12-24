@@ -1,4 +1,4 @@
-import type { Params, ProjectId, Workspace, WorkspaceId } from '../protocol.ts'
+import { HostError, type Params, type ProjectId, type Workspace, type WorkspaceId } from '../protocol.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
 import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
@@ -37,6 +37,11 @@ export function workspaceHandlers({
   trusted,
   checkModel,
 }: WorkspaceDeps) {
+  // The line still needs the worktree until its item merges; a move (movedTo) made its copy already.
+  const ofLine = (p: Params<'workspace.archive'> | Params<'workspace.remove'>, to: 'archive' | 'remove') => {
+    if (!p.force && !('movedTo' in p && p.movedTo) && line.busy(p.id))
+      throw new HostError('busy', `workspace busy: a factory item works in it; pass force to ${to} anyway`)
+  }
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: WorkspaceId) => {
     const w = db.workspace(id),
@@ -71,8 +76,8 @@ export function workspaceHandlers({
     'workspace.list': async (p) => (await sessions.workspaceList(p)).map(withViews),
     'workspace.setTicket': sessions.workspaceSetTicket,
     'workspace.rename': sessions.workspaceRename,
-    'workspace.remove': sessions.workspaceRemove,
-    'workspace.archive': sessions.workspaceArchive,
+    'workspace.remove': (p) => (ofLine(p, 'remove'), sessions.workspaceRemove(p)),
+    'workspace.archive': (p) => (ofLine(p, 'archive'), sessions.workspaceArchive(p)),
     'workspace.restore': sessions.workspaceRestore,
     'workspace.switch': sessions.workspaceSwitch,
     'workspace.export': sessions.workspaceExport,

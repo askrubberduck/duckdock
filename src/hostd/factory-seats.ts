@@ -19,6 +19,7 @@ import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 // seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
   const { db, judgesOf, logHere, must, settings, store } = cx
+  // Both diffs below are read in the project's checkout: its worktree may be archived, and the objects are one store.
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
     r: ItemRow,
@@ -27,7 +28,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     globs: string[],
   ) => {
     if (!globs.length) return null
-    const dir = db.workspace(r.workspace!)?.dir,
+    const dir = db.project(r.project)?.path,
       from = await baseRef(r, dir, base)
     const out =
       dir && from && sha
@@ -49,7 +50,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       : base
   // The files that the branch changed from st's base to sha, and the lines of them all; null: git cannot tell.
   const changed = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
-    const dir = db.workspace(r.workspace!)?.dir,
+    const dir = db.project(r.project)?.path,
       from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
     const out =
       dir && from && sha

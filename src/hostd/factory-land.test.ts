@@ -387,44 +387,60 @@ describe('the merge facts', () => {
     expect(a.sends).toHaveLength(1)
   }, 30_000)
 
-  test('a head behind the base is updated once every other fact is met; its new head on the same patch keeps the review and merges', async () => {
-    const { view, waits, merges, sha, db, src, list, item } = await atPr({})
-    const dir = (
-      db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
-        dir: string
+  test.each([false, true])(
+    'a head behind the base is updated once every other fact is met; its new head on the same patch keeps the review and merges (its workspace archived: %p)',
+    async (archived) => {
+      const { c, view, waits, merges, sha, db, src, list, item } = await atPr({})
+      const dir = (
+        db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
+          dir: string
+        }
+      ).dir
+      writeFileSync(join(src, 'other.txt'), 'x\n')
+      await git(src, ['add', 'other.txt'])
+      await commit(src, 'other')
+      await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+      // one that waits for another fact is not: each update would run its CI again for nothing
+      const updated = () => ghCalls().some((x) => x.startsWith(`pr update-branch ${URL}`))
+      view({
+        statusCheckRollup: [
+          { name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' },
+          { name: 'e2e', status: 'IN_PROGRESS' },
+        ],
+      })
+      await waits('M3 (CI: 1 failing')
+      expect(updated()).toBe(false)
+      view()
+      await until(() => (updated() ? true : null), 10_000, 'updated')
+      // GitHub's update: a merge of main into the PR's branch
+      await git(dir, ['fetch', '-q', 'origin'])
+      await git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'origin/main'])
+      const head = (await git(dir, ['rev-parse', 'HEAD'])).trim()
+      await git(dir, ['push', '-q', 'origin', `${head}:refs/heads/updated`])
+      await git(dir, ['reset', '-q', '--hard', sha])
+      db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on the old head
+      const went = (at: string) => JSON.stringify({ scan: { outcome: 'pass', sha: at } })
+      db.query('UPDATE factory_items SET went = ?').run(went(sha))
+      if (archived) {
+        const id = (await item('ENG-1')).workspace
+        await expect(c.call('workspace.archive', { id })).rejects.toThrow('a factory item works in it')
+        await c.call('workspace.archive', { id, force: true })
       }
-    ).dir
-    writeFileSync(join(src, 'other.txt'), 'x\n')
-    await git(src, ['add', 'other.txt'])
-    await commit(src, 'other')
-    await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
-    // one that waits for another fact is not: each update would run its CI again for nothing
-    const updated = () => ghCalls().some((x) => x.startsWith(`pr update-branch ${URL}`))
-    view({
-      statusCheckRollup: [
-        { name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' },
-        { name: 'e2e', status: 'IN_PROGRESS' },
-      ],
-    })
-    await waits('M3 (CI: 1 failing')
-    expect(updated()).toBe(false)
-    view()
-    await until(() => (updated() ? true : null), 10_000, 'updated')
-    // GitHub's update: a merge of main into the PR's branch
-    await git(dir, ['fetch', '-q', 'origin'])
-    await git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'origin/main'])
-    const head = (await git(dir, ['rev-parse', 'HEAD'])).trim()
-    await git(dir, ['push', '-q', 'origin', `${head}:refs/heads/updated`])
-    await git(dir, ['reset', '-q', '--hard', sha])
-    db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on the old head
-    const went = (at: string) => JSON.stringify({ scan: { outcome: 'pass', sha: at } })
-    db.query('UPDATE factory_items SET went = ?').run(went(sha))
-    view({ headRefOid: head })
-    await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
-    expect((await item('ENG-1')).sha).toBe(head)
-    expect(db.query('SELECT check_out, went FROM factory_items').get()).toEqual({ check_out: null, went: went(head) })
-    expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
-    expect((await list()).log.some((l) => l.from === 'merge' && l.to === 'review')).toBe(false)
+      view({ headRefOid: head })
+      await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
+      expect((await item('ENG-1')).sha).toBe(head)
+      expect(db.query('SELECT check_out, went FROM factory_items').get()).toEqual({ check_out: null, went: went(head) })
+      expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
+      expect((await list()).log.some((l) => l.from === 'merge' && l.to === 'review')).toBe(false)
+    },
+    30_000,
+  )
+
+  test("a rework that cannot reach its builder (an archived workspace) is the human's, never a silent build", async () => {
+    const { c, view, reach, item } = await atPr({})
+    await c.call('workspace.archive', { id: (await item('ENG-1')).workspace, force: true })
+    view({ statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] })
+    expect((await reach('ENG-1', 'hold')).reason).toContain('archived')
   }, 30_000)
 
   test("test: the project's scripts on the head's sha, after the setup; a failure that fails again on its rerun goes back to the builder with its output", async () => {

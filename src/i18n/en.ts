@@ -1438,7 +1438,7 @@ export const en = {
   'tui.dirty': '{n} changed',
   'tui.base': 'base',
   'tui.removeBusy':
-    '{name}: an agent or a terminal is running — stop it and remove? Uncommitted changes are saved to a checkpoint.',
+    '{name}: an agent, terminal or factory works — stop it and remove? Uncommitted changes are saved to a checkpoint.',
   'tui.ask.run': '{agent} wants to run: {what}',
   'tui.ask.use': '{agent} wants to use {tool}: {what}',
   'tui.ask.yes': 'yes',
@@ -1572,10 +1572,10 @@ export const en = {
   'cmd.notices': 'Recent notices',
   'notices.empty': 'No notices yet',
   'confirm.removeWsBusy':
-    '{name}: an agent or a terminal is running — stop it and remove? Uncommitted changes are saved to a checkpoint.',
+    '{name}: an agent, terminal or factory works — stop it and remove? Uncommitted changes are saved to a checkpoint.',
   'confirm.removeWsForce': 'Stop and remove',
   'confirm.archiveBusy':
-    '{name}: an agent or a terminal is running — stop it and archive? Uncommitted changes are saved to a checkpoint.',
+    '{name}: an agent, terminal or factory works — stop it and archive? Uncommitted changes are saved to a checkpoint.',
   'confirm.archiveForce': 'Stop and archive',
   'toast.copied': 'copied {text}',
   'side.newWsTip': 'New workspace…',
