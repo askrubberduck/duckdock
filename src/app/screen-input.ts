@@ -2,12 +2,14 @@
 import type { ScreenInput, ScreenState } from '../protocol.ts'
 import { imeKey, keyChar, MAC } from './keys.ts'
 import { touch } from './phone.tsx'
+import type { ScreenScroll } from './screen-scroll.ts'
 
 const BUTTONS = ['left', 'middle', 'right'] as const
 const TEXT_MAX = 20_000 // one text input's
 const WHEEL_MAX = 10_000
 const LINE = 16 // a wheel that counts in lines
-const SLOP = 8 // px before a finger on a mouse's page scrolls it
+const SLOP = 8 // px before a finger scrolls
+const FLICK_MS = 100 // a finger's speed is that of its last moves
 type Mods = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
 
 // What a human types as an address: a scheme is optional, http for this host's own servers. null: no web address.
@@ -37,6 +39,7 @@ export function screenInput(o: {
   mac: () => boolean
   state: () => ScreenState | undefined
   send: (x: ScreenInput) => void
+  scroll: Pick<ScreenScroll, 'begins' | 'stops' | 'by' | 'end'>
   touched: (e: PointerEvent) => void
   typed: (text: string) => void
 }) {
@@ -87,7 +90,8 @@ export function screenInput(o: {
     now({ do: 'pointer', type, ...p, button, clicks: Math.min(Math.max(e.detail, 1), 3), mods: mods(e) })
   }
   // One finger. A touch page gets it as it is; a mouse's page a click, or a wheel once it moves.
-  let finger: { id: number; x: number; y: number; scrolls: boolean } | undefined
+  // Where the page can scroll here (screen-scroll.ts), the page is told that the finger no longer touches it.
+  let finger: { id: number; x: number; y: number; scrolls: boolean; own?: { t: number; y: number }[] } | undefined
   box.addEventListener(
     'pointerdown',
     (e) => {
@@ -97,6 +101,7 @@ export function screenInput(o: {
       e.preventDefault() // no mouse events after it: they would click again and raise the keyboard
       if (finger || !p) return
       finger = { id: e.pointerId, x: e.clientX, y: e.clientY, scrolls: false }
+      if (o.scroll.stops()) return void (finger.own = [{ t: e.timeStamp, y: e.clientY }])
       o.touched(e)
       if (o.state()!.touch) now({ do: 'pointer', type: 'down', ...p })
     },
@@ -107,11 +112,29 @@ export function screenInput(o: {
     (e) => {
       const p = at(e)
       if (finger?.id !== e.pointerId || !p) return
-      if (o.state()!.touch) return ((move = { do: 'pointer', type: 'move', ...p }), void later())
       const dx = finger.x - e.clientX,
-        dy = finger.y - e.clientY
+        dy = finger.y - e.clientY,
+        toPage = o.state()!.height / box.clientHeight
+      if (finger.own) {
+        o.scroll.by(-dy * toPage)
+        finger.y = e.clientY
+        finger.own = [...finger.own.filter((x) => e.timeStamp - x.t < FLICK_MS), { t: e.timeStamp, y: e.clientY }]
+        return
+      }
+      if (o.state()!.touch) {
+        if (!finger.scrolls && Math.hypot(dx, dy) >= SLOP) {
+          finger.scrolls = true // decided once: after it the finger is the page's
+          if (Math.abs(dy) > Math.abs(dx) && o.scroll.begins(p.x, p.y + dy * toPage, -dy)) {
+            finger = { ...finger, y: e.clientY, own: [{ t: e.timeStamp, y: e.clientY }] }
+            move = undefined
+            return now({ do: 'pointer', type: 'cancel', ...p })
+          }
+        }
+        move = { do: 'pointer', type: 'move', ...p }
+        return later()
+      }
       if (!finger.scrolls && Math.hypot(dx, dy) < SLOP) return
-      finger = { id: e.pointerId, x: e.clientX, y: e.clientY, scrolls: true }
+      finger = { ...finger, x: e.clientX, y: e.clientY, scrolls: true }
       const scale = o.state()!.width / box.clientWidth
       roll(p, dx * scale, dy * scale, 0)
     },
@@ -122,6 +145,13 @@ export function screenInput(o: {
       f = finger
     if (f?.id !== e.pointerId) return
     finger = undefined
+    if (f.own) {
+      const [first, last] = [f.own[0]!, f.own.at(-1)!],
+        still = last.t <= first.t || e.timeStamp - last.t > FLICK_MS / 2
+      return o.scroll.end(
+        still ? 0 : ((first.y - last.y) / (last.t - first.t)) * (o.state()!.height / box.clientHeight),
+      )
+    }
     if (!touch()) keys.focus({ preventScroll: true }) // a laptop's touch screen: its keyboard is there
     if (!p) return
     if (o.state()!.touch) return now({ do: 'pointer', type: 'up', ...p })

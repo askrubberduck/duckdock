@@ -6,6 +6,8 @@ import { installedBrowsers } from '../client/browser.ts'
 import { afterAnswer, rpcLine } from '../lines.ts'
 import {
   type Project,
+  readScreenTile,
+  type ScreenAhead,
   SCREEN_FRAME,
   type ScreenFrame,
   screenFrames,
@@ -27,6 +29,12 @@ const PAGE = `<!doctype html><title>Pond</title><style>body{margin:0}button{widt
 <a href="/two" target=_blank style="display:block;height:100px">two</a>
 <script>let n=0;onkeydown=e=>{if(e.key==='F2')setInterval(()=>{b.style.background='#'+(n++%4096).toString(16).padStart(3,'0')},16)}</script>`
 
+// What a phone scrolls by itself: a header that stays, a map that takes the touches, a list with a scroll of its own.
+const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
+<header style="position:sticky;top:0;height:50px;background:red">top</header><div id=map style="height:150px">map</div>
+<div style="height:100px;overflow:auto"><div style="height:900px">list</div></div><div style="height:4000px;background:linear-gradient(red,blue)">text</div>
+<script>map.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});for(const t of['scroll','resize'])addEventListener(t,()=>fetch('/did?'+t+Math.round(scrollY)))</script>`
+
 test.skipIf(!chrome)(
   'screen.attach: a page in Chrome as H.264 and sharp stills; a second viewer, a slow one, a dropped one; one Chrome for all',
   async () => {
@@ -37,7 +45,7 @@ test.skipIf(!chrome)(
       fetch(r) {
         const u = new URL(r.url)
         if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
-        const page = u.pathname === '/two' ? '<title>Two</title>' : PAGE
+        const page = u.pathname === '/two' ? '<title>Two</title>' : u.pathname === '/long' ? LONG : PAGE
         return new Response(page, { headers: { 'content-type': 'text/html' } })
       },
     })
@@ -48,7 +56,7 @@ test.skipIf(!chrome)(
     const p = await call<Project>('project.add', { path: dir }),
       ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
 
-    async function look(acks = true, workspace = ws.id) {
+    async function look(acks = true, workspace = ws.id, ahead = false) {
       const got: ScreenFrame[] = [],
         v = { got, acks, state: undefined as ScreenState | undefined, over: false, error: undefined as unknown }
       const read = new TransformStream<Uint8Array, Uint8Array>(),
@@ -59,7 +67,7 @@ test.skipIf(!chrome)(
       })
       const say = (x: ScreenInput) => void s.write(rpcLine(x))
       const size = { width: 400, height: 600, touch: false }
-      s.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace, codecs: ['h264'], ...size } }))
+      s.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace, codecs: ['h264'], ahead, ...size } }))
       const take = screenFrames()
       let open = false
       void (async () => {
@@ -175,12 +183,48 @@ test.skipIf(!chrome)(
         await Bun.sleep(500)
       }
       expect(did.at(-1)).toMatch(/^click4[89]/)
+      // a viewer that scrolls by itself gets the content around, and the page notices nothing of that
+      const e = await look(true, ws.id, true)
+      e.say({ do: 'open', url: `http://127.0.0.1:${site.port}/long` })
+      const told = () => {
+        const f = e.got.findLast((x) => x.kind === SCREEN_FRAME.ahead)
+        return f && (JSON.parse(new TextDecoder().decode(f.data)) as ScreenAhead | null)
+      }
+      const has = () =>
+        new Set(e.got.filter((f) => f.kind === SCREEN_FRAME.tile).map((f) => readScreenTile(f.data).name))
+      const whole = () => !!told()?.tiles.length && told()!.tiles.every((t) => has().has(t))
+      await until(whole, 20_000, 'the content around')
+      const at = told()!
+      expect(at).toMatchObject({ y: 0, max: 3700, first: 0, pins: [{ y: 0, height: 50 }] })
+      const holes = at.holes.map((h) => [h.y, h.height])
+      expect(holes).toContainEqual([200, 100]) // the list
+      expect(holes).toContainEqual([50, 150]) // the map
+      const tile = readScreenTile(e.got.find((f) => f.kind === SCREEN_FRAME.tile)!.data).data
+      expect(await new Bun.Image(Buffer.from(tile)).metadata()).toMatchObject({ width: 400, height: 512 })
+      expect(did.filter((x) => x.startsWith('scroll'))).toEqual([])
+      // its own scroll: no picture on the way, then a word that the pictures show the place
+      n = e.got.length
+      for (const y of [200, 700, 1500]) e.say({ do: 'scroll', y, n: y, end: y === 1500 })
+      await until(() => e.got.slice(n).some((f) => f.kind === SCREEN_FRAME.still), 20_000, 'the page there')
+      const kinds = e.got.slice(n).map((f) => f.kind),
+        here = kinds.indexOf(SCREEN_FRAME.here)
+      expect(JSON.parse(new TextDecoder().decode(e.got[n + here]!.data))).toBe(1500)
+      expect(kinds.slice(0, here).filter((k) => k !== SCREEN_FRAME.state && k !== SCREEN_FRAME.delta)).toEqual([])
+      expect(did).toContain('scroll1500')
+      expect(did.filter((x) => x.startsWith('resize')).length).toBeLessThanOrEqual(1) // as it opened
+      await until(() => told()?.y === 1500 && whole(), 20_000, 'the content around that')
+      e.end()
+      c.say({ do: 'go', to: 'back' })
+      await until(() => c.state?.title === 'Pond', 10_000, 'the first page')
       c.say({ ...size, touch: false })
       await until(() => !c.state?.touch, 5000, 'the mouse again')
       // a link that opens a window goes on in the tab
-      c.say({ do: 'pointer', type: 'down', x: 5, y: 150 })
-      c.say({ do: 'pointer', type: 'up', x: 5, y: 150 })
-      await until(() => c.state?.title === 'Two' && c.state.back, 10_000, 'the link')
+      const there = () => c.state?.title === 'Two' && c.state.back
+      for (let i = 0; i < 20 && !there(); i++) {
+        for (const type of ['down', 'up'] as const) c.say({ do: 'pointer', type, x: 5, y: 150 })
+        await Bun.sleep(500) // the page may still take its new size
+      }
+      expect(there()).toBe(true)
       expect(readFileSync(join(bin, 'starts'), 'utf8')).toBe('start\n')
       c.end()
     } finally {
