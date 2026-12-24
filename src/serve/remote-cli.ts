@@ -329,7 +329,7 @@ const say = (s: RemoteStatus) =>
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | screen <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
@@ -358,7 +358,7 @@ export async function main(argv: string[]) {
         if (!list.length) return console.log('no paired devices')
         for (const x of list)
           console.log(
-            `${x.id}  ${x.name}  ${x.way}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}`,
+            `${x.id}  ${x.name}  ${x.way}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}${x.screen ? '  screens on' : ''}`,
           )
       })
     }
@@ -374,11 +374,15 @@ export async function main(argv: string[]) {
       if (!openDevices().revoke(rest[0])) return void (console.error(`no device ${rest[0]}`), (process.exitCode = 1))
       return out({}, () => console.log(`revoked ${rest[0]}: its sockets close now`))
     }
-    case 'terminal': {
+    case 'terminal':
+    case 'screen': {
       const [id, v] = rest
       if (!id || (v !== 'on' && v !== 'off')) break
-      if (!openDevices().setTerm(id, v === 'on')) return void (console.error(`no device ${id}`), (process.exitCode = 1))
-      return out({}, () => console.log(v === 'on' ? `${id} may open terminals` : `${id} may open no terminal`))
+      const d = openDevices(),
+        on = v === 'on'
+      if (!(sub === 'screen' ? d.setScreen(id, on) : d.setTerm(id, on)))
+        return void (console.error(`no device ${id}`), (process.exitCode = 1))
+      return out({}, () => console.log(`${id} may open ${on ? `${sub}s` : `no ${sub}`}`))
     }
     case 'log': {
       for (const a of openDevices().actions(50, rest[0]).reverse())

@@ -77,7 +77,7 @@ async function connect(token: string) {
   sockets.push(ws)
   const frames: Frame[] = []
   let closed: number | undefined
-  ws.onmessage = (e) => frames.push(JSON.parse(String(e.data)))
+  ws.onmessage = (e) => typeof e.data === 'string' && frames.push(JSON.parse(e.data)) // else a screen's
   ws.onclose = (e) => (closed = e.code)
   await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)))
   let id = 0
@@ -224,29 +224,12 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   expect(devices.list().length).toBe(before)
   await refused({ op: 'clip.files', names: ['example.png'] })
   await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
-  await refused({
-    op: 'screen.open',
-    host: 'local',
-    workspace: 'a3f9',
-    width: 400,
-    height: 600,
-    touch: true,
-    codecs: [],
-  })
   // A dock client's role: the hub's.
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
   await refused({ op: 'call', host: 'local', method: 'library.wipe', params: {} }) // a vault erased
-  for (const method of [
-    'folders.pipe',
-    'folders.join',
-    'folders.dial',
-    'folders.hub',
-    'folders.allow',
-    'folders.allowed',
-    'folders.hosts',
-  ])
-    await refused({ op: 'call', host: 'local', method, params: {} }) // a folder's files, or who gets them
+  for (const m of ['pipe', 'join', 'dial', 'hub', 'allow', 'allowed', 'hosts'])
+    await refused({ op: 'call', host: 'local', method: `folders.${m}`, params: {} }) // a folder's files, or who gets them
   await refused({ op: 'call', host: 'local', method: 'screen.attach', params: {} }) // pages behind the host's logins
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: null } }) // Start again erases a vault
   await refused({ op: 'call', host: 'local', method: 'vault.secrets', params: { values: {} } }) // the shared secrets
@@ -342,6 +325,27 @@ test('terminals: refused until allowed; only a terminal of a workspace or a host
   devices.revoke(device)
   expect(devices.term(device)).toBe(false)
   expect(devices.setTerm(device, true)).toBe(false)
+})
+
+// A page behind the host's logins: off until the Mac allows it, for a known workspace alone, gone as it is taken back.
+test('screens: refused until allowed, a known workspace alone, no address in the journal; taken back, they close', async () => {
+  const { token, device } = await paired('screen-phone')
+  const c = await connect(token)
+  const said = (type: string) => until(() => c.frames.find((f) => f.type === type))
+  const open = (workspace = 'a3f9') =>
+    c.rpc({ op: 'screen.open', host: 'local', workspace, width: 400, height: 600, touch: true, codecs: [] })
+  expect((await open()).error).toStartWith('refused:')
+  devices.setScreen(device, true)
+  await until(() => c.frames.findLast((f) => f.type === 'loadout')!.screen)
+  expect((await open('nope')).error).toStartWith('refused:')
+  const { screen } = (await open()).result
+  const input = JSON.stringify({ op: 'screen.input', screen, input: { do: 'open', url: 'http://localhost/secret' } })
+  c.ws.send(input)
+  devices.setScreen(device, false)
+  expect(await said('screen.exit')).toMatchObject({ screen })
+  c.ws.send(input)
+  expect(await said('refused')).toMatchObject({ op: 'screen.input' })
+  expect(JSON.stringify(devices.actions(100, device))).not.toContain('secret')
 })
 
 test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker relay', async () => {

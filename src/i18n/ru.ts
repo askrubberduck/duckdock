@@ -221,7 +221,8 @@ export const ru: Record<keyof typeof en, string> = {
   'screen.badAddress': 'Введите адрес http или https.',
   'screen.size': 'Размер экрана',
   'screen.computer': 'Компьютер',
-  'screen.computerHint': 'Как вкладка',
+  'screen.asTab': 'Как вкладка',
+  'screen.keyboard': 'Клавиатура',
   'screen.tablet': 'Планшет',
   'screen.phone': 'Телефон',
   'screen.keys': 'Ввод с клавиатуры для страницы',
@@ -4022,6 +4023,12 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.termWord': 'терминал',
   'devices.termNote':
     'Устройство получит shell на всех ваших хостах. В журнал попадает открытие терминала, но не ввод.',
+  'devices.screen': 'Экран',
+  'devices.screenHint': 'Страницы из Chrome на ваших хостах, с их входами.',
+  'devices.screenWord': 'экран',
+  'devices.screenQ': 'Включить экран для {name}?',
+  'devices.screenNote':
+    'Устройство видит страницы в Chrome на ваших хостах и управляет ими, в том числе там, где вы вошли. В журнал попадает открытие экрана, но не адрес и не ввод.',
   'devices.revokeQ': 'Отозвать {name}?',
   'devices.revokeNote':
     'Токен перестанет работать, соединения закроются сразу. Вернуть устройство можно только новым кодом.',

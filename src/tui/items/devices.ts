@@ -13,6 +13,7 @@ import {
 } from '../../client/look.ts'
 import type { WayId } from '../../client/prefs.ts'
 import { typedDomain, typedPort } from '../../client/remote-access.ts'
+import { labOn } from '../../client/scope.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { deviceName, type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
@@ -139,7 +140,23 @@ export function devicesItems(
           && ask(`${t('devices.where.q', { host: deviceWhere(h) })}\n${moveNote(st)}`, () => move(h)),
       })),
     )
-  const setTerm = (d: Device, on: boolean) => void remotePanel.setTerm(d.id, on).then(refreshDevices, fail)
+  // term, screen: what the device may open; on asks first
+  const permission = (d: Device, what: 'term' | 'screen'): Item => {
+    const set = (on: boolean) =>
+      void (what === 'term' ? remotePanel.setTerm(d.id, on) : remotePanel.setScreen(d.id, on)).then(
+        refreshDevices,
+        fail,
+      )
+    return {
+      left: t(`devices.${what}`),
+      right: d[what] ? t('tui.on') : t('tui.off'),
+      keep: true,
+      run: () =>
+        d[what]
+          ? (set(false), back())
+          : ask(`${t(`devices.${what}Q`, { name: d.name })}\n${t(`devices.${what}Note`)}`, () => set(true)),
+    }
+  }
   const pickDevice = (d: Device) =>
     pick(d.name, 0, [
       {
@@ -152,15 +169,8 @@ export function devicesItems(
             await refreshDevices()
           }),
       },
-      {
-        left: t('devices.term'),
-        right: d.term ? t('tui.on') : t('tui.off'),
-        keep: true,
-        run: () =>
-          d.term
-            ? (setTerm(d, false), back())
-            : ask(`${t('devices.termQ', { name: d.name })}\n${t('devices.termNote')}`, () => setTerm(d, true)),
-      },
+      permission(d, 'term'),
+      ...(labOn('browser') || d.screen ? [permission(d, 'screen')] : []),
       {
         left: t('devices.revoke'),
         right: '',
@@ -217,6 +227,7 @@ export function devicesItems(
             left: d.name,
             right: [
               d.term && t('devices.termWord'),
+              d.screen && t('devices.screenWord'),
               wayOff(st, d.way) ?? (d.seen ? t('devices.seen', { ago: ago(now - d.seen) }) : t('devices.never')),
             ]
               .filter(Boolean)

@@ -418,6 +418,7 @@ export function createWsClient(
       rename: (device: string, name: string): Promise<unknown> => rpc({ op: 'devices.rename', device, name }),
       revoke: (device: string): Promise<unknown> => rpc({ op: 'devices.revoke', device }),
       term: (device: string, on: boolean): Promise<unknown> => rpc({ op: 'devices.term', device, on }),
+      screen: (device: string, on: boolean): Promise<unknown> => rpc({ op: 'devices.screen', device, on }),
       status: (): Promise<RemoteStatus> => rpc({ op: 'remote.status' }),
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.set', on }),
       addr: (a: RemoteAddr): Promise<RemoteStatus> => rpc({ op: 'remote.addr', ...a }),

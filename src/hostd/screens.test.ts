@@ -116,7 +116,9 @@ test.skipIf(!chrome)(
       }
       await until(() => did.length === 13, 10_000, 'every click')
       expect(new Set(did)).toEqual(new Set(['click50']))
+      expect(a.state!.field).toBe('')
       click(110)
+      await until(() => a.state!.field === 'text', 10_000, 'the field with the focus')
       a.say({ do: 'key', type: 'down', key: ' ', code: 'Space', keyCode: 32, text: ' ' })
       a.say({ do: 'text', text: 'утка' })
       await until(() => did.includes(' утка'), 5000, 'a space and the text')
@@ -162,6 +164,19 @@ test.skipIf(!chrome)(
       await until(() => a.over, 5000, 'dropped')
       const c = await look()
       await until(() => c.state?.title === 'Pond' && c.pictures().length > 0, 10_000, 'the same page')
+      // on a phone this page is shown smaller, whole: a tap lands where the picture shows it
+      const size = { do: 'size', width: 400, height: 600 } as const
+      n = c.got.length
+      c.say({ ...size, touch: true })
+      await until(() => c.state?.touch, 5000, 'a touch screen')
+      await until(() => c.pictures(n).length > 10, 10_000, 'the page on a phone')
+      for (let i = 0; i < 20 && !did.some((x) => /^click4[89]/.test(x)); i++) {
+        for (const type of ['down', 'up'] as const) c.say({ do: 'pointer', type, x: 50, y: 20 })
+        await Bun.sleep(500)
+      }
+      expect(did.at(-1)).toMatch(/^click4[89]/)
+      c.say({ ...size, touch: false })
+      await until(() => !c.state?.touch, 5000, 'the mouse again')
       // a link that opens a window goes on in the tab
       c.say({ do: 'pointer', type: 'down', x: 5, y: 150 })
       c.say({ do: 'pointer', type: 'up', x: 5, y: 150 })

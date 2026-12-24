@@ -6,13 +6,14 @@
 import { createSocket, type Socket } from 'node:dgram'
 import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
-import { CipherContext, RTCPeerConnection } from 'werift'
+import { CipherContext, type RTCDataChannel, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../protocol.ts'
 import { rtcAsk } from '../serve-schema.ts'
 import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
-import { control, CTL, FIN, pageOffer, piece, readUfrag, type Told } from './rtc-wire.ts'
+import { BIN, control, CTL, FIN, pageOffer, piece, readUfrag, SCREEN_CHANNEL, type Told } from './rtc-wire.ts'
+import { isLossy } from './wire.ts'
 
 const rtcLimits = {
   loginMs: 10_000, // from the first packet to an open panel socket
@@ -97,7 +98,7 @@ export async function main([panelPort, udpPort]: string[]) {
       iceInterfaceAddresses: { udp4: '127.0.0.1' },
       dtls: { keys: { ...id, signatureHash: SIGNED } },
     })
-    let socket: ReturnType<typeof panelSocket> | undefined
+    let socket: ReturnType<typeof panelSocket> | undefined, lossy: RTCDataChannel | undefined // SCREEN_CHANNEL
     const close = () => {
       if (!pages.delete(ufrag)) return
       closed.add(ufrag)
@@ -125,6 +126,11 @@ export async function main([panelPort, udpPort]: string[]) {
       if (s === 'closed' || s === 'failed') close()
     })
     pc.onDataChannel.subscribe((ch) => {
+      if (ch.label === SCREEN_CHANNEL) {
+        if (p.pending) return ch.close() // only after the login
+        lossy = ch
+        return void ch.onMessage.subscribe(() => close()) // nothing goes up on it
+      }
       const tell = (m: Told) => ch.send(Buffer.from(control(m)))
       let asking = false,
         over = false
@@ -136,6 +142,7 @@ export async function main([panelPort, udpPort]: string[]) {
         setTimeout(close, rtcLimits.byeMs)
       }
       const open = (token: string, z?: boolean) => {
+        let inside = false // the panel's message is under way
         socket = panelSocket(
           { port: panel, origin: APP_ORIGIN, token, z },
           {
@@ -145,6 +152,10 @@ export async function main([panelPort, udpPort]: string[]) {
               tell({ op: 'open', version: VERSION, port: outer.address().port, addrs: addresses() })
             },
             piece(flags, data) {
+              // One that came in several pieces is too large to go unasked.
+              const one = !inside && flags === (BIN | FIN) && isLossy(data)
+              inside = !(flags & FIN)
+              if (one && lossy?.readyState === 'open') return void lossy.send(Buffer.from(piece(flags, data)))
               ch.send(Buffer.from(piece(flags, data)))
               if (ch.bufferedAmount > HIGH) socket!.pause()
             },

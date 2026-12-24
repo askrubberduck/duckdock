@@ -1,7 +1,7 @@
 // The page's end of `serve --rtc` (serve/rtc.ts, rtc-wire.ts): a machine it knows from its QR, asked and connected to over
 // WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
 import type { RtcAsk } from '../serve-schema.ts'
-import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, type Told, Z } from '../serve/rtc-wire.ts'
+import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, SCREEN_CHANNEL, type Told, Z } from '../serve/rtc-wire.ts'
 
 export type Machine = { fingerprint: string; port: number; addrs: string[] }
 
@@ -9,7 +9,13 @@ const OPEN_MS = 10_000 // as the machine gives a page (rtc.ts loginMs)
 const HIGH = 1 << 20 // what the channel holds before more is given to it
 
 // lost: called once the connection is gone, unless closed from here.
-type Link = { ask(m: RtcAsk): Promise<Told>; ch: RTCDataChannel; close(): void; lost: () => void }
+type Link = {
+  ask(m: RtcAsk): Promise<Told>
+  ch: RTCDataChannel
+  lossy(take: (b: ArrayBuffer) => void): void // opens SCREEN_CHANNEL
+  close(): void
+  lost: () => void
+}
 async function link(m: Machine): Promise<Link> {
   const pc = new RTCPeerConnection(),
     ch = pc.createDataChannel('duckdock')
@@ -38,6 +44,11 @@ async function link(m: Machine): Promise<Link> {
     ch,
     close,
     lost: () => {},
+    lossy(take) {
+      const x = pc.createDataChannel(SCREEN_CHANNEL, { ordered: false, maxRetransmits: 0 })
+      x.binaryType = 'arraybuffer'
+      x.onmessage = (e) => take((e.data as ArrayBuffer).slice(1)) // its flags: each is one whole message
+    },
     ask: (q) =>
       new Promise((ok, no) => {
         if (ch.readyState !== 'open') return no(new Error('the machine closed the connection'))
@@ -148,6 +159,7 @@ export function rtcSocket(m: Machine, token: string, told: (t: Extract<Told, { o
       opened = true
       if (t?.op !== 'open') return end(t?.op === 'close' ? t.code : 1006)
       told(t)
+      x.lossy((data) => ended || s.onmessage?.(new MessageEvent('message', { data })))
       s.onopen?.(new Event('open'))
     },
     () => end(1006),

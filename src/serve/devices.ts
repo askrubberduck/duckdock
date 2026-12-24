@@ -15,7 +15,7 @@ import { table } from '../hostd/schema.ts'
 export const CODE_MS = 5 * 60_000
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
-// way: the one it paired by, the only one it gets in by (front.ts). push: it has a Web Push subscription (push.ts). term: it may open terminals (off until set on the Mac).
+// way: the one it paired by, the only one it gets in by (front.ts). push: it has a Web Push subscription (push.ts). term, screen: it may open terminals, workspaces' screens (off until set on the Mac).
 export interface Device {
   id: string
   name: string
@@ -24,6 +24,7 @@ export interface Device {
   seen: number | null
   push: boolean
   term: boolean
+  screen: boolean
 }
 // approval, turn, error: the kinds of push it wants (client/attention.ts switchOf); SQLite gives 0 or 1.
 export interface PushSub extends Record<'approval' | 'turn' | 'error', boolean | number> {
@@ -37,13 +38,16 @@ const DEVICE = `
   SELECT id, name, created, seen,
     (SELECT way FROM device_ways WHERE device_ways.device = devices.id) AS way,
     EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push,
-    EXISTS (SELECT 1 FROM terminals WHERE terminals.device = devices.id) AS term
+    EXISTS (SELECT 1 FROM terminals WHERE terminals.device = devices.id) AS term,
+    EXISTS (SELECT 1 FROM screens WHERE screens.device = devices.id) AS screen
   FROM devices
 `
-const asDevice = (d: Omit<Device, 'push' | 'term'> & { push: number; term: number }): Device => ({
+type Flags = 'push' | 'term' | 'screen'
+const asDevice = (d: Omit<Device, Flags> & Record<Flags, number>): Device => ({
   ...d,
   push: !!d.push,
   term: !!d.term,
+  screen: !!d.screen,
 })
 // The params a journal row keeps: ids and modes, never a message's text, an image or a secret.
 const KEPT = [
@@ -120,11 +124,26 @@ export function openDevices(dir = dirname(PREFS)) {
     `)
     db.run('CREATE INDEX IF NOT EXISTS actions_at ON actions (at)')
     db.run('CREATE TABLE IF NOT EXISTS terminals (device TEXT PRIMARY KEY)')
+    db.run('CREATE TABLE IF NOT EXISTS screens (device TEXT PRIMARY KEY)')
     db.run('CREATE TABLE IF NOT EXISTS code_ways (hash TEXT PRIMARY KEY, way TEXT NOT NULL)')
     db.run('CREATE TABLE IF NOT EXISTS device_ways (device TEXT PRIMARY KEY, way TEXT NOT NULL)')
     // Paired by the tailnet, which a panel before 0.12.0 had: no way lets them in, and a push would still reach them.
     db.run("DELETE FROM devices WHERE id NOT IN (SELECT device FROM device_ways WHERE way <> 'tailscale')")
   }).immediate()
+
+  // What a device may open: a row in the permission's table.
+  type Permission = 'terminals' | 'screens'
+  const may = (table: Permission, id: string) => !!db.query(`SELECT 1 FROM ${table} WHERE device = ?`).get(id)
+  // false: no such device
+  const allow = (table: Permission, id: string, on: boolean) =>
+    db
+      .transaction(() => {
+        if (!db.query('SELECT 1 FROM devices WHERE id = ?').get(id)) return false
+        if (on) db.run(`INSERT OR IGNORE INTO ${table} VALUES (?)`, [id])
+        else db.run(`DELETE FROM ${table} WHERE device = ?`, [id])
+        return true
+      })
+      .immediate()
 
   return {
     // A new code replaces any earlier one: one pending at a time, good for its way alone. name: the device's, as given
@@ -185,6 +204,7 @@ export function openDevices(dir = dirname(PREFS)) {
           () => (
             db.run('DELETE FROM push WHERE device = ?', [id]),
             db.run('DELETE FROM terminals WHERE device = ?', [id]),
+            db.run('DELETE FROM screens WHERE device = ?', [id]),
             db.run('DELETE FROM device_ways WHERE device = ?', [id]),
             db.run('DELETE FROM devices WHERE id = ?', [id]).changes > 0
           ),
@@ -193,17 +213,10 @@ export function openDevices(dir = dirname(PREFS)) {
     // false: no such device
     rename: (id: string, name: string) =>
       db.run('UPDATE devices SET name = ? WHERE id = ?', [name.trim(), id]).changes > 0,
-    term: (id: string) => !!db.query('SELECT 1 FROM terminals WHERE device = ?').get(id),
-    // false: no such device
-    setTerm: (id: string, on: boolean) =>
-      db
-        .transaction(() => {
-          if (!db.query('SELECT 1 FROM devices WHERE id = ?').get(id)) return false
-          if (on) db.run('INSERT OR IGNORE INTO terminals VALUES (?)', [id])
-          else db.run('DELETE FROM terminals WHERE device = ?', [id])
-          return true
-        })
-        .immediate(),
+    term: (id: string) => may('terminals', id),
+    setTerm: (id: string, on: boolean) => allow('terminals', id, on),
+    screen: (id: string) => may('screens', id),
+    setScreen: (id: string, on: boolean) => allow('screens', id, on),
     // A device's one subscription, replacing its earlier one; none for a device that is gone.
     subscribe: (s: PushSub) =>
       db.run(

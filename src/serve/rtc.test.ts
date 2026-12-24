@@ -31,6 +31,7 @@ import {
   piece,
   PIECE,
   readInvite,
+  SCREEN_CHANNEL,
   type Told,
   writeInvite,
   Z,
@@ -164,13 +165,15 @@ test('each way has its own door: a device gets in by the one it paired by, whate
   expect(await p.ask({ op: 'open', token: a.token })).toMatchObject({ op: 'close', code: 1006 })
 })
 
-test('refused: another certificate, a long first message', async () => {
+test('refused: another certificate, a screen before the login, a long first message', async () => {
   const wrong = await page('A'.repeat(43))
   await until(() => wrong.pc.connectionState === 'failed', 10_000, 'the failed handshake')
   expect(wrong.ch.readyState).not.toBe('open')
 
   const long = await page()
   await long.opened()
+  const early = long.pc.createDataChannel(SCREEN_CHANNEL)
+  await until(() => early.readyState === 'closed', 5000, 'no screen before the login')
   long.ch.send(Buffer.from(piece(CTL | FIN, Buffer.alloc(5000, 32))))
   expect(await until(() => long.told[0], 5000, 'the close')).toMatchObject({ op: 'close', code: 1002 })
 }, 40_000)

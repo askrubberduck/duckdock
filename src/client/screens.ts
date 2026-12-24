@@ -1,17 +1,15 @@
 // A viewer of a workspace's screen (Client.screen): a hostd connection of its own, screen.attach on it, then the stream's
 // raw bytes (protocol/screen.ts screenFrames reads them) and a line for each input.
-import { connectHostd } from '../hostd/bridge.ts'
 import { afterAnswer, rpcLine } from '../lines.ts'
 import { HostError } from '../protocol.ts'
 import { remoteBin } from './hosts.ts'
-import { readOff } from './prefs.ts'
+import { connectLocal } from './local.ts'
 import { routeOf } from './route.ts'
 import { spawnWire } from './terms.ts'
 import type { Screen, ScreenOpts } from './types.ts'
 
 async function localWire() {
-  if (readOff().includes('local')) throw new HostError('disconnected', 'local is off') // no client starts its hostd then
-  const s = await connectHostd()
+  const s = await connectLocal()
   return {
     write: (x: string) => void s.write(x),
     read: s as AsyncIterable<Uint8Array>,

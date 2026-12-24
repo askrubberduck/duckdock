@@ -50,6 +50,7 @@ import {
   hostsFrame,
   known,
   loadoutMsg,
+  pageScreen,
   pageTerm,
   readFrame,
   sendAll,
@@ -482,17 +483,14 @@ export async function main() {
       }
       case 'screen.open': {
         known(client, m.host)
-        const id = ++ptyId,
-          { id: _, op: _op, host, ...params } = m
-        const screen = await client.screen!({
-          host,
-          params,
-          data: (b) => sendFrame(by, ptyFrame(id, b)),
-          exit: () => void (by.data.screens.delete(id) && to(by, { type: 'screen.exit', screen: id })),
-        })
-        by.data.screens.set(id, screen)
-        if (!pages.has(by)) screen.close() // its page went while it opened
-        return { screen: id }
+        const { id: _, op: _op, host, ...params } = m
+        return pageScreen(
+          client,
+          by,
+          ++ptyId,
+          { host, params },
+          { screens: by.data.screens, still: () => pages.has(by) },
+        )
       }
       case 'clip.files':
         return clipAtts(m)
@@ -552,6 +550,9 @@ export async function main() {
         return {}
       case 'devices.term':
         await remotePanel.setTerm(m.device, m.on)
+        return {}
+      case 'devices.screen':
+        await remotePanel.setScreen(m.device, m.on)
         return {}
       case 'remote.status':
         return remotePanel.status()

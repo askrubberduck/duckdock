@@ -16,7 +16,8 @@ export async function mockScreen({ host, params, data, exit }: ScreenOpts): Prom
     over = false,
     at = 0
   const pages = ['']
-  const send = (kind: ScreenFrameKind, b: Uint8Array) => over || data(screenFrame({ kind, seq: ++seq, data: b }))
+  const send = (kind: ScreenFrameKind, b: Uint8Array) =>
+    over || data(screenFrame({ kind, seq: ++seq, video: 0, data: b }))
   const show = () => {
     const url = pages[at]!
     const s: ScreenState = {
@@ -28,6 +29,7 @@ export async function mockScreen({ host, params, data, exit }: ScreenOpts): Prom
       width,
       height,
       touch,
+      field: '',
       codec: 'avc1.42E01F',
     }
     send(SCREEN_FRAME.state, new TextEncoder().encode(JSON.stringify(s)))

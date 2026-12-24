@@ -44,6 +44,7 @@
   padding: 0;
   border: 0;
   opacity: 0;
+  font-size: 16px; /* less: iOS zooms the page in on its focus */
   resize: none;
   pointer-events: none;
 }
@@ -67,4 +68,34 @@
   overflow-wrap: anywhere;
   text-align: left;
   user-select: text;
+}
+/* a finger's mark and the typed text: at once, before the host's picture */
+.screen-tap {
+  position: absolute;
+  top: -24px;
+  left: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.screen-echo {
+  position: absolute;
+  bottom: var(--sp-2);
+  max-width: calc(100% - 2 * var(--sp-3));
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  direction: rtl; /* cut at its start */
+  unicode-bidi: plaintext;
+  pointer-events: none;
+}
+.phone .screen > .panel-head {
+  height: auto; /* a finger's controls are taller */
+  padding-block: var(--sp-1);
+}
+.phone .screen .flip {
+  display: none; /* forward: the row is short */
 }

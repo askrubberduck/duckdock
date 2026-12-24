@@ -76,6 +76,7 @@ const apiOf = (over: Partial<Parameters<typeof DevicesPage>[0]['api']>) => ({
   rename: async () => {},
   revoke: async () => {},
   term: async () => {},
+  screen: async () => {},
   status: async () => base,
   setOn: async () => base,
   addr: async () => base,
@@ -98,6 +99,7 @@ test('Settings › Remote access: a code in a card, its link, countdown and QR; 
     seen: null,
     push: false,
     term: false,
+    screen: false,
     ...over,
   })
   let devs = [dev('d1', 'iPhone', { seen: Date.now() - 120_000 }), dev('d2', 'iPad')]

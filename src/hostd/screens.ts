@@ -6,6 +6,7 @@ import { screenInput } from '../params-screen-schema.ts'
 import {
   type Params,
   type ProjectId,
+  SCREEN_FRAME,
   type ScreenFrameKind,
   type ScreenInput,
   screenFrame,
@@ -67,6 +68,7 @@ export function createScreens(o: {
 
   async function run(e: Entry, screen: Screen, codecs: Params<'screen.attach'>['codecs'], end: End) {
     let seq = 0,
+      videos = 0,
       bytes = 0
     const way: { seq: number; size: number }[] = [],
       room = () => way.length < 2 || (way.length < WAY_FRAMES && bytes < WAY_BYTES)
@@ -76,7 +78,8 @@ export function createScreens(o: {
       view = screen.view(codecs, room, (kind, data) => {
         way.push({ seq: ++seq, size: data.length })
         bytes += data.length
-        void end.write(screenFrame({ kind, seq, data })) // room bounds what waits
+        const video = kind === SCREEN_FRAME.key || kind === SCREEN_FRAME.delta ? ++videos : 0
+        void end.write(screenFrame({ kind, seq, video, data })) // room bounds what waits
       })
       void screen.closed.then(async () => (await end.end(), end.kill()))
       const lines = lineBuffer(LINE),
@@ -87,8 +90,11 @@ export function createScreens(o: {
           if (x.do === 'ack') {
             while (way.length && way[0]!.seq <= x.seq) bytes -= way.shift()!.size
             view.pump()
-          } else if (x.do === 'again') view.again()
-          else screen.act(x)
+          } else if (x.do === 'again') {
+            // what was on the way is lost: no ack of it comes
+            bytes = way.length = 0
+            view.again()
+          } else screen.act(x)
         }
     } catch {
       // a line that is no input: this viewer is cut, never quoted (it may hold what the human typed)

@@ -16,6 +16,9 @@ import {
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 
+const GAP_MS = 150 // a video frame later than the next one by more is lost
+const SILENT_MS = 1500 // a still follows a delta before that, else all on the way got lost
+
 type Look = Omit<Params<'screen.attach'>, 'codecs'>
 
 // One for the app's life: whether this browser decodes H.264.
@@ -32,6 +35,7 @@ export function screenPlayer(o: {
   canvas: HTMLCanvasElement
   look: () => Look // what to open it with: read again at each try
   state: (s: ScreenState) => void
+  drew: () => void // a picture came
   open: () => void // it takes input
   cut: () => void // the connection went; the player opens it again
   fail: (e: unknown) => void // it does not open
@@ -54,6 +58,7 @@ export function screenPlayer(o: {
       h = now.height * SCREEN_SCALE
     if (o.canvas.width !== w || o.canvas.height !== h) ((o.canvas.width = w), (o.canvas.height = h))
     ctx.drawImage(img, 0, 0, w, h)
+    o.drew()
   }
   const dropDecoder = () => {
     if (decoder && decoder.state !== 'closed') decoder.close()
@@ -77,13 +82,41 @@ export function screenPlayer(o: {
     }
     decoder?.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: seq, data }))
   }
+  // A direct connection may lose a delta, or pass one over another (rtc-wire.ts SCREEN_CHANNEL). A delta needs all video
+  // before it: later ones wait in held, for the late one or for a key frame.
+  const held = new Map<number, ScreenFrame>()
+  let upto = 0, // the last one decoded
+    asked = false, // for a key frame
+    gap: ReturnType<typeof setTimeout> | undefined,
+    silent: ReturnType<typeof setTimeout> | undefined
+  const again = () => {
+    asked = true
+    screen?.input({ do: 'again' })
+  }
+  const inOrder = (f: ScreenFrame, mine: number) => {
+    if (f.video <= upto) return
+    held.set(f.video, f)
+    if (f.kind === SCREEN_FRAME.key) {
+      upto = f.video - 1
+      asked = false
+      for (const n of held.keys()) if (n <= upto) held.delete(n)
+    }
+    const was = upto
+    for (let x; (x = held.get(upto + 1)); video(x, mine)) held.delete(++upto)
+    if (upto !== was) gap = void clearTimeout(gap)
+    // Counted from the gap, not from the last frame: a page that moves sends more all the time. The first key frame is
+    // on its way: nothing loses one.
+    if (held.size && upto && !asked) gap ??= setTimeout(again, GAP_MS)
+  }
   const take = (f: ScreenFrame, mine: number) => {
     screen?.input({ do: 'ack', seq: f.seq })
+    clearTimeout(silent)
+    if (f.kind === SCREEN_FRAME.delta) silent = setTimeout(again, SILENT_MS)
+    if (f.video) return inOrder(f, mine)
     if (f.kind === SCREEN_FRAME.state) {
       now = JSON.parse(new TextDecoder().decode(f.data)) as ScreenState
       return o.state(now)
     }
-    if (f.kind === SCREEN_FRAME.key || f.kind === SCREEN_FRAME.delta) return video(f, mine)
     void createImageBitmap(new Blob([new Uint8Array(f.data)], { type: 'image/jpeg' })).then(
       (img) => {
         if (mine === run) draw(f.seq, img)
@@ -95,7 +128,11 @@ export function screenPlayer(o: {
 
   const reset = () => {
     screen = undefined
-    drawn = 0
+    drawn = upto = 0
+    asked = false
+    gap = void clearTimeout(gap)
+    clearTimeout(silent)
+    held.clear()
     dropDecoder()
   }
   async function start() {
@@ -140,6 +177,8 @@ export function screenPlayer(o: {
       run++
       re.stop()
       screen?.close()
+      clearTimeout(gap)
+      clearTimeout(silent)
       dropDecoder()
     },
   }

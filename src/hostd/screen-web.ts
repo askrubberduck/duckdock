@@ -92,14 +92,25 @@ const avc = ({ width, height }: ScreenSize) => {
   return `avc1.42E0${blocks <= 3600 ? '1F' : blocks <= 8192 ? '28' : '33'}`
 }
 
-const STEADY_CARET = `{
+// In each page, in a world of its own that the page cannot reach. It also tells the field that has the focus (FIELD).
+const FIELD = 'duckdockField'
+const IN_PAGE = `{
   const s = new CSSStyleSheet()
   s.replaceSync(':root { caret-animation: manual }')
   document.adoptedStyleSheets.push(s)
+  const tell = () => {
+    let e = document.activeElement
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+    const typed = e?.isContentEditable || e?.matches('textarea, input:not([type=button], [type=submit], [type=reset], [type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=image])')
+    ${FIELD}(!typed ? '' : e.type === 'password' ? 'secret' : 'text')
+  }
+  addEventListener('focusin', tell, true)
+  addEventListener('focusout', () => setTimeout(tell), true)
+  if (top === self) ${FIELD}('')
 }`
 
 type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] }
-type Frame = { data: string; sessionId: number } // sessionId: the frame's own number, for its ack
+type Frame = { data: string; sessionId: number; metadata: { pageScaleFactor: number } } // sessionId: the frame's own number, for its ack
 type TargetInfo = { targetInfo: { targetId: string; type: string; openerId?: string } }
 type Viewer = {
   id: number // its encoder's, in the helper page that all tabs of a Chrome share
@@ -316,6 +327,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   let size = first,
     over = false,
     loading = false,
+    field: ScreenState['field'] = '',
     asked = '', // the last address opened here
     state: ScreenState | undefined
 
@@ -324,6 +336,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   let shown: string | undefined,
     unacked: Frame | undefined,
     still: Uint8Array | undefined, // of shown
+    scale = 1, // of the page in its picture: a phone's page with no layout for it is shown smaller, whole
     version = 0, // a frame or an input: a screenshot begun before it is old
     gapMs = REST_MS, // between two stills of a page that moves by itself (a ticker): longer each time, till an input
     nextAt = 0,
@@ -374,6 +387,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   const forget = (v: Viewer) => void quiet(b.helper('drop', v.id))
   const show = (f: Frame) => {
     took() // the one passed over
+    // a frame from before a change of size may come after it: a mouse's page is always at 1
+    scale = (size.touch && f.metadata.pageScaleFactor) || 1
     unacked = f
     shown = f.data
     still = undefined
@@ -414,6 +429,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     tell('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height })
   const resize = (s: ScreenSize) => {
     size = s
+    if (!s.touch) scale = 1
     tell('Emulation.setDeviceMetricsOverride', {
       width: s.width,
       height: s.height,
@@ -441,6 +457,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       width,
       height,
       touch,
+      field,
       codec: avc(size),
     }
     if (Bun.deepEquals(next, state)) return
@@ -454,6 +471,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
 
   let pressed: 'left' | 'middle' | 'right' | undefined // a viewer cut in the middle of a press never lets go
+  // Chrome counts an input's place in the page's own pixels, a viewer in the picture's.
+  const place = (a: { x: number; y: number }) => ({ x: a.x / scale, y: a.y / scale })
   const pointer = ({ type, x, y, button = 'left', clicks = 1, mods = 0 }: ScreenAct & { do: 'pointer' }) => {
     if (type === 'down' && pressed) pointer({ do: 'pointer', type: 'up', x, y, button: pressed })
     if (size.touch) {
@@ -461,7 +480,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       pressed = type === 'up' ? undefined : 'left'
       return tell('Input.dispatchTouchEvent', {
         type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type],
-        touchPoints: type === 'up' ? [] : [{ x, y }],
+        touchPoints: type === 'up' ? [] : [place({ x, y })],
         modifiers: mods,
       })
     }
@@ -469,8 +488,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     const holds = type === 'move' ? pressed : button
     tell('Input.dispatchMouseEvent', {
       type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[type],
-      x,
-      y,
+      ...place({ x, y }),
       button: holds ?? 'none',
       buttons: pressed ? { left: 1, right: 2, middle: 4 }[pressed] : 0,
       clickCount: type === 'move' ? 0 : clicks,
@@ -500,8 +518,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       case 'wheel':
         return tell('Input.dispatchMouseEvent', {
           type: 'mouseWheel',
-          x: a.x,
-          y: a.y,
+          ...place(a),
           deltaX: a.dx,
           deltaY: a.dy,
           modifiers: a.mods ?? 0,
@@ -530,6 +547,11 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       // shortcut: nobody is asked; a dialog left open would freeze the page. When the viewer can show one, ask it.
       const { type } = params as { type: string }
       tell('Page.handleJavaScriptDialog', { accept: type === 'alert' || type === 'beforeunload' })
+    } else if (method === 'Runtime.bindingCalled') {
+      const { name, payload } = params as { name: string; payload: string }
+      if (name !== FIELD) return
+      field = payload === 'text' || payload === 'secret' ? payload : ''
+      void told()
     } else if (method === 'Page.windowOpen') {
       const { url, userGesture } = params as { url: string; userGesture: boolean }
       if (userGesture && /^https?:/.test(url)) open(url)
@@ -537,7 +559,9 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   })
   tell('Page.enable')
   // A caret that blinks is a new picture twice a second, and a page with a field in focus would never rest.
-  tell('Page.addScriptToEvaluateOnNewDocument', { source: STEADY_CARET, worldName: 'duckdock' })
+  tell('Runtime.enable') // else no word of the binding
+  tell('Runtime.addBinding', { name: FIELD, executionContextName: 'duckdock' })
+  tell('Page.addScriptToEvaluateOnNewDocument', { source: IN_PAGE, worldName: 'duckdock' })
   tell('Emulation.setFocusEmulationEnabled', { enabled: true }) // else a field in it shows no caret and takes no key
   resize(first)
 

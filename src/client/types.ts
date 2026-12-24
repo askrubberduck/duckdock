@@ -114,6 +114,7 @@ export type ClientUpdate =
       version?: string
       prefsFile?: string
       term?: boolean // a paired device's: it may open terminals
+      screen?: boolean // and workspaces' screens
       update?: SelfUpdate | null
     }
   | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string } // ws.ts only: serve's archive runs (archive-run.ts)

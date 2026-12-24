@@ -74,7 +74,7 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
+import { hostBrowsing, lab, offHosts, screens, type Slot } from './models.tsx'
 import { isPage, type MenuOn, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
@@ -340,8 +340,9 @@ function App({ client }: { client: WsClient }) {
   useScriptPorts((url, host) => links.host(url, host)) // a script began to listen
   useEffect(() => bindForwards((id) => client.unforwardPort(id)), []) // a workspace port's forward, once it stops
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
-  // selected; none on a paired device, where localhost is its own
-  const ports = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote)
+  // selected; on a paired device only its screen's: localhost is its own there
+  const wsPorts = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote || screens()),
+    ports = isRemote ? [] : wsPorts
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
@@ -467,13 +468,12 @@ function App({ client }: { client: WsClient }) {
     ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => ((clicked = k), go())
     go()
   })
-  const screens = lab('browser') && !isRemote
   const showScreen = (url?: string) => {
     if (!wsRow) return
     if (phone) drawers.close()
     openScreen(wsRow.host.name, wsRow.ws.id, url)
   }
-  links.screen = screens ? showScreen : undefined
+  links.screen = screens() ? showScreen : undefined
   links.ticket = (item) => setScreen({ k: 'work', item })
   const {
     continueWith,
@@ -701,7 +701,7 @@ function App({ client }: { client: WsClient }) {
       hostTerms,
       here,
       hereChats,
-      screens,
+      screens: screens(),
       canSplit: panes.canSplit,
     },
     {
@@ -793,7 +793,13 @@ function App({ client }: { client: WsClient }) {
     chatMenu: chatTabMenu,
     // Diff: All changes in the main area (phone.html screen 4); Files: the panel's list; Run: the dock
     phoneTab: (x) =>
-      x === 'changes' ? showChanges() : x === 'run' ? (showRun(), panes.foldDock(false), unfoldSide()) : showPanel(x),
+      x === 'screen'
+        ? showScreen()
+        : x === 'changes'
+          ? showChanges()
+          : x === 'run'
+            ? (showRun(), panes.foldDock(false), unfoldSide())
+            : showPanel(x),
     back: () => (drawers.close(), setView('chat')),
   }
   // Every chat pane's view: the selected chat's here, a child's in its pane (chatPanes).
@@ -884,7 +890,7 @@ function App({ client }: { client: WsClient }) {
     drafts,
     prThreads,
     focus,
-    ports: ports.map(portUrl),
+    ports: wsPorts.map(portUrl),
   }
   const changesAndTermsActs: ChangesAndTermsActions = {
     comment,

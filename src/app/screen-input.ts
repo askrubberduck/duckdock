@@ -1,11 +1,13 @@
 // The mouse, the wheel and the keyboard over a workspace's screen, as its page gets them (protocol ScreenInput).
 import type { ScreenInput, ScreenState } from '../protocol.ts'
 import { imeKey, keyChar, MAC } from './keys.ts'
+import { touch } from './phone.tsx'
 
 const BUTTONS = ['left', 'middle', 'right'] as const
 const TEXT_MAX = 20_000 // one text input's
 const WHEEL_MAX = 10_000
 const LINE = 16 // a wheel that counts in lines
+const SLOP = 8 // px before a finger on a mouse's page scrolls it
 type Mods = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
 
 // What a human types as an address: a scheme is optional, http for this host's own servers. null: no web address.
@@ -19,6 +21,8 @@ export function webAddress(text: string) {
   )
   return u && /^https?:$/.test(u.protocol) ? u.href : null
 }
+// A page's address without what webAddress adds, for a phone's short row.
+export const barAddress = (url: string) => url.replace(/^http:\/\/localhost(?=:)|^https:\/\//, '')
 // A page's address as a tab names it: its port on the host itself, else its host.
 export const shortAddress = (url: string) => {
   const u = URL.parse(url)
@@ -26,13 +30,15 @@ export const shortAddress = (url: string) => {
 }
 
 // box: the drawn page; keys: the field that has the focus for it (a paste and an IME need one). mac: the host is a Mac.
-// Returns what takes it all off.
+// touched, typed: at once, before the host answers; typed's '\b' takes one back, '\r' is Enter. Returns what takes it all off.
 export function screenInput(o: {
   box: HTMLElement
   keys: HTMLTextAreaElement
   mac: () => boolean
   state: () => ScreenState | undefined
   send: (x: ScreenInput) => void
+  touched: (e: PointerEvent) => void
+  typed: (text: string) => void
 }) {
   const { box, keys, send } = o
   const off = new AbortController(),
@@ -66,6 +72,11 @@ export function screenInput(o: {
   }
   const later = () => (frame ||= requestAnimationFrame(flush))
   const now = (x: ScreenInput) => (flush(), send(x))
+  const roll = (p: { x: number; y: number }, dx: number, dy: number, mods: number) => {
+    const sum = (was: number, d: number) => Math.min(Math.max(was + d, -WHEEL_MAX), WHEEL_MAX)
+    wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods }
+    later()
+  }
 
   let pressed: (typeof BUTTONS)[number] | undefined
   const press = (e: MouseEvent, type: 'down' | 'up') => {
@@ -75,7 +86,53 @@ export function screenInput(o: {
     pressed = type === 'down' ? button : undefined
     now({ do: 'pointer', type, ...p, button, clicks: Math.min(Math.max(e.detail, 1), 3), mods: mods(e) })
   }
-  box.addEventListener('pointerdown', (e) => box.setPointerCapture(e.pointerId), { signal }) // a drag goes on outside it
+  // One finger. A touch page gets it as it is; a mouse's page a click, or a wheel once it moves.
+  let finger: { id: number; x: number; y: number; scrolls: boolean } | undefined
+  box.addEventListener(
+    'pointerdown',
+    (e) => {
+      box.setPointerCapture(e.pointerId) // a drag goes on outside it
+      const p = at(e)
+      if (e.pointerType === 'mouse') return
+      e.preventDefault() // no mouse events after it: they would click again and raise the keyboard
+      if (finger || !p) return
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY, scrolls: false }
+      o.touched(e)
+      if (o.state()!.touch) now({ do: 'pointer', type: 'down', ...p })
+    },
+    { signal },
+  )
+  box.addEventListener(
+    'pointermove',
+    (e) => {
+      const p = at(e)
+      if (finger?.id !== e.pointerId || !p) return
+      if (o.state()!.touch) return ((move = { do: 'pointer', type: 'move', ...p }), void later())
+      const dx = finger.x - e.clientX,
+        dy = finger.y - e.clientY
+      if (!finger.scrolls && Math.hypot(dx, dy) < SLOP) return
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY, scrolls: true }
+      const scale = o.state()!.width / box.clientWidth
+      roll(p, dx * scale, dy * scale, 0)
+    },
+    { signal },
+  )
+  const lift = (e: PointerEvent) => {
+    const p = at(e),
+      f = finger
+    if (f?.id !== e.pointerId) return
+    finger = undefined
+    if (!touch()) keys.focus({ preventScroll: true }) // a laptop's touch screen: its keyboard is there
+    if (!p) return
+    if (o.state()!.touch) return now({ do: 'pointer', type: 'up', ...p })
+    if (f.scrolls || e.type === 'pointercancel') return
+    now({ do: 'pointer', type: 'move', ...p })
+    for (const type of ['down', 'up'] as const) now({ do: 'pointer', type, ...p, button: 'left', clicks: 1 })
+  }
+  box.addEventListener('pointerup', lift, { signal })
+  box.addEventListener('pointercancel', lift, { signal })
+  // iOS sends them after a touch all the same
+  box.addEventListener('touchend', (e) => e.preventDefault(), { signal, passive: false })
   box.addEventListener(
     'mousedown',
     (e) => (e.preventDefault(), keys.focus({ preventScroll: true }), press(e, 'down')),
@@ -99,10 +156,8 @@ export function screenInput(o: {
       e.preventDefault()
       const p = at(e)
       if (!p) return
-      const by = e.deltaMode ? LINE : 1,
-        sum = (was: number, d: number) => Math.min(Math.max(was + d * by, -WHEEL_MAX), WHEEL_MAX)
-      wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, e.deltaX), dy: sum(wheel?.dy ?? 0, e.deltaY), mods: mods(e) }
-      later()
+      const by = e.deltaMode ? LINE : 1
+      roll(p, e.deltaX * by, e.deltaY * by, mods(e))
     },
     { signal, passive: false },
   )
@@ -113,6 +168,7 @@ export function screenInput(o: {
     held.clear()
   }
   const type = (text: string) => {
+    o.typed(text)
     for (let i = 0, end; i < text.length; i = end) {
       end = i + TEXT_MAX
       if (/[\uD800-\uDBFF]/.test(text[end - 1] ?? '')) end-- // never through an emoji
@@ -134,6 +190,7 @@ export function screenInput(o: {
       const text = own || !(e.altKey || e.ctrlKey || e.metaKey) ? typed : undefined
       const k = { do: 'key', key: e.key, code: e.code, keyCode: e.keyCode, mods: text ? mods(e) & 8 : mods(e) } as const
       now({ ...k, type: 'down', ...(text && { text }) })
+      if (text || e.key === 'Backspace') o.typed(text ?? '\b')
       held.set(e.code, { ...k, type: 'up' })
     },
     { signal },

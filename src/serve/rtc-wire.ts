@@ -65,6 +65,10 @@ export function piece(flags: number, data: Uint8Array) {
 }
 export const control = (m: object) => piece(CTL | FIN, new TextEncoder().encode(JSON.stringify(m)))
 
+// The page's second channel, unordered and without a retry: whole messages of a screen that may get lost (wire.ts
+// LOSSY). A lost one costs less than the wait for it. A page without it gets them on the first.
+export const SCREEN_CHANNEL = 'screen'
+
 // What the machine tells: who and pair, the panel's /pair answers with its status; open, the panel's socket is this
 // channel from now on (Ask: serve-schema.ts rtcAsk); with the build and the addresses the machine has now; close, that socket closed, and the channel with it.
 export type Told =
