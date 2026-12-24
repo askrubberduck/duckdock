@@ -168,7 +168,8 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
     return out
   }
   // A write in the repo's mapped tracker (an edit held to its ticket as proposed): the tracker's answer, and what it did
-  // ("edited DD-74"); a create's error with the keys it made first. None here: an error.
+  // ("edited DD-74"). A create that only lacks links the tracker refused (unlinked) is done, they are named in it; one that
+  // stopped is an error, with the keys it made first. None here: an error.
   const applyWrite = async (
     project: ProjectId,
     w: FactoryWrite,
@@ -177,26 +178,25 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       project,
       w.op,
       w.op === 'edit' && w.was ? { ...w.args, was: { title: w.was.title, body: w.was.body } } : w.args,
-    )) as { created?: { key: string }[]; error?: string } | null
+    )) as { created?: { key: string }[]; error?: string; unlinked?: true } | null
     if (out == null) return { out, error: 'no tracker of this repo here' }
-    const k = w.args.key,
-      made = out.created?.map((x) => x.key).join(', ')
-    const done =
-      w.op === 'create'
-        ? made
-          ? `created ${made}`
-          : undefined
-        : {
-            edit: `edited ${k}`,
-            comment: `commented ${k}`,
-            link: `linked ${k}`,
-            move: `moved ${k} to ${w.args.state}`,
-          }[w.op]
-    const short =
-      w.op === 'create' && (out.created?.length ?? 0) < w.args.items!.length
-        ? `created ${out.created?.length ?? 0} of ${w.args.items!.length}`
-        : null // no mapping: none made, no error
-    return { out, ...(done && { done }), ...((out.error || short) && { error: out.error ?? short! }) }
+    if (w.op === 'create') {
+      const made = out.created ?? [],
+        asked = w.args.items!.length,
+        done = made.length ? `created ${made.map((x) => x.key).join(', ')}` : undefined
+      if (done && made.length === asked && (!out.error || out.unlinked))
+        return { out, done: out.error ? `${done} (${out.error})` : done }
+      // no mapping: none made, no error
+      return { out, ...(done && { done }), error: out.error ?? `created ${made.length} of ${asked}` }
+    }
+    const k = w.args.key
+    const done = {
+      edit: `edited ${k}`,
+      comment: `commented ${k}`,
+      link: `linked ${k}`,
+      move: `moved ${k} to ${w.args.state}`,
+    }[w.op]
+    return { out, done, ...(out.error && { error: out.error }) }
   }
   // A write batch let go (file): its checked rows in order, the item then applied (or dropped at a tracker error).
   async function applyBatch(r: ItemRow) {

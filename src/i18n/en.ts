@@ -3934,7 +3934,7 @@ export const en = {
     'Its ticket changed in the tracker since the proposal: confirmed again, it applies to the ticket as it is now.',
   'factory.writes.goAll': 'Go, changed rows too',
   'factory.writes.after':
-    'Each checked row runs in order; the batch ends applied with what ran, and the chat gets one note. A tracker error stops the rest: the batch is dropped, naming what ran.',
+    'Each checked row runs in order; the batch ends applied with what ran, and the chat gets one note. A tracker error stops the rest: the batch is dropped, naming what ran. A refused link of a new ticket stops nothing: the list names it.',
   'factory.enqueue': 'Put on the line',
   'factory.key': 'Ticket key',
   'factory.openTicket': 'Open in the tracker',

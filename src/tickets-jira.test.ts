@@ -457,7 +457,7 @@ describe('a Jira ticket from the list to its links', () => {
     const x = { ref: 'x', title: 'X', body: '', blockedBy: ['OPS-1', 'OPS-2'], relates: ['OPS-3'] }
     const made = { created: [{ ref: 'x', key: 'API-11', url: `${S}/browse/API-11` }] }
     const refused = 'jira: 400 no link type (not linked: OPS-1 blocks API-11, OPS-2 blocks API-11)'
-    expect(await tickets(MAPPED).create([x], ORIGIN)).toEqual({ ...made, error: refused })
+    expect(await tickets(MAPPED).create([x], ORIGIN)).toEqual({ ...made, error: refused, unlinked: true })
     expect([calls.at(-1)!.body.type.name, (status = 502)]).toEqual(['Relates', 502])
     expect((await tickets(MAPPED).create([x], ORIGIN)).error).toBe('jira: 502 no link type')
   })

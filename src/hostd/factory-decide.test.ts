@@ -861,7 +861,7 @@ describe("a line chat's tracker writes", () => {
     ).rejects.toThrow('a list of "edit", "comment", "link", "create"')
   }, 30_000)
 
-  test('a create applied files every ticket; fewer than asked drops it; a row changed while the go waited in the queue stops there', async () => {
+  test('a create applied files every ticket, a refused link named and the next row run; one that stopped drops it; a row changed while the go waited in the queue stops there', async () => {
     const { c, p, tk, reach, item, write, gate, wrote } = await builder()
     await reach('ENG-1', 'build')
     const items = [
@@ -874,20 +874,32 @@ describe("a line chat's tracker writes", () => {
     await write('create', { items })
     await gate('FP-1', 'go')
     expect((await reach('FP-1', 'applied')).reason).toBe('created ENG-42, ENG-43')
-    tk.create = () => ({ created: [] }) // no mapping: none made, no error
+    const made = { created: [{ ref: 'a', key: 'ENG-44', url: '' }], error: 'no "relates to" link' }
+    tk.create = () => ({ ...made, unlinked: true })
     await write('create', { items: [items[0]] })
+    await write('comment', { key: 'ENG-1', text: 'after' })
     await gate('FP-2', 'go')
-    expect((await reach('FP-2', 'dropped')).reason).toBe('tracker: created 0 of 1; ran: nothing')
+    expect((await reach('FP-2', 'applied')).reason).toBe('created ENG-44 (no "relates to" link), commented ENG-1')
+    for (const [fp, out, reason] of [
+      ['FP-3', { ...made, error: '503' }, 'tracker: 503; ran: created ENG-44'], // an outage among its links
+      ['FP-4', { created: [] }, 'tracker: created 0 of 1; ran: nothing'], // no mapping: none made, no error
+    ] as const) {
+      tk.create = () => out
+      await write('create', { items: [items[0]] })
+      await write('comment', { key: 'ENG-1', text: 'never' })
+      await gate(fp, 'go')
+      expect((await reach(fp, 'dropped')).reason).toBe(reason)
+    }
     await write('comment', { key: 'ENG-2', text: 'stale' })
     await c.call('factory.halt', { project: p.id, on: true })
-    await gate('FP-3', 'go')
+    await gate('FP-5', 'go')
     tk.put('ENG-2', 'changed meanwhile')
     await c.call('factory.halt', { project: p.id, on: false })
-    expect((await reach('FP-3', 'dropped')).reason).toBe(
+    expect((await reach('FP-5', 'dropped')).reason).toBe(
       'row 1 (ENG-2) changed in the tracker since the proposal; ran: nothing',
     )
-    expect((await item('FP-3')).writes![0]!.changed).toBe(true)
-    expect(wrote).toEqual([])
+    expect((await item('FP-5')).writes![0]!.changed).toBe(true)
+    expect(wrote.map(([op, x]) => [op, x.key])).toEqual([['comment', 'ENG-1']])
   }, 30_000)
 
   test('two edits of one ticket in a go: the second held to the ticket as the first left it; a change by another mid-batch stops the rest', async () => {
