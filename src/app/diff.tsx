@@ -25,7 +25,7 @@ import { prefs, reduced, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Chev } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, Loading } from './ui/ui.tsx'
 
 // ponytail: a file this big starts folded, so one generated file does not stall the view; unfold renders it (one
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
@@ -319,7 +319,7 @@ export default function ChangesView({
           />
         )}
       </div>
-      {c.res === null ? <Empty>{t('common.loading')}</Empty> : !files.length && <Empty>{t('diff.noChanges')}</Empty>}
+      {c.res === null ? <Loading /> : !files.length && <Empty>{t('diff.noChanges')}</Empty>}
       <Pool>
         <CodeView
           ref={view}

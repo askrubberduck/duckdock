@@ -20,6 +20,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
 import { type Pip, pipsOf, type Shown, shownNeed } from './lane.ts'
+import { textLess } from './ticket-edit.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
@@ -52,6 +53,15 @@ export interface Task {
   criteria: { text: string; pass?: boolean; evidence?: string }[]
   left: string[]
 }
+// The ticket's text less the criteria that show apart.
+export const taskText = (k: Task) =>
+  textLess(
+    k.body,
+    k.criteria.map((c) => c.text),
+  )
+// How many of them passed, "3/5"; none: "".
+export const taskScore = (k: Task) =>
+  k.criteria.length ? `${k.criteria.filter((c) => c.pass).length}/${k.criteria.length}` : ''
 // "KEY: title" (tickets.ts draftOf's first line) off a prompt; the rest is the body.
 function splitPrompt(key: string, prompt: string): { title: string; body: string } {
   const [first = '', ...rest] = prompt.split('\n')

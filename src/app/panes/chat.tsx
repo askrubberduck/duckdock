@@ -509,7 +509,7 @@ export const chatBody = (
                                 <Chat
                                   key={cur.key}
                                   k={cur.key}
-                                  lane={lane ? laneFeed(lane, events, wsLabel(wsRow!.ws)) : undefined}
+                                  lane={lane ? laneFeed(lane, events) : undefined}
                                   events={events}
                                   loading={!events.length && session.lastSeq > 0}
                                   agent={cur.session.agent}

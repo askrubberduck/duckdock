@@ -34,9 +34,10 @@ import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
-import { AutoField, Err, Leave, Loading, Mark, Over, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Leave, Mark, Over, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
+import { Loading } from './ui/ui.tsx'
 
 // The flow over the hosts: what a request passes through, each step a section of a host's row.
 export function PermFlow() {

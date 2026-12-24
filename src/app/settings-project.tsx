@@ -27,13 +27,13 @@ import {
 } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { ForemanSec } from './settings-foreman.tsx'
-import { useLoad, useSave, Sec, Mark, Err, Loading, Row, Ctx } from './settings-kit.tsx'
+import { useLoad, useSave, Sec, Mark, Err, Row, Ctx } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
 import { TasksSec } from './settings-tasks.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Seg, Select } from './ui/menu.tsx'
-import { Confirm, ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
+import { Confirm, ConfirmDialog, IconButton, Switch, Loading } from './ui/ui.tsx'
 
 const TRUST_ICON: Record<Exclude<Project['trustColor'], 'grey'>, IconName> = {
   green: 'shieldCheck',

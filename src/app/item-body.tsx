@@ -5,7 +5,8 @@ import { type CSSProperties, type ReactNode, createContext, useContext, useState
 
 import { artName } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
-import { AGENT_NAME, ctxSize, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
+import { type ContextLine, contextLine, forkLine } from '../client/context.ts'
+import { AGENT_NAME, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
 import { loopback } from '../client/loopback.ts'
 import { factoryNote, heldNote, originNote, postNote, sentNote } from '../client/note.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
@@ -20,8 +21,6 @@ import {
   omittedIn,
   openKey,
   ctxKey,
-  ctxParts,
-  refsKey,
   type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -189,15 +188,33 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
   // Decline settles the card in this view only: hostd keeps no answer to a link
   const [declined, setDeclined] = useState(false)
   return (
-    <div
-      className={declined ? 'decision settled' : 'decision'}
-      role="region"
-      aria-label={said}
+    <AskCard
+      className="url-ask"
+      head={<b>{said}</b>}
+      label={said}
+      aside={host && <span className="meta">{host}</span>}
+      done={declined}
+      foot={
+        !declined && (
+          <>
+            <button
+              className="btn sm"
+              onClick={() => setDeclined(true)}
+            >
+              {t('chat.openAskDecline')}
+            </button>
+            <button
+              className="btn accent sm"
+              onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
+            >
+              {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
+              {!stuck && mode === 'ask' && '…'}
+            </button>
+            <span className="xs muted hint">{hint}</span>
+          </>
+        )
+      }
     >
-      <div className="decision-head">
-        <b>{said}</b>
-        {host && <span className="meta">{host}</span>}
-      </div>
       {stuck || declined ? (
         <span className="url mono xs">{e.url}</span>
       ) : (
@@ -210,27 +227,8 @@ function OpenAskCard({ e }: { e: Ev<'open_ask'> }) {
         </WebLink>
       )}
       {e.note && <div className="art-note">{e.note}</div>}
-      {declined ? (
-        <span className="xs muted">{t('chat.openAskDeclined')}</span>
-      ) : (
-        <div className="decision-actions url-actions">
-          <button
-            className="btn sm"
-            onClick={() => setDeclined(true)}
-          >
-            {t('chat.openAskDecline')}
-          </button>
-          <button
-            className="btn accent sm"
-            onClick={() => (stuck ? copy(e.url) : links.host(e.url, host))}
-          >
-            {t(stuck ? 'open.copy' : 'chat.openAskOpen')}
-            {!stuck && mode === 'ask' && '…'}
-          </button>
-          <span className="xs muted">{hint}</span>
-        </div>
-      )}
-    </div>
+      {declined && <span className="xs muted">{t('chat.openAskDeclined')}</span>}
+    </AskCard>
   )
 }
 
@@ -268,56 +266,57 @@ function TagText({ s, session, link }: { s: string; session: SessionId; link?: L
   )
 }
 
-// The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
-// refs: the snapshots of the message's tags (ctxParts), a card of their own.
-function CtxCard({
-  at,
-  text,
-  ctx,
-  link,
-  refs,
-}: {
-  at: OpenKey
-  text: string
-  ctx?: { from?: string; title?: string; turns: number }
-  link?: Link
-  refs?: boolean
-}) {
-  const title = !refs && (ctx?.title || (ctx?.from && link?.(ctx.from).title))
-  return (
+// Where a chat or a message came from (client/context.ts): one line, its text on a click. No text: the line alone.
+function CtxRow({ at, c, link }: { at: OpenKey; c: ContextLine; link?: Link }) {
+  const open = c.chat?.id && link?.(c.chat.id).open
+  const head = (
+    <>
+      {c.parts.length > 0 && <Chev />}
+      <span>⑂ {c.label}</span>
+      {c.chat && (
+        <ChatName
+          className="name trunc"
+          title={c.chat.title}
+          open={open}
+        />
+      )}
+      {c.facts.length > 0 && <span className="facts trunc">· {c.facts.join(' · ')}</span>}
+    </>
+  )
+  return c.parts.length ? (
     <Row
       at={at}
-      className="card tight ctx-card"
-      line=""
-      head={
-        <>
-          <Chev />
-          <span className="ctx-title">
-            {title ? t('handoff.ctxFrom', { title }) : refs ? t('mention.ctx') : t('handoff.ctx')}
-          </span>
-          <span className="muted">
-            {[...(ctx?.turns && !refs ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
-          </span>
-          <CopyBtn text={text} />
-        </>
-      }
+      line="fold-line"
+      head={head}
     >
-      <pre>{text}</pre>
+      <div className="group-body">
+        {c.parts.map((p) => (
+          <div key={p.label}>
+            <div className="hstack">
+              <b>{p.label}</b>
+              <CopyBtn text={p.text} />
+            </div>
+            <pre className="log">{p.text}</pre>
+          </div>
+        ))}
+      </div>
     </Row>
+  ) : (
+    <div className="fold-line">{head}</div>
   )
 }
 
 // A chat named inside a folded row's head: a link when it opens (the click does not fold the row).
-const ChatName = ({ title, open }: { title: string; open?: () => void }) =>
+const ChatName = ({ title, open, className = '' }: { title: string; open?: () => void; className?: string }) =>
   open ? (
     <button
-      className="link"
+      className={`link ${className}`}
       onClick={(ev) => (ev.preventDefault(), open())}
     >
       {title}
     </button>
   ) : (
-    title
+    <span className={className}>{title}</span>
   )
 
 // The mirror of a handed-off plan (a user event's planFrom): folded, its chat a link here; a copy's source on another
@@ -411,28 +410,14 @@ function ItemBody({
       )
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
-      const line = i.e.native && (
-        <div className="trans-line">
-          <span>{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</span>
-        </div>
-      )
-      const parts = i.e.context ? ctxParts(i.e.context) : undefined
-      const card = (line || i.e.context || mirror) && (
+      const ctx = contextLine(i, (id) => link?.(id).title)
+      const card = (ctx || mirror) && (
         <>
-          {line}
-          {parts?.head && (
-            <CtxCard
+          {ctx && (
+            <CtxRow
               at={ctxKey(i)}
-              text={parts.head}
-              ctx={i.ctx}
+              c={ctx}
               link={link}
-            />
-          )}
-          {parts?.refs && (
-            <CtxCard
-              at={refsKey(i)}
-              text={parts.refs}
-              refs
             />
           )}
           {mirror}
@@ -519,22 +504,19 @@ function ItemBody({
       )
     }
     case 'handoff': {
-      // A copy from another host: its source is a chat there, named by the title it had then; no link.
-      const l = (i.e.type === 'forked' && i.e.fromHost
-        ? undefined
-        : link?.(i.e.type === 'forked' ? i.e.from : i.e.to)) ?? {
-        title: '',
-      }
+      if (i.e.type === 'forked')
+        return (
+          <CtxRow
+            at={openKey(i)}
+            c={forkLine(i.e, (id) => link?.(id).title)}
+            link={link}
+          />
+        )
+      const l = link?.(i.e.to)
       return (
         <LinkRow
-          text={
-            i.e.type === 'forked'
-              ? i.e.fromHost
-                ? t('fork.fromHost', { title: i.e.title ?? '', host: i.e.fromHost })
-                : t('fork.from', { title: l.title })
-              : t('handoff.to', { title: l.title, agent: AGENT_NAME[i.e.agent] })
-          }
-          open={l.open}
+          text={t('handoff.to', { title: l?.title ?? '', agent: AGENT_NAME[i.e.agent] })}
+          open={l?.open}
         />
       )
     }

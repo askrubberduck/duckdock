@@ -9,6 +9,7 @@ import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
+import { AskCard } from '../chat-cards.tsx'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
@@ -79,34 +80,33 @@ export function AsideCard({
     void run(call(host, 'session.send', { session, text: v }).catch((e) => (setText(v), Promise.reject(e))))
   }
   return (
-    <div
-      className="decision aside"
-      role="group"
-      aria-label={t('btw.title')}
-    >
-      <div className="decision-head">
-        <span className="decision-title grow">
+    <AskCard
+      className="aside"
+      label={t('btw.title')}
+      head={
+        <>
           <span className="decision-role">⑂ {t('btw.title')}</span>
           <span className="muted">{AGENT_NAME[s.agent]}</span>
-        </span>
-        {time}
-        {drop}
-      </div>
-      <div className="muted">{q}</div>
-      {s.reply && <Markdown text={s.reply.text} />}
-      <div className="muted">{t('btw.tip')}</div>
-      {!on && (
-        <div className="decision-actions">
-          <input
-            className="input grow"
-            value={text}
-            placeholder={t('btw.follow')}
-            aria-label={t('btw.follow')}
-            disabled={off}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.preventDefault(), follow())}
-          />
+        </>
+      }
+      aside={
+        <>
+          {time}
+          {drop}
+        </>
+      }
+      foot={
+        !on && (
           <>
+            <input
+              className="input grow"
+              value={text}
+              placeholder={t('btw.follow')}
+              aria-label={t('btw.follow')}
+              disabled={off}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.preventDefault(), follow())}
+            />
             {s.reply && (
               <button
                 className="btn sm"
@@ -137,9 +137,13 @@ export function AsideCard({
               {t('btw.dismiss')}
             </button>
           </>
-        </div>
-      )}
-    </div>
+        )
+      }
+    >
+      <div className="muted">{q}</div>
+      {s.reply && <Markdown text={s.reply.text} />}
+      <div className="muted">{t('btw.tip')}</div>
+    </AskCard>
   )
 }
 

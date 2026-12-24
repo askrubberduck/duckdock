@@ -36,7 +36,7 @@ import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Chev } from './ui/icons.tsx'
-import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs } from './ui/ui.tsx'
+import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs, Loading } from './ui/ui.tsx'
 
 type DockTab = DockKind | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
@@ -435,7 +435,7 @@ export function Scripts({
     }
   }, [host, ws.id, list?.length, err])
   if (err) return <div className="pad err">{err}</div>
-  if (!list) return <Empty>{t('common.loading')}</Empty>
+  if (!list) return <Loading />
   // Teardown runs only when the workspace goes, so it has no action.
   const setup = ws.setup
   return (

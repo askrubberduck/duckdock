@@ -427,7 +427,9 @@ test("rows of their own: a hand-off after a turn, a fork's context, shells betwe
       { type: 'user', text: 'check the plan', context: 'You continue a chat…' },
     ),
   )
-  expect(forked.at(-1)!.items[0]).toMatchObject({ k: 'user', ctx: { from: 'src', turns: 1 } })
+  // its context line says where it came from: no row of its own
+  expect(forked.map((x) => kinds(collapse(x)))).toEqual([[], ['user']])
+  expect(forked.at(-1)!.items[0]).toMatchObject({ k: 'user', ctx: { fork: { from: 'src' }, turns: 1 } })
   const shells = groupTurns(
     evs(
       { type: 'shell', id: 'a', command: 'ls' },

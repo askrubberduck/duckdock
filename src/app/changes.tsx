@@ -25,7 +25,7 @@ import { useSelect } from './hooks/use-slice.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton, Stat } from './ui/ui.tsx'
+import { Empty, IconButton, Stat, Loading } from './ui/ui.tsx'
 
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>, danger?: false) => void
 
@@ -301,11 +301,7 @@ export function ChangesList({
         className="diff-files"
         ref={list}
       >
-        {c.res === null ? (
-          <Empty>{t('common.loading')}</Empty>
-        ) : !files.length ? (
-          <Empty>{t('diff.noChanges')}</Empty>
-        ) : null}
+        {c.res === null ? <Loading /> : !files.length ? <Empty>{t('diff.noChanges')}</Empty> : null}
         {c.asTree
           ? changeTree(files).map((r) =>
               r.kind === 'dir' ? (

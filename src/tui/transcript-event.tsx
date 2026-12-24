@@ -5,19 +5,21 @@ import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { artName } from '../client/artifacts.ts'
+import { contextLine, forkLine } from '../client/context.ts'
 import { planName } from '../client/handoff.ts'
-import { AGENT_NAME, ctxSize, msgHead, msgState, stepLook } from '../client/look.ts'
+import { AGENT_NAME, msgHead, msgState, stepLook } from '../client/look.ts'
 import { heldNote, originNote, sentNote } from '../client/note.ts'
 import { commentAt, msgSegs } from '../client/quotes.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../client/steps.ts'
 import { imgExt, kb, noticeLine, report, summary, switchLine } from '../client/store.ts'
-import { ctxKey, ctxParts, planKey, refsKey, rowKey, type OpenKey } from '../client/transcript.ts'
+import { ctxKey, planKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type SessionId } from '../protocol.ts'
 import { QChip, ReviewCard } from './cards.tsx'
 import { cut } from './keys.ts'
 import {
   chatNear,
+  CtxRow,
   Gutter,
   FirstLine,
   KIND,
@@ -45,7 +47,6 @@ type EventProps = {
   toggle?: (key: OpenKey, shown?: boolean) => void
   go?: (id: SessionId) => void
   ctxOpen?: boolean
-  refsOpen?: boolean
   planOpen?: boolean
   arts: boolean
 }
@@ -60,7 +61,6 @@ export function eventEntry({
   toggle,
   go,
   ctxOpen,
-  refsOpen,
   planOpen,
   arts,
 }: EventProps): ReactNode {
@@ -160,7 +160,7 @@ export function eventEntry({
       // a plan mirror's split (transcript.ts): the plan in its block, the human's words after it a bubble
       const plan = e.planFrom && i.k === 'user' ? (i.plan ?? { text: e.text }) : undefined
       const said = plan ? (plan.comment ?? '') : e.text
-      const parts = e.context ? ctxParts(e.context) : undefined
+      const ctx = i.k === 'user' ? contextLine(i, (id) => chatNear(e.session, id)?.title) : undefined
       if (e.origin && !plan)
         return (
           <NoteBlock
@@ -179,42 +179,15 @@ export function eventEntry({
           marginTop={1}
           flexShrink={0}
         >
-          {e.native && <text fg={C.dim}>{t('fork.native', { agent: AGENT_NAME[e.native] })}</text>}
-          {parts
-            // the context a fork's first message took to its agent, then its tags' snapshots: a line each a click
-            // opens
-            && (
-              [
-                [parts.head, t('handoff.ctx'), ctxKey(i), ctxOpen],
-                [parts.refs, t('mention.ctx'), refsKey(i), refsOpen],
-              ] as const
-            ).map(([text, label, key, shown]) =>
-              text ? (
-                <Click
-                  key={key}
-                  click={(m) => m.button === MouseButton.LEFT && toggle?.(key)}
-                >
-                  <box flexDirection="column">
-                    <text
-                      fg={C.dim}
-                      wrapMode="none"
-                    >
-                      {`${shown ? '▾' : '▸'} ${label} · ${ctxSize(text)}`}
-                    </text>
-                    {shown && (
-                      <box
-                        border={['left']}
-                        borderColor={C.dim}
-                        paddingLeft={1}
-                        flexShrink={0}
-                      >
-                        <text fg={C.dim}>{text}</text>
-                      </box>
-                    )}
-                  </box>
-                </Click>
-              ) : null,
-            )}
+          {ctx && (
+            <CtxRow
+              c={ctx}
+              open={!!ctxOpen}
+              toggle={() => toggle?.(ctxKey(i))}
+              go={go}
+              width={width}
+            />
+          )}
           {plan && e.planFrom && (
             // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
             // another host by the title it had then
@@ -615,15 +588,17 @@ export function eventEntry({
       )
     case 'forked':
       return (
-        <text
-          fg={C.dim}
+        <box
           marginTop={1}
+          flexShrink={0}
         >
-          ↪{' '}
-          {e.fromHost
-            ? t('fork.fromHost', { title: e.title ?? e.from, host: e.fromHost })
-            : t('fork.from', { title: chatNear(e.session, e.from)?.title || e.from })}
-        </text>
+          <CtxRow
+            c={forkLine(e, (id) => chatNear(e.session, id)?.title)}
+            open={false}
+            go={go}
+            width={width}
+          />
+        </box>
       )
     case 'agent_stopped':
       return (

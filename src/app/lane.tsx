@@ -29,7 +29,17 @@ import {
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
-import { briefOf, type Card, type LaneData, opens, type Pin, type Task } from '../client/ticket-lane.ts'
+import {
+  briefOf,
+  type Card,
+  type LaneData,
+  opens,
+  type Pin,
+  type Task,
+  taskScore,
+  taskText,
+} from '../client/ticket-lane.ts'
+import { rowKey, TASK_KEY } from '../client/transcript.ts'
 import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -47,13 +57,14 @@ import {
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
+import { Row } from './chat-rows.tsx'
 import { AmendAct } from './factory-foreman.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import { Icon } from './ui/icons.tsx'
-import { ConfirmDialog, Fold } from './ui/ui.tsx'
+import { Chev } from './ui/icons.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 type Act = (a: FactoryAct) => Promise<unknown>
 
@@ -232,30 +243,32 @@ const Mark = ({ pass }: { pass?: boolean }) => {
   return <span className={m.role}>{m.glyph}</span>
 }
 
-export function TaskCard({ task, item, heading }: { heading?: string; task: Task; item?: FactoryItem }) {
+// The chat's ticket: one line, its text and criteria on a click.
+export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
+  const score = taskScore(task),
+    text = taskText(task)
   return (
-    <div
-      className="card flush ecard tick"
-      data-task={task.key}
+    <Row
+      at={TASK_KEY}
+      line="fold-line"
+      head={
+        <>
+          <Chev />
+          <b className="mono">{task.key}</b>
+          <span className="name trunc">{task.title}</span>
+          {score && <span>· {score}</span>}
+        </>
+      }
     >
-      <div className="eh">
-        <span className="ic">#</span>
-        <b>{t('lane.task')}</b>
+      <div className="group-body">
         <span
-          className="muted trunc"
+          className="xs muted"
           title={fullTime(task.read)}
         >
-          {t('lane.read', { key: task.key, at: fmtTime(task.read) })}
+          {t('lane.read', { at: fmtTime(task.read) })}
         </span>
-      </div>
-      <div className="eb">
-        {task.title !== heading && <h3>{task.title}</h3>}
-        {task.body && (
-          <Fold>
-            <Markdown text={task.body} />
-          </Fold>
-        )}
-        {task.criteria.length > 0 && (
+        {text && <Markdown text={text} />}
+        {score && (
           <ul className="crit-list">
             {task.criteria.map((c) => (
               <li
@@ -273,7 +286,7 @@ export function TaskCard({ task, item, heading }: { heading?: string; task: Task
           <div className="muted">{t('lane.left', { run: item.run - 1, what: task.left.join('; ') })}</div>
         )}
       </div>
-    </div>
+    </Row>
   )
 }
 
@@ -814,37 +827,31 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
 }
 
 // The run's brief to the builder (its first message: hostd's instructions and the prompt), folded under the task card.
-function Brief({ text }: { text: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="lane-brief">
-      <button
-        className="link"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon
-          name={open ? 'chevronDown' : 'chevronRight'}
-          size={12}
-        />
+const Brief = ({ seq, text }: { seq: number; text: string }) => (
+  <Row
+    at={rowKey(seq)}
+    line="fold-line"
+    head={
+      <>
+        <Chev />
         {t('lane.brief')}
-      </button>
-      {open && <pre>{text}</pre>}
-    </div>
-  )
-}
+      </>
+    }
+  >
+    <pre className="log">{text}</pre>
+  </Row>
+)
 
 // The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last (the chat running the
 // item's only: the others on its branch have the pin), and a run's opening brief (the first user message carrying the
 // prompt's first line) folded.
-export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
+export function laneFeed(lane: Lane, events: SessionEvent[]) {
   const seq = briefOf(lane, events),
     u = events.find((e) => e.seq === seq)
   return {
     head: lane.task ? (
       <TaskCard
         task={lane.task}
-        heading={heading}
         item={lane.item}
       />
     ) : undefined,
@@ -866,7 +873,17 @@ export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
             },
           ]),
     ],
-    ...(u?.type === 'user' && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
+    ...(u?.type === 'user' && {
+      brief: {
+        seq: u.seq,
+        node: (
+          <Brief
+            seq={u.seq}
+            text={u.text}
+          />
+        ),
+      },
+    }),
   }
 }
 

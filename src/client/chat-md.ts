@@ -54,12 +54,23 @@ const callLine = (c: { name: string; input: unknown }, d?: ApprovalDecision) => 
   return `- ${code(toolLabel(c.name))}${arg ? ` ${code(arg)}` : ''}${d ? ` · ${t(`decision.${d}`)}` : ''}`
 }
 
+// Where a forked chat came from: its own row, or over the first message, which took it (groupTurns).
+const forkedFrom = (e: Ev<'forked'>, m: ChatMeta) =>
+  quote(
+    `↪ ${
+      e.fromHost
+        ? t('fork.fromHost', { title: e.title ?? e.from, host: e.fromHost })
+        : t('fork.from', { title: m.titleOf?.(e.from) || e.from })
+    }`,
+  )
+
 // An item's lines, a subagent's steps under their call, indented.
 function itemLines(i: Item, m: ChatMeta): string[] {
   switch (i.k) {
     case 'user': {
       const e = i.e
       return [
+        ...(i.ctx?.fork ? [...forkedFrom(i.ctx.fork, m), ''] : []),
         (e.origin?.body ?? e.text).trimEnd(),
         ...(e.images ?? []).map((x) => t('export.image', { name: x.name ?? x.id })),
         ...(e.files ?? []).map((x) => t('export.file', { name: x.name })),
@@ -82,15 +93,9 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       return quote(`${t(i.e.doc ? 'chat.artifactDoc' : 'chat.artifact')} ${artName(i.e)} (${i.e.path})`)
     case 'handoff': {
       const e = i.e
-      return quote(
-        e.type === 'handoff'
-          ? `↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: AGENT_NAME[e.agent] })}`
-          : `↪ ${
-              e.fromHost
-                ? t('fork.fromHost', { title: e.title ?? e.from, host: e.fromHost })
-                : t('fork.from', { title: m.titleOf?.(e.from) || e.from })
-            }`,
-      )
+      return e.type === 'forked'
+        ? forkedFrom(e, m)
+        : quote(`↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: AGENT_NAME[e.agent] })}`)
     }
     case 'switch': {
       const e = i.e

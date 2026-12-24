@@ -25,7 +25,7 @@ import { PrPage } from '../pr-page.tsx'
 import type { usePrView } from '../pr-parts.tsx'
 import { Err } from '../settings-kit.tsx'
 import { Term } from '../term.tsx'
-import { Empty, IconButton, Tabs } from '../ui/ui.tsx'
+import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
 import { ViewPane } from '../view.tsx'
 import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
@@ -236,7 +236,7 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
         !branch ? (
           <Empty>{t('pr.noBranch')}</Empty>
         ) : !list ? (
-          <Empty>{t('common.loading')}</Empty>
+          <Loading />
         ) : list.error ? (
           <div className="pad">
             <Err
@@ -254,7 +254,7 @@ export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
                 retry={again}
               />
             )}
-            {!v && !vErr && <Empty>{t('common.loading')}</Empty>}
+            {!v && !vErr && <Loading />}
             {v && !v.error && (
               <Checks
                 key={thePr.number}

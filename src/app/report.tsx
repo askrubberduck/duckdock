@@ -25,7 +25,7 @@ import { periodOf, type UsageState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg, Select } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Loading } from './ui/ui.tsx'
 
 type Metric = 'cost' | 'tokens' | 'messages'
 
@@ -460,7 +460,7 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
         ) : null}
 
         {!m ? (
-          <Empty>{t('common.loading')}</Empty>
+          <Loading />
         ) : (
           <>
             <div className="kpis">

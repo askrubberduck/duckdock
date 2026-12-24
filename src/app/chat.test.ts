@@ -20,8 +20,8 @@ const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
 
 // A fork's first message that names a chat: hostd appends its tags' snapshots to the hand-off (sessions-turns.ts send).
-// Two folded cards: the hand-off and the snapshots, by their own label (review r2).
-test("a context with a hand-off and tags' snapshots: two cards; a hand-off that quotes a snapshots' block: one", () => {
+// One line with two parts: the hand-off and the snapshots, by their own label (review r2).
+test("a context with a hand-off and tags' snapshots: two parts; a hand-off that quotes a snapshots' block: one", () => {
   const refs = `${REFS_HEAD}\n<duckdock-message>\nChat @pintail review [s3]\n</duckdock-message>`
   const ts = groupTurns(
     evs(
@@ -34,9 +34,9 @@ test("a context with a hand-off and tags' snapshots: two cards; a hand-off that 
   const html = renderToString(
     createElement(ItemView, { i: ts.at(-1)!.items[0]!, running: false, link: () => ({ title: 'schema move' }) }),
   )
-  expect(html.match(/class="[^"]*ctx-card/g)).toHaveLength(2)
+  expect(html.match(/<pre/g)).toHaveLength(2)
   expect(html).toContain('Context of the references')
-  // A hand-off that quotes a sent message's block (handoffText indents it after its speaker) is one card (review of
+  // A hand-off that quotes a sent message's block (handoffText indents it after its speaker) is one part (review of
   // #903 tails: the first head found split it).
   const quoted = handoffText({
     agent: 'claude',
@@ -52,7 +52,7 @@ test("a context with a hand-off and tags' snapshots: two cards; a hand-off that 
   const plain = renderToString(
     createElement(ItemView, { i: one.at(-1)!.items[0]!, running: false, link: () => ({ title: 'schema move' }) }),
   )
-  expect(plain.match(/class="[^"]*ctx-card/g)).toHaveLength(1)
+  expect(plain.match(/<pre/g)).toHaveLength(1)
   expect(plain).not.toContain('Context of the references')
 })
 

@@ -2,13 +2,14 @@
 // The ticket lane in a TUI chat (DD-41, client/ticket-lane.ts): the pin as an inverted line under the title, the task box
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
 // (main.tsx laneAnswer).
+import { MouseButton } from '@opentui/core'
 import { useState, type ReactNode } from 'react'
 
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import { needText, type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { type Card, type LaneData } from '../client/ticket-lane.ts'
+import { type Card, type LaneData, taskScore, taskText } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
@@ -108,12 +109,13 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   )
 }
 
-const BODY_LINES = 3
-// The body less its acceptance-criteria section (shown as the criteria), blank lines out, up to BODY_LINES and "…".
-const bodyLines = (body: string) => {
-  const ls = body.split('\n'),
-    at = ls.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l))
-  const xs = (at < 0 ? ls : ls.slice(0, at)).map((l) => l.trim()).filter(Boolean)
+const BODY_LINES = 12
+// The text without its blank lines, up to BODY_LINES and "…".
+const bodyLines = (text: string) => {
+  const xs = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
   return xs.length > BODY_LINES ? [...xs.slice(0, BODY_LINES), '…'] : xs
 }
 // A criterion's mark (look.ts CRITERION_LOOK).
@@ -121,46 +123,70 @@ const mark = (pass?: boolean) => {
   const m = CRITERION_LOOK[pass === undefined ? 'none' : pass ? 'pass' : 'fail']
   return <span fg={C[m.role]}>{m.glyph}</span>
 }
-export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
-  const k = lane.task!
-  return (
-    <box
-      border
-      borderColor={C.dim}
-      title={cut(`${t('lane.task')} · ${t('lane.read', { key: k.key, at: fmtTime(k.read) })}`, width - 4)}
-      flexDirection="column"
-      flexShrink={0}
-      paddingLeft={1}
-      paddingRight={1}
-    >
+// The chat's ticket: one line, its text and criteria on a click (or /expand).
+export function TaskBox({
+  lane,
+  width,
+  open,
+  toggle,
+}: {
+  lane: LaneData
+  width: number
+  open: boolean
+  toggle: () => void
+}) {
+  const k = lane.task!,
+    score = taskScore(k) && ` · ${taskScore(k)}`
+  const head = (
+    <Click click={(m) => m.button === MouseButton.LEFT && toggle()}>
       <text
-        fg={C.bright}
+        fg={C.dim}
         wrapMode="none"
       >
-        <b>{cut(k.title, width - 4)}</b>
+        {open ? '▾ ' : '▸ '}
+        <b fg={C.text}>{k.key}</b>
+        {` ${cut(k.title, width - 3 - k.key.length - score.length)}${score}`}
       </text>
-      {/* the body's first lines (tickets' text: shown, never run); the criteria below are what is judged */}
-      {bodyLines(k.body).map((l, n) => (
-        <text
-          key={`b${n}`}
-          wrapMode="none"
-          fg={C.dim}
-        >
-          {cut(l, width - 4)}
-        </text>
-      ))}
-      {k.criteria.map((c) => (
-        <text
-          key={c.text}
-          wrapMode="none"
-          fg={C.text}
-        >
-          {mark(c.pass)} {cut(c.text, width - 6)}
-        </text>
-      ))}
-      {k.left.length > 0 && lane.item && (
-        <text fg={C.dim}>{t('lane.left', { run: lane.item.run - 1, what: k.left.join('; ') })}</text>
-      )}
+    </Click>
+  )
+  if (!open) return head
+  return (
+    <box
+      flexDirection="column"
+      flexShrink={0}
+    >
+      {head}
+      <box
+        border={['left']}
+        borderColor={C.dim}
+        flexDirection="column"
+        flexShrink={0}
+        paddingLeft={1}
+      >
+        <text fg={C.dim}>{t('lane.read', { at: fmtTime(k.read) })}</text>
+        {/* the body's first lines (tickets' text: shown, never run); the criteria below are what is judged */}
+        {bodyLines(taskText(k)).map((l, n) => (
+          <text
+            key={`b${n}`}
+            wrapMode="none"
+            fg={C.dim}
+          >
+            {cut(l, width - 4)}
+          </text>
+        ))}
+        {k.criteria.map((c) => (
+          <text
+            key={c.text}
+            wrapMode="none"
+            fg={C.text}
+          >
+            {mark(c.pass)} {cut(c.text, width - 6)}
+          </text>
+        ))}
+        {k.left.length > 0 && lane.item && (
+          <text fg={C.dim}>{t('lane.left', { run: lane.item.run - 1, what: k.left.join('; ') })}</text>
+        )}
+      </box>
     </box>
   )
 }

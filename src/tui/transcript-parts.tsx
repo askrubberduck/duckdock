@@ -5,6 +5,7 @@ import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { useElapsed } from '../client/clock.ts'
+import type { ContextLine } from '../client/context.ts'
 import { fmtTime, stepLook } from '../client/look.ts'
 import { type Note, noteArrow } from '../client/note.ts'
 import { liveLines, runEnd, type StepKind } from '../client/steps.ts'
@@ -316,6 +317,79 @@ export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: stri
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
+// Where a chat or a message came from (client/context.ts): one line, its text on a click.
+export function CtxRow({
+  c,
+  open,
+  toggle,
+  go,
+  width,
+}: {
+  c: ContextLine
+  open: boolean
+  toggle?: () => void
+  go?: (id: SessionId) => void
+  width: number
+}) {
+  const lead = `${c.parts.length ? (open ? '▾' : '▸') : ' '} ⑂ ${c.label}`,
+    facts = c.facts.map((x) => ` · ${x}`).join(''),
+    id = c.chat?.id
+  return (
+    <box
+      flexDirection="column"
+      flexShrink={0}
+    >
+      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.()}>
+        <text
+          fg={C.dim}
+          wrapMode="none"
+          flexShrink={0}
+        >
+          {lead}
+        </text>
+        {c.chat && (
+          <Click
+            flexShrink={0}
+            click={(m) => {
+              if (m.button !== MouseButton.LEFT || !id) return
+              m.stopPropagation() // the line stays as it is
+              go?.(id)
+            }}
+          >
+            <text
+              fg={id ? C.link : C.dim}
+              wrapMode="none"
+            >
+              {` ${cut(c.chat.title, Math.max(8, width - lead.length - facts.length - 1))}`}
+            </text>
+          </Click>
+        )}
+        <text
+          fg={C.dim}
+          wrapMode="none"
+        >
+          {facts}
+        </text>
+      </Click>
+      {open
+        && c.parts.map((p) => (
+          <box
+            key={p.label}
+            border={['left']}
+            borderColor={C.dim}
+            paddingLeft={1}
+            flexDirection="column"
+            flexShrink={0}
+          >
+            <text fg={C.dim}>
+              <b>{p.label}</b>
+            </text>
+            <text fg={C.dim}>{p.text}</text>
+          </box>
+        ))}
+    </box>
+  )
+}
 // A plan in the transcript, two lines (planHead), then its body on a rule. from: where it came from, said in place of
 // "Plan"; run: who runs it; say: the refusal's comment. toggle: a click folds it (▸/▾); without one it stays open.
 export function PlanBlock({

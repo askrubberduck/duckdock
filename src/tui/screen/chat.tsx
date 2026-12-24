@@ -36,7 +36,7 @@ import {
   cardAt,
   ctxKey,
   planKey,
-  refsKey,
+  TASK_KEY,
   duration,
   omittedIn,
   openKey,
@@ -354,6 +354,8 @@ export function transcriptView(m: TranscriptViewModel) {
           <TaskBox
             lane={lane}
             width={mainW - 5}
+            open={open || !!seqs.get(TASK_KEY)}
+            toggle={() => toggleStep(TASK_KEY)}
           />
         )}
         <TicketsSeen>
@@ -394,7 +396,6 @@ export function transcriptView(m: TranscriptViewModel) {
                                 open={open || mine(i)}
                                 opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
                                 ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
-                                refsOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(refsKey(i)))}
                                 planOpen={i.k === 'user' && !!i.e.planFrom && (open || !!seqs.get(planKey(i)))}
                                 syntax={syntax}
                                 width={mainW - 5}
@@ -404,7 +405,7 @@ export function transcriptView(m: TranscriptViewModel) {
                                 bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
                                 sub={subLive(i)}
                                 ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
-                                go={(id) => cur && tabTo(key(cur.host.name, id))}
+                                go={(id) => cur && chatNear(cur.session.id, id) && tabTo(key(cur.host.name, id))}
                               />
                             )}
                             <Omitted

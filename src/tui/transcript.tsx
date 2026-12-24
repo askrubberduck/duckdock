@@ -203,7 +203,6 @@ export const Entry = memo(
     go,
     opens,
     ctxOpen,
-    refsOpen,
     planOpen,
   }: {
     lang?: string // locale(): a language switch renders the entry again
@@ -222,7 +221,6 @@ export const Entry = memo(
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlyMap<OpenKey, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
-    refsOpen?: boolean // its tags' snapshots shown (refsKey)
     planOpen?: boolean // a plan mirror's block shown (planKey)
   }): ReactNode {
     const item = useContext(LineItem),
@@ -685,7 +683,6 @@ export const Entry = memo(
       toggle,
       go,
       ctxOpen,
-      refsOpen,
       planOpen,
       arts,
     })
@@ -703,7 +700,6 @@ export const Entry = memo(
     && a.opens === b.opens
     && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
     && a.ctxOpen === b.ctxOpen
-    && a.refsOpen === b.refsOpen
     && a.planOpen === b.planOpen
     && a.lang === b.lang,
 )

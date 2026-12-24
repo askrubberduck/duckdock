@@ -6,7 +6,6 @@ import {
   type ApprovalDecision,
   type Session,
   type SessionEvent,
-  type SessionId,
   type TodoItem,
   waiting,
 } from '../protocol.ts'
@@ -65,7 +64,7 @@ export type Item =
       k: 'user'
       seq: number
       e: Ev<'user'>
-      ctx?: { from?: SessionId; title?: string; turns: number }
+      ctx?: { fork?: Ev<'forked'>; turns: number }
       plan?: { text: string; comment?: string; title?: string }
     }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
@@ -168,8 +167,19 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     ;(tools.set(k, y), list.push(y))
     return y
   }
-  for (const e of shownEvents(events)) {
-    if (e.type === 'status') continue
+  // a fork's first message says in its context line where the chat came from: its forked event is no row of its own
+  const shown = shownEvents(events),
+    forks = new Map<number, Ev<'forked'>>()
+  let forked: Ev<'forked'> | undefined
+  for (const e of shown)
+    if (e.type === 'forked') forked = e
+    else if (e.type === 'user') {
+      if (forked && !e.origin && (e.context || e.native)) forks.set(e.seq, forked)
+      forked = undefined
+    }
+  const told = new Set(forks.values())
+  for (const e of shown) {
+    if (e.type === 'status' || (e.type === 'forked' && told.has(e))) continue
     if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
     const row =
       'parent' in e && e.parent
@@ -240,15 +250,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail)
       }
     } else if (e.type === 'user') {
-      const before = (x: SessionEvent) => x.seq < e.seq
-      const f = e.context ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x)) : undefined
-      const ctx = e.context
-        ? {
-            from: f?.from,
-            ...(f?.fromHost && { title: f.title }), // a chat on another host: no link to it
-            turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && before(x))?.turn ?? 0,
-          }
-        : undefined
+      const fork = forks.get(e.seq)
+      const ctx = (fork || e.context) && {
+        ...(fork && { fork }),
+        turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && x.seq < e.seq)?.turn ?? 0,
+      }
       // a comment that the text no longer ends with (cut, redacted) shows apart, the text whole
       const tail = e.planComment ? `\n\n${e.planComment}` : ''
       const plan = e.planFrom && {
@@ -506,15 +512,16 @@ export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
 // What opens a shown item (a frontend's opened set), a space each: an item's by its seq (rowKey), a thread's by its
 // seq, a group's by its key (its first member opens alone), a user item's context line apart from its pastes (ctxKey),
-// a plan mirror's block apart from its comment's pastes (planKey, the TUI's), its tags' snapshots apart (refsKey).
-export type OpenKey = `${'s' | 't' | 'g' | 'c' | 'p' | 'r'}:${number}`
+// a plan mirror's block apart from its comment's pastes (planKey, the TUI's).
+export type OpenKey = `${'s' | 't' | 'g' | 'c' | 'p' | 'l'}:${number}`
 export const rowKey = (seq: number): OpenKey => `s:${seq}`
 export const openKey = (i: Item | Group | Thread): OpenKey =>
   i.k === 'thread' ? `t:${i.seq}` : i.k === 'group' ? `g:${i.key}` : rowKey(i.seq)
 export const ctxKey = (i: Item): OpenKey => `c:${i.seq}`
 export const planKey = (i: Item): OpenKey => `p:${i.seq}`
-export const refsKey = (i: Item): OpenKey => `r:${i.seq}`
-// A user event's context as two cards: what hostd put first (a hand-off, a note, shell runs), and the snapshots of
+// The lane's ticket line, one in a chat.
+export const TASK_KEY: OpenKey = 'l:0'
+// A user event's context in two parts: what hostd put first (a hand-off, a note, shell runs), and the snapshots of
 // its tags, which hostd appends (sessions-refs.ts refsBlock); each one empty when the context has none. The block
 // starts a line and ends the context: a hand-off that quotes its head (indented, after a speaker) splits nothing.
 const REFS_OPEN = `${REFS_HEAD}\n<duckdock-message>\n`

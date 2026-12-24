@@ -6,9 +6,10 @@ import { tasksUnder } from '../client/tasks.ts'
 import type { Client, HostState } from '../client/types.ts'
 import type { DockSettings } from '../protocol.ts'
 import { useHostSettings } from './settings-host.tsx'
-import { Err, Loading } from './settings-kit.tsx'
+import { Err } from './settings-kit.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
 import { TasksSec } from './settings-tasks.tsx'
+import { Loading } from './ui/ui.tsx'
 
 export function SubchatsPage({
   client,

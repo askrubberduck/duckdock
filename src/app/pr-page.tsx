@@ -13,7 +13,7 @@ import { LinkHost } from './markdown.tsx'
 import { PrFull } from './pr-full.tsx'
 import type { PrActs } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, Loading } from './ui/ui.tsx'
 
 export function PrPage({
   active,
@@ -48,7 +48,7 @@ export function PrPage({
     <div style={active ? { display: 'contents' } : { display: 'none' }}>
       {!pr ? (
         !list ? (
-          <Empty>{t('common.loading')}</Empty>
+          <Loading />
         ) : list.error ? (
           <div className="pad">
             <Err
