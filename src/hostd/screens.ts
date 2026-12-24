@@ -18,16 +18,17 @@ import { limits } from './limits.ts'
 import type { End } from './splice.ts'
 
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>
-export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' }>
+export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' }>
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
+  scroll(to: { y: number; n: number; end: boolean }): void // this viewer's own: it takes no picture till its end
   end(): void
 }
 export interface Screen {
   // room: whether out may be called with a picture now. A state waits for it too.
   view(
-    codecs: Params<'screen.attach'>['codecs'],
+    takes: Pick<Params<'screen.attach'>, 'codecs' | 'ahead'>,
     room: () => boolean,
     out: (kind: ScreenFrameKind, data: Uint8Array) => void,
   ): View
@@ -66,7 +67,7 @@ export function createScreens(o: {
     return e
   }
 
-  async function run(e: Entry, screen: Screen, codecs: Params<'screen.attach'>['codecs'], end: End) {
+  async function run(e: Entry, screen: Screen, takes: Parameters<Screen['view']>[0], end: End) {
     let seq = 0,
       videos = 0,
       bytes = 0
@@ -75,7 +76,7 @@ export function createScreens(o: {
     let view: View | undefined
     try {
       await new Promise((r) => setImmediate(r)) // the call's answer goes first
-      view = screen.view(codecs, room, (kind, data) => {
+      view = screen.view(takes, room, (kind, data) => {
         way.push({ seq: ++seq, size: data.length })
         bytes += data.length
         const video = kind === SCREEN_FRAME.key || kind === SCREEN_FRAME.delta ? ++videos : 0
@@ -94,7 +95,8 @@ export function createScreens(o: {
             // what was on the way is lost: no ack of it comes
             bytes = way.length = 0
             view.again()
-          } else screen.act(x)
+          } else if (x.do === 'scroll') view.scroll(x)
+          else screen.act(x)
         }
     } catch {
       // a line that is no input: this viewer is cut, never quoted (it may hold what the human typed)
@@ -108,13 +110,13 @@ export function createScreens(o: {
 
   return {
     // The screen, open: what then runs its stream on the viewer's connection.
-    async attach({ workspace, codecs, ...size }: Params<'screen.attach'>) {
+    async attach({ workspace, codecs, ahead, ...size }: Params<'screen.attach'>) {
       const e = entry(o.workspace(workspace), size),
         first = !e.views++
       try {
         const screen = await e.screen
         if (first) screen.act({ do: 'size', ...size })
-        return (end: End) => void run(e, screen, codecs, end)
+        return (end: End) => void run(e, screen, { codecs, ahead }, end)
       } catch (err) {
         e.views--
         throw err

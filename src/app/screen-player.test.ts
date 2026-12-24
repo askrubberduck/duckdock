@@ -3,9 +3,18 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { asWorkspaceId } from '../ids.ts'
-import { SCREEN_FRAME, screenFrame, type ScreenFrameKind, type ScreenInput } from '../protocol.ts'
+import {
+  SCREEN_FRAME,
+  SCREEN_TILE,
+  type ScreenAhead,
+  screenFrame,
+  type ScreenFrameKind,
+  type ScreenInput,
+  screenTile,
+} from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { screenPlayer } from './screen-player.ts'
+import { screenScroll } from './screen-scroll.ts'
 
 const g = globalThis as Record<string, unknown>,
   was = { VideoDecoder: g.VideoDecoder, EncodedVideoChunk: g.EncodedVideoChunk }
@@ -35,6 +44,7 @@ test('video plays in order: a late frame is waited for, a lost one brings one as
     host: 'local',
     canvas: { getContext: () => ({}) } as unknown as HTMLCanvasElement,
     look: () => ({ workspace: asWorkspaceId('w'), width: 400, height: 600, touch: true }),
+    finger: false,
     state: () => {},
     drew: () => {},
     open: () => (opened = true),
@@ -61,4 +71,88 @@ test('video plays in order: a late frame is waited for, a lost one brings one as
   await Bun.sleep(200)
   expect([decoded, asks]).toEqual([[2, 3, 4, 5, n + 1, n + 2], [{ do: 'again' }]])
   p.close()
+})
+
+test('a finger scrolls the page here from what the host sent ahead, and the host’s pictures wait until they show the place', async () => {
+  const drawn: string[] = [],
+    said: ScreenInput[] = [],
+    frames: FrameRequestCallback[] = []
+  const board = (name: string) => {
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (_, k) =>
+        k === 'drawImage' ? (img: { name: string }) => void (name && drawn.push(`${img.name}>${name}`)) : () => {},
+    })
+    return { name, width: 780, height: 1200, getContext: () => ctx, style: {} }
+  }
+  const had = {
+    document: g.document,
+    raf: g.requestAnimationFrame,
+    off: g.cancelAnimationFrame,
+    bitmap: g.createImageBitmap,
+  }
+  let boards = 0
+  Object.assign(g, {
+    document: { createElement: () => board(`board${++boards}`) },
+    requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f),
+    cancelAnimationFrame: () => {},
+    createImageBitmap: async (b: Blob) => ({ name: await b.text(), width: 390, height: SCREEN_TILE, close: () => {} }),
+  })
+  try {
+    const s = screenScroll({ canvas: board('page') as unknown as HTMLCanvasElement, send: (x) => void said.push(x) })
+    const take = (kind: ScreenFrameKind, x: unknown) =>
+      s.take({
+        kind,
+        seq: 1,
+        video: 0,
+        data: x instanceof Uint8Array ? x : new TextEncoder().encode(JSON.stringify(x)),
+      })
+    const step = async (ms: number) => {
+      await Bun.sleep(1)
+      for (const f of frames.splice(0)) f(performance.now() + ms)
+    }
+    expect(s.begins(200, 300, -10)).toBe(false) // nothing came yet
+    const all = (y: number): ScreenAhead => ({
+      y,
+      max: 1400,
+      view: { x: 0, y: 0, width: 390, height: 600 },
+      pins: [{ x: 0, y: 0, width: 390, height: 50 }],
+      holes: [{ x: 0, y: 100, width: 390, height: 100 }],
+      first: 0,
+      tiles: ['a', 'b', 'c', 'd'],
+    })
+    take(SCREEN_FRAME.ahead, all(0))
+    expect(s.begins(200, 300, -10)).toBe(false) // no tile below yet
+    for (const t of ['a', 'b', 'c', 'd']) take(SCREEN_FRAME.tile, screenTile(t, new TextEncoder().encode(t)))
+    await Bun.sleep(5)
+    expect([s.begins(200, 20, -10), s.begins(200, 150, -10)]).toEqual([false, false]) // the header; the list's own scroll
+    expect(s.over).toBeUndefined()
+    expect(s.begins(200, 300, -10)).toBe(true)
+    s.by(-100)
+    await step(0)
+    expect(drawn).toContain('b>page')
+    expect(s.over).toBeNull() // the host's pictures show another place
+    s.end(1)
+    const end = said.at(-1) as ScreenInput & { do: 'scroll' }
+    expect(end).toMatchObject({ do: 'scroll', end: true })
+    expect(end.y).toBeCloseTo(100 + 490, -1) // where it stops by itself, said at once
+    take(SCREEN_FRAME.here, end.n)
+    expect(s.over).toMatchObject({ name: 'board2' }) // they show it, and wait: the page still moves here
+    drawn.length = 0
+    for (let i = 0; i < 100 && s.over; i++) await step(100 * (i + 1))
+    expect(s.over).toBeUndefined()
+    expect(drawn.at(-1)).toBe('board2>page')
+    // the page went on by itself, under the finger: the host hears that the scroll is over
+    take(SCREEN_FRAME.ahead, all(end.y))
+    expect(s.begins(200, 500, 10)).toBe(true)
+    take(SCREEN_FRAME.ahead, null)
+    expect(said.at(-1)).toMatchObject({ do: 'scroll', end: true })
+    expect(s.over).toBeUndefined()
+  } finally {
+    Object.assign(g, {
+      document: had.document,
+      requestAnimationFrame: had.raf,
+      cancelAnimationFrame: had.off,
+      createImageBitmap: had.bitmap,
+    })
+  }
 })

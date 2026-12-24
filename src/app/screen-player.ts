@@ -15,11 +15,12 @@ import {
   type ScreenState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { screenScroll } from './screen-scroll.ts'
 
 const GAP_MS = 150 // a video frame later than the next one by more is lost
 const SILENT_MS = 1500 // a still follows a delta before that, else all on the way got lost
 
-type Look = Omit<Params<'screen.attach'>, 'codecs'>
+type Look = Omit<Params<'screen.attach'>, 'codecs' | 'ahead'>
 
 // One for the app's life: whether this browser decodes H.264.
 let decodes: Promise<boolean> | undefined
@@ -34,6 +35,7 @@ export function screenPlayer(o: {
   host: string
   canvas: HTMLCanvasElement
   look: () => Look // what to open it with: read again at each try
+  finger: boolean // it may scroll the page here
   state: (s: ScreenState) => void
   drew: () => void // a picture came
   open: () => void // it takes input
@@ -49,6 +51,7 @@ export function screenPlayer(o: {
     noVideo = false, // this browser's decoder failed: JPEG from now on
     run = 0 // the current try: what an older one still delivers is dropped
   const re = reattach(o.cut)
+  const scroll = screenScroll({ canvas: o.canvas, send: (x) => screen?.input(x) })
 
   // Pictures decode at their own pace: an older one never covers a newer one.
   const draw = (seq: number, img: CanvasImageSource) => {
@@ -56,8 +59,14 @@ export function screenPlayer(o: {
     drawn = seq
     const w = now.width * SCREEN_SCALE,
       h = now.height * SCREEN_SCALE
-    if (o.canvas.width !== w || o.canvas.height !== h) ((o.canvas.width = w), (o.canvas.height = h))
-    ctx.drawImage(img, 0, 0, w, h)
+    if (o.canvas.width !== w || o.canvas.height !== h) {
+      scroll.stop()
+      o.canvas.width = w
+      o.canvas.height = h
+    }
+    const { over } = scroll
+    if (over === null) return
+    ;(over ? over.getContext('2d')! : ctx).drawImage(img, 0, 0, w, h)
     o.drew()
   }
   const dropDecoder = () => {
@@ -117,6 +126,7 @@ export function screenPlayer(o: {
       now = JSON.parse(new TextDecoder().decode(f.data)) as ScreenState
       return o.state(now)
     }
+    if (f.kind >= SCREEN_FRAME.ahead) return scroll.take(f)
     void createImageBitmap(new Blob([new Uint8Array(f.data)], { type: 'image/jpeg' })).then(
       (img) => {
         if (mine === run) draw(f.seq, img)
@@ -133,6 +143,7 @@ export function screenPlayer(o: {
     gap = void clearTimeout(gap)
     clearTimeout(silent)
     held.clear()
+    scroll.drop()
     dropDecoder()
   }
   async function start() {
@@ -143,7 +154,7 @@ export function screenPlayer(o: {
     const read = screenFrames()
     const s = await o.client.openScreen(
       o.host,
-      { ...o.look(), codecs: h264 ? ['h264'] : [] },
+      { ...o.look(), codecs: h264 ? ['h264'] : [], ahead: o.finger },
       (b) => {
         if (mine !== run) return
         re.data()
@@ -170,6 +181,7 @@ export function screenPlayer(o: {
   go()
   return {
     input: (x: ScreenInput) => screen?.input(x),
+    scroll,
     get state() {
       return now
     },
@@ -179,6 +191,7 @@ export function screenPlayer(o: {
       screen?.close()
       clearTimeout(gap)
       clearTimeout(silent)
+      scroll.drop()
       dropDecoder()
     },
   }

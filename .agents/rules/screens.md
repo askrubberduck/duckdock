@@ -30,6 +30,14 @@ paths:
   first channel. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
 - A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
   scale, which is not 1 on a phone's page with no layout for it.
+- A phone scrolls the page by itself. `src/hostd/screen-ahead.ts` sends the content some screens around as tiles, and
+  `src/app/screen-scroll.ts` draws it. The host scrolls its page to the same place and answers `here`. Its pictures wait
+  for that word, else the page would jump back.
+- The page must not notice the content being read. Never take it with `captureBeyondViewport`: that resizes the page and
+  scrolls it. A layer's snapshot (`LayerTree`) does neither, but it blocks the page's thread: keep it rare.
+- Where the page takes a finger for itself, the finger goes to the host: a list with its own scroll, a map, a header.
+  A page that the snapshot does not know (no phone layout, over `AREA_MAX`) scrolls on the host too.
+- Stop a screencast before you start another one. Chrome refuses the second, and the first keeps its old size.
 - The page's script runs in a world of its own. `field` tells a password field, so the viewer masks what is typed.
 - The human's input and the page's address never go to a log or an error's text. The address may be `http` or `https`
   only.

@@ -3,8 +3,9 @@
 
 // What a frame carries. state: a ScreenState as JSON. key, delta: H.264 at one pixel a CSS pixel (annex B), a delta only
 // after the frame before it. still: a JPEG at SCREEN_SCALE pixels a CSS pixel, sent once the picture rests; it stands until the next
-// key, delta or jpeg. jpeg: a whole picture at one pixel a CSS pixel, for a viewer without H.264.
-export const SCREEN_FRAME = { state: 0, key: 1, delta: 2, still: 3, jpeg: 4 } as const
+// key, delta or jpeg. jpeg: a whole picture at one pixel a CSS pixel, for a viewer without H.264. ahead: a ScreenAhead as
+// JSON, or null: none now. tile: one of its tiles. here: a scroll input's n as JSON; the pictures after it show that place.
+export const SCREEN_FRAME = { state: 0, key: 1, delta: 2, still: 3, jpeg: 4, ahead: 5, tile: 6, here: 7 } as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
 export type ScreenFrameKind = (typeof SCREEN_FRAME)[keyof typeof SCREEN_FRAME]
@@ -21,6 +22,33 @@ export interface ScreenState {
   field: '' | 'text' | 'secret' // what the page types into now; secret: a password. '': nothing known
   codec: string // what a VideoDecoder is configured with for the key and delta frames
 }
+
+type Rect = { x: number; y: number; width: number; height: number } // CSS pixels
+// What a viewer needs to scroll the page by itself, before the host's pictures: the content some screens around as
+// tiles, each a WebP at one pixel a CSS pixel. A tile frame's data: its name's length (a byte), its name, the WebP. The
+// viewer keeps the tiles that the newest ahead names, and the host sends those it lacks.
+export const SCREEN_TILE = 512 // a tile's height
+export interface ScreenAhead {
+  y: number // where the page stands, of max
+  max: number
+  view: Rect // of the picture: what scrolls
+  pins: Rect[] // of the picture: what stays in place over it
+  holes: Rect[] // of the content: what takes a finger for itself (a map, a list with a scroll of its own)
+  first: number // the first tile's number from the content's top
+  tiles: string[] // their names, one below another
+}
+export function screenTile(name: string, data: Uint8Array) {
+  const n = new TextEncoder().encode(name),
+    b = new Uint8Array(1 + n.length + data.length)
+  b[0] = n.length
+  b.set(n, 1)
+  b.set(data, 1 + n.length)
+  return b
+}
+export const readScreenTile = (b: Uint8Array) => ({
+  name: new TextDecoder().decode(b.subarray(1, 1 + b[0]!)),
+  data: b.slice(1 + b[0]!),
+})
 
 export interface ScreenFrame {
   kind: ScreenFrameKind

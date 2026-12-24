@@ -21,7 +21,12 @@ const webUrl = rule<string>('an http or https address', (v) => {
 })
 
 export const SCREEN_PARAMS = {
-  'screen.attach': P({ workspace: workspaceId, ...size, codecs: z.array(oneOf(['h264']), { error: 'a list' }) }),
+  'screen.attach': P({
+    workspace: workspaceId,
+    ...size,
+    codecs: z.array(oneOf(['h264']), { error: 'a list' }),
+    ahead: bool.optional(),
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 export const screenInput = z.discriminatedUnion(
@@ -34,13 +39,15 @@ export const screenInput = z.discriminatedUnion(
     P({ do: z.literal('size'), ...size }),
     P({
       do: z.literal('pointer'), // a finger on a touch screen, else the mouse
-      type: oneOf(['down', 'move', 'up']),
+      type: oneOf(['down', 'move', 'up', 'cancel']), // cancel: the finger scrolls from now on
       ...at,
       button: oneOf(['left', 'middle', 'right']).optional(),
       clicks: between(1, 3).optional(),
       mods,
     }),
     P({ do: z.literal('wheel'), ...at, dx: between(-10_000, 10_000), dy: between(-10_000, 10_000), mods }),
+    // the viewer's own scroll (ScreenAhead), to y; end: it stops there, and a here frame answers n
+    P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool }),
     // a KeyboardEvent's; text: what it types
     P({
       do: z.literal('key'),

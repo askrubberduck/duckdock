@@ -110,6 +110,7 @@ export function ScreenPane({
       host,
       canvas: canvas.current!,
       look: () => ({ workspace, ...(asked = look()) }),
+      finger: own !== 'computer',
       state: (s) => {
         if (fresh && !s.url && page.current) open(page.current)
         fresh = false
@@ -134,6 +135,7 @@ export function ScreenPane({
       mac: () => cur.current.platform.startsWith('darwin'),
       state: () => p.state,
       send: p.input,
+      scroll: p.scroll,
       touched: (e) => {
         const r = box.current!.getBoundingClientRect()
         echo.touched(e.clientX - r.left, e.clientY - r.top)
