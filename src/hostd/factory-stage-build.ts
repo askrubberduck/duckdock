@@ -382,7 +382,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     mods().serial(was, async () => {
       const s = chat(was)
       if (!s) return gone(was)
-      if (!settled(s.status) || sessions.limitOf(s.id) || placeOf(was) !== 'build' || halted(was.project)) return
+      if (!settled(s.status) || placeOf(was) !== 'build' || halted(was.project)) return
+      if (sessions.limitOf(s.id)) return mods().pastLimit(was, s)
       const o = await mods().outFor(s.agent, was.project, s.id),
         r = current(was)
       if (!r) return

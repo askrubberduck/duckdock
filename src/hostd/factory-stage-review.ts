@@ -166,7 +166,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     }
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
-    if (act === 'wait') return
+    if (act === 'wait') return settled(s!.status) && !v ? mods().pastLimit(r, s!) : undefined
     // The verdict that the seat owes, asked of its settled chat: the brief (a fallback's new chat too), one reminder,
     // then hold after two turns without it.
     const sent = bindings.of(r, 'reviewer')?.sent ?? 0

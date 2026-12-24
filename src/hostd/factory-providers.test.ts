@@ -269,7 +269,7 @@ describe('a provider out for the host', () => {
     })
     expect([(await l.item('ENG-3')).state, l.a.sends.length]).toEqual(['queued', 2])
 
-    const reset = Date.now() + 2 * 3_600_000
+    const reset = Date.now() + 40 * 60_000
     pr.next = {
       windows: [
         { label: '5h', usedPercent: 100, resetsAt: reset },
@@ -278,7 +278,7 @@ describe('a provider out for the host', () => {
     }
     due(l.home)
     await until(async () => ((await l.list()).providers[0]?.until === reset ? true : null), 10_000, 'the failed probe')
-    expect(waits(l.home, 'claude:unknown')).toBe(2)
+    expect(waits(l.home, 'claude:unknown')).toBe(1)
     expect([outUntil(await l.item('ENG-1')), outUntil(await l.item('ENG-2'))]).toEqual([reset, reset])
     expect(l.a.sends.length).toBe(2)
 
@@ -343,6 +343,36 @@ describe('a provider out for the host', () => {
     expect(q!.until).toBeGreaterThan(Date.now() + 9 * 60_000)
   }, 20_000)
 
+  test('a usage limit days off: a probe that reads room sends its builder on; one that shows no reason keeps it out', async () => {
+    const pr = probe()
+    pr.next = { windows: [], account: { kind: 'subscription' } }
+    const l = await line('held', { wip: 1, retries: 0 }, undefined, undefined, pr.usage)
+    await l.enqueue('ENG-1')
+    await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
+    l.a.emits[0]!({
+      type: 'usage_limit',
+      message: 'usage limit reached',
+      resetAt: Date.now() + 3 * 86_400_000,
+      retry: true,
+    })
+    l.a.emits[0]!({ type: 'turn_complete' })
+    await outOf(l)
+    due(l.home)
+    await until(async () => ((await outOf(l))[0]!.until > 1 ? true : null), 10_000, 'the probe with no sign')
+    expect(l.a.sends.length).toBe(1)
+    pr.next = { windows: [{ label: 'week', usedPercent: 40, resetsAt: null }] }
+    due(l.home)
+    await until(() => (l.a.sends.length > 1 ? true : null), 10_000, 'the carry-on')
+    expect(l.a.sends[1]).toBe(l.a.sends[0]!) // the brief that the limit refused
+    expect((await l.list()).providers).toEqual([])
+    await until(
+      async () => (await l.c.call<Session[]>('session.list'))[0]!.limit === undefined || null,
+      10_000,
+      'no limit',
+    )
+    await until(async () => (await l.item('ENG-1')).waits.length === 0 || null, 10_000, 'no wait')
+  }, 20_000)
+
   test('a queued item on an out provider holds no wip place: a newer one on a free provider starts', async () => {
     const l = await line('held', { wip: 1, retries: 0 }, undefined, undefined, probe().usage)
     putOut(l.home, l.p.id)
@@ -401,7 +431,11 @@ describe('a provider out for the host', () => {
         undefined,
       ])
       if (providerFailure === 'usage limit') {
-        i.emits[0]!({ type: 'usage_limit', message: 'codex: usage limit reached', resetAt: Date.now() + 60_000 })
+        i.emits[0]!({
+          type: 'usage_limit',
+          message: 'codex: usage limit reached',
+          resetAt: Date.now() + 3 * 86_400_000,
+        })
         i.emits[0]!({ type: 'turn_complete' })
       } else i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
       const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
@@ -414,6 +448,8 @@ describe('a provider out for the host', () => {
       expect(chats.find((s) => s.id === was)?.limit).toBeUndefined()
       expect(chats.find((s) => s.id === now.reviewer)).toMatchObject({ agent: 'claude' })
       expect(chats.find((s) => s.id === now.reviewer)?.model).not.toBe('gpt-5')
-      expect((await l.list()).providers.map((x: ProviderOut) => x.key)).toEqual(['codex:unknown'])
+      const { providers } = await l.list()
+      expect(providers.map((x: ProviderOut) => x.key)).toEqual(['codex:unknown'])
+      expect(providers[0]!.until).toBeLessThanOrEqual(Date.now() + 3_600_000) // a reset days off: probed within the hour
     }, 20_000)
 })

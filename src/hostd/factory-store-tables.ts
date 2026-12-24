@@ -452,7 +452,8 @@ export function factoryTables(raw: Database) {
       reason TEXT NOT NULL,
       waits INTEGER NOT NULL,
       project TEXT NOT NULL,
-      back_at INTEGER
+      back_at INTEGER,
+      reset_at INTEGER
     )
   `,
   )

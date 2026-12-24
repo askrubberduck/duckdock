@@ -411,6 +411,9 @@ export const covers = (e: Pick<Out, 'agent' | 'account'>, agent: AgentKind, acco
 export const maybeOut = (outs: Out[], agent: AgentKind, account: string | undefined) =>
   outs.some((x) => x.agent === agent && (account === undefined || covers(x, agent, account)))
 
+// When an out provider is probed next: at its reset, and once an hour till then, since the human may raise the plan.
+export const probeAt = (reset: number, now: number) => Math.min(reset, now + HOUR)
+
 // An outage's entry for its provider (was: its row, out or back): none while it is out already (it stays as it is);
 // else out for the backoff, from its waits while out (its probe due) or back within the hour, else afresh.
 export function outEntry(
@@ -425,17 +428,24 @@ export function outEntry(
 }
 
 // What a probe's usage reading says of an out provider: back (null), else its next until and waits. Out: an
-// account-wide window used up (5h, week: till its reset; a model's own week is no sign) or the credits spent. An error
-// beside a reading is no sign (claude's plan limits are often unavailable); a reading with nothing in it (unread)
-// keeps it out a few times, then it is back: its work is the probe.
-export function probed(e: Pick<Out, 'waits'>, u: Omit<AgentUsage, 'fetchedAt'>, now: number) {
-  const full = u.windows.filter((w) => (w.label === '5h' || w.label === 'week') && (w.usedPercent ?? 0) >= 100),
+// account-wide window used up (5h, week; a model's own week is no sign) or the credits spent. An error beside a reading
+// is no sign (claude's plan limits are often unavailable); a reading with nothing in it (unread) keeps it out a few
+// times, then it is back: its work is the probe. Before the reset of a chat's own limit (reset_at) only a reading with
+// room in every window brings it back: the limit may be one that the reading does not show.
+export function probed(e: Pick<Out, 'waits' | 'reset_at'>, u: Omit<AgentUsage, 'fetchedAt'>, now: number) {
+  const wide = u.windows.filter((w) => w.label === '5h' || w.label === 'week'),
+    isFull = (w: (typeof wide)[number]) => (w.usedPercent ?? 0) >= 100,
+    full = wide.filter(isFull),
     c = u.credits,
     spent = !!c && !c.unlimited && c.limit != null && (c.used ?? 0) >= c.limit,
-    unread = !!u.error && !u.account && !u.windows.length && !c
-  if (!full.length && !spent && !(unread && e.waits < 3)) return null
-  const reset = Math.max(0, ...full.map((w) => w.resetsAt ?? 0))
-  return { until: reset > now ? reset : backoff(e.waits, now), waits: e.waits + 1 }
+    unread = !!u.error && !u.account && !u.windows.length && !c,
+    limit = (e.reset_at ?? 0) > now ? e.reset_at! : 0,
+    room = wide.some((w) => w.usedPercent != null) && !u.windows.some(isFull)
+  if (!full.length && !spent && (limit ? room : !(unread && e.waits < 3))) return null
+  const reset = Math.max(limit, ...full.map((w) => w.resetsAt ?? 0))
+  return reset > now
+    ? { until: probeAt(reset, now), waits: e.waits }
+    : { until: backoff(e.waits, now), waits: e.waits + 1 }
 }
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until

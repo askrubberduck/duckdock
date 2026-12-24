@@ -985,6 +985,7 @@ const out = (o: Partial<Out> = {}): Out => ({
   reason: 'x',
   waits: 1,
   project: asProjectId('p1'),
+  reset_at: null,
   ...o,
 })
 
@@ -1003,9 +1004,13 @@ test("maybeOut: none of the agent's out, no; its account not known yet, maybe; k
   expect(maybeOut([out()], 'claude', 'me')).toBe(true)
 })
 
-test("probed: a full 5h or week window keeps it out till its reset; a model's week, an error beside a reading, no", () => {
+test("probed: a full 5h or week window keeps it out, probed at its reset and hourly till then; a model's week, an error beside a reading, no", () => {
   const w = (label: string, usedPercent: number, resetsAt = NOW + 120 * MIN) => ({ label, usedPercent, resetsAt })
-  expect(probed(out(), { windows: [w('5h', 100), w('week', 30)] }, NOW)).toEqual({ until: NOW + 120 * MIN, waits: 2 })
+  expect(probed(out(), { windows: [w('5h', 100, NOW + 40 * MIN), w('week', 30)] }, NOW)).toEqual({
+    until: NOW + 40 * MIN,
+    waits: 1,
+  })
+  expect(probed(out(), { windows: [w('week', 100)] }, NOW)).toEqual({ until: NOW + 60 * MIN, waits: 1 })
   expect(probed(out(), { windows: [w('week:Opus', 100)], error: 'plan limits unavailable' }, NOW)).toBeNull()
   expect(probed(out(), { windows: [w('5h', 100, NOW - MIN)] }, NOW)).toEqual({ until: NOW + 10 * MIN, waits: 2 }) // reset past: the backoff
   expect(probed(out(), { windows: [], credits: { used: 5, limit: 5, source: 'codex' } }, NOW)).toEqual({
@@ -1019,6 +1024,17 @@ test('probed: an unread reading keeps it out a few times, then it is back', () =
   expect(probed(out({ waits: 2 }), unread, NOW)).toEqual({ until: NOW + 20 * MIN, waits: 3 })
   expect(probed(out({ waits: 3 }), unread, NOW)).toBeNull()
   expect(probed(out(), { ...unread, account: { kind: 'subscription' } }, NOW)).toBeNull() // an account read: not unread
+})
+
+test("probed: before a chat's own limit resets only room in every window brings it back; past it, as any outage", () => {
+  const w = (label: string, usedPercent: number) => ({ label, usedPercent, resetsAt: null }),
+    limited = out({ waits: 3, reset_at: NOW + 3 * 1440 * MIN }),
+    stays = { until: NOW + 60 * MIN, waits: 3 }
+  expect(probed(limited, { windows: [w('5h', 10), w('week', 40)] }, NOW)).toBeNull()
+  expect(probed(limited, { windows: [w('week', 40), w('week:Opus', 100)] }, NOW)).toEqual(stays)
+  expect(probed(limited, { windows: [], account: { kind: 'subscription' } }, NOW)).toEqual(stays)
+  expect(probed(limited, { windows: [], error: 'no answer' }, NOW)).toEqual(stays)
+  expect(probed({ ...limited, reset_at: NOW }, { windows: [w('week:Opus', 100)] }, NOW)).toBeNull()
 })
 
 test('stillProbed: only the entry as it was probed', () => {
@@ -1112,6 +1128,7 @@ test.each([
     agent: 'claude' as const,
     account: 'me',
     project: asProjectId('p1'),
+    reset_at: null,
     err: '529 overloaded',
   }
   const got = outEntry(e, was, NOW)

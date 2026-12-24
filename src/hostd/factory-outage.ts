@@ -6,6 +6,7 @@ import {
   type Session,
   type SessionId,
   placeOf,
+  standsFast,
 } from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
 import {
@@ -14,16 +15,17 @@ import {
   covers,
   maybeOut,
   outEntry,
+  probeAt,
   probed,
   stillProbed,
   type FactoryConfig,
 } from './factory-policy.ts'
-import type { ItemRow, Out } from './factory-store.ts'
+import { said, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 export function createOutage(cx: Deps, mods: () => Ctx) {
-  const { db, get, logHere, patch, settings, store, probe, verdictOf, sessions } = cx
+  const { current, db, get, logHere, patch, settings, store, probe, verdictOf, sessions } = cx
   // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
@@ -104,12 +106,14 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
       key = `${s.agent}:${a.id}`,
       who = a.email ?? a.label
     if (cx.down) return
+    const now = Date.now(),
+      reset = resetAt && resetAt > now ? resetAt : null
     const fresh = outEntry(
-      { key, agent: s.agent, account: a.id, ...(who && { label: who }), project, err },
+      { key, agent: s.agent, account: a.id, ...(who && { label: who }), project, reset_at: reset, err },
       store.providerWas(key),
-      Date.now(),
+      now,
     )
-    if (fresh) store.putOut(resetAt && resetAt > Date.now() ? { ...fresh, until: resetAt } : fresh)
+    if (fresh) store.putOut(reset ? { ...fresh, until: probeAt(reset, now) } : fresh)
     const e = store.providerOut(key)
     if (e) await hold(e)
   }
@@ -153,5 +157,20 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     if (o) patch(r, { wait_until: o.until })
     return !!o
   }
-  return { accountOf, outsOf, outFor, outNow, markOut, clearOut, probeOuts, gated }
+  // An item's settled chat stopped by its usage limit goes on once its provider is back, whatever the chat's limit mode:
+  // its own resume sends a message that the limit refused again. One that resumes, or may have resumed, is left alone.
+  const pastLimit = async (was: ItemRow, s: Session) => {
+    const limit = sessions.limitOf(s.id)
+    if (!limit || limit.resuming || limit.uncertain || !was.wait_until || was.wait_until > Date.now()) return
+    const o = await outFor(s.agent, was.project, s.id),
+      r = current(was)
+    if (!r) return
+    patch(r, { wait_until: Math.max(o?.until ?? 0, Date.now() + 60_000) }) // not again each tick
+    if (o) return
+    // refused: the chat keeps its limit, tried again later unless it is uncertain now
+    await sessions.resumeLimit({ session: s.id, seq: limit.seq }).catch(() => {})
+    const now = current(r)
+    if (now && !sessions.limitOf(s.id)) patch(now, { wait_until: null, ...(!standsFast(placeOf(now)) && said(null)) })
+  }
+  return { accountOf, outsOf, outFor, outNow, markOut, clearOut, probeOuts, gated, pastLimit }
 }
