@@ -41,7 +41,6 @@ export function factoryTables(raw: Database) {
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
   // signed: the sha the human accepted for its merge (the acts toPr and sign). merge_why,
   // release_why: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), JSON.
-  // merge_step: its merge wait's step as the queue head's deadline reads it (MergeStep, JSON; setWait).
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
   // (file), never run.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
@@ -128,7 +127,6 @@ export function factoryTables(raw: Database) {
       signed TEXT,
       why TEXT,
       merge_why TEXT,
-      merge_step TEXT,
       release_why TEXT,
       writes TEXT,
       rows TEXT,

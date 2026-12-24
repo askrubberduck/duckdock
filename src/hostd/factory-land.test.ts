@@ -283,9 +283,9 @@ describe('the merge facts', () => {
     expect((await reach('ENG-1', 'window')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
   }, 30_000)
 
-  test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
+  test("DD-131: a project's first ready PR merges: one before it whose CI hangs holds it no more, and says that it is late", async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({})
-    // A second PR before it: ENG-0 ranks first; its CI never ends, it holds ENG-1
+    // A second PR before it: ENG-0 ranks first, and its CI never ends
     view({ statusCheckRollup: [] }, 8) // before its row: a poll must not read the default green view for it
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
     db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
@@ -296,22 +296,19 @@ describe('the merge facts', () => {
       "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, 'ENG-0', run, round, sha, pass, criteria, ts FROM factory_verdicts",
     )
     await fresh()
-    view()
-    const wait = 'waits for ENG-0 (merge queue)'
-    await until(
-      async () => (waitOf(await item('ENG-1'), 'merge')?.why?.args.key === 'ENG-0' ? true : null),
-      10_000,
-      wait,
-    )
     expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual([
       'ENG-0',
       'ENG-1',
     ])
-    expect(merges()).toEqual([])
-    putAt(db, 'closed', "key = 'ENG-0'")
-    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
-    expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
-    expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual(['ENG-1'])
+    view()
+    await until(() => (merges().length >= 2 ? true : null), 10_000, 'the merge')
+    expect(merges().slice(0, 2)).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
+    db.run("UPDATE factory_log SET ts = 0 WHERE key = 'ENG-0'") // its CI began long ago
+    await until(
+      async () => (waitOf(await item('ENG-0'), 'merge')?.why?.code === 'M3late' ? true : null),
+      10_000,
+      'its CI late',
+    )
   }, 30_000)
 
   test("a started item's open blocker holds its merge; once the blocker's ticket is done, it merges", async () => {
@@ -335,7 +332,7 @@ describe('the merge facts', () => {
     await reach('ENG-2', 'merge')
   }, 30_000)
 
-  test('a head in conflict with the base goes back to its builder, told to merge the base in; over its dollars, once the human reworks it', async () => {
+  test('a PR in conflict with the base goes back to its builder, told to merge the base in; over its dollars, once the human reworks it', async () => {
     const { view, list, a, db, c, p, reach } = await atPr({}),
       n = a.sends.length
     db.query('UPDATE factory_items SET cost_usd = 999').run()
@@ -452,8 +449,8 @@ describe('the merge facts', () => {
     expect((await reach('ENG-1', 'hold')).reason).toContain('archived')
   }, 30_000)
 
-  test("test: the project's scripts on the head's sha, after the setup; a failure that fails again on its rerun goes back to the builder with its output", async () => {
-    const { c, p, view, merges, sha, list, a } = await atPr({ test: ['t'] })
+  test("test: the project's scripts on the head's sha, after the setup; no checkout merges nothing; a failure that fails again on its rerun goes back to the builder with its output", async () => {
+    const { c, p, view, waits, merges, sha, list, a } = await atPr({ test: ['t'] })
     // t fails as bun test does on src/x.test.ts, a file that fails alone too and marks each run of it
     const t = await temp()
     writeFileSync(
@@ -473,7 +470,11 @@ describe('the merge facts', () => {
         },
       },
     })
+    const trees = join(p.path, '.git', 'worktrees')
+    chmodSync(trees, 0o555) // git cannot add a worktree
     view()
+    await waits('M3 (the test on the base did not run').finally(() => chmodSync(trees, 0o755))
+    expect(merges()).toEqual([])
     const back = await until(
       async () => (await list()).log.find((l) => l.from === 'merge' && l.to === 'build') ?? null,
       15_000,
@@ -486,7 +487,7 @@ describe('the merge facts', () => {
     expect(merges()).toEqual([])
   }, 30_000)
 
-  test('a failed base test with no builder chat stays in pr, stuck: the PR behind it merges first', async () => {
+  test('a failed base test with no builder chat stays in pr, and holds no PR behind it', async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, {}, false)
     const script = (command: string) =>
       c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
@@ -516,50 +517,12 @@ describe('the merge facts', () => {
       15_000,
       'ENG-0 stuck',
     )
-    await fresh() // off the head, it stays stuck: no flip back to the queue
+    await fresh() // not its turn, it keeps its wait: no flip back to the queue
     expect(await item('ENG-0')).toMatchObject(stuck)
     await script('true')
     view({}, 7)
     await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 15_000, 'ENG-1 merged')
     expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
-    expect(await item('ENG-0')).toMatchObject(stuck)
-  }, 30_000)
-
-  test('a head waiting on pending checks past its deadline yields: the PR behind it merges first', async () => {
-    const { view, merges, sha, db, item, fresh } = await atPr({})
-    // ENG-0 ranks first; its CI never ends: it heads the queue and holds ENG-1. Its view comes before the view of every
-    // PR: a poll between the two would read it as green.
-    view({ statusCheckRollup: [] }, 8)
-    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
-    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
-      JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
-    ])
-    db.run('INSERT INTO factory_items SELECT * FROM t')
-    db.run(
-      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, 'ENG-0', run, round, sha, pass, criteria, ts FROM factory_verdicts",
-    )
-    await fresh()
-    view()
-    await until(
-      async () => (waitOf(await item('ENG-1'), 'merge')?.why?.args.key === 'ENG-0' ? true : null),
-      10_000,
-      'the queue',
-    )
-    expect(merges()).toEqual([])
-    // ENG-0 has waited for its CI over 30 min: its step began then
-    await until(
-      () => {
-        db.run("UPDATE factory_items SET merge_step = json_set(merge_step, '$.since', 0) WHERE key = 'ENG-0'")
-        return merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null
-      },
-      10_000,
-      'ENG-1 merged',
-    )
-    expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
-    expect(await item('ENG-0')).toMatchObject({
-      state: 'merge',
-      waits: [{ kind: 'merge', why: { code: 'headHeld', args: { wait: 'pending' } } }],
-    })
   }, 30_000)
 })
 

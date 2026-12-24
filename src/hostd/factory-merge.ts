@@ -8,16 +8,17 @@ import {
   mergeQueueOf,
   type FactoryMerge,
   type FactoryWhy,
+  type ProjectId,
   placeOf,
   hasPr,
   isOwn,
 } from '../protocol.ts'
 import type { Ticket } from '../tickets.ts'
-import { mergeBlockers, mergeFirstWait, mergeStepOf, shownWait, waitCode } from './factory-policy-merge.ts'
+import { mergeBlockers, mergeFirstWait, mergeHead, shownWait, waitCode } from './factory-policy-merge.ts'
 import { lastSeat } from './factory-policy-verdict.ts'
 import { specNow, FP } from './factory-policy.ts'
 import type { Fetched } from './factory-release.ts'
-import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
+import { keysOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { detached, gitRun } from './git.ts'
 import { limits } from './limits.ts'
@@ -90,7 +91,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if (v.mergeable !== 'mergeable') return because('M9', { state: v.mergeable ?? 'unknown' })
     return null
   }
-  // Its rule's facts all met and it heads its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
+  // Its rule's facts all met and its turn in its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
   // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
   async function mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
@@ -107,12 +108,12 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
-    // The head alone moves its branch: a conflict goes to its builder, a clean one behind the base is updated (a
+    // Only the PR whose turn it is moves its branch: a conflict goes to its builder, a clean one behind the base is updated (a
     // merge commit; its new head is rereview's, which keeps the review on the same patch).
     const base = v.base || r.base || db.workspace(r.workspace!)?.baseBranch || 'main',
       mine = !head || head === r.key
     if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base, head)
-    // red CI: its builder's at once, the queue's head or not (a stuck wait never becomes the head)
+    // red CI: its builder's at once, its turn or not
     if (wait?.code === 'M3red')
       return rework(
         r,
@@ -133,6 +134,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       const t = await baseTest(r, m.test, dir),
         now = current(r)
       if (!now || now.sha !== r.sha || halted(r.project)) return // the test is long
+      if (t === undefined) wait = because('M3untested', { sha: r.sha!.slice(0, 12) })
       if (t)
         return rework(
           now,
@@ -155,8 +157,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     setWait(r, wait, head)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
-  // its own after the setup, a flake rerun once (runCheck). null: passed; else the failed step and the output's tail; a
-  // checkout that failed: tried at the next poll. Kept by the sha, the project and all the run executes (namedRun:
+  // its own after the setup, a flake rerun once (runCheck). null: passed; else the failed step and the output's tail;
+  // undefined: no checkout, so not tested: tried again at its next turn. Kept by the sha, the project and all the run executes (namedRun:
   // shell, commands, cwds; each step's env as it resolves now, a failure to resolve as its text), hashed: the env holds
   // secrets. runNamed still resolves each step's env as it starts.
   const tested = ttlCache<Promise<{ how: string; tail: string } | null | undefined>>(86_400_000, 500)
@@ -184,7 +186,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       return o.failed ? { how: `${o.failed.name}: ${o.failed.how}`, tail: o.tail } : null
     })
     if (w === undefined) tested.delete(k)
-    return w ?? null
+    return w
   }
   // sha lacks the remote's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
   async function behind(dir: string, o: string, base: string, sha: string, fetched: Fetched) {
@@ -193,8 +195,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
   // Back to its builder with text (a conflict, a failed merge test: an attempt; behind: free), then the line checks and
-  // reviews it again. No builder chat or no attempt left: it stays with its PR and why, a stuck wait the
-  // human sees, and the next PR goes first (head: its project's queue head).
+  // reviews it again. No builder chat or no attempt left: it stays with its PR and why, which
+  // the human sees, and holds no other PR (head: whose turn it is).
   async function rework(
     r: ItemRow,
     outcome: 'conflict' | 'behind' | 'fail',
@@ -203,7 +205,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     head?: string,
   ) {
     if (!mods().chat(r) || leads(r, outcome) === 'hold') return setWait(r, why, head)
-    const f = { merge_why: null, merge_step: null, ...(outcome === 'behind' && { stall: r.stall }) }
+    const f = { merge_why: null, ...(outcome === 'behind' && { stall: r.stall }) }
     await mods().sendBack(r, outcome, why, { note: 'rework', text }, f)
   }
   // Its PR conflicts with the base: its builder merges the base in (forward only: the PR's branch is pushed without
@@ -220,14 +222,13 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       head,
     )
   }
-  // Its merge wait (raw) as of a poll, with its step (mergeStepOf, shownWait). head: its project's queue head then.
+  // Its merge wait (raw) as of a poll (shownWait). head: whose turn it was then.
   const setWait = (r: ItemRow, raw: FactoryWhy | null, head?: string) => {
     const now = current(r)
     if (!now || !hasPr(placeOf(now))) return // hasPr: a rework that it moved itself
     const was = whyOf(now.merge_why),
-      step = mergeStepOf(stepOf(now.merge_step), r.sha!, raw, head === r.key, Date.now()),
-      wait = shownWait(step, raw, was, head === r.key)
-    if (JSON.stringify(step) !== now.merge_step) store.setMergeStep(r.project, r.key, JSON.stringify(step))
+      quiet = Date.now() - store.lastLogAt(now),
+      wait = shownWait(raw, was, !head || head === r.key, quiet, limits.factoryCiMs)
     if ((was && whyText(was)) === (wait && whyText(wait))) return
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
     bindings.shown(now)
@@ -245,5 +246,28 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     for (const x of db.projects()) if (all[x.id]) q[x.id] = all[x.id]
     return q
   }
-  return { mergeStep, setWait, mergeQueue }
+  // Whose turn it is in each project's queue, for one poll. A turn under way goes on: its base test may outlast a poll,
+  // and a second PR merged meanwhile would move the base under it.
+  const turns = new Map<ProjectId, string>()
+  let polls = 0
+  const mergeHeads = () => {
+    const q = mergeQueue(),
+      heads: Partial<Record<ProjectId, string>> = {}
+    polls++
+    for (const { id } of db.projects())
+      if (q[id]) heads[id] = turns.get(id) ?? mergeHead(q[id], (k) => whyOf(get(id, k)?.merge_why), polls)
+    return heads
+  }
+  const inTurn: typeof mergeStep = async (r, m, v, dir, fetched, head) => {
+    // read again after the forge's reads: a later poll may have given the turn to another PR
+    const at = turns.get(r.project) ?? head
+    if (at && at !== r.key) return mergeStep(r, m, v, dir, fetched, at)
+    turns.set(r.project, r.key)
+    try {
+      await mergeStep(r, m, v, dir, fetched, r.key)
+    } finally {
+      turns.delete(r.project)
+    }
+  }
+  return { mergeStep: inTurn, setWait, mergeQueue, mergeHeads }
 }

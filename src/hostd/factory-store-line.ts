@@ -85,8 +85,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       raw
         .query('UPDATE factory_items SET merge_why = ? WHERE project = ? AND key = ?')
         .run(w && JSON.stringify(w), project, key),
-    setMergeStep: (project: string, key: string, s: string) =>
-      raw.query('UPDATE factory_items SET merge_step = ? WHERE project = ? AND key = ?').run(s, project, key),
     setReleaseWait: (project: string, key: string, w: FactoryWhy) =>
       raw
         .query('UPDATE factory_items SET release_why = ? WHERE project = ? AND key = ?')
@@ -469,6 +467,16 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           ORDER BY rowid
         `)
         .all(project),
+    // When the run's journal got its last row (0: none).
+    lastLogAt: (r: Run) =>
+      raw
+        .query<Pick<LogRow, 'ts'>, Bind>(`
+          SELECT ts FROM factory_log
+          WHERE project = ? AND key = ? AND run = ?
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
+        .get(r.project, r.key, r.run)?.ts ?? 0,
     // The last move to the run's to: its reason.
     movedTo: (r: Run, to: string) =>
       raw

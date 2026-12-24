@@ -165,7 +165,16 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     if (f === 'M3')
       return {
         obj: 'CI',
-        detail: a.failing ? `M3 ${a.failing} failing` : a.pending ? `M3 ${a.pending} left` : 'M3 CI',
+        detail:
+          w?.code === 'M3late'
+            ? `M3 over ${a.n} min`
+            : w?.code === 'M3untested'
+              ? 'M3 not tested'
+              : a.failing
+                ? `M3 ${a.failing} failing`
+                : a.pending
+                  ? `M3 ${a.pending} left`
+                  : 'M3 CI',
       }
     if (f === 'M4') return { obj: 'review', detail: `M4 ${w?.code === 'M4' ? a.n : 'changes'}` }
     if (f === 'M7' || f === 'M8') return { obj: 'tracker', detail: f === 'M7' ? 'M7 ticket' : 'M8 canceled' }

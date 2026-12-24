@@ -12,6 +12,7 @@ export const limits = {
   stopMs: 15_000,
   factoryTickMs: 2000,
   factoryTurnMs: 2 * 60_000, // how long a builder's turn may take to show, after a message or the end of its background tasks
+  factoryCiMs: 30 * 60_000, // how long a PR's CI may run before the line says that it is late
   modelsTtl: 10 * 60_000,
   modelsTimeout: 60_000,
   usageTtl: 60_000,

@@ -47,9 +47,12 @@ paths:
   criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
   document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
 - The human's accept on a commit (`signed`: to PR, or the sign-off) stands for its review at the merge, never for CI (the
-  human, 2026-12-22). A red CI that is over sends the PR back to its builder with the failed jobs' names (`M3red`), at the
-  queue's head or not. No chat or no attempt left: it stays with that wait. A cancelled check, or one that waits for an
+  human, 2026-12-22). A red CI that is over sends the PR back to its builder with the failed jobs' names (`M3red`), its
+  turn to merge or not. No chat or no attempt left: it stays with that wait. A cancelled check, or one that waits for an
   approval (`PrCheck.unrun`), goes to no builder. A PR with no pass and no accept on its commit waits for the human (M1).
+- The first PR of the queue that is ready merges (the human, 2026-12-24). A PR that waits holds no other. One PR has the
+  turn at a time (`mergeHead`): only it takes the base in, runs the base test and merges. CI that is not over after
+  `limits.factoryCiMs` shows as `M3late`.
 - The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question, a dispute and a
   ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. Past half of its dollars a day it asks nothing new at the gate
   (`spent`'s share): proposals leave the rest to the work under way. It is a model without tools (claude,

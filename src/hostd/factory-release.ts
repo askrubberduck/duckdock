@@ -26,7 +26,7 @@ import {
 import { issueTracker } from '../tickets-shared.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import { blockerWhy, mergeHead } from './factory-policy-merge.ts'
+import { blockerWhy } from './factory-policy-merge.ts'
 import { heldOf, landedOutside, windowEnd } from './factory-policy-release.ts'
 import { tableOf } from './factory-policy-verdict.ts'
 import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
@@ -278,7 +278,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       same = !!was && was === (await patchOf(dir, base, head, env))
     const gone = !!w.archivedAt || !existsSync(w.dir)
     if (gone && same) return carry(r, head)
-    // no poll clears it: a failed step, so its place goes to the next PR (failed in prPoll)
+    // no poll clears it: a failed step, so it holds no other PR (failed in prPoll)
     if (gone) throw new Error('its workspace is archived: restore it')
     let st = await sessions.workspaceStatus({ id: r.workspace! })
     // Nothing on its line judges the new lines, by the new head's own paths.
@@ -763,12 +763,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
               const l = await landedOf(r, x.path, heads)
               if (l && l !== 'failed') await mods().serial(r, () => land(r, l, x.path))
             })
-    // Each PR's facts are read every poll; the head alone merges, the rest met wait for it (mergeHead: a stuck or held one
-    // yields).
-    const queue = mods().mergeQueue(),
-      mergeHeads: Partial<Record<ProjectId, string>> = {}
-    for (const { id } of db.projects())
-      if (queue[id]) mergeHeads[id] = mergeHead(queue[id], (k) => whyOf(get(id, k)?.merge_why))
+    // Each PR's facts are read every poll; only the one whose turn it is merges.
+    const mergeHeads = mods().mergeHeads()
     for (const r of store.inPr()) {
       const dir = db.project(r.project)?.path
       if (!dir || !r.reason) continue
@@ -805,7 +801,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const prBase = v.base ?? undefined
         const merges = m && mergeBy(r) && placeOf(r) === 'merge',
           mergeAt = mergeHeads[r.project]
-        // A step that throws is its merge wait too: a failure counts, so a stuck head yields its place (mergeStepOf). Past
+        // A step that throws is its merge wait too: it is not ready, so it holds no other PR. Past
         // its PR already (a rework whose message failed to go): the hold is serial's.
         const failed = (e: unknown) => {
           if (!merges || !hasPr(placeOf(must(r.project, r.key)))) throw e
@@ -818,7 +814,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!mergeBy(r)) return
         if (merges) return mods().mergeStep(r, m, v, dir, fetched, mergeAt).catch(failed)
         // No rule merges it here: what a merge waited for (an origin confirmed since) holds it no more.
-        if (r.merge_why) (patch(r, { merge_why: null, merge_step: null }), status(r.project, r.key))
+        if (r.merge_why) (patch(r, { merge_why: null }), status(r.project, r.key))
       })
     }
     for (const x of db.projects()) {

@@ -169,6 +169,8 @@ minutes = 45
 ## What no setting turns off
 
 - The line merges only a commit that passed its review.
+- The line merges one PR of a project at a time. The first one that is ready goes first. A PR with slow checks holds no
+  other PR.
 - The build, the PR, the window after the merge and the accept of a document are always on the line.
 - The settings come from the trusted file, never from the branch of the task.
 - `[factory]` holds names of scripts, never shell text.
