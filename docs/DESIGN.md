@@ -181,8 +181,8 @@ fonts:
 
 The code is the source of truth. This file describes what the code does today.
 
-- `src/app/ui/tokens.css` is the only file with colour literals. The TUI reads its palette from the dark block of
-  this file.
+- `src/app/ui/tokens.css` owns each colour of the interface. The TUI reads its palette from the dark block of this
+  file.
 - `src/app/ui/ui.css`, `ui-overlay.css`, `ui-tabs.css`, `ui-content.css` and `ui-components.css` hold the kit: the
   base components.
 - `src/app/style.css` imports the kit, then one `style-*.css` file for each app area.
