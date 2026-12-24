@@ -1,5 +1,5 @@
 import { lstatSync, rmSync } from 'node:fs'
-import { isAbsolute, join, relative } from 'node:path'
+import { join, relative } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
 import {
@@ -29,6 +29,7 @@ import {
   symRef,
   tryGit,
 } from './git.ts'
+import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
 import { MAX_READ } from './sessions-files.ts'
 import { ref } from './sessions-live.ts'
@@ -184,21 +185,6 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     mods().wsChanged(id)
   }
 
-  // A path workspace.revert may take: relative, no empty, . or .. segment, none that is .git in any case or with
-  // characters a filesystem ignores (HFS+; NTFS's trailing dots and spaces).
-  const dotGit = (x: string) =>
-    x
-      .normalize('NFC')
-      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
-      .replace(/[. ]+$/, '')
-      .toLowerCase() === '.git'
-  const revertPath = (x: unknown): x is string =>
-    typeof x === 'string'
-    && !!x
-    && x.length <= 4096
-    && !x.includes('\0')
-    && !isAbsolute(x)
-    && !x.split('/').some((y) => !y || y === '.' || y === '..' || dotGit(y))
   const NOT_TRACKED = (x: string) => `${x} is not tracked by git; only tracked files can be reverted`
 
   // Why each path can't go back to base through git restore, or null. Anything on disk at the path must be in the
@@ -210,7 +196,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   async function revertBlock(dir: string, base: string, paths: string[]) {
     const out = new Map<string, string | null>()
     const ok = paths.filter((x) =>
-      revertPath(x) ? true : (out.set(x, 'path must be relative to the workspace, outside .git'), false),
+      treePath(x) ? true : (out.set(x, 'path must be relative to the workspace, outside .git'), false),
     )
     const inBase = new Map<string, string>(),
       inIndex = new Map<string, string>() // path -> object type / mode
@@ -409,7 +395,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     // may take: revertBlock. The repo's own git filter drivers run in the checkpoint and the restore whatever the
     // project's trust in duckdock (they come from its git config), as they do for any git command there.
     workspaceRevert(p: Params<'workspace.revert'>) {
-      if (!revertPath(p.path) || (p.from !== undefined && !revertPath(p.from)))
+      if (!treePath(p.path) || (p.from !== undefined && !treePath(p.from)))
         throw new Error('path must be relative to the workspace, outside .git')
       const paths = [...new Set([p.path, p.from ?? p.path])],
         at = p.at
@@ -478,7 +464,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     // A file of a diff's side, whole (protocol.ts workspace.blob): the lines around a change. The tree is one that
     // workspace.diff named; the path is checked as workspace.revert's, so no .git and nothing outside.
     async workspaceBlob(p: Params<'workspace.blob'>): Promise<Result<'workspace.blob'>> {
-      if (!revertPath(p.path)) throw new Error('path must be relative to the workspace, outside .git')
+      if (!treePath(p.path)) throw new Error('path must be relative to the workspace, outside .git')
       const w = mods().mustWs(p.id)
       mods().holdsHome(w)
       const dir = mods().dirOf(w),

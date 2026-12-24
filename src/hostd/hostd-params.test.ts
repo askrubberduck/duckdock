@@ -42,6 +42,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
     'server must be letters, digits, _ and - (up to 40), not starting with duckdock',
   ],
   'factory.verdict': [{ token, criteria: [{ id: 'c1', pass: 'yes' }] }, 'criteria[0].pass must be true or false'],
+  'sandbox.run': [{ token, command: '' }, 'command must be 1 to 100000 characters'],
   'factory.propose': [{ token, title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],
   'factory.result': [{ token, text: '' }, 'text must be 1 to 100000 characters'],
   'factory.already': [{ token, ref: '', evidence: 'x' }, 'ref must be 1 to'],

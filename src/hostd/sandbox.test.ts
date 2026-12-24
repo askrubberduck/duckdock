@@ -1,17 +1,22 @@
 // A host's sandboxes. The Docker part runs where its engine is ready (gVisor, or Docker Desktop), else it is skipped.
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { asWorkspaceId } from '../ids.ts'
+import type { Result, Session, Workspace } from '../protocol.ts'
 import { egress } from './egress.ts'
+import { git, gitDirs } from './git.ts'
+import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { runFile } from './proc.ts'
 import { dockerEngine } from './sandbox-docker.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'duckdock-sandbox-'))
+afterEach(cleanup)
 afterAll(() => rmSync(home, { recursive: true, force: true }))
 
 // The break: code in a sandbox reaches the host, its private network or a cloud's metadata.
@@ -50,6 +55,11 @@ test('a sandbox’s way out refuses every address that is not public', async () 
   }
 })
 
+// The images of a hostd's shared layers.
+const layers = async (host: string) => {
+  const r = await runFile(['docker', 'image', 'ls', '-q', '--filter', `label=duckdock.host=${host}`], {})
+  return r.stdout.split('\n').filter(Boolean).length
+}
 const id = `test-${process.pid}`
 const engine = dockerEngine({ id, engine: '', home })
 const ready = (await engine.state()).state === 'ready'
@@ -94,4 +104,112 @@ test.skipIf(!ready)(
     }
   },
   120_000,
+)
+
+test.skipIf(!ready)(
+  'sandbox_run: a workspace’s files go in without its secrets, setup is shared, take is safe',
+  async () => {
+    const src = await repo({
+      'a.txt': '1\n',
+      'gone.txt': 'x\n',
+      'bun.lock': 'v1\n',
+      '.gitignore': 'ignored\n',
+      '.env.dev': 'shown\n',
+      '.gitattributes': 's.txt filter=crypt\n',
+    })
+    // git-crypt's way: the repository has the cipher, the worktree the text.
+    await git(src, ['config', 'filter.crypt.clean', 'sed s/text/cipher/'])
+    await git(src, ['config', 'filter.crypt.smudge', 'sed s/cipher/text/'])
+    const a = agent('held'),
+      dir = await temp()
+    const c = await client((await start(dir, a.factory)).path)
+    const p = await c.call('project.add', { path: src })
+    await c.call('settings.setHost', { patch: { sandbox: { on: true, memory: 1, cpus: 1 } } })
+    const setup = 'echo ran >>$HOME/setups; cp bun.lock deps'
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { sandbox: { image: 'alpine:3.23', setup } },
+    })
+    // A workspace, and its chat's sandbox_run.
+    const open = async (permission = 'bypass') => {
+      const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+      const n = a.tokens.length
+      await c.call<Session>('session.create', {
+        workspace: w.id,
+        agent: 'claude',
+        permission,
+        plan: false,
+        prompt: 'hi',
+      })
+      const token = await until(() => a.tokens[n], 10_000, 'the agent')
+      const run = (command: string, x: object = {}) =>
+        c.call<Result<'sandbox.run'>>('sandbox.run', { token, command, timeoutSec: 60, ...x })
+      return { w, run, put: (f: string, t: string) => writeFileSync(join(w.dir, f), t) }
+    }
+    try {
+      const one = await open()
+      one.put('a.txt', '2\n')
+      one.put('new.txt', 'n\n')
+      one.put('.env', 'KEY=1\n')
+      one.put('ignored', 'KEY=1\n')
+      one.put('.env.dev', 'KEY=1\n')
+      one.put('s.txt', 'text\n')
+      rmSync(join(one.w.dir, 'gone.txt'))
+      const index = () => readFileSync(join(gitDirs(one.w.dir)!.own, 'index'), 'hex')
+      const was = index()
+      expect(await one.run('ls -A | tr "\\n" " "; cat a.txt .env.dev s.txt deps $HOME/setups')).toEqual({
+        state: 'done',
+        code: 0,
+        output:
+          '.env.dev .gitattributes .gitignore README.md a.txt bun.lock deps new.txt s.txt 2\nshown\ncipher\nv1\nran\n',
+      })
+      expect(index()).toBe(was)
+      one.put('a.txt', '3\n')
+      rmSync(join(one.w.dir, 'new.txt'))
+      expect((await one.run('cat a.txt; ls new.txt deps; exit 3')).output).toMatch(/^3\n.*new\.txt.*\ndeps\n$/)
+
+      // The branch's own lock file: setup again in its sandbox, and the project's layer stays as it was.
+      const id = readFileSync(join(dir, 'sandbox/id'), 'utf8')
+      const mine = dockerEngine({ id, engine: '', home })
+      await until(async () => (await layers(id)) === 1 && (await mine.boxes()).length === 1, 60_000, 'the layer')
+      const two = await open()
+      two.put('bun.lock', 'evil\n')
+      expect((await two.run('cat deps $HOME/setups')).output).toBe('evil\nran\nran\n')
+      const three = await open('ask')
+      expect((await three.run('cat deps $HOME/setups')).output).toBe('v1\nran\n')
+      const refused = await three.run('echo x >x', { take: ['x'] }).catch((e: Error) => e.message)
+      expect(refused).toContain('edits are asked for')
+
+      symlinkSync(dir, join(one.w.dir, 'out'))
+      mkdirSync(join(one.w.dir, 'own/.git'), { recursive: true })
+      symlinkSync('own/.git', join(one.w.dir, 'docs'))
+      const made = await one.run(
+        'echo made >made; echo x >x; ln -s /etc/passwd link; rm -rf out docs; mkdir out docs; echo x | tee out/y >docs/config',
+        {
+          take: ['made', 'link', 'out/y', 'docs/config'],
+        },
+      )
+      expect(made.taken).toEqual(['made'])
+      expect(made.refused).toHaveLength(3)
+      expect(readFileSync(join(one.w.dir, 'made'), 'utf8')).toBe('made\n')
+      for (const f of ['../x', '.git/hooks/pre-commit', '/tmp/x'])
+        expect(await one.run('true', { take: [f] }).catch((e: Error) => e.message)).toContain('take: ')
+
+      expect(await one.run('echo begun; sleep 60', { timeoutSec: 1 })).toEqual({
+        state: 'timeout',
+        code: null,
+        output: 'begun\n',
+      })
+      const list = () => c.call<Result<'sandbox.list'>>('sandbox.list', {}).then((r) => r.boxes.map((b) => b.workspace))
+      expect((await list()).sort()).toEqual([one.w.id, two.w.id, three.w.id].sort())
+      await c.call('workspace.archive', { id: one.w.id, force: true })
+      await until(async () => (await list()).length === 2, 20_000, 'the sandbox gone with its workspace')
+      // Off: nothing of this hostd stays on the engine.
+      await c.call('settings.setHost', { patch: { sandbox: { on: false } } })
+      await until(async () => !(await mine.boxes()).length && !(await layers(id)), 20_000, 'all gone')
+    } finally {
+      await dockerEngine({ id: readFileSync(join(dir, 'sandbox/id'), 'utf8'), engine: '', home }).clear()
+    }
+  },
+  180_000,
 )

@@ -35,6 +35,7 @@ import { createFiles } from './sessions-files.ts'
 import { createPeers } from './sessions-peers.ts'
 import { createProjects } from './sessions-projects.ts'
 import { createReferences } from './sessions-refs.ts'
+import { createSandbox } from './sessions-sandbox.ts'
 import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
 import { createWorkspaces } from './sessions-workspaces.ts'
@@ -50,7 +51,8 @@ type Mcp = {
     feed?: boolean,
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools
+    sandbox?: boolean,
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -206,6 +208,9 @@ export type Ctx = Deps & {
   turnEnded(id: SessionId): void
   turnStatOf(id: SessionId): { turn: number; stat: DiffStat[] } | undefined
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
+  // sessions-sandbox.ts: the workspaces' sandboxes.
+  sandboxOn(): boolean // sessions-agent.ts: the host has them on
+  sandboxStop(id: SessionId): void // sessions-peers.ts: the human stopped the chat's turn, its command there ends
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
   replayRelay(id: SessionId, relay: string): Relay | undefined
@@ -310,6 +315,7 @@ export function createSessions({
   const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
+  const { api: sandbox, sandboxSweep, ...sb } = createSandbox(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -320,6 +326,7 @@ export function createSessions({
     ...files,
     ...diff,
     ...artifacts,
+    ...sandbox,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     async stopAll() {
@@ -330,7 +337,7 @@ export function createSessions({
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...sb }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).
@@ -347,6 +354,7 @@ export function createSessions({
   sweep(life)
   sweepLimits(life, held)
   diffSweep(life)
+  sandboxSweep(life)
   return api
 }
 

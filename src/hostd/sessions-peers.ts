@@ -314,7 +314,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     void pump(id)
   }
   const holdNews = (id: SessionId, on: boolean) => {
-    if (on) endWaits((w) => w.parent === id, 'stopped') // the human stopped the turn that waits
+    if (on) (endWaits((w) => w.parent === id, 'stopped'), mods().sandboxStop(id)) // the human stopped the turn that waits
     if (on) return void (db.get(id)?.child || held.add(id))
     held.delete(id)
     for (const m of db.waiting(id)) failed.delete(m.id)

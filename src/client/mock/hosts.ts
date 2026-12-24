@@ -31,6 +31,7 @@ import {
   OP_DONE,
   TERMINAL_MS,
   TRUST_MODES,
+  sandboxLimits,
 } from '../../protocol.ts'
 import type {
   AgentKind,
@@ -42,6 +43,7 @@ import type {
   Params,
   Project,
   ProjectSettings,
+  SandboxRow,
   SettingsSource,
   ToolStatus,
   Trust,
@@ -257,7 +259,28 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     t === 'gvisor' ? putOf(host).has(t) : !!api['host.status'](host).tools[t]
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
+  // hostd's sandboxes (sessions-sandbox.ts): on this Mac Docker Desktop isolates them, a Linux host needs gVisor first.
+  const boxes = new Map<string, SandboxRow[]>()
+  const boxesOf = (host: string) => boxes.get(host) ?? boxes.set(host, []).get(host)!
+
   const api = {
+    'sandbox.list': (host) => {
+      const c = hostSettings.get(host)?.sandbox,
+        ready = !!c?.engine || host === 'local' || isThere(host, 'gvisor')
+      return {
+        engine: { state: ready ? 'ready' : 'gvisor', version: '29.1.3' },
+        max: sandboxLimits(c).max,
+        boxes: c?.on && ready ? boxesOf(host) : [],
+      }
+    },
+    'sandbox.drop': (host, p) => {
+      const l = boxesOf(host)
+      l.splice(0, l.length, ...l.filter((b) => b.workspace !== p.workspace))
+      return {}
+    },
+    'sandbox.run': () => {
+      throw new Error('no agents in mock mode')
+    },
     'host.bootstrap': (host, p) => ({
       ...cx.call(host, 'host.info', {}),
       projects: p.chatsOnly ? [] : cx.call(host, 'project.list', {}),

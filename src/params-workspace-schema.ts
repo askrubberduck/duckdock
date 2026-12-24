@@ -35,7 +35,7 @@ import {
   workspaceId,
   ws,
 } from './params-base-schema.ts'
-import { FORGE_KINDS, MAX_ASK, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
+import { FORGE_KINDS, MAX_ASK, MAX_WAIT_SEC, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
 import { bool, HIDDEN, httpsUrl, isObj, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
@@ -231,6 +231,21 @@ export const WORKSPACE_PARAMS = {
     note: chars(1, 2000).describe('What the human sees there, in a sentence').optional(),
     by: oneOf(['agent', 'cli']).optional(),
   }),
+  'sandbox.run': P({
+    ...token,
+    command: chars(1, 100_000).describe('A shell command (sh -c), run in the root of the workspace'),
+    timeoutSec: typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
+      .describe(`Seconds until it is stopped, at most ${MAX_WAIT_SEC}; 120 if unset`)
+      .optional(),
+    take: z
+      .array(chars(1, 4096))
+      .max(20)
+      .describe('Files that the command made, to copy into the workspace: paths relative to its root, up to 5 MB each')
+      .optional(),
+    fresh: bool.describe('true: begin with a new sandbox, without what earlier commands left there').optional(),
+  }),
+  'sandbox.list': P(refresh),
+  'sandbox.drop': P({ workspace: workspaceId }),
   'artifact.threads_of': P({
     ...token,
     path: str.describe("One file's threads, relative to your workspace's root; all open ones if unset").optional(),
