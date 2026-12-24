@@ -15,9 +15,9 @@ paths:
   repeats, replacement and expiry. A toast that a state causes takes a `cause`, and `clear(cause)` runs when the
   state goes.
 - The prefs (loadout, labs, language, links, dock.json's switches) are the `prefs` domain
-  (`src/client/prefs-domain.ts`). The app fills it from serve's message, the TUI from the files (`src/tui/prefs-feed.ts`).
-  Read it with `labOn`, `prefsRead` or `useDomainValue('prefs')`. A frontend never reads the file on render. A TUI
-  change goes through `saveLinks`, so the next read sees it.
+  (`src/client/prefs-domain.ts`). The app fills it from serve's message. The TUI fills it from the files
+  (`src/tui/prefs-feed.ts`). Read it with `labOn`, `prefsRead` or `useDomainValue('prefs')`. A frontend never
+  reads the file on render. A TUI change goes through `saveLinks`, so the next read sees it.
 - A running time renders only through `Elapsed` (`src/app/ui/elapsed.tsx`, TUI `views.tsx`). It ticks on the one
   shared ticker (`src/client/clock.ts`). `timer()` formats a finished duration. Never format a live time from a
   `now` that you keep.

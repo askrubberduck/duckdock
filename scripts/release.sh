@@ -24,7 +24,7 @@ if [ $# -eq 0 ]; then
   echo "$subjects" | grep -Eq '^[a-z]+(\([^)]*\))?!: ' && bump='{ print $1 "." $2 + 1 ".0" }'
   ver=$(echo "${last#v}" | awk -F. "$bump")
   notes=$(git rev-parse --show-toplevel)/release/notes.md
-  [ -f "$notes" ] || { echo "no $notes: write the notes first (AGENTS.md \"Release\")" >&2; exit 2; }
+  [ -f "$notes" ] || { echo "no $notes: write the notes first (.agents/rules/release.md)" >&2; exit 2; }
 else
   ver=$1
   notes=$2
@@ -86,4 +86,4 @@ run "cd $R && shasum -a 256 duckdock-* THIRD_PARTY_NOTICES.md > SHA256SUMS"
 run "git tag -a v$ver -m v$ver"
 run "git push origin v$ver"
 run "gh release create v$ver --verify-tag --title \"v$ver — \$PHRASE\" -F $body $R/*"
-echo "released v$ver; now watch the brew workflow run (AGENTS.md \"Release\")"
+echo "released v$ver; now watch the brew workflow run (.agents/rules/release.md)"

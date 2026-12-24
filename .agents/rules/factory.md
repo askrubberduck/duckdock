@@ -7,172 +7,167 @@ paths:
   - "src/hostd/factory*.ts"
   - "src/hostd/scripts.ts"
   - "src/client/lane*.ts"
+  - "src/client/factory-*.ts"
+  - "src/client/foreman*.ts"
+  - "src/client/feed.ts"
+  - "src/client/talk.ts"
+  - "src/external-foreman-schema.ts"
 ---
 # Factory
 
-- Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`) and its parts `src/hostd/factory-store-*.ts`, the one place that holds factory SQL. They own the schema, the row
-  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `keepRun`). An item's chats are
-  rows of `factory_chats`, one for each binding (run, role, seat), never columns of the item or its run. The factory
-  modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. Only
-  `factory-machine.ts` calls `moveItem`.
-- A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts` or its part for that
-  context, `src/hostd/factory-policy-*.ts` (rules, router, verdict, merge, release). It takes `now` and its
-  other inputs as parameters, never calls `Date.now()` itself, and returns the decision. The closure does the
-  effects. Test the policy in `factory-policy.test.ts`, without a hostd: one structural table per decision, not one test
-  per threshold. A stage's decide (what its item does next) follows the same rule in `factory-steps.ts`, tested in
-  `factory-steps.test.ts`.
-- A message to a builder is stored with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
-  `deliver` (`factory-stage-build.ts`) sends it. Never move an item and then send. What is due belongs to the run and
-  its builder. A park keeps it, the human's stop too. What comes next (a rework with its note, an answer, a rule) goes
-  after it, and the builder gets all of it in order. A requeue (unless its builder is gone: the next one gets it), a swap, an end, or an item that leaves its build drops it.
-  One exception: the note on a write batch's result, which no move of the builder's item causes.
-- A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
-  (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
-  `[factory]`.
-- The line takes its models from the matrix's rows `code`, `routine` and `review`, with the Labs `tasks` on or off (the human,
-  2026-12-04). `factory.tasks` is the line's own list over a row. `lineConfig` (`protocol.ts`) resolves both. The builder comes
-  from `taskPick` through `linePick` (the human, 2026-12-16): a `light` item takes the row `routine` (empty: `code`'s),
-  any other class `code`, in the human's spawn bounds. The router's best counts only when it is one of the row's models.
-  `reviewerOrder` takes `review`. Of these rows the line reads only their models.
-- Another builder after a failed review (`swap`, the foreman's or the human's) comes from the matrix row `opinion` (the human, 2026-12-16): through
-  `lineConfig` and `taskPick`, in the row's order, a model the chain has not used, of another family than the chain's
-  last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
-  row: the builder's row, the other family first.
-- A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds since the human queued it,
-  over every builder, it goes to the human (`rounds`); a rework or a swap gives one more round. From the third
-  round a reviewer judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
-  finding in older code goes to the notes and fails nothing. A document has no diff: there a new finding fails a criterion
-  only if a reader would decide wrongly or build the wrong thing by it. An agent that never judged at its seat reads the whole work.
-- A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
-  criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
-  document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
-- The human's accept on a commit (`signed`: to PR, or the sign-off) stands for its review at the merge, never for CI (the
-  human, 2026-12-22). A red CI that is over sends the PR back to its builder with the failed jobs' names (`M3red`), its
-  turn to merge or not. No attempt left: it stays with that wait. Work sent back from its PR never waits for a
-  workspace: an archived one is restored, a removed one is made again on the PR's branch with a new builder (the human,
-  2026-12-24). A cancelled check, or one that waits for an
-  approval (`PrCheck.unrun`), goes to no builder. A PR with no pass and no accept on its commit waits for the human (M1).
-- The first PR of the queue that is ready merges (the human, 2026-12-24). A PR that waits holds no other. One PR has the
-  turn at a time (`mergeHead`): only it takes the base in, runs the base test and merges. CI that is not over after
-  `limits.factoryCiMs` shows as `M3late`.
-- The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question, a dispute and a
-  ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. Past half of its dollars a day it asks nothing new at the gate
-  (`spent`'s share): proposals leave the rest to the work under way. It is a model without tools (claude,
-  `factory.foreman.model`) and it moves nothing: the human's button acts, or a rule. hostd builds the case,
-  numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
-  `foremanSays` refuses the rest, once with a second try. Never advise the item's end.
-- The foreman's model (`foremanModel`) words the lessons of failed runs too, whatever the levels. Only
-  `foreman.model = false` stops them. A lesson is a proposal: the human approves it.
-- An advice belongs to one wait: `factory_advice.wait` is that wait's id, and `waitsOf` shows it on `needOf` alone.
-  The act carries the advice's id, and `refusalOf` refuses a stale one. `did` holds what the human did.
-- The human talks to the foreman through `factory.foreman_ask` (theirs alone, never an agent's), on the wait they saw.
-  Each word is a new `factory_advice` row (`ask`), and its answer comes with a whole new advice. No answer leaves the
-  advice before it. The thread reads these rows (`talkOf`): the line writes no copy into `factory_talk`.
-- The human changes a criterion of a code item parked by a failed review (the act `amend`, 2026-12-22). hostd judges the
-  same commit whole again by the new words. The change holds for the run (`factory_items.amended`): the ticket keeps its
-  text, and `amendNote` tells each agent both wordings. Only the task's own criteria change (`ownAsked`): never the two
-  fixed ones, nor the kind's. Read the criteria through `ownOf`, and those asked no more through `goneOf`. The foreman may
-  advise a change (`Advice.amend`). Then `missing` names what the human must check on their own.
-- An advice puts its matter as one question in plain words (`Advice.say`): no criterion ids, rounds or codes. It labels
-  the main answer and the next best one (`other`). hostd's own words (`doesOf`) say what an answer does, never the model's.
-- `FOREMAN_KINDS` lists the kinds of decision that the foreman may advise on. The human sets a level for each one
-  (`factory.foreman.levels`: `human`, `advise`, `rule`), and hostd and the mock read it through `advisesOn`. A new kind goes into
-  that list only with the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a
-  criterion and the foreman's own rights have no level.
-- The level `rule` (the human, 2026-12-22; the default of a failed review since 2026-12-24, `foremanLevel`): hostd takes an act of `RULED` by itself, and `mayRule` says when, from hostd's
-  own facts. A run's first dispute keeps its criterion. After any failed review the foreman leads: its model picks
-  `rework` (its note goes to the builder) or `swap` (a builder of another model on the same branch), and hostd does it.
-  Never at the limit of rounds, never past the week cap, never an act that accepts work or changes a criterion. After
-  the same commit again (`sameWork`) only `swap`: no round is counted, so more words would never end (`leadsBy`). While it
-  reads or acts, the hold is the line's (`led`): the human owes nothing, and no push goes out. It leaves the ticket to
-  the human only for what the product must do, or a known defect or risk to accept. `factory_ruled` has each act and its result. Two bad results in a
-  row rest the rule for `RULE_REST.days`. All else is advised on. A ticket's go has no such level:
-  it is the human's. The journal's `by` is `foreman`.
-- A project's Factory tab in the app and its rows in the TUI's project popup draw `foremanTab`
-  (`src/client/foreman-settings.ts`). It names the layer of each value. A key that the trusted project file sets is
-  read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
-- A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
-  (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
-- A dispute goes straight to the human (the human, 2026-12-24). A rule of the foreman's level may keep the criterion:
-  only the human drops it. The row `opinion` picks another builder after a failed review alone.
-- No agent decides for the human: the product role and its watch (the human, 2026-12-22), the line's decide model and the
-  roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's.
-- A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
-  way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
-  answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
-  gate for the human: no rule confirms them. A go covers the criteria that the item showed. Others,
-  written since (`unseen`: an edit, a filed proposal), bring it back to the gate.
-- A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17):
-  `rows.build: 'routine'` (`light` builds from the routine row; others `code`). Code reads the row, never a class's name.
-- An FP-<n> blocker off the line has no ticket: its dependent goes to the human at once (`blockerNoTicket`).
-- Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
-  `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
-  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
-  `RISK.escapeMs` touched. `riskOf` counts them for each round, and the log says
-  `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
-  capped ones. A class with no reviewers stays unreviewed.
-- One item, one build (the human, 2026-12-22): the line races no twin.
-- A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
-  `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
-  the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
-  else `picked`). The run's start reads `picked`; the review and risk seats, the builder
-  chain read `wrote`. The wire's `chats` gives each chat's agent
-  (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
-  only shows the item; no stage reads it.
-- Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
-  last turn it judged; a reviewer's binding counts its answers (`sent`, `turns`) instead. The mark commits in the same
-  transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
-  has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
-- A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
-  (`src/hostd/factory-waits.ts`), never a new item field. `WAITS` is the one order of importance.
-- One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.
-  The pips, the line, `Session.owes`, the counts and the YOU strip ask `needsHuman`. Each text, form and button about the
-  wait comes from that one wait, through a table by its kind (`perKind`), never from the item's step or other fields.
-- Needs you is one list, `owedOf` (`src/client/lane.ts`; the human, 2026-12-19): its length is the count, its entries are
-  the YOU strip. A new thing that waits for the human goes into it, so the number and the strip agree.
-- The foreman's feed is the Factory's first view, in the app and the TUI (the human, 2026-12-22). It has a card for each
-  entry of `owedOf` and draws no YOU strip. One form of a wait shows at a time: the feed's open card or the ticket card.
-  Its texts have no codes: no ticket key, criterion id, round or commit. `src/client/feed.ts` owns them: `feedQuestion`,
-  and under the cards what goes on without the human (`goingOn`) and what got done today (`doneToday`).
-- An advice with a question (`Foreman.plain`) shows in the feed as `QuestionForm`: two answers at most, each with what it
-  does and the words that go out in the human's name, and a field for the human's own words. The ticket card keeps every
-  act. An advice without a question keeps the old form.
-- A release's sign-off is its project's (`LineProject.signoff`): one YOU entry and one count a project. Its tickets wait
-  on the line.
-- A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,
-  and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A screen sends
-  it with `doAct` and the item that it drew.
-- An item stands in one `phase`, at one `step` while it runs, with one `end` once it ends. A park sets `hold` and keeps
-  the step. What a place means comes from its position in `LINE`, never from a list of names. The wire's `steps` is the
-  item's own line: a client draws it and never works it out again.
-- An item keeps the steps that its run started with (`factory_items.line`). Read them with `stepsIn`, never from `LINE`.
-  The human's requeue takes the project's present line.
-- A class with no reviewers stays unreviewed. Its check still runs.
-- A backward move spends an attempt, unless its outcome is `free` in `LINE`.
-- An item whose builder asked the human (a question, a dispute) holds no wip place (`holds`; the human, 2026-12-24). The
-  answer sends it on at once, over the limit if need be. A parked item keeps its place: a cause that parks every item
-  must not run through the whole queue.
-- An item at its build goes to the human with the code `stuck` when the facts say that it is lost: nobody works, nothing
-  is due, no turn is unjudged and no wait is open. One time limit holds it back: a message or the end of background tasks
-  may take `limits.factoryTurnMs` to begin a turn.
-- A project shapes its line in `[factory.steps]`. `lineOf` (`src/protocol/factory-steps.ts`) is the one place that orders
-  it and refuses it, as `<path> must be <what>`. A project's step is `<built-in>/<name>`: what its place means comes from
-  the built-in part. A settings error stops new starts only.
-- `factory-stage-run.ts` runs a project's command and takes its outcome (`take`). It reads the
-  command from the trusted settings at each run, never from the item's line.
-- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun` and
-  `skip`.
-- A client draws a project's step from its title and its outcomes, as plain text. It has no code for one
-  step.
-- Past the PR, `reason` is the PR's URL, and after the merge it is the landed sha. A step there never writes its own why
-  into it.
-- An item has no stored line while it is queued. The line is written at its first step.
-- Past the PR, the item's limits stop nothing.
+## Where code goes
+
+- Factory SQL and table names live only in `src/hostd/factory-store.ts` and `src/hostd/factory-store-*.ts`. Name a
+  query for what it means (`itemsIn`, `keepRun`). The other factory modules keep the decisions and the
+  `raw.transaction` boundaries. Only `factory-machine.ts` calls `moveItem`.
+- An item's chats are rows of `factory_chats`, one for each binding (run, role, seat). They are never columns of the
+  item or of its run.
+- A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts` or `factory-policy-*.ts`.
+  It takes `now` as a parameter and never calls `Date.now()`. The caller does the effects. What an item does next at
+  its stage is decided the same way in `src/hostd/factory-steps.ts`.
+- Test a policy in `factory-policy.test.ts` and a stage's decision in `factory-steps.test.ts`, without a hostd. Write
+  one table per decision, not one test per threshold.
+- A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus its entry in `BRANCH`
+  (`src/hostd/factory-waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
+- A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act`
+  schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
+  screen sends an act with `doAct` and the item that it drew.
+- Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`), the advice from `foremanOf`
+  (`src/client/foreman.ts`) and the factory settings from `foremanTab` (`src/client/foreman-settings.ts`). A key that
+  the trusted project file sets is read-only in `foremanTab`.
 - `factory.line` shows the engine's own verdicts (`pathOf`, `readWhen`). Add a reason there, never in a second
   evaluator.
-- What an item's agents and the human say is one thread, `factory.talk` (the human, 2026-12-22). hostd writes each word
-  into `factory_talk` as it is said (`store.talk`, in the act's transaction when it has one). The thread adds the
-  verdicts and the moves of `talkMove` from their own tables. The human's message in any chat of the item counts too.
+
+## Messages and judgments
+
+- Store a message to a builder with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
+  `deliver` (`factory-stage-build.ts`) sends it. Never move an item and then send. One exception: the note on a write
+  batch's result, which no move of the builder's item causes.
+- A park and the human's stop keep what is due. A later message goes after it, never over it. A requeue drops what is
+  due, unless the item's builder is gone: then the next builder gets it. A swap, an end and a leave of the build drop
+  it.
+- Each turn end of a builder chat is judged once (the human, 2026-12-17). The binding's `judged` mark commits in the
+  same transaction as the act (`judge`).
+- Read the builder's identity only through `authorOf` (the human, 2026-12-17). A run's start reads `picked`. The
+  review seats, the risk seats and the builder chain read `wrote`. No stage reads `agentOf`: it only shows the item.
+- An item at its build that nothing can move goes to the human with the code `stuck`. Never leave such an item silent.
+
+## Models
+
+- A command that the factory runs is a list of the project's `[scripts.run]` names, run by `runNamed`
+  (`src/hostd/scripts.ts`). Never write a shell string in `[factory]`.
+- The line takes its models from the task matrix, with the Labs `tasks` on or off (the human, 2026-12-04).
+  `lineConfig` (`src/protocol/factory-models.ts`) resolves them. `factory.tasks` goes over a matrix row.
+- The builder comes from `taskPick` through `linePick`, in the human's spawn bounds (the human, 2026-12-16). The
+  router's best counts only when it is one of the row's models.
+- Another builder after a failed review (`swap`) comes from the matrix row `opinion`, in the row's order (the human,
+  2026-12-16). It is a model that the chain has not used. When the row says `other`, its family is not the family of
+  the chain's last builder. If the row is empty, the builder's row applies, the other family first. The row `opinion`
+  picks a builder in no other case.
+- A class's stages are data in its `FACTORY_CLASSES` row (the human, 2026-12-17). Read the row, never a class's name.
+
+## Review
+
+- If every fit for a swap is out, the first fit waits for its provider (`pickOrWait`).
+- A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds over all builders since
+  the human queued the item, it goes to the human. A rework or a swap gives one more round.
+- From the third round a reviewer judges from its own last verdict on (`sinceOwn`). A new finding in older code goes
+  to the notes and fails nothing. A new finding in a document fails a criterion only if it makes a reader decide
+  wrongly or build the wrong thing. A reviewer that never judged at its seat reads the whole work.
+- A rework by the human needs a new commit (the human, 2026-12-22). After a failed review on criteria still asked, a
+  claim of the same commit goes back to the human without a review (`sameWork`). `reviewAgain` still judges that
+  commit. A document is exempt.
+- Review seats rise by one for each risk signal and never fall (the human, 2026-12-17). Risk seats stop at the free
+  review entries outside the builder's family. A class with no reviewers
+  stays unreviewed, whatever its risk. Its check still runs.
+- The human changes a criterion of a parked code item with the act `amend` (2026-12-22). The change holds for the run.
+  The ticket keeps its text. Only the task's own criteria change (`ownAsked`), never the two fixed ones or the kind's.
+  Read the criteria through `ownOf`, and those asked no more through `goneOf`.
+- One item, one build (the human, 2026-12-22): the line races no twin.
+
+## Pull request and merge
+
+- A PR with a red CI and no attempt left stays with that wait.
+- The human's accept on a commit (`signed`) stands for its review at the merge (the human, 2026-12-22). It never
+  stands for CI. A PR with no pass and no accept on its commit waits for the human.
+- A failed CI sends the PR back to its builder, also when it is not the PR's turn to merge. A cancelled check, or one
+  that waits for an approval (`PrCheck.unrun`), goes to no builder.
+- Work sent back from its PR never waits for a workspace (the human, 2026-12-24). hostd restores an archived workspace
+  and makes a removed one again.
+- The first PR of the queue that is ready merges (the human, 2026-12-24). A PR that waits holds no other. Only the PR
+  that has the turn (`mergeHead`) takes the base in, runs the base test and merges.
+- Past the PR, the item's limits stop nothing. `reason` is the PR's URL there, and the landed sha after the merge. A
+  step there never writes its own why into `reason`.
+
+## The foreman
+
+- Two bad results in a row rest the foreman's rule for `RULE_REST.days`.
+- An advice form (`QuestionForm`) has at most two answers.
+- The foreman (the human, 2026-12-22) is a model without tools. It moves nothing: the human's button acts, or hostd by
+  the level `rule`. It never advises on a write batch or an item's end. hostd checks each answer and quotes the facts
+  itself.
+- Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
+  work under way.
+- Only `foreman.model = false` stops the lessons of failed runs. No level does. A lesson is a proposal: the human
+  approves it.
+- An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
+  stale one.
+- `factory.foreman_ask` is the human's alone, never an agent's.
+- An advice, and each text of the Factory's first view (`src/client/feed.ts`), has no codes: no ticket key, criterion
+  id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
+- Read the human's level for a kind of decision through `advisesOn`. A new kind goes into `FOREMAN_KINDS` only with
+  the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a criterion and the
+  foreman's own rights are never a kind.
+- At the level `rule` (the human, 2026-12-22) hostd takes an act of `RULED` by itself. It is the default for a failed
+  review (the human, 2026-12-24). A ticket's go has no such level. Such an act never accepts work and never changes a
+  criterion. For a failed review, hostd never acts at the limit of rounds or past the week cap.
+- After `sameWork` a rule takes only `swap`. No round is counted there, so more words to the builder never end.
+- While the foreman reads a failed review or acts on it, the human owes nothing and no push goes out (`led`). The
+  foreman leaves that ticket to the human only for what the product must do, or for a known defect or risk to accept.
+- The limits and the foreman in a copy's local layer turn no line on (`effective`).
+- No agent decides for the human (the human, 2026-12-22 and 2026-12-24). A question and a document are the human's. So
+  is a dispute, except that the level `rule` keeps the criterion of a run's first dispute. Only the human drops a
+  criterion.
+
+## Tickets and the gate
+
+- A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket`
+  (`src/hostd/factory-foreman.ts`) is the one way the line reads a ticket.
+- Criteria that the foreman wrote (`isDrafted`) wait at the gate for the human: no rule confirms them. A go covers
+  only the criteria that the item showed. Later ones (`unseen`) bring the item back to the gate.
+- An `FP-<n>` blocker off the line has no ticket: its dependent goes to the human at once (`blockerNoTicket`).
+
+## What the human owes
+
+- What an item owes the human is `needOf`, its first wait held by the human (the human, 2026-12-19). Each text, form
+  and button about the wait comes from that wait through a table by its kind (`perKind`), never from the item's step.
+- `owedOf` (`src/client/lane.ts`; the human, 2026-12-19) is the one list of what waits for the human. A new thing that
+  waits for the human goes into it, so that the count, the YOU strip and the cards agree.
+- The Factory's first view shows one card for each entry of `owedOf` and no YOU strip (the human, 2026-12-22). One
+  form of a wait shows at a time: the open card's or the ticket card's.
+- A release's sign-off is its project's (`LineProject.signoff`): one entry and one count for a project, not for a
+  ticket.
+
+## Steps
+
+- `LINE` and its predicates say what a place means (`AGENTS.md`, "One owner per rule"). The wire's `steps` is the
+  item's own line: a client draws it and never works it out again.
+- An item keeps the steps that its run started with (`factory_items.line`). Read them with `stepsIn`, never from
+  `LINE`. A queued item has none. The human's requeue takes the project's present line.
+- A backward move spends an attempt, unless its outcome is `free` in `LINE`.
+- An item whose builder asked the human holds no wip place, and the answer sends it on over the limit (`holds`; the
+  human, 2026-12-24). A parked item with a builder chat keeps its place: a cause that parks every item must not run
+  through the whole queue.
+- Only `lineOf` (`src/protocol/factory-steps.ts`) orders and refuses a project's `[factory.steps]`. An error there
+  stops new starts only.
+- Read a project step's command from the trusted settings at each run, never from the item's line.
+- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun`
+  and `skip`.
+- A client draws a project's step from its title and its outcomes, as plain text. It has no code for one step.
+
+## The thread
+
+- hostd writes each word of an item's agents and of the human into `factory_talk` (`store.talk`; the human,
+  2026-12-22), in the act's transaction if there is one. The thread reads verdicts, moves and the foreman's advice
+  from their own tables: never copy them into `factory_talk`.
 - The thread decides nothing. A message to a chat never settles a wait: only the act of that wait does.
-- Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`): the ticket's page in the app, `h` on it in the
-  TUI. The wait that is the human's stands as its last card, so its own row is left out there.

@@ -1,9 +1,10 @@
 # duckdock
 
-A Conductor-like TUI that runs Claude Code and Codex sessions on your own SSH hosts. Bun and TypeScript.
+A Conductor-like TUI, desktop app and web UI for agent sessions on your own SSH hosts. The agents are Claude Code,
+Codex, opencode, Antigravity and Grok. Bun and TypeScript.
 
-In these rules "the human" is the person who uses duckdock. Where a rule wants the human's decision, it is the
-maintainer's. "Stacked PRs" and the feed are for the maintainer's chats: a PR from a fork follows
+In these rules "the human" is the person who uses duckdock. If a rule needs the human's decision, the maintainer makes
+it. "Stacked PRs" and the feed are for the maintainer's chats. A PR from a fork follows
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build and test
@@ -17,75 +18,70 @@ Run the tests of the zone that you edited, not the full set:
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
 | `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
 | More than one zone                                                  | the run of each zone above, never `bun run test` |
-| `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness, `package.json`   | `bun run test:all`                        |
+| `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | `bun run test:all`                        |
 
-- `bun run test` runs all tests but the TUI's tmux tests (`tuiHarness`). `bun run test:slow` runs those.
-  `bun run test:all` runs both.
-- `package.json` selects tmux tests by name. Name a new `tuiHarness` test `src/tui/tui-*.test.ts`, and no other test.
-- Commit only integration, scenario and structural tests. Never commit TDD steps (`.agents/rules/tests.md`).
-- A test catches an important break, and one break has one test. Extend a test before you add one. `bun run check`
-  holds the ceiling of each zone (`scripts/test-budget.json`). Only the human raises it.
-- A PR runs the tests of its zones. Run one `bun run test:all` only before a release.
-- CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. On a PR that can break hostd or the TUI it also runs their
-  tests (`slow`). A failed test in `slow` is a red check too. The job's summary lists it. Do not merge on it.
-- `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
-  machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
-- `check` and `test:ui` go through `scripts/light.sh`. It has its own machine lock: one light run goes beside one heavy
-  run, and others wait some seconds.
-- **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock. A bare
-  `bun test` of a few named files is light: the core zone's row above uses it.
-- Before you finish, run `bun run check` (oxfmt, type-aware oxlint, tsc). `bun run fix` formats and applies safe
-  fixes.
+- `package.json` selects tmux tests by name. Name each new `tuiHarness` test
+  `src/tui/tui-*.test.ts`. Give no other test such a name.
+- Commit only the kinds of test that `.agents/rules/tests.md` allows, never TDD steps. Read it before you add a test.
+- Outside the table's last row, run `bun run test:all` only one time, before a release.
+- CI (`check.yml`) runs `check`, `test:ui` and `test:core` on Ubuntu. If a PR can break hostd or the TUI, CI
+  also runs their tests (`slow`). A failed test in `slow` is a red check too. The job's summary lists it. Do not
+  merge on it.
+- **Caution:** run a test zone only through its `bun run` script. The script takes a machine lock and waits for the
+  run that holds it. A bare `bun test --parallel` ignores the lock. A bare `bun test` of named files needs no lock.
+- Before you finish, run `bun run check` (oxfmt, type-aware oxlint, tsc, the ceiling of tests). `bun run fix` formats
+  and applies safe fixes.
+- `bun install` resolves no package version younger than 7 days (`minimumReleaseAge` in `bunfig.toml`).
 - `bun run dist` builds all targets. It needs the OpenTUI native package of each platform:
   install with `bun install --os='*' --cpu='*'`.
 
 ## Rules by path
 
-Codex: before you read or edit a file, run `head -20 .agents/rules/*.md` and read each rule whose `paths` match it.
+Codex: before you read or edit a file, run `head -30 .agents/rules/*.md` and read each rule whose `paths` match it.
 Claude Code: do not read them. It loads them by itself through the `.claude/rules` link to `.agents/rules`.
 
 ## Product, design and security
 
 - [docs/PRODUCT.md](docs/PRODUCT.md) says who duckdock is for and what it must do. Only the human changes it.
-- [docs/DESIGN.md](docs/DESIGN.md) is the design system. It describes what the code does: the code is its source.
+- [docs/DESIGN.md](docs/DESIGN.md) is the design system. It describes what the code does. The code is its source.
   Read it before UI work. A PR that changes a token, a kit component or a status word changes it too.
 - [docs/security.md](docs/security.md) is the security model: each trust boundary, what closes it and what stays
   open. Read its "Rules for code" before you touch secrets, paths, commands, the agent's methods or a project's own
-  settings. A PR that moves a boundary changes it too. Write there only a limit that the human accepted: tell the
-  human about a new gap, do not publish it.
+  settings. A PR that moves a boundary changes it too. Write there only a limit that the human accepted. Tell the
+  human about a new gap. Do not publish it.
 
 ## Code rules
 
-- `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users. A type with a schema changes in its
-  schema, and `protocol.ts` re-exports it.
+- `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users.
+  A type with a schema changes in its schema, and `protocol.ts` re-exports it.
 - hostd must not import `src/tui/` (headless hosts). `src/main.ts` loads modes lazily.
 - Compatibility covers the previous minor release only. At 0.9.x, a 0.8.x hostd, client, DB row or setting still
-  works. Older versions get no guarantee: delete their shims, and dismiss review findings that rest only on them.
-  Rollback gets no support. A shim's comment names its release (`before 0.9.0`), so it goes with that minor.
+  works. Older versions get no guarantee. Delete their shims. Dismiss review findings that rest only on them.
+  Rollback gets no support. A shim's comment names its release (`before 0.9.0`), so the shim goes with that minor.
   The factory's wire (`factory.*`), rows and settings get no compatibility and no migration (the human, 2026-12-24).
 
 ## Type contracts
 
-- Parse data that crosses a trust boundary one time, at that boundary, with one zod schema. This applies to
-  settings, RPC params, MCP tool input, and tracker, gh and agent-adapter JSON. Its type is `z.infer` of the schema,
-  never a hand-written type beside it.
+- If data crosses a trust boundary, parse it one time, at that boundary, with one zod schema. This applies to
+  settings, RPC params, MCP tool input, and tracker, gh and agent-adapter JSON. Its type is `z.infer` of the schema.
+  Never write a type by hand beside it.
 - Schemas live in `src/*-schema.ts`. An MCP tool's own input lives in `src/mcp.ts`. `protocol.ts` re-exports the wire
   types.
-- The app imports types only: zod must not go into `dist/app`. Parse with `parse` from `src/settings-schema.ts`. Its
+- The app imports types only. zod must not go into `dist/app`. Parse with `parse` from `src/settings-schema.ts`. Its
   errors read `<path> must be <what>`.
 - A module that the app bundles reads nothing untrusted itself. The read and its parse go to the side that does the
-  I/O (serve, TUI, hostd). A value that only the app reads (its `localStorage`) or must check before it sends
-  (`validOp`, serve's own limits) keeps a zod-free guard.
-- After the boundary, trust the type. No `any`, no `as` to skip a check, no shape checks again in handlers. Semantic
-  checks (the project exists, the branch is valid) stay in handlers.
+  I/O (serve, TUI, hostd). A value that only the app reads (its `localStorage`) keeps a zod-free guard.
+  A value that the app must check before it sends it (`validOp`, serve's own limits) keeps one too.
+- After the boundary, trust the type. Do not use `any`. Do not use `as` to skip a check. Do not check the shape again
+  in handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
-- Brand ids (`SessionId`, `WorkspaceId`, `ProjectId`). `params-schema.ts` brands them where it parses them, and
-  a row type or a result type carries them. Only `src/ids.ts` applies a brand without a parse: hostd's minting in
-  `db.ts`, the mock's, a client's own composite key, a test's literal. Type an id field or parameter with its brand,
-  never `string`. Never use `as` to put a brand in place.
+- Brand ids (`SessionId`, `WorkspaceId`, `ProjectId`, `ChannelId`, `GroupId`, `MachineId`). The schemas brand them
+  where they parse them. A row type or a result type carries them. Only `src/ids.ts` applies a brand without a parse.
+  The cases are a fresh id (hostd's, the mock's), an id that this side stored or built itself, and a test's literal.
+  Type an id field or parameter with its brand, never `string`. Never use `as` to put a brand in place.
 - Shared code branches on an error's `kind` (`isKind(e, 'busy')`), never on its text. A new branch needs a kind in
-  `ErrorKind` (`src/protocol/rpc.ts`). hostd throws a `HostError` with it, the wire and each transport carry it, and the
-  mock throws it too. Match only the text of an external tool (git, gh, ssh stderr).
+  `ErrorKind` (`src/protocol/rpc.ts`). hostd throws a `HostError` with the kind. The wire and each transport
+  carry it. The mock throws it too. Match only the text of an external tool (git, gh, ssh stderr).
 
 ## One owner per rule
 
@@ -95,33 +91,32 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   it with a test.
 - A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory line (`LINE`,
   `canMove`), what a place means (`hasPr`, `isOffLine`, `takesWip`…), `landed`, the session predicates `midTurn` and
-  `settled`. Keep
-  `src/protocol/**` free of zod and node imports, because the app bundles it.
+  `settled`. Keep `src/protocol/**` free of zod and node imports, because the app bundles it.
 - The order of the factory steps and the goal of each outcome live in `LINE` (`src/protocol/factory-steps.ts`). `nextOf`
   reads them. `canMove` holds only the fixed moves. hostd moves an item only through `advance` or `transition`, which
   checks `reaches`. The mock uses the same functions. Never write a list of places inline, in TypeScript or SQL. Use a
   predicate over the place (`inPlaces` builds the SQL `IN` from one).
-- A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`, chat state
-  (`chatMark`, `waits`, `msg`) to `store.ts`, the factory lane and its needs (`needOf`) to `lane.ts`. The two
-  frontends only render.
+- A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`. Chat state
+  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `lane.ts`. What an item needs from the human
+  (`needOf`) is hostd's rule too, so it is in `src/protocol/factory-waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
-- A value that you keep for a time is a `ttlCache` (`src/cache.ts`, zod- and node-free): `get`/`peek`, the
-  single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`. Use a finite
-  `max` only when a cache miss reads the values again. A record that a contract counts on (a dedupe, a
-  limit's counter) sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by capacity.
+- If you keep a value for a time, use a `ttlCache` (`src/cache.ts`, zod- and node-free). Never use a `Map` of
+  `{ at, … }`. Use a finite `max` only when a cache miss reads the values again. A contract can count on a record (a
+  dedupe, a limit's counter). Such a record sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by
+  capacity.
 - Do not work around a shared owner's limit in one caller. If a comment must say "the shared one would break this",
-  fix the owner and move all callers in the same PR. If that is too large, tell the human.
+  fix the owner. Move all callers in the same PR. If that is too large, tell the human.
 - Delete what nothing uses. Grep for dynamic use (``t(`prefix.${x}`)``) first.
-  - An export without an importer loses `export`. Then it goes if its file does not use it either.
+  - An export without an importer loses `export`. If its file does not use it either, it goes.
   - An i18n key without a `t()` goes from both `en.ts` and `ru.ts`.
   - A CSS class without a `className` goes.
   - Generated code that you import one type from does not belong in the repo. Write that type.
 
 ## Architecture
 
-- A module has one context. Above ~1.5k lines, or with several unrelated state owners, split it by context. Do not
-  make it larger. Put new code into the module that owns its context, not into the composition root.
+- A module has one context. If it is above ~1.5k lines or has several unrelated state owners, split it by context. Do
+  not make it larger. Put new code into the module that owns its context, not into the composition root.
 - An external system is behind a port: an interface with one implementation for each system.
   - Trackers: `TrackerPort` in `src/tickets-port.ts`, implemented in `src/tickets-<tracker>.ts`.
   - Agents: `AdapterFactory` in `src/protocol/adapter.ts`, implemented in `src/adapters/`.
@@ -138,8 +133,8 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - A behaviour change goes in its own commit and says so in its message. It needs the human's decision.
 - Each step is its own PR. It gets an independent review, and runs its zones' tests one time, before the PR. Fix the
   review's findings, or say in the PR why one waits.
-- Then `main` can move. Rebase onto it. A clean rebase needs only `bun run check` and a green CI: no second gate, no
-  second test run.
+- Then `main` can move. If it moves, rebase onto it. A clean rebase needs only `bun run check` and a green CI. It needs
+  no second gate and no second test run.
 - Run the zones' tests again only after you resolve a conflict in code by hand.
 - `src/i18n/en.ts` and `ru.ts` merge as a union (`.gitattributes`): two new keys never conflict. Two edits of one key
   keep both lines, and `bun run check` fails on them (TS1117 or a syntax error). Keep one line.
@@ -149,7 +144,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 
 ## Stacked PRs
 
-- A PR that needs another open PR goes on top of it in a GitHub stack. Do not wait for the merge, and do not put
+- A PR that needs another open PR goes on top of it in a GitHub stack. Do not wait for the merge. Do not put
   both steps in one branch. Independent PRs never go into a stack.
 - Use `gh stack` (`gh extension install github/gh-stack`). Each layer is one branch `duckdock/<name>`.
 - Start with `gh stack init --base main duckdock/<a>`. Add each next layer with `gh stack add duckdock/<b>`.
@@ -178,8 +173,8 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   `deps`. Two zones are `feat(app,tui)`. A change across the repo has no scope.
 - The squash merge adds `(#n)` to the subject.
 - `!` after the scope (`feat(factory)!: …`) marks a minor release. It takes one of three cases, and the body names it:
-  - The human must act after the update: a settings format changed, a feature or a command is gone, data or state is
-    lost. The body says `Breaking: <what to do>`. The release notes put it in `## What to do`.
+  - The human must act after the update. The cause is a changed settings format, a feature or a command that is gone, or
+    lost data or state. The body says `Breaking: <what to do>`. The release notes put it in `## What to do`.
   - A new area that the human did not have: a page, a mode, a workflow, an integration. A new button or option is
     not one.
   - A full rework of an important area (the factory line, the board, the chat layout). A polish of it is not one.
@@ -187,7 +182,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   decision.
 - The PR title is the subject. The squash makes the PR body the commit body. The body tells what the diff cannot
   show: the intent, the constraints, what stays as is and why. If you tested the behaviour, give what you checked
-  and the result. For UI work, add the design line. Do not tell the edits or list the files. Do not write test
+  and the result. Do not tell the edits or list the files. Do not write test
   counts or the CI state.
 - A branch is `duckdock/<name>`.
 - The repo is public. Write no private path, host name, tracker link or other private project in code, a commit or a PR.
@@ -201,12 +196,13 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   - Do not repeat what the screen already shows beside the text.
   - A hint says what happens for the human, not how the code does it. Name the one who acts.
   - Use the words that people commonly use for the thing, not a literal translation of the other language.
-  - A button or a switch option has one to three words, four at most, plus a name such as a host or a branch. The
-    details go to the row's hint: check that it has one.
+  - A button or a switch option has one to three words, four at most. It can also have a name, such as a host or
+    a branch. The details go to the row's hint. Check that the row has a hint.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
-  - Never cut a warning about safety, data loss or a confirmation. Make it shorter, with its condition.
+  - Never cut a warning about safety, data loss or a confirmation. Make it shorter, but keep its condition.
 - Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings-layers.ts`).
-- Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24).
+- Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24). They do not keep the
+  20-word and one-idea limits.
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the
   owner".
 - No emoji, no exclamation marks. Do not write "AI", "smart", "magical", "powerful", "supercharge", "unleash",
@@ -218,5 +214,5 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 
 - A branch belongs to one workspace only.
 - Set work aside with a WIP commit, never `git stash`. All worktrees share the stash stack.
-- Push with `git push -u origin HEAD` and open a PR with `--head "$(git branch --show-current)"`. Never type a branch
-  name: hostd renames a workspace's placeholder branch after the chat's title, so the session-start name goes stale.
+- Push with `git push -u origin HEAD`. Open a PR with `--head "$(git branch --show-current)"`. Never type a branch
+  name. hostd renames a workspace's placeholder branch after the chat's title, so the session-start name goes stale.

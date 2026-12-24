@@ -22,7 +22,7 @@ mkdir "$tmp/dl"
 files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip THIRD_PARTY_NOTICES.md"
 gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
-# The notes are public (AGENTS.md, Release): the tap and duckdock.dev's changelog show them. The images and
+# The notes are public (.agents/rules/release.md): the tap and duckdock.dev's changelog show them. The images and
 # videos they link on the tap's release go public too, and nothing else (release.sh checks the same pattern).
 gh release view "$tag" -R "$src" --json body -q .body >"$tmp/notes.md"
 media=$(grep -oE "github\.com/$tap/releases/download/$rel/[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp|mp4|webm)" "$tmp/notes.md" | sed 's|.*/||' | sort -u)

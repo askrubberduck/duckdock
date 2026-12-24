@@ -6,6 +6,8 @@ paths:
   - "src/agents.ts"
   - "src/install-cmd.ts"
   - "src/hostd/accounts.ts"
+  - "src/hostd/host-status.ts"
+  - "src/hostd/marketplaces.ts"
   - "src/hostd/updates.ts"
   - "src/hostd/usage-scan.ts"
   - "src/client/native.ts"
@@ -13,10 +15,10 @@ paths:
 ---
 # Agent adapters
 
-- Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients read it), in the
-  agent's adapter module, or in a per-agent table in the module that owns the operation. Never in an
-  `agent === '…'` branch.
-- A table of every agent is a full `Record<AgentKind, …>`, with `null` for "none". Never `Partial`: a new agent
+- Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`), in the agent's adapter module, or in a per-agent table.
+  Such a table is in the module that owns the operation. Never put these facts in an `agent === '…'` branch.
+  `AGENT_TRAITS` is zod- and node-free, because hostd and the clients read it.
+- A table of every agent is a full `Record<AgentKind, …>`, with `null` for "none". Never use `Partial`: a new agent
   must get a type error there.
 - A subagent has one call: the call that started it. Its steps and progress (`parent`), its task (`tool`) and its end
   name that call, also after it gets more work. The conformance suite checks this (`resub`).
@@ -29,11 +31,12 @@ paths:
    (`src/adapters/index.ts`). An ACP agent passes `AcpHooks` to `acpAdapter` (`src/adapters/acp.ts`).
 4. Add a fake CLI (`src/adapters/fixtures/fake-<agent>.ts`), a recorded fixture, and its row in `RIGS`
    (`src/adapters/conformance.test.ts`). It passes the conformance suite.
-5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` (`src/client/native.ts`),
-   `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/accounts.ts`), `MARKETS`, `LISTS` and `PRESENT`
-   (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/server.ts`), and the mock's hosts and
-   seed (`src/client/mock/`).
-6. Add its look: `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its colour
-   `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/style-*.css`, `src/tui/views.tsx`), and its i18n keys in
-   `en.ts` and `ru.ts`. Typecheck does not find the i18n keys: grep for an existing agent's.
-7. With transcripts, add its scanner to `src/hostd/usage-scan.ts`.
+5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` and `LOGOUT_ARGS`
+   (`src/client/native.ts`), `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/accounts.ts`), `MARKETS`,
+   `LISTS` and `PRESENT` (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/host-status.ts`), and
+   the mock's hosts and seed (`src/client/mock/`).
+6. Add its look: `AGENT_NAME` and `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its
+   colour `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/ui/ui-components.css`, `src/app/style-*.css`,
+   `src/tui/views.tsx`), and its i18n keys in `en.ts` and `ru.ts`. Typecheck does not find the i18n
+   keys: grep for an existing agent's.
+7. If the agent has transcripts, add its scanner to `src/hostd/usage-scan.ts`.

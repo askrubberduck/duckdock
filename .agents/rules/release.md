@@ -18,11 +18,11 @@ paths:
 `release.sh` refuses in these conditions:
 - outside the main checkout (the first entry of `git worktree list`);
 - on a dirty tree (a dirty tree stamps `-dirty` into the build id);
-- behind `origin/main`;
+- when `HEAD` is not the latest `origin/main`;
 - without a certificate that signs the app (`desktop/README.md`, "Signature");
-- with only release commits since the last tag;
+- with only release commits since the last tag (only when it runs with no arguments);
 - without the notes file;
-- with a linked media file that it cannot find.
+- with a linked media file that it cannot find, or that breaks the rules of "Media".
 
 With no arguments, the script is the `[factory.release]` recipe (`.duckdock/settings.toml`). hostd runs it in its own
 detached worktree at `origin/main`. It bumps the newest tag and installs the packages itself.
@@ -39,9 +39,9 @@ The commit subjects since the last tag set the version:
 
 ## Title
 
-The first line of the notes file is the image alone. The release title is `vX.Y.Z — <image>`.
+The first line of the notes file is the title phrase alone. The release title is `vX.Y.Z — <phrase>`.
 
-The image is one lowercase phrase of at most 8 words and one idea. It tells the main change as the human sees it,
+The title phrase is lowercase, with at most 8 words and one idea. It tells the main change as the human sees it,
 as in the skills repo: `v3.24.0 — the duck gets its own folder`. Do not put a type, a zone or a code name in it.
 
 ## Public notes
@@ -49,8 +49,8 @@ as in the skills repo: `v3.24.0 — the duck gets its own folder`. Do not put a 
 The notes are public. `scripts/brew-release.sh` copies them to the tap's release. The changelog of duckdock.dev reads
 them from there. Their reader does not know the repo. So the notes contain:
 - no refs (`#n`, `DD-n`) and no "your decision";
-- nothing about how duckdock itself is made. Put these in the PR body: gate, review, test counts, CI, release
-  recipe, version rules, AGENTS.md, repo scripts, the repo's own factory line.
+- nothing about how duckdock itself is made: gate, review, test counts, CI, release recipe, version rules,
+  AGENTS.md, repo scripts, the repo's own factory line.
 
 ## Story (the human, 2026-11-24)
 
@@ -62,8 +62,8 @@ The notes tell the release as a story for a person who never saw the code.
   in its text how to turn it on ("turn on the Factory lab in Settings").
 - Do not show the insides. No process or module names (hostd, serve, a tick, a pass). No setting keys that the human
   does not type. No query counts. Tell what the human sees, where, and why it is important to them.
-- A behaviour change is a sentence in its topic: what the human gets now, and what to do for the old way. Do not
-  write a "Behaviour change." label.
+- A behaviour change is a sentence in its topic. It says what the human gets now, and what to do for the old way. Do
+  not write a "Behaviour change." label.
 - Use the duck's voice: dry, a little tired, technically exact. The duck tells what
   bothered it and what it did about it.
 - The lead gives the punchline first and ends with something true.
@@ -98,8 +98,9 @@ The release body covers the changes since the last tag, in this order:
 
 ## Publish
 
-1. Publish the release (not a prerelease). This starts `.github/workflows/brew.yml` (`scripts/brew-release.sh`) and
-   `.github/workflows/page.yml` (`scripts/page-apps.sh`, the page on `app.duckdock.dev` for direct devices).
+1. `release.sh` publishes the release (not a prerelease). This starts `.github/workflows/brew.yml`
+   (`scripts/brew-release.sh`) and `.github/workflows/page.yml` (`scripts/page-apps.sh`, the page on
+   `app.duckdock.dev` for direct devices).
 2. Watch both runs. Make sure that `https://app.duckdock.dev/versions.json` starts with the new version.
 3. Make sure that the tap's `Casks/duckdock.rb` has the new version.
 4. To run them again: `gh workflow run brew -f tag=vX.Y.Z`, `gh workflow run page`.
