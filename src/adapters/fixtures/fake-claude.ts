@@ -1,12 +1,12 @@
 // Stand-in for the claude CLI under the Agent SDK (stream-json both ways): answers every control request with
 // success, and on each user message replays the next turn of FAKE_CLAUDE_TURN: a jsonl of SDK messages whose
 // {"next": true} lines end turns (the last repeats); a {"sleep": ms} line waits. FAKE_CLAUDE_SESSION: the session id
-// every message carries. FAKE_CLAUDE_LOG: a file each stdin message is appended to, a JSON line, after an {"argv"} line
-// of the CLI's own arguments. FAKE_CLAUDE_REFUSE: a control request subtype answered with an error.
+// every message carries (a resumed one keeps its own). FAKE_CLAUDE_LOG: a file each stdin message is appended to, a
+// JSON line, after an {"argv"} line of the CLI's own arguments. FAKE_CLAUDE_REFUSE: a control request subtype answered with an error.
 // A user text picks a turn of its own instead, which takes no turn of the file: "hang" waits for an interrupt, then
-// ends as the CLI's interrupted turn does; "die" exits with 3; "bad" writes a line that is not JSON, then a short
-// answer; "ask" asks can_use_tool for a Bash call and reports the call run (allow) or refused (deny); "plan" asks
-// ExitPlanMode, and an allow's setMode is the CLI's next status.
+// ends as the CLI's interrupted turn does; "talk" does so after an init and an answer; "die" exits with 3; "bad" writes
+// a line that is not JSON, then a short answer; "ask" asks can_use_tool for a Bash call and reports the call run
+// (allow) or refused (deny); "plan" asks ExitPlanMode, and an allow's setMode is the CLI's next status.
 // Remote Control: it takes the link (a reattached id stays), and "web …" makes it act as a human on claude.ai would
 // have it, in the messages claude 2.1.357 sent for each: "web said" a message with an image; "web allow" and "web
 // deny" an ask answered there (a ticket_edit's call would be under way); "web plan" a plan approved there, the CLI
@@ -18,8 +18,9 @@ import { join } from "node:path";
 const turns = (await Bun.file(join(import.meta.dir, process.env.FAKE_CLAUDE_TURN ?? "claude-turn.jsonl")).text()).trim().split(/^\{"next": ?true\}\n/m);
 let n = 0;
 const base = { session_id: "fake-claude-session", uuid: "00000000-0000-0000-0000-000000000000" };
+const resumed = /(?:^| )--resume[ =](\S+)/.exec(process.argv.join(" "))?.[1];
 const out = (m: unknown) => process.stdout.write(JSON.stringify(m) + "\n");
-const say = (x: object) => out({ ...base, ...x, ...(process.env.FAKE_CLAUDE_SESSION && { session_id: process.env.FAKE_CLAUDE_SESSION }) });
+const say = (x: object) => out({ ...base, ...x, ...(process.env.FAKE_CLAUDE_SESSION && { session_id: resumed ?? process.env.FAKE_CLAUDE_SESSION }) });
 if (process.env.FAKE_CLAUDE_LOG) appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ argv: process.argv.slice(2) }) + "\n");
 
 const replies = new Map<string, (r: any) => void>();
@@ -80,7 +81,11 @@ async function web(what: string, m: any) {
 }
 async function special(said: string, m: any) {
   if (said.startsWith("web ")) return web(said.slice(4), m);
-  if (said === "hang") {
+  if (said === "hang" || said === "talk") {
+    if (said === "talk") {
+      say({ type: "system", subtype: "init" });
+      text("on it");
+    }
     await new Promise<void>((r) => (interrupted = r));
     return result({ subtype: "error_during_execution", is_error: true, errors: ["[Request interrupted by user]"] });
   }
@@ -127,7 +132,7 @@ for await (const line of console) {
   if (m.type !== "user") continue;
   const c = m.message?.content;
   const said = typeof c === "string" ? c : c?.find?.((b: { type: string }) => b.type === "text")?.text;
-  if (["hang", "die", "bad", "ask", "plan"].includes(said) || said?.startsWith("web ")) {
+  if (["hang", "talk", "die", "bad", "ask", "plan"].includes(said) || said?.startsWith("web ")) {
     void special(said, m);
     continue;
   }

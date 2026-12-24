@@ -123,6 +123,7 @@ export interface AdapterStart {
   agentPid?: (pid: number) => void
 
   resume?: string // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
+  forked?: boolean // the chat came from another one: the name its resumed session has at the start is not the chat's
   emit: (e: AdapterEvent) => void
   // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
   beforeTool: () => Promise<void>

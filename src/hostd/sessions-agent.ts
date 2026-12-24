@@ -213,6 +213,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       return factory(s.agent)({
         ...plain,
         resume: resumed ?? undefined,
+        ...(o.handoffFrom && { forked: true }),
         // a paid suggestion only where the human writes: no reviewer's, read-only or factory chat
         ...(AGENT_TRAITS[s.agent].suggest === 'paid'
           && !readsOnly(o)
