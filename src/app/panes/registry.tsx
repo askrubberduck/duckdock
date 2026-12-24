@@ -138,6 +138,7 @@ export function mainPane(
           <ScreenPane
             client={client}
             host={here.host.name}
+            project={here.ws.projectId}
             workspace={here.ws.id}
             ask={x.screen}
             active={on}

@@ -13,10 +13,12 @@ import {
   screenFrames,
   type ScreenInput,
   type ScreenState,
+  type Session,
   type Workspace,
 } from '../protocol.ts'
 import { setEnv, sh } from '../test-hostd.ts'
-import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 
 afterEach(cleanup)
 
@@ -233,4 +235,131 @@ test.skipIf(!chrome)(
     }
   },
   120_000,
+)
+
+// What an agent meets: names, a list, a password, a bar that covers a button, a frame, an error and a failed request.
+const FORM = `<!doctype html><title>Form</title><style>#bar{position:fixed;bottom:0;height:60px;width:100%;background:red}</style>
+<h1 onclick="fetch('/did?x'+event.clientX)">Nest</h1><fieldset disabled><input aria-label=Off></fieldset><input aria-label=Name value=old oninput="fetch('/did?name='+this.value)"><input type=password aria-label=Key value=quack123>
+<select aria-label=Size onchange="fetch('/did?size='+this.value)"><option value=s>Small</option><option value=l>Large</option></select>
+<iframe title=In srcdoc="<button onclick=&quot;parent.fetch('/did?inner')&quot;>Inner</button>"></iframe><div style="height:3000px"></div>
+<button onclick="fetch('/did?save');this.replaceWith('Saved')">Save</button><div style="height:900px"></div><button id=low style="position:fixed;bottom:10px">Low</button><div id=bar></div>
+<script>console.error('bad egg',{n:1});fetch('/missing')</script>`
+
+test.skipIf(!chrome)(
+  'screen.look, act, logs, open: an agent reads the page and acts on it by refs; the human takes the screen from it',
+  async () => {
+    const did: string[] = []
+    const site = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(r) {
+        const u = new URL(r.url)
+        if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
+        if (u.pathname !== '/') return new Response('', { status: 404 })
+        return new Response(FORM, { headers: { 'content-type': 'text/html' } })
+      },
+    })
+    const dir = await repo(),
+      bin = await temp(),
+      a = agent('hang'),
+      { path } = await start(dir, a.factory),
+      { call } = await client(path)
+    const p = await call<Project>('project.add', { path: dir }),
+      ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' }),
+      s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+    await call('session.send', { session: s.id, text: 'go' })
+    await until(() => a.tokens.length > 0, 5000, 'its token')
+    const token = a.tokens[0]!,
+      ours = { token, description: 'a check' },
+      human = limits.screenHumanMs
+    const PATH = process.env.PATH
+    try {
+      setEnv('PATH', `${bin}:${PATH}`)
+      sh(bin, 'google-chrome', `exec ${chrome} --no-sandbox "$@"`)
+      await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'refused' }) // the lab is off
+      await call('settings.labs', { board: true, artifacts: true, browser: true })
+      await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'absent' })
+      await expect(call('screen.open', { ...ours, url: 'file:///etc/passwd' })).rejects.toThrow('http')
+      await expect(call('screen.open', { ...ours, url: 'http://127.0.0.1:1/' })).rejects.toThrow('did not load')
+      const page = await call('screen.open', { ...ours, url: `http://127.0.0.1:${site.port}/`, size: 'phone' })
+      expect(page).toMatchObject({ title: 'Form', width: 390, height: 844, touch: true, loading: false })
+
+      type Look = { tree: string; shot?: string }
+      const look = await call<Look>('screen.look', { token }),
+        ref = (what: string, tree = look.tree) => new RegExp(`(e\\d+) ${what}`).exec(tree)?.[1] ?? `none: ${tree}`
+      const act = (x: object) => call('screen.act', { ...ours, ...x })
+      expect(await new Bun.Image(Buffer.from(look.shot!, 'base64')).metadata()).toMatchObject({
+        width: 390,
+        height: 844,
+      })
+      expect(look.tree).toContain('heading "Nest" level=1')
+      expect(look.tree).toContain('textbox "Name" value="old"')
+      expect(look.tree).not.toContain('quack123')
+      expect((await call<Look>('screen.look', { token, shot: false, ref: ref('Iframe') })).tree).toMatch(
+        /^e\d+ Iframe.*\n.*button "Inner"$/,
+      )
+
+      await act({ do: 'type', ref: ref('textbox "Name"'), text: 'new' })
+      await act({ do: 'type', ref: ref('combobox "Size"'), text: 'Large' })
+      await act({ do: 'click', ref: ref('button "Inner"') })
+      await act({ do: 'click', ref: ref('button "Save"') }) // far below
+      await until(() => did.length >= 4, 5000, 'its acts')
+      expect(did.sort()).toEqual(['inner', 'name=new', 'save', 'size=l'])
+      await expect(act({ do: 'click', ref: ref('button "Save"') })).rejects.toMatchObject({ kind: 'stale' }) // it went
+      await expect(act({ do: 'click', ref: ref('button "Low"') })).rejects.toThrow('behind div "bar"')
+      for (const x of ['button "Low"', 'textbox "Off"'])
+        // the text never goes to the field that has the focus
+        await expect(act({ do: 'type', ref: ref(x), text: 'x' })).rejects.toThrow('takes no text')
+      // a page with no layout for a phone is shown smaller, 390 for 980: a place in the picture is another one on the page
+      await act({ do: 'scroll', ref: ref('heading') })
+      await act({ do: 'click', x: 100, y: 15 })
+      await until(() => did.some((x) => x.startsWith('x')), 5000, 'the click by its place')
+      expect(did.find((x) => x.startsWith('x'))).toBe('x251')
+
+      const { logs } = await call<{ logs: { kind: string; text: string }[] }>('screen.logs', { token, errors: true })
+      expect(logs.map((l) => l.text)).toContainEqual(expect.stringMatching(/^bad egg \{n: 1\}/))
+      expect(logs).toContainEqual({ kind: 'failed', text: `404 GET http://127.0.0.1:${site.port}/missing` })
+
+      // a viewer: it is told who has the screen, and its input takes it
+      const told: unknown[] = [],
+        take = screenFrames(),
+        read = new TransformStream<Uint8Array, Uint8Array>(),
+        w = read.writable.getWriter()
+      const v = await Bun.connect({
+        unix: path,
+        socket: { data: (_, b) => void w.write(new Uint8Array(b)), close: () => void w.close().catch(() => {}) },
+      })
+      const size = { width: 400, height: 600, touch: false }
+      v.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace: ws.id, codecs: [], ...size } }))
+      void (async () => {
+        for await (const b of afterAnswer(read.readable))
+          for (const f of take(b)) {
+            if (f.kind === SCREEN_FRAME.agent) told.push(JSON.parse(new TextDecoder().decode(f.data)))
+            v.write(rpcLine({ do: 'ack', seq: f.seq }))
+          }
+      })()
+      await until(() => told.length > 0, 10_000, 'the agent has it')
+      expect(await act({ do: 'scroll', dy: -5000 })).toMatchObject({ width: 390 }) // the size it works at stays
+      v.write(rpcLine({ do: 'take' }))
+      await until(() => told.at(-1) === null, 5000, 'the human has it')
+      await expect(act({ do: 'key', key: 'Enter' })).rejects.toMatchObject({ kind: 'busy' })
+      expect((await call<Look>('screen.look', { token })).tree).toContain('Nest') // it still sees
+      limits.screenHumanMs = 0
+      await act({ do: 'type', ref: ref('textbox "Name"'), text: '' })
+      await until(() => did.includes('name='), 5000, 'the field empty')
+      expect(told.at(-1)).toHaveProperty('at')
+
+      await call('screen.clear', { project: p.id })
+      await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'absent' })
+      v.end()
+      expect(await call('screen.open', { ...ours, url: `http://127.0.0.1:${site.port}/` })).toMatchObject({
+        title: 'Form',
+      })
+    } finally {
+      limits.screenHumanMs = human
+      setEnv('PATH', PATH)
+      await site.stop(true)
+    }
+  },
+  60_000,
 )

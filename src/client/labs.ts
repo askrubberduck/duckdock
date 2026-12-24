@@ -10,6 +10,7 @@ export const SHARED_LABS = ['board', 'artifacts'] as const satisfies readonly La
 export const sharedLabs = (on: Lab[]) => ({
   board: on.includes('board'),
   artifacts: on.includes('artifacts'),
+  browser: on.includes('browser'),
   ...VIEWS_OFF,
 })
 // A moved panel's copy (prefs.dockCopy) cannot turn a lab that the hosts follow.

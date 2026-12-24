@@ -5,28 +5,30 @@ import { useEffect, useRef, useState } from 'react'
 
 import { msg } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { isKind, type ScreenState, type WorkspaceId } from '../protocol.ts'
+import {
+  isKind,
+  type ProjectId,
+  SCREEN_SIZES,
+  type ScreenSizeName,
+  type ScreenState,
+  type WorkspaceId,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { isPhone, touch } from './phone.tsx'
 import { useEcho } from './screen-echo.tsx'
 import { barAddress, screenInput, shortAddress, webAddress } from './screen-input.ts'
 import { type Player, screenPlayer } from './screen-player.ts'
-import { copy } from './tauri.ts'
-import { Chip } from './ui/menu.tsx'
-import { Empty, IconButton, Loading } from './ui/ui.tsx'
+import { copy, isRemote } from './tauri.ts'
+import { Icon } from './ui/icons.tsx'
+import { Chip, MenuButton } from './ui/menu.tsx'
+import { asked, ConfirmDialog, Empty, IconButton, Loading } from './ui/ui.tsx'
 
 // url: the page to go to; a new object for each ask, taken once.
 export type ScreenAsk = { url?: string }
 const taken = new WeakSet<ScreenAsk>()
 
-const SIZES = {
-  computer: { width: 1280, height: 800, touch: false },
-  tablet: { width: 820, height: 1180, touch: true },
-  phone: { width: 390, height: 844, touch: true },
-}
-type Size = keyof typeof SIZES
 // This device's own kind: a page of that kind takes the tab's size.
-const ownSize = (): Size => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
+const ownSize = (): ScreenSizeName => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
 const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (params-screen-schema.ts)
 const RESIZE_MS = 200
 
@@ -40,6 +42,7 @@ const INSTALL: Record<string, string> = {
 export function ScreenPane({
   client,
   host,
+  project,
   workspace,
   ask,
   active,
@@ -48,6 +51,7 @@ export function ScreenPane({
 }: {
   client: WsClient
   host: string
+  project: ProjectId
   workspace: WorkspaceId
   ask: ScreenAsk
   active: boolean
@@ -65,9 +69,11 @@ export function ScreenPane({
     [phase, setPhase] = useState<'opening' | 'open' | 'cut'>('opening'),
     [error, setError] = useState<unknown>(),
     [tries, setTries] = useState(0),
-    [size, setSize] = useState<Size>(own),
+    [size, setSize] = useState<ScreenSizeName>(own),
     [typed, setTyped] = useState<string>(), // the address as edited; undefined: the page's
     [bad, setBad] = useState(false),
+    [agent, setAgent] = useState(false), // it has the screen now
+    [clearing, setClearing] = useState(false), // the profile: asked
     [platform, setPlatform] = useState(''),
     [room, setRoom] = useState({ width: 0, height: 0 })
   const echo = useEcho(state?.field ?? '', own !== 'computer')
@@ -79,7 +85,7 @@ export function ScreenPane({
       el = box.current!
     return s === own
       ? { width: side(el.clientWidth), height: side(el.clientHeight), touch: own !== 'computer' }
-      : SIZES[s]
+      : SCREEN_SIZES[s]
   }
   const open = (url: string) => player.current?.input({ do: 'open', url })
   const openAsk = () => {
@@ -117,6 +123,13 @@ export function ScreenPane({
         page.current = s.url || page.current
         setState(s)
       },
+      agent: (a) => {
+        setAgent(!!a)
+        const c = canvas.current!.getBoundingClientRect(),
+          b = box.current!.getBoundingClientRect(),
+          k = c.width / (p.state?.width ?? c.width)
+        if (a?.at) echo.acted(c.left - b.left + a.at.x * k, c.top - b.top + a.at.y * k)
+      },
       drew: echo.drew,
       open: () => {
         up.current = true
@@ -125,7 +138,7 @@ export function ScreenPane({
         if (now.width !== asked!.width || now.height !== asked!.height) p.input({ do: 'size', ...now })
         openAsk()
       },
-      cut: () => ((up.current = false), (fresh = true), setPhase('cut')),
+      cut: () => ((up.current = false), (fresh = true), setAgent(false), setPhase('cut')),
       fail: setError,
     })
     player.current = p
@@ -178,13 +191,14 @@ export function ScreenPane({
     named(shortAddress(url))
   }, [url])
 
-  const pick = (s: Size) => {
+  const pick = (s: ScreenSizeName) => {
     setSize(s)
     cur.current.size = s
     player.current?.input({ do: 'size', ...look() })
   }
   const go = (to: 'back' | 'forward' | 'reload') => player.current?.input({ do: 'go', to })
-  const sizeHint = (s: Size) => (s === own ? t('screen.asTab') : `${SIZES[s].width}×${SIZES[s].height}`)
+  const sizeHint = (s: ScreenSizeName) =>
+    s === own ? t('screen.asTab') : `${SCREEN_SIZES[s].width}×${SCREEN_SIZES[s].height}`
   const live = phase === 'open' && !error
   const fit = state && Math.min(1, room.width / state.width, room.height / state.height)
   return (
@@ -236,7 +250,7 @@ export function ScreenPane({
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setTyped(undefined), setBad(false))}
         />
-        <Chip<Size>
+        <Chip<ScreenSizeName>
           title={t('screen.size')}
           value={size}
           options={[
@@ -255,7 +269,24 @@ export function ScreenPane({
             onClick={() => keys.current?.focus({ preventScroll: true })}
           />
         )}
+        {!isRemote && (
+          <MenuButton
+            className="icon"
+            label={t('menu.more')}
+            items={() => [{ label: t('screen.clear'), danger: true, act: () => setClearing(true) }]}
+          >
+            <Icon name="more" />
+          </MenuButton>
+        )}
       </form>
+      {clearing && (
+        <ConfirmDialog
+          text={asked(t('screen.clearQ'), t('screen.clearNote'))}
+          label={t('screen.clear')}
+          close={() => setClearing(false)}
+          act={() => client.call(host, 'screen.clear', { project }).catch(setError)}
+        />
+      )}
       <div
         ref={box}
         className="screen-room"
@@ -276,6 +307,21 @@ export function ScreenPane({
           </div>
         )}
         {echo.view}
+        {agent && live && (
+          <div
+            className="screen-agent"
+            role="status"
+          >
+            {t('screen.agent')}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => player.current?.input({ do: 'take' })}
+            >
+              {t('screen.take')}
+            </button>
+          </div>
+        )}
         <textarea
           ref={keys}
           className="screen-keys"

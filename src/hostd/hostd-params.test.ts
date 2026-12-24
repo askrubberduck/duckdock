@@ -51,6 +51,10 @@ const bad: Partial<Record<Method, [object, string]>> = {
     'options must be up to 6, each a label of 1 to 80 characters',
   ],
   'factory.dispute_open': [{ token, criterion: 'c1', why: '' }, 'why must be 1 to 4000 characters'],
+  'screen.look': [{ token, ref: '#a' }, "ref must be an element's ref from screen_look, like e12"],
+  'screen.logs': [{ token, errors: 1 }, 'errors must be true or false'],
+  'screen.open': [{ token, description: 'd', url: 'file:///etc/passwd' }, 'url must be an http or https address'],
+  'screen.act': [{ token, description: 'd', do: 'eval' }, 'do must be one of click, type, key, scroll'],
 }
 
 test('every agent method refuses malformed params by path, before its handler; an extra key passes', async () => {

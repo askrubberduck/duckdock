@@ -1,9 +1,9 @@
 // hostd's RPC params of a workspace's screen (params-schema.ts PARAMS), and what its viewer sends on the stream.
 import { z } from 'zod'
 
-import { P, chars, int, nonNeg, workspaceId } from './params-base-schema.ts'
-import type { Method } from './protocol.ts'
-import { bool, isNum, isStr, oneOf, rule } from './settings-schema.ts'
+import { P, chars, int, nonNeg, projectId, token, workspaceId } from './params-base-schema.ts'
+import { type Method, SCREEN_SIZES, type ScreenSizeName } from './protocol.ts'
+import { bool, isNum, isStr, oneOf, rule, typed } from './settings-schema.ts'
 
 const between = (lo: number, hi: number) =>
   rule<number>(`a number from ${lo} to ${hi}`, (v) => isNum(v) && v >= lo && v <= hi)
@@ -15,10 +15,26 @@ const side = int.refine((n) => n >= 200 && n <= MAX_SIDE, { error: `200 to ${MAX
 // As typed: a space or an Enter alone is text too.
 const typing = (hi: number) => rule<string>(`1 to ${hi} characters`, (v) => isStr(v) && v.length > 0 && v.length <= hi)
 // No file:, no chrome:, no javascript:.
-const webUrl = rule<string>('an http or https address', (v) => {
-  const u = isStr(v) && v.length <= 8192 ? URL.parse(v) : null
+const isWebUrl = (v: string) => {
+  const u = v.length <= 8192 ? URL.parse(v) : null
   return u?.protocol === 'http:' || u?.protocol === 'https:'
-})
+}
+const webUrl = rule<string>('an http or https address', (v) => isStr(v) && isWebUrl(v))
+
+// A field that an agent sees keeps its type in the tool's schema.
+const num = (lo: number, hi: number) =>
+  typed(
+    (e) => z.number(e),
+    `a number from ${lo} to ${hi}`,
+    (v) => v >= lo && v <= hi,
+  )
+const among = <const T extends readonly string[]>(xs: T) => z.enum(xs, { error: `one of ${xs.join(', ')}` })
+const ref = typed(
+  (e) => z.string(e),
+  "an element's ref from screen_look, like e12",
+  (v) => /^@?e\d+$/.test(v),
+).transform((v) => v.replace('@', ''))
+const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
 
 export const SCREEN_PARAMS = {
   'screen.attach': P({
@@ -27,6 +43,47 @@ export const SCREEN_PARAMS = {
     codecs: z.array(oneOf(['h264']), { error: 'a list' }),
     ahead: bool.optional(),
   }),
+  'screen.clear': P({ project: projectId }),
+  'screen.look': P({
+    ...token,
+    ref: ref.describe('Read only what is under this element').optional(),
+    shot: bool.describe('false: the elements alone, without the picture').optional(),
+  }),
+  'screen.logs': P({ ...token, errors: bool.describe('true: errors and failed requests alone').optional() }),
+  'screen.open': P({
+    ...token,
+    description,
+    url: typed(
+      (e) => z.string(e),
+      'an http or https address',
+      (v) => isWebUrl(v),
+    )
+      .describe('The address; localhost is this host. Unset: the page stays')
+      .optional(),
+    go: among(['back', 'forward', 'reload']).describe('In place of url').optional(),
+    size: among(Object.keys(SCREEN_SIZES) as ScreenSizeName[])
+      .describe('The screen: computer 1280×800, tablet 820×1180, phone 390×844. Unset: as it is')
+      .optional(),
+  }),
+  'screen.act': P({
+    ...token,
+    description,
+    do: among(['click', 'type', 'key', 'scroll']),
+    ref: ref.describe('The element').optional(),
+    x: num(0, MAX_SIDE).describe("click, scroll: a place in screen_look's picture, for what has no ref").optional(),
+    y: num(0, MAX_SIDE).optional(),
+    text: typed(
+      (e) => z.string(e),
+      'up to 20000 characters',
+      (v) => v.length <= 20_000,
+    )
+      .describe('type: with ref it replaces what the field has; for a list, the label of the option')
+      .optional(),
+    key: chars(1, 40).describe('key: Enter, Escape, Tab, ArrowDown, a, Control+a').optional(),
+    dy: num(-10_000, 10_000)
+      .describe('scroll: pixels down, negative up. Unset with a ref: only until it shows')
+      .optional(),
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 export const screenInput = z.discriminatedUnion(
@@ -34,6 +91,7 @@ export const screenInput = z.discriminatedUnion(
   [
     P({ do: z.literal('ack'), seq: nonNeg }), // this frame and all before it are taken
     P({ do: z.literal('again') }), // a frame got lost: a key frame of what is shown now
+    P({ do: z.literal('take') }), // the human takes the screen from the agent; any act of theirs does too
     P({ do: z.literal('open'), url: webUrl }),
     P({ do: z.literal('go'), to: oneOf(['back', 'forward', 'reload']) }),
     P({ do: z.literal('size'), ...size }),
@@ -62,4 +120,5 @@ export const screenInput = z.discriminatedUnion(
   ],
   { error: 'a screen input' },
 )
+export type ScreenDo = Omit<z.infer<(typeof SCREEN_PARAMS)['screen.act']>, 'token' | 'description'>
 export type ScreenInput = z.infer<typeof screenInput>

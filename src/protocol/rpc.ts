@@ -68,6 +68,10 @@ export const AGENT_METHODS = [
   'artifact.reply',
   'url.ask',
   'sandbox.run',
+  'screen.look',
+  'screen.logs',
+  'screen.open',
+  'screen.act',
   'kit.agent_list',
   'kit.agent_read',
   'kit.agent_save',
@@ -197,6 +201,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'folders.allowed',
   'folders.hosts',
   'screen.attach', // a page behind the host's own logins
+  'screen.clear',
 ])
 export type Params<M extends Method> = ParamsOf[M]
 export type Result<M extends Method> = Methods[M]

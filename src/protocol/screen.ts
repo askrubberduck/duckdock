@@ -5,7 +5,18 @@
 // after the frame before it. still: a JPEG at SCREEN_SCALE pixels a CSS pixel, sent once the picture rests; it stands until the next
 // key, delta or jpeg. jpeg: a whole picture at one pixel a CSS pixel, for a viewer without H.264. ahead: a ScreenAhead as
 // JSON, or null: none now. tile: one of its tiles. here: a scroll input's n as JSON; the pictures after it show that place.
-export const SCREEN_FRAME = { state: 0, key: 1, delta: 2, still: 3, jpeg: 4, ahead: 5, tile: 6, here: 7 } as const
+// agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it.
+export const SCREEN_FRAME = {
+  state: 0,
+  key: 1,
+  delta: 2,
+  still: 3,
+  jpeg: 4,
+  ahead: 5,
+  tile: 6,
+  here: 7,
+  agent: 8,
+} as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
 export type ScreenFrameKind = (typeof SCREEN_FRAME)[keyof typeof SCREEN_FRAME]
@@ -21,6 +32,25 @@ export interface ScreenState {
   touch: boolean
   field: '' | 'text' | 'secret' // what the page types into now; secret: a password. '': nothing known
   codec: string // what a VideoDecoder is configured with for the key and delta frames
+}
+
+export interface ScreenAgent {
+  at?: { x: number; y: number } // of the picture: where it acts now
+}
+// The devices that a page is shown as, in CSS pixels.
+export const SCREEN_SIZES = {
+  computer: { width: 1280, height: 800, touch: false },
+  tablet: { width: 820, height: 1180, touch: true },
+  phone: { width: 390, height: 844, touch: true },
+}
+export type ScreenSizeName = keyof typeof SCREEN_SIZES
+// What an agent's call says of the page it leaves.
+export interface ScreenPage extends Pick<ScreenState, 'url' | 'title' | 'loading' | 'width' | 'height' | 'touch'> {}
+// A line of the page's console or network, oldest first. failed: a request with an error or a status from 400. page: the
+// address the tab went to.
+export interface ScreenLog {
+  kind: 'error' | 'warning' | 'log' | 'failed' | 'request' | 'page'
+  text: string
 }
 
 type Rect = { x: number; y: number; width: number; height: number } // CSS pixels

@@ -52,7 +52,8 @@ type Mcp = {
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
     sandbox?: boolean,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run
+    screen?: boolean,
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -329,6 +330,7 @@ export function createSessions({
     ...sandbox,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
+    liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
     async stopAll() {
       cx.down = true
       endWaits() // a turn that waits for a subchat gets its answer as a message after the restart

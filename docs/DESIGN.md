@@ -854,6 +854,8 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
 - PR stack (`.stack-block`): under the PR head, up to 40% of the height, one row a layer. The current
   layer is 500. A layer behind its base is `--warn`. Its acts rebase, sync and retarget each layer.
+- Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
+  `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - Status pane: rows with a label column of min(35%, 112px).
 
 ### 7.6 Factory

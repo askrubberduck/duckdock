@@ -1068,7 +1068,14 @@ export async function startServer(
     ...folders.handlers,
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
-    ...screenHandlers(screens, raw),
+    ...screenHandlers({
+      screens,
+      raw,
+      on: settings.screenOn,
+      caller: (t) => db.get(sessions.chatCaller(t))!,
+      reads: (s) => readsOnly(db.sessionOpts(s.id)),
+      clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
+    }),
   }
   hub.start() // it places its kits here through handlers
 

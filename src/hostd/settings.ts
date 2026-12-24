@@ -548,6 +548,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     boardOn: () => db.settings('labs').board === true,
     // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
     artifactsOn: () => db.settings('labs').artifacts === true,
+    // The Labs' screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
+    screenOn: () => db.settings('labs').browser === true,
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {
@@ -657,8 +659,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const was = db.settings('labs').board === true
-      put('labs', { board: p.board, artifacts: p.artifacts }) // not the views that a client sends (VIEWS_OFF)
+      const { board: on, browser } = db.settings('labs'),
+        was = on === true
+      put('labs', { board: p.board, artifacts: p.artifacts, browser: p.browser ?? browser }) // not the views that a client sends (VIEWS_OFF)
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}

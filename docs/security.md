@@ -138,6 +138,23 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 - A file with a secret's name that the repository already has goes in.
 - The chats of one workspace share one sandbox.
 
+## Screens
+
+A workspace's screen is a page in the host's own Chrome. It is a Labs feature, off by default (`src/hostd/screens.ts`,
+`src/hostd/screen-web.ts`):
+
+- Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
+- Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
+- duckdock talks to Chrome through a pipe. No debugging port is open.
+- An agent reads the page unasked. To open an address or to act on the page, it asks as the chat's permission mode says.
+- Your input takes the screen from the agent.
+- What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
+- «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
+
+**Known limits:**
+
+- In `bypass`, an agent acts unasked on a site where you signed in on the screen. A page can hold text that misleads it.
+
 ## Input at the boundaries
 
 - Each boundary parses its input one time, with one zod schema. The input is RPC params, MCP tool input, settings, and
