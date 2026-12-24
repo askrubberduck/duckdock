@@ -35,6 +35,7 @@ const PULL_MS = 10 * 60_000
 export type SandboxBox = { name: string; workspace: WorkspaceId | null; image: string; up: boolean }
 export type SandboxExec = { code: number | null; output: string; timedOut: boolean }
 export type SandboxEngine = {
+  url: string // HostSettings.sandbox.engine; '' this host's Docker
   state(refresh?: boolean): Promise<SandboxEngineState>
   boxes(): Promise<SandboxBox[]>
   stats(names: string[]): Promise<Map<string, { cpu: number; rss: number }>>
@@ -61,6 +62,7 @@ export type SandboxEngine = {
   ): Promise<SandboxExec>
 }
 
+export const sha = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 24)
 const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
 
 // id: this hostd's own; engine: '' this host's Docker, else HostSettings.sandbox.engine. home: its ssh socket's place.
@@ -181,6 +183,7 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
     })().finally(() => (starting = undefined)))
 
   const self: SandboxEngine = {
+    url: engine,
     async state(refresh) {
       const { state, version, error } = await facts.once('', refresh, read)
       if (state !== 'ready') facts.delete('')

@@ -39,7 +39,7 @@ hostd's factory and sessions are context modules that a root composes:
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published
   files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags),
-  `sessions-sandbox.ts` (a workspace's sandbox: its files, its life; the containers are `sandbox-docker.ts`).
+  `sessions-sandbox.ts` (a workspace's sandbox: its life; its files are `sandbox-files.ts`, the containers `sandbox-docker.ts`).
 - `createTurns` keeps the live chats (`lives`), their events and turns. It builds six parts. Five read `lives`
   through a typed port, never by a global: `sessions-asks.ts` (approvals, questions, dead asks, plans, the auto
   reviewer), `sessions-agent.ts` (the adapter's start, resume and stop, configure), `sessions-output.ts` (streamed
