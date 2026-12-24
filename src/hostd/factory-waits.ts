@@ -51,7 +51,7 @@ export interface WaitFacts extends Pick<
   ver: number
   busy: boolean // its To PR under way
   asking: (Asking & { answered?: boolean }) | null
-  dispute: Dispute | null
+  dispute: (Dispute & { ruled?: boolean }) | null
   ask: { id: string; questions: Question[]; ts: number } | null
   watch: string | null
   blocked: boolean
@@ -87,7 +87,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   dispute: ({ dispute: d }) =>
     d && {
       kind: 'dispute',
-      by: d.verdict ? 'line' : 'human',
+      by: d.ruled ? 'line' : 'human',
       id: String(d.ts),
       since: d.ts,
       criterion: d.criterion,

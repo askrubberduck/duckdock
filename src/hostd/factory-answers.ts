@@ -1,6 +1,5 @@
 import {
   because,
-  settled,
   MAX_ASKS,
   type FactoryItem,
   HostError,
@@ -13,10 +12,18 @@ import {
 } from '../protocol.ts'
 import { COMMENT_MAX } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import { overOf } from './factory-policy-line.ts'
 import { fixedCriterion } from './factory-policy-verdict.ts'
 import { gist } from './factory-policy.ts'
-import { askingOf, droppedOf, type Dispute, type ItemRow } from './factory-store.ts'
+import {
+  askingOf,
+  droppedOf,
+  closing,
+  dueAdd,
+  disputeOf,
+  type Due,
+  type ItemPatch,
+  type ItemRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const HUMAN = { by: 'the human' }
@@ -31,10 +38,9 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
 // What the human answers: the builder's questions and disputes, and whether a delivered document is accepted.
 export function createAnswers(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     chat,
     config,
-    get,
-    gone,
     halted,
     logHere,
     advance,
@@ -43,7 +49,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     hold,
     raw,
     resultOf,
-    send,
     sessions,
     patch,
     settings,
@@ -51,69 +56,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     tell,
     verdictOf,
   } = cx
-  // The human's answer to the builder's question, or their verdict on its dispute, to the builder once its chat is idle,
-  // from the item as stored (tick, the answer, each turn's end).
-  async function replyStep(at: ItemRow) {
-    const r = get(at.project, at.key)
-    if (!r || halted(r.project) || placeOf(r) !== 'build') return
-    const d: Dispute | null = r.dispute ? JSON.parse(r.dispute) : null
-    if (d?.verdict) return disputeReply(r, { ...d, verdict: d.verdict })
-    if (!r.asking) return
-    const over = overOf(r, config(r.project))
-    if (over) return hold(r, over)
-    if (r.answer != null) return reply(r, askingOf(r.asking)!)
-  }
-  // The verdict on the dispute to the builder, once its chat is idle (or failed), as an answer is. by: a rule's
-  // keep (disputeBy).
-  async function disputeReply(
-    r: ItemRow,
-    d: { criterion: string; verdict: 'keep' | 'drop'; note?: string; by?: string },
-  ) {
-    const s = chat(r)
-    if (!s) return gone(r)
-    if (!settled(s.status)) return // its turn's end comes back here
-    patch(r, { dispute: null })
-    if (d.by)
-      return void (await send(
-        r,
-        s.id,
-        `duckdock factory: the factory keeps criterion ${d.criterion}: meet it. Carry on with your task.`,
-        'answer',
-        { dispute: { criterion: d.criterion, verdict: d.verdict } },
-      ))
-    await send(
-      r,
-      s.id,
-      d.verdict === 'drop'
-        ? `duckdock factory: the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${d.note ? ` The human's note: ${d.note}` : ''} Carry on with your task.`
-        : `duckdock factory: the human keeps criterion ${d.criterion}: ${d.note ?? 'it stays'}. Carry on with your task: meet it.`,
-      'answer',
-      { dispute: { criterion: d.criterion, verdict: d.verdict } },
-    )
-  }
-  // The answer to the builder as its next message, once its chat is idle (or failed: a send starts it again).
-  async function reply(r: ItemRow, q: { ts: number }) {
-    const s = chat(r)
-    if (!s) return gone(r)
-    if (!settled(s.status)) return // its turn's end comes back here
-    const text = settings.redactStored(r.answer as string)
-    logHere(
-      r,
-      {
-        code: 'humanAnswered',
-        text: `answered by human after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
-      },
-      HUMAN,
-    )
-    patch(r, { asking: null, answer: null })
-    await send(
-      r,
-      s.id,
-      `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`,
-      'answer',
-      { reply: text },
-    )
-  }
   // The human's verdict on a delivered document. accept: off the line, its ticket told (the document as a comment, then
   // done) unless tracker = false. reject: an attempt, as a review's fail; nothing else is reset.
   async function acceptance(r: ItemRow, accept: boolean, note: string | null) {
@@ -149,24 +91,19 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       return
     }
     const what = note ? because('rejectedNote', { by, note }) : because('rejected', { by })
-    const s = chat(r),
-      back = !!c && leads(r, 'reject') !== 'hold' && !!s
-    // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
-    // leave it delivered with no document.
-    raw.transaction(() => {
-      patch(r, { doc: null })
-      if (!c) hold(r, because('noSettings', {}))
-      else if (leads(r, 'reject') === 'hold') advance(r, 'reject', what, {}, HUMAN)
-      else if (!s) gone(r)
-      else advance(r, 'reject', what, { stall: 0 }, HUMAN)
-    })()
-    if (back)
-      await send(
-        r,
-        s!.id,
-        `duckdock factory: your document was not accepted${note ? `: ${note}` : '.'}\n\nRevise it and hand it in again with the factory_result tool, then stop.`,
-        'rework',
-      )
+    if (!c) return (patch(r, { doc: null }), hold(r, because('noSettings', {})))
+    if (leads(r, 'reject') === 'hold') return void advance(r, 'reject', what, { doc: null }, HUMAN)
+    await mods().sendBack(
+      r,
+      'reject',
+      what,
+      {
+        note: 'rework',
+        text: `duckdock factory: your document was not accepted${note ? `: ${note}` : '.'}\n\nRevise it and hand it in again with the factory_result tool, then stop.`,
+      },
+      {},
+      HUMAN,
+    )
   }
 
   // The human's words as the thread keeps them: the builder gets them whole.
@@ -174,26 +111,48 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     return settings.redact(text, s ? sessions.secrets(s.id) : {})
   }
+  // A message owed to the builder with no move: sent once its turn is over (judgeNow).
+  const owe = (r: ItemRow, m: Due, f: ItemPatch = {}) => {
+    patch(r, { ...f, due: dueAdd(r, m) })
+    bindings.shown(r) // its chat's row: the question is answered
+    mods().soon(r, () => mods().judgeNow(r))
+  }
   // An answer to the builder's question; sent once its turn is over.
   function answerIn(p: { project: ProjectId; key: string; text: string }): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (!p.text.trim()) throw new Error('text must be a non-empty string')
-    if (placeOf(r) !== 'build' || !r.asking || r.answer != null) throw new Error(`${r.key} asks the human nothing now`)
-    patch(r, { answer: p.text.trim() })
-    store.talk(r, 'answer', { by: 'the human', text: safe(r, p.text.trim()) })
-    mods().soon(r, () => replyStep(r))
+    const q = askingOf(r.asking)
+    if (placeOf(r) !== 'build' || !q || closing(r, q)) throw new Error(`${r.key} asks the human nothing now`)
+    const text = settings.redactStored(p.text.trim())
+    raw.transaction(() => {
+      logHere(
+        r,
+        {
+          code: 'humanAnswered',
+          text: `answered by human after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
+        },
+        HUMAN,
+      )
+      store.talk(r, 'answer', { by: 'the human', text: safe(r, p.text.trim()) })
+      owe(r, {
+        note: 'answer',
+        reply: text,
+        closes: q.ts,
+        text: `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`,
+      })
+    })()
     return mods().view(r)
   }
   // On the open dispute, by the human or a rule of the foreman's level (it only keeps, with no note); the builder is
-  // told once its turn is over (replyStep). drop: the criterion out of this run's reviews from the next round on, by its text; a kind's
+  // told once its turn is over. drop: the criterion out of this run's reviews from the next round on, by its text; a kind's
   // two fixed criteria never (6b), whoever says so.
   function disputeBy(
     p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
     by: string,
   ): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
-    const d = placeOf(r) === 'build' && r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
-    if (!d || d.verdict) throw new HostError('stale', `${r.key} has no open dispute`)
+    const d = placeOf(r) === 'build' ? disputeOf(r) : null
+    if (!d || closing(r, d)) throw new HostError('stale', `${r.key} has no open dispute`)
     if (p.verdict === 'drop' && fixedCriterion(r, d.text))
       throw new Error(`${d.criterion} always holds for this kind of task: it is never dropped`)
     const note = p.note?.trim() || undefined
@@ -202,12 +161,23 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       if (p.verdict === 'drop') logHere(r, `criterion dropped: ${d.text}`)
       store.talk(r, 'ruling', { by, criterion: d.criterion, verdict: p.verdict, ...(note && { note: safe(r, note) }) })
       const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
-      patch(r, {
-        dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(by !== 'the human' && { by }) }),
-        ...(p.verdict === 'drop' && { dropped_criteria: JSON.stringify([...dropped, d.text]) }),
-      })
+      const said =
+        by !== HUMAN.by
+          ? `the factory keeps criterion ${d.criterion}: meet it. Carry on with your task.`
+          : p.verdict === 'drop'
+            ? `the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
+            : `the human keeps criterion ${d.criterion}: ${note ?? 'it stays'}. Carry on with your task: meet it.`
+      owe(
+        r,
+        {
+          note: 'answer',
+          closes: d.ts,
+          dispute: { criterion: d.criterion, verdict: p.verdict },
+          text: `duckdock factory: ${said}`,
+        },
+        p.verdict === 'drop' ? { dropped_criteria: JSON.stringify([...dropped, d.text]) } : {},
+      )
     })()
-    mods().soon(r, () => replyStep(r))
     return mods().view(r)
   }
   // The human's verdict on the open dispute (disputeBy), journaled.
@@ -248,7 +218,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
               ...(options && { options }),
               ts,
             }),
-            answer: null,
             asks: n + 1,
             asks_attempt: r.attempts,
           })
@@ -327,7 +296,6 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       keep: (r, { note }) => ruled(r, 'keep', note),
       dropCriterion: (r, { note }) => ruled(r, 'drop', note),
     } satisfies Partial<Effects>,
-    replyStep,
     disputeBy,
   }
 }

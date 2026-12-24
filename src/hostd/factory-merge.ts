@@ -27,7 +27,6 @@ import { namedRun, runCheck } from './scripts.ts'
 export function createMerge(cx: Deps, mods: () => Ctx) {
   const {
     current,
-    advance,
     bindings,
     config,
     db,
@@ -203,15 +202,9 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     text: string,
     head?: string,
   ) {
-    const s = mods().chat(r)
-    if (!s || leads(r, outcome) === 'hold') return setWait(r, why, head)
-    const moved = advance(r, outcome, why, {
-      merge_why: null,
-      merge_step: null,
-      ...(outcome !== 'behind' && { stall: 0 }),
-    })
-    if (!moved) return // moved during the merge's reads: its builder is not told
-    await mods().send(r, s.id, text, 'rework')
+    if (!mods().chat(r) || leads(r, outcome) === 'hold') return setWait(r, why, head)
+    const f = { merge_why: null, merge_step: null, ...(outcome === 'behind' && { stall: r.stall }) }
+    await mods().sendBack(r, outcome, why, { note: 'rework', text }, f)
   }
   // Its PR conflicts with the base: its builder merges the base in (forward only: the PR's branch is pushed without
   // force). behind: not a conflict; the base moved on, and the forge cannot update the PR.

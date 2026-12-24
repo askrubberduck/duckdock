@@ -20,7 +20,7 @@ import { limits } from './limits.ts'
 // (factory-bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
 // chat's status and its removal, the watchdog's notes, and a limit's resume.
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, gone, halted, logHere, must, hold, sessions, patch, store, verdictOf } = cx
+  const { bindings, chat, config, db, gone, halted, logHere, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const bgWait = new Set<SessionId>() // chats whose judgment waits for their background tasks (judgeNow)
   const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
@@ -92,7 +92,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const over = overNow(r)
     if (over) return hold(r, over)
     if (at.b.role === 'reviewer') return mods().again(r)
-    if (!r.asking && !r.dispute) mods().soon(r, () => mods().judgeNow(must(r.project, r.key))) // as stored then
+    mods().soon(r, () => mods().judgeNow(r))
   }
 
   // After each turn: the limits, then the artifacts.
@@ -157,7 +157,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (r.asking || r.dispute) {
       patch(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
-      return void (over ? hold(r, over) : mods().soon(r, () => mods().replyStep(r))) // an answer in already goes now
+      return void (over ? hold(r, over) : mods().soon(r, () => mods().judgeNow(r))) // an answer in already goes now
     }
     if (outage(r, e.session, chargeOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) || r.already ? 0 : r.stall + 1 // a document's turn need change no file, nor a claim of done already

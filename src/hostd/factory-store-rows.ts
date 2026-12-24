@@ -7,6 +7,8 @@ import {
   type ItemChat,
   type AgentKind,
   type AskOption,
+  type Disputed,
+  type FactoryNote,
   type FactoryClassBy,
   type FactoryDecision,
   type FactoryItem,
@@ -98,7 +100,7 @@ export type ItemRow = {
   blocked_by: string | null
   blocked: number
   asking: string | null
-  answer: string | null
+  due: string | null
   asks: number
   asks_attempt: number
   dispute: string | null
@@ -351,7 +353,7 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
   ...(label && { label }),
   until: until!,
 })
-// factory_items' asking and dispute as written; dispute with the human's verdict on it (the acts keep, dropCriterion).
+// factory_items' asking and dispute as written.
 export type Asking = {
   question: string
   options?: AskOption[]
@@ -363,12 +365,17 @@ export type Dispute = {
   why: string
   evidence: string
   ts: number
-  verdict?: 'keep' | 'drop'
-  note?: string
-  by?: string
 }
+// A message that its builder is owed (ItemRow.due). reply: the human's answer to its question, its text alone; dispute:
+// the verdict on its dispute. closes: the ts of that question or dispute, open till the chat has the message.
+export type Due = { text: string; note: FactoryNote; reply?: string; dispute?: Disputed; closes?: number }
+export const dueOf = (r: Pick<ItemRow, 'due'>) => JSON.parse(r.due ?? '[]') as Due[]
+export const dueAdd = (r: Pick<ItemRow, 'due'>, m: Due) => JSON.stringify([...dueOf(r), m])
+// The question or the dispute x has its answer, on its way.
+export const closing = (r: Pick<ItemRow, 'due'>, x: { ts: number }) => dueOf(r).some((m) => m.closes === x.ts)
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
+export const disputeOf = (r: Pick<ItemRow, 'dispute'>) => (r.dispute ? (JSON.parse(r.dispute) as Dispute) : null)
 export const alreadyOf = (r: Pick<ItemRow, 'already'>) =>
   r.already ? (JSON.parse(r.already) as { ref: string; evidence: string }) : null
 export const askOf = (s: string | null | undefined) =>

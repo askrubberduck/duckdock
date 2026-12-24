@@ -959,7 +959,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
       p: Params<'session.send'>,
-      { relay, still, origin, handed, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
+      { relay, still, taken, origin, handed, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -986,7 +986,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume(p, { relay, still, origin, told: t, fromQueue })
+        if (t) return resume(p, { relay, still, taken, origin, told: t, fromQueue })
       }
       const { s, pics, docs, cmd } = checked()
       const l = live(s.id)
@@ -1103,6 +1103,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (row) db.dequeue(s.id, row.id) // still saw it: no await since
         if (!limit?.replay && (p.text || !told)) ev = append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
+        taken?.()
       })()
       fromQueue?.handed()
       if (human(said)) humanSaid(s.id, l, said, cmd ? undefined : ev?.seq, told)

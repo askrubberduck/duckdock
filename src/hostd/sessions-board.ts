@@ -530,6 +530,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       reply?: string // the human's answer to the chat's question, its text alone
       dispute?: Disputed
       still?: () => boolean
+      taken?: () => void
     }) {
       let dropped = false // still refused it: the chat never got it (asked once, by send, before it stores the text)
       const still = p.still && (() => p.still!() || ((dropped = true), false))
@@ -541,6 +542,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
           { session: p.to, text: p.text },
           {
             still,
+            taken: p.taken,
             origin: {
               kind: 'factory',
               note: p.note,

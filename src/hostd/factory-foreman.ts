@@ -44,7 +44,7 @@ import {
 import { limitsOf, overWeek } from './factory-policy-line.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY, descOf } from './factory-policy.ts'
-import { adviceOf, whyOf, type AdviceRow, type Dispute, type ItemRow } from './factory-store.ts'
+import { adviceOf, disputeOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -99,7 +99,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       usd,
     })
   }
-  const disputeOf = (r: ItemRow) => (r.dispute ? (JSON.parse(r.dispute) as Dispute) : null)
   // The items that a rule acts on now.
   const acting = new Set<string>()
   // The advices whose human said what to do (told): the act goes ahead as they said.

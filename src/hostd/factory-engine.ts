@@ -140,7 +140,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (s.status !== 'idle' || sessions.bgOf(s.id) || mods().bgWaits(s.id)) return false // its tasks' end judges it
     const judged = bindings.of(r, 'builder')?.judged ?? 0,
       user = db.lastEvent(s.id, 'user')?.seq ?? 0
-    return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: its answer never went
+    return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: a claim cut short
   }
   // An item before its PR that nothing holds and nobody works on, for STUCK ticks' time, goes to the human: no event is
   // left to move it. By the clock: a tick comes on events too. A provider out holds any item.
@@ -200,7 +200,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       if (act === 'step') void serial(r, () => step(r))
       else if (act === 'start') void mods().start(r)
       else if (act === 'judge') void serial(r, () => mods().judgeNow(r))
-      else if (act === 'reply') void serial(r, () => mods().replyStep(r))
       else if (act === 'resume') void mods().resume(r)
       else if (act === 'file') void mods().file(r)
     }

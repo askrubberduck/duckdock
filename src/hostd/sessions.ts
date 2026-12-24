@@ -96,6 +96,7 @@ export type Relay = { id: string; sent: () => void }
 export type Via = {
   relay?: Relay
   still?: () => boolean
+  taken?: () => void // in the transaction that stores the user event
   origin?: UserOrigin
   handed?: Pick<Extract<SessionEvent, { type: 'user' }>, 'planFrom' | 'planTitle' | 'planComment'>
   told?: string

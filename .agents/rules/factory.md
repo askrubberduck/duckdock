@@ -21,6 +21,11 @@ paths:
   effects. Test the policy in `factory-policy.test.ts`, without a hostd: one structural table per decision, not one test
   per threshold. A stage's decide (what its item does next) follows the same rule in `factory-steps.ts`, tested in
   `factory-steps.test.ts`.
+- A message to a builder is stored with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
+  `deliver` (`factory-stage-build.ts`) sends it. Never move an item and then send. What is due belongs to the run and
+  its builder. A park keeps it, the human's stop too. What comes next (a rework with its note, an answer, a rule) goes
+  after it, and the builder gets all of it in order. A requeue, a swap, an end, or an item that leaves its build drops it.
+  One exception: the note on a write batch's result, which no move of the builder's item causes.
 - A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
   (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
   `[factory]`.

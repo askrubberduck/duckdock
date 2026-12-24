@@ -44,8 +44,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     chat,
     config,
     db,
-    gone,
-    advance,
     transition,
     leads,
     kindsOf,
@@ -238,10 +236,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       const again = repeatOf(store.verdictsAfter(r, 0))
       return hold(r, again ? because('reviewRepeat', { ids: failed.map((x) => x.id).join(', '), ...again }) : what)
     }
-    const s = chat(r)
-    if (!s) return gone(r)
-    advance(r, 'fail', what, { stall: 0 })
-    await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
+    await mods().sendBack(r, 'fail', what, { note: 'rework', text: reworkText(r, failed, v.notes) })
   }
   // Another builder takes the next model the chain has not used of the matrix row opinion (the human, 2026-12-16), of
   // another family than the builder's when the row says other; an empty row: of the item's builder row, the other family
@@ -311,6 +306,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         builder_agent: next.agent,
         builder_model: next.model ?? null,
         builder_asked: null,
+        due: null, // the old builder's
         chain: JSON.stringify([...steps, { agent: next.agent, model: next.model ?? null, why } satisfies ChainStep]),
       }
       if (!transition(r, 'build', because('by', { by }), f, { by })) return

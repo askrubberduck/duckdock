@@ -335,8 +335,10 @@ describe('the merge facts', () => {
     await reach('ENG-2', 'merge')
   }, 30_000)
 
-  test('a head in conflict with the base goes back to its builder, told to merge the base in', async () => {
-    const { view, list, a } = await atPr({})
+  test('a head in conflict with the base goes back to its builder, told to merge the base in; over its dollars, once the human reworks it', async () => {
+    const { view, list, a, db, c, p, reach } = await atPr({}),
+      n = a.sends.length
+    db.query('UPDATE factory_items SET cost_usd = 999').run()
     view({ mergeable: 'CONFLICTING' })
     await until(
       async () => ((await list()).log.some((l) => l.from === 'merge' && l.to === 'build') ? true : null),
@@ -346,7 +348,13 @@ describe('the merge facts', () => {
     expect((await list()).log.find((l) => l.from === 'merge' && l.to === 'build')?.reason).toBe(
       'the PR conflicts with main',
     )
-    expect(a.sends.at(-1)).toContain('merge origin/main into this branch')
+    expect((await reach('ENG-1', 'hold')).why?.code).toBe('usd')
+    expect(a.sends).toHaveLength(n)
+    a.does('noop')
+    await act(c, p.id, 'ENG-1', { do: 'rework', note: 'mind the edge' })
+    await until(() => (a.sends.length === n + 2 ? true : null), 10_000, 'both messages')
+    expect(a.sends[n]).toContain('merge origin/main into this branch')
+    expect(a.sends[n + 1]).toContain('mind the edge')
     expect((await list()).items[0]!.attempts).toBe(1)
   }, 30_000)
 
