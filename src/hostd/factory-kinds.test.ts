@@ -983,7 +983,7 @@ describe('lessons', () => {
       return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
     }
     const asked = () => bodies.filter((x) => x.system.includes('foreman')) // not the lesson's call
-    const l = await failing({ foreman: { model: GATE, maxUsd: 0.014 }, retries: 0 })
+    const l = await failing({ foreman: { model: GATE, maxUsd: 0.014, levels: { review: 'advise' } }, retries: 0 })
     const advised = async (state: string) =>
       until(
         async () => ((a) => (a?.state === state ? a : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),

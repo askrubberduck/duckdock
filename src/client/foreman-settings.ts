@@ -5,7 +5,7 @@ import {
   FACTORY_DEFAULTS,
   FACTORY_PROTECTED,
   FOREMAN_KINDS,
-  FOREMAN_LEVEL,
+  foremanLevel,
   type ForemanKind,
   type ForemanLevel,
   isRuled,
@@ -122,12 +122,13 @@ export function foremanTab(
   const names = new Set(layers.flatMap(([, s]) => Object.keys(s?.factory?.steps ?? {}))),
     steps = [...names].filter((n) => !LINE.some((s) => s.id === n) && !last((f) => f.steps?.[n]?.off)?.x),
     stepsFrom = layers.findLast(([, s]) => steps.some((n) => s?.factory?.steps?.[n]))?.[0]
+  const model = last((f) => f.foreman?.model)?.x
   return {
     on: !!v.effective.factory,
-    noModel: last((f) => f.foreman?.model)?.x === false,
+    noModel: model === false,
     levels: FOREMAN_KINDS.map((kind) => ({
       kind,
-      ...key(`foreman.levels.${kind}`, (f) => f.foreman?.levels?.[kind], FOREMAN_LEVEL),
+      ...key(`foreman.levels.${kind}`, (f) => f.foreman?.levels?.[kind], foremanLevel({ model }, kind)),
     })),
     fixed: [
       merge && signoff !== 'always'
