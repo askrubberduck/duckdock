@@ -46,7 +46,7 @@ import {
   type AgentModule,
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import { adbIn, words } from '../shell-words.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
@@ -331,6 +331,7 @@ async function subagentOf(
   if (def.model && def.model !== 'inherit') return or(def.model)
   return { ...or(def.model ?? d.model), ...open }
 }
+const ADB_WHY = 'It runs adb, which reaches your device.'
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
@@ -493,7 +494,8 @@ export function claudeOptions(
           message: `Not run, no part of it: Claude Code's safety check stopped this command, and this chat does not ask the human. ${decisionReason}
 If it removes nothing, send it again in plain syntax that bash and zsh both read. If it removes files, name each target as a literal absolute path or "\${VAR:?}"/name, with no cd, command substitution or sh -c around the rm. If the target is already a literal path, the path itself is refused: do not send it again. Do not delete the files another way. If you cannot rewrite it, leave the files and tell the human.`,
         }
-      const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined
+      const adb = !!opts.adb && adbIn(toolInput) // each command: no "always"
+      const grant = suppressAlwaysAllowRule || exit || adb ? undefined : suggestions?.length ? suggestions : undefined
       const always = grant && alwaysOf(grant)
       const decision = new Promise<{ d: ApprovalDecision; m?: string; stop?: boolean }>((r) => {
         pending.set(id, (d, m, stop) => r({ d, m, stop }))
@@ -511,7 +513,15 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
       const input =
         decisionReason && toolInput.reason === undefined ? { ...toolInput, reason: decisionReason } : toolInput
       const prefix = tool === 'Bash' ? bashPrefix(grant) : undefined // none where the CLI forbids an always rule
-      opts.emit({ type: 'approval_request', id, tool, input, ...(always && { always }), ...(prefix && { prefix }) })
+      opts.emit({
+        type: 'approval_request',
+        id,
+        tool,
+        input,
+        ...(always && { always }),
+        ...(prefix && { prefix }),
+        ...(adb && { human: true }),
+      })
       const { d, m, stop } = await decision
       if (d === 'never') {
         const rules = neverRules(grant ?? []),
@@ -582,6 +592,15 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
                   },
                 }
               await opts.beforeTool()
+              // canUseTool then asks the human
+              if (opts.adb && h.hook_event_name === 'PreToolUse' && adbIn(h.tool_input))
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'ask' as const,
+                    permissionDecisionReason: ADB_WHY,
+                  },
+                }
               // A subagent start, while hostd checks them (AdapterStart.subagent).
               const sub = opts.subagent,
                 at = h.hook_event_name === 'PreToolUse' && SUBAGENT_TOOLS.has(h.tool_name) ? h : undefined

@@ -117,6 +117,7 @@ export type Via = {
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {
+    hostAsk(id: SessionId, tool: string, input: unknown): Promise<string | undefined>
     create(
       p: Params<'session.create'>,
       check?: Check,

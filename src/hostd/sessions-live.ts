@@ -40,6 +40,7 @@ export interface Live {
   trusted?: boolean // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
   envKey?: string // the settings its env came from, as envKeyOf hashed them at its start
   inFeed?: boolean // the chat was in the feed at its start: its feed tools and rules (feedMoved)
+  adb?: boolean // it asks before each command with adb since its start (adbMoved)
   stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
   limitHit?: boolean

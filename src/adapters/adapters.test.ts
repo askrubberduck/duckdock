@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
+import { usesAdb } from '../shell-words.ts'
 import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude-events.ts'
@@ -15,7 +16,7 @@ import { mapCodexNotification } from './codex-events.ts'
 import { codexInput, codexMcp, module as codex } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
 import { mapOpencodeEvent, newState } from './opencode-events.ts'
-import { opencodeEnv, opencodeFiles, opencodeMcp, shellPrefix } from './opencode.ts'
+import { opencodeEnv, opencodeFiles, opencodeMcp, opencodeRules, shellPrefix } from './opencode.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { lines } from './recorded-edits.ts'
 import { outage, usageLimit } from './usage-limit.ts'
@@ -567,4 +568,60 @@ test('import: the latest list, cut off by the kept window, leads what is kept', 
   expect(out[0]).toBe(list)
   expect(out.filter((e) => e.type === 'todos').length).toBe(1)
   expect(layout([{ type: 'user', text: 'go' }, list]).filter((e) => e.type === 'todos').length).toBe(1) // kept: not twice
+})
+
+// Catches: a bypass chat that reaches the human's phone with adb unasked, past device_act's question.
+test('adb in bypass: a command that names it asks the human, each time; no other command does', async () => {
+  for (const x of [
+    'adb devices',
+    'cd a&&adb shell ls',
+    '$ANDROID_HOME/platform-tools/adb push a b',
+    'x=$(adb devices)',
+  ])
+    expect([x, usesAdb(x)]).toEqual([x, true])
+  for (const x of ['echo loadbalancer', 'cat docs/adb.md', 'ls adb/', 'bun adb-sync.ts'])
+    expect([x, usesAdb(x)]).toEqual([x, false])
+
+  const events: AdapterEvent[] = [],
+    pending: Parameters<typeof claudeOptions>[2] = new Map()
+  const o = {
+    cwd: '/x',
+    permission: 'bypass' as const,
+    emit: (e: AdapterEvent) => void events.push(e),
+    beforeTool: async () => {},
+  }
+  const pre = (x: object, command: string) =>
+    claudeOptions({ ...o, ...x }, 'claude', pending).hooks!.PreToolUse![0]!.hooks[0]!(
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } as never,
+      't',
+      { signal: new AbortController().signal },
+    )
+  const adb = { adb: { hook: 'h' } }
+  expect(await pre(adb, 'adb devices')).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } })
+  expect([await pre(adb, 'ls'), await pre({}, 'adb devices')]).toEqual([{ continue: true }, { continue: true }])
+  const r = claudeOptions({ ...o, ...adb }, 'claude', pending).canUseTool!(
+    'Bash',
+    { command: 'adb devices' },
+    {
+      signal: new AbortController().signal,
+      toolUseID: 't1',
+      requestId: 'r',
+      suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'session' }],
+    },
+  )
+  pending.get('t1')!('deny')
+  expect((await r)!.behavior).toBe('deny')
+  expect(events).toEqual([expect.objectContaining({ human: true })])
+  expect(events[0]).not.toHaveProperty('always')
+
+  // opencode: the chat's rule, and the config's for its subagents, which take no rule of the chat's
+  const rule = { action: 'shell', resource: '*adb*', effect: 'ask' }
+  expect(opencodeRules('bypass', false, true).at(-1)).toEqual(rule as never)
+  const env = opencodeEnv(
+    { OPENCODE_CONFIG_CONTENT: '{"permissions":[1]}' },
+    { command: 'd', args: [], env: {} },
+    {},
+    true,
+  )
+  expect(JSON.parse(env!.OPENCODE_CONFIG_CONTENT!).permissions).toEqual([1, rule])
 })

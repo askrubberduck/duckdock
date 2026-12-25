@@ -190,9 +190,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none
       const browser = script && /^[\w./-]+$/.test(script) ? { BROWSER: script } : undefined
       // only with duckdock's MCP server: the hook calls hostd with that server's token
+      const checked = mods().subagentsChecked(s),
+        adb = (l.adb = asksAdb(s))
       const hook =
         server
-        && mods().subagentsChecked(s)
+        && (checked || adb)
         && subagentHook(
           s.id,
           server.env.DUCKDOCK_MCP_TOKEN!,
@@ -218,7 +220,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(AGENT_TRAITS[s.agent].suggest === 'paid'
           && !readsOnly(o)
           && !o.factoryKey && { suggest: settings.suggest }),
-        ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
+        ...(hook && adb && { adb: { hook: `${hook} adb` } }),
+        ...(hook && checked && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
         spawned: (pid) => (agentPid(pid), scripts.track(pid)),
         agentPid,
@@ -358,6 +361,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
   }
   // The chat went out of the feed or came back since this agent's start: its tools and rules are as they were.
+  const asksAdb = (s: Session) => settings.screenOn() && s.permission === 'bypass' && !readsOnly(db.sessionOpts(s.id)) // AdapterStart.adb
+  const adbMoved = (s: Session, l: Live) => l.adb !== undefined && l.adb !== asksAdb(s)
   const feedMoved = (s: Session, l: Live) => l.inFeed !== undefined && l.inFeed === !!mods().feedOff(s)
   // The project's trust moved since this agent's start. Settings that do not read now (kind settings) move nothing, as
   // envMoved: the agent keeps running with its trust.
@@ -373,7 +378,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   settings.writes.after = () => {
     for (const [id, l] of lives) {
       const s = l.adapter && db.get(id)
-      if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && (envMoved(s, l) || feedMoved(s, l)))
+      if (s)
+        setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && (envMoved(s, l) || feedMoved(s, l) || adbMoved(s, l)))
     }
   }
   // A chat's secrets as its agent starts: those it starts with and its secret answers, and each value an earlier start
@@ -408,7 +414,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const l = lives.get(s.id)
     if (!l?.adapter) return
     const trust = trustMoved(s, l),
-      env = !trust && (envMoved(s, l) || feedMoved(s, l))
+      env = !trust && (envMoved(s, l) || feedMoved(s, l) || adbMoved(s, l))
     if (midTurn(s.status)) return setStale(s.id, l, env)
     if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
     if (bgCount(l)) {
@@ -449,7 +455,18 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     if (!l || !p) return
     const n = bgCount(l)
     const had = !!l.mcp
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = l.mcp = undefined
+    l.adapter =
+      l.instance =
+      l.gen =
+      l.bgLive =
+      l.restart =
+      l.agentId =
+      l.envKey =
+      l.inFeed =
+      l.adb =
+      l.pid =
+      l.mcp =
+        undefined
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)

@@ -132,6 +132,9 @@ export interface AdapterStart {
   // refuses the start, the reason for the agent. hook: the shell command an agent's own hook runs (codex's PreToolUse
   // for spawn_agent): `duckdock hook <file>`, which asks hostd the same (session.subagent). Others ignore it.
   subagent?: { check: (s: SubagentStart) => Promise<SubagentAnswer>; hook: string }
+  // A bypass chat where duckdock drives devices: the human answers each command that names adb (usesAdb), as device_act's
+  // asks. hook: `duckdock hook <file> adb`, for an agent that cannot ask in bypass (codex); it asks hostd (session.adb).
+  adb?: { hook: string }
 }
 // A subagent start as a hook sees it (session.subagent's params). tool: the agent's tool. check: what its model is:
 // model, the one it names (an alias as its tool names it); chat, the chat's own (a fork, an agent type that inherits);
