@@ -2,8 +2,9 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import { SCREEN_FRAME, type ScreenPin } from '../protocol.ts'
-import { pinAt, placesOf } from './android-pins.ts'
-import { createRefs, readDump } from './android-tree.ts'
+import { readDump } from './android-tree.ts'
+import { pinAt, placesOf } from './device-pins.ts'
+import { createRefs } from './device-tree.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { createAndroidScreens } from './screen-android.ts'
 

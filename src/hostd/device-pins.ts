@@ -1,8 +1,8 @@
-// The elements of an Android screen that the human comments on (ScreenSpot), and where each stands in a later dump.
-// uiautomator tells no app's screen from another and gives no lasting name: an element is the same only if its words
+// The elements of a device's screen that the human comments on (ScreenSpot), and where each stands in a later dump.
+// A device tells no app's screen from another and gives no lasting name: an element is the same only if its words
 // are. One with no words is a part of the nearest one that has them. Better no pin than one on another element.
 import type { ScreenAt, ScreenPin, ScreenPins, ScreenRect, ScreenSpot } from '../protocol.ts'
-import type { DumpNode } from './android-tree.ts'
+import type { DumpNode } from './device-tree.ts'
 import { cutWords, spotOf } from './screen-pins.ts'
 
 const WORDS_MAX = 200, // params-screen-schema.ts screenPin

@@ -1,20 +1,20 @@
 // scrcpy-server on an Android device (Apache-2.0): its screen as H.264 and its input, over adb. One exact version: the
 // protocol changes with each. No port of ours: adb forwards a socket file.
 import { randomInt } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
-import { download } from './download.ts'
+import { kept } from './download.ts'
 import { runFile, within } from './proc.ts'
+import type { Packet } from './screen-device.ts'
 
 const VERSION = '5.2'
 export const scrcpyRelease = {
   url: `https://github.com/Genymobile/scrcpy/releases/download/v${VERSION}/scrcpy-server-v${VERSION}`,
   sha256: '24c077cb675b72adfa759e9d46a561585201a999fba172e196de85c71aae7e56',
 }
-const DOWNLOAD_MS = 60_000,
-  START_MS = 15_000,
+const START_MS = 15_000,
   ADB_MS = 20_000
 export const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'` // for the device's shell
 
@@ -36,32 +36,8 @@ export function createAdb(exe: string, serial: string) {
 export type Adb = ReturnType<typeof createAdb>
 
 // The server's file on this host, from its official release.
-export function createJar(home: string) {
-  const file = join(home, 'scrcpy', VERSION)
-  let getting: Promise<string> | undefined
-  return () => {
-    if (existsSync(file)) return Promise.resolve(file)
-    return (getting ??= (async () => {
-      const to = join(home, 'tmp', `scrcpy-${randomInt(2 ** 32)}`)
-      for (const d of ['tmp', 'scrcpy']) mkdirSync(join(home, d), { recursive: true })
-      try {
-        await download(scrcpyRelease.url, {
-          ...scrcpyRelease,
-          to,
-          maxBytes: 8 << 20,
-          signal: AbortSignal.timeout(DOWNLOAD_MS),
-        })
-        renameSync(to, file)
-        return file
-      } catch (e) {
-        throw new Error(`scrcpy-server did not install: ${e instanceof Error ? e.message : String(e)}`)
-      } finally {
-        rmSync(to, { force: true })
-        getting = undefined
-      }
-    })())
-  }
-}
+export const createJar = (home: string) =>
+  kept({ home, name: 'scrcpy', version: VERSION, release: scrcpyRelease, maxBytes: 8 << 20, what: 'scrcpy-server' })
 
 const connected = (path: string) =>
   new Promise<Socket>((done, fail) => {
@@ -86,10 +62,6 @@ async function answered(path: string, still: () => boolean): Promise<{ s: Socket
   throw new Error('scrcpy-server does not start on the device')
 }
 
-export interface Packet {
-  key: boolean
-  data: Uint8Array // annex B; a key's with its parameter sets before it
-}
 export async function startScrcpy(o: {
   a: Adb
   exe: string
