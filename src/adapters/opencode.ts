@@ -41,7 +41,7 @@ import {
   type Found,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import { usesAdb, words } from '../shell-words.ts'
 import {
   COMPACTION_LOOP,
   eventOf,
@@ -64,9 +64,11 @@ interface OpencodeRule {
   resource: string
   effect: 'allow' | 'ask' | 'deny'
 }
-export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule[] {
+// adb: a bypass chat's commands with those letters ask, and the adapter answers for those that do not name it (usesAdb).
+const ADB_RULE: OpencodeRule = { action: 'shell', resource: '*adb*', effect: 'ask' }
+export function opencodeRules(p: PermissionMode, readOnly = false, adb = false): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule['effect']): OpencodeRule => ({ action, resource: '*', effect })
-  if (p === 'bypass' && !readOnly) return [r('*', 'allow')]
+  if (p === 'bypass' && !readOnly) return [r('*', 'allow'), ...(adb ? [ADB_RULE] : [])]
   // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
   // question: the question tool's own form is the ask.
   return [
@@ -110,6 +112,7 @@ export function opencodeEnv(
   env: Record<string, string> | undefined,
   mcp: AdapterStart['mcp'],
   servers: AdapterStart['servers'] = {},
+  adb = false,
 ) {
   if (!mcp) return env
   let cfg
@@ -131,7 +134,11 @@ export function opencodeEnv(
   const ours = Object.fromEntries(Object.entries(servers).map(([n, x]) => [n, local(x)]))
   return {
     ...env,
-    OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) } }),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({
+      ...cfg,
+      ...(adb && { permissions: [...(cfg.permissions ?? []), ADB_RULE] }),
+      mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) },
+    }),
   }
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
@@ -476,12 +483,16 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model)
   let effort = opts.effort
   let agent = opts.options?.agent
-  const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp, opts.servers), untrusted: !opts.trusted })
+  const srv = await serve({
+    ...opts,
+    env: opencodeEnv(opts.env, opts.mcp, opts.servers, !!opts.adb),
+    untrusted: !opts.trusted,
+  })
   const { p, auth, api } = srv
   let stopped = false
   const st = newState()
   const pending = new Map<string, Extract<OcEvent, { type: 'permission.asked' }>['data']>() // permission id -> the permission request
-  const rules = opencodeRules(opts.permission, opts.readOnly)
+  const rules = opencodeRules(opts.permission, opts.readOnly, !!opts.adb)
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = []
@@ -535,14 +546,16 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const q = ev.data
       if (!q.sessionID || !ours(st, q.sessionID)) return
       if (granted(grants, q, true)) return void reply(q, 'reject')
-      if (opts.permission === 'bypass' || granted(grants, q)) return void reply(q, 'once')
+      const adb = !!opts.adb && q.action === 'shell' && !!q.resources?.some(usesAdb) // each command: no "always"
+      if (!adb && (opts.permission === 'bypass' || granted(grants, q))) return void reply(q, 'once')
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q)
       const save = q.save?.length ? q.save : (q.resources ?? [])
-      const always = save.length ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
+      const always =
+        save.length && !adb ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
       // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
       const args = q.action === 'duckdock_ticket_edit' ? st.inputs?.get(q.source?.id ?? '') : undefined
-      const prefix = q.action === 'shell' ? shellPrefix(q.save) : undefined
+      const prefix = q.action === 'shell' && !adb ? shellPrefix(q.save) : undefined
       return opts.emit({
         type: 'approval_request',
         id: q.id,
@@ -555,6 +568,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         },
         ...(always && { always }),
         ...(prefix && { prefix }),
+        ...(adb && { human: true }),
       }) // whole: hostd fits it (fitAsk)
     }
     if (ev.type === 'session.tool.progress') {

@@ -10,6 +10,15 @@ export const quoted = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.rep
 // One sh word: in '', with each ' as '\''.
 export const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
 
+// A command line that names adb as a command: the bare word, or the end of a path. A name that the line puts together (a
+// variable, base64) or a script that runs adb inside is not seen.
+export const usesAdb = (cmd: string) => /(?<![\w.-])adb(?:\.exe)?(?![\w./-])/.test(cmd)
+// A tool call's input whose command does. CommandLine: antigravity's.
+export const adbIn = (input: unknown) => {
+  const o: { command?: unknown; CommandLine?: unknown } = typeof input === 'object' && input !== null ? input : {}
+  return [o.command, o.CommandLine].some((c) => typeof c === 'string' && usesAdb(c))
+}
+
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
 // A command as a chat shows it: a shell's -c line (/bin/zsh -lc '…', codex's every command) as the line it runs.
 export function shownCommand(cmd: string): string {

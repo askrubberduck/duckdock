@@ -738,6 +738,14 @@ test("codex subagent check: the thread starts with its spawn_agent hook, trusted
   ])
   expect(on.starts[0].config['mcp_servers.external.enabled']).toBe(false)
   expect(on.evs.filter((e) => e.type === 'error')).toEqual([])
+  // the adb hook beside it: both trusted
+  const two = await run({ subagent: { hook, check: async () => ({}) }, adb: { hook: 'h adb' } }, join(dir, 'two'))
+  const { PreToolUse: both, state } = two.starts[1].config.hooks
+  expect([both.map((h: { matcher: string }) => h.matcher), Object.keys(state).length]).toEqual([
+    ['^(collaboration)?spawn_agent$', '^Bash$'],
+    2,
+  ])
+  expect(two.evs.filter((e) => e.type === 'notice')).toEqual([])
   const off = await run({}, join(dir, 'off'))
   expect(off.starts.map((p) => p.config?.hooks)).toEqual([undefined])
 })

@@ -619,6 +619,26 @@ test('antigravity plan permissions: bypass + plan allows all but project edits, 
     ])
   }))
 
+test('antigravity: a bypass chat asks the human before a command with adb', () =>
+  withAgy(async (sent) => {
+    const c = agyChat({
+      env: { FAKE_AGY_CMD: 'adb devices' },
+      adb: { hook: '' },
+      emit: (e) => {
+        c.got.push(e)
+        if (e.type === 'approval_request') a.approve(e.id, 'deny')
+        if (e.type === 'turn_complete') done.resolve()
+      },
+    })
+    const done = Promise.withResolvers<void>()
+    const a = await c.start
+    await a.send('plan-perms')
+    await done.promise
+    await a.stop()
+    expect(c.got.filter((e) => e.type === 'approval_request')).toEqual([expect.objectContaining({ human: true })])
+    expect((await sent()).filter((m) => m.answer).at(-1).result.outcome.optionId).toBe('deny')
+  }))
+
 test('antigravity exitPlan: switches mode to default before prompt, restores bypass edits, and keeps plan on failure', () =>
   withAgy(async (sent) => {
     const c = agyChat({ plan: true, permission: 'bypass', mcp: { command: 'duckdock', args: ['mcp'], env: {} } })

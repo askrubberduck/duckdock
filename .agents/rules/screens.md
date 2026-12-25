@@ -23,6 +23,8 @@ paths:
   Plan mode is `planning` (`src/agents.ts`): opencode's Plan agent counts.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and
   shows the element that the act would hit. After the answer that element must still be there, else kind `stale`. `screen_open` and `screen_act` never reach a device.
+- `AdapterStart.adb`: a `bypass` chat, with the screen on in Labs, asks before each command that names adb (`usesAdb`).
+  Each adapter asks in its agent's way. codex cannot ask in `bypass`, so its hook asks hostd (`session.adb`).
 - hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never
   a port. Take off each `adb forward`, `adb reverse` and file on the device at the end, but
   no `adb reverse` that was there before.
