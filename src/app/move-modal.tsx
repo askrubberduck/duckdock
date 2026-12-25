@@ -6,7 +6,7 @@ import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { state, wsLabel, msg, tilde } from '../client/store.ts'
 import { moveTargets, taskTrees } from '../client/task-folder.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
@@ -34,6 +34,7 @@ export function MoveModal({
 }) {
   const task = w.mode === 'task',
     src = state.hosts.find((x) => x.name === host)
+  const n = src?.sessions.filter((s) => s.workspace.id === w.id && !s.archivedAt).length ?? 0
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name)
   const [to, setTo] = useState(init ?? others[0] ?? '')
   const [info, setInfo] = useState<{
@@ -149,6 +150,7 @@ export function MoveModal({
         <DialogX />
       </div>
       <span className="xs muted">{t(task ? 'move.noteTask' : 'move.note')}</span>
+      {n > 1 && <span className="xs muted">{tn('move.withChats', n)}</span>}
       <div className="setting-row compact">
         <span className="xs muted">{t('move.host')}</span>
         <Select

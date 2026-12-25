@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test'
 import { factoryScreen } from '../../client/factory-screen.ts'
 import { factoryItem, lineProject } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
-import { groups } from '../../client/sidebar.ts'
-import { key } from '../../client/store.ts'
+import { chatRows, groups } from '../../client/sidebar.ts'
+import { key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
@@ -67,8 +67,8 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
   ])
 })
 
-test("a project's menu: New workspace opens its dialog, Rename renames this row's project", () => {
-  const did: unknown[][] = []
+// The sidebar menus' acts, each recorded in did.
+function sidebarDeps(did: unknown[][]): SidebarMenuDeps {
   const rec =
     (k: string) =>
     (...a: unknown[]) =>
@@ -77,7 +77,7 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
     (k: string) =>
     async (...a: unknown[]) =>
       void did.push([k, ...a])
-  const deps: SidebarMenuDeps = {
+  return {
     setDialog: rec('setDialog'),
     openEditor: run('openEditor'),
     projectSettings: rec('projectSettings'),
@@ -105,6 +105,11 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
     restoreChat: run('restoreChat'),
     prFor: () => undefined,
   }
+}
+
+test("a project's menu: New workspace opens its dialog, Rename renames this row's project", () => {
+  const did: unknown[][] = []
+  const deps = sidebarDeps(did)
   const g = groups(hosts, h.name)[0]!
   const items = sidebarMenus(deps).groupMenu(g)
   press(items, t('menu.newWs')) // the one way in: its dialog (acts/workspace.ts newWsIn)
@@ -112,6 +117,23 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
   did.length = 0
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
+})
+
+test("a worktree chat's row moves its workspace to another host; a subchat's does not", () => {
+  const did: unknown[][] = [],
+    menus = sidebarMenus(sidebarDeps(did)),
+    to = hosts.find((x) => x.connected && x.name !== h.name)!
+  const row = chatRows(groups(hosts, h.name)[0]!).find((x) => x.w.mode === 'worktree')!
+  const move = (x: typeof row) => menus.chatRowMenu(x).find((i) => i?.label === t('menu.move'))
+  const was = state.hosts
+  state.hosts = hosts
+  try {
+    press(move(row)!.sub!, t('move.toHost', { host: to.name }))
+    expect(move({ ...row, s: { ...row.s, parent: row.s.id } })).toBeUndefined()
+  } finally {
+    state.hosts = was
+  }
+  expect(did).toEqual([['setDialog', { k: 'move', host: row.h.name, ws: row.w, to: to.name }]])
 })
 
 test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {

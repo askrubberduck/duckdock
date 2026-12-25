@@ -2963,6 +2963,7 @@ export const en = {
   'move.secrets': 'Missing on {host}: {names}. Add these secrets there, or what uses them fails.',
   'move.note':
     "Commits, uncommitted and untracked files go along; ignored files (.env) don't, and setup runs there. The original is archived once the copy is ready.",
+  'move.withChats': 'The workspace moves whole. It has {n} chat.|The workspace moves whole. It has {n} chats.',
   'move.noteTask':
     "Each repository's commits, uncommitted and untracked files go along. Ignored files (.env) and files outside the repositories don't. Setup runs there. The original is archived once the copy is ready.",
   'move.noFolder':
