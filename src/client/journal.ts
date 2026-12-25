@@ -7,7 +7,7 @@ export type Op =
   | { t: 'seen'; key: string; seq: number } // max
   | { t: 'draft'; key: string; text: string; base: number } // base: the rev the text was typed over; "" deletes
   | { t: 'place'; key: string; where: Place; at?: number } // at: its index there (Undo); absent: the end
-  | { t: 'rekey'; from: string; to: string } // a workspace moved to another host
+  | { t: 'rekey'; from: string; to: string } // a workspace or a chat moved to another host
   | { t: 'group.create'; id: string; name: string; color: number; collapsed?: boolean; at?: number }
   | { t: 'group.edit'; id: string; name?: string; color?: number; collapsed?: boolean }
   | { t: 'group.delete'; id: string }
@@ -192,7 +192,10 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
       return placeOf(s, op.key) === to ? s : place(s, op.key, to, op.at)
     }
     case 'rekey':
-      if (op.from === op.to || placeOf(s, op.from) === null) return s
+      if (op.from === op.to) return s
+      if (s.chatPins.includes(op.from))
+        return { ...s, chatPins: s.chatPins.filter((k) => k !== op.to).map((k) => (k === op.from ? op.to : k)) }
+      if (placeOf(s, op.from) === null) return s
       return placeOf(s, op.to) !== null ? place(s, op.from, null) : rekey(s, op.from, op.to)
     case 'group.create': {
       const was = s.groups.find((g) => g.id === op.id)

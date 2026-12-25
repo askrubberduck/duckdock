@@ -8,8 +8,8 @@ import { msg, wsLabel } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type Moving = { k: 'ws'; w: Workspace } | { k: 'chat'; s: Session } | { k: 'project'; p: Project }
-// A chat outside the project's folder moves with its workspace, a subchat or a reviewer with its parent; a project of
-// the chats layout moves whole. null: the row does not move.
+// A chat outside the project's folder moves with its workspace, a subchat with its parent; a reviewer stays. A project
+// of the chats layout moves whole. null: the row does not move.
 export function movingOf({ p, w, s }: { p?: Project; w?: Workspace; s?: Session }): Moving | null {
   if (w?.archivedAt || s?.archivedAt || (s && parentOf(s))) return null
   if (w && w.mode !== 'folder') return { k: 'ws', w }

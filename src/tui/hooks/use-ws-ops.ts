@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 
 import { runningSubs } from '../../client/children.ts'
 import { type GitOp } from '../../client/git-ops-domain.ts'
-import { gitRefusal, restartText } from '../../client/look.ts'
+import { gitRefusal, lacks, restartText } from '../../client/look.ts'
 import { moveRow, movingName, movingOf } from '../../client/move-project.ts'
 import { moveChat, moveWorkspace } from '../../client/move.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -211,17 +211,16 @@ export function useWsOps(m: WsOpsModel) {
             what,
             to,
             ps[0]!.id,
-            (a, b) => shared.rekey(key(host, a.id), key(to, b.id)), // a workspace's pin or group in the app
+            (a, b) => shared.rekey(key(host, a.id), key(to, b.id)), // its pin or group in the app
             (l) => void notify(l),
           )
-          if ('left' in r && r.left.length) return notify(`✕ ${t('move.left', { host })} ${r.left.join(' · ')}`)
+          if ('diverged' in r) return notify(`✕ ${t('move.diverged', { branch: r.diverged, host: to })}`)
+          const left = 'left' in r ? r.left : []
           notify(
-            'diverged' in r
-              ? `✕ ${t('move.diverged', { branch: r.diverged, host: to })}`
-              : [
-                  t('move.done', { name, host: to }),
-                  ...(r.envDropped.length ? [t('move.envDropped', { names: r.envDropped.join(', ') })] : []),
-                ].join(' · '),
+            [
+              left.length ? `✕ ${t('move.left', { host })} ${left.join(' · ')}` : t('move.done', { name, host: to }),
+              ...lacks(to, r),
+            ].join(' · '),
           )
         })(),
       )

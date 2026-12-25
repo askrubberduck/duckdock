@@ -46,7 +46,7 @@ import type {
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
 import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
-import { shelf, shelfOp } from '../shared.ts'
+import { shelfOp } from '../shared.ts'
 import { WsPeek } from '../side-row.tsx'
 import { SignInDialog } from '../sign-in.tsx'
 import { copy, tauri } from '../tauri.ts'
@@ -432,13 +432,7 @@ export const dialogs = (
         what={dialog.what}
         to={dialog.to}
         close={() => setDialog(null)}
-        moved={(to, a, b) => {
-          const from = key(dialog.host, a.id)
-          if (!('workspace' in a)) return shelfOp({ t: 'rekey', from, to: key(to, b.id) })
-          if (!shelf().chatPins.includes(from)) return
-          shelfOp({ t: 'chat.pin', key: from, on: false })
-          shelfOp({ t: 'chat.pin', key: key(to, b.id), on: true })
-        }}
+        moved={(to, a, b) => shelfOp({ t: 'rekey', from: key(dialog.host, a.id), to: key(to, b.id) })}
         done={(to, last, warn) => {
           setDialog(null)
           notify([t('move.done', { name: movingName(dialog.what), host: to }), ...warn].join(' · '), 'ok')

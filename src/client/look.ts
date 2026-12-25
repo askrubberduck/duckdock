@@ -732,13 +732,14 @@ export function copyHosts(
   }
 }
 
+// What a moved or copied chat lacks on host to.
+export const lacks = (to: string, x: { missingSecrets: string[]; envDropped: string[] }) => [
+  ...(x.missingSecrets.length ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })] : []),
+  ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
+]
 // A copy's outcome (move.ts copyChat), both frontends' notice: where it landed, the secrets and env refs it lost.
 export const copiedLine = (to: string, x: { missingSecrets: string[]; envDropped: string[] }) =>
-  [
-    t('fork.hostDone', { host: to }),
-    ...(x.missingSecrets.length ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })] : []),
-    ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
-  ].join(' · ')
+  [t('fork.hostDone', { host: to }), ...lacks(to, x)].join(' · ')
 
 // A message from another chat, as its card heads it: a subchat's returned answer (session.return), else its sender.
 // A started subchat's by itself (auto) says so: the human did not pick it.

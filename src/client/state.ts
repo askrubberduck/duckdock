@@ -196,7 +196,9 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       case 'place':
         return place(op.key, op.where, op.at)
       case 'rekey': {
-        if (op.from === op.to || !placeOf.get(op.from)) return
+        if (op.from === op.to) return
+        db.run('UPDATE OR REPLACE chat_pins SET key = ? WHERE key = ?', [op.to, op.from])
+        if (!placeOf.get(op.from)) return
         return placeOf.get(op.to)
           ? db.run('DELETE FROM placement WHERE key = ?', [op.from])
           : db.run('UPDATE placement SET key = ? WHERE key = ?', [op.to, op.from])

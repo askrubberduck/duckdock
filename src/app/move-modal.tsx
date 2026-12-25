@@ -2,6 +2,7 @@
 // Move a worktree workspace, a task, a folder's chat or a whole project to another connected host.
 import { useEffect, useState } from 'react'
 
+import { lacks } from '../client/look.ts'
 import { moveRow, type Moving, movingName } from '../client/move-project.ts'
 import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
@@ -140,14 +141,11 @@ export function MoveModal({
         { chats, ...(onDiverged && { onDiverged }) },
       )
       if ('diverged' in r) setDiverged(r.diverged)
-      else if ('left' in r && r.left.length) setLeft(r.left)
-      else
-        return done(to, last, [
-          ...(r.missingSecrets.length
-            ? [t('move.secretsShort', { host: to, names: r.missingSecrets.join(', ') })]
-            : []),
-          ...(r.envDropped.length ? [t('move.envDropped', { names: r.envDropped.join(', ') })] : []),
-        ])
+      else {
+        const warn = lacks(to, r)
+        if (!('left' in r) || !r.left.length) return done(to, last, warn)
+        setLeft([...r.left, ...warn])
+      }
     } catch (e) {
       setErr(msg(e))
     }
