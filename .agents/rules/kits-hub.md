@@ -40,9 +40,10 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 - A hub move is a new epoch (`moveHub`, `src/client/hub.ts`). A member takes the hub's calls (`hub.answer`,
   `board.relay`, `factory.release`, `factory.enqueue` with `hub`) only in its epoch, and only on the connection that
   sent the join it took. It refuses any other with kind `hub`.
-- A member puts a tracker key only with the hub's claim (`hub.ask`), from each path. The hub decides an origin's
-  claims only when the origin is active in its epoch. `claimFor` (`src/protocol/hub-policy.ts`) is the grant rule for
-  hostd and the mock.
+- A member puts a tracker key only with the hub's claim (`hub.ask`), from each path. So does the hub's own line: the
+  hub places tickets on it as on a member, and it asks in process (`ask`, `src/hostd/hub.ts`). The hub decides an
+  origin's claims only when the origin is active in its epoch. `claimFor` (`src/protocol/hub-policy.ts`) is the grant
+  rule for hostd and the mock.
 - Kits, the vault and the host groups live on the kits' source: `kitSource` (`src/client/kit-look.ts`), the hub if
   there is one, else `local`.
 - Each host has one sender. The hub's hostd sends to itself and its members. The Mac sends to the hosts outside the

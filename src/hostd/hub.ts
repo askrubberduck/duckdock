@@ -3,7 +3,7 @@
 // $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this. Its members'
 // agents get their tickets from it: it relays them (tracker.offer) with the trackers a client synced here, and
 // touches nothing else of theirs but their factory tickets: it places them on one member each and answers their claim
-// asks (hub-line.ts), in the epoch hub.set gives it.
+// asks (hub-line.ts), in the epoch hub.set gives it. Its own line is one of them there, by its alias, called in process.
 import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
@@ -30,7 +30,7 @@ import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
 import { createHubLine } from './hub-line.ts'
-import type { HandleAsk } from './hub-member.ts'
+import type { HandleAsk, LineAsk } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
@@ -110,12 +110,21 @@ export function createHub(
     raw,
     self,
     key: () => pub(),
-    call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
+    call: (host, method, params) => {
+      if (!client) return Promise.reject(new Error('no hub'))
+      return host === alias() ? own(method, params) : client.call(host, method, params)
+    },
     members: () =>
       client
-        ?.hosts()
-        .filter((h) => !out(h.name))
-        .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
+        ? [
+            { name: alias(), connected: true },
+            ...client
+              .hosts()
+              .filter((h) => !out(h.name))
+              .map((h) => ({ name: h.name, connected: h.connected })),
+          ]
+        : [],
+    me: () => alias(),
     log,
     // Placed on, and sent the shared settings, once it took the join: before that it refuses a placing (kind hub), and kit-sync leaves it alone.
     joined: (name) => {
@@ -152,6 +161,7 @@ export function createHub(
       : undefined
   }
   const members = () => (membersNow ??= existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
+  const hubbing = () => members().length > 0 && line.epoch() > 0
   const setConfig = (text: string) => {
     writeFileSync(config, text, { mode: 0o600 })
     membersNow = [...blocks(text).keys()]
@@ -451,13 +461,21 @@ export function createHub(
     lines: line.lines,
     // A hub's own feed post for its members (sessions-board.ts relay): none while it has no member.
     post: (p: Omit<Notifications['hub.post'], 'epoch'>) =>
-      members().length && line.epoch() ? (feed.take(alias(), { ...p, epoch: line.epoch() }, live()), true) : false,
+      hubbing() ? (feed.take(alias(), { ...p, epoch: line.epoch() }, live()), true) : false,
     // A handle of the hub's own chat (DD-237), from its line in process: none while it has no member.
     handle: (q: HandleAsk): Promise<string> | null => {
-      if (!members().length || !line.epoch()) return null
+      if (!hubbing()) return null
       const h = line.handle(q)
       return h ? Promise.resolve(h) : Promise.reject(new HostError('refused', `@${q.key} is taken in ${q.origin}`))
     },
+    // A claim or a drop of the hub's own line, from its claims in process: null while it has no member, as handle.
+    ask: (q: LineAsk): Promise<number> | null => {
+      if (!hubbing()) return null
+      const a = line.ask(alias(), { epoch: line.epoch(), ...q, id: crypto.randomUUID() })
+      return a.error ? Promise.reject(new HostError(a.kind ?? 'hub', a.error, a.host)) : Promise.resolve(a.epoch)
+    },
+    // The epoch it places its own line in; 0: it has no member.
+    epoch: () => (hubbing() ? line.epoch() : 0),
     stop: () => (clearInterval(leaveTimer), disconnect()),
   }
 }
