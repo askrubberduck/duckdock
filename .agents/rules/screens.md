@@ -18,8 +18,7 @@ paths:
   viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
   `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows.
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
-  kind `refused`. A paired device opens it with the same permission as a page. Its frames go on the
-  channel that loses none: no still comes after a device's last delta.
+  kind `refused`. A paired device opens it with the same permission as a page.
 - A chat that only reads or is in plan mode looks, and hostd refuses its `screen.open` and `screen.act` (`actor`).
   Plan mode is `planning` (`src/agents.ts`): opencode's Plan agent counts.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and
@@ -44,8 +43,8 @@ paths:
 - `Page.captureScreenshot` can fail or never answer while the page navigates. `Page.navigate` in a tab whose
   `about:blank` is not in place yet can crash it.
 - A paired device sees a screen only with its own permission (`devices.ts` `screen`, `REMOTE_SCREEN`).
-- Over WebRTC a delta frame goes on a channel that may lose it (`rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on the
-  first channel. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
+- Over WebRTC a page's delta frame goes on a channel that may lose it (`rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on
+  the first channel, a device's delta too: no still comes after its last one. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
 - A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
   scale, which is not 1 on a phone's page with no layout for it.
 - A phone scrolls the page by itself. `src/hostd/screen-ahead.ts` sends the content some screens around as tiles, and
