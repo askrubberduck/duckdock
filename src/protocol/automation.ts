@@ -22,9 +22,10 @@ export type AutomationEvent = { source: 'schedule' | 'manual'; key: string; at: 
 export type RunState = 'queued' | 'starting' | 'running' | 'ok' | 'error' | 'skipped' | 'unknown'
 export const RUN_ACTIVE = ['queued', 'starting', 'running'] as const satisfies readonly RunState[]
 // Why a run was skipped. overlap: the place's last one still runs or waits for the human; nothing: the check found no
-// work; place: this host has no such repository or folder; hold: hostd started with the human's hold; gone, off:
-// the automation left this host, or was turned off (the Labs too), while the run was queued.
-export type RunSkip = 'overlap' | 'nothing' | 'place' | 'hold' | 'gone' | 'off'
+// work; waits: a message now would answer for the human, or give up the wait for its agent's limit; place: this host
+// has no such repository, folder or chat; hold: hostd started with the human's hold; gone, off: the automation left
+// this host, or was turned off (the Labs too), while the run was queued.
+export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off'
 export type AutomationRun = AutomationEvent & {
   id: number // grows: a newer run's is greater
   automation: AutomationId
@@ -34,6 +35,7 @@ export type AutomationRun = AutomationEvent & {
   note?: string // the agent's last answer or the output's end; an error's text; redacted
   session?: SessionId
   workspace?: WorkspaceId
+  ticket?: string // the key that a ticket action made
   startedAt?: number
   endedAt?: number
 }

@@ -6,7 +6,7 @@ import { asAutomationId } from '../ids.ts'
 import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, killable, repo, start, temp, until } from './hostd-harness.ts'
+import { cleanup, client, killable, line, repo, start, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -204,4 +204,91 @@ test('a hostd killed at the start of a run makes no chat of it after', async () 
   } finally {
     await h.kill()
   }
+})
+
+test('a message waits for its own turn in a busy chat, lets no paused queue go and answers nothing for the human', async () => {
+  const home = await temp(),
+    s = await start(home)
+  let c = await client(s.path)
+  const project = await c.call<Project>('project.add', { path: await repo() }),
+    w = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree' }),
+    chat = await c.call<Session>('session.create', {
+      workspace: w.id,
+      agent: 'claude',
+      permission: 'ask',
+      prompt: 'write it',
+    }),
+    now = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === chat.id)!,
+    waiting = () => until(async () => ((await now()).approval ? now() : null))
+  await labs(c)
+  const [{ id: machine }, id] = [
+    await c.call<Result<'library.state'>>('library.state'),
+    asAutomationId(crypto.randomUUID()),
+  ]
+  const a = automation({
+    id,
+    hosts: { kind: 'machines', ids: [machine] },
+    action: { kind: 'send', session: chat.id, text: 'what is new' },
+  })
+  await c.call('automation.sync', { automations: [a] })
+  const { approval } = await waiting()
+  await c.call('automation.run', { id })
+  await until(async () => (await now()).queue?.length === 1)
+  expect((await journal(c)).runs).toMatchObject([{ state: 'running', session: chat.id }])
+  await c.call('session.approve', { session: chat.id, id: approval!.id, decision: 'allow' })
+  // the chat's own turn ended, and the message has its turn now: it asks too
+  await until(async () => {
+    const x = await now()
+    return x.approval && x.approval.id !== approval!.id ? x : null
+  })
+  expect((await journal(c)).runs[0]!.state).toBe('running')
+  await c.call('settings.dock', { dock: { steer: false } })
+  await c.call('session.send', { session: chat.id, text: 'mine' })
+  await c.call('session.interrupt', { session: chat.id })
+  await ended(c, 1)
+  expect((await now()).queue?.map((q) => q.text)).toEqual(['mine'])
+  await c.call('automation.run', { id })
+  await until(async () => (await now()).queue?.length === 2)
+  // an ask that a restart left waits for the human: a message sent would decline it
+  await c.call('session.queue', { session: chat.id, id: (await now()).queue![0]!.id, action: 'steer' })
+  await waiting()
+  await c.call('session.queue', { session: chat.id, id: (await now()).queue![0]!.id, action: 'delete' })
+  await s.stop()
+  c = await client((await start(home)).path)
+  await labs(c) // start turned it off
+  await c.call('automation.run', { id })
+  await until(async () => (await journal(c)).runs[0]!.skip === 'waits')
+  expect((await now()).approval).toBeTruthy()
+  // no folder was made for the messages
+  expect((await c.call<Project[]>('project.list')).filter((p) => p.auto)).toEqual([])
+})
+
+test("a ticket goes to the repository's tracker and on its line; a line that refuses it leaves its key in sight", async () => {
+  const { c, p, src, tk, item } = await line('hang')
+  await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  await labs(c)
+  const { id: machine } = await c.call<Result<'library.state'>>('library.state'),
+    origin = await git(src, ['remote', 'get-url', 'origin'])
+  let n = 0
+  tk.create = (items) => {
+    const key = `ENG-${++n}`
+    tk.put(key, items[0]!.body, { title: items[0]!.title })
+    return { created: [{ key }] }
+  }
+  const a = automation({
+    hosts: { kind: 'machines', ids: [machine] },
+    places: [{ kind: 'repo', origin: origin.trim() }],
+    action: { kind: 'ticket', title: 'Update the packages', body: 'All of them' },
+  })
+  await c.call('automation.sync', { automations: [a] })
+  await c.call('automation.run', { id: a.id })
+  expect(await ended(c, 1)).toMatchObject([{ state: 'ok', ticket: 'ENG-1' }])
+  expect((await item('ENG-1')).prompt).toContain('Update the packages')
+  tk.fail = 'the tracker is down'
+  await c.call('automation.run', { id: a.id })
+  expect((await ended(c, 2))[0]).toMatchObject({
+    state: 'error',
+    ticket: 'ENG-2',
+    note: expect.stringContaining('the tracker is down'),
+  })
 })

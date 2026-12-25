@@ -655,7 +655,23 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
-  const auto = (automations = createAutomations({ home, db, settings, sessions, checkModel, broadcast, held }))
+  const auto = (automations = createAutomations({
+    home,
+    db,
+    settings,
+    sessions,
+    checkModel,
+    broadcast,
+    async fileTicket(project, title, body) {
+      if (!settings.effective(project).factory) throw new Error('this project has no factory line')
+      const r = await trackers.create(project, [{ ref: 'a', title, body }])
+      const key = r?.created[0]?.key
+      if (!key) throw new Error(r?.error ?? 'no tracker for this repository here')
+      return key
+    },
+    enqueue: (project, key) => line.enqueue({ project, key }),
+    held,
+  }))
   if (restored) auto.forget() // another machine's: the library sends this one its own
   life.add(auto.stop)
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })

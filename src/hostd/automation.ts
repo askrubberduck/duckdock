@@ -14,12 +14,14 @@ import {
   midTurn,
   type Params,
   type Project,
+  type ProjectId,
   type Result,
   RUN_SLOTS,
   type RunSkip,
   type Schedule,
   type Session,
   type SessionId,
+  type WorkspaceId,
   settled,
   shelved,
 } from '../protocol.ts'
@@ -41,6 +43,8 @@ const broke = (f: { name: string; how: string }, tail: string): RunPatch => {
   const head = `${f.name}: ${f.how}\n`
   return { state: 'error', note: head + tail.slice(-Math.max(1, NOTE - head.length)) }
 }
+type InChat = AutomationRun & { session: SessionId }
+const inChat = (r: AutomationRun): r is InChat => !!r.session
 // Thrown on a run's way: it ends as skipped, not as failed.
 class Skip extends Error {
   why: RunSkip
@@ -57,20 +61,22 @@ export function createAutomations(o: {
   sessions: Sessions
   checkModel: Check
   broadcast: Broadcast
+  fileTicket: (project: ProjectId, title: string, body: string) => Promise<string> // its key
+  enqueue: (project: ProjectId, key: string) => Promise<unknown> // the factory line, by the human's go
   held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
 }) {
   const { home, db, settings, sessions, broadcast } = o
   const store = createAutomationStore(db.raw)
   const starting = new Set<number>(), // the runs whose check or action this process is at
     ending = new Set<number>(), // and those it closes
-    chats = new Map<SessionId, AutomationRun>() // the chats of the running ones
+    chats = new Map<number, InChat>() // the running ones that end with a chat's turn, by id
   let stopped = false // hostd winds down: its database closes, and the next start reads what was under way
   const changed = () => broadcast('automations', {})
 
   store.cut(Date.now())
   if (o.held) store.passAll(Date.now())
   for (const r of store.active())
-    if (r.session) chats.set(r.session, r)
+    if (inChat(r)) chats.set(r.id, r)
     else if (o.held) store.set(r.id, { state: 'skipped', skip: 'hold', ended: Date.now() })
 
   const specOf = (id: Automation['id']) => store.all().find((k) => k.spec.id === id)?.spec
@@ -90,8 +96,10 @@ export function createAutomations(o: {
   }
 
   // A run at work: one that starts, a command, or a chat whose agent works. A chat that waits for the human or for its
-  // agent's limit holds no slot, else two of them would stop every automation of the host.
-  const busy = () => starting.size + [...chats.keys()].filter((id) => db.get(id)?.status === 'working').length
+  // agent's limit holds no slot, else two of them would stop every automation of the host. Nor does a chat of the
+  // human's that a message went to.
+  const busy = () =>
+    starting.size + [...chats.values()].filter((r) => r.workspace && db.get(r.session)?.status === 'working').length
   function pump() {
     if (stopped) return
     const queued = store.active().filter((r) => r.state === 'queued')
@@ -131,9 +139,10 @@ export function createAutomations(o: {
     const a = specOf(r.automation)
     if (!a) throw new Skip('gone')
     if (!a.on && r.source !== 'manual') throw new Skip('off')
-    const project = await projectAt(a, r)
+    let at: Promise<Project> | undefined // a message needs none: no folder is made for it
+    const project = () => (at ??= projectAt(a, r))
     if (a.check) {
-      const { tail, failed } = await exec(a.check, project, r, limits.automationCheckMs)
+      const { tail, failed } = await exec(a.check, await project(), r, limits.automationCheckMs)
       if (failed?.code === NO_WORK) throw new Skip('nothing')
       if (failed) return broke(failed, tail)
       if (stopped) return null // the next start reads it as unknown
@@ -141,20 +150,44 @@ export function createAutomations(o: {
     const { action } = a
     switch (action.kind) {
       case 'chat': {
-        const s = await chat(a, action, project)
-        if (stopped) return null
-        store.set(r.id, { state: 'running', session: s.id, workspace: s.workspace.id })
-        chats.set(s.id, { ...r, state: 'running', session: s.id, workspace: s.workspace.id })
-        queueMicrotask(() => void settle(s.id)) // its turn may have ended before the row had it
-        return null
+        const s = await chat(a, action, await project())
+        return follow(r, { session: s.id, workspace: s.workspace.id })
+      }
+      case 'send': {
+        const { session, text } = action,
+          s = db.get(session)
+        if (!s) throw new Skip('place')
+        if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
+        if (!sessions.free(session)) throw new Skip('waits')
+        await sessions.send({ session, text, rid: ridOf(r) }, { queue: true, calm: true, unasked: true })
+        return follow(r, { session })
+      }
+      case 'ticket': {
+        const { id } = await project(),
+          ticket = await o.fileTicket(id, action.title, action.body)
+        store.set(r.id, { ticket }) // it is there, whatever the line says
+        await o.enqueue(id, ticket)
+        return { state: 'ok' }
       }
       case 'run': {
+        const p = await project()
         store.set(r.id, { state: 'running' })
-        const { tail, failed } = await exec(action.exec, project, r, limits.automationRunMs)
+        const { tail, failed } = await exec(action.exec, p, r, limits.automationRunMs)
         return failed ? broke(failed, tail) : { state: 'ok', note: tail }
       }
     }
   }
+
+  // The run goes on as long as the chat's turn.
+  function follow(r: AutomationRun, x: { session: SessionId; workspace?: WorkspaceId }) {
+    if (stopped) return null
+    store.set(r.id, { state: 'running', ...x })
+    const running: InChat = { ...r, state: 'running', ...x }
+    chats.set(r.id, running)
+    queueMicrotask(() => void settle(running)) // its turn may have ended before the row had it
+    return null
+  }
+  const ridOf = (r: AutomationRun) => `automation:${r.id}`
 
   async function projectAt(a: Automation, { place }: AutomationRun) {
     switch (place.kind) {
@@ -206,17 +239,18 @@ export function createAutomations(o: {
     }
   }
 
-  // Ends a chat's run once its turn did, or once the human put the chat away. Its worktree is archived if the work
+  // Ends a chat's run once its turn did (what the human's own chat has in the background is not the run's), or once the human put the chat away. Its worktree is archived if the work
   // left nothing in it and the human nothing in the chat; a failed one stays in sight.
-  async function settle(id: SessionId) {
-    const r = chats.get(id),
+  async function settle(r: InChat) {
+    const id = r.session,
       s = db.get(id)
-    if (!r || stopped || ending.has(r.id)) return
+    if (!chats.has(r.id) || stopped || ending.has(r.id)) return
     const away = !s || shelved(s)
-    if (!away && (!settled(s.status) || sessions.bgOf(id) || db.sessionOpts(id).limit)) return
+    if (!away && (!settled(s.status) || (r.workspace && sessions.bgOf(id)) || db.sessionOpts(id).limit)) return
     const end = db.lastEvent(id, 'turn_end')?.seq ?? 0,
-      error = db.lastEvent(id, 'error')
-    if (!away && !end && !error) return
+      error = db.lastEvent(id, 'error'),
+      said = db.lastEvent(id, 'user')?.seq ?? 0
+    if (!away && (Math.max(end, error?.seq ?? 0) <= said || db.queued(id).some((q) => q.rid === ridOf(r)))) return
     ending.add(r.id)
     const failed = !away && (s.status === 'error' || (error?.seq ?? 0) > end || sessions.turnFailed(id, end)),
       note = failed ? error?.message : db.lastEvent(id, 'assistant_text')?.text
@@ -224,7 +258,7 @@ export function createAutomations(o: {
       await tidy(s).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
     if (stopped) return
     store.set(r.id, { state: failed ? 'error' : 'ok', note: note?.slice(0, NOTE), ended: Date.now() })
-    chats.delete(id)
+    chats.delete(r.id)
     ending.delete(r.id)
     changed()
     pump()
@@ -248,12 +282,13 @@ export function createAutomations(o: {
         })
         changed()
       }
-      for (const id of chats.keys()) void settle(id)
+      for (const r of chats.values()) void settle(r)
       pump()
     },
     // A session's row as it goes out. A chat that waits or ends frees a slot.
     onSession(s: Session) {
-      if (chats.has(s.id) && !midTurn(s.status)) void settle(s.id)
+      if (midTurn(s.status)) return
+      for (const r of chats.values()) if (r.session === s.id) void settle(r)
     },
     // ponytail: a command under way goes on without hostd, as a factory check does; its run reads unknown after.
     stop: () => void (stopped = true),
