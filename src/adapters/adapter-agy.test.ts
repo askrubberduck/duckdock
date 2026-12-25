@@ -1,7 +1,7 @@
 // The antigravity (agy) adapter: ACP updates as duckdock's events, its plan mode, asks, limits and usage.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { chmodSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -796,6 +796,35 @@ exit 2
   })
   const key = await listAgyUsage({ binary: '/nonexistent/agy', cwd: dir, env: { GEMINI_API_KEY: 'gm-key' } })
   expect(key).toEqual({ account: { kind: 'apiKey' }, windows: [] })
+})
+
+test("antigravity: a repo's own agy folder starts no chat until the human trusts the project", async () => {
+  const o = { permission: 'ask' as const, emit: () => {}, beforeTool: async () => {} }
+  const refused = (cwd: string) =>
+    antigravity({ ...o, cwd }).then(
+      () => null,
+      (e: Error) => e.message,
+    )
+  for (const name of ['.agents', '.agent', '_agents', '_agent']) {
+    const dir = await temp()
+    await mkdir(join(dir, name))
+    expect(await refused(dir)).toContain(join(dir, name))
+  }
+  // a subfolder of a repository: agy reads the folders above it too, up to the repository's root and no further
+  const top = await temp()
+  await mkdir(join(top, '.agents'))
+  await mkdir(join(top, 'repo/.git'), { recursive: true })
+  await mkdir(join(top, 'repo/sub'))
+  await mkdir(join(top, 'repo/_agent'))
+  expect(await refused(join(top, 'repo/sub'))).toContain(join(top, 'repo/_agent'))
+  await withAgy(async () => {
+    await rm(join(top, 'repo/_agent'), { recursive: true })
+    await (await antigravity({ ...o, cwd: join(top, 'repo/sub') })).stop()
+    await (await antigravity({ ...o, cwd: top, trusted: true })).stop()
+    // a plain folder under the home folder: the human's own ~/.agents refuses nothing
+    await mkdir(join(top, 'plain'))
+    await (await antigravity({ ...o, cwd: join(top, 'plain'), env: { HOME: top } })).stop()
+  })
 })
 
 describe('diffs', () => {
