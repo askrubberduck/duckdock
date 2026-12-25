@@ -132,8 +132,9 @@ export interface SessionMethods {
   'session.restore': Session
   // A move's first step for a chat of a folder workspace: the chat and its live subchats archived with movedTo (to: the
   // client's name for the target), then their events as a MovedChat[] blob. The folder's files do not go. Archived
-  // first, so nothing is written past the export; session.restore undoes it. Refused, nothing changed, for a subchat,
-  // an archived chat, a chat that session.archive refuses, and one that works, has background work or queued messages.
+  // first, so nothing is written past the export; session.restore undoes it. Refused, nothing changed, for a subchat, a
+  // chat with a live subchat in another workspace, an archived chat, a chat that session.archive refuses, and one that
+  // works, has background work or queued messages.
   'session.export': { chats: BlobInfo; meta: TaskMeta }
   // Its second step: the chats in project's folder workspace here (made if there is none), as workspace.import's. A chat
   // that moved from here (its archived row has movedTo) comes back as itself, with the events it lacks. The moved chat.

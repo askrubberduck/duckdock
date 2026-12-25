@@ -238,7 +238,12 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       if (w.mode !== 'folder')
         throw new Error(`chat ${s.title} is in a ${w.mode} workspace; move the workspace ${w.name} instead`)
       if (s.parent) throw new Error(`chat ${s.title} is a subchat; move its parent instead`)
-      const list = [s, ...H(host).sessions.filter((c) => c.parent === s.id && !c.archivedAt)]
+      const list = [s, ...H(host).sessions.filter((c) => c.parent === s.id && !c.archivedAt && !c.workspace.archivedAt)]
+      const away = list.find((c) => c.workspace.id !== w.id)
+      if (away)
+        throw new Error(
+          `subchat ${away.title} is in workspace ${away.workspace.name}; move or archive that workspace first`,
+        )
       for (const c of list) {
         const why = midTurn(c.status)
           ? 'is working'

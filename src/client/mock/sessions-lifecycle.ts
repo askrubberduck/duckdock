@@ -381,7 +381,8 @@ export function createLifecycle(
       delete s.movedTo
       emit(row(host, s))
       for (const c of subchatsOf(host, s.id))
-        if (c.archivedAt && c.archivedAt >= was) cx.call(host, 'session.restore', { session: c.id }) // as hostd
+        if (c.archivedAt && c.archivedAt >= was && !c.workspace.archivedAt)
+          cx.call(host, 'session.restore', { session: c.id }) // as hostd
       return s
     },
     'session.remove': (host, p) => {

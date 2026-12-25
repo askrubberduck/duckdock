@@ -597,7 +597,13 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     if (w.mode !== 'folder')
       throw new Error(`chat ${s.title} is in a ${w.mode} workspace; move the workspace ${w.name} instead`)
     if (s.parent) throw new Error(`chat ${s.title} is a subchat; move its parent instead`)
-    for (const c of [s, ...db.subchats(s.id).filter((c) => !c.archivedAt)]) {
+    const live = [s, ...db.subchats(s.id).filter((c) => !c.archivedAt && !c.workspace.archivedAt)]
+    const away = live.find((c) => c.workspace.id !== w.id) // it works in a worktree, which would stay without it
+    if (away)
+      throw new Error(
+        `subchat ${away.title} is in workspace ${away.workspace.name}; move or archive that workspace first`,
+      )
+    for (const c of live) {
       mods().notDelivering(c)
       const why = midTurn(c.status)
         ? 'is working'
@@ -615,7 +621,9 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
   async function chatExport(p: Params<'session.export'>): Promise<Result<'session.export'>> {
     const s = must(p.session)
     // archive took those live till then right after it, those archived before stay
-    const list = [s, ...db.subchats(s.id).filter((c) => c.archivedAt! >= s.archivedAt!)]
+    const list = mods()
+      .chatsIn(s.workspace.id)
+      .filter((c) => c.id === s.id || (c.parent === s.id && c.archivedAt! >= s.archivedAt!))
     try {
       const { chats, meta } = await chatsOut(s.workspace, list, [s.workspace.projectId])
       for (const c of list) {

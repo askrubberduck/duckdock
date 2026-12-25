@@ -797,6 +797,44 @@ describe('a chat of a folder', () => {
   })
 })
 
+describe('a subchat in a worktree', () => {
+  // As session.start with write makes one: a parent in the project's folder, the subchat in a worktree of its own.
+  async function rig() {
+    const { src, a: first, aHostd, b, pb } = await twoHosts()
+    const s = await chat(first, src, 'folder'),
+      sub = await chat(first, src, 'worktree')
+    first.close()
+    await servers.splice(servers.indexOf(aHostd), 1)[0]!.stop()
+    const db = new Database(join(dirname(aHostd.path), 'state.db'))
+    db.run("UPDATE sessions SET opts = json_set(opts, '$.parent', ?) WHERE id = ?", [s.id, sub.id])
+    db.close()
+    const a = await client((await start(dirname(aHostd.path))).path)
+    return { a, b, pb, s, sub, o: { session: s.id, project: pb.id } }
+  }
+
+  test('its parent does not move while that worktree is live, then goes without it: one copy there', async () => {
+    const { a, b, pb, s, sub, o } = await rig()
+    await expect(moveChat(caller(a, b), 'a', 'b', o)).rejects.toThrow(
+      `is in workspace ${sub.workspace.name}; move or archive that workspace first`,
+    )
+    expect((await a.call<Session[]>('session.list')).some((x) => x.archivedAt)).toBe(false)
+    await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sub.workspace.id, project: pb.id })
+    // refused there: the parent comes back, the subchat stays with its archived worktree
+    const refuse = caller(a, b, (_, method) => {
+      if (method === 'session.land') throw new Error('no room')
+    })
+    await expect(moveChat(refuse, 'a', 'b', o)).rejects.toThrow(/^no room$/)
+    expect((await a.call<Session[]>('session.list')).find((x) => x.id === s.id)!.archivedAt).toBeUndefined()
+    await moveChat(caller(a, b), 'a', 'b', o)
+    const there = await b.call<Session[]>('session.list')
+    const modes = Object.fromEntries(there.map((x) => [x.movedFrom!.session, x.workspace.mode]))
+    expect(there).toHaveLength(2)
+    expect(modes).toEqual({ [s.id]: 'folder', [sub.id]: 'worktree' })
+    a.close()
+    b.close()
+  })
+})
+
 describe('move back', () => {
   test('move back revives the source: same id and dir, branch fast-forwarded, chat events merged once', async () => {
     const { src, a, b, pb } = await twoHosts()

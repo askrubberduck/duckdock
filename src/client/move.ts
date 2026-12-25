@@ -251,7 +251,11 @@ export async function moveChat(
       'move',
       {
         exp: async () => {
-          const x = await call(from, 'session.export', { session: o.session, to }).catch(old(from))
+          const x = await call(from, 'session.export', { session: o.session, to }).catch((e) => {
+            if (isKind(e, 'disconnected'))
+              throw new Error(`${from} did not confirm the export (${msg(e)}); the chat may be in the archive there`)
+            return old(from)(e)
+          })
           archived = true
           return x
         },
