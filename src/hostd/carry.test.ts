@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path'
 import { fakeForks } from '../adapters/fake.ts'
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
-import { type Call, copyChat, moveLimits, moveWorkspace } from '../client/move.ts'
+import { type Call, copyChat, moveChat, moveLimits, moveWorkspace } from '../client/move.ts'
 import { asGroupId, asWorkspaceId } from '../ids.ts'
 import {
   ARCHIVE_BLOCK,
@@ -719,6 +719,79 @@ describe('move and copy', () => {
     // backlog: that is the newest 4 MB, and a slow move lets the 200 kB sends pass it.
     const last = (await a.call<SessionEvent[]>('session.events', { session: busy.id, since: 0 })).at(-1)!.seq
     expect(a.events(busy.id).map((e) => e.seq)).toEqual(Array.from({ length: last }, (_, i) => i + 1))
+    a.close()
+    b.close()
+  })
+})
+
+describe('a chat of a folder', () => {
+  // Two plain folders, one a host, and a chat with a subchat and one turn in a's.
+  async function rig() {
+    const { a, b } = await twoHosts()
+    const s = await chat(a, await temp(), 'folder')
+    await a.call('session.send', { session: s.id, text: 'hello' })
+    await waitStatus(a, s.id, 'idle')
+    const seq = (await a.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)!.seq
+    const sub = await a.call<Session>('session.fork', { session: s.id, seq, sub: true })
+    const pb = await b.call<Project>('project.add', { path: await temp() })
+    const row = async (c: typeof a, id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
+    const texts = async (c: typeof a, id: string) =>
+      (await c.call<SessionEvent[]>('session.events', { session: id, since: 0 })).flatMap((e) =>
+        e.type === 'user' ? [e.text] : [],
+      )
+    return { a, b, s, sub, pb, row, texts }
+  }
+
+  test('it moves with its subchat, archived here; the way back revives it with only the new events', async () => {
+    const { a, b, s, sub, pb, row, texts } = await rig()
+    const { session: there } = await moveChat(caller(a, b), 'a', 'b', { session: s.id, project: pb.id })
+    expect(there).toMatchObject({ movedFrom: { host: 'a', session: s.id }, workspace: { mode: 'folder' } })
+    expect((await b.call<Session[]>('session.list')).find((x) => x.parent)).toMatchObject({
+      parent: there.id,
+      movedFrom: { host: 'a', session: sub.id },
+    })
+    for (const id of [s.id, sub.id])
+      expect(await row(a, id)).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: 'b' } })
+
+    await b.call('session.send', { session: there.id, text: 'more' })
+    await waitStatus(b, there.id, 'idle')
+    const { session: back } = await moveChat(caller(a, b), 'b', 'a', {
+      session: there.id,
+      project: s.workspace.projectId,
+    })
+    expect(back.id).toBe(s.id)
+    expect(back).not.toHaveProperty('archivedAt')
+    expect(back).not.toHaveProperty('movedTo')
+    expect(await texts(a, s.id)).toEqual(['hello', 'more'])
+    expect((await row(a, sub.id)).archivedAt).toBeUndefined()
+    expect(await a.call<Session[]>('session.list')).toHaveLength(2)
+    a.close()
+    b.close()
+  })
+
+  test('a target that refuses gives the chat back; a lost reply leaves it in the archive', async () => {
+    const { a, b, s, sub, pb, row } = await rig()
+    const move = (e: Error) =>
+      moveChat(
+        caller(a, b, (_, method) => {
+          if (method === 'session.land') throw e
+        }),
+        'a',
+        'b',
+        { session: s.id, project: pb.id },
+      )
+    await expect(move(new HostError('unknown_method', 'unknown method session.land'))).rejects.toThrow(
+      'duckdock on b is too old for this move; update it',
+    )
+    expect(await b.call<Session[]>('session.list')).toEqual([])
+    for (const id of [s.id, sub.id]) {
+      expect(await row(a, id)).not.toHaveProperty('archivedAt')
+      expect(await row(a, id)).not.toHaveProperty('movedTo')
+    }
+    await expect(move(new HostError('disconnected', 'b is disconnected'))).rejects.toThrow(
+      'The chat is in the archive on a',
+    )
+    expect((await row(a, s.id)).movedTo).toEqual({ host: 'b' })
     a.close()
     b.close()
   })

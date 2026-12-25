@@ -1,5 +1,5 @@
 // JSON-RPC methods of the session domain: name -> result (rpc.ts Methods).
-import type { SessionId } from '../params-schema.ts'
+import type { BlobInfo, SessionId, TaskMeta } from '../params-schema.ts'
 import type { SlashCommand, SubagentAnswer } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Peer, SpawnBounds } from './board.ts'
@@ -130,6 +130,14 @@ export interface SessionMethods {
   // session. Archive refuses a chat a factory item on the line holds; restore one in an archived workspace.
   'session.archive': Session
   'session.restore': Session
+  // A move's first step for a chat of a folder workspace: the chat and its live subchats archived with movedTo (to: the
+  // client's name for the target), then their events as a MovedChat[] blob. The folder's files do not go. Archived
+  // first, so nothing is written past the export; session.restore undoes it. Refused, nothing changed, for a subchat,
+  // an archived chat, a chat that session.archive refuses, and one that works, has background work or queued messages.
+  'session.export': { chats: BlobInfo; meta: TaskMeta }
+  // Its second step: the chats in project's folder workspace here (made if there is none), as workspace.import's. A chat
+  // that moved from here (its archived row has movedTo) comes back as itself, with the events it lacks. The moved chat.
+  'session.land': Session
   // Remote Control: on links a Claude chat (AGENT_TRAITS remote; another agent's is refused) to a claude.ai code session,
   // both ways. claude itself makes the link with its own login and sends its session, unmasked by hostd. What is done
   // there reaches the chat: messages with their images, answers to asks, a stop, a model, a title; a wider permission mode

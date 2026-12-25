@@ -94,6 +94,7 @@ type SessionRow = {
   board_muted: number
   feed_off: number
   chat_archived_at: number | null
+  chat_moved_to: string | null
   handle: string
   aliases: string
 }
@@ -206,6 +207,7 @@ export function openDb(home: string) {
       board_muted INTEGER NOT NULL DEFAULT 0,
       feed_off INTEGER NOT NULL DEFAULT 0,
       chat_archived_at INTEGER,
+      chat_moved_to TEXT,
       events_floor INTEGER NOT NULL DEFAULT 0,
       events_cost REAL NOT NULL DEFAULT 0,
       events_turns INTEGER NOT NULL DEFAULT 0,
@@ -339,6 +341,7 @@ export function openDb(home: string) {
       ...(r.handle && { handle: r.handle }),
       ...(r.aliases !== '[]' && { aliases: JSON.parse(r.aliases) as string[] }),
       ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
+      ...(r.chat_moved_to != null && { movedTo: { host: r.chat_moved_to } }),
       workspace: toWorkspace({
         ...r,
         id: r.workspace_id,
@@ -555,10 +558,12 @@ export function openDb(home: string) {
     },
     setAnswers: (id: SessionId, answers: Record<string, string>) =>
       db.query('UPDATE sessions SET answers = ? WHERE id = ?').run(JSON.stringify(answers), id),
-    // A chat moved back here: its agent session and context stayed on the other host.
-    // session.archive (at) and session.restore (null).
+    // session.archive (at) and session.restore (null). Neither leaves it moved: session.export marks that after.
     setChatArchived: (id: SessionId, at: number | null) =>
-      db.query('UPDATE sessions SET chat_archived_at = ? WHERE id = ?').run(at, id),
+      db.query('UPDATE sessions SET chat_archived_at = ?, chat_moved_to = NULL WHERE id = ?').run(at, id),
+    setChatMovedTo: (id: SessionId, host: string) =>
+      db.query('UPDATE sessions SET chat_moved_to = ? WHERE id = ?').run(host, id),
+    // A chat moved back here: its agent session and context stayed on the other host.
     resetAgent: (id: SessionId) =>
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: SessionId) {

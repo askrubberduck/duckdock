@@ -215,19 +215,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const canAutoTitle = AGENT_TRAITS[p.agent].autoTitle
       const into = p.workspace === undefined ? null : mods().liveWs(p.workspace)
       const proj = into ? mods().mustProject(into.projectId) : await mods().addProject(found.cwd)
-      const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
-      // A concurrent import may create the folder workspace first: use theirs.
-      const created =
-        into
-        ?? folder()
-        ?? (await mods()
-          .createWorkspace({ project: proj.id, mode: 'folder' })
-          .catch((e) => {
-            const w = folder()
-            if (!w || mods().projectRemoving(proj.id)) throw e
-            return w
-          }))
-      const w = mods().liveWs(created.id)
+      const w = mods().liveWs((into ?? (await mods().folderWs(proj.id))).id)
       const id = newId()
       const s = await insert(
         id,

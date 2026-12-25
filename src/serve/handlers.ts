@@ -6,7 +6,7 @@ import { findBrowsers } from '../client/browser.ts'
 import { createClient } from '../client/conn.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
-import { copyChat, moveWorkspace } from '../client/move.ts'
+import { copyChat, moveChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockToSend,
@@ -212,6 +212,7 @@ async function applyState(store: State, m: Extract<ToServe, { op: 'state.apply' 
 const SHARED_OPS = [
   'host.reconnect',
   'workspace.move',
+  'chat.move',
   'chat.copy',
   'trackers.get',
   'trackers.set',
@@ -250,6 +251,16 @@ export function sharedOp(
         m.from,
         m.to,
         { workspace: m.workspace, project: m.project, task: m.task, chats: m.chats, onDiverged: m.onDiverged },
+        log,
+      )
+    case 'chat.move':
+      known(client, m.from)
+      known(client, m.to)
+      return moveChat(
+        (h, method, p) => client.call(h, method, p),
+        m.from,
+        m.to,
+        { session: m.session, project: m.project },
         log,
       )
     case 'chat.copy':

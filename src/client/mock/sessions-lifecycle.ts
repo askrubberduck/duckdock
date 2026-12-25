@@ -204,7 +204,7 @@ export function createLifecycle(
       const archived = hosts
         .find((h) => h.name === host)!
         .sessions.find((x) => x.archivedAt && x.agent === p.agent && x.agentSessionId === p.agentSessionId)
-      if (archived) return (delete archived.archivedAt, emit(row(host, archived)), archived)
+      if (archived) return (delete archived.archivedAt, delete archived.movedTo, emit(row(host, archived)), archived)
       if (p.workspace) ofTask(ws(host, p.workspace))
       const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)
       const s = session(
@@ -378,6 +378,7 @@ export function createLifecycle(
       notArchived(s.workspace)
       const was = s.archivedAt
       delete s.archivedAt
+      delete s.movedTo
       emit(row(host, s))
       for (const c of subchatsOf(host, s.id))
         if (c.archivedAt && c.archivedAt >= was) cx.call(host, 'session.restore', { session: c.id }) // as hostd

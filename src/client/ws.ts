@@ -27,7 +27,7 @@ import type { CheckStep } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
-import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
+import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links, WayId } from './prefs.ts'
 import type { SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
@@ -255,6 +255,15 @@ export function createWsClient(
     moveWorkspace(from: string, to: string, o: MoveOpts, onLog: (s: string) => void = () => {}): Promise<MoveResult> {
       log = onLog
       return rpc({ op: 'workspace.move', from, to, ...o })
+    },
+    moveChat(
+      from: string,
+      to: string,
+      o: MoveChatOpts,
+      onLog: (s: string) => void = () => {},
+    ): Promise<MoveChatResult> {
+      log = onLog
+      return rpc({ op: 'chat.move', from, to, ...o })
     },
     copyChat(from: string, to: string, o: CopyOpts, onLog: (s: string) => void = () => {}): Promise<CopyResult> {
       log = onLog

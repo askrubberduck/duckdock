@@ -55,10 +55,14 @@ function resolve(r: Raw, hosts = state.hosts): MsgRow | undefined {
   const h = hosts.find((x) => x.name === r.host),
     x = h && chatOf(h, r.m.session)
   if (!x) return undefined
-  const to = x.ws.movedTo,
+  const ws = x.ws.movedTo,
+    to = x.session.movedTo ?? ws, // the chat moved alone, or with its workspace
     th = to && hosts.find((y) => y.name === to.host && y.connected),
     copy = th?.sessions.find(
-      (s) => s.workspace.id === to!.workspace && s.movedFrom?.session === x.session.id && s.movedFrom.host === r.host,
+      (s) =>
+        (to !== ws || s.workspace.id === ws!.workspace)
+        && s.movedFrom?.session === x.session.id
+        && s.movedFrom.host === r.host,
     ),
     y = (copy && chatOf(th!, copy.id)) ?? x
   return { x: y, m: r.m, archived: !!y.ws.archivedAt, id: `${y.key}#${r.m.seq}` }
