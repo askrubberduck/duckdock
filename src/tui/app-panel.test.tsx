@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Workspace } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
 
 // n: the places, as the app's New workspace screen, the cursor on a new branch (client defaultPlace). A new branch is
@@ -161,15 +162,25 @@ test('n in a folder with repositories: a task in the checked ones, their changes
   )
   await h.keys('Tab')
   await go('add a flag', 'Up')
+  const chat = (await client.call('local', 'session.list', {})).find((s) => s.workspace.id === task.id)!
+  await client.call('local', 'session.send', { session: chat.id, text: 'ask which build' })
+  await until(
+    async () =>
+      (await client.call('local', 'session.list', {})).some((s) => s.id === chat.id && s.status === 'needs-approval'),
+    5000,
+    'the task chat to ask a question',
+  )
   await h.keys('d')
   await h.until('the question', (s) => s.includes('confirm'))
   h.later(450) // CONFIRM_DELAY
   await h.keys('a')
-  await h.until('its agent still runs', (s) => s.includes('stop it and archive'))
+  await h.until('the busy confirmation', (s) => s.includes('stop it and archive'))
   h.later(450)
   await h.keys('y')
-  await h.until('archived', () =>
-    h.calls.some(([, m, p]) => m === 'workspace.archive' && (p as { id: string }).id === task.id),
+  await h.until('the task is archived', (s) => s.includes('Archived add a flag'))
+  const archived = (await client.call('local', 'workspace.list', {})).filter(
+    (w) => w.id === task.id || w.parent === task.id,
   )
-  await h.until('one archived entry, no repository of its own', (s) => s.includes('Archived · 1'))
+  expect(archived).toHaveLength(3)
+  expect(archived.every((w) => w.archivedAt)).toBe(true)
 })

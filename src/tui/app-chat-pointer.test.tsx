@@ -67,23 +67,25 @@ test('a click behind the new-chat form leaves the form and the selection alone',
 
 // DD-88: after a reset, the rewound events' line shows them and hides them again, a click each; /expand too.
 test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
-  const h = await fresh({ speed: 3 }) // the rewound event lands before the Write the turn plays next
-  await h.until('the chat', (s) => s.includes('✻ Thought'))
-  const k = h.store.state.selected!,
-    es = h.store.state.events.get(k)!
-  const at = es.at(-1)!.seq + 1
-  es.push({ type: 'rewound', to: 1, session: es[0]!.session, seq: at, ts: es.at(-1)!.ts })
-  h.store.changed()
+  const { createMockClient, mockLimits } = await import('../client/mock.ts')
+  mockLimits.speed = 10
+  const client = createMockClient()
+  const h = await fresh({ client })
+  const reply = 'See Bun.serve'
+  await h.until('the completed turn', (s) => s.includes(reply) && s.includes('turn 1 done'))
+  const first = h.store.state.events.get(h.store.state.selected!)![0]!
+  await client.call('local', 'session.rewind', { session: first.session, seq: first.seq })
   await send(h, '/expand') // it unfolds a clear, not the rewound events: the line alone shows them
-  await h.until('expanded', (s) => s.includes('⎿  File created'))
   const toggle = async (line: RegExp) => {
     const rows = (await h.frame()).split('\n'),
       y = rows.findIndex((l) => line.test(l))
     await h.mouse.click(rows[y]!.search(line) + 1, y)
   }
-  await h.until('folded', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thought'))
+  await h.until('folded', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes(reply))
   await toggle(/▸ \d+ rewound events — show/)
-  await h.until('shown', (s) => /▾ \d+ rewound events — hide/.test(s) && s.includes('✻ Thought'))
+  await h.until('shown', (s) => s.includes(reply))
+  await send(h, '/top')
+  await h.until('the hide control', (s) => /▾ \d+ rewound events — hide/.test(s))
   await toggle(/▾ \d+ rewound events — hide/)
-  await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thought'))
+  await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes(reply))
 })
