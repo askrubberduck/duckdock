@@ -58,6 +58,7 @@ import {
   isShared,
   sharedOp,
 } from './handlers.ts'
+import { createHtmlPages } from './html-page.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitToml, tailnetName } from './prep.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
@@ -231,6 +232,9 @@ export async function main() {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`)
   }
 
+  const html = createHtmlPages(({ host, ws, path }) =>
+    client.call(host, 'workspace.read', { id: ws, path, as: 'bytes' }),
+  )
   const launch = (argv: string[]) => {
     if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env }).unref() // mock paths don't exist
   }
@@ -585,6 +589,9 @@ export async function main() {
         launch(argv)
         return { argv }
       }
+      case 'html.open':
+        known(client, m.host)
+        return { url: `http://127.0.0.1:${server.port}${await html.open(m)}` }
       case 'url.forward':
         if (m.port < 1 || m.port > 65535) throw new Error('invalid port')
         if (m.host === 'local' || process.env.DUCKDOCK_MOCK) return { port: m.port }
@@ -655,6 +662,8 @@ export async function main() {
     hostname: '127.0.0.1',
     port: 0,
     fetch(req, srv) {
+      const page = html.serve(req)
+      if (page) return page
       const origin = req.headers.get('origin')
       const ok = new URL(req.url).searchParams.get('token') === token && (!origin || ORIGIN.test(origin))
       return ok && srv.upgrade(req, { data: { ptys: new Set(), screens: new Map(), checks: new Map() } })

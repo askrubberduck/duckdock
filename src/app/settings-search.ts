@@ -28,6 +28,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('settings.app.customCommand'),
     'vs code zed',
     t('settings.app.lineNumbers'),
+    t('settings.app.htmlFull'),
     'line numbers gutter',
   ],
   notifications: () => [

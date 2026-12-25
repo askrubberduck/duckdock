@@ -87,7 +87,7 @@ test("the panel's Artifacts tab lists the published document; its card has the o
     labeled(
       renderToStaticMarkup(
         <FileView
-          client={c}
+          client={{ ...c, openHtml: async () => ({ url: '' }), openUrl: async () => ({ argv: [] }) }}
           host="local"
           ws={ws}
           path={e.path}

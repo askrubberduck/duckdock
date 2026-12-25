@@ -1076,6 +1076,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.openWith': 'Открывать в',
   'settings.app.lineNumbers': 'Номера строк',
   'settings.app.lineNumbersHint': 'Во вкладке файла и в диффе.',
+  'settings.app.htmlFull': 'Загружать HTML полностью',
+  'settings.app.htmlFullHint': 'Скрипты файла запускаются сразу. Они читают файлы его папки и выходят в сеть.',
   'settings.app.customCommand': 'Своя команда',
   'settings.app.commandHint':
     'Запускается на этой машине без shell; слова делятся по пробелам; {dir}, {file}, {host} подставляются',
@@ -2758,6 +2760,9 @@ export const ru: Record<keyof typeof en, string> = {
   'diff.commentAdded': 'Комментарий добавлен в сообщение',
   'panel.preview': 'Просмотр',
   'panel.source': 'Исходник',
+  'panel.htmlFull': 'Загрузить полностью: запустит скрипты файла и загрузит файлы из его папки и из сети',
+  'panel.htmlSafe': 'Вернуть безопасный просмотр',
+  'panel.htmlBrowser': 'Открыть в браузере со скриптами',
   'pr.here': 'здесь',
   'pr.inWs': 'в {name}',
   'pr.mergedRow': 'PR #{n} уже смёржен',

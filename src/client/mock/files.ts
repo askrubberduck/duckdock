@@ -132,9 +132,9 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
         real = abs.startsWith('/') ? abs : undefined
       if (real ? !OUTSIDE.some((f) => expand(host, f) === real) : !FILES.includes(p.path))
         throw new Error(`no such file: ${p.path}`)
-      if (p.as === 'bytes' && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
       // The mock's one bytes file is logo.png: PIXEL's own type.
-      if (p.as === 'bytes') return { path: p.path, size: 68, binary: true, truncated: false, text: null, data: PIXEL }
+      if (p.as === 'bytes' && byteType(p.path))
+        return { path: p.path, size: 68, binary: true, truncated: false, text: null, data: PIXEL }
       if (real) {
         const text = `# ${p.path}\n\nmock contents\n`
         return { path: p.path, real, size: text.length, binary: false, truncated: false, text }

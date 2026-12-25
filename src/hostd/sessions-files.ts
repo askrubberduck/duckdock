@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { archiveRoot } from '../client/archive-run.ts'
 import { CONFIG } from '../client/hosts.ts'
-import { byteType, MAX_READ_BYTES, type Params, type Workspace } from '../protocol.ts'
+import { MAX_READ_BYTES, type Params, type Workspace } from '../protocol.ts'
 import { gitNames } from './git.ts'
 import { inside } from './path.ts'
 import { expandHome } from './sessions-projects.ts'
@@ -98,7 +98,6 @@ export function createFiles(cx: Deps, mods: () => Ctx) {
         if (!st.isFile()) throw new Error(`not a file: ${p.path}`)
         const bytes = p.as === 'bytes',
           at = { path: p.path, ...(outside && { real }) }
-        if (bytes && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
         // Past the cap: none of it, so a client shows the binary stub with its size.
         if (bytes && st.size > MAX_READ_BYTES)
           return { ...at, size: st.size, binary: true, truncated: true, text: null }

@@ -148,7 +148,7 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   await expect(read(join(outside, 'gone'))).rejects.toThrow(/no such file/)
   await expect(read(outside)).rejects.toThrow(/not a file/)
   await expect(read('fifo')).rejects.toThrow(/not a file/) // opened non-blocking: no hang
-  // as 'bytes': the whole file of a known type, through the same guard; an unknown type or one past the cap refused.
+  // as 'bytes': the whole file, through the same guard; none of one past the cap.
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), Buffer.alloc((1 << 20) + 5, 1)])
   writeFileSync(join(dir, 'a.png'), png)
   writeFileSync(join(dir, 'huge.pdf'), Buffer.alloc(MAX_READ_BYTES + 1))
@@ -162,7 +162,7 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
     text: null,
     data: png.toString('base64'),
   })
-  await expect(bytes('a.txt')).rejects.toThrow(/not a type/)
+  expect((await bytes('a.txt')).data).toBe(btoa('hello\n'))
   expect(await bytes('huge.pdf')).toEqual({
     path: 'huge.pdf',
     size: MAX_READ_BYTES + 1,

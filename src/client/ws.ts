@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
-import type { ArchiveStatus } from '../protocol.ts'
+import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
 import type { PushKinds, RemoteAddr } from '../serve-schema.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
@@ -350,6 +350,9 @@ export function createWsClient(
     },
     openUrl(url: string | undefined, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
       return rpc({ op: 'url.open', url, ...via })
+    },
+    openHtml(host: string, ws: WorkspaceId, path: string): Promise<{ url: string }> {
+      return rpc({ op: 'html.open', host, ws, path })
     },
     forwardPort(host: string, port: number, v6?: boolean): Promise<{ port: number; id?: number }> {
       return rpc({ op: 'url.forward', host, port, ...(v6 && { v6 }) })

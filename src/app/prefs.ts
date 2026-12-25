@@ -24,6 +24,7 @@ export interface Prefs {
   dockLimits: 'host' | 'all'
   zoom: number // %, the desktop window's (one of ZOOMS); a browser zooms itself
   lineNumbers: boolean // the file tab's and the diff's (Settings › App, under Open with)
+  htmlFull: boolean // an HTML file opens with its scripts and files (hooks/use-html-page.ts), not as the safe preview
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[] // "host/workspaceId", last picked first (palette)
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
@@ -172,6 +173,7 @@ const DEFAULTS: Prefs = {
   dockLimits: 'host',
   zoom: 100,
   lineNumbers: true,
+  htmlFull: false,
   showCost: false,
   recent: [],
   lastWs: {},
