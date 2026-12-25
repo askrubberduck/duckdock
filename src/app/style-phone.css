@@ -434,12 +434,17 @@ html:is(.phone, .tablet) :is(.split-btn, .combo) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins; a .hit-main's target is its whole frame */
 html:is(.phone, .tablet) :is(.chat, .composer, .nav-it .lead) :is(button, a[href], [role="button"])::after,
+html:is(.phone, .tablet) .chat summary.fold-row::before,
 html:is(.phone, .tablet) input.switch::before,
 html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {
   content: "";
   position: absolute;
   inset: min(0px, calc((100% - var(--touch)) / 2));
-} /* a switch's ::after is its knob, a checkbox's its tick */
+} /* a switch's ::after is its knob, a checkbox's its tick; a group's head: its ::before lies under its ticket links */
+html:is(.phone, .tablet) .chat summary.fold-row,
+html:is(.phone, .tablet) .chat summary.fold-row .tk {
+  position: relative;
+}
 /* a table's rows of them: as tall as the boxes, so that no box lies over the next */
 html:is(.phone, .tablet) .table tr:has(input.cb) > * {
   height: var(--touch);

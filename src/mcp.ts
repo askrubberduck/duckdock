@@ -15,6 +15,7 @@ import {
   type KitShow,
   type LibraryKit,
   createdLine,
+  gatedText,
   proposedText,
   quoteFor,
   MAX_ASKS,
@@ -817,8 +818,7 @@ const peerLine = (p: Peer) =>
   `${p.id} [${p.status}] ${p.title} (workspace ${p.workspace}${p.branch ? `, branch ${p.branch}` : ''})`
 
 function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
-  if (r && 'proposed' in r)
-    return `Proposed in ${r.proposed} at the factory gate (${String(r.why)}): it is written on the human's go; carry on with your task.`
+  if (r && 'proposed' in r) return gatedText(r.proposed, String(r.why))
   if (op === 'get') {
     if (!r || !('ticket' in r)) throw new Error('no ticket in the answer')
     const v = r,

@@ -6,6 +6,7 @@ import {
   canAutoAnswerApproval,
   CODEX_PLAN,
   createdKeys,
+  isGated,
   MCP_LAYERS,
   proposedKey,
   type ApprovalDecision,
@@ -92,16 +93,17 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
 
 // duckdock's own tools (mcp.ts) by what a call does, in the app and the TUI alike (DD-171, DD-172). say: words to other
 // chats (#, the board: board.ts boardSayOf) or to the factory (⚡: factorySayOf), an outgoing bubble; effect: a write
-// outside the chat, a verb row with its key that never folds; read: a verb row that folds. factory_ask and
+// outside the chat, a verb row with its key that never folds; ticket: a write to tickets, a verb row that folds, its
+// keys in the fold's head (did); read: a verb row that folds. factory_ask and
 // factory_verdict are not here: they keep their cards. glyph: its row's mark, the app's and the TUI's.
-export type DuckAct = 'say' | 'effect' | 'read'
+export type DuckAct = 'say' | 'effect' | 'ticket' | 'read'
 const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   feed_post: { act: 'say', glyph: '#' },
-  ticket_create: { act: 'effect', glyph: '＋' },
-  ticket_edit: { act: 'effect', glyph: '✎' },
-  ticket_move: { act: 'effect', glyph: '→' },
-  ticket_comment: { act: 'effect', glyph: '✎' },
-  ticket_link: { act: 'effect', glyph: '⇄' },
+  ticket_create: { act: 'ticket', glyph: '＋' },
+  ticket_edit: { act: 'ticket', glyph: '✎' },
+  ticket_move: { act: 'ticket', glyph: '→' },
+  ticket_comment: { act: 'ticket', glyph: '✎' },
+  ticket_link: { act: 'ticket', glyph: '⇄' },
   session_start: { act: 'effect', glyph: '↗' },
   feed_read: { act: 'read', glyph: '≡' },
   ticket_get: { act: 'read', glyph: '≡' },
@@ -117,6 +119,8 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   mcp_relay_put: { act: 'effect', glyph: '⚙' },
   mcp_relay_list: { act: 'read', glyph: '≡' },
 })
+// What a call wrote to tickets (none yet: it waits at the factory gate): the act (act.<as>, fold.<as>Tickets) and their keys.
+export type TicketDid = { as: 'create' | 'edit' | 'move' | 'comment' | 'link'; keys: string[] }
 export const duckActOf = (name: string) => DUCK(name)?.act
 export const duckGlyph = (name: string) => DUCK(name)?.glyph
 
@@ -130,7 +134,7 @@ export function duckRow(
   input: unknown,
   output?: string,
   runs?: boolean,
-): { verb: string; what: string; saw?: string } | undefined {
+): { verb: string; what: string; saw?: string; did?: TicketDid } | undefined {
   const tool = DUCK(name) && bareToolName(name)
   if (!tool) return undefined
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
@@ -138,7 +142,9 @@ export function duckRow(
   const v = (done: MsgKey, live: MsgKey) =>
     output !== undefined || runs === undefined ? t(done) : runs ? t(live) : toolLabel(name)
   const key = s('key'),
-    at = (...xs: string[]) => xs.filter(Boolean).join(' ')
+    at = (...xs: string[]) => xs.filter(Boolean).join(' '),
+    did = (as: TicketDid['as'], keys = key ? [key] : []) =>
+      keys.length && output !== undefined && !isGated(output) ? { did: { as, keys } } : {}
   switch (tool) {
     case 'ticket_get':
       return { verb: v('act.read', 'act.readLive'), what: key, saw: key || t('act.saw.ticket') }
@@ -166,17 +172,19 @@ export function duckRow(
         what: items
           .map((x) => at(keys.get(String(x?.ref)) ?? '', typeof x?.title === 'string' ? x.title : ''))
           .join(' · '),
+        ...did('create', [...keys.values()]),
       }
     }
     case 'ticket_edit':
-      return { verb: v('act.edit', 'act.editLive'), what: at(key, s('title')) }
+      return { verb: v('act.edit', 'act.editLive'), what: at(key, s('title')), ...did('edit') }
     case 'ticket_move':
       return {
         verb: v('act.move', 'act.moveLive'),
         what: at(key, s('state') && `→ ${t(`act.state.${s('state') === 'done' ? 'done' : 'started'}`)}`),
+        ...did('move'),
       }
     case 'ticket_comment':
-      return { verb: v('act.comment', 'act.commentLive'), what: at(key, firstLine(s('text'))) }
+      return { verb: v('act.comment', 'act.commentLive'), what: at(key, firstLine(s('text'))), ...did('comment') }
     case 'ticket_link': {
       const by = list(o.blockedBy),
         rel = list(o.relates),
@@ -191,6 +199,7 @@ export function duckRow(
         ]
           .filter(Boolean)
           .join(' · '),
+        ...((by.length > 0 || rel.length > 0) && did('link')),
       }
     }
     case 'session_start':

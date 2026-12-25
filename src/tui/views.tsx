@@ -1,5 +1,5 @@
-import { type MouseEvent } from '@opentui/core'
-import { type BoxProps } from '@opentui/react'
+import { MouseButton, type MouseEvent } from '@opentui/core'
+import { useRenderer, type BoxProps } from '@opentui/react'
 import { useState, type ReactNode } from 'react'
 
 import { useElapsed, type ElapsedTime } from '../client/clock.ts'
@@ -152,15 +152,17 @@ export const bg = (sel: boolean, focused: boolean) => (sel && focused ? C.selBg 
 
 // Anything clickable: a box that runs click on a press and takes the selection tone while the pointer is over it
 // (the terminal's motion tracking, which the renderer turns on); its own background, a keyboard selection's, wins.
+// A press on a link in it is the link's (useLinkClick).
 export function Click({ click, backgroundColor, children, ...p }: BoxProps & { click: (m: MouseEvent) => void }) {
   const [over, setOver] = useState(false)
+  const r = useRenderer()
   return (
     <box
       flexDirection="row"
       flexShrink={0}
       {...p}
       backgroundColor={backgroundColor ?? (over ? C.selBg : undefined)}
-      onMouseDown={click}
+      onMouseDown={(m) => (m.button === MouseButton.LEFT && r.getLinkAt(m.x, m.y)) || click(m)}
       onMouseOver={() => setOver(true)}
       onMouseOut={() => setOver(false)}
     >
