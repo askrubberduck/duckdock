@@ -19,7 +19,7 @@ const factCells = (f: MetFact): Cell[] => {
   const cells: Cell[] = [
     ...(f.name ? [[`${f.name} `, fg] as Cell] : []),
     [f.value, zero ? C.faint : f.tone === 'bad' ? C.err : f.tone === 'warn' ? C.warn : C.text, 'b'],
-    ...(f.x ? [[` ${f.x}`, C.faint] as Cell] : []),
+    ...(f.x ? [[` ${f.x}`, C.dim] as Cell] : []),
     ...(f.meter !== undefined
       ? [
           [

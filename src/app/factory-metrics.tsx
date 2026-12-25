@@ -26,7 +26,7 @@ const Fact = ({ f }: { f: MetFact }) => (
   >
     {f.name && <span>{f.name}</span>}
     <b className={f.tone === 'bad' ? 'err' : f.tone === 'zero' || f.tone === 'warn' ? undefined : 'ink'}>{f.value}</b>
-    {f.x && <span className="faint">{f.x}</span>}
+    {f.x && <span className="muted">{f.x}</span>}
     {f.meter !== undefined && (
       <span className="meter">
         <i style={{ width: `${Math.round(f.meter * 100)}%` }} />

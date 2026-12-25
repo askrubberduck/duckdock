@@ -31,7 +31,7 @@ export function SideArchive({
   return (
     <div className="project archived">
       <div
-        className="nav-it strong faint"
+        className="nav-it strong muted"
         onClick={press}
         {...pressKeys(press)}
         aria-expanded={open}

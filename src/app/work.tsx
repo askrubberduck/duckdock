@@ -357,7 +357,7 @@ export function Work({
       ))
     ) : c.rule === 'suggested' ? (
       <>
-        <span className="badge line faint">{c.projects[0]!.name}</span>
+        <span className="badge line">{c.projects[0]!.name}</span>
         <span className="muted">{t('work.suggested')}</span>
       </>
     ) : c.rule === 'ambiguous' ? (
