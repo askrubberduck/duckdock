@@ -2,8 +2,17 @@
 // input go through scrcpy.ts, what an agent reads through uiautomator and logcat.
 import { join } from 'node:path'
 
-import { HostError, type ScreenLog, type ScreenPage, type ScreenState, SCREEN_FRAME } from '../protocol.ts'
-import { createRefs, readDump } from './android-tree.ts'
+import {
+  HostError,
+  type ScreenLog,
+  type ScreenAt,
+  type ScreenPage,
+  type ScreenPin,
+  type ScreenState,
+  SCREEN_FRAME,
+} from '../protocol.ts'
+import { pinAt, placesOf } from './android-pins.ts'
+import { createRefs, type DumpNode, readDump } from './android-tree.ts'
 import { runFile, userHome, within } from './proc.ts'
 import { type Adb, createAdb, createJar, quote, startScrcpy } from './scrcpy.ts'
 import type { DevicePort, Screen, ScreenAct } from './screens.ts'
@@ -19,6 +28,8 @@ const ID = 'android:',
   SHOWS_MS = 700, // an act's effect shows by then
   FOCUS_MS = 400, // a tapped field takes the keys by then
   OPEN_MS = 20_000,
+  REST_MS = 500, // after a change, before a look at where the pins stand
+  PINS_MS = 3000, // between two such looks: each takes the device a second
   READS = 3 // of a screen that moves: each waits for it to rest
 
 const DUMP = '/data/local/tmp/duckdock-screen.xml'
@@ -103,11 +114,16 @@ interface Viewer {
   busy: boolean
   logs: boolean
   said: string // the log that it has
+  pins: { id: string; pin: ScreenPin }[]
+  pinned: string // the places that it has
 }
 const json = (x: unknown) => new TextEncoder().encode(JSON.stringify(x))
 
 // By «serial port»: how many screens use a port that the device reaches this host by. One that was there is not duckdock's.
 type Reach = Map<string, number>
+
+// By serial: the last read of its elements. A device does one at a time, whoever asks.
+const reads = new Map<string, Promise<unknown>>()
 
 async function createScreen(o: {
   exe: string
@@ -132,7 +148,12 @@ async function createScreen(o: {
     chain: { key: boolean; data: Uint8Array }[] = [], // the last key frame and all after it, while short: a new viewer starts with it
     asking: Timer | undefined,
     again: Timer | undefined,
-    looking: Timer | undefined
+    looking: Timer | undefined,
+    following: Timer | undefined,
+    seen: { nodes: DumpNode[]; from: number } | undefined, // none: something acted since
+    acts = 0,
+    restsTill = 0, // no look at the pins before
+    changedAt = 0
 
   const told = (next: Partial<ScreenState>) => {
     if (!state || Object.entries(next).every(([k, v]) => state![k as keyof ScreenState] === v)) return
@@ -227,6 +248,8 @@ async function createScreen(o: {
         } else v.lacks = true
         pump(v)
       }
+      changedAt = Date.now()
+      follow()
       if (views.size) changed()
     },
     gone: () => ended.resolve(),
@@ -237,6 +260,7 @@ async function createScreen(o: {
     clearTimeout(asking)
     clearTimeout(again)
     clearTimeout(looking)
+    clearTimeout(following)
     clearInterval(logging)
     for (const p of ports) {
       const key = `${o.serial} ${p}`,
@@ -279,11 +303,14 @@ async function createScreen(o: {
     switch (x.do) {
       case 'pointer':
         if (x.type === 'down' ? pressed : !pressed) return // a finger touches nothing between two taps
+        stirred()
         pressed = x.type === 'down' || x.type === 'move' ? { x: x.x, y: x.y } : undefined
         return server.touch(x.type, x.x * ratio, x.y * ratio)
       case 'wheel':
+        stirred()
         return server.wheel(x.x * ratio, x.y * ratio, -x.dx / 100, -x.dy / 100)
       case 'key': {
+        stirred()
         const code = codeOf(x.key)
         // what types a character goes as text: a key's place differs between keyboards
         if (x.text && [...x.key].length === 1 && !((x.mods ?? 0) & ~8))
@@ -291,8 +318,10 @@ async function createScreen(o: {
         return code === undefined ? undefined : server.key(x.type === 'down', code, metaOf(x.mods ?? 0))
       }
       case 'text':
+        stirred()
         return server.type(x.text)
       case 'go':
+        stirred()
         return x.to === 'forward' || x.to === 'reload' ? undefined : press(GO[x.to])
       case 'open':
         return void openUrl(x.url).catch(() => {})
@@ -300,7 +329,9 @@ async function createScreen(o: {
     }
   }
   const started = async (intent: string) => {
+    stirred()
     const r = await a.shell(`am start -W ${intent} 2>&1`, OPEN_MS)
+    stirred()
     const why = /^Error.*$/m.exec(r)?.[0]
     if (why) throw new Error(`the device did not open it: ${why.slice(0, 200)}`)
   }
@@ -324,14 +355,66 @@ async function createScreen(o: {
     await started(`-a android.intent.action.VIEW -d ${quote(u.href)}`)
   }
 
-  const refs = createRefs(async () => {
+  const dump = async () => {
     // through a file: the dump has no other way out on every version. It holds the screen's words, so it goes at once.
     for (let i = 0; i < READS; i++) {
       const xml = await a.shell(`uiautomator dump ${DUMP} >/dev/null 2>&1; cat ${DUMP} 2>/dev/null; rm -f ${DUMP}`)
       if (xml.includes('<hierarchy')) return readDump(xml)
     }
     throw new Error('the screen keeps moving, so its elements do not read now: try again')
-  })
+  }
+  const read = () => {
+    const mine = (reads.get(o.serial) ?? Promise.resolve()).then(async () => {
+      if (over) throw new Error('the device is gone')
+      const n = acts,
+        from = Date.now(),
+        nodes = await dump()
+      seen = n === acts ? { nodes, from } : undefined
+      return nodes
+    })
+    reads.set(
+      o.serial,
+      mine.catch(() => {}),
+    )
+    return mine
+  }
+  const refs = createRefs(read)
+  // The last read, while the picture is still the same: a pointer over it asks many times a second.
+  const fresh = () => (seen && changedAt < seen.from ? seen.nodes : undefined)
+  const spot = async (p: Omit<ScreenAt, 'do' | 'n'>) => {
+    const n = acts,
+      nodes = fresh() ?? (await read())
+    return n === acts ? pinAt(nodes, p, { width: state!.width, height: state!.height, density }, app.pkg) : undefined
+  }
+  const place = (v: Viewer, nodes: DumpNode[]) => {
+    const told = JSON.stringify(placesOf(nodes, v.pins, density, app.pkg))
+    if (over || told === v.pinned) return
+    v.pinned = told
+    v.out(SCREEN_FRAME.pins, new TextEncoder().encode(told))
+  }
+  function follow() {
+    if (over || following || ![...views].some((v) => v.pins.length)) return
+    following = setTimeout(
+      async () => {
+        const from = Date.now(),
+          n = acts
+        const nodes = await read().catch(() => undefined)
+        following = undefined
+        if (n === acts) restsTill = Date.now() + PINS_MS
+        if (n === acts) for (const v of views) place(v, nodes ?? []) // unread: a pin may stand on another element
+        if (!nodes || n !== acts || changedAt >= from) follow()
+      },
+      Math.max(REST_MS, restsTill - Date.now()),
+    )
+  }
+  // Something acts on the device: a pin would stay where its element was, so none shows till the next look.
+  function stirred() {
+    acts++
+    seen = undefined
+    restsTill = 0
+    for (const v of views) place(v, [])
+    follow()
+  }
   const screenOf = (p: { x: number; y: number }) => ({ x: p.x / density, y: p.y / density })
   await within(Promise.race([sized.promise, ended.promise]), OPEN_MS, () => undefined)
   if (!state) {
@@ -352,6 +435,8 @@ async function createScreen(o: {
         busy: false,
         logs: false,
         said: '',
+        pins: [],
+        pinned: '',
       }
       views.add(v)
       pump(v)
@@ -363,13 +448,21 @@ async function createScreen(o: {
           pump(v)
         },
         scroll() {}, // a viewer scrolls only a page by itself
-        at: ({ n }) => out(SCREEN_FRAME.at, json({ n })),
+        at: ({ n, ...p }) =>
+          void spot(p)
+            .catch(() => undefined) // it keeps moving
+            .then((found) => views.has(v) && out(SCREEN_FRAME.at, json({ n, ...(found && { found }) }))),
         logs(on) {
           v.logs = on
           v.said = ''
           if (on) void tellLogs().catch(() => {})
         },
-        pins() {},
+        pins(list) {
+          v.pins = list
+          const nodes = fresh()
+          if (nodes) place(v, nodes)
+          else follow()
+        },
         end() {
           views.delete(v)
           // its finger would stay on the screen
@@ -413,6 +506,7 @@ async function createScreen(o: {
             await Bun.sleep(FOCUS_MS)
           }
           go(p)
+          stirred()
           if (x.ref !== undefined) {
             press(codeOf('a')!, metaOf(MODS.Control!)) // it replaces what the field has
             press(KEYS.Backspace!)
@@ -429,6 +523,7 @@ async function createScreen(o: {
               `key: no key ${JSON.stringify(x.key)}; name one as Enter, Escape, ArrowDown, a or Control+a`,
             )
           go()
+          stirred()
           return press(code, metaOf(parts.reduce((n, m) => n | MODS[m]!, 0)))
         }
         case 'scroll':

@@ -4,6 +4,8 @@ import { HostError, type ScreenRect } from '../protocol.ts'
 const TREE_MAX = 40_000, // characters: about 10k tokens
   TEXT_MAX = 500 // of one name
 export interface DumpNode {
+  app: string // its package: the notification shade is another one's
+  typed: boolean // what a field holds, the field itself too
   sig: string // tells the element apart from any other of the screen, now and in a later dump
   depth: number
   role: string
@@ -22,8 +24,6 @@ const plain = (s: string) =>
     return n <= 0x10ffff ? String.fromCodePoint(n) : all
   })
 const ROLES: Record<string, string> = {
-  EditText: 'textbox',
-  AutoCompleteTextView: 'textbox',
   Button: 'button',
   ImageButton: 'button',
   CheckBox: 'checkbox',
@@ -39,6 +39,7 @@ const ROLES: Record<string, string> = {
 export function readDump(xml: string): DumpNode[] {
   const out: DumpNode[] = [],
     path: string[] = [] // of the open nodes
+  let field = Infinity // the depth of the open field
   for (const [tag, attrs = '', shut] of xml.matchAll(/<node((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>|<\/node>/g)) {
     if (tag === '</node>') {
       path.pop()
@@ -48,12 +49,17 @@ export function readDump(xml: string): DumpNode[] {
       get = (k: string) => a.get(k) ?? '',
       is = (k: string) => get(k) === 'true',
       kind = get('class').split('.').at(-1)!,
-      role = ROLES[kind] ?? (is('clickable') ? 'button' : kind),
+      role = /(EditText|AutoCompleteTextView)$/.test(kind)
+        ? 'textbox'
+        : (ROLES[kind] ?? (is('clickable') ? 'button' : kind)),
       [x = 0, y = 0, right = 0, bottom = 0] = (get('bounds').match(/-?\d+/g) ?? []).map(Number)
     path.push(`${get('index')}${kind}`)
     const secret = is('password'),
       name = secret ? '' : get('text') || get('content-desc')
+    if (path.length <= field) field = role === 'textbox' ? path.length : Infinity
     out.push({
+      app: get('package'),
+      typed: field < Infinity,
       // what a field holds changes as it is typed into
       sig: [get('package'), get('resource-id'), path.join('/'), role === 'textbox' ? '' : name].join('|'),
       depth: path.length - 1,
@@ -76,7 +82,7 @@ export function readDump(xml: string): DumpNode[] {
     if (n.name || n.role === 'textbox') return
     const inner: string[] = []
     for (let j = i + 1; j < out.length && out[j]!.depth > n.depth; j++)
-      if (out[j]!.role !== 'textbox' && out[j]!.name) inner.push(out[j]!.name)
+      if (!out[j]!.typed && out[j]!.name) inner.push(out[j]!.name)
     n.words = inner.join(' · ')
     if (n.role === 'button' || n.marks.includes('clickable')) n.sig += `|${n.words}`
   })

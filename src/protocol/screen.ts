@@ -38,7 +38,7 @@ export interface ScreenState {
   height: number
   touch: boolean
   field: '' | 'text' | 'secret' // what the page types into now; secret: a password. '': nothing known
-  device?: true // no page: url is app://<package>, and there is no forward, reload, comment or size
+  device?: true // no page: url is app://<package>, and there is no forward, reload or size
   codec: string // what a VideoDecoder is configured with for the key and delta frames
 }
 
