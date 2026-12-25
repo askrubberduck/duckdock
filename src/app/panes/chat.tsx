@@ -267,7 +267,11 @@ export const chatBanners = (
   <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
       <div className="banner warn flat">
-        <span className="grow">{t('side.chatArchivedNote')}</span>
+        <span className="grow">
+          {cur.session.movedTo
+            ? t('move.chatArchivedNote', { host: cur.session.movedTo.host })
+            : t('side.chatArchivedNote')}
+        </span>
         <button
           className="btn sm"
           disabled={!cur.host.connected}

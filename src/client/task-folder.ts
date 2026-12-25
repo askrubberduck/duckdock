@@ -46,14 +46,21 @@ export function checksSum(trees: TaskRepo[]) {
 export const reposIn = (h: Pick<HostState, 'projects'> | undefined, p: Pick<Project, 'path' | 'git'>) =>
   taskRepos(p, h?.projects ?? [])
 export const repoPath = (p: Pick<Project, 'path'>, repo: Pick<Project, 'path'>) => repo.path.slice(p.path.length + 1)
-// The projects of another host (to) that a workspace can move into: those of its project's approved origin (never an
-// agent's set-url); a task's, the plain folders with a repository for each of its (protocol landRepos). repos: those, as text.
-export async function moveTargets(call: Client['call'], from: HostState, w: Workspace, to: HostState) {
-  if (w.mode !== 'task') {
-    const origin = from.projects.find((p) => p.id === w.projectId)?.approvedOrigin
-    return { projects: origin ? await call(to.name, 'project.match', { origin }) : [], repos: '' }
+// The projects of another host (to) that what is in project p can move into: those of its approved origin (never an
+// agent's set-url); a plain folder's, the folder at the same path from the home; a task's, the plain folders with a
+// repository for each of its (protocol landRepos). repos: those, as text.
+export async function moveTargets(call: Client['call'], from: HostState, p: Project, to: HostState, task?: Workspace) {
+  if (!task) {
+    const origin = p.approvedOrigin,
+      at = from.home && p.path.startsWith(`${from.home}/`) ? `${to.home}${p.path.slice(from.home.length)}` : p.path
+    const projects = origin
+      ? await call(to.name, 'project.match', { origin })
+      : p.git
+        ? []
+        : to.projects.filter((x) => !x.git && x.path === at)
+    return { projects, repos: '' }
   }
-  const trees = taskTrees(from, w).map(({ w, path }) => ({
+  const trees = taskTrees(from, task).map(({ w, path }) => ({
     path,
     origin: from.projects.find((p) => p.id === w.projectId)?.approvedOrigin ?? null,
   }))

@@ -330,10 +330,11 @@ test("chat tabs: one order per workspace, [] drops it; pins idempotent, in pin o
     { t: 'chat.pin', key: 'h/c1', on: true },
     { t: 'chat.pin', key: 'h/c2', on: true },
     { t: 'chat.pin', key: 'h/c1', on: false },
+    { t: 'rekey', from: 'h/c2', to: 'x/c3' },
   ]
   s.apply(b('app', 1, ...ops))
   const { chatOrder, chatPins } = s.snapshot().shelf
-  expect([chatOrder, chatPins]).toEqual([{ 'h/w': ['h/c2', 'h/c1'] }, ['h/c2']])
+  expect([chatOrder, chatPins]).toEqual([{ 'h/w': ['h/c2', 'h/c1'] }, ['x/c3']])
   expect(ops.reduce(applyShelf, { groups: [], pins: [], chatOrder: {}, chatPins: [] })).toEqual(s.snapshot().shelf)
   expect([
     validOp(ops[0]),

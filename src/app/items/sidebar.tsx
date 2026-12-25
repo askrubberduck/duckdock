@@ -3,7 +3,7 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { isSubchat } from '../../client/children.ts'
+import { type Moving, movingOf } from '../../client/move-project.ts'
 import { run } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs.ts'
 import {
@@ -87,11 +87,23 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           disabled: !h.connected,
           act: () => set(!off),
         }
+  // The other connected hosts a row can move to; none for one that does not move.
+  const hostItems = (h: HostState, what: Moving | null) =>
+    !what
+      ? []
+      : state.hosts
+          .filter((x) => x.connected && x.name !== h.name)
+          .map((x) => ({
+            label: t('move.toHost', { host: x.name }),
+            disabled: !h.connected,
+            act: () => deps.setDialog({ k: 'move', host: h.name, what, to: x.name }),
+          }))
   // A project row's (one copy: groups() gives a second clone on one host its own row).
   const groupMenu = (g: Group): MenuItems => {
     const { h, p } = g.on[0]!
     const on = everywhere(state.hosts, g).on,
-      missing = state.hosts.filter((x) => x.connected && !on.some((y) => y.h.name === x.name))
+      missing = state.hosts.filter((x) => x.connected && !on.some((y) => y.h.name === x.name)),
+      to = hostItems(h, movingOf({ p }))
     return [
       // the chats layout: a new chat first, then a workspace for one
       ...(p.layout === 'chats'
@@ -123,6 +135,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !missing.length,
         sub: missing.map((x) => ({ label: x.name, act: () => deps.addTo(g, x.name) })),
       },
+      ...(to.length ? [{ label: t('menu.move'), sub: to }] : []),
       { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p.id) },
       null,
       { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
@@ -143,17 +156,6 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     null,
     { label: t('menu.deleteGroup'), danger: true, act: () => deps.deleteGroup(g) },
   ]
-  // The other connected hosts a workspace can move to; a folder one stays.
-  const hostItems = (h: HostState, w: Workspace) =>
-    w.mode === 'folder' || w.archivedAt
-      ? []
-      : state.hosts
-          .filter((x) => x.connected && x.name !== h.name)
-          .map((x) => ({
-            label: t('move.toHost', { host: x.name }),
-            disabled: !h.connected,
-            act: () => deps.setDialog({ k: 'move', host: h.name, ws: w, to: x.name }),
-          }))
   // The sidebar row's and the header's (by the crumb), as the design draws it: open, rename, pin, move, archive, remove.
   // The rest has its own place: New chat (the tabs' +, ⌘N), the terminal and ports (the dock), changes (the Diff tab),
   // review and the feed (⌘K), the path and the branch (the header, Open in's Copy path).
@@ -162,7 +164,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     const k = key(h.name, w.id),
       at = placeOf(shelf(), k),
       grp = shelf().groups.find((x) => x.id === at),
-      to = hostItems(h, w)
+      to = hostItems(h, movingOf({ w }))
     const ticketAction = (detach: boolean) => ({
       label: t(detach ? 'ticket.detach' : w.ticket ? 'ticket.replace' : 'ticket.attach'),
       disabled: !h.connected,
@@ -229,15 +231,16 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       },
     ]
   }
-  // A chat row's: pin, rename and archive the chat, then, for a chat outside the project's folder, its workspace's
-  // branch, PR, move to another host and archive.
+  // A chat row's: pin, rename, move to another host and archive the chat, then, for a chat outside the project's folder,
+  // its workspace's branch, PR and archive.
   const chatRowMenu = ({ h, w, s, key: k, folder }: ChatRow): MenuItems => {
     const pr = folder ? undefined : deps.prFor(h.name, w),
-      to = isSubchat(s) ? [] : hostItems(h, w)
+      to = hostItems(h, movingOf({ w, s }))
     return [
       { label: t(deps.pinnedChat(k) ? 'menu.unpin' : 'menu.pin'), act: () => deps.pinChat(k) },
       { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`c${k}`) },
       feedItem(h, s.feedOff, 'chat', (off) => void run(deps.setFeed(h.name, { session: s.id }, off))),
+      ...(to.length ? [{ label: t('menu.move'), sub: to }] : []),
       { label: t('cmd.archiveChat'), disabled: !h.connected, act: () => deps.archiveChat(h, s) },
       ...(folder
         ? []
@@ -252,7 +255,6 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
                   },
                 ]
               : []),
-            ...(to.length ? [{ label: t('menu.move'), sub: to }] : []),
             ...(!w.archivedAt
               ? [{ label: t('cmd.archive'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]
               : []),

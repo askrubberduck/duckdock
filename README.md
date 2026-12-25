@@ -33,7 +33,7 @@ work stays where it runs.
 | "run it there, not here" | `duckdock host add <ssh-alias>`: the build streams to `~/.duckdock/bin/duckdock` on the host, hostd starts on first connect, chats outlive your session. |
 | "ask before you do that" | In `ask` mode, the agent waits before it edits a file or runs a command. Allow, deny or always: answer from the TUI, the app or a paired phone. In `auto` mode, your rules and a reviewer model answer first. What "always" grants is spelled out before you grant it. |
 | "Codex, take it from here" | A handoff: a new chat in the same workspace, opening with the old chat's condensed transcript and the git state, secrets redacted. The original chat stays. |
-| "this belongs on the other machine" | Move an idle workspace between hosts: commits, uncommitted and untracked work, chats if you want them. Ignored files and host secrets stay behind. |
+| "this belongs on the other machine" | Move an idle workspace between hosts: commits, uncommitted and untracked work, chats if you want them. Ignored files and host secrets stay behind. A chat in a plain folder moves with its history, without the files. |
 | "what did it change?" | The changes panel: the workspace against its base, or one turn at a time. Revert a file; a checkpoint is taken first. Folded steps show their `+N −M`. |
 | "open the PR" | PR, review state, CI checks and mergeability next to the work. A workspace straight from a PR number. A workspace goes to the archive when its PR merges, if you turn that on. |
 | "get a second opinion" | A review: a read-only chat of another agent family reads the work and gives a verdict. |

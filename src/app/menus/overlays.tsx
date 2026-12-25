@@ -4,8 +4,9 @@
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { localUrl } from '../../client/loopback.ts'
+import { movingName } from '../../client/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
-import { key, wsLabel } from '../../client/store.ts'
+import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -428,15 +429,15 @@ export const dialogs = (
       <MoveModal
         client={client}
         host={dialog.host}
-        w={dialog.ws}
+        what={dialog.what}
         to={dialog.to}
         close={() => setDialog(null)}
-        done={(to, w, warn) => (
-          shelfOp({ t: 'rekey', from: key(dialog.host, dialog.ws.id), to: key(to, w.id) }),
-          setDialog(null),
-          notify([t('move.done', { name: wsLabel(dialog.ws), host: to }), ...warn].join(' · '), 'ok'),
-          pickWs(to, w.id)
-        )}
+        moved={(to, a, b) => shelfOp({ t: 'rekey', from: key(dialog.host, a.id), to: key(to, b.id) })}
+        done={(to, last, warn) => {
+          setDialog(null)
+          notify([t('move.done', { name: movingName(dialog.what), host: to }), ...warn].join(' · '), 'ok')
+          if (last) 'workspace' in last ? pickChat(to, last) : pickWs(to, last.id)
+        }}
       />
     )}
     {dialog?.k === 'import' && (

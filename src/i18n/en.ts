@@ -1413,7 +1413,7 @@ export const en = {
   'tui.d.stackSync': 'move each open stack layer onto the layer below, one at a time, each in its workspace',
   'tui.d.stackRebase': 'move this stack layer onto the layer below and push it; during a rebase, continue it',
   'tui.d.stackUp': 'switch to the PR above in the stack',
-  'tui.d.moveWs': 'move the worktree to another host',
+  'tui.d.moveWs': 'move the workspace, chat or project to another host',
   'tui.d.gitFetch': 'fetch the remote: ahead and behind its upstream',
   'tui.d.gitPull': "pull the branch's upstream",
   'tui.d.gitPush': 'push the branch (publish it without an upstream)',
@@ -2936,7 +2936,7 @@ export const en = {
   'tui.stackEnd': 'no PR that way in the stack',
   'tui.prField': 'pr #',
   'tui.prNumber': 'pr # takes a PR number',
-  'move.line': 'Workspace moved here from {host}',
+  'move.line': 'Moved here from {host}',
   'stop.line': 'Agent stopped ({why}): {n} background task ended|Agent stopped ({why}): {n} background tasks ended',
   'stop.idle': 'idle',
   'stop.exited': 'it exited',
@@ -2951,6 +2951,7 @@ export const en = {
   'move.host': 'Target host',
   'move.project': 'Project',
   'move.how.match': 'Same origin',
+  'move.how.path': 'Same path',
   'move.how.clone': 'Clone into…',
   'move.how.add': 'Existing folder',
   'move.noMatch': 'No project on {host} has origin {origin}: clone it or pick a folder.',
@@ -2966,6 +2967,12 @@ export const en = {
   'move.withChats': 'The workspace moves whole. It has {n} chat.|The workspace moves whole. It has {n} chats.',
   'move.noteTask':
     "Each repository's commits, uncommitted and untracked files go along. Ignored files (.env) and files outside the repositories don't. Setup runs there. The original is archived once the copy is ready.",
+  'move.noteChat':
+    "The chat's history moves with its subchats, and the agent starts from the transcript. The folder's files stay on {host}. The original goes to the archive.",
+  'move.noteProject':
+    "Worktrees and tasks move with their files and chats. For chats in the project's folder only the history moves, its files stay on {host}. The project stays there too, its chats in the archive.",
+  'move.left': 'Still on {host}:',
+  'move.chatArchivedNote': 'This chat moved to {host}. Here it is archived, its transcript kept.',
   'move.noFolder':
     'No folder project on {host} holds every repository of this task: {repos}. Add the folder and its repositories there first.',
   'move.go': 'Move',

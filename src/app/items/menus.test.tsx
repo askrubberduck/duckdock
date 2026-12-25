@@ -133,7 +133,7 @@ test("a worktree chat's row moves its workspace to another host; a subchat's doe
   } finally {
     state.hosts = was
   }
-  expect(did).toEqual([['setDialog', { k: 'move', host: row.h.name, ws: row.w, to: to.name }]])
+  expect(did).toEqual([['setDialog', { k: 'move', host: row.h.name, what: { k: 'ws', w: row.w }, to: to.name }]])
 })
 
 test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {
