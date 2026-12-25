@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-acp-schema.ts'
@@ -227,8 +228,11 @@ async function agyLimitReset(o: Parameters<AdapterFactory>[0], model: string | u
 // folders, in cwd and in each folder above it up to the repository's root (agy 1.6.4). `agy acp` has no switch for it.
 // In a project that the human does not trust, that is the repo's command run as the human: no start there.
 const AGY_DIRS = ['.agents', '.agent', '_agents', '_agent']
-function agyRuns(cwd: string) {
+// A folder outside a repository: agy's docs name no end of the walk, so it goes up to the home folder. The home
+// folder's own one is the human's, unless the chat runs there.
+function agyRuns(cwd: string, home: string) {
   for (let dir = cwd; ; dir = dirname(dir)) {
+    if (dir === home && dir !== cwd) return
     const own = AGY_DIRS.find((x) => existsSync(join(dir, x)))
     if (own) return join(dir, own)
     if (existsSync(join(dir, '.git')) || dir === dirname(dir)) return
@@ -236,7 +240,7 @@ function agyRuns(cwd: string) {
 }
 
 export const antigravity: AdapterFactory = async (opts) => {
-  const runs = opts.trusted ? undefined : agyRuns(opts.cwd)
+  const runs = opts.trusted ? undefined : agyRuns(opts.cwd, opts.env?.HOME ?? homedir())
   if (runs)
     throw new Error(
       `antigravity runs the hooks and MCP servers of ${runs} without a question. Trust the project to start this chat.`,

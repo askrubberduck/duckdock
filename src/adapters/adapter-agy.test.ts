@@ -821,6 +821,9 @@ test("antigravity: a repo's own agy folder starts no chat until the human trusts
     await rm(join(top, 'repo/_agent'), { recursive: true })
     await (await antigravity({ ...o, cwd: join(top, 'repo/sub') })).stop()
     await (await antigravity({ ...o, cwd: top, trusted: true })).stop()
+    // a plain folder under the home folder: the human's own ~/.agents refuses nothing
+    await mkdir(join(top, 'plain'))
+    await (await antigravity({ ...o, cwd: join(top, 'plain'), env: { HOME: top } })).stop()
   })
 })
 
