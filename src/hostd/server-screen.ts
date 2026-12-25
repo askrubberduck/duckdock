@@ -22,14 +22,17 @@ export const screenHandlers = (o: {
   const actor = (token: string) => {
     const s = agent(token)
     if (o.reads(s)) throw new HostError('refused', 'a chat that only reads does not act on the screen')
+    if (s.plan)
+      throw new HostError('refused', 'this chat is in plan mode: it only looks at the screen. Put the act in the plan')
     return s
   }
   // On a device each call waits for the human, in every permission mode: it may be their own phone.
   const asks =
-    (s: Session, tool: string, { ref: _, ...p }: { description: string; ref?: string }) =>
+    (token: string, s: Session, tool: string, { ref: _, ...p }: { description: string; ref?: string }) =>
     async (device: string, element?: string) => {
       const no = await o.ask(s, tool, o.clean(s, { ...p, device, ...(element && { element }) }))
       if (no) throw new HostError('refused', no)
+      actor(token) // plan mode may be on since
     }
   return {
     'screen.attach': async (p, s) => {
@@ -49,12 +52,12 @@ export const screenHandlers = (o: {
     },
     'screen.open': async ({ token, description, device, ...p }) => {
       const s = actor(token),
-        ask = device && asks(s, 'device_open', { description, ...p })
+        ask = device && asks(token, s, 'device_open', { description, ...p })
       return o.clean(s, await screens.open({ ...p, ...(ask && { ask }), workspace: s.workspace.id, by: s.id }))
     },
     'screen.act': async ({ token, description, device, ...p }) => {
       const s = actor(token),
-        ask = device && asks(s, 'device_act', { description, ...p })
+        ask = device && asks(token, s, 'device_act', { description, ...p })
       return o.clean(s, await screens.act({ ...p, ...(ask && { ask }), workspace: s.workspace.id, by: s.id }))
     },
   } satisfies Partial<Handlers>

@@ -59,6 +59,12 @@ test("mcp.agent_put: a bypass chat's put waits for the human, lands in the host 
   try {
     await c.call('settings.labs', { board: true, artifacts: true, browser: true })
     const go = { token, description: 'pay', device: true, app: 'com.pond' }
+    // plan mode, a new chat's own: no act on the page or the device, and hostd does not ask the human
+    for (const x of [go, { token, description: 'look', url: 'http://localhost:1/' }])
+      await expect(c.call('screen.open', x)).rejects.toThrow('plan mode')
+    await expect(c.call('screen.act', { token, description: 'pay', do: 'click' })).rejects.toThrow('plan mode')
+    expect(await asks()).toHaveLength(1)
+    await c.call('session.configure', { session: chat.id, plan: false })
     await expect(c.call('screen.open', go)).rejects.toThrow('opened no device')
     const size = { width: 400, height: 600, touch: true, codecs: [] }
     await expect(c.call('screen.attach', { workspace: w.id, ...size, device: 'android:s1' })).rejects.toThrow()

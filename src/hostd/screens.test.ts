@@ -279,7 +279,7 @@ test.skipIf(!chrome)(
       { call } = await client(path)
     const p = await call<Project>('project.add', { path: dir }),
       ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' }),
-      s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+      s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude', plan: false })
     await call('session.send', { session: s.id, text: 'go' })
     await until(() => a.tokens.length > 0, 5000, 'its token')
     const token = a.tokens[0]!,
