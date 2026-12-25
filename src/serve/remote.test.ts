@@ -328,22 +328,27 @@ test('terminals: refused until allowed; only a terminal of a workspace or a host
   expect(devices.setTerm(device, true)).toBe(false)
 })
 
-// A page behind the host's logins: off until the Mac allows it, for a known workspace alone, gone as it is taken back.
+// A page behind the host's logins, a phone that the host's adb knows: off until the Mac allows it, for a known workspace alone, gone as it is taken back.
 test('screens: refused until allowed, a known workspace alone, no address in the journal; taken back, they close', async () => {
   const { token, device } = await paired('screen-phone')
   const c = await connect(token)
   const said = (type: string) => until(() => c.frames.find((f) => f.type === type))
-  const open = (workspace = 'a3f9') =>
-    c.rpc({ op: 'screen.open', host: 'local', workspace, width: 400, height: 600, touch: true, codecs: [] })
+  const open = (workspace = 'a3f9', o = {}) =>
+    c.rpc({ op: 'screen.open', host: 'local', workspace, width: 400, height: 600, touch: true, codecs: [], ...o })
+  const list = () => c.rpc({ op: 'call', host: 'local', method: 'screen.devices', params: {} })
   expect((await open()).error).toStartWith('refused:')
+  expect((await list()).error).toStartWith('refused:')
   devices.setScreen(device, true)
   await until(() => c.frames.findLast((f) => f.type === 'loadout')!.screen)
   expect((await open('nope')).error).toStartWith('refused:')
+  const [phone] = (await list()).result
+  expect((await open('a3f9', { device: phone.id })).result.screen).toBeNumber()
   const { screen } = (await open()).result
   const input = JSON.stringify({ op: 'screen.input', screen, input: { do: 'open', url: 'http://localhost/secret' } })
   c.ws.send(input)
   devices.setScreen(device, false)
-  expect(await said('screen.exit')).toMatchObject({ screen })
+  await until(() => c.frames.filter((f) => f.type === 'screen.exit').length === 2 || undefined)
+  expect(c.frames.findLast((f) => f.type === 'screen.exit')).toMatchObject({ screen })
   c.ws.send(input)
   expect(await said('refused')).toMatchObject({ op: 'screen.input' })
   expect(JSON.stringify(devices.actions(100, device))).not.toContain('secret')

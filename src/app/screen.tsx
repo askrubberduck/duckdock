@@ -267,7 +267,7 @@ export function ScreenPane({
     setLogs((x) => x && [])
     setCommenting(false)
   }
-  const loadDevices = () => void client.call(host, 'screen.devices', {}).then(setDevices, () => {}) // a paired device may not ask: no devices then
+  const loadDevices = () => void client.call(host, 'screen.devices', {}).then(setDevices, () => {})
   const go = (to: 'back' | 'forward' | 'reload' | 'home' | 'apps') => player.current?.input({ do: 'go', to })
   const sizeHint = (s: ScreenSizeName) =>
     s === own ? t('screen.asTab') : `${SCREEN_SIZES[s].width}×${SCREEN_SIZES[s].height}`

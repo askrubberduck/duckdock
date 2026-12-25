@@ -113,12 +113,13 @@ TUI, or `duckdock remote terminal <id> on`.
 ## Screens
 
 If you turn screens on for a device, it sees and controls the pages in Chrome on your hosts. This includes the pages
-that you logged in to there.
+that you logged in to there. It also sees and controls the Android devices that `adb` on your hosts knows, with all
+that is on their screens.
 
 A device opens no workspace's screen until you turn screens on for that device. Use Settings › Remote access, `/devices`
 in the TUI, or `duckdock remote screen <id> on`.
 
-- It opens the screen of a known workspace only, at `http` and `https` addresses.
+- It opens the screen of a known workspace only. A page opens only at `http` and `https` addresses.
 - `off` closes its open screens within a quarter of a second.
 - The journal has each screen that the device opens. It never has an address or what you type.
 
