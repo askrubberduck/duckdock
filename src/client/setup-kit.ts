@@ -257,10 +257,10 @@ export function kitPlugins(m: Pick<KitManifest, 'tools' | 'plugins' | 'commands'
 
 // The items a library kit brings: its [tools] items, and those its other [tools] are, each kind by its own installer: a
 // pkg an item that a system manager installs, by its package name or a manager's name for it (a name of several words:
-// all of them); an npm an npm item by its name; a bin an item by its command. install: an install.sh that duckdock
-// made names its own in a line # installs (before 0.11.0). One that another pulls in is out, unless items names it.
-export const setupIn = (tools: KitTools | undefined, install?: string | null): SetupId[] => {
-  const named = new Set([...(tools?.items ?? []), ...(install?.match(/^# installs: (.*)$/m)?.[1]?.split(' ') ?? [])])
+// all of them); an npm an npm item by its name; a bin an item by its command. One that another pulls in is out,
+// unless items names it.
+export const setupIn = (tools: KitTools | undefined): SetupId[] => {
+  const named = new Set(tools?.items)
   const pkg = new Set(tools?.pkg ?? []),
     npm = new Set(tools?.npm ?? []),
     bin = new Set(tools?.bin ?? [])
@@ -296,7 +296,7 @@ export function setupKit(sel: SetupSelection, name: string): KitManifest {
 
 // The kit's [tools] and [commands] with the draft's items: a pkg or an npm that is an item goes into items; a bin of an
 // item stays in its place while it is picked or needed (its sha256 is the human's); an entry of no item stays. items goes
-// always, empty too: an editor before 0.11.0 sends none (kit.ts editKit).
+// always, empty too: a hostd before 0.14.0 refuses a save without it.
 export function toolsWith(was: KitManifest['tools'], items: SetupId[], name: string, commands: SetupCmds) {
   const plan = setupPlan(items).items
   const of = (k: 'pkg' | 'npm' | 'bin', e: { name: string }) => setupIn({ [k]: [e.name] })
@@ -317,6 +317,3 @@ export function toolsWith(was: KitManifest['tools'], items: SetupId[], name: str
     commands: m.commands ?? {},
   }
 }
-// An install.sh that duckdock made, not one written by hand (before 0.11.0): its items are read by setupIn, and a save
-// of the kit's tools takes it out.
-export const madeInstall = (sh: string) => sh.startsWith('# duckdock setup kit')

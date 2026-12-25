@@ -18,7 +18,6 @@ import {
   TRACKERS,
   lastFile,
   dockToSend,
-  dockIntoGroup,
   tuiLang,
 } from '../client/prefs.ts'
 import { scope } from '../client/scope.ts'
@@ -94,7 +93,7 @@ const archive = archiveRunner({
   },
   changed,
 })
-kitSyncClient({ client, log: logActivity, dockEnv: dockIntoGroup, off: readOff }) // as serve's: the TUI alone keeps the hosts' kits too
+kitSyncClient({ client, log: logActivity, off: readOff }) // as serve's: the TUI alone keeps the hosts' kits too
 client.call = logged(client.call.bind(client), logActivity)
 client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), logActivity))
 client.on(

@@ -1,7 +1,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { t } from '../i18n/index.ts'
-import { nativeCmd, withDir } from '../native-cmd.ts'
+import { withDir } from '../native-cmd.ts'
 import {
   AGENTS,
   type AgentKind,
@@ -117,8 +117,7 @@ export async function nativeArgv(call: Client['call'], host: string, s: Session,
     return tmuxNew(nativeName(s.id), s.workspace.dir, ['true'])
   if (!still()) return null
   const rel = await call(host, 'session.release', { session: s.id })
-  if (rel.agentSessionId)
-    return tmuxNew(nativeName(s.id), rel.dir, rel.cmd ?? nativeCmd(s.agent, rel.agentSessionId, rel.exe))
+  if (rel.cmd) return tmuxNew(nativeName(s.id), rel.dir, rel.cmd)
   await call(host, 'session.reclaim', { session: s.id })
   throw new Error(t('err.noAgentSession'))
 }

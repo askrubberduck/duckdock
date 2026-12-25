@@ -207,7 +207,7 @@ export interface WorkspaceMethods {
   'pr.mergeStack': Record<string, never>
   // A GitHub Actions check's log tail, by its check url (…/actions/runs/<run>[/job/<job>]): the last lines of `gh run
   // view --log-failed`; all: of its whole log (`--log`), more lines. number: its PR; any other url than a CI job of it
-  // (isPrJob), or no log, throws. No number: a client before 0.11.0, its PR one that pr.view has read here.
+  // (isPrJob), or no log, throws.
   'pr.checkLog': { tail: string }
   // `gh run rerun`: a GitHub Actions check run again, by its url (isPrJob: its job, or its whole run's failed jobs); no url:
   // the failed jobs of every run among the PR's failed checks. Drops the caches as pr.ready.

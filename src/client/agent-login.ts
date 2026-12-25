@@ -5,7 +5,7 @@ import { t } from '../i18n/index.ts'
 import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage, LoginWays } from '../protocol.ts'
 import { AGENT_NAME } from './look.ts'
 import { refreshStatus } from './scope.ts'
-import type { Client, HostState } from './types.ts'
+import type { Client } from './types.ts'
 
 export type SignIn =
   | { state: 'asking' }
@@ -28,10 +28,6 @@ export const accountLine = (a: NonNullable<Extract<SignIn, { state: 'done' }>['a
 // Mutable for tests.
 export const signInWait = { accountMs: 5000 }
 
-// hostd runs the agent's sign-in (AGENT_TRAITS.hostLogin), else its CLI logs in in a terminal. A hostd left outdated
-// (busy at the update) may not run it yet: claude's came in 0.9.1 (before 0.10.0: drop the outdated check).
-export const hostSignsIn = (h: Pick<HostState, 'outdated'> | undefined, a: AgentKind) =>
-  AGENT_TRAITS[a].hostLogin && h?.outdated !== 'hostd'
 // A login menu's own device-code row: where the plain login is not one already (a sign-in hostd runs is one on a
 // remote host; a CLI's in a terminal is one nowhere).
 export const deviceRow = (host: string, a: AgentKind) =>

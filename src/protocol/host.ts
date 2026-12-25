@@ -13,7 +13,7 @@ import type { Account, AccountPlan } from './usage.ts'
 export const VIEWS_OFF = { views: false } as const
 
 export interface HostInfo {
-  workspaceTickets?: true // absent before 0.10.0
+  workspaceTickets?: true // a client before 0.14.0 attaches no ticket without it
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing

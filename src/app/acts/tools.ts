@@ -2,8 +2,7 @@ import type { RefObject } from 'react'
 
 // A host's tools from the app: an agent's login and logout, an MCP server's sign-in, a tool's install or update
 // (hidden first, a terminal tab when asked), a kit's admin install, and duckdock's own update.
-import { isAgent } from '../../agents.ts'
-import { hostSignsIn } from '../../client/agent-login.ts'
+import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import {
   hostLoginArgv,
   hostLogoutArgv,
@@ -43,13 +42,8 @@ export function toolActs(deps: ToolDeps) {
   // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device
   // code; target: one of the agent's providers (opencode auth login <id>).
   async function login(host: string, kind: LoginKind, device = false, target?: string) {
-    if (
-      isAgent(kind)
-      && hostSignsIn(
-        deps.client.hosts().find((h) => h.name === host),
-        kind,
-      )
-    )
+    // hostd runs its sign-in, else its CLI logs in in a terminal
+    if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin)
       return deps.setDialog({ k: 'signIn', host, agent: kind, ...(device && { device }) })
     deps.setScreen(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab

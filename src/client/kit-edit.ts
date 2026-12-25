@@ -11,7 +11,6 @@ import type { Call } from './move.ts'
 import {
   installLine,
   type KitPlugin,
-  madeInstall,
   type SetupCmd,
   type SetupCmds,
   type SetupId,
@@ -91,20 +90,16 @@ export type KitDraft = {
   hostSkills: Partial<Record<AgentKind, string[]>> // the reading host's skills: files
   read: string // the host that reads the marketplaces and its skills
   cmds: SetupCmds // the lines the human wrote, by item (absent: duckdock's; setup '': none)
-  was: Pick<KitDraft, 'items' | 'agents' | 'cmds'> & { install: string | null } // the tools as shown and install.sh's text
+  was: Pick<KitDraft, 'items' | 'agents' | 'cmds'> // the tools as shown
 }
-// install: the kit's install.sh text (null: none).
-export const draftOf = (k: LibraryKit, show: KitShow, read: string, install: string | null = null): KitDraft => {
+export const draftOf = (k: LibraryKit, show: KitShow, read: string): KitDraft => {
   const m = show.manifest.tools
-  const items = setupIn(
-    {
-      pkg: m?.pkg?.map((x) => x.name),
-      npm: m?.npm?.map((x) => x.name),
-      bin: m?.bin?.map((x) => x.name),
-      items: m?.items,
-    },
-    install,
-  )
+  const items = setupIn({
+    pkg: m?.pkg?.map((x) => x.name),
+    npm: m?.npm?.map((x) => x.name),
+    bin: m?.bin?.map((x) => x.name),
+    items: m?.items,
+  })
   const cmds = cmdsOf(show.manifest.commands, items, k.agents)
   return {
     ...newDraft(read),
@@ -114,7 +109,7 @@ export const draftOf = (k: LibraryKit, show: KitShow, read: string, install: str
     items,
     plugins: show.manifest.plugins ?? [],
     cmds,
-    was: { items, agents: k.agents, cmds, install },
+    was: { items, agents: k.agents, cmds },
   }
 }
 // The kit's [commands] read back: an install as written; a setup unless it is duckdock's for the kit's agents (an item
@@ -145,7 +140,7 @@ export const newDraft = (read: string): KitDraft => ({
   hostSkills: {},
   read,
   cmds: {},
-  was: { items: [], agents: [], cmds: {}, install: null },
+  was: { items: [], agents: [], cmds: {} },
 })
 // A tool's Install and Setup lines in the editor: the human's, else duckdock's (setup: from the kit's agents).
 export type CmdField = keyof SetupCmd
@@ -369,13 +364,8 @@ export async function saveDraft(
   for (const c of caps) merges.push(await relay(call, src, k.name, c))
   const title = d.title.trim(),
     desc = d.desc.trim()
-  // Tools or their commands changed: [tools] and [commands] again, and an install.sh that duckdock made goes: they say
-  // what it did (before 0.11.0). One written by hand stays.
+  // Tools or their commands changed: [tools] and [commands] again. An install.sh stays.
   const tools = toolsText(d) !== toolsText(d.was) && toolsWith(show.manifest.tools, d.items, k.name, setupCmds(d))
-  const { 'install.sh': _, ...rest } = d.put
-  const made = tools && !!d.was.install && madeInstall(d.was.install)
-  const put = made ? rest : d.put
-  const drop = made ? [...new Set([...d.drop, 'install.sh'])] : d.drop
   const plugins = JSON.stringify(d.plugins) !== JSON.stringify(show.manifest.plugins ?? [])
   const edit: Params<'kit.edit'> = {
     name: k.name,
@@ -383,14 +373,14 @@ export async function saveDraft(
     ...(title !== (k.title ?? '') && { title: title || null }),
     ...(desc !== (k.description ?? '') && { description: desc || null }),
     ...(d.agents.join() !== k.agents.join() && { agents: d.agents }),
-    ...(drop.length && { drop }),
+    ...(d.drop.length && { drop: d.drop }),
     ...(d.dropMcp.length && { dropMcp: d.dropMcp }),
     ...(d.take.length && { take: d.take }),
     ...(merges.length && { merge: merges }),
     ...(tools && { tools: tools.tools, commands: tools.commands }),
     ...(plugins && { plugins: d.plugins }),
-    ...(Object.keys(put).length && {
-      put: Object.entries(put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),
+    ...(Object.keys(d.put).length && {
+      put: Object.entries(d.put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),
     }),
   }
   if (Object.keys(edit).length === 2) return null // nothing changed

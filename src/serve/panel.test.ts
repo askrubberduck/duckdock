@@ -52,7 +52,6 @@ async function tests() {
   const { plistPath, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
   const { keepVapid, vapidSecret } = await import('./push.ts')
   const { panel, PANEL } = await import('./panel.ts')
-  const { wayOff } = await import('../client/look.ts')
   const { runFile } = await import('../hostd/proc.ts')
   const { VERSION } = await import('../protocol.ts')
   const service = () => (process.platform === 'linux' ? unitPath() : plistPath())
@@ -415,13 +414,6 @@ async function tests() {
       1500,
       true,
     )
-    // Until then a panel of 0.11 says what to do, not its tailnet's cause.
-    const old = { on: true, running: true, port: 7787, own: {}, why: 'not signed in', cause: { kind: 'login' } }
-    const older = panel(async (_, cmd) => ok(JSON.stringify(cmd.includes('devices') ? [{ id: 'd1' }] : old))),
-      st = await older.status()
-    expect(st).toMatchObject({ on: true, ways: [], why: 'update duckdock on box' })
-    // Its devices still get in: here to revoke, and not said to be shut out.
-    expect((await older.list()).map((d) => [d.id, wayOff(st, d.way)])).toEqual([['d1', undefined]])
     const log: string[] = []
     await f.follow([{ name: 'box', connected: true, version: '0.0.1+old' }], (s) => log.push(s)) // its hostd not replaced yet
     await f.follow(

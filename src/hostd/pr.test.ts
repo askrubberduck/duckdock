@@ -876,12 +876,6 @@ test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's 
       expect(e).toMatchObject({ message: expect.stringContaining('not a CI job of this PR') })
     }
   expect(asked()).toBe(n)
-  // before 0.11.0: no number, so the PR is one viewed here
-  const old = { project: p.id, url: 'https://github.com/o/r/actions/runs/11/job/22' }
-  const unread = await call('pr.checkLog', old).catch((x: Error) => x)
-  expect(unread).toMatchObject({ message: expect.stringContaining('not a CI job of this PR') })
-  await call('pr.view', { project: p.id, number: 8 })
-  expect((await call<Result<'pr.checkLog'>>('pr.checkLog', old)).tail).toBe(r.tail)
 })
 
 test("pr.rerun: gh run rerun by the check's job or run url, else each failed Actions run once; a rerun check reads pending until GitHub starts it", async () => {

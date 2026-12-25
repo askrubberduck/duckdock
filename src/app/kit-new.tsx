@@ -5,16 +5,7 @@
 import { useEffect, useState } from 'react'
 
 import { download, uploaded } from '../client/attach.ts'
-import {
-  captureHosts,
-  dec,
-  draftOf,
-  type KitDraft,
-  newDraft,
-  saveDraft,
-  saveNew,
-  setupCmds,
-} from '../client/kit-edit.ts'
+import { captureHosts, draftOf, type KitDraft, newDraft, saveDraft, saveNew, setupCmds } from '../client/kit-edit.ts'
 import { groupsWord, kitSlug } from '../client/kit-look.ts'
 import { useGroups } from '../client/kit-reads.ts'
 import { AGENT_NAME } from '../client/look.ts'
@@ -162,11 +153,8 @@ export function KitEdit({
     if (kit)
       void s.go(async () => {
         const sh = await client.call(src, 'kit.show', { name: kit.name })
-        const install = sh.files.some((f) => f.path === 'install.sh')
-          ? dec((await client.call(src, 'kit.file', { name: kit.name, path: 'install.sh' })).data)
-          : null
         setShow(sh)
-        const was = draftOf(kit, sh, read, install)
+        const was = draftOf(kit, sh, read)
         setOpened(was)
         setD(was)
       })

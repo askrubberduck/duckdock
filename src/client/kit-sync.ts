@@ -10,7 +10,6 @@ import { t as tr } from '../i18n/index.ts'
 import {
   type GroupId,
   groupOf,
-  type HostGroup,
   HostError,
   isKind,
   type LibraryState,
@@ -39,12 +38,7 @@ export function kitSync(o: {
     if (lib.pending) return // the library is not whole here yet: nothing placed, nothing dropped
     const st = await o.call(host, 'kit.status', {})
     const have = new Map(st.kits.map((k) => [k.name, k]))
-    // a source before 0.10.0 has no groups: its kits and entries name no group, so a run would drop them all
-    const groups = await o.call(src, 'group.list', {}).catch((e: Error) => {
-      if (isKind(e, 'unknown_method')) return null
-      throw e
-    })
-    if (!groups) return o.log(`kits on ${host}: ${src} is before 0.10.0, update it`)
+    const groups = await o.call(src, 'group.list', {})
     const group = groupOf(groups, st.group)
     // first: a kit's install.sh runs with its secrets. Its failure keeps no kit off
     await vault(host, src, group).catch(refused(`vault on ${host}`, host))
@@ -63,32 +57,20 @@ export function kitSync(o: {
     }
     for (const kit of have.keys()) {
       if (skip.has(host)) return
-      // kept: an older build's, the human's to assign again (protocol/kits.ts)
-      if (lib.kits.some((k) => k.name === kit && (k.kept || onGroup(k.groups, group)))) continue
+      if (lib.kits.some((k) => k.name === kit && onGroup(k.groups, group))) continue
       await o
         .call(host, 'kit.drop', { name: kit })
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
     if (skip.has(host)) return
-    await shared(host, groups.groups[group]!).catch(refused(`group settings on ${host}`, host))
-  }
-  // The group's env and MCP servers on host. A hostd before 0.10.0 has no settings.group: its app layer (settings.get's
-  // app, all of dock.json there) with the group's in it. ponytail: once dock.json's moved into main, a dock.json edit
-  // sent there (conn.ts, a hub's relay) drops them till the host's next run; gone with the shim (before 0.10.0).
-  async function shared(host: string, g: HostGroup) {
-    const p = { env: g.env, mcp: g.mcp }
-    await o.call(host, 'settings.group', p).catch(async (e: Error) => {
-      if (!isKind(e, 'unknown_method')) throw e
-      const { app } = await o.call(host, 'settings.get', {})
-      await o.call(host, 'settings.dock', { dock: { ...app, ...p } })
-    })
+    const { env, mcp } = groups.groups[group]!
+    await o.call(host, 'settings.group', { env, mcp }).catch(refused(`group settings on ${host}`, host))
   }
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left
   // for the human; one the vault put that is no longer the host's, dropped (only while it is still what the vault put).
   async function vault(host: string, src: string, group: GroupId) {
-    const all = (await o.call(src, 'vault.list', { groups: true })).entries,
-      mine = all.filter((e) => onGroup(e.groups, group))
+    const mine = (await o.call(src, 'vault.list', { groups: true })).entries.filter((e) => onGroup(e.groups, group))
     // an older vault may hold a reserved name: refused there, it would keep the others off
     const secrets = mine.filter((e) => e.kind === 'secret' && !reservedSecret(e.name)),
       files = mine.filter((e) => e.kind === 'file')
@@ -112,7 +94,7 @@ export function kitSync(o: {
     }
     for (const f of st.owned.files) {
       const ours = st.files[f]?.ours
-      if (ours && !all.some((e) => e.kind === 'file' && e.name === f && (e.kept || mine.includes(e))))
+      if (ours && !files.some((e) => e.name === f))
         await o.call(host, 'vault.drop', { path: f, sha256: ours }).catch(refused(`vault ${f} off ${host}`, host))
     }
   }
@@ -265,14 +247,8 @@ export async function unfreeze(call: Call, hosts: string[], src: string, x: Stuc
 // The Mac's route: every connected host but the hub and its members (the hub places their kits), from the source.
 // A library that waits for another's (pending) gets its copy once that host is connected, and an old source still to be
 // wiped is wiped then.
-// dockEnv: dock.json's env and MCP servers into the source's main group, as it comes up (prefs.ts dockIntoGroup).
 // off: the hosts turned off in duckdock (prefs.ts readOff), which the client does not list.
-export function kitSyncClient(o: {
-  client: Client
-  log: (s: string) => void
-  off?: () => string[]
-  dockEnv?: (call: Call, src: string) => Promise<void>
-}) {
+export function kitSyncClient(o: { client: Client; log: (s: string) => void; off?: () => string[] }) {
   const c = o.client
   const src = () => {
     const s = kitSource(c.hosts())
@@ -327,7 +303,6 @@ export function kitSyncClient(o: {
     if (told.get(k) === v) return
     told.set(k, v)
     c.call(host, m, p).catch((e: Error) => {
-      if (isKind(e, 'unknown_method')) return // before 0.11.0: it syncs none
       if (told.get(k) === v) told.delete(k) // the next update tries again
       o.log(`folder sync on ${host}: ${e.message}`)
     })
@@ -381,8 +356,6 @@ export function kitSyncClient(o: {
       moved = source !== was
     was = source
     if (here.length || back.length || moved) void pending()
-    if (source && o.dockEnv && (moved || back.includes(source)))
-      void o.dockEnv(call, source).catch((e: Error) => o.log(`dock.json env to ${source}: ${e.message}`))
     if (!back.length && !moved) return
     if (moved) return s.all()
     if (source && back.includes(source)) s.all()

@@ -18,7 +18,6 @@ import {
   scanKit,
   scriptSteps,
   showKit,
-  showsItems,
 } from '../../kit.ts'
 import { knownMarkets, marketAgent } from '../../marketplaces.ts'
 import {
@@ -797,7 +796,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.review': (host, p) => {
       const l = libOf(host),
         b = kitBytes(l, p.name)
-      showsItems(readKit(b), p.items)
       const r = l.ready.get(p.name)
       return {
         name: p.name,

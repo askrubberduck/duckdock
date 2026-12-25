@@ -334,36 +334,6 @@ test('a library with folders alone refuses a copy till Start again; a copy with 
   expect(await ids()).toEqual(was)
 })
 
-// before 0.11.0: a hostd reports no format, and a client sends none. The old side is this hostd seen through one.
-test('a library with folders moves neither to a 0.10 hostd nor through a 0.10 client; one without them does', async () => {
-  const d = await dock('local', 'a', 'b')
-  const asked: string[] = []
-  const old =
-    (host: string | null): Call =>
-    async (h, m, p) => {
-      asked.push(m)
-      const { format: _, ...sent } = p as { format?: number }
-      const r = await d.call(h, m, (host ? p : sent) as never)
-      if (m === 'library.state' && h === host) delete (r as { format?: number }).format
-      return r
-    }
-  const move = (call: Call) =>
-    moveHub(call, d.hosts(), 'a', false, able).catch((e: Error) => {
-      if (!e.message.startsWith('hub members not set up')) throw e
-    })
-  const marks = async () => [(await d.lib('local')).frozen, (await d.lib('a')).pending]
-  const { main } = await d.call('local', 'group.list', {})
-  await d.put('local', 'TOK')
-  await d.call('local', 'group.put', { id: main, folders: { notes: { path: '~/notes' } } })
-  await expect(move(old('a'))).rejects.toMatchObject({ kind: 'refused' })
-  expect(new Set(asked)).toEqual(new Set(['library.state'])) // nothing changed
-  await expect(move(old(null))).rejects.toMatchObject({ kind: 'refused' })
-  expect(await marks()).toEqual([undefined, undefined])
-  await d.call('local', 'group.put', { id: main, folders: { notes: null } })
-  await move(old('a'))
-  expect([d.kept('a'), d.bare('local')]).toEqual([['TOK'], true])
-})
-
 test('a hub set while the source with folders was off line: the copy waits for its update, the source is not frozen', async () => {
   const d = await dock('local', 'a', 'b')
   await d.move('a')

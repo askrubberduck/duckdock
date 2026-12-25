@@ -55,9 +55,6 @@ export function createVault(o: {
   const values = secretStore(ensure())
   const index = join(dir, 'vault.json')
   // None yet: no entry. A broken one fails every call: read as none, kit-sync would take every entry off every host.
-  // An older build's entries (before 0.10.0) are written in groups once: all hosts as main's; a secret's host list as
-  // main's too (it went to every host); a file's list kept (unassigned, left where it is), an empty one on none; a held
-  // one on none.
   const read = (): Entry[] => {
     let text: string
     try {
@@ -72,18 +69,7 @@ export function createVault(o: {
     } catch {
       throw new Error(`${index} is not valid JSON; fix or remove it`)
     }
-    const es = parse(vaultJson, j, index).entries
-    let old = false
-    const now = es.map((e): Entry => {
-      if (!('hosts' in e)) return e
-      old = true
-      const { hosts, ...rest } = e
-      if (hosts === null) return { ...rest, groups: [] }
-      if (hosts === 'all' || e.kind === 'secret') return { ...rest, groups: [o.main()] }
-      return { ...rest, groups: [], ...(hosts.length && { kept: true as const }) }
-    })
-    if (old) write(now)
-    return now
+    return parse(vaultJson, j, index).entries
   }
   const atomic = (path: string, b: Uint8Array, mode = 0o600) => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -241,11 +227,7 @@ export function createVault(o: {
           }),
         )
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600
-      // the human's assignment takes kept off
-      if (p.groups !== undefined) {
-        e.groups = p.groups
-        delete e.kept
-      }
+      if (p.groups !== undefined) e.groups = p.groups
       if (p.value !== undefined) {
         if (p.kind === 'secret') values.set({ name: p.name, value: p.value })
         else {

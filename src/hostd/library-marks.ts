@@ -71,7 +71,7 @@ export function marked(m: Marks, p: Params<'kit.pending'>, h: Held): Marks {
       if (frozen && at?.move === p.move) return m
       if (at || m.wiped) throw new Error(`the kit library here is no source: it is marked for ${at?.host}`)
       // else the target refuses the copy, and this library stays frozen
-      if (!readsLibrary(p.format, h.needs))
+      if (h.needs && !readsLibrary(p.format ?? 0, h.needs))
         throw new HostError(
           'refused',
           `the kit library has a newer format than ${p.from} or this client reads: update duckdock on both to move it`,

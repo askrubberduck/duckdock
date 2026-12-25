@@ -70,7 +70,6 @@ export const forgeCan = (forge: ForgeInfo | undefined, method: Method) => {
 export interface ForgeInfo {
   kind: ForgeKind
   caps: ForgeCap[]
-  supported: true // a client before 0.11.0 reads it
 }
 
 // name: shown as is ("Open on {name}"); caps: its port's; pr: a PR URL's
@@ -119,7 +118,6 @@ export const FORGES: Record<ForgeKind, Forge> = {
 export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
   kind,
   caps: [...FORGES[kind].caps],
-  supported: true,
 })
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.

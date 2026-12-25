@@ -841,12 +841,11 @@ test('a stored factory line that does not parse says so where it applies, refuse
   expect(started({ repos: { 'github.com/me/x': { factory: bad } } })[1]).toContain(said)
 })
 
-test('before 0.10.0: a stored [typesafe] reads as [decision.typesafe] from the start; a patch of it goes there too', async () => {
+test('a client before 0.14.0 patches [typesafe] on a host with no decision key: it goes to [decision.typesafe]', async () => {
   const home = await temp(),
-    db = openDb(home)
-  db.setSettings('host', { typesafe: { model: 'jev-2', url: 'https://t.example/v1' } })
-  const s = createSettings(db, home, () => {})
-  expect(db.settings('host')).toEqual({ decision: { typesafe: { model: 'jev-2', url: 'https://t.example/v1' } } })
+    s = createSettings(openDb(home), home, () => {})
+  const typesafe = { model: 'jev-2', url: 'https://t.example/v1' }
+  expect(s.setHost({ patch: { typesafe } }).decision).toEqual({ typesafe })
   expect(s.setHost({ patch: { typesafe: { url: null } } }).decision).toEqual({ typesafe: { model: 'jev-2' } })
 })
 

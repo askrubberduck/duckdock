@@ -153,8 +153,8 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       to = w.mode !== 'folder' && !w.archivedAt ? state.hosts.filter((x) => x.connected && x.name !== h.name) : []
     const ticketAction = (detach: boolean) => ({
       label: t(detach ? 'ticket.detach' : w.ticket ? 'ticket.replace' : 'ticket.attach'),
-      disabled: !h.connected || w.ticket === undefined,
-      hint: w.ticket === undefined ? t('ticket.upgrade') : w.ticket?.key,
+      disabled: !h.connected,
+      hint: w.ticket?.key,
       act: () =>
         deps.setDialog({
           k: 'workspaceTicket',

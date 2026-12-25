@@ -156,7 +156,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   await git(src, ['remote', 'add', 'origin', 'https://org@dev.azure.com/org/my%20proj/_git/repo'])
   const { call } = await client((await start(await realTemp())).path)
   const p = await call<Project>('project.add', { path: src })
-  expect(p.forge).toEqual({ kind: 'azure', caps: [...FORGES.azure.caps], supported: true })
+  expect(p.forge).toEqual({ kind: 'azure', caps: [...FORGES.azure.caps] })
 
   const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
   expect(l.error).toBeUndefined()

@@ -122,7 +122,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
   await git(src, ['remote', 'add', 'origin', 'git@bitbucket.org:ws/repo.git'])
   const { call } = await client((await start(await realTemp())).path)
   const p = await call<Project>('project.add', { path: src })
-  expect(p.forge).toEqual({ kind: 'bitbucket', caps: [...FORGES.bitbucket.caps], supported: true })
+  expect(p.forge).toEqual({ kind: 'bitbucket', caps: [...FORGES.bitbucket.caps] })
 
   const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
   expect(l.error).toBeUndefined()

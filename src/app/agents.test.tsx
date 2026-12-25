@@ -52,8 +52,7 @@ test('TypeSafe tab: key set by secret.set, model and base URL by setHost; a fail
   const pick = find((e) => e.type === Chip && e.props.name === 'typesafe-model').props
   await act(async () => void pick.onChange('jev-2'))
   await act(async () => void (await find((e) => e.props.name === 'typesafe-url').props.save('')))
-  // a host with no decision key yet takes the old shape (typesafeOf), and hostd reads it as decision.typesafe
-  expect(patches).toEqual([{ typesafe: { model: 'jev-2' } }, { typesafe: { url: null } }])
+  expect(patches).toEqual([{ decision: { typesafe: { model: 'jev-2' } } }, { decision: { typesafe: { url: null } } }])
   expect((await mock.call('local', 'settings.get', {})).host.decision).toEqual({ typesafe: { model: 'jev-2' } })
   r.renderer.destroy()
   // opened again, the listing refused: the model set stays in its field, beside the error

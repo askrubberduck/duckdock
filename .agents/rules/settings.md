@@ -24,8 +24,7 @@ paths:
   (the host group's env, else `dock.env`), host, agent, repo, project file, project on the host, chat. Never spread
   env layers by hand.
 - The shared env and MCP servers are a host group's (`HostGroup`, `src/protocol/groups.ts`). hostd keeps its group's
-  (`settings.group`) over `dock.json`'s. `dockIntoGroup` (`src/client/prefs.ts`) moves `dock.json`'s into `main` once,
-  only the keys that `main` lacks. `settings.dock` still carries them for a source before 0.10.0.
+  (`settings.group`) over `dock.json`'s.
 - The shared env refuses the `EXEC_ENV` names and each agent's `homeEnv`. If a host lacks a secret
   that a shared variable names, hostd leaves that variable out there. The chat starts, and
   `SettingsView.sharedMissing` names the secret. A host variable with a missing secret still stops the start.

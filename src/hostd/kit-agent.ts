@@ -7,7 +7,6 @@ import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import {
-  madeInstall,
   SETUP_ITEMS,
   type SetupCmds,
   type SetupId,
@@ -48,16 +47,10 @@ export function createKitAgent(o: {
     if (!k) throw new Error(`no kit ${name} in the library`)
     return k
   }
-  const textOf = (k: Kit, path: string) => {
-    const f = k.files.get(path)
-    return f && new TextDecoder().decode(f.data)
-  }
-  // items in place of the kit's: [tools] and [commands] as the editor makes them; an install.sh that duckdock made goes
-  // (before 0.11.0).
+  // items in place of the kit's: [tools] and [commands] as the editor makes them.
   const withItems = (k: Kit, items: SetupId[]) => {
     const m = k.manifest,
-      sh = textOf(k, 'install.sh')
-    const had = setupIn(kitTools(m), sh)
+      had = setupIn(kitTools(m))
     const commands: SetupCmds = Object.fromEntries(
       setupPlan(items).items.map((i) => [
         i,
@@ -72,7 +65,6 @@ export function createKitAgent(o: {
         base: k.version,
         tools: next.tools,
         commands: next.commands,
-        ...(sh !== undefined && madeInstall(sh) && { drop: ['install.sh'] }),
       },
       () => null,
     )

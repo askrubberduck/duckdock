@@ -411,48 +411,46 @@ export function OverviewTab({
             cols="minmax(80px, 0.7fr) minmax(240px, 2fr) minmax(160px, 1.6fr)"
             head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
           >
-            {HOST_TOOLS.filter((tool) => tool in st.tools) // a hostd before 0.10.0 lists no glab
-              .map((tool) => ({ tool, x: st.tools[tool] }))
-              .map(({ tool, x }) => (
-                <ListRow
-                  key={tool}
-                  id={tool}
-                  name={tool}
-                  cells={[
+            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
+              <ListRow
+                key={tool}
+                id={tool}
+                name={tool}
+                cells={[
+                  <span
+                    key="tool"
+                    className="mono"
+                    title={x?.path}
+                  >
+                    {tool}
+                  </span>,
+                  // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
+                  h.connected ? (
+                    <Version
+                      key="v"
+                      host={h.name}
+                      tool={tool}
+                      x={x}
+                      install={install}
+                    />
+                  ) : x?.version ? (
                     <span
-                      key="tool"
+                      key="v"
                       className="mono"
-                      title={x?.path}
+                      title={x.version}
                     >
-                      {tool}
-                    </span>,
-                    // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
-                    h.connected ? (
-                      <Version
-                        key="v"
-                        host={h.name}
-                        tool={tool}
-                        x={x}
-                        install={install}
-                      />
-                    ) : x?.version ? (
-                      <span
-                        key="v"
-                        className="mono"
-                        title={x.version}
-                      >
-                        {x.version}
-                      </span>
-                    ) : (
-                      '—'
-                    ),
-                    <ListStatus
-                      key="state"
-                      {...hostToolLook(h, x, isForgeCli(tool) ? { auth: loginAuth(st, tool), cli: tool } : undefined)}
-                    />,
-                  ]}
-                />
-              ))}
+                      {x.version}
+                    </span>
+                  ) : (
+                    '—'
+                  ),
+                  <ListStatus
+                    key="state"
+                    {...hostToolLook(h, x, isForgeCli(tool) ? { auth: loginAuth(st, tool), cli: tool } : undefined)}
+                  />,
+                ]}
+              />
+            ))}
           </List>
         )}
       </Sec>

@@ -176,8 +176,7 @@ export function wsActs(m: WsActsModel) {
     },
     ticketAttach: () => {
       if (!w || !at?.h.connected || w.archivedAt) return false
-      if (w.ticket === undefined) return void notify(t('ticket.upgrade'))
-      const expected = w.ticket,
+      const expected = w.ticket ?? null,
         host = at.h.name,
         origin = at.p.approvedOrigin ?? undefined
       const load = later()

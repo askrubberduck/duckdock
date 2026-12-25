@@ -11,8 +11,8 @@
 // 127.0.0.1 and send it. A process of this user, an agent included, can write remote.db (devices.ts) and act as a
 // paired device: the same limit hostd/peer.ts admits.
 import './env.ts' // first: fixes PATH before anything spawns
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
@@ -91,7 +91,6 @@ export async function main() {
   try {
     writeFileSync(BUILT(), VERSION)
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
-  rmSync(join(dirname(process.execPath), 'duckdock-tailscaled'), { force: true }) // beside a host's panel before 0.12.0
   const devices = openDevices()
   const store = openState()
   const files = await appFiles()

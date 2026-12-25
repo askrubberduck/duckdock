@@ -122,7 +122,7 @@ export const remoteStatus = z.object({
   why: str.optional(),
   cause: remoteCause.optional(),
   at: str.optional(),
-  // Every one, on or not. None: a panel before 0.12.0 (remoteStatusOld).
+  // Every one, on or not.
   ways: z.array(
     z.object({
       way,
@@ -135,11 +135,9 @@ export const remoteStatus = z.object({
   ),
 })
 export type RemoteStatus = z.infer<typeof remoteStatus>
-// A panel before 0.12.0, which had the tailnet alone and causes of its own.
-export const remoteStatusOld = z.object({ on: bool, running: bool, port: panelPort, ways: z.undefined().optional() })
 
 // A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
-// open's z: the page reads compressed messages (rtc-wire.ts Z); absent: a page before 0.12.0, or a browser that cannot.
+// open's z: the page reads compressed messages (rtc-wire.ts Z); absent: a browser that cannot.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 // POST /pair, by any way. name: what the device calls itself (app/pair.tsx deviceName).
 export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)

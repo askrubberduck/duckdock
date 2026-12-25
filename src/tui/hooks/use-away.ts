@@ -2,7 +2,7 @@ import { type useRenderer } from '@opentui/react'
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { accountLine, hostSignsIn, loginHow, signIn } from '../../client/agent-login.ts'
+import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { findBrowser } from '../../client/browser.ts'
 import { loginLog } from '../../client/held.ts'
@@ -203,14 +203,8 @@ export function useAway(m: AwayModel) {
     )
   }
   async function login(host: string, kind: LoginKind, device = false) {
-    if (
-      isAgent(kind)
-      && hostSignsIn(
-        client.hosts().find((h) => h.name === host),
-        kind,
-      )
-    )
-      return hostSignIn(host, kind, device)
+    // hostd runs its sign-in, else its CLI logs in in a terminal
+    if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin) return hostSignIn(host, kind, device)
     const l = later() // the ask under the host popup
     const cmd = await hostLoginArgv(call, host, kind, device)
     return relayed(l, host, loginName(kind), (relay) => loggedIn(host, kind, cmd, relay))

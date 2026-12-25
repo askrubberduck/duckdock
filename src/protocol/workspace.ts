@@ -56,7 +56,7 @@ export function sameTicket(a: WorkspaceTicket | null | undefined, b: WorkspaceTi
   return a?.tracker === b?.tracker && a?.key === b?.key
 }
 export interface Workspace {
-  ticket?: WorkspaceTicket | null // absent on hostd before 0.10.0, null when detached
+  ticket?: WorkspaceTicket | null // none or null: no ticket
   id: WorkspaceId
   projectId: ProjectId
   name: string

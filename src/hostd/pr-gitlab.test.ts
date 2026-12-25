@@ -93,7 +93,7 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
   await git(src, ['remote', 'add', 'origin', 'git@gitlab.com:grp/sub/r.git'])
   const { call } = await client((await start(await realTemp())).path)
   const p = await call<Project>('project.add', { path: src })
-  expect(p.forge).toEqual({ kind: 'gitlab', caps: [...FORGES.gitlab.caps], supported: true })
+  expect(p.forge).toEqual({ kind: 'gitlab', caps: [...FORGES.gitlab.caps] })
 
   const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
   expect(l.error).toBeUndefined()

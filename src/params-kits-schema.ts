@@ -14,7 +14,7 @@ import {
   kitAgent,
   nonNeg,
   posInt,
-  readsGroups,
+  groupsAsked,
   token,
   vaultPath,
 } from './params-base-schema.ts'
@@ -22,9 +22,9 @@ import { KIT_LOG, type Method, reservedSecret } from './protocol.ts'
 import { bool, groupId, intRange, isStr, mcpName, mcpServer, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 export const KIT_PARAMS = {
-  'kit.list': P({ groups: readsGroups }),
+  'kit.list': P({ groups: groupsAsked }),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
-  'kit.review': P({ name: kitName, items: bool.optional() }), // items: the client shows KitExec.items (none: before 0.11.0)
+  'kit.review': P({ name: kitName, items: bool.optional() }), // items: a hostd before 0.14.0 asks for true
   'kit.approve': P({ name: kitName, exec: sha256Hex }),
   'kit.put': P({
     token: str,
@@ -137,7 +137,7 @@ export const KIT_PARAMS = {
     move: str.optional(),
     self: str.optional(),
     op: oneOf(['freeze', 'unfreeze', 'cancel', 'lift']).optional(),
-    format: posInt.optional(), // freeze: the target's LibraryState.format (a client before 0.11.0 sends none)
+    format: posInt.optional(), // freeze: the target's LibraryState.format
     seen: P({ pending: str.optional(), move: str.optional() }).optional(), // from null: the marks shown (none: live)
   }).refine((p) => p.from !== null || !p.op, { error: 'op needs from' }),
   'library.state': P({}),
@@ -160,7 +160,7 @@ export const KIT_PARAMS = {
       (v) => isStr(v) && v.length <= 1000 && !/[\x00-\x1f\x7f]/.test(v),
     ),
   }),
-  'vault.list': P({ groups: readsGroups }),
+  'vault.list': P({ groups: groupsAsked }),
   'vault.set': P({
     kind: oneOf(['secret', 'file']),
     name: str, // a secret's name, a file's path (~/…)

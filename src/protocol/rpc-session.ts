@@ -67,8 +67,7 @@ export interface SessionMethods {
   // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text, images and files
   // to the composer (they stay on the host: session.image and session.file read them), steer sends it now (mid-turn
   // where steersMidTurn, or starts a new turn when idle).
-  // droppedAttachments: before 0.10.0, a 0.9.x hostd's count of the ones an edit dropped
-  'session.queue': { text?: string; images?: ImageRef[]; files?: FileRef[]; droppedAttachments?: number }
+  'session.queue': { text?: string; images?: ImageRef[]; files?: FileRef[] }
   // A user event's or an edited queued message's image (ImageRef.id), read on the host.
   'session.image': { mime: ImageMime; data: string }
   // A user event's or an edited queued message's file (FileRef.id), copied into a blob the client reads (blob.read).
@@ -121,7 +120,7 @@ export interface SessionMethods {
   'session.mcpRestart': {}
   // Hand the agent session to a native TUI and back. Refused for an archived chat.
   // exe: the agent's executable on the host (its settings path, else PATH); cmd: its TUI's argv, with the chat's MCP
-  // servers (a hostd before 0.9.1 sends none: the client builds it)
+  // servers; none with no agentSessionId
   'session.release': { agentSessionId: string | null; dir: string; exe?: string; cmd?: string[] }
   'session.reclaim': {}
   // Removes the chat only; its workspace stays. Refused (kind busy) while it or a subchat runs in its agent's own TUI,

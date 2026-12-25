@@ -114,17 +114,12 @@ const levelsOf = (listed: AcpModel[]) =>
       .map((m) => [m.id, m.efforts]),
   )
 // duckdock's model and effort as agy's id, and back. A folded model runs `${model}-${effort}`, its default level when
-// the effort is none of its levels. Any other id goes as it is: a model agy did not list, and a full id with no effort
-// of its own (a chat, slot or setting from before 0.10.0, when each level was its own model).
+// the effort is none of its levels. Any other id goes as it is: a model agy did not list.
 const agyModel: AcpModelIds = {
   id(model, effort, listed) {
     if (!listed.length) return undefined // a session that lists no models: agy keeps its model, not a bare id it refuses
     const levels = levelsOf(listed).get(model)
-    if (!levels) {
-      const s = split(model),
-        own = s.effort && levelsOf(listed).get(s.model)
-      return own && effort && own.includes(effort) ? `${s.model}-${effort}` : model
-    }
+    if (!levels) return model
     return `${model}-${effort && levels.includes(effort) ? effort : middle(levels)}`
   },
   of(id, listed) {
