@@ -17,6 +17,7 @@ import {
   useTerms,
   useUp,
   loadUpdates,
+  labOn,
 } from '../../client/scope.ts'
 import { hubOf, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
@@ -30,6 +31,7 @@ import {
   type HostStatus,
   type HostProcs,
   type HostSystem,
+  screenSettings,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -175,6 +177,7 @@ export function useHostInfo(m: HostInfoModel) {
   const boxE = useHostLoad(sysHost ?? '', 'sandboxes', !!sysHost && !!sv?.host.sandbox?.on)
   const sandbox =
     sysHost && sv ? { host: sysHost, c: sv.host.sandbox, list: boxE?.sandboxes, err: boxE?.sandboxesErr } : null
+  const screen = sysHost && sv && labOn('browser') ? { host: sysHost, c: screenSettings(sv.host.screen) } : null
   // a hub's members, read while its popup is open
   const hubE = useHostLoad(sysHost ?? '', 'hub', !!state.hosts.find((h) => h.name === sysHost)?.hub?.length)
   // a host that is down: conn's own refusal, as a read of it would get
@@ -222,6 +225,7 @@ export function useHostInfo(m: HostInfoModel) {
     keep,
     autoUpdate,
     sandbox,
+    screen,
     // a change of the host's settings there: its answer read again
     reread: (h: string) => pv.read(h).then(() => {}),
     group: sysHost && groups && groupId ? { host: sysHost, groups, id: groupId } : null,

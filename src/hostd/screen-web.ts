@@ -1,14 +1,16 @@
-// A workspace's screen as a page in this host's own Chrome (ScreenPort). A Chrome for each project, with a profile of
+// A workspace's screen as a page in this host's own Chrome (PagePort). A Chrome for each project, with a profile of
 // its own and never the human's; a tab for each workspace. It has no window and opens no port (cdp.ts).
 // A tab's picture: Chrome's screencast (a JPEG at one pixel a CSS pixel) goes to a helper page in the same Chrome,
 // whose VideoEncoder makes it H.264, an encoder for each viewer. Once the picture rests, a sharp JPEG follows.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
+import { installedBrowsers } from '../client/browser.ts'
 import {
+  type BrowserId,
   HostError,
   type ProjectId,
   SCREEN_FRAME,
@@ -26,7 +28,7 @@ import { killGroup, quiet, within } from './proc.ts'
 import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
 import { createPins, PINS_IN_PAGE } from './screen-pins.ts'
-import type { Screen, ScreenAct, ScreenPort, ScreenSize } from './screens.ts'
+import type { Screen, PagePort, ScreenAct, ScreenSize } from './screens.ts'
 import { toolPath } from './tool-path.ts'
 
 const RETELL_MS = 100,
@@ -197,14 +199,19 @@ interface Tab extends Screen {
   ready: Promise<unknown>
 }
 
-export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): ScreenPort {
+export function createWebScreens(o: {
+  dir: string
+  projects(): ProjectId[]
+  browser(): BrowserId | undefined
+}): PagePort {
   const browsers = new Map<ProjectId, Promise<Browser>>(),
     clearing = new Map<ProjectId, Promise<void>>(),
     profile = (id: ProjectId) => join(o.dir, id)
   let stopped = false
 
   async function launch(project: ProjectId): Promise<Browser> {
-    const exe = toolPath('chrome')
+    const want = o.browser(),
+      exe = installedBrowsers().find((b) => b.id === want)?.exe ?? toolPath('chrome')
     if (!exe) throw new HostError('browser', 'no Chrome on this host')
     mkdirSync(profile(project), { recursive: true, mode: 0o700 })
     const p = spawn(exe, [...FLAGS, `--user-data-dir=${profile(project)}`, 'about:blank'], {
@@ -372,6 +379,19 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
       })().finally(() => clearing.delete(project))
       clearing.set(project, c)
       return c
+    },
+    async profiles() {
+      const all = await Promise.all(
+        o.projects().map(async (project) => {
+          const files = await readdir(profile(project), { recursive: true, withFileTypes: true }).catch(() => null)
+          if (!files) return [] // none yet
+          let bytes = 0
+          for (const f of files)
+            if (f.isFile()) bytes += (await stat(join(f.parentPath, f.name)).catch(() => null))?.size ?? 0 // a live Chrome drops files
+          return [{ project, bytes }]
+        }),
+      )
+      return all.flat()
     },
     sweep() {
       const live = new Set<string>(o.projects())

@@ -30,6 +30,7 @@ import {
   type Channel,
   type Post,
   type Review,
+  type ScreenAgents,
   type ScreenPage,
   type TrackerArgs,
   type TrackerOp,
@@ -678,7 +679,7 @@ type ListedFlags = {
   // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
   subagents?: false | 'start' | 'wait'
   sandbox?: boolean // the host has sandboxes (DUCKDOCK_MCP_SANDBOX): off, no sandbox_run
-  screen?: boolean // the Labs' screen (DUCKDOCK_MCP_SCREEN): off, no screen_* tools
+  screen?: false | ScreenAgents // the screen (DUCKDOCK_MCP_SCREEN): off, no screen_* tools; look: those that read
 }
 export const listed = ({
   write,
@@ -709,7 +710,7 @@ export const listed = ({
         || ((!line || t.line)
           && (board || !t.board)
           && (sandbox || !t.sandbox)
-          && (screen || !t.screen)
+          && (!t.screen || screen === 'act' || (screen === 'look' && isRead(t.name)))
           && (artifacts || !t.artifact)
           && (artifacts || screen || !t.thread)
           && (subagents === 'wait' || !t.wait))),

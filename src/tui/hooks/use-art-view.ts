@@ -19,7 +19,7 @@ type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'focusOn' | 'pickChat' | 'setFocus'
     client: Client
     arts?: Artifact[]
     on: boolean // the Labs' artifacts
-    screen: boolean // the Labs' screen: its pages have threads too
+    screen: boolean // the screen: its pages have threads too
   }
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
@@ -73,7 +73,7 @@ export function useArtView(m: ArtViewModel) {
     )
   }
   const openArts = () => {
-    if (!(on || screen) || !at?.w) return false // the Labs' artifacts and screen off, or not on a workspace
+    if (!(on || screen) || !at?.w) return false // the artifacts and the screen off, or not on a workspace
     if (on && !arts) return void notify(t('common.loading'))
     if (!arts?.length && !pages.length) return void notify(t('panel.noArtifacts'))
     setPop({

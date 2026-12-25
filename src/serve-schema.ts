@@ -11,11 +11,11 @@ import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
+import { type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import { SCREEN_PARAMS, screenInput } from './params-screen-schema.ts'
-import type { Method } from './protocol.ts'
+import { BROWSER_IDS, type Method } from './protocol.ts'
 import type { Prep } from './serve/prep.ts'
 import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings-schema.ts'
 
@@ -64,7 +64,7 @@ const links = z.object({
   lang: oneOf(PREF_LANGS).optional(),
   openLinks: oneOf(OPEN_LINKS).optional(),
   openGitLinks: oneOf(OPEN_LINKS).optional(),
-  hostBrowser: oneOf(BROWSER_IDS).optional(),
+  hostBrowser: oneOf<readonly string[]>(BROWSER_IDS).optional(),
   browserProfile: oneOf(BROWSER_PROFILES).optional(),
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>

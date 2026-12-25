@@ -1,3 +1,4 @@
+import type { ProjectId } from '../params-schema.ts'
 import type { ScreenDevice, ScreenLog, ScreenPage } from './screen.ts'
 
 // JSON-RPC methods of a workspace's screen (hostd/screens.ts): name -> result (rpc.ts Methods).
@@ -14,8 +15,10 @@ export interface ScreenMethods {
   // The human's «Clear profile»: the project's Chrome ends, and its logins, cookies and storage go. Its viewers' streams
   // end; the next one opens a new Chrome.
   'screen.clear': {}
-  // The MCP tools of an agent, on its own workspace's screen. Each waits for the one before it. kind refused: the Labs'
-  // screen is off, or a chat that only reads would act; absent: nothing is open there; busy: the human used the screen
+  // The projects that have a Chrome profile here, with its size on disk.
+  'screen.profiles': { project: ProjectId; bytes: number }[]
+  // The MCP tools of an agent, on its own workspace's screen. Each waits for the one before it. kind refused: the
+  // screen is off, HostSettings.screen gives agents no such access, or a chat that only reads would act; absent: nothing is open there; busy: the human used the screen
   // a moment ago; stale: the page has no such element now.
   // tree: a line for each element, with its ref. shot: a JPEG in base64, a pixel for a CSS pixel.
   'screen.look': { page: ScreenPage; tree: string; shot?: string }

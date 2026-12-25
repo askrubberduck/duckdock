@@ -73,6 +73,14 @@ export const TERMS: Record<PageK, () => string[]> = {
       : []),
     lab('artifacts') ? t('settings.overrides') : '',
   ],
+  screen: () => [
+    'screen browser chrome chromium edge brave adb android device profile cookies idle agent look act',
+    t('labs.browser.note'),
+    t('screen.set.agents'),
+    t('screen.set.browser'),
+    t('screen.set.idle'),
+    t('screen.set.profiles'),
+  ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
   projects: () => ['project projects repo repository проект', t('fleet.overrides')],
   hosts: () => [

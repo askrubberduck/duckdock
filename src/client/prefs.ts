@@ -8,6 +8,7 @@ import { loadout } from '../client-schema.ts'
 import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
+import { BROWSER_IDS } from '../protocol/screen.ts'
 import { steersOn } from '../protocol/turn.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks, MarksStore } from './board.ts'
@@ -82,11 +83,10 @@ export const readOpenLinks = (file = PREFS) => oneOf(OPEN_LINKS, prefs(file).ope
 export const readOpenGitLinks = () => oneOf(OPEN_LINKS, prefs(PREFS).openGitLinks, 'ask')
 // Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
-export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
   const p = prefs(file)
   return {
-    browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined,
+    browser: BROWSER_IDS.find((x) => x === p.hostBrowser),
     profile: oneOf(BROWSER_PROFILES, p.browserProfile, 'host'),
   }
 }

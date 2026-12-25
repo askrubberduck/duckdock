@@ -41,6 +41,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'keep'
     | 'autoUpdate'
     | 'sandbox'
+    | 'screen'
     | 'reread'
     | 'group'
     | 'setGroup'

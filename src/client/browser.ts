@@ -7,16 +7,17 @@ import type { z } from 'zod'
 import { browserPrefs } from '../client-schema.ts'
 import { exitOf, userHome } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { BROWSER_NAMES } from '../protocol.ts'
 import { alive, commandOf } from './held.ts'
 import { readHostBrowser, type BrowserProfile } from './prefs.ts'
 
 // The Chromium-family browser on this machine that goes through a host: which, its profile, its flags, its holder.
-// id (the prefs' hostBrowser, the profiles' dir), the macOS app, the Linux commands.
+// id (the prefs' hostBrowser, the profiles' dir), the Linux commands; its name is the macOS app's.
 const BROWSERS = [
-  ['chrome', 'Google Chrome', ['google-chrome', 'google-chrome-stable']],
-  ['chromium', 'Chromium', ['chromium', 'chromium-browser']],
-  ['edge', 'Microsoft Edge', ['microsoft-edge']],
-  ['brave', 'Brave Browser', ['brave-browser']],
+  ['chrome', ['google-chrome', 'google-chrome-stable']],
+  ['chromium', ['chromium', 'chromium-browser']],
+  ['edge', ['microsoft-edge']],
+  ['brave', ['brave-browser']],
 ] as const
 type Browser = { id: string; name: string; exe: string }
 // The Chromium-family browsers on this machine: only those take a SOCKS proxy and a profile dir from flags.
@@ -25,7 +26,8 @@ export const findBrowsers = (platform = process.platform, home = homedir(), env 
   platform !== 'darwin' && !env.DISPLAY && !env.WAYLAND_DISPLAY ? [] : installedBrowsers(platform, home, env)
 // With a display or without: a screen's Chrome (hostd/screen-web.ts) shows no window.
 export function installedBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
-  return BROWSERS.flatMap(([id, name, cmds]) => {
+  return BROWSERS.flatMap(([id, cmds]) => {
+    const name = BROWSER_NAMES[id]
     const exe =
       platform === 'darwin'
         ? ['/Applications', join(home, 'Applications')]

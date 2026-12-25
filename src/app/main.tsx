@@ -903,6 +903,7 @@ function App({ client }: { client: WsClient }) {
     fileMenu,
     dots,
     install,
+    settings,
   }
   const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
     work = curTicket ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin) }) : undefined

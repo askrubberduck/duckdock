@@ -42,7 +42,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
   const onHere = (path: string) => (isPage(path) ? settings.screenOn() : settings.artifactsOn())
   const threadsOn = (path?: string) => {
     if (path === undefined ? settings.screenOn() : onHere(path)) return
-    if (path !== undefined && isPage(path)) throw new Error('the screen is off: turn it on in Settings, Labs')
+    if (path !== undefined && isPage(path)) throw new Error('the screen is off: turn it on in Settings, Screen')
     labOn()
   }
   // A secret that the page shows is not kept: the key it stands in goes, and the pin finds its element by the others.

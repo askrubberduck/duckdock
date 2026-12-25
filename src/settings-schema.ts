@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { AGENT_TRAITS } from './agents.ts'
 import {
   AGENTS,
+  BROWSER_IDS,
   DECISION_PROTOCOLS,
   CHANNEL_PICKS,
   FACTORY_KIND,
@@ -18,6 +19,7 @@ import {
   MAX_KIND_INSTRUCTION,
   MAX_GOAL,
   PERMISSIONS,
+  SCREEN_AGENTS,
   STYLES,
   type AgentKind,
   type ForemanKind,
@@ -563,6 +565,8 @@ export const hostSettings = table({
   retentionDays,
   autoUpdate, // over its group's, over every host's (hostd/settings.ts autoUpdate)
   sandbox,
+  // A workspace's screen here (protocol/screen.ts screenSettings)
+  screen: table({ agents: oneOf(SCREEN_AGENTS), browser: oneOf(BROWSER_IDS), idle: intRange(1, 1440) }),
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
   spawn, // over every host's, key by key

@@ -69,6 +69,11 @@ export interface ScreenPort {
   stop(): void
 }
 
+// The host's pages, a profile for each project.
+export interface PagePort extends ScreenPort {
+  profiles(): Promise<Result<'screen.profiles'>>
+}
+
 // The host's devices: a screen is one of them, whatever the project and the size.
 export interface DevicePort extends ScreenPort {
   list(): Promise<ScreenDevice[]>
@@ -107,10 +112,11 @@ const WAY_BYTES = 48 << 10,
 const LINE = 1 << 20 // a viewer's longest line
 
 export function createScreens(o: {
-  port: ScreenPort
+  port: PagePort
   devices: DevicePort
   workspace(id: WorkspaceId): Workspace // throws unless it can take a screen now (a branch switch: not now)
   live(id: WorkspaceId): boolean // there, and not archived
+  idleMs(): number // a screen with no viewer closes after it, and its Chrome with the last one
 }) {
   type Entry = {
     screen: Promise<Screen>
@@ -342,6 +348,7 @@ export function createScreens(o: {
       await o.port.clear(project)
       return {}
     },
+    profiles: () => o.port.profiles(),
     // Nobody looks for a while, or the workspace is archived or gone: the screen closes.
     tick() {
       const dead = (key: Key) => !o.live(asWorkspaceId(key.split(' ')[0]!))
@@ -349,7 +356,7 @@ export function createScreens(o: {
       for (const [by, key] of seen) if (dead(key)) seen.delete(by)
       for (const m of [used, given]) for (const id of m.keys()) if (!o.live(id)) m.delete(id)
       for (const [key, e] of open)
-        if (dead(key) || (!e.views && Date.now() - e.idleAt > limits.screenIdleMs))
+        if (dead(key) || (!e.views && Date.now() - e.idleAt > o.idleMs()))
           e.screen.then(
             (s) => s.close(),
             () => {},
