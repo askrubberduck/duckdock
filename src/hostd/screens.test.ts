@@ -232,7 +232,8 @@ test.skipIf(!chrome)(
         await Bun.sleep(500) // the page may still take its new size
       }
       expect(there()).toBe(true)
-      expect(readFileSync(join(bin, 'starts'), 'utf8')).toBe('start\n')
+      // macOS starts the Chrome of /Applications, never the one on PATH that counts its starts
+      if (process.platform !== 'darwin') expect(readFileSync(join(bin, 'starts'), 'utf8')).toBe('start\n')
       c.end()
     } finally {
       setEnv('PATH', PATH)
