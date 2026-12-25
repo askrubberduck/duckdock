@@ -149,7 +149,7 @@ feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
 - duckdock talks to Chrome through a pipe. No debugging port is open.
 - An agent reads the page unasked. To open an address or to act on the page, it asks as the chat's permission mode says.
-- A chat in plan mode looks at the screen, but hostd refuses its acts there.
+- A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
 - What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
 - «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
@@ -162,6 +162,7 @@ feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src
 **Known limits:**
 
 - In `bypass`, an agent acts unasked on a site where you signed in on the screen. A page can hold text that misleads it.
+- duckdock hides known secrets in text only. The picture of a screen, an agent's or a comment's, shows them as they are.
 
 ## Input at the boundaries
 

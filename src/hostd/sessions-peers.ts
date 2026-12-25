@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
+import { AGENT_TRAITS, type AgentTraits, planning } from '../agents.ts'
 import {
   AGENTS,
   canSubchat,
@@ -341,7 +341,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       ? "the human's settings let a subchat only read"
       : from.readOnly
         ? 'this chat only reads: so do its subchats'
-        : from.plan
+        : planning(from)
           ? 'this chat is in plan mode: its subchats only read'
           : ownsTree(from)
             ? ''
@@ -637,7 +637,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         pick = spawnPick(b, { agent: c.agent, model, effort, ...(fast && { fast }) })
       if (!pick || pick.model !== model || pick.effort !== effort || !settings.agentOn(c.agent))
         throw new HostError('refused', `not one the human lets chats start: ${spawnText(b, agentsOn()) || 'none'}`)
-      if (!c.readOnly && (!b.write || from.plan || from.readOnly || c.permission !== from.permission))
+      if (!c.readOnly && (!b.write || planning(from) || from.readOnly || c.permission !== from.permission))
         throw new HostError('refused', 'this chat may not drive a subchat that writes, or one with other rights')
       inBudget(b, from.id)
       queue(from, c, p.prompt.trim(), b.mode === 'on' ? { auto: 'task' } : {})
