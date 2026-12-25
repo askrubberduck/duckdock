@@ -713,7 +713,8 @@ export const Entry = memo(
     })
   },
   (a, b) =>
-    Bun.deepEquals(a.i, b.i) // rebuilt for each events change (turnsOf): the same events, so the same entry
+    !(a.i.k === 'switch' && a.i.e.type === 'model_switch') // its name is the host's list's, which loads later
+    && Bun.deepEquals(a.i, b.i) // rebuilt for each events change (turnsOf): the same events, so the same entry
     && a.pending === b.pending
     && a.open === b.open
     && a.compact === b.compact

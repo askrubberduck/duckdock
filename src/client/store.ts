@@ -41,8 +41,10 @@ import {
   type Target,
 } from './events.ts'
 import { bindHosts } from './host-domain.ts'
+import { AGENT_NAME, shortModel } from './look.ts'
+import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
-import { peekPrs, peekTickets, report as lost, scope } from './scope.ts'
+import { peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
 import { ticketIdIn } from './ticket-links.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
@@ -217,26 +219,50 @@ export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph:
   if (e.kind === 'compact') return { glyph: '⇣', text: `${t('ev.compact')}${why}` }
   return { glyph: '!', text: e.text }
 }
-// What changed under the chat, as its line: its branch, its host, its agent's stop, its context.
-type SwitchType = 'branch_switch' | 'moved' | 'agent_stopped' | 'cleared' | 'rewound'
+// A model_switch's new model as the host lists it, its agent before it when that changed too.
+type ModelSwitch = Extract<SessionEvent, { type: 'model_switch' }>
+function switchedTo({ session, from, to }: ModelSwitch) {
+  const h = state.hosts.find((x) => x.sessions.some((s) => s.id === session)),
+    project = h?.sessions.find((s) => s.id === session)?.workspace.projectId,
+    models = h && peekModels(h.name, to.agent, project)?.models
+  const name = to.model
+    ? (listedName(models, to.model) ?? shortModel(to.model))
+    : (models?.find((m) => m.isDefault)?.name ?? t('common.default'))
+  return from.agent === to.agent ? name : `${AGENT_NAME[to.agent]} · ${name}`
+}
+// What changed under the chat, as its line: its branch, its host, its agent's stop, its context, its model.
+type SwitchType = 'branch_switch' | 'moved' | 'agent_stopped' | 'cleared' | 'rewound' | 'model_switch'
 export function switchLine(e: Extract<SessionEvent, { type: SwitchType }>): string {
   if (e.type === 'cleared') return t('chat.cleared')
+  if (e.type === 'model_switch') return t('models.switched', { model: switchedTo(e) })
   if (e.type === 'rewound') return t('fork.line')
   if (e.type === 'moved') return t('move.line', { host: e.fromHost })
   if (e.type === 'agent_stopped') return tn('stop.line', e.tasks, { why: t(`stop.${e.reason}`) })
   if (e.rename) return t('pr.renameLine', { from: e.from ?? '', to: e.to })
   return e.from ? t('pr.switchLine', { from: e.from, to: e.to }) : t('pr.switchLineDetached', { to: e.to })
 }
-// The events a transcript shows: a turn's retries as one line, its latest.
-export const shownEvents = <E extends SessionEvent>(es: readonly E[]): readonly E[] => {
-  const later = new Set<E>()
+// The events a transcript shows: a turn's retries as one line, its latest; the model picks with no turn begun between
+// them as one line, from the first's model to the last's, none if they are the same.
+export const shownEvents = (es: readonly SessionEvent[]): readonly SessionEvent[] => {
+  const later = new Set<SessionEvent>()
   let retry = false
   for (let i = es.length - 1; i >= 0; i--) {
     const e = es[i]!
     if (e.type === 'turn_start') retry = false
     else if (e.type === 'notice' && e.kind === 'retry') (retry && later.add(e), (retry = true))
   }
-  return later.size ? es.filter((e) => !later.has(e)) : es
+  const runs = new Map<SessionEvent, SessionEvent>()
+  let first: ModelSwitch | undefined, last: ModelSwitch | undefined
+  for (const e of es)
+    if (e.type === 'turn_start') first = last = undefined
+    else if (e.type === 'model_switch') {
+      if (last) later.add(last)
+      first ??= e
+      last = e
+      if (first !== e) runs.set(e, { ...e, from: first.from })
+      if (first.from.agent === e.to.agent && first.from.model === e.to.model) later.add(e)
+    }
+  return later.size ? es.filter((e) => !later.has(e)).map((e) => runs.get(e) ?? e) : es
 }
 
 // Folder pickers hide dot-dirs until the typed tail starts with "." — except git repos (~/code/x/.github).

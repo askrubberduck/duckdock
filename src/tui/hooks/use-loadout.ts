@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
+import { type Slot, modelLabel, pickModel } from '../../client/models.ts'
 import { run } from '../../client/notices.ts'
 import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'
 import { modelsOf, setPrefs, useDomainValue } from '../../client/scope.ts'
@@ -52,8 +52,7 @@ export function useLoadout(m: LoadoutModel) {
   }
   const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
     modelLabel(s, modelsOf(call, host, s.agent, project))
-  // A pick: into the form; for a chat, by session.configure: its own agent's; another agent's in a fork before its
-  // first message, else in a new chat with the whole conversation (handOff), opened.
+  // A pick: into the form; for a chat, by pickModel, the new chat it may make opened.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
     if (back) {
       const f = {
@@ -65,10 +64,9 @@ export function useLoadout(m: LoadoutModel) {
     }
     const r = cur
     if (!r) return
-    const p = switchBy(r.session, s),
-      host = r.host.name
-    if (p) return void run(call(host, 'session.configure', p))
-    void run(handOff(call, host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(host, n.id))))
+    void run(
+      pickModel(call, r.host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(r.host.name, n.id))),
+    )
   }
 
   return { slots, statusFields, setStatusFields, artsLab, screenLab, factoryLab, modelTarget, slotLabel, setModel }

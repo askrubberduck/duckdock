@@ -824,7 +824,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Loading: a 24px spinner in the middle, after 150ms.
 - Empty chat: the agent's name and the workspace in one bold line, then one muted line that says what to do. No logo.
 - Usage limit (`.usage-limit`): a strip of at least 40px over the composer.
-- Transition line (`.trans-line`): a handoff or a return between two `--border` rules. A fork is a one-line fold.
+- Transition line (`.trans-line`): a handoff, a return or a changed model between two `--border` rules. Model picks with
+  no turn between them show one line. A fork is a one-line fold.
 - Review card (`.rev-box`): a framed box with a `--surface-1` head and one row per finding with a checkbox.
 
 ### 7.4 Composer
@@ -837,6 +838,9 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   file drag: a `--fg` track.
 - Body: a 24px prompt glyph (`›`; `P` in plan, `!` in shell), then the text. The text is `--t-sm` on a `--lh-md`
   line, up to 40vh. Shell text is mono `--t-code`. Inline attachment chips are 20px on `--surface-2`.
+- Model menu (`.model-menu`): another agent's row says at its right what a pick does (`gets a chat digest`). It is off,
+  with the reason, while a turn or a background task runs. `.menu-note` under the list says how many tokens another model
+  of the chat's agent reads again.
 - Foot (`.dock-foot`): the add menu, the model chip (max 40ch), the plan badge and chips at the left. The context
   ring (15px) and Send at the right.
 - Send (`.btn.accent.sm.send-btn`): a `--h-sm` accent square with an up arrow. Empty: the disabled look. Sending: a

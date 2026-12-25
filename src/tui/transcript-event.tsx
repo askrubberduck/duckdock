@@ -518,6 +518,7 @@ export function eventEntry({
         </box>
       )
     case 'moved':
+    case 'model_switch':
       return (
         <text
           fg={C.dim}

@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { unavailable } from '../client/models.ts'
+import { otherAgent, unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
-import { asSessionId } from '../ids.ts'
 import type { HostStatus } from '../protocol.ts'
-import { loadout, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
+import { loadout, setLoadout, syncLoadout, type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -41,23 +40,15 @@ test('unavailable: not installed, turned off, not signed in, not offered; unknow
   expect(unavailable({ agent: 'claude', model: 'sonnet' }, 'h', st(true), { ...list, error: 'boom' })).toBeNull()
 })
 
-test("switchBy: own agent's model in place; another agent only in a fork before its first message", () => {
-  const c = { id: asSessionId('s1'), agent: 'claude' } as const
-  const codex = { agent: 'codex', model: 'gpt' } as const
-  expect(switchBy(c, { agent: 'claude', model: 'opus' })).toEqual({
-    session: c.id,
-    model: 'opus',
-    effort: null,
-    fast: null,
-  })
-  expect(switchBy(c, codex)).toBeNull()
-  expect(switchBy({ ...c, agentOpen: true }, codex)).toEqual({
-    session: c.id,
-    agent: 'codex',
-    model: 'gpt',
-    effort: null,
-    fast: null,
-  })
+test('another agent picked in a chat: a digest at rest, a wait while its work would be lost, a new chat if it keeps its agent', () => {
+  const now = { switchAgent: true } as const,
+    rest = { agentOpen: undefined, kind: 'chat', status: 'idle', bg: undefined, limit: undefined } as const
+  expect(otherAgent(now, rest)).toBe('digest')
+  expect(otherAgent(now, { ...rest, status: 'working' })).toBe('turn')
+  expect(otherAgent(now, { ...rest, bg: 1 })).toBe('background')
+  expect(otherAgent(now, { ...rest, kind: 'reviewer' })).toBe('newChat')
+  expect(otherAgent({}, { ...rest, status: 'working' })).toBe('newChat') // a hostd before 0.14.0
+  expect(otherAgent({}, { ...rest, agentOpen: true })).toBeUndefined()
 })
 
 test("syncLoadout: serve's file is the loadout; edits go to serve", () => {

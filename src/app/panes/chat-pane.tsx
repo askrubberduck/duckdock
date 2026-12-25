@@ -141,17 +141,14 @@ export function useChatPane(
 type ChatPaneState = ReturnType<typeof useChatPane>
 
 // What App lends every chat pane's view: the main area's context, and the acts that a chat's body shares.
-export type ChatViewModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'noted' | 'wsRow' | 'project'>
+export type ChatViewModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'wsRow' | 'project'>
   & Pick<
     ChatBodyModel,
     'bare' | 'lane' | 'waiting' | 'curHost' | 'noProjects' | 'noHosts' | 'connecting' | 'localSt'
   > & {
     replyEdit: (NonNullable<QuoteActs['editing']> & { k: string }) | null // a reply chip clicked, the composer's it is in
   }
-export type ChatViewActions = Pick<
-  ComposerPaneActions,
-  'setScreen' | 'setDialog' | 'setNoted' | 'call' | 'settings' | 'mcpLogin'
->
+export type ChatViewActions = Pick<ComposerPaneActions, 'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin'>
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
   & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
     install: ToolActs['install']

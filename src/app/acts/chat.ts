@@ -8,6 +8,7 @@ import { runningSubs } from '../../client/children.ts'
 import { unlessBusy } from '../../client/force.ts'
 import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
+import { agentWaits, otherAgent, pickModel } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { withReply } from '../../client/quotes.ts'
@@ -48,7 +49,7 @@ import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
-import { fastOf, handOff, loadout, nextEffort, type Slot, switchBy } from '../models.tsx'
+import { fastOf, loadout, nextEffort, type Slot } from '../models.tsx'
 import { undoable } from '../notices.ts'
 import type { SetDialog } from '../overlay.ts'
 import type { PlanPick } from '../perm-plan.tsx'
@@ -85,7 +86,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     createWs: WorkspaceActs['createWs']
     pickWs: WorkspaceActs['pickWs']
     setCompose: Dispatch<SetStateAction<boolean>>
-    setNoted: Dispatch<SetStateAction<Key | null>>
     call: WsClient['call']
     copyChat: WsClient['copyChat']
     setDialog: SetDialog
@@ -106,30 +106,28 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
 export function chatActs(deps: ChatDeps) {
   const configure = (r: Row, m: Slot) =>
     run(
-      deps
-        .call(r.host.name, 'session.configure', {
-          session: r.session.id,
-          model: m.model || null,
-          effort: m.effort || null,
-          fast: m.fast || null,
-        })
-        .then(() => deps.setNoted(r.key)),
+      deps.call(r.host.name, 'session.configure', {
+        session: r.session.id,
+        model: m.model || null,
+        effort: m.effort || null,
+        fast: m.fast || null,
+      }),
     )
-  // A model picked for a running chat: its own agent's in place; another agent's in a new chat with the whole
-  // conversation (handOff), opened.
-  function switchModel(r: Row, s: Slot) {
-    const p = switchBy(r.session, s),
-      host = r.host.name
-    if (p) void run(deps.call(host, 'session.configure', p).then(() => deps.setNoted(r.key)))
-    else
-      void run(handOff(deps.call, host, r.session, s, state.events.get(r.key)).then((n) => n && deps.pickChat(host, n)))
-  }
+  // A model picked for a running chat; the new chat of one that keeps its agent (pickModel) is opened.
+  const switchModel = (r: Row, s: Slot) =>
+    void run(
+      pickModel(deps.call, r.host, r.session, s, state.events.get(r.key)).then(
+        (n) => n && deps.pickChat(r.host.name, n),
+      ),
+    )
   // ^⌘1…8: a loadout slot this host can run.
   function pickSlot(i: number) {
     const s = loadout()[i]
     if (!s || deps.why(s)) return
     if (deps.composing) return deps.setSel(s)
-    if (deps.cur) switchModel(deps.cur, s)
+    const r = deps.cur
+    if (!r || (s.agent !== r.session.agent && agentWaits(otherAgent(r.host, r.session)))) return // the menu says why
+    switchModel(r, s)
   }
   function cycleEffort() {
     const r = deps.composing ? null : deps.cur

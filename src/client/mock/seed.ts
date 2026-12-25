@@ -523,6 +523,7 @@ export function seedHosts() {
     {
       name: 'local',
       home: HOME('local'),
+      switchAgent: true,
       connected: true,
       version: VERSION,
       projects: [demo, notes, legacy],
@@ -593,6 +594,7 @@ export function seedHosts() {
     {
       name: 'server-1',
       home: HOME('server-1'),
+      switchAgent: true,
       connected: true,
       version: VERSION,
       projects: [app, demo2],

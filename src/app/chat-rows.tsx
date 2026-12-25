@@ -172,6 +172,7 @@ export const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], Ic
   agent_stopped: 'stop',
   moved: 'server',
   branch_switch: 'refresh',
+  model_switch: 'refresh',
 }
 
 // The question the chat's question card (chat-composer.tsx QuestionCard) shows under the transcript: the chat pane's,

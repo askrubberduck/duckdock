@@ -13,6 +13,7 @@ import { boardRuns } from './board.ts'
 import { useCleared } from './cleared.ts'
 import { recorded } from './recorded-fixture.ts'
 import { foldHead } from './steps.ts'
+import { shownEvents } from './store.ts'
 import { planMirror } from './tools.ts'
 import {
   callsInView,
@@ -767,6 +768,21 @@ test('/clear folds what came before the last clear; rewound events leave, a rewo
   expect(kept(reset)).toEqual([0, 5, [1, 2, 3, 4, 10]])
   const [t] = groupTurns(evs({ type: 'rewound', to: 0 }, { type: 'cleared' }))
   expect(kinds(t!.items)).toEqual(['switch', 'switch'])
+})
+
+test('model picks with no turn begun between them show as one, from the first model to the last; a pick undone shows none', () => {
+  const at = (agent: 'claude' | 'codex', model: string) => ({ agent, model }),
+    pick = (from: ReturnType<typeof at>, to: ReturnType<typeof at>) => ({ type: 'model_switch' as const, from, to })
+  const [a, b, c] = [at('claude', 'opus'), at('codex', 'sol'), at('codex', 'luna')]
+  const turn = [
+    { type: 'turn_start' as const, turn: 1 },
+    { type: 'turn_end' as const, turn: 1 },
+  ]
+  const picks = (...es: Parameters<typeof evs>) => shownEvents(evs(...es)).filter((e) => e.type === 'model_switch')
+  expect(picks(pick(a, b), pick(b, c))).toMatchObject([{ seq: 2, from: a, to: c }])
+  expect(picks(pick(a, b), pick(b, a))).toEqual([])
+  expect(picks(pick(a, b), pick(b, a), pick(a, c))).toMatchObject([{ seq: 3, from: a, to: c }])
+  expect(picks(pick(a, b), ...turn, pick(b, a))).toHaveLength(2)
 })
 
 const todos = (done: number): TodoItem[] =>

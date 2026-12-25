@@ -314,7 +314,15 @@ export function createMockClient(
     },
     async addHost(name) {
       if (!hosts.some((h) => h.name === name))
-        hosts.push({ name, home: HOME(name), connected: true, projects: [], workspaces: [], sessions: [] })
+        hosts.push({
+          name,
+          home: HOME(name),
+          switchAgent: true,
+          connected: true,
+          projects: [],
+          workspaces: [],
+          sessions: [],
+        })
       cx.emit({ type: 'hosts' })
     },
     async removeHost(name) {

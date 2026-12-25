@@ -160,7 +160,6 @@ function App({ client }: { client: WsClient }) {
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
   const [place, setPlace] = useState<Placed>(FOLDER)
   const [preset, setPreset] = useState<Ticket | null>(null)
-  const [noted, setNoted] = useState<Key | null>(null) // a chat whose model changed: "from the next turn" until then
   const [card, setCard] = useState<{ k: string; at: DOMRect } | null>(null) // a workspace row's hover card
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [flash, setFlash] = useState<string | null>(null) // a workspace just created or moved in the sidebar: its row lights up
@@ -215,7 +214,6 @@ function App({ client }: { client: WsClient }) {
     chat: { client, setView, screen, call, wsKey, wsRow, bare, project },
     acts: {
       ...workspace,
-      setNoted,
       call,
       copyChat: (...a) => client.copyChat(...a),
       setDialog,
@@ -256,7 +254,7 @@ function App({ client }: { client: WsClient }) {
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
     [view, state.selected, composing],
   )
-  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, runs: gitRow, project, tick, setTick, setNoted })
+  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, runs: gitRow, project, tick, setTick })
   const git = useWorkspaceGit({
     client,
     onChanges,
@@ -807,7 +805,6 @@ function App({ client }: { client: WsClient }) {
     client,
     overlay,
     phone,
-    noted,
     wsRow,
     project,
     bare,
@@ -823,7 +820,6 @@ function App({ client }: { client: WsClient }) {
   const chatViewActs: ChatViewActions = {
     setScreen,
     setDialog,
-    setNoted,
     call,
     settings,
     install,
