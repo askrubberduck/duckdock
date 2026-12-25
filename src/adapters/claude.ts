@@ -19,6 +19,7 @@ import {
   type SlashCommand as SdkCommand,
 } from '@anthropic-ai/claude-agent-sdk'
 
+import { compactText } from '../agents.ts'
 import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
 import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
 import { claudeJson } from '../hostd/proc.ts'
@@ -32,6 +33,8 @@ import {
   type AdapterStart,
   type AgentUsage,
   type ApprovalDecision,
+  type ContextPart,
+  type ContextUsage,
   type ListCommands,
   type ListModels,
   type ListUsage,
@@ -97,8 +100,34 @@ export function claudeContent(text: string, images?: AdapterImage[]): SDKUserMes
   ]
 }
 
-const compactAt = (c: SDKControlGetContextUsageResponse) =>
-  c.isAutoCompactEnabled && c.autoCompactThreshold ? { compactAt: c.autoCompactThreshold } : {}
+// The CLI's own auto-compact threshold and what fills the window, by the rows' ids (a CLI that gives none: no parts).
+type Category = SDKControlGetContextUsageResponse['categories'][number]
+const PART: Partial<Record<NonNullable<Category['id']>, ContextPart>> = {
+  messages: 'chat',
+  mcp_tools: 'mcp',
+  mcp_instructions: 'mcp',
+  system_prompt: 'system',
+  system_tools: 'system',
+  memory_files: 'memory',
+  skills: 'skills',
+  custom_agents: 'skills',
+}
+const PARTS: ContextPart[] = ['chat', 'mcp', 'system', 'memory', 'skills']
+export function claudeContext(
+  c: Partial<Pick<SDKControlGetContextUsageResponse, 'isAutoCompactEnabled' | 'autoCompactThreshold' | 'categories'>>,
+): Pick<ContextUsage, 'compactAt' | 'parts'> {
+  const parts = PARTS.map((id) => ({
+    id,
+    tokens: (c.categories ?? []).reduce(
+      (n, x) => n + (x.kind === 'used' && x.id && PART[x.id] === id ? x.tokens : 0),
+      0,
+    ),
+  })).filter((x) => x.tokens)
+  return {
+    ...(c.isAutoCompactEnabled && c.autoCompactThreshold && { compactAt: c.autoCompactThreshold }),
+    ...(parts.length && { parts }),
+  }
+}
 
 // The "default" row names no model of its own: it marks the first row resolving to the same model.
 export function claudeModels(ms: SdkModel[]): ModelInfo[] {
@@ -395,10 +424,11 @@ export function claudeOptions(
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
     ...(opts.options?.agent && { agent: opts.options.agent }),
-    ...((opts.fast || opts.options?.outputStyle) && {
+    ...((opts.fast || opts.options?.outputStyle || opts.compactAt) && {
       settings: {
         ...(opts.fast && { fastMode: true }),
         ...(opts.options?.outputStyle && { outputStyle: opts.options.outputStyle }),
+        ...(opts.compactAt && { autoCompactWindow: opts.compactAt }),
       },
     }),
     // An untrusted repo's own settings carry hooks and allow rules: only the user's (as agent.models' listing).
@@ -883,16 +913,23 @@ export const claude: AdapterFactory = async (opts) => {
           continue
         }
         for (const e of events) {
-          // The CLI's own auto-compact threshold: answered from local state ("summary"), no model call.
+          // The CLI's threshold and parts: answered from local state ("summary"), no model call.
           if (e.type === 'context')
             void q.getContextUsage({ detail: 'summary' }).then(
-              (c) => opts.emit({ ...e, ...compactAt(c) }),
+              (c) => opts.emit({ ...e, ...claudeContext(c) }),
               () => opts.emit(e),
             )
           else opts.emit(e)
         }
-        // A query's first turn has no result to size the window yet: the CLI says it, once.
-        if (m.type === 'assistant' && !m.parent_tool_use_id && cost.window === undefined && !sizing) {
+        // A query's first turn has no result to size the window yet: the CLI says it, once. With compactAt it says that
+        // size, not the model's window: the turn's result sizes it.
+        if (
+          m.type === 'assistant'
+          && !m.parent_tool_use_id
+          && cost.window === undefined
+          && !sizing
+          && !opts.compactAt
+        ) {
           sizing = true
           void q.getContextUsage({ detail: 'summary' }).then(
             (c) => {
@@ -901,7 +938,7 @@ export const claude: AdapterFactory = async (opts) => {
                 type: 'context',
                 used: (cost.sent = cost.used ?? c.totalTokens),
                 window: cost.window,
-                ...compactAt(c),
+                ...claudeContext(c),
               })
             },
             () => {},
@@ -911,7 +948,7 @@ export const claude: AdapterFactory = async (opts) => {
         const window = cost.window
         if (unsized && window)
           void q.getContextUsage({ detail: 'summary' }).then(
-            (c) => opts.emit({ type: 'context', used: c.totalTokens, window, ...compactAt(c) }),
+            (c) => opts.emit({ type: 'context', used: c.totalTokens, window, ...claudeContext(c) }),
             () => {},
           )
         if (agentSessionId && (m.type === 'result' || (m.type === 'assistant' && !m.parent_tool_use_id)))
@@ -948,8 +985,8 @@ export const claude: AdapterFactory = async (opts) => {
       asked.get(id)?.(answers)
     },
     // A slash command the SDK takes as input; it ends with a compact_boundary and a result.
-    compact() {
-      queue.push({ content: '/compact' })
+    compact(note) {
+      queue.push({ content: compactText(note) })
       push()
     },
     // Tracks the CLI's commands_changed pushes.

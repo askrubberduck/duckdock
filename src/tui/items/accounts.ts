@@ -8,7 +8,7 @@ import {
   ymd,
   type AccountEntry,
 } from '../../client/accounts.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { AGENT_NAME, COMPACT_PICKS, compactAtLabel } from '../../client/look.ts'
 import { spentText } from '../../client/models.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
@@ -194,6 +194,28 @@ export function accountsItems(
                 ]
               }),
             ]
+          }),
+          // Auto-compact: the context size where the agent compacts on its own, from its next start
+          line(t('agents.compactAt')),
+          ...on.flatMap(({ name }) => {
+            const hs = limits.host[name]
+            return hs
+              ? AGENTS.filter((a) => AGENT_TRAITS[a].compactAt).map((agent): Item => {
+                  const own = hs.agents?.[agent]?.compactAt ?? '',
+                    then = COMPACT_PICKS[(COMPACT_PICKS.indexOf(own) + 1) % COMPACT_PICKS.length]
+                  return {
+                    left: `  ${AGENT_NAME[agent]} · ${name}`,
+                    right: compactAtLabel(own),
+                    keep: true,
+                    run: () =>
+                      run(
+                        call(name, 'settings.setHost', {
+                          patch: { agents: { [agent]: { compactAt: then || null } } },
+                        }).then(() => reloadLimits(name)),
+                      ),
+                  }
+                })
+              : []
           }),
           // Keep warm: the default for the agent's new chats on the host
           line(t('agents.keepWarm')),

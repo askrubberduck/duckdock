@@ -24,6 +24,7 @@ import {
   type Key,
   waitingAfter,
   state,
+  compactOf,
 } from '../../client/store.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
 // App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
@@ -556,6 +557,7 @@ export function chatActs(deps: ChatDeps) {
       missing: deps.missing,
       plan: deps.thePlan !== undefined,
       subchat: canSubchat(r.session),
+      compactNote: !!r.host.compactNote,
     })
     const host = r.host.name,
       session = r.session.id
@@ -565,8 +567,12 @@ export function chatActs(deps: ChatDeps) {
     }
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
     else if (route === 'deny') planAct('deny')
-    else if (route === 'compact') sent(deps.call(host, 'session.compact', { session }))
-    else if (route === 'shell') sent(deps.call(host, 'session.shell', { session, command: deps.text.slice(1).trim() }))
+    else if (route === 'compact') {
+      const words = compactOf(deps.text),
+        note = words && deps.quotes.out(words)
+      sent(deps.call(host, 'session.compact', { session, ...(note && { note }) }))
+    } else if (route === 'shell')
+      sent(deps.call(host, 'session.shell', { session, command: deps.text.slice(1).trim() }))
     else if (route === 'send') {
       const text = deps.quotes.out(deps.text),
         rid = crypto.randomUUID(),

@@ -84,6 +84,8 @@ export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M
 
 const isTrusted = (l: { mode: TrustMode; trust: Trust }) => l.mode !== 'unsafe' && l.trust.state === 'trusted'
 
+// AgentSettings.compactAt in tokens; full: above any window, and the agent caps it at the model's.
+const COMPACT_TOKENS = { '200k': 200_000, '400k': 400_000, full: 1_000_000 }
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretLayers(home)
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
@@ -430,6 +432,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.fast && { fast: true }),
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
+      ...(ag.compactAt && AGENT_TRAITS[a].compactAt && { compactAt: COMPACT_TOKENS[ag.compactAt] }),
       instructions:
         [STYLE_TEXT[eff.style ?? STYLE_DEFAULT], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
         || undefined,

@@ -1,6 +1,6 @@
 // What a chat does besides its turns: shell, compact, tasks, interrupt, and the reads of its events.
 
-import { AGENT_TRAITS, remoteCheck } from '../../agents.ts'
+import { AGENT_TRAITS, compactCheck, compactText, remoteCheck } from '../../agents.ts'
 import { midTurn, runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { BgTask, MessageHit, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -69,12 +69,13 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
     },
     'session.compact': (host, p) => {
       const { s } = find(host, p.session)
+      compactCheck(s.agent, p)
       if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
       if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
       const n = (turns.get(s.id) ?? 0) + 1
       turns.set(s.id, n)
       play(host, s.id, [
-        [0, { type: 'user', text: '/compact' }],
+        [0, { type: 'user', text: compactText(p.note) }],
         [0, { type: 'status', status: 'working' }],
         [0, { type: 'turn_start', turn: n }],
         [1200, { type: 'turn_end', turn: n, costUsd: 0.05, model: modelNow(host, s.id) }],

@@ -21,7 +21,15 @@ import type {
 } from '../protocol.ts'
 import { mapClaudeMessage, planSoFar, rateLimitWindow } from './claude-events.ts'
 import { agentChat } from './claude-import.ts'
-import { claude, claudeAgentOptions, claudeModels, claudeOptions, claudeUsage, neverRules } from './claude.ts'
+import {
+  claude,
+  claudeAgentOptions,
+  claudeContext,
+  claudeModels,
+  claudeOptions,
+  claudeUsage,
+  neverRules,
+} from './claude.ts'
 import { lines } from './recorded-edits.ts'
 
 afterEach(cleanup)
@@ -1159,6 +1167,37 @@ test("claude options: an untrusted project loads only the user's settings; AskUs
   ]).toEqual([undefined, true]) // a reviewer: duckdock's MCP server alone
 })
 
+// The rows of a deferred tool, the free space and the compact reserve fill nothing: only what the window holds counts.
+test('claude context: what fills the window by part; a CLI whose rows have no ids gives no parts', () => {
+  const row = (
+    id: 'messages' | 'mcp_tools' | 'mcp_instructions' | 'mcp_tools_deferred' | 'free_space',
+    tokens: number,
+  ) => ({
+    id,
+    name: 'x',
+    color: '',
+    tokens,
+    kind:
+      id === 'free_space' ? ('free' as const) : id === 'mcp_tools_deferred' ? ('deferred' as const) : ('used' as const),
+  })
+  const categories = [
+    row('mcp_tools', 5),
+    row('mcp_instructions', 1),
+    row('mcp_tools_deferred', 90),
+    row('messages', 40),
+    row('free_space', 900),
+  ]
+  const on = { isAutoCompactEnabled: true, autoCompactThreshold: 167_000 }
+  expect(claudeContext({ ...on, categories })).toEqual({
+    compactAt: 167_000,
+    parts: [
+      { id: 'chat', tokens: 40 },
+      { id: 'mcp', tokens: 6 },
+    ],
+  })
+  expect(claudeContext({ ...on, categories: categories.map(({ id: _, ...x }) => x) })).toEqual({ compactAt: 167_000 })
+})
+
 test('claude agent options: agents and output styles listed; the start takes them', () => {
   expect(
     claudeAgentOptions({
@@ -1181,11 +1220,14 @@ test('claude agent options: agents and output styles listed; the start takes the
   expect(claudeAgentOptions({ agents: [], output_style: 'default', available_output_styles: [] })).toEqual([])
   const o: AdapterStart = { cwd: '/x', permission: 'ask', emit: () => {}, beforeTool: async () => {} }
   const c = claudeOptions(
-    { ...o, fast: true, options: { agent: 'reviewer', outputStyle: 'Explanatory' } },
+    { ...o, fast: true, compactAt: 200_000, options: { agent: 'reviewer', outputStyle: 'Explanatory' } },
     'claude',
     new Map(),
   )
-  expect([c.agent, c.settings]).toEqual(['reviewer', { fastMode: true, outputStyle: 'Explanatory' }])
+  expect([c.agent, c.settings]).toEqual([
+    'reviewer',
+    { fastMode: true, outputStyle: 'Explanatory', autoCompactWindow: 200_000 },
+  ])
   const d = claudeOptions(o, 'claude', new Map())
   expect([d.agent, d.settings]).toEqual([undefined, undefined])
 })

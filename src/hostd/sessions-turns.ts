@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
+import { AGENT_TRAITS, canSteerQueued, compactCheck, compactText } from '../agents.ts'
 import { flights } from '../cache.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
@@ -1176,15 +1176,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const l = live(s.id)
       const run = async () => {
         if (limits.has(s.id)) throw new HostError('busy', 'chat is waiting after a usage limit')
+        compactCheck(s.agent, p)
         if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
         if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
         const a = await adapterFor(s)
         if (!a.compact) throw new Error(`${s.agent} cannot compact a session`)
         s = liveSession(p.session) // re-read after the start: a send may have begun a turn meanwhile
         if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
-        append(s.id, { type: 'user', text: '/compact' })
+        append(s.id, { type: 'user', text: compactText(p.note) })
         startTurn(s.id)
-        a.compact()
+        a.compact(p.note)
         return {}
       }
       const ran = (l.compacting = run())

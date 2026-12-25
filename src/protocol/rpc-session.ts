@@ -96,8 +96,8 @@ export interface SessionMethods {
   // chat's oldest one waiting (a client may hold only its newest events).
   'session.deliver': {}
   // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
-  // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
-  // context, and for an agent that cannot compact.
+  // text is "/compact", with note after it: what the summary keeps. Refused while working, awaiting approval or released, before the agent reported any
+  // context, for an agent that cannot compact, and with a note for one that takes none (AGENT_TRAITS compactNote).
   'session.compact': {}
   // The agent's own slash commands (starts its adapter; none for a released chat or an agent without them).
   // Sent as "/name args" through session.send. duckdock's own (/compact) are the client's.

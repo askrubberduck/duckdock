@@ -28,6 +28,7 @@ import {
   timer,
   setInView,
   taskRuns,
+  compactOf,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
 import {
@@ -721,7 +722,8 @@ export function Chat({
                   const before = n === 0 ? placed.filter((x) => x.at.n < 0).map((x) => node(x.c)) : null
                   // A finished session.compact turn (only its "/compact" message): one line, no agent block.
                   const only = turn.items.length === 1 && turn.items[0]!
-                  if (turn.end && only && only.k === 'user' && only.e.text === '/compact')
+                  const compacted = only && only.k === 'user' ? compactOf(only.e.text) : null
+                  if (turn.end && only && only.k === 'user' && compacted !== null)
                     return (
                       <Fragment key={turn.seq}>
                         {before}
@@ -734,6 +736,7 @@ export function Chat({
                             size={12}
                           />
                           {t('chat.compacted')} · {fmtTime(turn.end.ts)}
+                          {compacted && <span className="trunc">· {compacted}</span>}
                         </div>
                         {mine.map((x) => node(x.c))}
                       </Fragment>

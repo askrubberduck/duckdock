@@ -2,11 +2,15 @@
 import type { ProjectId } from '../params-schema.ts'
 import type { AgentKind } from './base.ts'
 
+// chat: the conversation; mcp: MCP tools; system: the agent's prompt and own tools; memory: its memory files; skills:
+// skills and custom agents.
+export type ContextPart = 'chat' | 'mcp' | 'system' | 'memory' | 'skills'
 // What fills the agent's context window, in tokens. compactAt: where the agent compacts on its own, when it says.
 export interface ContextUsage {
   used: number
   window: number
   compactAt?: number
+  parts?: { id: ContextPart; tokens: number }[] // what fills it, by the agent's own estimate, when it says
 }
 
 // cacheWrite is 0 where the agent does not report it.

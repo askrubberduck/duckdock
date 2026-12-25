@@ -8,9 +8,10 @@ import { labOn } from './scope.ts'
 import type { Client } from './types.ts'
 
 // duckdock's own, run by the send (acts/chat.ts, the TUI's) instead of being sent as text; they shadow an agent's same
-// name. btw: the chat takes an aside (canSubchat), so /btw is listed.
-const builtins = (btw: boolean): SlashCommand[] => [
-  { name: 'compact', description: t('chat.slashCompact') },
+// name. btw: the chat takes an aside (canSubchat), so /btw is listed. note: its /compact takes words (AGENT_TRAITS).
+type Own = { btw: boolean; note?: boolean }
+const builtins = ({ btw, note }: Own): SlashCommand[] => [
+  { name: 'compact', description: t('chat.slashCompact'), ...(note && { argumentHint: t('chat.compactHint') }) },
   ...(btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : []),
 ]
 const BUILTIN = ['compact', 'btw']
@@ -26,15 +27,12 @@ export const unlisted = (name: string, q: string) => (name === 'labs' && !labsTy
 export const slashList = (
   at: { q: string; whole: boolean },
   cmds: SlashCommand[],
-  own?: { btw: boolean; extra?: SlashCommand[] },
+  own?: Own & { extra?: SlashCommand[] },
 ): SlashCommand[] =>
   slashMatches(
     [
       ...(own && at.whole
-        ? [
-            ...builtins(own.btw),
-            ...(own.extra ?? []).filter((c) => !BUILTIN.includes(c.name) && !unlisted(c.name, at.q)),
-          ]
+        ? [...builtins(own), ...(own.extra ?? []).filter((c) => !BUILTIN.includes(c.name) && !unlisted(c.name, at.q))]
         : []),
       // no aside here: an agent's own /btw would list a command that a send refuses
       ...(own && at.whole && !own.btw ? cmds.filter((c) => c.name !== 'btw') : cmds),

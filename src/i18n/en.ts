@@ -483,6 +483,7 @@ export const en = {
   'mention.here': 'this workspace',
   'mention.host': 'host {host}',
   'chat.slashCompact': 'Summarize the conversation to free context',
+  'chat.compactHint': 'what to keep',
   'chat.slashUnavailable':
     "Agent commands unavailable: {error}. If hostd is outdated, restart it (the app's restart link, or R in the TUI's workspaces).",
   'chat.compacted': 'Context compacted',
@@ -2185,6 +2186,11 @@ export const en = {
   'agents.keepWarm': 'Keep warm',
   'agents.keepWarmHint':
     'New chats start with it. While a chat waits for you, duckdock renews its cache. Each renewal costs a cache read.',
+  'agents.compactAt': 'Auto-compact',
+  'agents.compactAtHint':
+    'Claude compacts a chat when its context reaches this size. It applies from the next start of the agent.',
+  'agents.compactAt.auto': 'Auto',
+  'agents.compactAt.full': 'Full window',
   'chat.keepWarmTip': 'While this chat waits for you, duckdock renews its cache. Each renewal costs a cache read.',
   'agents.settingsFile': 'Settings file',
   'agents.settingsFileHint': "The agent's own configuration on this host.",
@@ -2206,6 +2212,11 @@ export const en = {
   'ctx.tip': 'Context {pct}% full',
   'ctx.tipNone': '{agent} on {host}: context and plan limits',
   'ctx.compactAt': 'Auto-compacts at {n}',
+  'ctx.part.chat': 'Conversation',
+  'ctx.part.mcp': 'MCP tools',
+  'ctx.part.system': 'System',
+  'ctx.part.memory': 'Memory',
+  'ctx.part.skills': 'Skills and agents',
   'ctx.none': 'No context reported yet',
   'ctx.untilCompact': '{n} until auto-compact',
   'ctx.left': '{n} left',

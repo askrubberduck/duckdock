@@ -134,7 +134,7 @@ export const SESSION_PARAMS = {
     ),
   }),
   'session.deliver': P({ ...rid, ...session, id: str.optional(), deliver: bool }),
-  'session.compact': P({ ...rid, ...session }),
+  'session.compact': P({ ...rid, ...session, note: filled.optional() }),
   'session.commands': P(session),
   'session.events': P({ ...session, since: nonNeg, limit: posInt.optional(), before: posInt.optional() }),
   'session.dump': P({ ...session, seq: posInt }),

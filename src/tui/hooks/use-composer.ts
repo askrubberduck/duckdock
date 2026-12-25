@@ -32,6 +32,7 @@ import {
   state,
   asksHuman,
   pendingApproval,
+  compactOf,
 } from '../../client/store.ts'
 import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
@@ -299,6 +300,7 @@ export function useComposer(m: ComposerModel) {
       more,
       plan: !!ask && plan !== undefined,
       subchat: canSubchat(cur.session),
+      compactNote: !!cur.host.compactNote,
     })
     // Refused up front, with why, as the app's Send.
     const refused = () => {
@@ -379,17 +381,20 @@ export function useComposer(m: ComposerModel) {
         }).then(clear),
       )
     // As in the app; refused: the text stays.
-    if (route === 'compact')
+    if (route === 'compact') {
+      const words = compactOf(value),
+        note = words && quotesOut(quoted, words)
       return void run(
         trackSend(
           k,
-          call(cur.host.name, 'session.compact', { session: cur.session.id }).then(() => {
+          call(cur.host.name, 'session.compact', { session: cur.session.id, ...(note && { note }) }).then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
             if (selectedRow()?.key === k) inputRef.current?.setText('')
           }),
         ),
       )
+    }
     // A line builder asking the human: the prompt (its ? mark) answers it (doAct), as the app's card does, one
     // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
     const a = asksHuman(cur.session) && !value.trim().startsWith('/') ? cur.session.asking! : undefined

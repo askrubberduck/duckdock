@@ -247,6 +247,9 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       from: { agent: 'claude' },
       to: { agent: 'codex', model: 'gpt-6-luna' },
     })
+    expect(await refusal(s.call('session.compact', { session: id, note: 'keep the plan' }))).toBe(
+      'codex takes no instructions for a compaction; send /compact alone',
+    )
   })
 
   on('an interrupt of a chat that waits on an approval declines it and ends the turn', async (s) => {

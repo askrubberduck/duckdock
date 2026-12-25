@@ -1,4 +1,4 @@
-import { clock, ctxHint } from '../../client/look.ts'
+import { clock, ctxHint, ctxParts } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
@@ -98,6 +98,8 @@ export function usageItems(
   const u = usage[uKey!],
     c = cur.session.context,
     pct = c ? ctxPct(c) : 0
+  const parts = c ? ctxParts(c) : [],
+    wide = Math.max(0, ...parts.map(([name]) => name.length))
   const L = (left: string, fg: string = C.text) => line(left, fg)
   const host = cur.host.name,
     sid = cur.session.id,
@@ -123,6 +125,7 @@ export function usageItems(
           ],
         }
       : L(`${t('ctx.title')}  —`),
+    ...parts.map(([name, n]) => L(`  ${name.padEnd(wide)} ${n.padStart(5)}`, C.dim)),
     {
       ...L(ctxHint(c), C.dim),
       lines: [

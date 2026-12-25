@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { useElapsed, useSlowTick } from '../client/clock.ts'
-import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
+import { AGENT_NAME, clock, ctxHint, ctxParts, usd } from '../client/look.ts'
 import {
   creditsText,
   limitLevel,
@@ -154,6 +154,15 @@ export function ContextChip({
                   tick={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : null}
                   tip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
                 />
+                {ctxParts(c).map(([name, n]) => (
+                  <div
+                    key={name}
+                    className="ctx-row xs"
+                  >
+                    <span className="muted">{name}</span>
+                    <span className="mono muted">{n}</span>
+                  </div>
+                ))}
                 <div className="ctx-foot">
                   {compact ? (
                     <Confirm

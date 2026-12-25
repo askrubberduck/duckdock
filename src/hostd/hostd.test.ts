@@ -260,11 +260,11 @@ test('context: kept on the session across restarts; compact refused before conte
   const idle = await waitStatus(c, s.id, 'idle')
   expect(idle.context).toEqual({ used: 1000, window: 200_000, compactAt: 180_000 })
 
-  await c.call('session.compact', { session: s.id })
+  await c.call('session.compact', { session: s.id, note: 'keep the schema' })
   await waitStatus(c, s.id, 'idle')
   const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
   expect(evs.slice(-3).map((e) => [e.type, (e as any).text])).toEqual([
-    ['user', '/compact'],
+    ['user', '/compact keep the schema'],
     ['turn_start', undefined],
     ['turn_end', undefined],
   ])
