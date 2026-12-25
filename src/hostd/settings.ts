@@ -1,6 +1,6 @@
 // Settings layers and the bits of workspace setup they drive. See protocol.ts for the layers.
-import { existsSync, statSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { existsSync, realpathSync, statSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import { AGENT_TRAITS, keepWarmDefault } from '../agents.ts'
 import { envOver } from '../env-over.ts'
@@ -88,6 +88,7 @@ const isTrusted = (l: { mode: TrustMode; trust: Trust }) => l.mode !== 'unsafe' 
 const COMPACT_TOKENS = { '200k': 200_000, '400k': 400_000, full: 1_000_000 }
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretLayers(home)
+  const autoDir = join(realpathSync(home), 'auto') // automation.ts makes a folder there for each of its own places
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); an unknown
@@ -365,6 +366,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(eff.subchats && { subchats: true as const }),
       ...(eff.feed === false && { feed: false as const }),
       ...(you && { boardYou: you }),
+      ...(dirname(p.path) === autoDir && { auto: true as const }),
     }
   }
   // Notifies every client when the project's view changed since it was last observed: where view() did, at each read
@@ -547,6 +549,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     artifactsOn: () => db.settings('labs').artifacts === true,
     // The screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
     screenOn: () => db.settings('labs').browser === true,
+    // The Labs' automations, the same way: off, no schedule starts anything here.
+    automationsOn: () => db.settings('labs').automations === true,
     screen: () => screenSettings(host().screen),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
@@ -650,9 +654,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const { board: on, browser } = db.settings('labs'),
+      const { board: on, browser, automations } = db.settings('labs'),
         was = on === true
-      put('labs', { board: p.board, artifacts: p.artifacts, browser: p.browser ?? browser }) // not the views that a client sends (VIEWS_OFF)
+      put('labs', {
+        board: p.board,
+        artifacts: p.artifacts,
+        browser: p.browser ?? browser,
+        automations: p.automations ?? automations,
+      }) // not the views that a client sends (VIEWS_OFF)
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}

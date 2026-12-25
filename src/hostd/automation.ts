@@ -1,0 +1,312 @@
+// This host's automations: its own clock starts the scheduled ones from the last list it was sent, so it needs no
+// client and no hub. A run is a row of the journal first (queued), then its check and its action.
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import {
+  type Automation,
+  type AutomationEvent,
+  type AutomationExec,
+  type AutomationHere,
+  type AutomationRun,
+  HostError,
+  midTurn,
+  type Params,
+  type Project,
+  type Result,
+  RUN_SLOTS,
+  type RunSkip,
+  type Schedule,
+  type Session,
+  type SessionId,
+  settled,
+  shelved,
+} from '../protocol.ts'
+import { lastDue, nextDue, standsStill } from './automation-policy.ts'
+import { createAutomationStore, type RunPatch } from './automation-store.ts'
+import type { Db } from './db.ts'
+import { limits } from './limits.ts'
+import { errorHead } from './redact.ts'
+import { namedRun, runSteps } from './scripts.ts'
+import { expandHome } from './sessions-projects.ts'
+import type { Check, Sessions } from './sessions.ts'
+import type { Broadcast, Settings } from './settings.ts'
+
+const NOTE = 4000 // characters of a run's note
+const NO_WORK = 75 // a check's exit code (EX_TEMPFAIL)
+
+// A failed command's end: what broke stays, whatever its output's length.
+const broke = (f: { name: string; how: string }, tail: string): RunPatch => {
+  const head = `${f.name}: ${f.how}\n`
+  return { state: 'error', note: head + tail.slice(-Math.max(1, NOTE - head.length)) }
+}
+// Thrown on a run's way: it ends as skipped, not as failed.
+class Skip extends Error {
+  why: RunSkip
+  constructor(why: RunSkip) {
+    super(why)
+    this.why = why
+  }
+}
+
+export function createAutomations(o: {
+  home: string
+  db: Db
+  settings: Settings
+  sessions: Sessions
+  checkModel: Check
+  broadcast: Broadcast
+  held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
+}) {
+  const { home, db, settings, sessions, broadcast } = o
+  const store = createAutomationStore(db.raw)
+  const starting = new Set<number>(), // the runs whose check or action this process is at
+    ending = new Set<number>(), // and those it closes
+    chats = new Map<SessionId, AutomationRun>() // the chats of the running ones
+  let stopped = false // hostd winds down: its database closes, and the next start reads what was under way
+  const changed = () => broadcast('automations', {})
+
+  store.cut(Date.now())
+  if (o.held) store.passAll(Date.now())
+  for (const r of store.active())
+    if (r.session) chats.set(r.session, r)
+    else if (o.held) store.set(r.id, { state: 'skipped', skip: 'hold', ended: Date.now() })
+
+  const specOf = (id: Automation['id']) => store.all().find((k) => k.spec.id === id)?.spec
+  const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
+  const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
+
+  // e's runs of a, one a place: all queued, or none.
+  function fire(a: Automation, e: AutomationEvent) {
+    const active = store.active().filter((r) => r.automation === a.id && r.source === 'schedule'),
+      now = Date.now()
+    for (const place of a.places) {
+      const same = JSON.stringify(place)
+      if (e.source !== 'manual' && standsStill(store.ran(a.id, place))) continue
+      const overlap = e.source === 'schedule' && active.some((r) => JSON.stringify(r.place) === same)
+      store.add(a.id, e, place, overlap ? { state: 'skipped', skip: 'overlap', ended: now } : { state: 'queued' })
+    }
+  }
+
+  // A run at work: one that starts, a command, or a chat whose agent works. A chat that waits for the human or for its
+  // agent's limit holds no slot, else two of them would stop every automation of the host.
+  const busy = () => starting.size + [...chats.keys()].filter((id) => db.get(id)?.status === 'working').length
+  function pump() {
+    if (stopped) return
+    const queued = store.active().filter((r) => r.state === 'queued')
+    if (!queued.length) return
+    if (!settings.automationsOn()) {
+      for (const r of queued) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
+      return changed()
+    }
+    for (const r of queued) {
+      if (busy() >= RUN_SLOTS) return
+      void start(r)
+    }
+  }
+
+  async function start(r: AutomationRun) {
+    starting.add(r.id)
+    store.set(r.id, { state: 'starting', started: Date.now() })
+    changed()
+    let end: RunPatch | null
+    try {
+      end = await run(r)
+    } catch (e) {
+      end =
+        e instanceof Skip
+          ? { state: 'skipped', skip: e.why }
+          : { state: 'error', note: errorHead(e, (x) => settings.redact(x)) }
+    }
+    if (stopped) return
+    if (end) store.set(r.id, { ...end, ended: Date.now() })
+    starting.delete(r.id)
+    changed()
+    pump()
+  }
+
+  // null: a chat runs, and the run ends with its turn.
+  async function run(r: AutomationRun): Promise<RunPatch | null> {
+    const a = specOf(r.automation)
+    if (!a) throw new Skip('gone')
+    if (!a.on && r.source !== 'manual') throw new Skip('off')
+    const project = await projectAt(a, r)
+    if (a.check) {
+      const { tail, failed } = await exec(a.check, project, r, limits.automationCheckMs)
+      if (failed?.code === NO_WORK) throw new Skip('nothing')
+      if (failed) return broke(failed, tail)
+      if (stopped) return null // the next start reads it as unknown
+    }
+    const { action } = a
+    switch (action.kind) {
+      case 'chat': {
+        const s = await chat(a, action, project)
+        if (stopped) return null
+        store.set(r.id, { state: 'running', session: s.id, workspace: s.workspace.id })
+        chats.set(s.id, { ...r, state: 'running', session: s.id, workspace: s.workspace.id })
+        queueMicrotask(() => void settle(s.id)) // its turn may have ended before the row had it
+        return null
+      }
+      case 'run': {
+        store.set(r.id, { state: 'running' })
+        const { tail, failed } = await exec(action.exec, project, r, limits.automationRunMs)
+        return failed ? broke(failed, tail) : { state: 'ok', note: tail }
+      }
+    }
+  }
+
+  async function projectAt(a: Automation, { place }: AutomationRun) {
+    switch (place.kind) {
+      case 'repo': {
+        const [p] = await sessions.projectMatch({ origin: place.origin })
+        if (!p) throw new Skip('place')
+        return p
+      }
+      case 'folder':
+        if (!existsSync(expandHome(place.path))) throw new Skip('place')
+        return sessions.projectAdd({ path: place.path })
+      case 'own': {
+        const dir = join(home, 'auto', a.id) // the id is a uuid: no path in it
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        return sessions.projectAdd({ path: dir })
+      }
+    }
+  }
+
+  // The event goes as a file, never into the command's text.
+  async function exec(x: AutomationExec, p: Project, r: AutomationRun, ms: number) {
+    const file = join(home, 'tmp', `event-${r.id}.json`)
+    writeFileSync(file, JSON.stringify({ source: r.source, key: r.key, at: r.at }), { mode: 0o600 })
+    try {
+      const { shell, steps } =
+        'scripts' in x
+          ? namedRun(settings, p.id, x.scripts)
+          : { shell: settings.shell(p.id), steps: [{ name: 'command', command: x.command, secrets: true }] }
+      return await runSteps(settings, p.id, shell, steps, p.path, ms, ms, { DUCKDOCK_EVENT: file })
+    } finally {
+      rmSync(file, { force: true })
+    }
+  }
+
+  // A git project's chat gets a worktree of its own; another's goes to the project's folder.
+  async function chat(
+    a: Automation,
+    { kind: _, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
+    p: Project,
+  ) {
+    const w = p.git
+      ? await sessions.workspaceCreate({ project: p.id, mode: 'worktree', label: a.name })
+      : await sessions.folderWs(p.id)
+    try {
+      return await sessions.create({ ...opts, workspace: w.id }, o.checkModel, { title: a.name })
+    } catch (e) {
+      if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {}) // the first error is the one to tell
+      throw e
+    }
+  }
+
+  // Ends a chat's run once its turn did, or once the human put the chat away. Its worktree is archived if the work
+  // left nothing in it and the human nothing in the chat; a failed one stays in sight.
+  async function settle(id: SessionId) {
+    const r = chats.get(id),
+      s = db.get(id)
+    if (!r || stopped || ending.has(r.id)) return
+    const away = !s || shelved(s)
+    if (!away && (!settled(s.status) || sessions.bgOf(id) || db.sessionOpts(id).limit)) return
+    const end = db.lastEvent(id, 'turn_end')?.seq ?? 0,
+      error = db.lastEvent(id, 'error')
+    if (!away && !end && !error) return
+    ending.add(r.id)
+    const failed = !away && (s.status === 'error' || (error?.seq ?? 0) > end || sessions.turnFailed(id, end)),
+      note = failed ? error?.message : db.lastEvent(id, 'assistant_text')?.text
+    if (!away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
+      await tidy(s).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
+    if (stopped) return
+    store.set(r.id, { state: failed ? 'error' : 'ok', note: note?.slice(0, NOTE), ended: Date.now() })
+    chats.delete(id)
+    ending.delete(r.id)
+    changed()
+    pump()
+  }
+  async function tidy({ id: session, workspace: { id } }: Session) {
+    const st = await sessions.workspaceStatus({ id })
+    const alone = db.inWorkspace(id).length === 1 && sessions.untouched(session) // read last: the archive clears a queue
+    if (alone && st.dirty === 0 && st.ahead === 0) await sessions.workspaceArchive({ id }) // refused while the human's work runs in it
+  }
+
+  return {
+    tick() {
+      const now = Date.now()
+      if (!settings.automationsOn()) return (store.passAll(now), pump())
+      for (const { spec: a, since } of store.all()) {
+        const due = Math.max(...(a.on ? times(a, (s) => lastDue(s, since, now)) : []))
+        if (due === -Infinity) continue
+        store.transaction(() => {
+          store.passed(a.id, now)
+          fire(a, { source: 'schedule', key: `schedule:${due}`, at: due })
+        })
+        changed()
+      }
+      for (const id of chats.keys()) void settle(id)
+      pump()
+    },
+    // A session's row as it goes out. A chat that waits or ends frees a slot.
+    onSession(s: Session) {
+      if (chats.has(s.id) && !midTurn(s.status)) void settle(s.id)
+    },
+    // ponytail: a command under way goes on without hostd, as a factory check does; its run reads unknown after.
+    stop: () => void (stopped = true),
+    // The host left duckdock, or its database came from another machine's archive.
+    forget() {
+      for (const { spec } of store.all()) store.remove(spec.id)
+    },
+    handlers: {
+      // A new schedule, or one turned on again, starts from now: no time before it was missed.
+      'automation.sync': ({ automations }: Params<'automation.sync'>) => {
+        const was = new Map(store.all().map((k) => [k.spec.id, k])),
+          now = Date.now()
+        if (JSON.stringify(automations) === JSON.stringify([...was.values()].map((k) => k.spec))) return {}
+        store.transaction(() => {
+          for (const spec of automations) {
+            const k = was.get(spec.id)
+            was.delete(spec.id)
+            const same = !!k?.spec.on && JSON.stringify(schedules(k.spec)) === JSON.stringify(schedules(spec))
+            store.put({ spec, since: k && same ? k.since : now })
+          }
+          for (const id of was.keys()) store.remove(id)
+        })
+        changed()
+        return {}
+      },
+      'automation.runs': (p: Params<'automation.runs'>): Result<'automation.runs'> => {
+        const now = Date.now(),
+          on = settings.automationsOn()
+        return {
+          automations: store
+            .all()
+            .filter(({ spec }) => p.id === undefined || spec.id === p.id)
+            .map(({ spec: a }): AutomationHere => {
+              const next = Math.min(...(on && a.on ? times(a, (s) => nextDue(s, now)) : []))
+              return {
+                id: a.id,
+                ...(next < Infinity && { next }),
+                stopped: a.places.filter((x) => standsStill(store.ran(a.id, x))),
+              }
+            }),
+          runs: store.journal(p.id, p.before, p.limit),
+        }
+      },
+      'automation.run': ({ id }: Params<'automation.run'>) => {
+        const a = specOf(id)
+        if (!a) throw new HostError('absent', `no automation ${id} on this host`)
+        if (!settings.automationsOn()) throw new HostError('refused', 'automations are off in the Labs')
+        const now = Date.now()
+        fire(a, { source: 'manual', key: `manual:${randomUUID()}`, at: now })
+        changed()
+        queueMicrotask(pump) // after once.ts's transaction
+        return {}
+      },
+    },
+  }
+}

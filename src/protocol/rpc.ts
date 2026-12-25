@@ -13,6 +13,7 @@ import type { AgentKind } from './base.ts'
 import type { Channel, Post } from './board.ts'
 import type { AgentUsage, HostLoad, HostOp } from './host.ts'
 import type { HubEpoch } from './hub.ts'
+import type { AutomationMethods } from './rpc-automation.ts'
 import type { BoardMethods } from './rpc-board.ts'
 import type { FactoryMethods } from './rpc-factory.ts'
 import type { FolderMethods } from './rpc-folders.ts'
@@ -40,7 +41,8 @@ interface Methods
     KitMethods,
     FolderMethods,
     LendMethods,
-    ScreenMethods {}
+    ScreenMethods,
+    AutomationMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
@@ -125,6 +127,7 @@ export const ONCE: readonly Method[] = [
   'factory.foreman_ask',
   'factory.release_signoff',
   'factory.release',
+  'automation.run',
 ]
 // A project's git remote unless project.setRemote names another (Project.remote).
 export const DEFAULT_REMOTE = 'origin'
@@ -181,6 +184,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'settings.dock',
   'settings.labs',
   'settings.group',
+  'automation.sync',
   'host.here', // the Mac's own; a phone tells serve --remote of its page (serve's op here)
   'pong',
   // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a
@@ -286,6 +290,7 @@ export interface Notifications {
   ping: { n: number }
   // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
   kits: { library: boolean }
+  automations: {} // the journal or an automation of this host changed: read automation.runs again
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   load: { load: HostLoad } // each LOAD_EVERY_MS, to the connections that asked (host.load)
   here: { here: boolean } // the human is at some connection's computer (host.here), or no more

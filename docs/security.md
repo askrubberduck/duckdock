@@ -222,6 +222,23 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   that you did not open.
 - duckdock hides known secrets in text only. The picture of a screen, an agent's or a comment's, shows them as they are.
 
+## Automations
+
+An automation starts a chat or a command by itself. It is a beta feature, off by default (`src/hostd/automation.ts`):
+
+- Only you make, change or run one. No method for an agent does it. A hub's member takes automations only from its hub.
+- A paired device can run an automation that is there. It cannot change what an automation does.
+- An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
+  you, and the next scheduled run is skipped meanwhile.
+- A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
+  folder that you named, or in a folder that hostd keeps for the automation.
+- A command gets the event as a file. No part of the event goes into the text of a command.
+- After three failures in a row in one place, the automation stops there until you run it.
+- If you remove a host from duckdock, the host deletes its automations.
+
+**Known limit:** a host without a connection goes on with the last automations that it got. A change reaches it when it
+connects again.
+
 ## Input at the boundaries
 
 - Each boundary parses its input one time, with one zod schema. The input is RPC params, MCP tool input, settings, and

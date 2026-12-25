@@ -21,6 +21,7 @@ import { builderOf, HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } fr
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
+import { createAutomations } from './automations.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
@@ -192,10 +193,11 @@ export function createMockClient(
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
+  const automations = createAutomations()
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
   const cx: Ctx = Object.assign(deps, helpers)
-  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
+  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits, ...automations }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
   // As conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).

@@ -2,7 +2,7 @@
 // prefs.json (prefs.ts). Apart from prefs.ts, which is node-only, so the app can list them.
 import { VIEWS_OFF } from '../protocol.ts'
 
-export const LABS = ['factory', 'board', 'artifacts', 'browser', 'borrow'] as const
+export const LABS = ['factory', 'board', 'artifacts', 'browser', 'borrow', 'automations'] as const
 export type Lab = (typeof LABS)[number]
 // A beta each, with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs.
 export const SHARED_LABS = ['board', 'artifacts', 'browser'] as const satisfies readonly Lab[]
@@ -11,6 +11,7 @@ export const sharedLabs = (on: Lab[]) => ({
   board: on.includes('board'),
   artifacts: on.includes('artifacts'),
   browser: on.includes('browser'),
+  automations: on.includes('automations'),
   ...VIEWS_OFF,
 })
 // A moved panel's copy (prefs.dockCopy) cannot turn a lab that the hosts follow.

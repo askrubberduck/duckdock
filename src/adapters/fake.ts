@@ -106,6 +106,11 @@ export const fake: AdapterFactory = async ({
       return emit({ type: 'turn_complete' })
     }
     if (text === '!error') emit({ type: 'error', message: 'fake hiccup' })
+    // "!fail": the turn ends on an error, as at an API's refusal
+    if (text === '!fail') {
+      emit({ type: 'error', message: 'fake refusal' })
+      return emit({ type: 'turn_complete' })
+    }
     // "!bg <file>": a background task writing to file, running until stopTask; "!bgagent <file>": an agent's.
     if (text.startsWith('!bgagent '))
       emit({

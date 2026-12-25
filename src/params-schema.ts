@@ -2,6 +2,7 @@
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import type { z } from 'zod'
 
+import { AUTOMATION_PARAMS } from './params-automation-schema.ts'
 import { BOARD_PARAMS } from './params-board-schema.ts'
 import { FACTORY_PARAMS } from './params-factory-schema.ts'
 import { FOLDER_PARAMS } from './params-folders-schema.ts'
@@ -61,5 +62,6 @@ export const PARAMS = {
   ...FOLDER_PARAMS,
   ...LEND_PARAMS,
   ...SCREEN_PARAMS,
+  ...AUTOMATION_PARAMS,
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

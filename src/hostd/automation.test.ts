@@ -1,0 +1,207 @@
+import { afterEach, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { asAutomationId } from '../ids.ts'
+import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
+import { openDb } from './db.ts'
+import { git } from './git.ts'
+import { cleanup, client, killable, repo, start, temp, until } from './hostd-harness.ts'
+
+afterEach(cleanup)
+
+type Client = Awaited<ReturnType<typeof client>>
+const automation = (x: Partial<Automation>): Automation => ({
+  id: asAutomationId(crypto.randomUUID()),
+  name: 'Nightly',
+  on: true,
+  sources: [{ kind: 'schedule', cron: '*/5 * * * *', tz: 'UTC' }],
+  hosts: { kind: 'all' },
+  places: [{ kind: 'own' }],
+  action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'look around' },
+  ...x,
+})
+const labs = (c: Client) => c.call('settings.labs', { board: true, artifacts: true, automations: true })
+const journal = (c: Client) => c.call<Result<'automation.runs'>>('automation.runs')
+// n runs, all ended, newest first
+const ended = (c: Client, n: number) =>
+  until(
+    async () => {
+      const { runs } = await journal(c)
+      return runs.length === n && runs.every((r) => r.endedAt) ? runs : null
+    },
+    10_000,
+    `${n} ended runs`,
+  )
+// The host slept: no tick looked at a schedule for so long.
+const slept = (home: string, ms: number) => {
+  const db = openDb(home)
+  db.raw.run(`UPDATE automations SET since = since - ${ms}`)
+  db.raw.close()
+}
+
+test('a due schedule runs once in each place: a repository, a folder of its own, and one that is not here', async () => {
+  const home = await temp(),
+    dir = await repo({ '.gitignore': 'fake.txt\n' }),
+    s = await start(home),
+    c = await client(s.path)
+  await git(dir, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
+  const project = await c.call<Project>('project.add', { path: dir })
+  const a = automation({
+    places: [
+      { kind: 'repo', origin: 'git@example.com:team/app.git' },
+      { kind: 'own' },
+      { kind: 'repo', origin: 'https://example.com/team/other.git' },
+    ],
+  })
+  await c.call('automation.sync', { automations: [a] })
+  slept(home, 3_600_000)
+  await Bun.sleep(300) // the Labs are off: ticks pass, and nothing may start
+  expect((await journal(c)).runs).toEqual([])
+  await labs(c)
+  slept(home, 3_600_000)
+  const [other, own, app] = (await ended(c, 3)) as [AutomationRun, AutomationRun, AutomationRun]
+  expect([app.state, own.state, other.state, other.skip]).toEqual(['ok', 'ok', 'skipped', 'place'])
+  expect(app.note).toBe('echo: look around')
+  expect(app.key).toBe(own.key) // one event
+  const sessions = await c.call<Session[]>('session.list'),
+    chat = (r: AutomationRun) => sessions.find((x) => x.id === r.session)!
+  // a clean worktree goes to the archive; the automation's own folder stays, and its project says whose it is
+  expect(chat(app).workspace).toMatchObject({ projectId: project.id, mode: 'worktree', archivedAt: expect.any(Number) })
+  expect(chat(own).workspace).toMatchObject({ mode: 'folder', dir: expect.stringContaining(`/auto/${a.id}`) })
+  const auto = (await c.call<Project[]>('project.list')).filter((p) => p.auto)
+  expect(auto.map((p) => p.id)).toEqual([chat(own).workspace.projectId])
+
+  // work in the worktree keeps it
+  writeFileSync(join(dir, '.gitignore'), '')
+  await git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'watch it'])
+  await c.call('automation.run', { id: a.id })
+  const again = await ended(c, 6),
+    kept = again.find((r) => r.source === 'manual' && r.workspace && r.workspace !== chat(own).workspace.id)!
+  const ws = (await c.call<Workspace[]>('workspace.list', { project: project.id })).find(
+    (w) => w.id === kept.workspace,
+  )!
+  expect([kept.state, ws.archivedAt, existsSync(join(ws.dir, 'fake.txt'))]).toEqual(['ok', undefined, true])
+})
+
+test('a check decides, a command gets the event, a waiting chat holds the next one back, three failures stop it', async () => {
+  const home = await temp(),
+    s = await start(home),
+    c = await client(s.path),
+    dir = await temp(),
+    out = join(dir, 'event.json')
+  await labs(c)
+  const id = asAutomationId(crypto.randomUUID()),
+    places: Automation['places'] = [{ kind: 'folder', path: dir }]
+  const sync = (x: Partial<Automation>) =>
+    c.call('automation.sync', { automations: [automation({ ...x, id, places })] })
+  // Its next time passed: a schedule of its own minute each, as an event runs once in a place.
+  let minute = 0
+  const due = async (x: Partial<Automation>) => {
+    await sync({ ...x, sources: [{ kind: 'schedule', cron: `${minute++} * * * *`, tz: 'UTC' }] })
+    slept(home, 3_600_000)
+  }
+  await due({ check: { command: 'exit 75' } })
+  expect((await ended(c, 1))[0]).toMatchObject({ state: 'skipped', skip: 'nothing' })
+  expect(await c.call('session.list')).toEqual([])
+
+  await sync({ action: { kind: 'run', exec: { command: `cat "$DUCKDOCK_EVENT" > ${out}; echo done` } } })
+  await c.call('automation.run', { id })
+  expect((await ended(c, 2))[0]).toMatchObject({ state: 'ok', note: 'done' })
+  expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({ source: 'manual', at: expect.any(Number) })
+
+  const ask: Automation['action'] = { kind: 'chat', agent: 'claude', permission: 'ask', prompt: 'write it' }
+  await due({ action: ask })
+  const chat = await until(async () => (await c.call<Session[]>('session.list')).find((x) => x.approval))
+  await due({ action: ask })
+  const [skipped, waits] = await until(async () => {
+    const { runs } = await journal(c)
+    return runs.length === 4 ? runs : null
+  })
+  expect(skipped).toMatchObject({ state: 'skipped', skip: 'overlap' })
+  expect(waits).toMatchObject({ state: 'running', session: chat.id })
+  await c.call('session.approve', { session: chat.id, id: chat.approval!.id, decision: 'allow' })
+  await ended(c, 4)
+
+  const broken: Automation['action'] = { kind: 'run', exec: { command: 'echo broken; exit 3' } }
+  for (const n of [5, 6, 7]) {
+    await due({ action: broken })
+    expect((await ended(c, n))[0]).toMatchObject({ state: 'error', note: expect.stringContaining('broken') })
+  }
+  expect((await journal(c)).automations).toMatchObject([{ id, stopped: places, next: expect.any(Number) }])
+  await due({ action: broken })
+  await Bun.sleep(300) // ticks
+  expect((await journal(c)).runs).toHaveLength(7)
+  await c.call('automation.run', { id }) // the human's own goes, and lets it go on
+  await ended(c, 8)
+  expect((await journal(c)).automations).toMatchObject([{ stopped: [] }])
+})
+
+test("a failed chat fails its run, the human's message keeps the worktree, the Labs off end what waits", async () => {
+  const home = await temp(),
+    s = await start(home),
+    c = await client(s.path),
+    dir = await repo({ '.gitignore': 'fake.txt\n' })
+  await git(dir, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
+  const project = await c.call<Project>('project.add', { path: dir })
+  await labs(c)
+  await c.call('settings.dock', { dock: { steer: false } })
+  const id = asAutomationId(crypto.randomUUID())
+  const go = async (x: Partial<Automation>) => {
+    const places: Automation['places'] = [{ kind: 'repo', origin: 'https://example.com/team/app.git' }]
+    await c.call('automation.sync', { automations: [automation({ places, ...x, id })] })
+    await c.call('automation.run', { id })
+  }
+  const archived = async (r: AutomationRun) =>
+    (await c.call<Workspace[]>('workspace.list', { project: project.id, archived: true })).find(
+      (w) => w.id === r.workspace,
+    )!.archivedAt
+  await go({ action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: '!fail' } })
+  const [failed] = (await ended(c, 1)) as [AutomationRun]
+  expect([failed.state, failed.note, await archived(failed)]).toEqual(['error', 'fake refusal', undefined])
+
+  await go({ action: { kind: 'chat', agent: 'claude', permission: 'ask', prompt: 'write it' } })
+  const chat = await until(async () => (await c.call<Session[]>('session.list')).find((x) => x.approval))
+  await c.call('session.send', { session: chat.id, text: 'mine' })
+  await c.call('session.interrupt', { session: chat.id })
+  const [stopped] = (await ended(c, 2)) as [AutomationRun]
+  expect([stopped.state, await archived(stopped)]).toEqual(['ok', undefined])
+  const after = (await c.call<Session[]>('session.list')).find((x) => x.id === chat.id)!
+  expect(after.queue?.map((q) => q.text)).toEqual(['mine'])
+
+  const places: Automation['places'] = []
+  for (let i = 0; i < 3; i++) places.push({ kind: 'folder', path: await temp() })
+  await go({ places, action: { kind: 'run', exec: { command: 'sleep 1' } } })
+  await until(async () => (await journal(c)).runs.filter((r) => r.state === 'running').length === 2)
+  await c.call('settings.labs', { board: true, artifacts: true, automations: false })
+  expect((await ended(c, 5)).slice(0, 3).map((r) => r.skip)).toEqual(['off', undefined, undefined])
+})
+
+test('a hostd killed at the start of a run makes no chat of it after', async () => {
+  const home = await temp(),
+    dir = await temp(),
+    began = join(dir, 'began')
+  mkdirSync(join(dir, 'x'))
+  const a = automation({
+    places: [{ kind: 'folder', path: join(dir, 'x') }],
+    check: { command: `touch ${began}; sleep 3` },
+  })
+  let h = await killable(home)
+  await labs(h.c)
+  await h.c.call('automation.sync', { automations: [a] })
+  await h.c.call('automation.run', { id: a.id })
+  await until(() => existsSync(began))
+  await h.kill()
+  h = await killable(home)
+  try {
+    expect((await journal(h.c)).runs).toMatchObject([{ state: 'unknown', automation: a.id }])
+    // the queue moves again, and the cut run is not in it
+    await h.c.call('automation.sync', { automations: [{ ...a, check: { command: 'exit 75' } }] })
+    await h.c.call('automation.run', { id: a.id })
+    expect(await ended(h.c, 2)).toMatchObject([{ skip: 'nothing' }, { state: 'unknown' }])
+    expect(await h.c.call('session.list')).toEqual([])
+    expect(h.sent()).toEqual([])
+  } finally {
+    await h.kill()
+  }
+})

@@ -1,0 +1,107 @@
+// An automation (hostd/automation.ts): what starts it, where it runs and what it does. Also hostd's RPC params of the
+// automation domain (params-schema.ts PARAMS). A new source or action is one more member of its union.
+import { z } from 'zod'
+
+import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid } from './params-base-schema.ts'
+import type { Method } from './protocol.ts'
+import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
+
+const TABLE = { error: 'a table' }
+// A uuid that the client mints: it names a folder too (<home>/auto/<id>).
+export const automationId = rule<string>(
+  'an automation id',
+  (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v),
+).brand<'AutomationId'>()
+export type AutomationId = z.infer<typeof automationId>
+
+// tz: an IANA zone, the human's when they wrote it: hosts in other zones run it at the same moment.
+const schedule = z.strictObject({ kind: z.literal('schedule'), cron: chars(1, 200), tz: chars(1, 100) }, TABLE).refine(
+  ({ cron, tz }) => {
+    try {
+      return !!Bun.cron.parse(cron, Date.now(), { tz })
+    } catch {
+      return false
+    }
+  },
+  { error: 'a cron expression of 5 fields that occurs, and a time zone' },
+)
+const source = z.discriminatedUnion('kind', [schedule], { error: 'a source' })
+export type Schedule = z.infer<typeof schedule>
+
+const hosts = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({ kind: z.literal('all') }),
+    z.strictObject({ kind: z.literal('groups'), ids: z.array(groupId).min(1).max(100) }),
+    z.strictObject({ kind: z.literal('machines'), ids: z.array(machineId).min(1).max(100) }),
+  ],
+  { error: 'the hosts' },
+)
+// own: a folder that hostd keeps for this automation, for work without a project.
+const place = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({ kind: z.literal('repo'), origin: chars(1, 2000) }),
+    z.strictObject({ kind: z.literal('folder'), path: chars(1, 2000) }),
+    z.strictObject({ kind: z.literal('own') }),
+  ],
+  { error: 'a place' },
+)
+export type AutomationPlace = z.infer<typeof place>
+
+// scripts: names of the project's [scripts.run], in order. command: the human's own, where no project has scripts.
+const exec = z.union(
+  [z.strictObject({ scripts: z.array(filled).min(1).max(20) }), z.strictObject({ command: chars(1, 20_000) })],
+  { error: 'scripts or a command' },
+)
+export type AutomationExec = z.infer<typeof exec>
+const action = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({
+      kind: z.literal('chat'),
+      prompt: chars(1, MAX_SEND),
+      agent,
+      permission,
+      model: str.optional(),
+      effort: str.optional(),
+      fast: bool.optional(),
+      options: z.record(z.string(), str, TABLE).optional(),
+    }),
+    z.strictObject({ kind: z.literal('run'), exec }),
+  ],
+  { error: 'an action' },
+)
+
+export const automation = z
+  .strictObject(
+    {
+      id: automationId,
+      name: chars(1, 100),
+      on: bool,
+      sources: z.array(source).max(10),
+      hosts,
+      places: z.array(place).min(1).max(50),
+      check: exec.optional(), // before the action: exit 0 goes on, 75 (EX_TEMPFAIL) says there is no work
+      action,
+    },
+    TABLE,
+  )
+  .refine(
+    (a) => {
+      const execs = [a.check, a.action.kind === 'run' ? a.action.exec : undefined].filter((x) => !!x)
+      return execs.every((x) => a.places.every((p) => p.kind !== ('command' in x ? 'repo' : 'own')))
+    },
+    { error: "a repository runs its own scripts, and the automation's own folder a command" },
+  )
+export type Automation = z.infer<typeof automation>
+
+export const AUTOMATION_PARAMS = {
+  'automation.sync': P({ automations: z.array(automation).max(500) }),
+  'automation.runs': P({
+    id: automationId.optional(),
+    before: posInt.optional(), // a run's id: those older than it
+    limit: intRange(1, 200).optional(),
+  }),
+  'automation.run': P({ ...rid, id: automationId }),
+} satisfies Partial<Record<Method, z.ZodType>>
