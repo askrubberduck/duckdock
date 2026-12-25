@@ -66,6 +66,7 @@ import {
   type KitShow,
   type LibraryKit,
   offGroup,
+  switched,
   type Params,
   putAutomation,
   putGroup,
@@ -699,7 +700,7 @@ export function createKitLibrary(o: {
       toggle: ({ id, on }: Params<'automation.toggle'>) => {
         notPending()
         const all = readAutos()
-        writeAutos(putAutomation(all, { ...mustAuto(all, id), on }))
+        writeAutos(putAutomation(all, switched(mustAuto(all, id), on)))
         o.changed()
         return {}
       },

@@ -47,13 +47,20 @@ export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wai
 
 export const MAX_AUTOMATIONS = 500
 // Whether a host takes part: machine is its library's id, group its host group (groups.ts groupOf).
-export const automationOn = (a: Pick<Automation, 'hosts'>, machine: MachineId, group: GroupId) =>
-  a.hosts.kind === 'all' || (a.hosts.kind === 'groups' ? a.hosts.ids.includes(group) : a.hosts.ids.includes(machine))
+export const automationOn = (a: Pick<Automation, 'hosts' | 'draft'>, machine: MachineId, group: GroupId) =>
+  !a.draft
+  && (a.hosts.kind === 'all'
+    || (a.hosts.kind === 'groups' ? a.hosts.ids.includes(group) : a.hosts.ids.includes(machine)))
 // The library's list after a change (hostd and the mock).
 export function putAutomation(all: readonly Automation[], a: Automation) {
   if (all.some((x) => x.id === a.id)) return all.map((x) => (x.id === a.id ? a : x))
   if (all.length >= MAX_AUTOMATIONS) throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
   return [...all, a]
+}
+// A paired device may switch one: a draft becomes an automation only as the human puts it, whole.
+export function switched(a: Automation, on: boolean): Automation {
+  if (a.draft) throw new HostError('refused', `${a.name} is a draft`)
+  return { ...a, on }
 }
 export const offGroup = (all: readonly Automation[], group: GroupId): Automation[] =>
   all.map((a) =>

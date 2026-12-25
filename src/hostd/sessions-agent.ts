@@ -132,7 +132,17 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const sandbox = mods().sandboxOn() && AGENT_TRAITS[s.agent].longMcp
     const remote = !!mods().borrowed(s.workspace) && AGENT_TRAITS[s.agent].longMcp
     const screen = settings.screenOn() && settings.screen().agents
-    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox, screen, remote)
+    const server = mcp?.spec(
+      s.id,
+      trusted,
+      inFeed,
+      mods().artifactsFor(s),
+      labs,
+      sandbox,
+      screen,
+      remote,
+      settings.automationsOn(),
+    )
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
 

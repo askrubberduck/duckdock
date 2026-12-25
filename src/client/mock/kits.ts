@@ -39,6 +39,7 @@ import {
   type LibraryKit,
   logTail,
   offGroup,
+  switched,
   onGroup,
   type Marketplace,
   type MarketPlugin,
@@ -478,6 +479,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.agent_read': () => {
       throw new Error('no agents in mock mode')
     },
+    'automation.agent_draft': () => {
+      throw new Error('no agents in mock mode')
+    },
     'kit.agent_save': () => {
       throw new Error('no agents in mock mode')
     },
@@ -570,7 +574,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'automation.put': (host, p) => setAutos(host, putAutomation(autosOf(host), p.automation)),
     'automation.toggle': (host, p) =>
-      setAutos(host, putAutomation(autosOf(host), { ...mustAuto(host, p.id), on: p.on })),
+      setAutos(host, putAutomation(autosOf(host), switched(mustAuto(host, p.id), p.on))),
     'automation.delete': (host, p) => {
       mustAuto(host, p.id)
       return setAutos(

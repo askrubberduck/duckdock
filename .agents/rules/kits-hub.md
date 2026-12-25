@@ -98,6 +98,8 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 - Automations live in the library (`automations.json`). kit-sync sends each host its whole list (`automation.sync`), and
   a host keeps no other. Never change one on a host.
 - `automationOn` (`src/protocol/automation.ts`) says which hosts an automation names.
+- An agent only drafts (`automation.agent_draft`). A draft becomes an automation only by the human's `automation.put` of
+  the whole of it. Never give an agent a method that turns one on, runs one or changes a live one.
 
 ## A move of the library
 

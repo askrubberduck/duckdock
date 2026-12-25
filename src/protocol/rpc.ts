@@ -80,6 +80,7 @@ export const AGENT_METHODS = [
   'kit.agent_list',
   'kit.agent_read',
   'kit.agent_save',
+  'automation.agent_draft',
   'mcp.agent_list',
   'mcp.agent_put',
   'factory.submit',

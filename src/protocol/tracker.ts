@@ -54,7 +54,7 @@ export const createdKeys = (text: string) =>
 // and artifact_reply read and answer its own chat's threads; open_url only puts a card on its own chat. The subchat
 // tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
 // them, in hostd, and mode ask holds each message for the human's Deliver. mcp_relay_list reads the relay's servers, env
-// names only. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put,
+// names only. automation_draft leaves a draft that nothing runs till the human turns it on. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put,
 // device_open and device_act are not either: hostd asks the human itself (MCP_HOSTD_ASKS).
 export const MCP_READ_TOOLS = [
   'ticket_get',
@@ -73,6 +73,7 @@ export const MCP_READ_TOOLS = [
   'session_options',
   'review_read',
   'artifact_publish',
+  'automation_draft',
   'artifact_threads',
   'artifact_reply',
   'open_url',

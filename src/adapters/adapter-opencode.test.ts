@@ -426,6 +426,7 @@ test('opencode rules and replies', () => {
     'duckdock_session_options:allow',
     'duckdock_review_read:allow',
     'duckdock_artifact_publish:allow',
+    'duckdock_automation_draft:allow',
     'duckdock_artifact_threads:allow',
     'duckdock_artifact_reply:allow',
     'duckdock_open_url:allow',
