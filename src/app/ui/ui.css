@@ -176,11 +176,6 @@ kbd {
   color: var(--fg-muted);
 }
 :is(.mi, .row, .btn) kbd {
-  color: var(--fg-faint);
-}
-.mi:is(:hover, .is-hover, .on) kbd,
-.row:is(:hover, .is-hover, .on) kbd,
-.btn:is(:hover, :focus-visible) kbd {
   color: var(--fg-muted);
 }
 /* on a filled button: its own text colour, dimmed */

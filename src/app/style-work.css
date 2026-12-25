@@ -549,7 +549,7 @@
   border-style: dashed;
 }
 .lane > li.f {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .lane .ev {
   display: flex;

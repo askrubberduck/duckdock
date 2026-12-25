@@ -54,7 +54,6 @@
 .acc {
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
-  border-radius: var(--r-float);
   background: var(--surface-1);
 }
 .acc + .acc {

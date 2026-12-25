@@ -511,11 +511,7 @@ summary.tool-line:hover {
 }
 .turn-total {
   margin-left: auto;
-  color: var(--fg-faint);
-}
-.working.tl-ask > .mk-bang {
-  background: var(--warn);
-  color: var(--bg);
+  color: var(--fg-muted);
 }
 .working .narrow,
 html.phone .working .wide {
