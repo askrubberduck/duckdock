@@ -133,7 +133,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), wrote())
   const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), wrote())
-  // The app layer: dock.json, its env and MCP servers its host group's (settings.group) once that came.
+  // The app layer: dock.json, its env and MCP servers its host group's (settings.group) once that came,
+  // its update rule the group's where the group has one.
   const host = () => db.settings('host'),
     dock = () => db.settings('dock'),
     app = (): DockSettings => {
@@ -670,11 +671,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       for (const row of db.projects()) observe(row) // its layout or feed changed: broadcast
       return {}
     },
-    // The host group's env and MCP servers, whole (kit-sync, from the kits' source). An empty one goes, as dock.json
+    // The host group's env, MCP servers and update rule, whole (kit-sync, from the kits' source). An empty one goes, as dock.json
     // has none: the app layer shows what the human set.
     setGroup(p: Params<'settings.group'>) {
       const full = (t: object | undefined) => !!t && Object.keys(t).length > 0
-      put('group', { ...(full(p.env) && { env: p.env }), ...(full(p.mcp) && { mcp: p.mcp }) })
+      put('group', {
+        ...(full(p.env) && { env: p.env }),
+        ...(full(p.mcp) && { mcp: p.mcp }),
+        ...(p.autoUpdate && { autoUpdate: p.autoUpdate }),
+      })
       return {}
     },
     useRepo(p: Params<'settings.useRepo'>) {
@@ -845,6 +850,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     checkpoints: () => host().checkpoints ?? app().checkpoints,
     // How long the host keeps a ONCE row and a chat's events: the host's own, else every host's, else RETENTION_DAYS.
     retentionDays: () => host().retentionDays ?? app().retentionDays ?? RETENTION_DAYS,
+    // When hostd updates the tools and agents: the host's own, else its group's, else every host's; off by default.
+    autoUpdate: () => host().autoUpdate ?? app().autoUpdate ?? 'off',
     // How long an archived workspace stays, on every host; undefined: for good.
     archivedDays: () => app().archivedDays,
     // The shell a project's commands run in (scripts, the factory's check and release recipe).

@@ -48,6 +48,7 @@ import { resolveAccount } from './accounts.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
 import { createArchive } from './archive.ts'
 import { authProbe } from './auth-probe.ts'
+import { createAutoUpdate } from './auto-update.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
@@ -921,6 +922,19 @@ export async function startServer(
   )
 
   const updates = createUpdates(() => findTools(settings.get({}).host), tagOf)
+  const autoUpdate = createAutoUpdate({
+    rule: settings.autoUpdate,
+    busy: () => sessions.busy() > 0,
+    updates: () => updates({}),
+    idle: () => ops.serial(() => {}),
+    update: (tool) => void ops['tool.install']({ tool, up: true }),
+  })
+  life.add(autoUpdate.stop)
+  life.every(
+    limits.autoUpdateMs,
+    () => autoUpdate.tick().catch((e: Error) => console.error(`duckdock hostd: tool updates: ${e.message}`)),
+    { unref: true, name: 'timer tool updates' },
+  )
   // Each agent's channel as the human set it (channelOf), into the agent's config, where the agent is on and installed;
   // a write or a new failure drops the kept update check, as the channel picks what it offers. None set: the agent's
   // config stays as it is. One at a time: a later setting's write goes after an earlier one's.

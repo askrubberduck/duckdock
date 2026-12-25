@@ -72,6 +72,21 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect([app?.branchPrefix, app && 'env' in app, app && 'mcp' in app]).toEqual(['x/', false, false])
   })
 
+  on("the update rule: a host's own over its group's, its group's over every host's", async (s) => {
+    const rule = async () => {
+      const { app, host } = await s.call('settings.get', {})
+      return host.autoUpdate ?? app?.autoUpdate
+    }
+    await s.call('settings.dock', { dock: { autoUpdate: 'quiet' } })
+    await s.call('settings.group', {})
+    expect(await rule()).toBe('quiet')
+    await s.call('settings.group', { autoUpdate: '22:00-06:00' })
+    expect(await rule()).toBe('22:00-06:00')
+    await s.call('settings.setHost', { patch: { autoUpdate: 'off' } })
+    expect(await rule()).toBe('off')
+    expect(await refusal(s.call('settings.setHost', { patch: { autoUpdate: '03:00-03:00' } }))).toContain('autoUpdate')
+  })
+
   on('a folder workspace takes no PR; the feed refuses an unknown project', async (s) => {
     const { id: project, name } = await s.call('project.add', { path: await s.repo() })
     expect(await refusal(s.call('workspace.create', { project, mode: 'folder', pr: 1 }))).toBe(

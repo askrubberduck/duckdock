@@ -9,7 +9,17 @@ import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
 import { folderPathOk } from './protocol/folders.ts'
 import { SECRET_ONLY } from './protocol/secret-ref.ts'
-import { groupId, httpsUrl, mcpServer, mcpName, rule, isStr, sharedEnvSchema, upTo } from './settings-schema.ts'
+import {
+  autoUpdate,
+  groupId,
+  httpsUrl,
+  mcpServer,
+  mcpName,
+  rule,
+  isStr,
+  sharedEnvSchema,
+  upTo,
+} from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
 export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -211,6 +221,7 @@ export const groupsJson = z
             env: sharedEnvSchema,
             mcp: z.record(mcpName, mcpServer, TABLE),
             folders: z.record(folderName, groupFolder, TABLE).optional(),
+            autoUpdate: autoUpdate.optional(),
             at: rule<number>('a time', (v) => typeof v === 'number'),
           },
           TABLE,

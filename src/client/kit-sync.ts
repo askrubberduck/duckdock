@@ -5,7 +5,7 @@
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. Last, the group's
-// env and MCP servers (settings.group), whole, on each run.
+// env, MCP servers and update rule (settings.group), whole, on each run.
 import { t as tr } from '../i18n/index.ts'
 import {
   type GroupId,
@@ -63,8 +63,10 @@ export function kitSync(o: {
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
     if (skip.has(host)) return
-    const { env, mcp } = groups.groups[group]!
-    await o.call(host, 'settings.group', { env, mcp }).catch(refused(`group settings on ${host}`, host))
+    const { env, mcp, autoUpdate } = groups.groups[group]!
+    await o
+      .call(host, 'settings.group', { env, mcp, ...(autoUpdate && { autoUpdate }) })
+      .catch(refused(`group settings on ${host}`, host))
   }
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left

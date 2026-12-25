@@ -21,6 +21,7 @@ import {
 } from './params-base-schema.ts'
 import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, ISSUE_METHODS, type Method, TABLE_KEY } from './protocol.ts'
 import {
+  autoUpdate,
   archivePath,
   bool,
   dockInput,
@@ -91,10 +92,11 @@ export const HOST_PARAMS = {
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockInput }),
   'settings.labs': P({ board: bool, artifacts: bool, browser: bool.optional() }), // browser: none before 0.14.0
-  // The host's group's env and MCP servers (protocol/groups.ts HostGroup), from the kits' source (kit-sync).
+  // The host's group's env, MCP servers and update rule (protocol/groups.ts HostGroup), from the kits' source (kit-sync).
   'settings.group': P({
     env: sharedEnvSchema.optional(),
     mcp: z.record(mcpName, mcpServer, { error: 'a table' }).optional(),
+    autoUpdate: autoUpdate.optional(),
   }),
   // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
   'settings.setLocal': P({

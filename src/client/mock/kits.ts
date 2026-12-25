@@ -43,6 +43,7 @@ import {
   reservedSecret,
   VAULT_FILE,
   type VaultEntry,
+  groupsHold,
   groupsNeed,
   withoutFolders,
 } from '../../protocol.ts'
@@ -343,7 +344,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const { hg, bytes, ready } = libOf(host), // a look makes no groups
       needs = hg && groupsNeed(hg)
     return {
-      holds: !!needs || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
+      holds: (!!hg && groupsHold(hg)) || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
       needs,
     }
   }

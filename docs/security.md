@@ -207,6 +207,8 @@ An agent's output is untrusted.
 - The client installs hostd on a host. It sends its own build over SSH. SSH protects the transfer, so duckdock adds
   no checksum of its own.
 - The app updates through Homebrew. The formula and the cask carry a SHA-256.
+- hostd can update a host's tools and agents by itself, with the same commands as the update button. This is off until
+  you turn it on.
 - duckdock checks these downloads against a checksum: `gh`, `glab`, gVisor, the sync agent and a kit's binaries.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The

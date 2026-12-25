@@ -776,7 +776,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'settings.group': (host, p) => {
       fromHub(host)
       const full = (t: object | undefined) => !!t && Object.keys(t).length > 0
-      group.set(host, { ...(full(p.env) && { env: p.env }), ...(full(p.mcp) && { mcp: p.mcp }) })
+      group.set(host, {
+        ...(full(p.env) && { env: p.env }),
+        ...(full(p.mcp) && { mcp: p.mcp }),
+        ...(p.autoUpdate && { autoUpdate: p.autoUpdate }),
+      })
       return {}
     },
     'host.forget': (host) => {

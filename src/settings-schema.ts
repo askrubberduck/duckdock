@@ -479,6 +479,19 @@ const retentionDays = rule<number | 'off'>(
   'a whole number of days, 30 or more, or "off"',
   (v) => v === 'off' || (whole(v) && v >= 30),
 )
+// When hostd updates the host's tools and agents by itself (hostd/auto-update.ts): off (the default); quiet, while no chat
+// there works; or between two times of the host's day, past midnight too, whatever its chats do.
+const HH_MM = '(?:[01]\\d|2[0-3]):[0-5]\\d'
+const WINDOW = new RegExp(`^(${HH_MM})-(${HH_MM})$`)
+export const autoUpdate = rule<'off' | 'quiet' | `${string}-${string}`>(
+  '"off", "quiet" or two different times such as 03:00-06:00',
+  (v) => {
+    if (v === 'off' || v === 'quiet') return true
+    const m = isStr(v) && WINDOW.exec(v)
+    return !!m && m[1] !== m[2]
+  },
+)
+export type AutoUpdate = z.infer<typeof autoUpdate>
 // Where a chat's sandbox_run runs code (hostd/sessions-sandbox.ts), the human's alone: a repo's file sets no limit, no
 // network and no engine. engine: the Docker of another host over ssh; unset, this host's. memory: GB of one sandbox; cpus:
 // its cores; max: how many run at one time. network: the internet through duckdock's proxy, never a private address.
@@ -548,6 +561,7 @@ export const hostSettings = table({
   // Over every host's (dockSettings), whole: a host's checkpoints replace the app's, key by key merging none.
   checkpoints,
   retentionDays,
+  autoUpdate, // over its group's, over every host's (hostd/settings.ts autoUpdate)
   sandbox,
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
@@ -734,6 +748,7 @@ export const dockSettings = table({
   style, // the answer style on every host; default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
+  autoUpdate, // every host's, under its group's (HostGroup) and its own
   archivedDays: days, // an archived workspace is removed this long after its archive (hostd/prune.ts); absent: never
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   spawn, // every host's, under each host's own
