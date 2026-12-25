@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 // A chat as one Markdown file (the app's and the TUI's export): its turns as the transcript groups them, rewound
 // events left out, thinking left out. chatMarkdown is pure; exportChat reads the events, the caller writes the file.
 // hostd sends events redacted, so nothing here redacts.
@@ -97,20 +97,8 @@ function itemLines(i: Item, m: ChatMeta): string[] {
         ? forkedFrom(e, m)
         : quote(`↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: AGENT_NAME[e.agent] })}`)
     }
-    case 'switch': {
-      const e = i.e
-      return quote(
-        e.type === 'branch_switch'
-          ? switchLine(e)
-          : e.type === 'moved'
-            ? t('move.line', { host: e.fromHost })
-            : e.type === 'cleared'
-              ? t('chat.cleared')
-              : e.type === 'rewound'
-                ? t('fork.line')
-                : tn('stop.line', e.tasks, { why: t(`stop.${e.reason}`) }),
-      )
-    }
+    case 'switch':
+      return quote(switchLine(i.e))
     case 'msg':
       return quote(i.e.type === 'message' ? `✉ ${i.e.fromTitle}: ${i.e.text}` : `✉ → ${i.e.toTitle}: ${i.e.text}`)
     case 'q':

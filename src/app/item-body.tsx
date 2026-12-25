@@ -344,8 +344,8 @@ function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: 
 // The open chat's factory item (its lane's): where a dispute stands.
 export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(undefined)
 
-// An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
-// (a group's or an agent's steps are never asked about, nor a handoff).
+// An item, then a line for each of its events with a part not shown. pending, approve: a turn's own items only (a
+// group's or an agent's steps are never asked about). link: these and a group's (a handoff among its service lines).
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
   const i = p.i,
     open = useContext(OpenEvent)
@@ -525,15 +525,7 @@ function ItemBody({
         <div className="trans-line">
           <span className="hstack">
             <Icon name={SWITCH_ICON[i.e.type]} />
-            {i.e.type === 'cleared'
-              ? t('chat.cleared')
-              : i.e.type === 'rewound'
-                ? t('fork.line')
-                : i.e.type === 'agent_stopped'
-                  ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
-                  : i.e.type === 'moved'
-                    ? t('move.line', { host: i.e.fromHost })
-                    : switchLine(i.e)}
+            {switchLine(i.e)}
           </span>
         </div>
       )

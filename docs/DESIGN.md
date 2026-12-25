@@ -809,7 +809,9 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
   come first, their keys as links; above three keys for one act, their count. Closed, it shows one line for each step
   that still runs (`.fold-preview`). A subagent's line has its name in 600, its task, its step now and its age.
   Subagents' reports back to back fold the same way.
-- Thinking: a fold in muted text.
+- Service lines back to back (a retry, a compaction, a branch, a move, a handoff): one `.fold-row` with their count and
+  the last one's words. A warning and a stopped agent stay lines of their own.
+- Thinking: a fold in muted text. With no other step beside it, it goes when its turn ends.
 - Working line (`.working`): a spinner of text frames (`.turn-spin`) and the turn's time in mono `--fg`; the total in
   `--fg-faint`. When the turn waits for the human, the spinner is a `!` disc in `--warn`. The turn ends as one line at
   the end of the chat.

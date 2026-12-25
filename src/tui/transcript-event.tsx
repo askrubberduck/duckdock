@@ -524,7 +524,7 @@ export function eventEntry({
           marginTop={1}
           wrapMode="none"
         >
-          ⇄ {t('move.line', { host: e.fromHost })}
+          ⇄ {switchLine(e)}
         </text>
       )
     case 'cleared':
@@ -533,7 +533,7 @@ export function eventEntry({
           fg={C.dim}
           marginTop={1}
         >
-          ○ {t('chat.cleared')}
+          ○ {switchLine(e)}
         </text>
       )
     case 'todos': {
@@ -583,7 +583,7 @@ export function eventEntry({
           fg={C.dim}
           marginTop={1}
         >
-          ○ {t('fork.line')}
+          ○ {switchLine(e)}
         </text>
       )
     case 'forked':
@@ -606,7 +606,7 @@ export function eventEntry({
           fg={C.warn}
           marginTop={1}
         >
-          ■ {tn('stop.line', e.tasks, { why: t(`stop.${e.reason}`) })}
+          ■ {switchLine(e)}
         </text>
       )
     case 'message': // pending: still waiting for the user (/deliver, /discard); resolved: a line, its relay shows the words

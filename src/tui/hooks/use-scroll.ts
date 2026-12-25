@@ -72,8 +72,8 @@ export function useScroll(m: ScrollModel) {
   const { away, cleared, cols, cur, lines, mainRef, turns, opened, r, shownChat, toggleStep, view } = m
   // the entries' seqs, as their boxes' ids (ev-<seq>): items, and each turn's footer
   const seqs = turns.flatMap((x) => [...x.shown.map(seqAt), ...(x.turn.end ? [x.turn.end.seq] : [])])
-  // A new step can move earlier text into its group, and a call that ends leaves the group's preview. Preserve the
-  // scroll position across these changes.
+  // A new step can move earlier text into its group, a call that ends leaves the group's preview, and
+  // thinking alone goes with its turn's end. Preserve the scroll position across these changes.
   const live = !!cur && midTurn(cur.session.status),
     calls = (g: Group, turn: boolean) =>
       foldPreview(g, turn, (id) => !!cur && taskRuns(cur.key, id))?.tools.map((x) => x.seq) ?? []
@@ -85,7 +85,9 @@ export function useScroll(m: ScrollModel) {
         x.shown.flatMap((g) =>
           g.k === 'group'
             ? [`${openKey(g)}:${g.items.at(-1)!.seq}:${calls(g, live && n === turns.length - 1).join('+')}`]
-            : [],
+            : g.k === 'think'
+              ? [openKey(g)]
+              : [],
         ),
       )
       .join(),

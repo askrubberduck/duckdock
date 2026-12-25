@@ -217,12 +217,16 @@ export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph:
   if (e.kind === 'compact') return { glyph: '⇣', text: `${t('ev.compact')}${why}` }
   return { glyph: '!', text: e.text }
 }
-export const switchLine = (e: Extract<AgentEvent, { type: 'branch_switch' }>) =>
-  e.rename
-    ? t('pr.renameLine', { from: e.from ?? '', to: e.to })
-    : e.from
-      ? t('pr.switchLine', { from: e.from, to: e.to })
-      : t('pr.switchLineDetached', { to: e.to })
+// What changed under the chat, as its line: its branch, its host, its agent's stop, its context.
+type SwitchType = 'branch_switch' | 'moved' | 'agent_stopped' | 'cleared' | 'rewound'
+export function switchLine(e: Extract<SessionEvent, { type: SwitchType }>): string {
+  if (e.type === 'cleared') return t('chat.cleared')
+  if (e.type === 'rewound') return t('fork.line')
+  if (e.type === 'moved') return t('move.line', { host: e.fromHost })
+  if (e.type === 'agent_stopped') return tn('stop.line', e.tasks, { why: t(`stop.${e.reason}`) })
+  if (e.rename) return t('pr.renameLine', { from: e.from ?? '', to: e.to })
+  return e.from ? t('pr.switchLine', { from: e.from, to: e.to }) : t('pr.switchLineDetached', { to: e.to })
+}
 // The events a transcript shows: a turn's retries as one line, its latest.
 export const shownEvents = <E extends SessionEvent>(es: readonly E[]): readonly E[] => {
   const later = new Set<E>()

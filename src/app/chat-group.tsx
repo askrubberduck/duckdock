@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
 import { useContext } from 'react'
 
-import { foldHead } from '../client/steps.ts'
 import { taskRuns } from '../client/store.ts'
-import { foldPreview, type Group, openKey } from '../client/transcript.ts'
-import { ChatKey, Row, ToolRow } from './chat-rows.tsx'
+import { foldPreview, type Group, groupLine, openKey } from '../client/transcript.ts'
+import { ChatKey, type Link, Row, ToolRow } from './chat-rows.tsx'
 import { ItemView } from './item-body.tsx'
 import { TicketText } from './markdown.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
@@ -15,14 +14,16 @@ export function GroupRow({
   open,
   toggle,
   running,
+  link,
 }: {
   g: Group
   open: boolean
   toggle: () => void
   running: boolean
+  link?: Link
 }) {
   const k = useContext(ChatKey)
-  const h = foldHead(g.steps)
+  const h = groupLine(g, (id) => link?.(id).title)
   const preview = open ? undefined : foldPreview(g, running, (id) => !!k && taskRuns(k, id))
   return (
     <div>
@@ -54,6 +55,7 @@ export function GroupRow({
                 key={i.seq}
                 i={i}
                 running={running}
+                link={link}
               />
             ))}
           </div>
