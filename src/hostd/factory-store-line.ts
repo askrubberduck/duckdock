@@ -336,7 +336,8 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, 'code', 'commits', ?, ?, ?)
         `)
         .run(project, key, prompt, from, JSON.stringify(writes), t, t),
-    // An FP-<n>'s run under its ticket's key: its rows, and who waits for it, take the new key.
+    // An FP-<n>'s run under its ticket's key: its rows, and who waits for it, take the new key. Its file stays: the
+    // ticket's claim is still owed (factory-gate.ts file).
     rename: (r: Run, key: string) => {
       for (const t of [
         'factory_items',
@@ -354,7 +355,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         raw
           .query(`UPDATE factory_items SET ${c} = replace(${c}, ?, ?) WHERE project = ? AND ${c} IS NOT NULL`)
           .run(JSON.stringify(r.key), JSON.stringify(key), r.project) // who waits for it waits for its new key
-      raw.query('UPDATE factory_items SET file = 0 WHERE project = ? AND key = ?').run(r.project, key)
     },
     // The key's newest held run: its item's, else one its key was enqueued again over.
     heldOf: (project: string, key: string) =>

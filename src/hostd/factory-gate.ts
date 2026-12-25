@@ -2,6 +2,7 @@ import {
   type AgentKind,
   because,
   HostError,
+  isKind,
   whyText,
   FACTORY_CLASS,
   type FactoryClassBy,
@@ -105,11 +106,13 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
   // goes on under its key, its log rows along (one transaction); none, a failure (a log
   // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
-  // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate.
+  // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate. Under
+  // its ticket's key file still holds it from its start, till the hub's claim on that key (fileClaim).
   const file = (r: ItemRow) =>
     mods().serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
+      if (!FP.test(r.key)) return fileClaim(r)
       if (must(r.project, r.key).file === 2) {
         if (r.writes) return (transition(r, 'dropped', because('writesCut', {}), { file: 0 }), setTimeout(mods().tick))
         const cut = because('interrupted', {})
@@ -148,6 +151,25 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       } else patch(now, { file: 0 })
       setTimeout(mods().tick)
     })
+  // A filed ticket's claim, then its start. The hub away, or not deciding yet: it waits with why, asked again each tick.
+  // Refused (another host has it): serial parks it.
+  const fileClaim = async (r: ItemRow) => {
+    try {
+      await claimed(r.project, r.key, undefined, (fence) => {
+        fence()
+        const now = current(r)
+        if (now) patch(now, { file: 0, ...(whyOf(now.why)?.code === 'other' && said(null)) })
+      })
+    } catch (e) {
+      const now = current(r)
+      if (!isKind(e, 'hub')) throw e
+      const why = because('other', { text: (e as Error).message })
+      // a blocked one's reason stays its blockers'
+      if (now && !now.blocked && whyText(why) !== now.reason) (logHere(now, why), patch(now, said(why)))
+      return
+    }
+    setTimeout(mods().tick)
+  }
   // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
   // transaction.
   const putFp = (from: ItemRow, prompt: string, kind: string, done: string, by: string) => {
