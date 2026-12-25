@@ -108,7 +108,7 @@ plan mode off in settings or in the composer's `+` menu.
 
 ## More features
 
-- **Host groups** (Settings › Groups) give their hosts the same variables, secrets, kits and folders. A kit is a set of
+- **Host groups** (Settings › Hosts) give their hosts the same variables, secrets, kits and folders. A kit is a set of
   skills, MCP servers and tools.
 - **The archive** (Settings › Archive) keeps a copy of each host's chats. If you lose a host, restore the copy on
   another one.

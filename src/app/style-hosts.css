@@ -313,10 +313,6 @@
   display: flex;
   height: 260px;
 }
-/* Settings › Groups: every host with its group; the ticked ones move together (settings-groups.tsx) */
-.group-hosts th:first-child {
-  width: 28px;
-}
 /* the kit editor (kit-editor.tsx in kit-new.tsx KitEdit): folding groups, row badges */
 .prep-main .grp + .grp {
   margin-top: var(--sp-2);

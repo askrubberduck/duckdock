@@ -88,10 +88,10 @@ the hub, and the hub runs the server. While the hub is unreachable, such a call 
 ### Folders of a group (beta)
 
 A group is a set of hosts that share kits, variables and folders. Each host is in one group. A new host joins the group
-**Main**, unless you change that. To make a group, use **New group…** in Settings › Groups. Then move hosts into it.
+**Main**, unless you change that. To make a group, use **New group…** in Settings › Hosts. Then move hosts into it.
 
 A folder of a host group stays the same on all hosts of the group, also when every client is closed. Add it in
-Settings › Groups, or with `/groups` in the TUI. The folder has one path for all hosts. A host can have its own path.
+Settings › Hosts, or with `/groups` in the TUI. The folder has one path for all hosts. A host can have its own path.
 You can leave files out by pattern.
 
 The hub passes the changes on. Without a hub, this machine does. duckdock installs [Mutagen](https://mutagen.io) for the

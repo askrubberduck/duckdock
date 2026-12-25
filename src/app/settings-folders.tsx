@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Groups: an open group's folders, the same on all its hosts (client/folders.ts). A row tells a folder's path
+// Settings › Hosts: an open group's folders, the same on all its hosts (client/folders.ts). A row tells a folder's path
 // and how many machines have it in sync, and opens to its one form: the common path, the patterns left out, and each
 // machine's own path beside its state.
 import { useContext, useState } from 'react'

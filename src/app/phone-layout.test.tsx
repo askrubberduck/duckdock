@@ -292,9 +292,9 @@ async function render() {
     return out
   }
   const hostEnv = await page({ tab: 'host', host: 'local', sec: 'env' })
-  // the hosts' groups: a list of four columns on the desktop
+  // the hosts and their groups: a list of four columns on the desktop
   await Promise.all((['kitLib', 'groups'] as const).map((k) => readHost(mock.call, 'local', k)))
-  const groups = await page({ tab: 'groups' })
+  const groups = await page({ tab: 'hosts' })
   asRemote(false) // the dock is the desktop's
   // the main bar as main.tsx builds it: a workspace with a long name, its chats' tabs, the panel's button pressed
   const h0 = state.hosts[0]!,

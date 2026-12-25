@@ -4754,9 +4754,6 @@ export const ru: Record<keyof typeof en, string> = {
   'groups.moveWaits': '{host} перейдёт сюда, когда будет в сети. Нажмите, чтобы отменить.',
   'groups.varsCount': '{n} переменная|{n} переменные|{n} переменных',
   'groups.toEnv': 'Открыть «Окружение»',
-  'groups.selected': 'Выбран {n} хост|Выбрано {n} хоста|Выбрано {n} хостов',
-  'groups.assign': 'Перенести в группу…',
-  'groups.selectAll': 'Выбрать все хосты',
   'env.shared': 'Общие',
   'vault.send': 'Отправить в «{group}»',
   'kits.intro':

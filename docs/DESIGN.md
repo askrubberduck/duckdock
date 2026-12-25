@@ -746,7 +746,6 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 - `.acc-item` (`.acc-head`, `.acc-body`): an accordion item. Open: a `--border-strong` edge.
 - `.row`, `.list-row`, `.line-row`: a row of a list or a fact.
 - `.setting-row`, `.scope-ctl`: a setting's label and control (§7.12).
-- `.bulk-bar`: the acts on the picked rows, `--bg` text on `--fg`.
 - `.drop-zone`, `.drop-overlay`, `.drag-handle`: a drop target, its cover while a file is over it, a grip.
 - `.kpis`, `.kpi`, `.fig`: a row of figures (§7.13).
 

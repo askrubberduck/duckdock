@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Groups assembles a group: a host chip moves the host through setHostGroup (the host page's writer), one
+// Settings › Hosts assembles a group: a host chip moves the host through setHostGroup (the host page's writer), one
 // off line waits and moves once it connects, a kit chip assigns the kit as the Kits page does.
 import { afterEach, expect, test } from 'bun:test'
 
