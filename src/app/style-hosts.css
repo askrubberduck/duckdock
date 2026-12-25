@@ -240,13 +240,13 @@
   color: var(--fg);
 }
 .editor .hl-layer .k {
-  color: var(--agent-codex);
+  color: var(--syntax-keyword);
 }
 .editor .hl-layer .h {
   font-weight: 600;
 }
 .editor .hl-layer .c {
-  color: var(--fg-faint);
+  color: var(--fg-muted);
 }
 .editor .hl-layer .x {
   background: var(--err-soft);

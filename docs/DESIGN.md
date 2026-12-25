@@ -212,7 +212,8 @@ Lines are hairlines. Corners are square in the flow. Only floating layers have a
    update toast's icon, the terminal's text selection.
 
 Green (`--ok`) means running, done or added. Red (`--err`) means an error, a deletion, a destructive act or a spent
-limit. Keyboard focus is `--fg`, not orange. The screen view is the exception.
+limit. Keyboard focus is `--fg`, not orange. The screen view is the exception: its orange edge says that the keys go
+to the page.
 
 **One name for each thing.** In this file:
 
@@ -248,7 +249,7 @@ WebKitGTK. A test fails when the two dark blocks differ.
 | `--fg` | primary text, the focus ring, solid fills | #1c1c1e | #f5f5f7 |
 | `--fg-hover` / `--fg-active` | a solid button under the pointer / pressed | #333338 / #0c0c0e | #dcdce1 / #ffffff |
 | `--fg-muted` | secondary text, labels, metadata, idle icons | #52525a | #bfbfc7 |
-| `--fg-faint` | decoration, placeholders, disabled, and text that repeats or waits (§2.9) | #8e8e96 | #9999a1 |
+| `--fg-faint` | decoration, placeholders, disabled, and two kinds of short text (§2.9) | #8e8e96 | #9999a1 |
 
 In dark mode the chrome (`--surface-1`) is darker than the content (`--bg`), so the chat reads as the lit area. In
 light mode the chrome is a light grey around a white page.
@@ -420,8 +421,8 @@ Rules:
 
 - Use `--fg` or `--fg-muted` for text that the human must read. Use `--fg-faint` for placeholders, disabled labels,
   chevrons and idle dots.
-- The code also uses `--fg-faint` for text that repeats or waits: a key beside its act, a turn's total, the tab close,
-  the steps ahead of a ticket.
+- Two kinds of short text keep `--fg-faint`: a key beside its label (the human, 2026-12-13), and a label of the
+  class `.faint` ("optional", "required", "idle").
 - Use `--accent` as a fill. Use `--accent-text` for orange words.
 - Before a new colour or a changed value ships, make it pass the test. Pick the step by APCA, not by eye.
 
@@ -498,7 +499,7 @@ phone and a tablet. The phone's Send is 36px with a 44px hit area.
 
 **Radius:** `--r-0` 0 for everything in the flow: buttons, fields, cards, rows, messages. `--r-float` 2 for floating
 layers: menus, popovers, dialogs, toasts. Round marks are `--r-full` 999 or 50%: status dots, spinners, the `!` disc,
-station nodes, factory pips. Two exceptions: an account card (`.acc`) is 2px in the flow, and the logo is 13%.
+station nodes, factory pips. One exception: the logo is 13%.
 
 **Elevation:** a deep shadow is only for layers that float.
 
@@ -812,7 +813,7 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
   the last one's words. A warning and a stopped agent stay lines of their own.
 - Thinking: a fold in muted text. With no other step beside it, it goes when its turn ends.
 - Working line (`.working`): a spinner of text frames (`.turn-spin`) and the turn's time in mono `--fg`; the total in
-  `--fg-faint`. When the turn waits for the human, the spinner is a `!` disc in `--warn`. The turn ends as one line at
+  `--fg-muted`. When the turn waits for the human, the spinner is the orange `!` disc. The turn ends as one line at
   the end of the chat.
 - Todos (`.todos`): `--surface-2`. Done: an `--ok` glyph and struck muted text. Current: `--fg`. Pending: a `--fg-faint`
   glyph and muted text.
@@ -906,7 +907,7 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - Pin (`.lane-pin`): `--h-lg` on `--surface-1`, the ticket key and title. A need shows in `--accent-text` 600.
 - Steps (`.lane`): a 12px node a station with a 2px connector. Done and current are `--ok`; current has a 4px halo at
   25%. Held is an `--ok` ring. Waiting is `--accent` with a `--fg` outline. Failed is `--err`. Ahead is a dashed ring
-  with `--fg-faint` text. In the side column the nodes are 8px.
+  with `--fg-muted` text. In the side column the nodes are 8px.
 - Event card (`.ecard`): a 16px round icon, a bold title and a body that opens.
 
 ### 7.8 Feed
