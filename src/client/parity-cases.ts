@@ -224,6 +224,31 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect([permission, now?.agent, now?.permission]).toEqual(['ask', 'codex', 'ask'])
   })
 
+  on('a started chat changes its agent between turns alone, its title and permission kept', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await s.call('workspace.create', { project, mode: 'folder' })
+    const { id } = await s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'ask', plan: false })
+    const chat = async () => (await s.call('session.list', {})).find((x) => x.id === id)!
+    await s.call('session.send', { session: id, text: 'run ls' })
+    await until(async () => (await chat()).status === 'needs-approval')
+    const to = (p: object) => s.call('session.configure', { session: id, agent: 'codex', ...p })
+    const held = await to({}).catch((e: unknown) => e)
+    await s.call('session.interrupt', { session: id })
+    await until(async () => (await chat()).status === 'idle')
+    const { title } = await chat()
+    const wider = await refusal(to({ permission: 'bypass' }))
+    await to({ model: 'gpt-6-luna' })
+    const now = await chat()
+    const last = (await s.call('session.events', { session: id, since: 0 })).at(-1)
+    expect([isKind(held, 'busy'), wider]).toEqual([true, 'a chat with messages keeps its permission'])
+    expect([now.agent, now.title, now.permission, now.plan]).toEqual(['codex', title, 'ask', undefined]) // plan mode as it was
+    expect(last).toMatchObject({
+      type: 'model_switch',
+      from: { agent: 'claude' },
+      to: { agent: 'codex', model: 'gpt-6-luna' },
+    })
+  })
+
   on('an interrupt of a chat that waits on an approval declines it and ends the turn', async (s) => {
     const project = (await s.call('project.add', { path: await s.repo() })).id
     const w = await worktree(s, project)

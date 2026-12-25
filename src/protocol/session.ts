@@ -51,11 +51,14 @@ export const liveIn = (
 // A chat that an @<name> in a thread's note calls: a factory line's chat has no tool to answer with.
 export const canThread = (s: Pick<Session, 'kind' | 'archivedAt' | 'workspace'>, project: ProjectId) =>
   liveIn(s, project) && s.kind === 'chat'
+// A model_switch that changed the chat's agent, not its model alone: the agent after it has none of the chat's context.
+export const agentSwitch = (e: AgentEvent) => e.type === 'model_switch' && e.from.agent !== e.to.agent
 // The chat's model, one rule for hostd and the clients (the human, 2026-12-05): its last turn that names one (the
-// exact version it ran), else the chat's own choice.
-export const ranModel = (es: readonly SessionEvent[], s: { model?: string }) =>
-  es.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)?.model
-  ?? s.model
+// exact version it ran), else the chat's own choice. A turn of an earlier agent names none of this one's.
+export const ranModel = (es: readonly SessionEvent[], s: { model?: string }) => {
+  const e = es.findLast((x) => (x.type === 'turn_end' && !!x.model) || agentSwitch(x))
+  return (e?.type === 'turn_end' && e.model) || s.model
+}
 // A chat a board post of project may tag (hostd's tags, the app's @ completion): a live one of the project in its feed.
 export const taggable = (
   s: { archivedAt?: number; feedOff?: FeedOff; workspace: { projectId: ProjectId; archivedAt?: number } },
@@ -413,12 +416,14 @@ export interface UsageLimit {
   resuming?: true
 }
 
+export type ChatModel = { agent: AgentKind; model?: string }
+
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
   // chat's first message: the plan of chat planFrom (session.create handed), shown as its mirror block; planTitle: that chat's title, when
   // it is on another host; planComment: the human's words, text's end after the plan. context: the
-  // first send after a move, rewind or fork: the condensed transcript (handoff.ts handoffText) the agent got before text.
+  // first send after a move, rewind, fork or change of agent: the condensed transcript (handoff.ts handoffText) the agent got before text.
   // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
   // got no context.
   | {
@@ -524,6 +529,10 @@ export type AgentEvent =
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   // workspace.switch; from: null when HEAD was detached. rename: hostd's auto-title renamed the branch, no files changed.
   | { type: 'branch_switch'; from: string | null; to: string; rename?: true }
+  // session.configure changed the model or the agent of a chat that has messages. from.model: its choice then, else what
+  // it ran; none: the agent's default. Another agent starts without the chat's context: its first send carries the
+  // condensed transcript (as after a move).
+  | { type: 'model_switch'; from: ChatModel; to: ChatModel }
   // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts). url: the
   // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives. doc: a Claude Doc
   // the agent made (the claude adapter reads its tool's answer, artifacts.html 2b): no file, path and url are its link.
@@ -737,8 +746,8 @@ export interface Session {
   // session.configure keepWarm.
   keepWarm?: true
   handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
-  // A fork with no user event at all since its forked event: session.configure may still change its agent. Any user
-  // event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.
+  // A fork with no user event at all since its forked event: session.configure changes its agent as a new chat's (its
+  // permission and title too). Any user event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.
   agentOpen?: true
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)

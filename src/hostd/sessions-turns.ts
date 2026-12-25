@@ -38,13 +38,14 @@ import {
   titleOf,
   snippetOf,
   liveEvents,
+  agentSwitch,
   branchLine,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { git } from './git.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText } from './handoff.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, writers } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { capHead, capRedacted } from './redact.ts'
@@ -398,7 +399,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     if (e.type === 'said') return said(id, l, e)
     if (e.type === 'model') {
-      db.setSessionOpts(id, { ...db.sessionOpts(id), model: e.model })
+      const opts = db.sessionOpts(id)
+      modelSwitched(must(id), opts.model, e.model)
+      db.setSessionOpts(id, { ...opts, model: e.model })
       return broadcast('session', must(id))
     }
     if (e.type === 'remote_lost') return cx.remote?.lost(id, e.message, e.final)
@@ -596,9 +599,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     startTurn(id)
     l.retrySeq = seq
   }
-  // The chat's events since its last turn began that its agent has not seen: a move, a rewind, a fork.
-  const missed = (id: SessionId, since: number) =>
-    (['moved', 'rewound', 'forked'] as const).map((k) => db.lastEvent(id, k)).filter((x) => x && x.seq > since)
+  // The chat's events since its last turn began that its agent has not seen: a move, a rewind, a fork, its own start in
+  // the chat (a model_switch of the model alone is none).
+  const missed = (id: SessionId, since: number) => {
+    let sw = db.lastEvent(id, 'model_switch')
+    while (sw && sw.seq > since && !agentSwitch(sw)) sw = db.lastEvent(id, 'model_switch', sw.seq)
+    return [sw, ...(['moved', 'rewound', 'forked'] as const).map((k) => db.lastEvent(id, k))].filter(
+      (x) => x !== null && x.seq > since,
+    )
+  }
 
   function hitLimit(id: SessionId, live: Live, e: Extract<AdapterEvent, { type: 'usage_limit' }>) {
     if (live.limitHit || !midTurn(must(id).status)) return
@@ -786,6 +795,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     dropHook,
     nativeMcp,
     nativeOf,
+    modelSwitched,
     RESTARTS,
   } = createAgent(cx, mods, {
     lives,
@@ -800,6 +810,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     liveSession,
     secretsOf,
     dropAsks,
+    dropLimit: (id) => limits.clear(id),
   })
   const { api: handlesApi, heldIn, handleIn, rehome, fromHub, syncHandle } = createHandles(cx, mods)
   const { api: startsApi, newId } = createStarts(cx, mods, {
@@ -997,8 +1008,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const sw = db.lastEvent(s.id, 'branch_switch')
         return !sw || sw.seq <= lastTurn ? '' : branchLine(sw, 'duckdock: ')
       }
-      // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
-      const fresh = missed(s.id, lastTurn)
+      // The first send after a move, rewind, fork or change of agent: the agent starts without the chat's context, so it gets the transcript.
+      const fresh = missed(s.id, lastTurn),
+        switched = fresh.some((e) => e!.type === 'model_switch')
+      const log = fresh.length ? db.events(s.id, 0) : [] // what the transcript is made of
       // A fork's transcript is its source agent's, which a configure may have changed since.
       const forked = db.lastEvent(s.id, 'forked')
       const by = forked && forked.seq > lastTurn ? forked : undefined
@@ -1013,10 +1026,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await retrust(s) // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter)
         l.secrets = secretsNow(l, settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets)
-      // Stored events were redacted with the secrets of their time; redact again with today's, the source agent's too.
-      const secrets = by
-        ? { ...secretsOf(by.agent, s.workspace.projectId, db.sessionOpts(s.id)), ...l.secrets }
-        : l.secrets
+      // Stored events were redacted with the secrets of their time; redact again with today's, the earlier agents' too.
+      const earlier = new Set([...writers(log, s).values()].map((x) => x.agent))
+      const secrets = Object.assign(
+        {},
+        ...[...earlier].map((a) => secretsOf(a, s.workspace.projectId, db.sessionOpts(s.id))),
+        l.secrets,
+      ) as Record<string, string>
       // The agent gets the context as it is stored: a redelivery sends that text again.
       const reused = limit?.replay?.context ?? (again?.type === 'user' ? again.context : undefined)
       // A fork's agent that stayed its source's goes on in a fork of that agent's own session: no transcript. Decided
@@ -1030,19 +1046,28 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         && ((await (l.forking ??= nativeFork(s))) ?? null) === (db.get(s.id)?.agentSessionId ?? false) // still the chat's
       const prior = since() // after the await: a send at once may have stored the outcome
       const forkNow = tried && !prior
-      const native = forkNow || (prior?.type === 'user' && !!prior.native)
+      const native = forkNow || (!switched && prior?.type === 'user' && !!prior.native)
       const context =
         reused
         ?? (fresh.length && !native
           ? redact(
               handoffText({
-                agent: by?.agent ?? s.agent,
-                model: by ? by.model : s.model,
-                events: settings.redactStored(db.events(s.id, 0), secrets),
+                agent: s.agent,
+                model: s.model,
+                events: settings.redactStored(log, secrets),
                 status: await git(mods().dirOf(s.workspace), ['status', '--short']).catch(() => null),
                 notes: [bash, told].filter(Boolean).join('\n\n'),
                 follows: cmd ? 'command' : p.text ? 'text' : undefined,
-                earlier: fresh.some((e) => e!.type !== 'moved'),
+                earlier: fresh.some((e) => e!.type === 'rewound' || e!.type === 'forked'),
+                history: (text) => {
+                  try {
+                    return attachments.history(mods().dirOf(s.workspace), s.id, redact(text, secrets))
+                  } catch (e) {
+                    // a symlink planted there, a full disk: the transcript alone goes
+                    console.warn(`duckdock hostd: history of ${s.id}: ${(e as Error).message}`)
+                    return undefined
+                  }
+                },
               }),
               secrets,
             )
@@ -1110,7 +1135,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const mid = midTurn(must(s.id).status)
       if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
       if (!mid) l.retrySeq = limit?.replay?.seq ?? (ev?.type === 'user' && ev.text === p.text ? ev.seq : undefined)
-      const a = await adapterFor(native ? must(s.id) : s) // must: with the fork's agent session id
+      const a = await adapterFor(native ? must(s.id) : s).catch((e) => {
+        l.ctxSince = lastTurn // no agent got the context (one not signed in, say): the next send carries it
+        throw e
+      }) // must: with the fork's agent session id
       l.ctxSince = undefined
       // a command's run holds the context for the next send; a reused context has none of these runs: they go with the next
       if (!(cmd && ctx && !steers) && !reused) l.ran = l.ran!.slice(took)
@@ -1143,18 +1171,28 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ...msgQueue.api,
     async compact(p: Params<'session.compact'>) {
       await lives.get(p.session)?.ending
+      while (configuring.has(p.session)) await configuring.get(p.session)!.catch(() => {}) // as send
       let s = liveSession(p.session)
-      if (limits.has(s.id)) throw new HostError('busy', 'chat is waiting after a usage limit')
-      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
-      if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
-      const a = await adapterFor(s)
-      if (!a.compact) throw new Error(`${s.agent} cannot compact a session`)
-      s = liveSession(p.session) // re-read after the start: a send may have begun a turn meanwhile
-      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
-      append(s.id, { type: 'user', text: '/compact' })
-      startTurn(s.id)
-      a.compact()
-      return {}
+      const l = live(s.id)
+      const run = async () => {
+        if (limits.has(s.id)) throw new HostError('busy', 'chat is waiting after a usage limit')
+        if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+        if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
+        const a = await adapterFor(s)
+        if (!a.compact) throw new Error(`${s.agent} cannot compact a session`)
+        s = liveSession(p.session) // re-read after the start: a send may have begun a turn meanwhile
+        if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+        append(s.id, { type: 'user', text: '/compact' })
+        startTurn(s.id)
+        a.compact()
+        return {}
+      }
+      const ran = (l.compacting = run())
+      try {
+        return await ran
+      } finally {
+        if (l.compacting === ran) l.compacting = undefined
+      }
     },
 
     // Asks a running agent; starts one only for an idle chat, and quietly. One without commands (AGENT_TRAITS): nothing spawned.

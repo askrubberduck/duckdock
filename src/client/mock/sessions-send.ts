@@ -5,7 +5,16 @@ import { checkFiles } from '../../hostd/files.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { sha256 } from '../../kit.ts'
-import { CODEX_PLAN, MAX_QUEUED, HostError, queueHolds, sendStatusOf, steersOn, titleOf } from '../../protocol.ts'
+import {
+  agentSwitch,
+  CODEX_PLAN,
+  MAX_QUEUED,
+  HostError,
+  queueHolds,
+  sendStatusOf,
+  steersOn,
+  titleOf,
+} from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
@@ -88,11 +97,11 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
     const title = s.title === s.workspace.name && titleOf(text)
     if (title) retitle(host, s, title)
     if (text.startsWith('suggest ')) guesses.set(s.id, text.slice(8))
-    // hostd's: the first send after a fork, rewind or move (the newest of them after the last turn_start) has context
+    // hostd's: the first send after a fork, rewind, move or change of agent (the newest of them after the last turn_start) has context
     const evs = log.get(s.id) ?? []
     const lastTurn = evs.findLast((e) => e.type === 'turn_start')?.seq ?? 0
     const fresh = evs.findLast(
-      (e) => (e.type === 'forked' || e.type === 'rewound' || e.type === 'moved') && e.seq > lastTurn,
+      (e) => (e.type === 'forked' || e.type === 'rewound' || e.type === 'moved' || agentSwitch(e)) && e.seq > lastTurn,
     )
     // hostd's native fork (sessions-turns.ts send): decided once, at a turn's end the agent marked, its agent the source's
     const prior = fresh?.type === 'forked' ? evs.findLast((e) => e.type === 'user' && e.seq > fresh.seq) : undefined
@@ -111,12 +120,13 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
       : fresh
         && !native
         && handoffText({
-          agent: fresh.type === 'forked' ? fresh.agent : s.agent,
-          model: fresh.type === 'forked' ? fresh.model : modelNow(host, s.id),
+          agent: s.agent,
+          model: modelNow(host, s.id),
           events: evs,
           status: ' M src/app.ts\n?? src/log.ts\n',
           follows: p.text ? 'text' : undefined,
-          earlier: fresh.type !== 'moved',
+          earlier: fresh.type === 'forked' || fresh.type === 'rewound',
+          history: () => `.duckdock/attachments/${s.id}/history.md`, // hostd writes it there
         })
     reviewAgain(host, s)
     const steps = turn(host, p.session, p.text, true, refs, docs)

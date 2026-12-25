@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import { movedChats } from '../params-workspace-schema.ts'
 import {
   AGENTS,
@@ -43,6 +44,7 @@ import {
   worktreeList,
   worktreeRemove,
 } from './git.ts'
+import { writerAt } from './handoff.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
@@ -51,11 +53,6 @@ import { sessionOptsOf } from './settings-layers.ts'
 // A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, must, redact, broadcast } = cx
-  // A fork's model: the source's layer, else the model its last turn ran.
-  const modelOf = (src: Session, copied: SessionEvent[]) =>
-    src.model
-    ?? copied.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)
-      ?.model
   const forkTitle = (title: string) => (title.endsWith(' · fork') ? title : `${title} · fork`)
   // A fork's chat id gets the events up to its cut, then its forked event. A message unresolved at the cut stays the
   // source's to resolve: the copy is closed, never a second chance.
@@ -203,8 +200,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
               fork: {
                 session: src.id,
                 at: p.copy.seq,
-                agent: src.agent,
-                ...((m) => m && { model: m })(modelOf(src, copied)),
+                ...writerAt(db.events(src.id, 0), p.copy.seq, { agent: src.agent, model: src.model }),
                 title: settings.redactStored(
                   src.title,
                   mods().secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)),
@@ -415,6 +411,12 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       if (db.has(id)) {
         const last = must(id).lastSeq
         for (const e of c.events) if (e.seq > last) db.insertEvent(id, remap(e))
+        // back as it is there: its agent and its picks may have changed. Its permission here, or a stricter one.
+        const was = must(id)
+        db.setAgent(id, c.agent, was.permission === 'bypass' ? c.permission : was.permission, was.title)
+        const { model: _m, effort: _e, fast: _f, options: _o, plan: _p, keepWarm, ...own } = db.sessionOpts(id)
+        const { env: _env, ...picks } = sessionOptsOf(c.opts)
+        db.setSessionOpts(id, { ...own, ...picks, ...(keepWarm && AGENT_TRAITS[c.agent].keepWarm && { keepWarm }) })
         mods().resetAgent(id)
       } else {
         const from = c.opts.handoffFrom
@@ -748,8 +750,12 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         }
       }
       const copied = db.events(src.id, 0, undefined, p.seq + 1)
-      const model = modelOf(src, copied)
-      seed(s.id, copied, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
+      seed(s.id, copied, {
+        type: 'forked',
+        from: src.id,
+        at: p.seq,
+        ...writerAt(db.events(src.id, 0), p.seq, { agent: src.agent, model: src.model }),
+      })
       if (!p.sub) mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent }) // a subchat leaves its parent's log alone
       if (p.ask)
         try {

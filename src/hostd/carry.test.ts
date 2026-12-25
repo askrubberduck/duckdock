@@ -851,6 +851,7 @@ describe('move back', () => {
     for (const text of ['on b 1', 'on b 2']) {
       await b.call('session.send', { session: sb.id, text })
       await waitStatus(b, sb.id, 'idle')
+      if (text === 'on b 1') await b.call('session.configure', { session: sb.id, agent: 'codex' })
     }
     await git(wb.dir, ['add', '-A'])
     await commit(wb.dir, 'committed on b')
@@ -870,7 +871,7 @@ describe('move back', () => {
     expect(await git(src, ['for-each-ref', 'refs/duckdock-checkpoints/archive-*', 'refs/duckdock-move'])).toBe('')
     const chats = await a.call<Session[]>('session.list')
     expect(chats.map((s) => s.id)).toEqual([sa.id])
-    expect(chats[0]).toMatchObject({ agentSessionId: null, status: 'idle' })
+    expect(chats[0]).toMatchObject({ agent: 'codex', agentSessionId: null, status: 'idle' }) // its agent there
     const merged = await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })
     const strip = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e)
     // original + moved (on b) + b's two turns, then moved (back here); every seq once.
@@ -878,7 +879,9 @@ describe('move back', () => {
     expect(strip(merged.slice(0, original.length))).toEqual(strip(original))
     expect(types(merged.slice(original.length))).toEqual([
       'moved',
-      ...Array(2).fill(types(original).slice(0, 6)).flat(),
+      ...types(original).slice(0, 6),
+      'model_switch',
+      ...types(original).slice(0, 6),
       'moved',
     ])
     expect(merged.map((e) => e.seq)).toEqual(merged.map((_, i) => i + 1))

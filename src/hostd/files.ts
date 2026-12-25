@@ -8,6 +8,7 @@ import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../pro
 import { bytesOf, type TakeBlob } from './images.ts'
 
 const ATTACHMENTS = '.duckdock/attachments'
+const HISTORY = 'history.md' // no attachment's name: theirs start with a hash
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
 export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: string; buf: Buffer; n?: number }[] =>
   (v ?? []).map((x, i) => ({
@@ -75,6 +76,14 @@ export function createFiles(home: string) {
         paths.push(`${ATTACHMENTS}/${session}/${id}`)
       }
       return { refs, paths }
+    },
+    // The chat's whole history as text, for an agent that got a condensed transcript (handoff.ts): written anew each
+    // time, by store's rules. Its path relative to dir.
+    history(dir: string, session: string, text: string): string {
+      const path = join(workDir(dir, session), HISTORY)
+      rmSync(path, { force: true })
+      writeFileSync(path, text, { mode: 0o600, flag: 'wx' })
+      return `${ATTACHMENTS}/${session}/${HISTORY}`
     },
     // Materializes already-staged canonical files into the worktree right before delivery to the agent.
     materialize(dir: string, session: string, refs: FileRef[]): string[] {

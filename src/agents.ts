@@ -388,6 +388,36 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
   if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
 
+// What keeps a chat's agent as it is (session.configure agent), hostd's rule, the mock's and the clients': kind, a
+// factory or review chat, picked for its role; released; turn, one runs or a limit's resume is on its way; background,
+// tasks that would end with the agent. A fork before its first message (Session.agentOpen) is never held.
+export type AgentHeld = 'kind' | 'released' | 'turn' | 'background'
+export const agentHeld = (
+  s: Pick<Session, 'agentOpen' | 'kind' | 'status' | 'bg'> & { resuming?: boolean },
+): AgentHeld | undefined =>
+  s.agentOpen
+    ? undefined
+    : s.kind !== 'chat'
+      ? 'kind'
+      : s.status === 'released'
+        ? 'released'
+        : midTurn(s.status) || s.resuming
+          ? 'turn'
+          : s.bg
+            ? 'background'
+            : undefined
+const HELD: Record<AgentHeld, string> = {
+  kind: 'a factory or review chat keeps its agent',
+  released: 'the chat is released; reclaim it first',
+  turn: "a chat's agent changes only between turns; finish or interrupt the turn first",
+  background: 'the agent has background tasks that would end with it; stop them first',
+}
+export const agentSwitchCheck = (s: Parameters<typeof agentHeld>[0], p: { permission?: unknown }) => {
+  const held = agentHeld(s)
+  if (held) throw new HostError(held === 'kind' ? 'refused' : 'busy', HELD[held])
+  if (p.permission && !s.agentOpen) throw new HostError('refused', 'a chat with messages keeps its permission')
+}
+
 // session.remote's on (hostd and the mock); off is never refused.
 export const REMOTE_CLAUDE_ONLY = 'only a Claude chat can use it; open this chat in the duckdock remote panel'
 // open: its agent has not read the chat's history (a fork, a rewind, a move): the next message from duckdock brings it.
@@ -406,6 +436,12 @@ export const canRemote = (s: Pick<Session, 'agent' | 'remote'>) => AGENT_TRAITS[
 export const planning = (s: Pick<Session, 'agent' | 'plan' | 'options'>) => {
   const { planPick }: AgentTraits = AGENT_TRAITS[s.agent]
   return !!s.plan || Object.entries(planPick ?? {}).some(([id, v]) => s.options?.[id] === v)
+}
+
+// What puts an agent in its plan mode, as session opts: duckdock's, or its own pick.
+export const planPicks = (a: AgentKind): Pick<Session, 'plan' | 'options'> => {
+  const { plan, planPick }: AgentTraits = AGENT_TRAITS[a]
+  return plan ? { plan: true } : { ...(planPick && { options: { ...planPick } }) }
 }
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.

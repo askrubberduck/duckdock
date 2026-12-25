@@ -44,6 +44,7 @@ export interface Live {
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
   limitHit?: boolean
   retrySeq?: number
+  compacting?: Promise<unknown> // session.compact starting the agent, till its turn begins: a change of agent waits
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
   restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn

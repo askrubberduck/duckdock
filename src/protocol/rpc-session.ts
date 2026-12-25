@@ -20,8 +20,10 @@ export interface SessionMethods {
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
   // options: merged per id (null: back to the agent's default); an id or value the cached listing lacks is refused. An
   // agent that can't switch one live restarts (resuming its session) before the next turn, after its background tasks.
-  // agent: only while Session.agentOpen; the chat takes the new agent's settings (model, effort, fast, options and plan
-  // as given, permission as given or its default) and the title gets the agent (handoffTitle).
+  // agent: the chat goes on with that agent, on its settings (model, effort, fast, options and plan as given). Its next
+  // send carries the condensed transcript. While Session.agentOpen: permission as given or the agent's default, and the
+  // title gets the agent (handoffTitle). Else: only at rest (agentHeld), the title and the permission stay (ask where the
+  // agent refuses to start in it), permission is refused, a usage limit's wait ends, a model_switch event says it.
   // aside false: an aside (Session.aside) becomes a plain subchat; true is refused (only session.fork ask makes one).
   'session.configure': Session
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a

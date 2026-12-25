@@ -559,11 +559,8 @@ export function createScanner(o: {
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
     LEFT JOIN projects p ON p.id = w.project_id
-    WHERE s.agent = ?1
-      AND (
-        s.agent_session_id = ?2
-        OR s.id = (SELECT session_id FROM agent_sessions a WHERE a.agent = ?1 AND a.agent_session = ?2)
-      )
+    WHERE (s.agent = ?1 AND s.agent_session_id = ?2)
+      OR s.id = (SELECT session_id FROM agent_sessions a WHERE a.agent = ?1 AND a.agent_session = ?2)
   `)
   // A prompt's first transcript: a fork's (claude --fork-session) copies of its source's turns keep their lines' uuids
   // under the fork's session id, so a prompt another agent session claimed is a copy.
