@@ -7,6 +7,7 @@ paths:
   - "src/hostd/screen*.ts"
   - "src/hostd/server-screen.ts"
   - "src/hostd/android-*.ts"
+  - "src/hostd/device-*.ts"
   - "src/hostd/scrcpy.ts"
   - "src/client/screens.ts"
   - "src/app/screen*"
@@ -17,6 +18,8 @@ paths:
 - A workspace has a page, and a screen for each device that the human opens in it. `src/hostd/screens.ts` owns their
   viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
   `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows.
+- What is the same for each device is in `src/hostd/screen-device.ts`: viewers, frames, elements, pins, input. A kind of
+  device is a `DeviceDriver`.
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
   kind `refused`. A paired device opens it with the same permission as a page.
 - A chat that only reads or is in plan mode looks, and hostd refuses its `screen.open` and `screen.act` (`actor`).
@@ -28,7 +31,7 @@ paths:
 - hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never
   a port. Take off each `adb forward`, `adb reverse` and file on the device at the end, but
   no `adb reverse` that was there before.
-- A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/android-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
+- A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/device-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
   A dump takes the device a second and one runs at a time: look only while a viewer follows pins or asks.
 - `uiautomator dump` holds the screen's words: remove its file at once. Read only the log of the app that shows.
 - Test a device by hand, or name its serial in `ANDROID` for the test.
