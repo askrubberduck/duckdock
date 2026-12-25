@@ -378,6 +378,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         memAvailable: 6 * 2 ** 30,
         ownMem: procs.reduce((n, r) => n + r.rss, 0),
         gpu: null,
+        disks: [
+          { mount: '/', total: 460 * 2 ** 30, free: 10 * 2 ** 30 },
+          { mount: '/data', total: 2 * 2 ** 40, free: 0.8 * 2 ** 40 },
+        ],
+        io: { read: 12.4 * mb, write: 3.1 * mb },
+        net: { rx: 1.2 * mb, tx: 240 * 1024 },
       }
       return { procs, load, hist: Array<typeof load>(LOAD_HISTORY).fill(load) }
     },

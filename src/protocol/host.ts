@@ -104,6 +104,15 @@ export interface HostLoad {
   memAvailable: number // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
   ownMem: number // bytes (duckdock process tree RSS)
   gpu: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
+  // Each absent when hostd cannot read it, and from a hostd before 0.14.0.
+  disks?: HostDisk[] // local file systems, / first
+  io?: { read: number; write: number } // bytes/s since the previous sample, over the physical disks
+  net?: { rx: number; tx: number } // bytes/s since the previous sample, over the physical interfaces
+}
+export interface HostDisk {
+  mount: string
+  total: number // bytes, without those kept for root
+  free: number // bytes a process without root can write
 }
 export const LOAD_HISTORY = 30 // load samples hostd keeps, one each LOAD_EVERY_MS: a spark's points
 export const LOAD_EVERY_MS = 2000

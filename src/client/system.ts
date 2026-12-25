@@ -17,13 +17,18 @@ interface LoadRow {
 
 // One owner of host load thresholds across resources, settings and factory: <50% ok, 50-79% warn, >=80% err (HOT).
 const LOAD_AT = [50, 80] as const
-const loadLevel = (share: number): LoadLevel =>
-  share * 100 >= LOAD_AT[1] ? 'err' : share * 100 >= LOAD_AT[0] ? 'warn' : 'ok'
+// A disk's: half full is normal, and a full one stops the work.
+export const DISK_AT = [80, 90] as const
+type LoadAt = readonly [number, number]
+const loadLevel = (share: number, at: LoadAt = LOAD_AT): LoadLevel =>
+  share * 100 >= at[1] ? 'err' : share * 100 >= at[0] ? 'warn' : 'ok'
 
-const G = 2 ** 30,
+const T = 2 ** 40,
+  G = 2 ** 30,
   M = 2 ** 20
-// Compact memory for locked 5-char columns: 1.15G, 18.4G, 128G, 640M.
+// Compact bytes for locked 5-char columns: 1.15G, 18.4G, 128G, 640M, 1.8T.
 function compactMem(b: number) {
+  if (b >= 1000 * G) return `${(b / T).toFixed(1)}T`
   if (b >= 100 * G) return `${Math.round(b / G)}G`
   if (b >= 10 * G) return `${(b / G).toFixed(1)}G`
   if (b >= G) return `${(b / G).toFixed(2)}G`
@@ -77,8 +82,52 @@ export function loadRows(s: HostLoad): LoadRow[] {
   ]
 }
 
+// A row for each of the host's disks, / first. No history: a disk fills too slowly for a spark.
+export const diskRows = (s: HostLoad) =>
+  (s.disks ?? []).map(({ mount, total, free }) => {
+    const share = total ? 1 - free / total : 0
+    return {
+      mount,
+      allText: compactMem(total - free),
+      allShare: share,
+      level: loadLevel(share, DISK_AT),
+      spec: t('procs.diskFree', { free: compactMem(free), total: compactMem(total) }),
+    }
+  })
+
+const rate = (b: number) =>
+  t('procs.perSec', {
+    n: b >= 100 * M ? compactMem(b) : b >= M ? `${(b / M).toFixed(1)}M` : `${Math.round(b / 1024)}K`,
+  })
+// Disk I/O and network as both directions' rates. They have no full load, so no meter: the series is each sample's sum
+// against the history's highest.
+export function flowRows(hist: readonly HostLoad[]) {
+  const row = (key: 'io' | 'net', labels: [string, string], of: (s: HostLoad) => [number, number] | undefined) => {
+    const last = hist.at(-1)
+    const now = last && of(last)
+    if (!now) return []
+    const sums = hist.flatMap((s) => {
+      const x = of(s)
+      return x ? [x[0] + x[1]] : []
+    })
+    const top = Math.max(...sums, 1)
+    return [
+      { key, facts: labels.map((label, i) => ({ label, value: rate(now[i]!) })), series: sums.map((x) => x / top) },
+    ]
+  }
+  return [
+    ...row('io', [t('procs.read'), t('procs.write')], (s) => s.io && [s.io.read, s.io.write]),
+    ...row('net', [t('procs.rx'), t('procs.tx')], (s) => s.net && [s.net.rx, s.net.tx]),
+  ]
+}
+
 // Ticks for the composite bar: duckdock's accent slice inside overall load; each tick's heat by its position.
-export function loadCells(ownShare: number, allShare: number, count = 20): { c: LoadCell; heat: number }[] {
+export function loadCells(
+  ownShare: number,
+  allShare: number,
+  count = 20,
+  at: LoadAt = LOAD_AT,
+): { c: LoadCell; heat: number }[] {
   const allPos = Math.min(1, Math.max(0, allShare)) * count
   const full = Math.floor(allPos),
     hasHalf = allPos - full >= 0.25 && full < count
@@ -86,7 +135,7 @@ export function loadCells(ownShare: number, allShare: number, count = 20): { c: 
   const own = ownShare > 0 ? Math.min(Math.max(1, Math.round(ownRaw)), Math.max(1, full + (hasHalf ? 1 : 0))) : 0
   return Array.from({ length: count }, (_, i) => ({
     c: i < own ? 'own' : i < full ? 'all' : i === full && hasHalf ? 'half' : 'off',
-    heat: heatAt(((i + 0.5) / count) * 100, LOAD_AT),
+    heat: heatAt(((i + 0.5) / count) * 100, at),
   }))
 }
 

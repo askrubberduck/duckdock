@@ -1026,6 +1026,11 @@ html.phone .lspec-row {
   text-align: right;
   white-space: normal; /* a long CPU name: whole, on two lines */
 }
+html.phone .lspec-row > .trunc {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
 html.phone .procs > header {
   flex-wrap: wrap;
 }

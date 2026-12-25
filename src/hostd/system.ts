@@ -1,11 +1,20 @@
-import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, statfs } from 'node:fs/promises'
 import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
 
 import { z } from 'zod'
 
 import { ttlCache } from '../cache.ts'
 import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
-import { type HostLoad, type HostProc, type HostProcs, type HostSystem, LOAD_HISTORY, VERSION } from '../protocol.ts'
+import {
+  type HostDisk,
+  type HostLoad,
+  type HostProc,
+  type HostProcs,
+  type HostSystem,
+  LOAD_HISTORY,
+  VERSION,
+} from '../protocol.ts'
 import { runFile } from './proc.ts'
 import { buildProcs, ownTotals, sampleProcs, type ProcRow } from './procs.ts'
 
@@ -93,8 +102,119 @@ async function gpu(): Promise<HostGpu | null> {
   return r?.code === 0 ? parseNvidiaSmi(r.stdout) : null
 }
 
+const mac = process.platform === 'darwin'
+const text = async (file: string, argv: string[]) => {
+  if (!mac) return readFile(file, 'utf8').catch(() => '')
+  const r = await runFile(argv, { timeoutMs: 5000 }).catch(() => null)
+  return r?.code === 0 ? r.stdout : ''
+}
+
+// Where the local file systems are mounted, / first, one mount for each device: a bind mount repeats its device, and an
+// APFS container's volumes share their space. Network ones stay out: statfs hangs while their server is down.
+export function parseMounts(out: string, darwin: boolean): string[] {
+  const at = new Map<string, string>()
+  const rows = out.split('\n').flatMap((l) => {
+    const m = l.match(darwin ? /^(\S+) on (.+) \((.*)\)$/ : /^(\S+) (\S+) /)
+    if (!m) return []
+    // Linux writes a space in a path as \040
+    const mount = darwin ? m[2]! : m[2]!.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)))
+    return [{ dev: m[1]!, mount, flags: m[3] ?? '' }]
+  })
+  for (const { dev, mount, flags } of rows.sort((a, b) => (a.mount < b.mount ? -1 : 1))) {
+    // macOS: the system's own volumes and simulator images are elsewhere; a read-only one is an opened disk image
+    const shown = darwin
+      ? dev.startsWith('/dev/') && mount.startsWith('/Volumes/') && !/\bread-only\b/.test(flags)
+      : /^\/dev\/(?!loop)/.test(dev) && !mount.startsWith('/etc/') // a container's bind-mounted files
+    const key = flags.startsWith('apfs') ? dev.replace(/(disk\d+)s.*$/, '$1') : dev
+    if ((mount === '/' || shown) && !at.has(key)) at.set(key, mount)
+  }
+  return [...at.values()]
+}
+async function disks(): Promise<HostDisk[]> {
+  const mounts = parseMounts(await text('/proc/self/mounts', ['mount']), mac)
+  const all = await Promise.all(
+    mounts.map(async (mount) => {
+      const s = await statfs(mount).catch(() => null)
+      // ext4 keeps blocks for root: neither used nor free, as in df's share
+      return s?.blocks ? [{ mount, total: (s.blocks - s.bfree + s.bavail) * s.bsize, free: s.bavail * s.bsize }] : []
+    }),
+  )
+  return all.flat()
+}
+
+// Bytes in and out since the boot. null: nothing to count.
+type Bytes = [number, number]
+const sumBytes = (xs: Bytes[]): Bytes | null =>
+  xs.length ? xs.reduce<Bytes>(([a, b], [x, y]) => [a + x, b + y], [0, 0]) : null
+
+// Linux's /proc/diskstats: partitions, dm and md count the bytes of their disk again, so only what physical says is one.
+export const parseDiskstats = (out: string, physical: (name: string) => boolean) =>
+  sumBytes(
+    out.split('\n').flatMap((l): Bytes[] => {
+      const f = l.trim().split(/\s+/)
+      return f.length > 9 && physical(f[2]!) ? [[Number(f[5]) * 512, Number(f[9]) * 512]] : [] // its sector is always 512
+    }),
+  )
+// macOS's ioreg, a block a driver with its media's name below: a disk image's bytes are its disk's too.
+export const parseIoreg = (out: string) =>
+  sumBytes(
+    out.split(/^\+-o /m).flatMap((b): Bytes[] => {
+      const n = (k: string) => b.match(new RegExp(`"Bytes \\(${k}\\)"=(\\d+)`))?.[1]
+      const read = n('Read'),
+        write = n('Write')
+      return read && write && !/disk image media/i.test(b) ? [[Number(read), Number(write)]] : []
+    }),
+  )
+export const parseNetDev = (out: string, physical: (name: string) => boolean) =>
+  sumBytes(
+    out.split('\n').flatMap((l): Bytes[] => {
+      const [name = '', rest] = l.split(':')
+      const f = rest?.trim().split(/\s+/)
+      return f && physical(name.trim()) ? [[Number(f[0]), Number(f[8])]] : []
+    }),
+  )
+// macOS's netstat -ibn: an interface's <Link#> row counts it whole; its address may be missing, so from the end.
+export const parseNetstat = (out: string) =>
+  sumBytes(
+    out.split('\n').flatMap((l): Bytes[] => {
+      const f = l.trim().split(/\s+/)
+      return /^en\d+\*?$/.test(f[0]!) && f[2]?.startsWith('<Link#') ? [[Number(f.at(-5)), Number(f.at(-2))]] : []
+    }),
+  )
+
+// A reader of bytes/s since its previous read; null on the first one and after a failed one.
+function rates(read: () => Promise<Bytes | null>) {
+  let prev: { at: number; n: Bytes } | null = null
+  return async (): Promise<Bytes | null> => {
+    const n = await read(),
+      was = prev,
+      at = performance.now()
+    prev = n && { at, n }
+    if (!n || !was) return null
+    const per = (i: 0 | 1) => Math.max(0, ((n[i] - was.n[i]) * 1000) / (at - was.at)) // less: a disk or interface went
+    return [per(0), per(1)]
+  }
+}
+const ioRate = rates(async () => {
+  const out = await text('/proc/diskstats', ['ioreg', '-rc', 'IOBlockStorageDriver', '-w0', '-d2'])
+  return mac ? parseIoreg(out) : parseDiskstats(out, (x) => existsSync(`/sys/block/${x}/device`))
+})
+const netRate = rates(async () => {
+  const out = await text('/proc/net/dev', ['netstat', '-ibn'])
+  const card = (x: string) => existsSync(`/sys/class/net/${x}/device`)
+  // a card under another card (Azure's VF): the upper one counts its bytes too
+  return mac ? parseNetstat(out) : parseNetDev(out, (x) => card(x) && !card(`${x}/master`))
+})
+
 async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
-  const [rows, memAvailable, hostGpu] = await Promise.all([sampleProcs(), available(), gpu()])
+  const [rows, memAvailable, hostGpu, fs, io, net] = await Promise.all([
+    sampleProcs(),
+    available(),
+    gpu(),
+    disks(),
+    ioRate(),
+    netRate(),
+  ])
   const cpuUsage = hostCpuUsage(),
     cores = cpus().length,
     c0 = cpus()[0]
@@ -109,6 +229,9 @@ async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
       memTotal: totalmem(),
       memAvailable,
       gpu: hostGpu,
+      ...(fs.length && { disks: fs }),
+      ...(io && { io: { read: io[0], write: io[1] } }),
+      ...(net && { net: { rx: net[0], tx: net[1] } }),
     },
   }
 }
