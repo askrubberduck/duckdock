@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Groups, a group's folders over the mock with a hub: made, edited, allowed here and deleted.
+// Settings › Hosts, a group's folders over the mock with a hub: made, edited, allowed here and deleted.
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'

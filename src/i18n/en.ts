@@ -4742,9 +4742,6 @@ export const en = {
   'groups.moveWaits': '{host} moves here when it is online. Click to cancel.',
   'groups.varsCount': '{n} variable|{n} variables',
   'groups.toEnv': 'Open Environment',
-  'groups.selected': '{n} host selected|{n} hosts selected',
-  'groups.assign': 'Move to group…',
-  'groups.selectAll': 'Select all hosts',
   'env.shared': 'Shared',
   'vault.send': 'Send to "{group}"',
   'kits.intro':

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: app (this browser, every host), agents,
 // work, projects (one row per repo across hosts, sidebar.ts's groups; a page in tabs, SUBS, a copy picked in its head),
-// hosts (one page each, in tabs: overview, ssh, behaviour; then the hub), host groups and access. Per-host pages
-// (PER_HOST) show a row per host (HOST_ROWS, an All hosts form above on APP_ROWS); a pick never switches the app's
+// hosts (one page each, in tabs: overview, ssh, behaviour; the host groups under their list; then the hub) and
+// access. Per-host pages (PER_HOST) show a row per host (HOST_ROWS, an All hosts form above on APP_ROWS); a pick never switches the app's
 // current host. Factory edits the app layer, its hosts' slots each host's. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
@@ -10,8 +10,6 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { groupList, kitSource } from '../client/kit-look.ts'
-import { useGroups } from '../client/kit-reads.ts'
 import { AGENT_NAME, fmtTime } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
@@ -61,10 +59,10 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 const PERSONAL = ['general', 'appearance', 'notifications', 'remote'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
 const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
-const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'archive'] as const
+const FLEET = ['projects', 'hosts', 'hub', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'remote', 'mcp']
+const BETA: readonly string[] = ['board', 'artifacts', 'mcp']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
@@ -107,7 +105,6 @@ const ICON = {
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
-  groups: 'layers',
   kits: 'archive',
   archive: 'trash',
   remote: 'plug',
@@ -248,7 +245,6 @@ export function Settings({
 
   const h = state.hosts.find((x) => x.name === host)
   const repos = repoRows()
-  const kitGroups = useGroups(kitSource() ?? '')
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
@@ -420,13 +416,11 @@ export function Settings({
       ? String(repos.length)
       : k === 'hosts'
         ? String(state.hosts.length)
-        : k === 'groups'
-          ? kitGroups && String(groupList(kitGroups).length)
-          : BETA.includes(k)
-            ? t('settings.beta')
-            : EXPERIMENTAL.includes(k)
-              ? t('settings.experimental')
-              : null
+        : BETA.includes(k)
+          ? t('settings.beta')
+          : EXPERIMENTAL.includes(k)
+            ? t('settings.experimental')
+            : null
   const items = (ks: readonly PageK[]) =>
     shown(ks).map((k) => {
       const meta = metaOf(k)
@@ -690,6 +684,10 @@ export function Settings({
                     close={() => setRmOff(null)}
                   />
                 )}
+                <GroupsPage
+                  client={client}
+                  toEnv={() => go({ k: 'env' })}
+                />
               </>
             )}
             {page.k === 'board' && (
@@ -719,12 +717,6 @@ export function Settings({
               <McpPage
                 client={client}
                 copy={locked}
-              />
-            )}
-            {page.k === 'groups' && (
-              <GroupsPage
-                client={client}
-                toEnv={() => go({ k: 'env' })}
               />
             )}
             {page.k === 'kits' && (

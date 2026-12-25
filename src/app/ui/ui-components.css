@@ -195,25 +195,6 @@ html:is(.phone, .tablet) .topbar {
   border-left: 1px solid var(--border);
   container-type: inline-size;
 }
-/* BulkBar: inverted bar for a multi-selection */
-.bulk-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) 14px;
-  background: var(--fg);
-  color: var(--bg);
-}
-.bulk-bar .btn {
-  border-color: color-mix(in srgb, var(--bg) 35%, transparent);
-  color: var(--bg);
-  background: transparent;
-  box-shadow: none;
-}
-.bulk-bar .btn:hover {
-  background: color-mix(in srgb, var(--bg) 14%, transparent);
-}
 /* Inspector head and body; flush: rows edge to edge */
 .insp-head {
   display: flex;

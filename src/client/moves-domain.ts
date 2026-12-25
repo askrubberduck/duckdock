@@ -1,4 +1,4 @@
-// The host moves domain (eddy): a host's move into a group that waits for the host to connect (Settings › Groups), by
+// The host moves domain (eddy): a host's move into a group that waits for the host to connect (Settings › Hosts), by
 // host name. kit-reads.ts writes and applies them; the app keeps them in its storage (prefs.ts movesPref).
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
