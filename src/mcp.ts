@@ -451,7 +451,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.open',
     description:
-      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look.",
+      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look. Refused in plan mode.",
     args: PARAMS['screen.open'].omit({ ...noToken, device: true, app: true }).extend({ go: pageGo }),
     send: withToken,
     text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,
@@ -462,7 +462,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.act',
     description:
-      "Click, type, press a key or scroll on the workspace's screen. Take ref from screen_look; it scrolls to the element itself. The human's own input takes the screen: your act is then refused for some seconds. Never type a password: ask the human to sign in on the screen.",
+      "Click, type, press a key or scroll on the workspace's screen. Take ref from screen_look; it scrolls to the element itself. The human's own input takes the screen: your act is then refused for some seconds. Never type a password: ask the human to sign in on the screen. Refused in plan mode.",
     args: PARAMS['screen.act'].omit({ ...noToken, device: true }),
     send: withToken,
     text: (r) => `Done; screen_look shows the page now. ${SCREEN_DATA}\n${pageLine(r)}`,
@@ -473,7 +473,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.open',
     description:
-      "Start an app or open a web page on the Android device that the human opened on this workspace's screen, or go back, home or to the recent apps. localhost is this host there too. The human is asked each time. screen_look then shows the device.",
+      "Start an app or open a web page on the Android device that the human opened on this workspace's screen, or go back, home or to the recent apps. localhost is this host there too. The human is asked each time. screen_look then shows the device. Refused in plan mode.",
     args: PARAMS['screen.open'].omit({ ...noToken, device: true, size: true }).extend({ go: deviceGo }),
     send: (a, token) => ({ ...a, token, device: true }),
     text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,
@@ -484,7 +484,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.act',
     description:
-      "Tap, type, press a key or scroll on the Android device on the workspace's screen. Take ref from screen_look. The human is asked each time, so do no more than the task needs. Never type a password.",
+      "Tap, type, press a key or scroll on the Android device on the workspace's screen. Take ref from screen_look. The human is asked each time, so do no more than the task needs. Never type a password. Refused in plan mode.",
     args: PARAMS['screen.act'].omit({ ...noToken, device: true }),
     send: (a, token) => ({ ...a, token, device: true }),
     text: (r) => `Done; screen_look shows the device now. ${SCREEN_DATA}\n${pageLine(r)}`,
