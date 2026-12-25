@@ -756,13 +756,15 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 - `.cm-card`, `.inline-cmt`: a review comment, on its own or under its line.
 - `.mention`: a name in a feed post. `.trust`: a project's trust shield. `.proj-ic`: a project's icon.
 - `.word-bar`, `.pword`: a command's words. The human picks how many of them a permission rule keeps.
-- `.ver`: a version with its update ring.
+- `.ver`: a version with its ring. The ring's arrow always points down: it updates or installs.
 - `.sheet`: a phone's bottom sheet.
 
 ### 7.2 Rail
 
 - `.rail.side` on `--surface-1` with a `--border` right edge.
 - Head: the host switch and a host browser button. Under Tauri it is the title bar.
+- Host switch popup (`.host-pop`): a row a host. A host with newer tools has the version's ring, as the host
+  card does. It updates all of them.
 - Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a
   workspace or a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.

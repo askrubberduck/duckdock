@@ -1,17 +1,17 @@
 /** @jsxImportSource react */
-// A tool's version on a host (client/installs.ts versionLook): the number and a ring that acts. The ring's arrow
-// updates (or, down, installs), a running arc opens the log, red with "!" retries (stopped at sudo: opens a
+// A tool's version on a host (client/installs.ts versionLook): the number and a ring that acts. The ring's arrow, down
+// everywhere, updates or installs, a running arc opens the log, red with "!" retries (stopped at sudo: opens a
 // terminal); the target and the error are in its tip. While an update goes, its target shows at once, green italic;
 // a success shows a check for a while. One queued behind another op of its host says so in its tip.
 import { useEffect, useState } from 'react'
 
-import { versionLook } from '../../client/installs.ts'
+import { newerOf, updateAll, versionLook } from '../../client/installs.ts'
+import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 import type { Tool, ToolStatus } from '../../protocol.ts'
 
 const GLYPH = {
-  up: 'M8 10.8V5.4M5.7 7.6 8 5.3l2.3 2.3',
   down: 'M8 5.2v5.4M5.7 8.4 8 10.7l2.3-2.3',
   bang: 'M8 4.9v3.7M8 10.9v.2',
   check: 'M4.6 8.3l2.2 2.2 4.6-4.8',
@@ -43,6 +43,54 @@ const Ring = ({ glyph, spin }: { glyph: keyof typeof GLYPH; spin?: boolean }) =>
   </svg>
 )
 
+// The same mark, shown only: duckdock's own update (panes/toasts.tsx).
+export const UpdateMark = () => (
+  <span className="ver">
+    <Ring glyph="down" />
+  </span>
+)
+
+// The ring as a button: a version's, and a host's that updates all of it (HostUpdate).
+const RingButton = ({
+  tip,
+  glyph,
+  run,
+  busy,
+}: {
+  tip: string
+  glyph: keyof typeof GLYPH
+  run: () => void
+  busy?: boolean
+}) => (
+  <button
+    type="button"
+    className="ring"
+    title={tip}
+    aria-label={tip}
+    aria-busy={busy || undefined}
+    onClick={run}
+  >
+    <Ring
+      glyph={glyph}
+      spin={busy}
+    />
+  </button>
+)
+
+// A connected host's newer tools and agents, updated all at once; none newer: nothing. done: after the click.
+export function HostUpdate({ h, call, done }: { h?: HostState; call: Client['call']; done?: () => void }) {
+  const newer = h?.connected ? newerOf(h.name) : undefined
+  return newer?.list.length ? (
+    <span className="ver">
+      <RingButton
+        tip={newer.tip}
+        glyph="down"
+        run={() => (done?.(), void updateAll({ call }, h!.name))}
+      />
+    </span>
+  ) : null
+}
+
 export function Version({
   host,
   tool,
@@ -73,19 +121,7 @@ export function Version({
     </span>
   )
   const ring = (tip: string, glyph: keyof typeof GLYPH, run: () => void, busy?: boolean) => (
-    <button
-      type="button"
-      className="ring"
-      title={tip}
-      aria-label={tip}
-      aria-busy={busy || undefined}
-      onClick={run}
-    >
-      <Ring
-        glyph={glyph}
-        spin={busy}
-      />
-    </button>
+    <RingButton {...{ tip, glyph, run, busy }} />
   )
   const w = { tool, host, version: v.next ?? '' }
   return (
@@ -93,10 +129,12 @@ export function Version({
       <span className={`ver ${v.state}`}>
         {v.state === 'run' && v.run!.up ? num(v.next, 'pending') : num(v.current)}
         {v.state === 'avail'
-          && ring(chan ? t('install.updateTipChannel', { ...w, channel: chan }) : t('install.updateTip', w), 'up', () =>
-            install(tool, { via: x!.via }),
+          && ring(
+            chan ? t('install.updateTipChannel', { ...w, channel: chan }) : t('install.updateTip', w),
+            'down',
+            () => install(tool, { via: x!.via }),
           )}
-        {v.state === 'v2' && ring(t('install.upgradeTip', w), 'up', () => install(tool))}
+        {v.state === 'v2' && ring(t('install.upgradeTip', w), 'down', () => install(tool))}
         {v.state === 'missing' && ring(t('install.tip', w), 'down', () => install(tool))}
         {v.state === 'run'
           && ring(
@@ -107,7 +145,7 @@ export function Version({
                 : v.run!.up
                   ? t('install.runTip', { ...w, from: v.current ?? '' })
                   : t('install.runInstallTip', w),
-            v.run!.up ? 'up' : 'down',
+            'down',
             v.run!.show,
             true,
           )}

@@ -613,6 +613,7 @@ export function Sidebar({
           otherN={otherN}
           items={hostItems}
           card={hostCard}
+          call={call}
         />
         <span className="grow" />
         {browse && (

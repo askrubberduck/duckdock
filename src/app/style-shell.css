@@ -107,7 +107,7 @@ html:not(.phone, .tablet) .app {
   color: var(--accent-text);
 }
 /* the host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
-   host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
+   host needs (an outdated hostd, a reconnect), the ring (ui/version.tsx) updates its tools */
 .host-card {
   width: 400px;
   max-width: calc(100vw - 16px);
@@ -136,19 +136,6 @@ html:not(.phone, .tablet) .app {
   margin-left: auto;
   display: flex;
   flex: none;
-}
-.host-card .icon-btn.pip {
-  position: relative;
-}
-.host-card .icon-btn.pip::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 .host-card .line {
   display: flex;

@@ -79,6 +79,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     'host hosts server ssh хост',
     t('cmd.addHost'),
     t('settings.hosts.enable'),
+    t('autoUpdate.title'),
+    'auto update tools agents обновление обновления',
     t('settings.page.groups'),
     'group groups kits variables env folders sync mutagen',
     t('groups.new'),

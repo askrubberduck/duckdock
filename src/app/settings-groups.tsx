@@ -2,7 +2,7 @@
 // Settings › Hosts, under the list: the host groups on the kits' source (group.list), each one's hosts, kits, folders
 // and variables. A row opens to where the group is assembled: its name (saved by itself), its hosts (a click moves one here, as the host's
 // own page does; one off line moves once it connects, followMoves), its kits (kit.assign, as the Kits page does), its
-// folders (settings-folders.tsx), its variables (a count, edited on Environment) and its delete; main is never deleted.
+// folders (settings-folders.tsx), its update rule, its variables (a count, edited on Environment) and its delete; main is never deleted.
 import { useContext, useState } from 'react'
 
 import { useFolders } from '../client/folders.ts'
@@ -10,8 +10,9 @@ import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
 import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type GroupId, onGroup } from '../protocol.ts'
+import { AUTO_UPDATE_FORMAT, type DockSettings, type GroupId, onGroup, readsLibrary } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { AutoUpdateRow } from './auto-update.tsx'
 import { GroupFolders } from './settings-folders.tsx'
 import { AutoField, Ctx, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
@@ -22,7 +23,16 @@ import { ConfirmDialog } from './ui/ui.tsx'
 const names = (xs: string[], mono = false) =>
   xs.length ? <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ')}</span> : '—'
 
-export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 'on'>; toEnv: () => void }) {
+// dock: dock.json, whose update rule a group without its own takes; none (a paired device): no group's rule shows.
+export function GroupsPage({
+  client,
+  toEnv,
+  dock,
+}: {
+  client: Pick<WsClient, 'call' | 'on'>
+  toEnv: () => void
+  dock?: DockSettings
+}) {
   const { lib, groups, group } = useKitReads(client, true)
   const vault = useVault(client)
   const acts = kitActs(client.call)
@@ -152,6 +162,16 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                       client={client}
                       id={r.id}
                       folders={folders}
+                    />
+                  )}
+                  {dock && lib && readsLibrary(lib.format, AUTO_UPDATE_FORMAT) && (
+                    <AutoUpdateRow
+                      own={groups!.groups[r.id]?.autoUpdate}
+                      inherited={dock.autoUpdate}
+                      over={{ own: t('autoUpdate.ownGroup'), inherit: t('settings.asAllHosts') }}
+                      save={(autoUpdate) =>
+                        client.call(vault.src, 'group.put', { id: r.id, autoUpdate }).then(acts.reread)
+                      }
                     />
                   )}
                   <Row

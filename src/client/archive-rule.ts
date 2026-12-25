@@ -23,9 +23,9 @@ export const archiveClean = (s: ArchiveSettings | undefined, host: string) => {
   const d = s?.hosts?.[host]?.clean ?? s?.clean
   return d === 'off' ? undefined : d
 }
-// A setting a host may own over every host's (hostd/settings.ts checkpoints, retentionDays): own, the host has its
+// A setting a host may own over every host's (hostd/settings.ts checkpoints, retentionDays, autoUpdate): own, the host has its
 // own; value, the one that applies (undefined: the default).
-export const ownOr = <K extends 'checkpoints' | 'retentionDays'>(
+export const ownOr = <K extends 'checkpoints' | 'retentionDays' | 'autoUpdate'>(
   host: HostSettings | undefined,
   app: DockSettings | undefined,
   k: K,

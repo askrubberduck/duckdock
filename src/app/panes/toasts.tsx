@@ -15,6 +15,7 @@ import { shown as shownNotices } from '../notices.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
+import { UpdateMark } from '../ui/version.tsx'
 
 // The newer duckdock's offer, bottom right (client/update-offer.ts): install now, or once the chats go quiet (the wait
 // lists them); not by brew or a paired device: what to do, by hand. × hides this version; selfUpdate takes it too.
@@ -31,7 +32,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
     <Toast
       className="uptoast"
       role="status"
-      icon={<Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />}
+      icon={o.k === 'wait' ? <Icon name="history" /> : <UpdateMark />}
       close={o.k !== 'wait' ? () => hide(latest) : undefined}
       closeLabel={t('selfUpdate.hide')}
     >
