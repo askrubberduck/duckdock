@@ -294,7 +294,9 @@ export const Entry = memo(
               flexShrink={1}
             >
               {open ? '▾ ' : '▸ '}
-              <span fg={C.text}>{cut(h.text, width - 2 - bad.length - stat.length)}</span>
+              <span fg={C.text}>
+                <TicketText s={cut(h.text, width - 2 - bad.length - stat.length)} />
+              </span>
               {bad && <span fg={C.err}>{bad}</span>}
             </text>
             {stat && (

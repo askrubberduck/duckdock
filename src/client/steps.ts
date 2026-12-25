@@ -25,6 +25,7 @@ import {
   toolLabel,
   type Change,
   type DuckAct,
+  type TicketDid,
 } from './tools.ts'
 
 export { kindOf, type StepKind }
@@ -43,6 +44,7 @@ export interface Step {
   act?: DuckAct // a duckdock call's (tools.ts)
   glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
   saw?: string // a duckdock read's not failed: what it read, as its fold says it
+  did?: TicketDid // a done write to tickets, as its fold says it
 }
 
 type Result = Extract<SessionEvent, { type: 'tool_result' }>
@@ -192,6 +194,7 @@ export function stepOf(
     ...(act && { act }),
     ...(duck && { glyph: duckGlyph(name)! }),
     ...(duck?.saw && { saw: duck.saw }),
+    ...(duck?.did && { did: duck.did }),
     ...(skillFile && { fromRead: true as const }),
     ...(instruction && { instruction: readPath }),
     ...(kind === 'read' && !instruction && { files: ls.length ? ls.map((l) => l.path) : [readPath ?? preview] }),
@@ -207,9 +210,11 @@ export const readNote = (s: Pick<Step, 'kind' | 'isError' | 'fromRead'>, out: st
   return n ? tn('tool.read', n) : ''
 }
 
-// What a fold's steps did, in words: what they read (duckdock's reads, then files, each once), skills, instructions,
+// What a fold's steps did, in words: the tickets they wrote (each act's keys, once; above MAX_KEYS, their count), what
+// they read (duckdock's reads, then files, each once), skills, instructions,
 // searches, edits, other tools, subagents, commands, subagents' reports ("read 3 files, 1 command", "read DD-1, the
 // board, 2 files"). With only thinking or commands' ends in it: that step's name.
+const MAX_KEYS = 3
 function foldCaption(all: Step[]) {
   const steps = all.filter((s) => !isEnd(s))
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
@@ -220,6 +225,7 @@ function foldCaption(all: Step[]) {
     agents = n('agent'),
     reports = all.filter((s) => isEnd(s) && s.kind === 'agent').length,
     saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
+    did = new Map<TicketDid['as'], Set<string>>(),
     other =
       steps.length
       - n('read')
@@ -229,9 +235,13 @@ function foldCaption(all: Step[]) {
       - n('think')
       - cmds
       - agents
-      - steps.filter((s) => s.saw).length // a failed read counts as a tool
+      - steps.filter((s) => s.saw || s.did).length // a failed read or write counts as a tool
+  for (const s of steps) if (s.did) did.set(s.did.as, new Set([...(did.get(s.did.as) ?? []), ...s.did.keys]))
   return (
     [
+      ...[...did].map(([as, keys]) =>
+        keys.size > MAX_KEYS ? tn(`fold.${as}Tickets`, keys.size) : `${t(`act.${as}`)} ${[...keys].join(', ')}`,
+      ),
       saw.length
         ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
         : files && tn('fold.read', files),

@@ -7,8 +7,8 @@ import { originKey } from '../protocol.ts'
 import { prefixOf, ticketId, ticketIn, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
-// A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
-const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
+// A key in text: DD-151 or #DD-151, upper case; none before a "…", where a cut row may have lost digits. TICKET_KEY: a whole string that is one.
+const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b(?!…)/g
 export const TICKET_KEY = /^[A-Z][A-Z0-9]*-\d+$/
 // No prose: a fenced block (to its fence or the end), an indented block (after a blank line), inline code (within a
 // paragraph), a markdown link, an autolink, a URL with a scheme, www. or a host's path (linear.app/acme/ENG-12).

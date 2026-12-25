@@ -39,6 +39,11 @@ export const createdLine = (x: { ref: string; key: string; url: string }) => `${
 // A factory_propose's result (mcp.ts writes it, the clients read its key back).
 export const proposedText = (key: string) => `Proposed as ${key}; a human decides on it. Carry on with your own task.`
 export const proposedKey = (text: string) => /^Proposed as (\S+); /.exec(text)?.[1]
+// A builder's ticket write that waits at the factory gate (mcp.ts writes it): nothing is written yet, so the clients do
+// not show it as done.
+export const gatedText = (key: string, why: string) =>
+  `Proposed in ${key} at the factory gate (${why}): it is written on the human's go; carry on with your task.`
+export const isGated = (text: string) => /^Proposed in \S+ at the factory gate /.test(text)
 // The verdict on a criterion a builder disputed (factory_dispute), as its chat is told it.
 export type Disputed = { criterion: string; verdict: 'keep' | 'drop' }
 export const createdKeys = (text: string) =>

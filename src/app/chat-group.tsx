@@ -3,9 +3,10 @@ import { useContext } from 'react'
 
 import { foldHead } from '../client/steps.ts'
 import { taskRuns } from '../client/store.ts'
-import { foldPreview, type Group } from '../client/transcript.ts'
-import { ChatKey, ToolRow } from './chat-rows.tsx'
+import { foldPreview, type Group, openKey } from '../client/transcript.ts'
+import { ChatKey, Row, ToolRow } from './chat-rows.tsx'
 import { ItemView } from './item-body.tsx'
+import { TicketText } from './markdown.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Stat } from './ui/ui.tsx'
 
@@ -25,55 +26,59 @@ export function GroupRow({
   const preview = open ? undefined : foldPreview(g, running, (id) => !!k && taskRuns(k, id))
   return (
     <div>
-      <button
-        className="fold-row w-full"
-        aria-expanded={open}
-        onClick={toggle}
+      <Row
+        at={openKey(g)}
+        line="fold-row"
         title={h.text}
+        head={
+          <>
+            <Chev />
+            <span className="xs trunc">
+              <TicketText s={h.text} />
+            </span>
+            {h.failed > 0 && <span className="xs err flex-none">{h.failed} ✕</span>}
+            {h.add || h.del ? (
+              <Stat
+                className="meta ml-auto flex-none"
+                add={h.add}
+                del={h.del}
+              />
+            ) : null}
+          </>
+        }
       >
-        <Chev />
-        <span className="xs trunc">{h.text}</span>
-        {h.failed > 0 && <span className="xs err flex-none">{h.failed} ✕</span>}
-        {h.add || h.del ? (
-          <Stat
-            className="meta ml-auto flex-none"
-            add={h.add}
-            del={h.del}
-          />
-        ) : null}
-      </button>
-      {(open || preview) && (
-        <div className={preview ? 'group-body fold-preview' : 'group-body'}>
-          {preview ? (
-            <>
-              {preview.text && (
-                <button
-                  className="fold-row w-full"
-                  onClick={toggle}
-                  title={preview.text}
-                >
-                  <Icon name="quote" />
-                  <span className="trunc">{preview.text}</span>
-                </button>
-              )}
-              {preview.tools.map((x) => (
-                <ToolRow
-                  key={x.seq}
-                  x={x}
-                  running={running}
-                  compact
-                />
-              ))}
-            </>
-          ) : (
-            g.items.map((i) => (
+        {open && (
+          <div className="group-body">
+            {g.items.map((i) => (
               <ItemView
                 key={i.seq}
                 i={i}
                 running={running}
               />
-            ))
+            ))}
+          </div>
+        )}
+      </Row>
+      {preview && (
+        <div className="group-body fold-preview">
+          {preview.text && (
+            <button
+              className="fold-row w-full"
+              onClick={toggle}
+              title={preview.text}
+            >
+              <Icon name="quote" />
+              <span className="trunc">{preview.text}</span>
+            </button>
           )}
+          {preview.tools.map((x) => (
+            <ToolRow
+              key={x.seq}
+              x={x}
+              running={running}
+              compact
+            />
+          ))}
         </div>
       )}
     </div>

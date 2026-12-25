@@ -8,7 +8,7 @@ import { renderToString } from 'react-dom/server'
 
 import { setLang } from '../i18n/index.ts'
 import { asSessionId } from '../ids.ts'
-import type { AgentEvent, SessionEvent, TodoItem } from '../protocol.ts'
+import { gatedText, type AgentEvent, type SessionEvent, type TodoItem } from '../protocol.ts'
 import { boardRuns } from './board.ts'
 import { useCleared } from './cleared.ts'
 import { recorded } from './recorded-fixture.ts'
@@ -561,9 +561,10 @@ test('a message from another chat: delivered, pending and discarded', () => {
   expect(kinds(collapse(turn!))).toEqual(['group', 'text'])
 })
 
-// DD-171: duckdock's calls read as acts: a feed reply its bubble (said), effects (create, comment) rows outside the
-// fold, reads (ticket_get, feed_read) in it, a failed one an ordinary failed step.
-test('duckdock calls: a feed reply a bubble, effects outside the fold, reads in it (DD-171)', () => {
+// DD-171: duckdock's calls read as acts: a feed reply its bubble (said), effects (a chat's start) rows outside the
+// fold, reads (ticket_get, feed_read) in it, a failed one an ordinary failed step. Writes to tickets fold too: the
+// fold's head names what they wrote, never a failed one.
+test('duckdock calls: a feed reply a bubble, effects outside the fold, reads and ticket writes in it (DD-171)', () => {
   const [t] = groupTurns(
     evs(
       {
@@ -595,14 +596,28 @@ test('duckdock calls: a feed reply a bubble, effects outside the fold, reads in 
       { type: 'tool_result', id: 'c', output: 'a: DD-170 https://x/DD-170', isError: false },
       { type: 'tool_call', id: 'x', name: 'mcp__duckdock__ticket_comment', input: { key: 'WKS-9', text: 'Hm' } },
       { type: 'tool_result', id: 'x', output: 'no such ticket', isError: true },
+      ...['WKS-1', 'WKS-2', 'WKS-2', 'WKS-3', 'WKS-4'].flatMap((key, i): AgentEvent[] => [
+        { type: 'tool_call', id: `m${i}`, name: 'mcp__duckdock__ticket_move', input: { key, state: 'done' } },
+        { type: 'tool_result', id: `m${i}`, output: 'moved', isError: false },
+      ]),
+      // at the factory gate: nothing is written yet
+      { type: 'tool_call', id: 'w', name: 'mcp__duckdock__ticket_edit', input: { key: 'WKS-5', title: 'New' } },
+      { type: 'tool_result', id: 'w', output: gatedText('FP-1', 'no rule'), isError: false },
+      { type: 'tool_call', id: 's', name: 'mcp__duckdock__session_start', input: { ticket: 'DD-170' } },
+      { type: 'tool_result', id: 's', output: 'started', isError: false },
       { type: 'assistant_text', text: 'replied' },
       { type: 'turn_end', turn: 1 },
     ),
   )
   const shown = collapse(t!)
-  expect(ids(shown)).toEqual(['user', 'group', 'p', 'c', 'x', 'text'])
+  expect(ids(shown)).toEqual(['user', 'group', 'p', 'group', 's', 'text'])
   const g = shown[1]!
   expect(g.k === 'group' && ids(g.items)).toEqual(['g', 'b', 'r'])
+  const w = shown[3]!
+  expect(w.k === 'group' && foldHead(w.steps)).toMatchObject({
+    text: 'created DD-170, moved 4 tickets, 2 tools',
+    failed: 1,
+  })
   expect((shown[2] as Tool).said).toMatchObject({
     reply: true,
     text: 'Yes, take it',
