@@ -156,7 +156,8 @@ feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src
 - An agent gets only a device that you opened in its workspace. duckdock's device tools ask you before each act, in
   `bypass` too, and act only on the element that you allowed.
 - In `bypass`, duckdock also asks you before each terminal command that names `adb`.
-- A paired phone or tablet cannot open a device's screen or list the devices.
+- A paired phone or tablet opens a screen only with its «screen» permission, off by default. The permission covers the
+  hosts' pages and their Android devices.
 - hostd downloads scrcpy's server by a pinned sha256 and talks to it through a socket file. duckdock opens no port.
 - An agent reads the log of the app that shows, and of no other app.
 

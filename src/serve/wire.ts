@@ -117,10 +117,11 @@ export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>(
 ])
 
 // The same while its screens are on (devices.ts screen).
-export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op']>([
+export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op'] | Method>([
   'screen.open',
   'screen.input',
   'screen.close',
+  'screen.devices',
 ])
 
 // A page's frames: toServe (serve-schema.ts), parsed once where serve reads them.

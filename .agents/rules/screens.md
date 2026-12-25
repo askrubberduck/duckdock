@@ -18,7 +18,8 @@ paths:
   viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
   `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows.
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
-  kind `refused`. A paired device cannot open a device's screen (`remote.ts`).
+  kind `refused`. A paired device opens it with the same permission as a page. Its frames go on the
+  channel that loses none: no still comes after a device's last delta.
 - A chat that only reads or is in plan mode looks, and hostd refuses its `screen.open` and `screen.act` (`actor`).
   Plan mode is `planning` (`src/agents.ts`): opencode's Plan agent counts.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and

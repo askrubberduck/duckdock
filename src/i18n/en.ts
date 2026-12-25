@@ -4042,11 +4042,11 @@ export const en = {
   'devices.termNote':
     'The device gets a shell on all your hosts. The log has each terminal opened, never what is typed.',
   'devices.screen': 'Screen',
-  'devices.screenHint': 'Pages from Chrome on your hosts, with their logins.',
+  'devices.screenHint': 'Pages from Chrome on your hosts, with their logins, and connected Android devices.',
   'devices.screenWord': 'screen',
   'devices.screenQ': 'Turn on the screen for {name}?',
   'devices.screenNote':
-    'The device sees and controls the pages that Chrome opens on your hosts, those behind their logins too. The log has each screen opened, never its address or what is typed.',
+    'It sees and controls the pages that Chrome opens on your hosts, those behind their logins too. It also sees and controls the Android devices connected to them. The log has each screen opened, never its address or what is typed.',
   'devices.revokeQ': 'Revoke {name}?',
   'devices.revokeNote':
     'Its token stops working, and its connections close at once. Only a new code brings the device back.',
