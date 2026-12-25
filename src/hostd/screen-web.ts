@@ -4,6 +4,7 @@
 // whose VideoEncoder makes it H.264, an encoder for each viewer. Once the picture rests, a sharp JPEG follows.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
@@ -20,6 +21,7 @@ import {
 } from '../protocol.ts'
 import { type Cdp, createCdp } from './cdp.ts'
 import { killGroup, quiet, userHome, within } from './proc.ts'
+import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
 import type { Screen, ScreenAct, ScreenPort, ScreenSize } from './screens.ts'
 
@@ -31,6 +33,9 @@ const RETELL_MS = 100,
   GAP_MAX_MS = 5000,
   LANDED_MS = 1000, // a scroll that no frame shows
   ROLL_MAX_MS = 5000, // of a viewer that went without a word
+  AGENT_MS = 20_000, // for what an agent reads or does: a page that hangs answers nothing
+  SHOWS_MS = 150, // an act's effect starts by then
+  LOAD_MS = 15_000,
   SHOT_MS = 4000 // a screenshot can fail or never answer, as the page navigates or changes its size
 
 const FLAGS = [
@@ -176,10 +181,12 @@ interface Browser {
 interface Tab extends Screen {
   changed(): void // its address or title
   lost(): void // its page is gone
+  ready: Promise<unknown>
 }
 
 export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): ScreenPort {
   const browsers = new Map<ProjectId, Promise<Browser>>(),
+    clearing = new Map<ProjectId, Promise<void>>(),
     profile = (id: ProjectId) => join(o.dir, id)
   let stopped = false
 
@@ -314,6 +321,7 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
   async function browserOf(project: ProjectId) {
     for (;;) {
       if (stopped) throw new HostError('disconnected', 'this hostd stops')
+      await clearing.get(project)
       let b = browsers.get(project)
       if (!b) {
         browsers.set(project, (b = launch(project)))
@@ -336,8 +344,21 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
       const tab = createTab(b, at.target, at.session, size)
       b.tabs.set(at.target, tab)
       void tab.closed.then(() => (b.tabs.delete(at.target), leave()))
+      await within(tab.ready, BLANK_MS, () => undefined).catch(() => {}) // closed says it if it is gone
       if (url) tab.act({ do: 'open', url })
       return tab
+    },
+    clear(project) {
+      const was = clearing.get(project)
+      if (was) return was
+      const c = (async () => {
+        const b = await browsers.get(project)?.catch(() => undefined)
+        b?.close()
+        await b?.gone
+        await rm(profile(project), { recursive: true, force: true, maxRetries: 5 })
+      })().finally(() => clearing.delete(project))
+      clearing.set(project, c)
+      return c
     },
     sweep() {
       const live = new Set<string>(o.projects())
@@ -654,17 +675,32 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     }
   }
 
+  const hands = createHands({
+    call: (method, params) => cdp.call(method, params, session),
+    main: target,
+    act: (a) => act(a),
+    picture: (p) => ({ x: p.x * scale, y: p.y * scale }),
+    middle: () => ({ x: size.width / 2, y: size.height / 2 }),
+  })
+  const answered = <T>(p: Promise<T>) =>
+    within(p, AGENT_MS, () => {
+      throw new Error('the page does not answer')
+    })
+
   cdp.hear(session, (method, params) => {
     if (method === 'Page.screencastFrame') return came(params as Frame)
     ahead.hear(method, params, target)
+    hands.hear(method, params)
     if (method === 'Page.frameStartedLoading' || method === 'Page.frameStoppedLoading') {
       if ((params as { frameId: string }).frameId !== target) return // a frame within the page; its own has the tab's id
       loading = method === 'Page.frameStartedLoading'
       void told()
     } else if (method === 'Page.javascriptDialogOpening') {
       // shortcut: nobody is asked; a dialog left open would freeze the page. When the viewer can show one, ask it.
-      const { type } = params as { type: string }
-      tell('Page.handleJavaScriptDialog', { accept: type === 'alert' || type === 'beforeunload' })
+      const { type, message } = params as { type: string; message: string },
+        accept = type === 'alert' || type === 'beforeunload'
+      tell('Page.handleJavaScriptDialog', { accept })
+      hands.dialog(type, message, accept)
     } else if (method === 'Runtime.bindingCalled') {
       const { name, payload } = params as { name: string; payload: string }
       if (name !== FIELD) return
@@ -678,7 +714,12 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   })
   tell('Page.enable')
   // A caret that blinks is a new picture twice a second, and a page with a field in focus would never rest.
-  tell('Runtime.enable') // else no word of the binding
+  // Answered before the first page: a page that begins earlier tells no request of its start.
+  const ready = Promise.all([
+    cdp.call('Runtime.enable', {}, session), // else no word of the binding
+    cdp.call('Log.enable', {}, session),
+    cdp.call('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, session), // never the bodies
+  ])
   tell('Runtime.addBinding', { name: FIELD, executionContextName: 'duckdock' })
   tell('Page.addScriptToEvaluateOnNewDocument', { source: IN_PAGE, worldName: 'duckdock' })
   tell('Emulation.setFocusEmulationEnabled', { enabled: true }) // else a field in it shows no caret and takes no key
@@ -757,6 +798,49 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       }
     },
     act,
+    tree: (clean, under) => answered(hands.tree(clean, under)),
+    logs: hands.logs,
+    async hand(a, go) {
+      let late = false
+      const act = async () => {
+        if (size.touch) {
+          // the frames tell it only while somebody looks
+          const m = await cdp.call<{ cssVisualViewport: { scale: number } }>('Page.getLayoutMetrics', {}, session)
+          scale = m.cssVisualViewport.scale || 1
+        }
+        await hands.act(a, (at) => {
+          if (late) throw new Error('too late') // the agent was told that nothing answers: it may do it again
+          go(at)
+        })
+      }
+      await answered(act()).finally(() => (late = true))
+    },
+    async shot() {
+      const ask = cdp.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 80 }, session)
+      const shot = await within(ask, SHOT_MS, () => undefined).catch(() => undefined)
+      if (!shot) return
+      return new Bun.Image(Buffer.from(shot.data, 'base64'))
+        .resize(size.width, size.height)
+        .jpeg({ quality: 70 })
+        .bytes()
+    },
+    async open(url) {
+      asked = url
+      const r = await within(
+        cdp.call<{ errorText?: string }>('Page.navigate', { url }, session),
+        LOAD_MS,
+        () => undefined,
+      )
+      if (r?.errorText) throw new Error(`the page did not load: ${r.errorText}`)
+    },
+    async settled() {
+      await Bun.sleep(SHOWS_MS)
+      for (const end = Date.now() + LOAD_MS; loading && !over && Date.now() < end;) await Bun.sleep(50)
+      const h = await answered(history()),
+        now = h.entries[h.currentIndex],
+        { width, height, touch } = size
+      return { url: hushed(now?.url ?? ''), title: now?.title ?? '', loading, width, height, touch }
+    },
     url: () => state?.url || asked,
     changed: () => void told(),
     close() {
@@ -764,6 +848,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       lost()
     },
     lost,
+    ready,
     closed: ended.promise,
   }
 }

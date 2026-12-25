@@ -9,6 +9,7 @@ import {
   type Params,
   SCREEN_FRAME,
   SCREEN_SCALE,
+  type ScreenAgent,
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
@@ -37,6 +38,7 @@ export function screenPlayer(o: {
   look: () => Look // what to open it with: read again at each try
   finger: boolean // it may scroll the page here
   state: (s: ScreenState) => void
+  agent: (a: ScreenAgent | null) => void // an agent has the screen; null: the human
   drew: () => void // a picture came
   open: () => void // it takes input
   cut: () => void // the connection went; the player opens it again
@@ -126,6 +128,8 @@ export function screenPlayer(o: {
       now = JSON.parse(new TextDecoder().decode(f.data)) as ScreenState
       return o.state(now)
     }
+    if (f.kind === SCREEN_FRAME.agent)
+      return o.agent(JSON.parse(new TextDecoder().decode(f.data)) as ScreenAgent | null)
     if (f.kind >= SCREEN_FRAME.ahead) return scroll.take(f)
     void createImageBitmap(new Blob([new Uint8Array(f.data)], { type: 'image/jpeg' })).then(
       (img) => {

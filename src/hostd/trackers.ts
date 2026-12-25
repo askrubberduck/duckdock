@@ -213,6 +213,7 @@ export function createTrackers<S>(o: {
       artifacts: false | { copy?: string } = false,
       subagents: false | 'start' | 'wait' = false,
       sandbox = false,
+      screen = false,
     ): NonNullable<AdapterStart['mcp']> {
       drop(session)
       const token = randomBytes(24).toString('hex')
@@ -236,6 +237,7 @@ export function createTrackers<S>(o: {
           ...(artifacts && { DUCKDOCK_MCP_ARTIFACTS: '1' }),
           ...(subagents && { DUCKDOCK_MCP_SUBAGENTS: subagents }),
           ...(sandbox && { DUCKDOCK_MCP_SANDBOX: '1' }),
+          ...(screen && { DUCKDOCK_MCP_SCREEN: '1' }),
           ...(artifacts && artifacts.copy && { DUCKDOCK_MCP_ARTIFACT_COPY: artifacts.copy }),
           ...(build && { DUCKDOCK_BUILD: build }),
         },

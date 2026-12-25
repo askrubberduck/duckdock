@@ -183,7 +183,10 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
     result: (it) => ({
       type: 'tool_result',
       id: it.id,
-      output: JSON.stringify(it.error ?? it.result),
+      // a picture's bytes are the agent's alone: they do not go into the chat's history
+      output: JSON.stringify(it.error ?? it.result, (k, v) =>
+        k === 'data' && typeof v === 'string' && v.length > 10_000 ? '…' : v,
+      ),
       isError: it.status !== 'completed',
     }),
   },

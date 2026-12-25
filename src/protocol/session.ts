@@ -179,6 +179,7 @@ export type StepKind =
 // Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
 const KINDS: [RegExp, StepKind][] = [
   [/^(mcp__duckdock__|duckdock[._])sandbox_run$/, 'shell'],
+  [/^(mcp__duckdock__|duckdock[._])screen_\w+$/, 'web'],
   [/^(bash|shell|local_shell|exec_command|command_execution|run_command)$/, 'shell'],
   [/^(read|view_file|read_file)$/, 'read'],
   [

@@ -12,7 +12,9 @@ const stringify = (content: unknown): string =>
   typeof content === 'string'
     ? content
     : Array.isArray(content)
-      ? content.map((b) => (b?.type === 'text' ? b.text : JSON.stringify(b))).join('\n')
+      ? content
+          .map((b) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : JSON.stringify(b)))
+          .join('\n')
       : JSON.stringify(content ?? '')
 
 // The file a call works on: Read/Edit/Write/MultiEdit's file_path, NotebookEdit's notebook_path, Grep/Glob's path.

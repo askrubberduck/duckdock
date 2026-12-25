@@ -246,6 +246,15 @@ export function Resizer({
   )
 }
 
+// ConfirmDialog's text: a question and what the act does.
+export const asked = (q: string, note: string) => (
+  <>
+    <b>{q}</b>
+    <br />
+    {note}
+  </>
+)
+
 // Asks before an irreversible or destructive act (a reversible one asks in place: Confirm): Cancel first with the
 // focus, the act last (danger unless told it is not). y or ⌘Enter does it; n, Esc, Enter (on Cancel) or the backdrop
 // cancels. preventDefault: the key must not land in the field that takes the focus next. alt: a second act between them.

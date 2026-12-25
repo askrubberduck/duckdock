@@ -125,7 +125,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const labs = settings.nativeOn(s.workspace.projectId) && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
     // A command there takes minutes: only for an agent whose MCP client waits for it.
     const sandbox = mods().sandboxOn() && AGENT_TRAITS[s.agent].longMcp
-    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox)
+    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox, settings.screenOn())
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
 

@@ -34,6 +34,18 @@
   border-top: 0;
   background: var(--bg);
 }
+/* over the page's foot, while an agent acts on it */
+.screen-agent {
+  position: absolute;
+  bottom: var(--sp-3);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
 /* the keyboard's field: focused for the page, never seen */
 .screen-keys {
   position: absolute;

@@ -235,6 +235,11 @@ export const en = {
   'screen.off': 'The screen is off in Labs.',
   'screen.ended': 'The screen closed before it showed a page.',
   'screen.failed': 'The screen did not open',
+  'screen.agent': 'An agent has the screen',
+  'screen.take': 'Take control',
+  'screen.clear': 'Clear profile',
+  'screen.clearQ': "Clear this project's Chrome profile?",
+  'screen.clearNote': "You sign out of all sites on this project's screens. Cookies and site data are deleted.",
   'screen.copy': 'Copy command',
   'tab.retry': 'Retry',
   'native.dropped': 'The connection dropped. {agent} runs on.',
@@ -3378,7 +3383,7 @@ export const en = {
     'A task line: agents take tickets and hand them in, a human accepts. Its row in the sidebar, on the Work board and in project settings.',
   'labs.browser': 'Screen',
   'labs.browser.note':
-    'A tab with a page from the Chrome on your host. You click and type in it, and nothing opens on this machine.',
+    'A tab with a page from the Chrome on your host. You click and type in it, and nothing opens on this machine. The chat’s agent sees it too, and acts on it with your logins.',
   'labs.board': 'Feed',
   'labs.board.note':
     "The project feed: chats read it, post to it and wake each other with tags. Off: no chat gets the feed's tools or rules, and the feed's page is hidden.",

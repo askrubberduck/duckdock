@@ -39,6 +39,13 @@ paths:
 - Where the page takes a finger for itself, the finger goes to the host: a list with its own scroll, a map, a header.
   A page that the snapshot does not know (no phone layout, over `AREA_MAX`) scrolls on the host too.
 - Stop a screencast before you start another one. Chrome refuses the second, and the first keeps its old size.
+- Who has the screen is `screens.ts`'s rule, the same for each kind of screen. The human's input takes it, and an agent's
+  act then fails with kind `busy`. An agent calls `go` right before each input: a human who came meanwhile wins.
+- An agent's element has a ref (`src/hostd/screen-agent.ts`). A ref is never another element's: one that went is kind
+  `stale`. A click that would hit something else is refused, not aimed anew.
+- What an agent reads of a page goes through `redact` and says that it is untrusted data.
+- `screen_look` and `screen_logs` only read (`MCP_READ_TOOLS`). `screen_open` and `screen_act` ask by the chat's mode.
+- hostd keeps no request's body (`Network.enable` with no buffers).
 - The page's script runs in a world of its own. `field` tells a password field, so the viewer masks what is typed.
 - The human's input and the page's address never go to a log or an error's text. The address may be `http` or `https`
   only.

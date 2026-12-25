@@ -1,13 +1,50 @@
-// hostd's handler of a workspace's screen (server.ts).
+// hostd's handlers of a workspace's screen (server.ts): its viewers', and its agents' (the MCP tools screen_*).
+import { HostError, type Session } from '../protocol.ts'
 import type { createScreens } from './screens.ts'
 import type { Handlers, Sock } from './server.ts'
 import type { End } from './splice.ts'
 
-export const screenHandlers = (screens: ReturnType<typeof createScreens>, raw: (s: Sock) => End) =>
-  ({
+export const screenHandlers = (o: {
+  screens: ReturnType<typeof createScreens>
+  raw: (s: Sock) => End
+  on: () => boolean // the Labs' screen
+  caller: (token: string) => Session
+  reads: (s: Session) => boolean // a chat that changes nothing
+  clean: <T>(s: Session, v: T) => T // the secrets go out
+}) => {
+  const { screens } = o
+  const agent = (token: string) => {
+    const s = o.caller(token)
+    if (!o.on()) throw new HostError('refused', "the screen is off: the human turns it on in duckdock's Labs")
+    return s
+  }
+  const actor = (token: string) => {
+    const s = agent(token)
+    if (o.reads(s)) throw new HostError('refused', 'a chat that only reads does not act on the screen')
+    return s
+  }
+  return {
     'screen.attach': async (p, s) => {
       const run = await screens.attach(p) // first: a refusal leaves s an RPC connection
-      run(raw(s))
+      run(o.raw(s))
       return {}
     },
-  }) satisfies Pick<Handlers, 'screen.attach'>
+    'screen.clear': screens.clear,
+    'screen.look': ({ token, ...p }) => {
+      const s = agent(token)
+      return screens.look({ ...p, workspace: s.workspace.id }, (v) => o.clean(s, v))
+    },
+    'screen.logs': ({ token, ...p }) => {
+      const s = agent(token)
+      return screens.logs({ ...p, workspace: s.workspace.id }, (v) => o.clean(s, v))
+    },
+    'screen.open': async ({ token, description: _, ...p }) => {
+      const s = actor(token)
+      return o.clean(s, await screens.open({ ...p, workspace: s.workspace.id }))
+    },
+    'screen.act': async ({ token, description: _, ...p }) => {
+      const s = actor(token)
+      return o.clean(s, await screens.act({ ...p, workspace: s.workspace.id }))
+    },
+  } satisfies Partial<Handlers>
+}

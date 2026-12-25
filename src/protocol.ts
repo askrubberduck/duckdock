@@ -51,6 +51,7 @@ export type {
   ProjectId,
   RelayChat,
   RelayPost,
+  ScreenDo,
   ScreenInput,
   SessionId,
   TicketDraft,

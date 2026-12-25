@@ -39,7 +39,7 @@ import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
+import { asked, ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
 type Permission = 'term' | 'screen'
 type DevicesApi = {
@@ -150,15 +150,6 @@ function ConnField({
     </Row>
   )
 }
-
-// A question and what the act does.
-const asked = (q: string, note: string) => (
-  <>
-    <b>{q}</b>
-    <br />
-    {note}
-  </>
-)
 
 // hosts: the connected ones, where the panel may move.
 export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: string[] }) {

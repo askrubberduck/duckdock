@@ -49,21 +49,25 @@ export function useEcho(field: ScreenState['field'], on: boolean) {
       )}
     </>
   )
+  // x, y: in the box that holds view
+  const flash = (x: number, y: number, ms: number) => {
+    const el = mark.current!
+    el.style.translate = `${x}px ${y}px`
+    el.animate(
+      [
+        { opacity: 0.6, scale: 0.6 },
+        { opacity: 0, scale: 1 },
+      ],
+      ms,
+    )
+  }
   return {
     view,
-    // x, y: in the box that holds view
     touched(x: number, y: number) {
       setTapped(performance.now())
-      const el = mark.current!
-      el.style.translate = `${x}px ${y}px`
-      el.animate(
-        [
-          { opacity: 0.6, scale: 0.6 },
-          { opacity: 0, scale: 1 },
-        ],
-        400,
-      )
+      flash(x, y, 400)
     },
+    acted: (x: number, y: number) => flash(x, y, 1200), // an agent's: longer, as nobody expects it
     typed(s: string) {
       if (!on) return
       typedAt.current = performance.now()

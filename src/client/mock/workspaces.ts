@@ -13,6 +13,10 @@ import { DEMO_PRS, newPort, rid, workspace } from './seed.ts'
 import { createTransfer } from './transfer.ts'
 import { createRows, isWorktree, notArchived, ofTask } from './workspaces-core.ts'
 
+const noAgents = () => {
+  throw new Error('no agents in mock mode')
+}
+
 export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const { H, ws, proj, emit } = cx
   const rows = createRows(cx, mods),
@@ -329,6 +333,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'screen.attach': () => {
       throw new HostError('browser', 'no screen on a mock host')
     },
+    'screen.clear': () => ({}),
+    'screen.look': noAgents,
+    'screen.logs': noAgents,
+    'screen.open': noAgents,
+    'screen.act': noAgents,
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)

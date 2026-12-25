@@ -1,3 +1,5 @@
+import type { ScreenLog, ScreenPage } from './screen.ts'
+
 // JSON-RPC methods of a workspace's screen (hostd/screens.ts): name -> result (rpc.ts Methods).
 export interface ScreenMethods {
   // After its answer this connection is the screen's stream and no RPC: frames down (screen.ts), a JSON line for each
@@ -6,4 +8,15 @@ export interface ScreenMethods {
   // scrolls the page by itself (screen.ts ScreenAhead). The connection ends with
   // the screen. kind browser: this host has no Chrome; sandbox: its Chrome may not start its sandbox here.
   'screen.attach': {}
+  // The human's «Clear profile»: the project's Chrome ends, and its logins, cookies and storage go. Its viewers' streams
+  // end; the next one opens a new Chrome.
+  'screen.clear': {}
+  // The MCP tools of an agent, on its own workspace's screen. Each waits for the one before it. kind refused: the Labs'
+  // screen is off, or a chat that only reads would act; absent: nothing is open there; busy: the human used the screen
+  // a moment ago; stale: the page has no such element now.
+  // tree: a line for each element, with its ref. shot: a JPEG in base64, a pixel for a CSS pixel.
+  'screen.look': { page: ScreenPage; tree: string; shot?: string }
+  'screen.logs': { page: ScreenPage; logs: ScreenLog[] }
+  'screen.open': ScreenPage
+  'screen.act': ScreenPage
 }
