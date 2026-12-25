@@ -4,7 +4,7 @@ import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'r
 
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
 import { scriptDone } from '../../client/scripts.ts'
-import { beside, key, loadPrs, rows, state, type Key } from '../../client/store.ts'
+import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
 import { setTicketRepos } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
@@ -40,7 +40,6 @@ export function useWsEvents({
   project,
   tick,
   setTick,
-  setNoted,
 }: {
   client: WsClient
   wsRef: RefObject<string | null>
@@ -50,7 +49,6 @@ export function useWsEvents({
   project: Project | undefined
   tick: number
   setTick: Dispatch<SetStateAction<number>>
-  setNoted: Dispatch<SetStateAction<Key | null>>
 }) {
   useEffect(() => {
     const off = client.on((u) => {
@@ -61,7 +59,6 @@ export function useWsEvents({
       }
       if (u.type !== 'event') return
       const k = key(u.host, u.event.session)
-      if (u.event.type === 'turn_start') return setNoted((x) => (x === k ? null : x)) // the turn that runs the new model
       if (u.event.type !== 'turn_end') return
       const row = rows().find((r) => r.key === k)
       if (row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1)

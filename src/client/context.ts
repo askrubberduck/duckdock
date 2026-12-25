@@ -34,7 +34,7 @@ export function contextLine(i: Extract<Item, { k: 'user' }>, titleOf: TitleOf): 
     facts: [
       ...((head || native) && i.ctx?.turns ? [tn('handoff.ctxTurns', i.ctx.turns)] : []),
       ...(native ? [t('fork.native', { agent: AGENT_NAME[native] })] : []),
-      ...(context ? [ctxSize(context)] : []),
+      ...(context ? [ctxSize(context.length)] : []),
     ],
     parts: [
       ...(head ? [{ label: t('handoff.ctx'), text: head }] : []),

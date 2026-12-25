@@ -81,7 +81,7 @@ export type Item =
   | {
       k: 'switch'
       seq: number
-      e: Ev<'branch_switch'> | Ev<'moved'> | Ev<'agent_stopped'> | Ev<'cleared'> | Ev<'rewound'>
+      e: Ev<'branch_switch'> | Ev<'moved'> | Ev<'agent_stopped'> | Ev<'cleared'> | Ev<'rewound'> | Ev<'model_switch'>
     }
   | { k: 'done'; seq: number; e: Ev<'tool_result'>; call?: Ev<'tool_call'> } // a background agent's or command's end; no call: not loaded
   | { k: 'shell'; seq: number; e: Ev<'shell'>; end?: Ev<'shell_end'> } // session.shell, with its end once it came
@@ -293,6 +293,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         || e.type === 'agent_stopped'
         || e.type === 'cleared'
         || e.type === 'rewound'
+        || e.type === 'model_switch'
       )
         c.items.push({ k: 'switch', seq: e.seq, e })
       else if (e.type === 'shell') {

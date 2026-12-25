@@ -14,6 +14,7 @@ export const VIEWS_OFF = { views: false } as const
 
 export interface HostInfo {
   workspaceTickets?: true // a client before 0.14.0 attaches no ticket without it
+  switchAgent?: true // a hostd before 0.14.0 lacks it: a started chat keeps its agent there, a client opens a new chat (handOff)
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing

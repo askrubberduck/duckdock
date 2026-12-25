@@ -302,6 +302,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     }),
     'host.info': (host) => ({
       workspaceTickets: true,
+      switchAgent: true,
       version: 'mock',
       home: HOME(host),
       pid: 0,

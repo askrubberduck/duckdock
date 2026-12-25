@@ -8,8 +8,9 @@ import type { PendingSend } from '../../client/composer-domain.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
+import { otherAgent, rereadNote } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
-import { canInterrupt, ctxLevel, ctxPct, wsLabel, type Key } from '../../client/store.ts'
+import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -47,7 +48,6 @@ export type ComposerPaneModel = {
   overlay: Overlay | null
   phone: boolean
   perm: '' | PermissionMode
-  noted: Key | null
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
@@ -85,7 +85,6 @@ export type ComposerPaneActions = {
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
-  setNoted: Dispatch<SetStateAction<Key | null>>
   call: WsClient['call']
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   setHandoff: (k: string | undefined, h: null) => void
@@ -226,7 +225,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
-  const { client, overlay, phone, noted, project, pending, pendingSend, bang, composer } = m
+  const { client, overlay, phone, project, pending, pendingSend, bang, composer } = m
   const {
     setScreen,
     setDialog,
@@ -366,9 +365,9 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             fixed={cur.session.agent}
             value={chatSel(cur)}
             set={(m) => switchModel(cur, m)}
-            handoff={!cur.session.agentOpen}
+            other={otherAgent(cur.host, cur.session)}
+            reread={rereadNote(cur.session)}
             editLoadout={() => settings('models')}
-            note={noted === cur.key ? t('models.nextTurn') : undefined}
           />
         )
       }

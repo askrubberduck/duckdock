@@ -7,6 +7,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { AGENT_NAME } from '../client/look.ts'
 import {
   agentGap,
+  agentWaits,
   configLabel,
   configOf,
   gateClaude,
@@ -14,6 +15,8 @@ import {
   MAX_SLOTS,
   listedName,
   modelLabel,
+  OTHER_AGENT,
+  type OtherAgent,
   same,
   slotOf,
   unavailable,
@@ -47,7 +50,7 @@ import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
-export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
+export { MAX_SLOTS, nextEffort, windowLabel, type Slot } from '../client/models.ts'
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change (the prefs domain); none set: empty.
@@ -152,8 +155,7 @@ const ProvDot = ({ agent, lg }: { agent: AgentKind; lg?: boolean }) => (
 
 // The one model menu (the design's composer model picker): the working set (greyed where this host can't run a slot),
 // search over every listed model, the current model's effort and fast. fixed: a running chat's agent; other agents'
-// rows show disabled, or with handoff under "Other agents", picked as any (set opens a new
-// chat on them).
+// rows say what a pick does (other), or why it waits. reread: what a new model costs the chat, under the list.
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
@@ -164,7 +166,8 @@ type ModelPick = {
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind
-  handoff?: boolean
+  other?: OtherAgent
+  reread?: string
   editLoadout?: () => void
   agents?: readonly AgentKind[]
   head?: HeadItem[]
@@ -176,7 +179,8 @@ export function ModelMenu({
   value,
   set,
   fixed,
-  handoff,
+  other,
+  reread,
   editLoadout,
   note,
   agents,
@@ -231,7 +235,7 @@ export function ModelMenu({
         <MenuPanel
           anchor={at}
           close={() => setAt(null)}
-          {...{ call, host, project, value, set, fixed, handoff, editLoadout, agents, head, why, installed, m }}
+          {...{ call, host, project, value, set, fixed, other, reread, editLoadout, agents, head, why, installed, m }}
         />
       )}
     </>
@@ -259,7 +263,8 @@ function MenuPanel({
   value,
   set,
   fixed,
-  handoff,
+  other,
+  reread,
   editLoadout,
   agents,
   head,
@@ -278,18 +283,18 @@ function MenuPanel({
   useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
-  const away = (s: Slot) => !!handoff && !!fixed && s.agent !== fixed // a pick opens a new chat on it
-  const off = (s: Slot) => why(s, fixed)
+  const away = (s: Slot) => (fixed && s.agent !== fixed ? other : undefined)
   const row = (s: Slot, i?: number): Row => {
-    const reason = off(s)
+    const to = away(s),
+      reason = why(s, fixed)
     return {
       id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`,
       slot: s,
       agent: s.agent,
       label: nameOf(host, s, project),
       on: !bare && s.agent === value.agent && s.model === (value.model || m?.id),
-      aside: reason ?? (away(s) ? t('models.newChatHint') : undefined),
-      off: !!reason,
+      aside: reason ?? (to && t(OTHER_AGENT[to])),
+      off: !!reason || agentWaits(to),
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
       group: i === undefined ? AGENT_NAME[s.agent] : t('models.workingSet'),
     }
@@ -299,7 +304,7 @@ function MenuPanel({
   const listed = slots.map((s, i) => row(s, i))
   const rows: Row[] = [
     ...(head ?? []).map((h) => ({ id: h.id, label: h.label, act: h.pick, on: h.checked })),
-    // the working set in its order, its keys with it (the design's); another agent's model says it opens a new chat
+    // the working set in its order, its keys with it (the design's); another agent's model says what its pick does
     ...listed,
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to; a
     // search lists every installed agent's models
@@ -370,6 +375,7 @@ function MenuPanel({
         ))}
         {!rows.length && <div className="rail-lbl">{slots.length || f ? t('pick.empty') : t('loadout.emptyMenu')}</div>}
       </div>
+      {reread && <div className="menu-note">{reread}</div>}
       {efforts.length > 0 && (
         <>
           <div className="mi-sep" />

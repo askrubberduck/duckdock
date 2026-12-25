@@ -1,6 +1,6 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { type Slot, same, nextEffort } from '../../client/models.ts'
+import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
 import { agentsOff, modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -11,7 +11,7 @@ import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
 // The models menu: effort and fast of the current model, then the loadout (★), then the listings: a chat's own
 // agent's, every agent's for the new-chat form and a fork before its first message (Session.agentOpen). A started
-// chat's other agents: their loadout slots under "Other agents", a pick opens a new chat (handOff).
+// chat's other agents: their loadout slots under "Other agents", each saying what a pick does or why it waits.
 export function modelItems(
   { back, cur, slots }: { back?: FormPop; cur: Cur | undefined; slots: Loadout['slots'] },
   {
@@ -31,6 +31,8 @@ export function modelItems(
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
   const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.includes(s.agent)) : []
+  const other = back || !cur ? undefined : otherAgent(cur.host, cur.session),
+    reread = back || !cur ? undefined : rereadNote(cur.session)
   const row = (s: Slot, star: boolean): Item => ({
     id: `${star ? '★' : ''}${s.agent}\0${s.model}\0${s.effort ?? ''}\0${s.fast ? 'fast' : ''}`, // two slots of a model differ
     cur: same(s, now) || undefined,
@@ -77,11 +79,15 @@ export function modelItems(
         row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
       ),
     ),
+    ...(reread ? [{ id: 'group/reread', left: reread, right: '', fg: C.dim, keep: true }] : []),
     ...(away.length
       ? [
           { id: 'group/other', left: `── ${t('models.otherAgents')} ──`, right: '', fg: C.dim, keep: true },
-          { id: 'group/note', left: t('models.otherAgentsNote'), right: '', fg: C.dim, keep: true },
-          ...away.map((s) => ({ ...row(s, true), right: t('models.newChatHint') })),
+          ...away.map((s) => ({
+            ...row(s, true),
+            ...(other && { right: t(OTHER_AGENT[other]) }),
+            ...(agentWaits(other) && { fg: C.dim, keep: true, run: undefined }),
+          })),
         ]
       : []),
   ]

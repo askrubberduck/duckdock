@@ -202,8 +202,8 @@ export const ctxHint = (c: ContextUsage | undefined) =>
     : c.compactAt
       ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
       : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })
-// A fork's context card (its user event's context): its size, in thousands of characters.
-export const ctxSize = (context: string) => t('handoff.ctxSize', { k: Math.max(1, Math.round(context.length / 1000)) })
+// A context's size in thousands: a fork's context card (its user event's context) in characters, a chat's in tokens.
+export const ctxSize = (n: number) => t('handoff.ctxSize', { k: Math.max(1, Math.round(n / 1000)) })
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`
