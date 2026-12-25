@@ -25,7 +25,6 @@ import {
   type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { adbIn } from '../shell-words.ts'
 import { editGuard, type EditRules } from './edit-guard.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
@@ -417,7 +416,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       opts.emit(fail(`refused an edit that ${hidden}`))
       return reply('deny')
     }
-    const human = (plan && editTool) || (!!opts.adb && adbIn(input))
+    const human = plan && editTool
     if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })

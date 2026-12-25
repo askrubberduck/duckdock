@@ -280,9 +280,6 @@ export function createBoard(cx: Deps, mods: () => Ctx, c: Core) {
     'session.subagent': () => {
       throw new Error('no agents in mock mode')
     },
-    'session.adb': () => {
-      throw new Error('no agents in mock mode')
-    },
     'session.review': () => {
       throw new Error('no agents in mock mode')
     },
