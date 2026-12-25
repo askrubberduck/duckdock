@@ -46,7 +46,7 @@ export type {
   TrackerArgs,
   WorkspaceId,
 } from './params-base-schema.ts'
-export type { ScreenDo, ScreenInput } from './params-screen-schema.ts'
+export type { ScreenAt, ScreenDo, ScreenInput, ScreenPin } from './params-screen-schema.ts'
 export type { MovedChat } from './params-workspace-schema.ts'
 
 export const PARAMS = {

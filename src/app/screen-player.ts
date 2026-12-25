@@ -10,9 +10,12 @@ import {
   SCREEN_FRAME,
   SCREEN_SCALE,
   type ScreenAgent,
+  type ScreenAt,
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
+  type ScreenPins,
+  type ScreenSpot,
   type ScreenState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -40,6 +43,7 @@ export function screenPlayer(o: {
   state: (s: ScreenState) => void
   agent: (a: ScreenAgent | null) => void // an agent has the screen; null: the human
   drew: () => void // a picture came
+  pins: (at: ScreenPins) => void // where the followed elements stand
   open: () => void // it takes input
   cut: () => void // the connection went; the player opens it again
   fail: (e: unknown) => void // it does not open
@@ -130,6 +134,12 @@ export function screenPlayer(o: {
     }
     if (f.kind === SCREEN_FRAME.agent)
       return o.agent(JSON.parse(new TextDecoder().decode(f.data)) as ScreenAgent | null)
+    if (f.kind === SCREEN_FRAME.pins) return o.pins(JSON.parse(new TextDecoder().decode(f.data)) as ScreenPins)
+    if (f.kind === SCREEN_FRAME.at) {
+      const { n, found } = JSON.parse(new TextDecoder().decode(f.data)) as ScreenSpot
+      spots.get(n)?.(found)
+      return void spots.delete(n)
+    }
     if (f.kind >= SCREEN_FRAME.ahead) return scroll.take(f)
     void createImageBitmap(new Blob([new Uint8Array(f.data)], { type: 'image/jpeg' })).then(
       (img) => {
@@ -140,8 +150,14 @@ export function screenPlayer(o: {
     )
   }
 
+  // What is at a place of the picture, or in an area of it; undefined: nothing, or the connection went.
+  let spotN = 0
+  const spots = new Map<number, (x: ScreenSpot['found']) => void>()
+
   const reset = () => {
     screen = undefined
+    for (const f of spots.values()) f(undefined)
+    spots.clear()
     drawn = upto = 0
     asked = false
     gap = void clearTimeout(gap)
@@ -185,12 +201,19 @@ export function screenPlayer(o: {
   go()
   return {
     input: (x: ScreenInput) => screen?.input(x),
+    at: (p: Omit<ScreenAt, 'do' | 'n'>) =>
+      new Promise<ScreenSpot['found']>((r) => {
+        if (!screen) return r(undefined)
+        spots.set(++spotN, r)
+        screen.input({ do: 'at', n: spotN, ...p })
+      }),
     scroll,
     get state() {
       return now
     },
     close() {
       run++
+      for (const f of spots.values()) f(undefined)
       re.stop()
       screen?.close()
       clearTimeout(gap)

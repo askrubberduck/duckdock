@@ -20,6 +20,7 @@ export function useLoadout(m: LoadoutModel) {
   const statusFields = useDomainValue('prefs', (s) => s.statusLine ?? STATUS_DEFAULT) // the chat's status line (/statusline)
   const setStatusFields = (f: StatusField[]) => setPrefs({ statusLine: f })
   const artsLab = useDomainValue('prefs', (s) => s.labs.includes('artifacts'))
+  const screenLab = useDomainValue('prefs', (s) => s.labs.includes('browser'))
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
   const factoryLab = useDomainValue('prefs', (s) => s.labs.includes('factory'))
   const inFactory = (p?: Pop | null): boolean =>
@@ -70,6 +71,6 @@ export function useLoadout(m: LoadoutModel) {
     void run(handOff(call, host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(host, n.id))))
   }
 
-  return { slots, statusFields, setStatusFields, artsLab, factoryLab, modelTarget, slotLabel, setModel }
+  return { slots, statusFields, setStatusFields, artsLab, screenLab, factoryLab, modelTarget, slotLabel, setModel }
 }
 export type Loadout = ReturnType<typeof useLoadout>

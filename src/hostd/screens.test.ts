@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { installedBrowsers } from '../client/browser.ts'
 import { afterAnswer, rpcLine } from '../lines.ts'
 import {
+  type ArtifactThread,
   type Project,
   readScreenTile,
   type ScreenAhead,
@@ -12,6 +13,8 @@ import {
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
+  type ScreenPins,
+  type ScreenSpot,
   type ScreenState,
   type Session,
   type Workspace,
@@ -246,15 +249,23 @@ const FORM = `<!doctype html><title>Form</title><style>#bar{position:fixed;botto
 <script>console.error('bad egg',{n:1});fetch('/missing')</script>`
 
 test.skipIf(!chrome)(
-  'screen.look, act, logs, open: an agent reads the page and acts on it by refs; the human takes the screen from it',
+  'screen.look, act, logs, open: an agent reads the page and acts on it by refs; the human takes the screen from it, and comments on an element that its pin finds again or calls gone',
   async () => {
     const did: string[] = []
+    const card = (x: string) => `<div style="height:100px"><p>${x}</p><button>Buy</button></div>`
+    const drop = (n: number) =>
+      `<form><input name=id type=hidden></form><button data-testid=drop-${n} onclick="dataset.testid='drop-9';style.color='red'" style="position:absolute;left:600px;top:20px">Drop</button>`
+    let cards = `${drop(5)}<h1 data-testid=top>Ducks</h1>${card('red')}${card('blue')}`
     const site = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       fetch(r) {
         const u = new URL(r.url)
         if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
+        if (u.pathname === '/shop')
+          return new Response(`<!doctype html><title>Shop</title>${cards}`, {
+            headers: { 'content-type': 'text/html' },
+          })
         if (u.pathname !== '/') return new Response('', { status: 404 })
         return new Response(FORM, { headers: { 'content-type': 'text/html' } })
       },
@@ -322,6 +333,8 @@ test.skipIf(!chrome)(
 
       // a viewer: it is told who has the screen, and its input takes it
       const told: unknown[] = [],
+        spots: ScreenSpot[] = [],
+        at: ScreenPins[] = [],
         take = screenFrames(),
         read = new TransformStream<Uint8Array, Uint8Array>(),
         w = read.writable.getWriter()
@@ -335,6 +348,8 @@ test.skipIf(!chrome)(
         for await (const b of afterAnswer(read.readable))
           for (const f of take(b)) {
             if (f.kind === SCREEN_FRAME.agent) told.push(JSON.parse(new TextDecoder().decode(f.data)))
+            if (f.kind === SCREEN_FRAME.at) spots.push(JSON.parse(new TextDecoder().decode(f.data)))
+            if (f.kind === SCREEN_FRAME.pins) at.push(JSON.parse(new TextDecoder().decode(f.data)))
             v.write(rpcLine({ do: 'ack', seq: f.seq }))
           }
       })()
@@ -348,6 +363,52 @@ test.skipIf(!chrome)(
       await act({ do: 'type', ref: ref('textbox "Name"'), text: '' })
       await until(() => did.includes('name='), 5000, 'the field empty')
       expect(told.at(-1)).toHaveProperty('at')
+
+      const url = `http://127.0.0.1:${site.port}/shop`,
+        say = (x: ScreenInput) => void v.write(rpcLine(x))
+      await call('screen.open', { ...ours, url: `${url}?key=quack`, size: 'computer' })
+      const spot = async (x: number, y: number) => {
+        const had = spots.length
+        say({ do: 'at', n: y, x, y })
+        await until(() => spots.length > had, 5000, 'what is there')
+        return spots.at(-1)!.found!
+      }
+      await until(async () => (await spot(20, 40))?.label === 'heading «Ducks»', 10_000, 'the shop')
+      const top = await spot(20, 40),
+        five = await spot(610, 30),
+        found = new Map<string, NonNullable<ScreenSpot['found']>>()
+      for (let y = 80; y < 320; y += 10) {
+        const x = await spot(20, y)
+        if (x.label === 'button «Buy»') found.set(x.pin.css, x)
+      }
+      expect(found.size).toBe(2)
+      const blue = [...found.values()][1]!
+      const th = await call<ArtifactThread>('artifact.comment', {
+        id: ws.id,
+        path: `${url}?key=quack`,
+        session: s.id,
+        text: 'wider',
+        quote: blue.quote,
+        pin: blue.pin,
+        shot: Buffer.from(await new Bun.Image(Buffer.from(look.shot!, 'base64')).jpeg().bytes()).toString('base64'),
+      })
+      expect(th).toMatchObject({ path: url, pin: blue.pin, state: 'open' })
+      expect((await call<{ mime: string }>('session.image', { session: s.id, id: th.shot })).mime).toBe('image/jpeg')
+      expect(await call('artifact.threads', { id: ws.id, path: url })).toEqual([th])
+      await call('artifact.reply', { token, thread: th.id, text: 'done', resolve: true })
+      // the pins follow their elements over a reload; one of two alike never moves to the other
+      say({ do: 'pins', list: [{ id: 'top', pin: top.pin }, { id: 'blue', pin: blue.pin }, { id: 'five', pin: five.pin }] }) // prettier-ignore
+      await until(() => at.length > 0, 5000, 'where they stand')
+      expect(at[0]).toEqual({ top: top.rect, blue: blue.rect, five: five.rect })
+      for (const type of ['down', 'up'] as const)
+        say({ do: 'pointer', type, x: 610, y: 30, button: 'left', clicks: 1, mods: 0 })
+      await until(() => at.at(-1)!.five === null, 5000, 'the element made another one in place')
+      cards = `${drop(6)}<p style="height:50px"></p>${card('blue')}<h1 data-testid=top>All ducks</h1>`
+      say({ do: 'go', to: 'reload' })
+      await until(() => at.at(-1)!.blue === null, 10_000, 'the one that is gone')
+      expect(at.at(-1)!.five).toBeNull() // another test id, the same name
+      expect(at.at(-1)!.top!.y).toBeGreaterThan(top.rect.y)
+      say({ do: 'take' })
 
       await call('screen.clear', { project: p.id })
       await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'absent' })

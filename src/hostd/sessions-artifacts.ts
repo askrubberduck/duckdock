@@ -2,14 +2,18 @@ import { realpathSync, statSync } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 
+import { sha256 } from '../kit.ts'
 import {
   ARTIFACT_COPY,
   ARTIFACT_DIR,
   COMMENT_WAKE,
   isDoc,
+  isPage,
   mergeArtifacts,
+  pageOf,
   type Params,
   type Result,
+  type ScreenPin,
   type Session,
   threadMessage,
   type Workspace,
@@ -22,10 +26,24 @@ const MAX_NOTES = 200 // a thread's notes: an agent in a loop stops here
 
 // A chat's results for the human: artifact.publish, url.ask, workspace.artifacts and the files' comment threads.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
-  const { db, must, settings } = cx
+  const { db, must, redact, settings } = cx
   const threads = createThreadStore(db.raw)
   const labOn = () => {
     if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Settings, Artifacts')
+  }
+  // Threads are on files (artifacts) and on pages (the screen): each by its own lab.
+  const onHere = (path: string) => (isPage(path) ? settings.screenOn() : settings.artifactsOn())
+  const threadsOn = (path?: string) => {
+    if (path === undefined ? settings.screenOn() : onHere(path)) return
+    if (path !== undefined && isPage(path)) throw new Error('the screen is off: turn it on in Settings, Labs')
+    labOn()
+  }
+  // A secret that the page shows is not kept: the key it stands in goes, and the pin finds its element by the others.
+  const cleanPin = (pin: ScreenPin, secrets: Record<string, string>): ScreenPin => {
+    const out = { ...pin }
+    for (const k of ['testid', 'id', 'role', 'name', 'text'] as const)
+      if (pin[k] !== undefined && redact(pin[k], secrets) !== pin[k]) delete out[k]
+    return { ...out, only: pin.only.filter((k) => out[k] !== undefined && (k !== 'name' || out.role === pin.role)) }
   }
   const mustThread = (id: string) => {
     const t = threads.get(id)
@@ -39,6 +57,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
   }
   // The same name for a path that need not exist (a file gone keeps its threads).
   const named = (w: Workspace, path: string) => {
+    if (isPage(path)) return pageOf(path)
     const root = mods().dirOf(w)
     return relative(root, resolve(root, path))
   }
@@ -109,10 +128,12 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
     // after the turn (commentWake idle). It is stored once the send took it: a refused send (an archived chat, a full
     // queue) stores nothing.
     async artifactComment(p: Params<'artifact.comment'>): Promise<Result<'artifact.comment'>> {
-      labOn()
-      const w = mods().mustWs(p.id)
-      const path = inTree(w, p.path)
-      if (mtime(w, p.path) === null) throw new Error(`not a file: ${p.path}`)
+      threadsOn(p.path)
+      const w = mods().mustWs(p.id),
+        page = isPage(p.path) ? pageOf(p.path) : undefined
+      if (page === '') throw new Error('path must be a file or a page')
+      const path = page ?? inTree(w, p.path)
+      if (!page && mtime(w, p.path) === null) throw new Error(`not a file: ${p.path}`)
       const note = { by: 'human' as const, text: p.text, at: Date.now() }
       const was = p.thread ? mustThread(p.thread) : undefined
       if (was && (was.ws !== w.id || was.path !== path)) throw new Error(`thread ${p.thread} is not on ${path}`)
@@ -121,10 +142,29 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
       if (!to) throw new Error('a new thread needs its chat (session)')
       const s = must(to)
       if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
-      const t = was ?? { id: threads.newId(), path, ...(p.quote && { quote: p.quote }) }
+      // an agent reads no secret of the chat off a page
+      const secrets = mods().liveSecrets(s.id) ?? {},
+        quote = page && p.quote ? redact(p.quote, secrets) : p.quote,
+        shot = was || !page ? undefined : p.shot
+      const t = was ?? {
+        id: threads.newId(),
+        ws: w.id,
+        path,
+        session: s.id,
+        ...(quote && { quote }),
+        ...(page && p.pin && { pin: cleanPin(p.pin, secrets) }),
+        ...(shot && { shot: sha256(Buffer.from(shot, 'base64')) }), // the id that the chat keeps it by (images.ts)
+      }
       const calm = (settings.effective(w.projectId).commentWake ?? COMMENT_WAKE) === 'idle'
-      await mods().api.send({ session: s.id, text: threadMessage(t, p.text) }, { queue: true, ...(calm && { calm }) })
-      return was ? threads.note(was, note, 'open') : threads.open(t.id, w.id, path, s.id, p.quote ?? '', note)
+      await mods().api.send(
+        {
+          session: s.id,
+          text: threadMessage(t, p.text),
+          ...(shot && { images: [{ mime: 'image/jpeg' as const, data: shot }] }),
+        },
+        { queue: true, ...(calm && { calm }) },
+      )
+      return was ? threads.note(was, note, 'open') : threads.open(t, note)
     },
 
     artifactResolve: (p: Params<'artifact.resolve'>): Result<'artifact.resolve'> =>
@@ -132,16 +172,16 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
 
     // The agent's: its own chat's open threads, and its answer in one of them.
     artifactThreadsOf(p: Params<'artifact.threads_of'>): Result<'artifact.threads_of'> {
-      labOn()
+      threadsOn(p.path)
       const s = must(mods().chatCaller(p.token))
       const w = mods().mustWs(s.workspace.id)
       const path = p.path === undefined ? undefined : named(w, p.path)
-      return threads.list(w.id, path).filter((t) => t.session === s.id && t.state === 'open')
+      return threads.list(w.id, path).filter((t) => t.session === s.id && t.state === 'open' && onHere(t.path))
     },
     artifactReply(p: Params<'artifact.reply'>): Result<'artifact.reply'> {
-      labOn()
       const s = must(mods().chatCaller(p.token))
       const t = mustThread(p.thread)
+      threadsOn(t.path)
       if (t.session !== s.id) throw new Error(`thread ${p.thread} belongs to another chat`)
       if (!p.text && !p.resolve) throw new Error('give text, resolve or both')
       if (p.text && t.notes.length >= MAX_NOTES) throw new Error(`thread ${t.id} is full (${MAX_NOTES} notes)`)

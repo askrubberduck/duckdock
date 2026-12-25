@@ -2,7 +2,7 @@
 // A file's comment threads beside it (artifacts-threads.html): a card each with its quote, its notes and Reply and
 // Resolve; the resolved ones folded below. A note goes to the thread's chat (artifact.comment); the agent answers with
 // artifact_reply. LineThreadCard is the one card of a thread on lines too (diff.tsx).
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { waitsAgent } from '../client/artifacts.ts'
 import type { LineThread } from '../client/line-threads.ts'
@@ -10,6 +10,7 @@ import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ArtifactThread } from '../protocol.ts'
 import { Markdown } from './markdown.tsx'
+import type { Mark } from './screen-pins.tsx'
 import { ReplyBox } from './sel-pop.tsx'
 
 export type ThreadActs = {
@@ -24,12 +25,14 @@ export function LineThreadCard({
   th,
   head,
   aside,
+  shot,
   quote,
   editing,
 }: {
   th: Pick<LineThread, 'state' | 'notes' | 'acts'>
   head: ReactNode
   aside: ReactNode
+  shot?: ReactNode // the place as it was
   quote: string
   editing?: boolean
 }) {
@@ -71,6 +74,7 @@ export function LineThreadCard({
           {note(n)}
         </div>
       ))}
+      {shot}
       {send ? (
         <ReplyBox
           key={box}
@@ -123,32 +127,68 @@ export function LineThreadCard({
   )
 }
 
+// A page's thread has a pin on the screen (screen-pins.tsx): its mark on the card too, and the picture taken then. focus:
+// its pin was clicked (n: each click's own).
+export type PageThreads = {
+  marks: Map<string, Mark>
+  shot: (th: ArtifactThread) => ReactNode
+  focus?: { id: string; n: number }
+}
+
 // An artifact's thread as a card: its quote (none: the whole file), its state, notes by the human or the agent.
-function Thread({ th, acts }: { th: ArtifactThread; acts: ThreadActs }) {
-  const open = th.state === 'open'
+function Thread({ th, acts, page }: { th: ArtifactThread; acts: ThreadActs; page?: PageThreads }) {
+  const open = th.state === 'open',
+    mark = page?.marks.get(th.id),
+    el = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (page?.focus?.id === th.id) el.current?.scrollIntoView({ block: 'nearest' })
+  }, [page?.focus])
+  const head = th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile')
   return (
-    <LineThreadCard
-      th={{
-        state: th.state,
-        notes: th.notes.map((n) => ({
-          by: t(n.by === 'human' ? 'thread.you' : 'thread.agent'),
-          text: n.text,
-          at: n.at,
-        })),
-        acts: { reply: (text) => acts.note(th.id, text), resolve: (o) => acts.resolve(th.id, o) },
-      }}
-      head={th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile')}
-      aside={
-        <span className="meta">{open ? t(waitsAgent(th) ? 'thread.waits' : 'thread.open') : t('thread.resolved')}</span>
-      }
-      quote={th.quote ?? th.path}
-    />
+    <div
+      ref={el}
+      className={page?.focus?.id === th.id ? 'th-on' : undefined}
+    >
+      <LineThreadCard
+        th={{
+          state: th.state,
+          notes: th.notes.map((n) => ({
+            by: t(n.by === 'human' ? 'thread.you' : 'thread.agent'),
+            text: n.text,
+            at: n.at,
+          })),
+          acts: { reply: (text) => acts.note(th.id, text), resolve: (o) => acts.resolve(th.id, o) },
+        }}
+        head={
+          mark ? (
+            <>
+              <span className={`screen-pin ${mark.tone}`}>{mark.n}</span> {th.quote?.split('\n')[0]}
+            </>
+          ) : (
+            head
+          )
+        }
+        shot={th.shot && page?.shot(th)}
+        aside={
+          <span className="meta">
+            {mark?.gone ? (
+              <span className="warn">{t('screen.gone')}</span>
+            ) : open ? (
+              t(waitsAgent(th) ? 'thread.waits' : 'thread.open')
+            ) : (
+              t('thread.resolved')
+            )}
+          </span>
+        }
+        quote={th.quote?.split('\n')[0] ?? th.path}
+      />
+    </div>
   )
 }
 
 // The threads panel beside the file (artifacts-threads.html): its open count and resolved count, the open cards, the
 // resolved ones folded below.
-export function Threads({ list, acts }: { list: ArtifactThread[]; acts: ThreadActs }) {
+export function Threads({ list, acts, page }: { list: ArtifactThread[]; acts: ThreadActs; page?: PageThreads }) {
   if (!list.length) return null
   const open = list.filter((x) => x.state === 'open'),
     done = list.filter((x) => x.state !== 'open')
@@ -164,6 +204,7 @@ export function Threads({ list, acts }: { list: ArtifactThread[]; acts: ThreadAc
             key={th.id}
             th={th}
             acts={acts}
+            page={page}
           />
         ))}
         {done.length > 0 && (
@@ -174,6 +215,7 @@ export function Threads({ list, acts }: { list: ArtifactThread[]; acts: ThreadAc
                 key={th.id}
                 th={th}
                 acts={acts}
+                page={page}
               />
             ))}
           </details>

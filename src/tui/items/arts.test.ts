@@ -21,16 +21,29 @@ test("the artifacts popup: md and text open in the terminal, the app's types say
         })),
         doc,
       ],
+      pages: [{ path: 'http://localhost:5173/shop', open: 2 }],
     },
-    { show: (a) => void shown.push(a.path), note: (x) => void said.push(x), link: (u) => void shown.push(`link ${u}`) },
+    {
+      page: (p) => void shown.push(`page ${p}`),
+      show: (a) => void shown.push(a.path),
+      note: (x) => void said.push(x),
+      link: (u) => void shown.push(`link ${u}`),
+    },
   )
   for (const r of rows) r.run!()
   expect(rows.map((r) => [r.left, r.right])).toEqual([
+    ['▤ http://localhost:5173/shop', '2 open threads'],
     ['● A', 'a.md'],
     ...paths.slice(1).map((p) => [`○ ${p}`, p]),
     ['↗ Plan', 'Claude Doc'],
   ])
-  expect(shown).toEqual(['a.md', 'notes.markdown', 'b.txt', 'link https://claude.ai/artifact/x'])
+  expect(shown).toEqual([
+    'page http://localhost:5173/shop',
+    'a.md',
+    'notes.markdown',
+    'b.txt',
+    'link https://claude.ai/artifact/x',
+  ])
   expect(said.map((x) => x.split(' ')[1])).toEqual(['c.pdf', 'd.png', 'e.svg', 'f.html'])
 })
 

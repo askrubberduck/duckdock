@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
+import { openThreads, readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
 import { notify, run } from '../../client/notices.ts'
 import { artQuote } from '../../client/quotes.ts'
 import { key as chatKey } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type Artifact, type FileContent } from '../../protocol.ts'
+import { type Artifact, type FileContent, isPage } from '../../protocol.ts'
 import { artCommentItems, artsItems } from '../items/arts.ts'
 import { type Composer } from './use-composer.ts'
 import { type Links } from './use-links.ts'
@@ -19,24 +19,31 @@ type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'focusOn' | 'pickChat' | 'setFocus'
     client: Client
     arts?: Artifact[]
     on: boolean // the Labs' artifacts
+    screen: boolean // the Labs' screen: its pages have threads too
   }
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
 export function useArtView(m: ArtViewModel) {
-  const { arts, at, call, client, cur, focusOn, on, openLink, pickChat, quoteIn, setFocus, setPop, view } = m
+  const { arts, at, call, client, cur, focusOn, on, openLink, pickChat, quoteIn, screen, setFocus, setPop, view } = m
   const [open, setOpen] = useState<{ key: string; file: FileContent } | null>(null)
   const key = at?.w && view === 'ws' ? `${at.h.name}/${at.w.id}` : ''
   const keyRef = useRef(key)
   keyRef.current = key
   useEffect(() => setOpen((o) => (o?.key === key ? o : null)), [key]) // left: back to the info next time
   const art = open && open.key === key ? open.file : null
-  // the open one's threads (artifacts.html step 5), read while it shows
-  const all = useThreads(client, art ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
+  // the open one's threads (artifacts.html step 5), read while it shows; the screen's pages with threads are a list too
+  const all = useThreads(client, art || (screen && key) ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
+  const pages = screen
+    ? [...new Set(all?.flatMap((x) => (isPage(x.path) ? [x.path] : [])))].map((path) => ({
+        path,
+        open: openThreads(all, path),
+      }))
+    : []
   const shown = art ? threadsOn(all, art.path) : []
   // read again as the agent changes it (watchFile); a failed read keeps the shown one (a rewrite by rename)
   const shownPath = art?.path
   useEffect(() => {
-    if (!shownPath || !at?.w) return
+    if (!shownPath || isPage(shownPath) || !at?.w) return
     const host = at.h.name,
       id = at.w.id,
       k = key
@@ -66,9 +73,9 @@ export function useArtView(m: ArtViewModel) {
     )
   }
   const openArts = () => {
-    if (!on || !at?.w) return false // the Labs' artifacts off, or not on a workspace
-    if (!arts) return void notify(t('common.loading'))
-    if (!arts.length) return void notify(t('panel.noArtifacts'))
+    if (!(on || screen) || !at?.w) return false // the Labs' artifacts and screen off, or not on a workspace
+    if (on && !arts) return void notify(t('common.loading'))
+    if (!arts?.length && !pages.length) return void notify(t('panel.noArtifacts'))
     setPop({
       k: 'menu',
       kind: 'arts',
@@ -76,8 +83,18 @@ export function useArtView(m: ArtViewModel) {
       idx: 0,
       title: t('panel.tab.artifacts'),
       rows: artsItems(
-        { arts },
-        { show: (a) => show(a.path), note: notify, link: (url) => openLink(url, 'host', at.h.name) },
+        { arts: arts ?? [], pages },
+        {
+          show: (a) => show(a.path),
+          // no file: its threads alone
+          page: (path) => (
+            focusOn('ws'),
+            setFocus('main'),
+            setOpen({ key, file: { path, size: 0, binary: false, truncated: false, text: '' } })
+          ),
+          note: notify,
+          link: (url) => openLink(url, 'host', at.h.name),
+        },
       ),
     })
   }
@@ -106,6 +123,7 @@ export function useArtView(m: ArtViewModel) {
       rows: artCommentItems(
         { threads: shown },
         {
+          ...(isPage(path) && { page: () => openLink(path, 'host', host) }),
           ...(a?.url && { original: () => openLink(a.url!, 'host', host) }),
           chat: () => (pickChat(chatKey(host, to)), quoteIn(artQuote(path), 'reply', chatKey(host, to))),
           write: (title, send) => setPop({ k: 'rename', text: title, q: '', save: send }),

@@ -3,22 +3,32 @@
 // shows; a hidden one holds no stream, and the host keeps the page for a while.
 import { useEffect, useRef, useState } from 'react'
 
+import { threadActs, threadsOn, useThreads } from '../client/artifacts.ts'
 import { msg } from '../client/types.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   isKind,
+  pageOf,
+  quoteFor,
+  SCREEN_PINS_MAX,
   type ProjectId,
   SCREEN_SIZES,
   type ScreenSizeName,
   type ScreenState,
-  type WorkspaceId,
+  type SessionId,
+  type ScreenPins as Places,
+  type Workspace,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { SentImage } from './attach.tsx'
 import { isPhone, touch } from './phone.tsx'
 import { useEcho } from './screen-echo.tsx'
 import { barAddress, screenInput, shortAddress, webAddress } from './screen-input.ts'
+import { marksOf, ScreenPins } from './screen-pins.tsx'
 import { type Player, screenPlayer } from './screen-player.ts'
+import type { QuoteActs } from './sel-pop.tsx'
 import { copy, isRemote } from './tauri.ts'
+import { Threads } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip, MenuButton } from './ui/menu.tsx'
 import { asked, ConfirmDialog, Empty, IconButton, Loading } from './ui/ui.tsx'
@@ -48,15 +58,17 @@ export function ScreenPane({
   active,
   ports,
   named,
+  comment,
 }: {
   client: WsClient
   host: string
   project: ProjectId
-  workspace: WorkspaceId
+  workspace: Workspace
   ask: ScreenAsk
   active: boolean
   ports: string[] // what listens in the workspace, as addresses on its host
   named: (at: string) => void // the page's short address, for the tab
+  comment?: Pick<QuoteActs, 'reply'> & { session: SessionId } // the chat that a comment goes to; none: no comments
 }) {
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
@@ -77,8 +89,20 @@ export function ScreenPane({
     [platform, setPlatform] = useState(''),
     [room, setRoom] = useState({ width: 0, height: 0 })
   const echo = useEcho(state?.field ?? '', own !== 'computer')
-  const cur = useRef({ size, platform, ask })
-  cur.current = { size, platform, ask }
+  const path = pageOf(state?.url ?? ''),
+    threads = threadsOn(useThreads(client, host, workspace, active)?.v ?? undefined, path),
+    acts = threadActs(client.call, host, workspace.id, path)
+  const [commenting, setCommenting] = useState(false),
+    [held, setHeld] = useState<{ x: number; y: number }>(),
+    [places, setPlaces] = useState<Places>({}),
+    [rolling, setRolling] = useState(false), // a finger scrolls the page here: the pins are behind it
+    [listed, setListed] = useState(own === 'computer'),
+    [focus, setFocus] = useState<{ id: string; n: number }>()
+  const followed = threads.flatMap(({ id, pin }) => (pin ? [{ id, pin }] : [])).slice(0, SCREEN_PINS_MAX)
+  const marks = marksOf(threads, places),
+    opened = threads.filter((x) => x.state === 'open').length
+  const cur = useRef({ size, platform, ask, comments: !!comment, followed })
+  cur.current = { size, platform, ask, comments: !!comment, followed }
 
   const look = () => {
     const s = cur.current.size,
@@ -110,16 +134,21 @@ export function ScreenPane({
     setError(undefined)
     setPhase('opening')
     let fresh = true, // before the first state of a connection
+      back = false, // the last page is asked for again
       asked: ReturnType<typeof look> | undefined
     const p = screenPlayer({
       client,
       host,
       canvas: canvas.current!,
-      look: () => ({ workspace, ...(asked = look()) }),
+      look: () => ({ workspace: workspace.id, ...(asked = look()) }),
       finger: own !== 'computer',
       state: (s) => {
-        if (fresh && !s.url && page.current) open(page.current)
+        const first = fresh
         fresh = false
+        // Till it is back, no empty page is shown: that would drop a comment being typed.
+        back = !s.url && !!page.current && (first || back)
+        if (first && back) open(page.current)
+        if (back) return
         page.current = s.url || page.current
         setState(s)
       },
@@ -130,12 +159,14 @@ export function ScreenPane({
           k = c.width / (p.state?.width ?? c.width)
         if (a?.at) echo.acted(c.left - b.left + a.at.x * k, c.top - b.top + a.at.y * k)
       },
-      drew: echo.drew,
+      drew: () => (echo.drew(), setRolling(false)),
+      pins: setPlaces,
       open: () => {
         up.current = true
         setPhase('open')
         const now = look() // it may have changed while the stream opened
         if (now.width !== asked!.width || now.height !== asked!.height) p.input({ do: 'size', ...now })
+        p.input({ do: 'pins', list: cur.current.followed }) // the host follows them; a new connection knows none
         openAsk()
       },
       cut: () => ((up.current = false), (fresh = true), setAgent(false), setPhase('cut')),
@@ -148,7 +179,9 @@ export function ScreenPane({
       mac: () => cur.current.platform.startsWith('darwin'),
       state: () => p.state,
       send: p.input,
-      scroll: p.scroll,
+      scroll: { ...p.scroll, by: (dy) => (setRolling(true), p.scroll.by(dy)) },
+      holds: () => cur.current.comments,
+      held: setHeld,
       touched: (e) => {
         const r = box.current!.getBoundingClientRect()
         echo.touched(e.clientX - r.left, e.clientY - r.top)
@@ -181,8 +214,12 @@ export function ScreenPane({
       up.current = false
       player.current = null
     }
-  }, [active, host, workspace, tries])
+  }, [active, host, workspace.id, tries])
   useEffect(openAsk, [ask])
+
+  useEffect(() => {
+    if (up.current) player.current?.input({ do: 'pins', list: followed })
+  }, [followed.map((x) => x.id).join()])
 
   const url = state?.url ?? ''
   useEffect(() => {
@@ -199,6 +236,11 @@ export function ScreenPane({
   const go = (to: 'back' | 'forward' | 'reload') => player.current?.input({ do: 'go', to })
   const sizeHint = (s: ScreenSizeName) =>
     s === own ? t('screen.asTab') : `${SCREEN_SIZES[s].width}×${SCREEN_SIZES[s].height}`
+  const sizes = (['computer', 'tablet', 'phone'] as const).map((value) => ({
+    value,
+    label: t(`screen.${value}`),
+    hint: sizeHint(value),
+  }))
   const live = phase === 'open' && !error
   const fit = state && Math.min(1, room.width / state.width, room.height / state.height)
   return (
@@ -250,16 +292,42 @@ export function ScreenPane({
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setTyped(undefined), setBad(false))}
         />
-        <Chip<ScreenSizeName>
-          title={t('screen.size')}
-          value={size}
-          options={[
-            { value: 'computer', label: t('screen.computer'), hint: sizeHint('computer') },
-            { value: 'tablet', label: t('screen.tablet'), hint: sizeHint('tablet') },
-            { value: 'phone', label: t('screen.phone'), hint: sizeHint('phone') },
-          ]}
-          onChange={pick}
-        />
+        {own !== 'phone' && (
+          <Chip<ScreenSizeName>
+            title={t('screen.size')}
+            value={size}
+            options={sizes}
+            onChange={pick}
+          />
+        )}
+        {comment
+          && own !== 'phone' && ( // a phone's finger rests on the element
+            <IconButton
+              icon="quote"
+              label={t('screen.commentPh')}
+              className={commenting ? 'on' : undefined}
+              aria-pressed={commenting}
+              disabled={!live || !url}
+              onClick={() => setCommenting((x) => !x)}
+            />
+          )}
+        {threads.length > 0 && (
+          <button
+            type="button"
+            className="btn sm flex-none"
+            aria-pressed={listed}
+            aria-label={tn('thread.n', opened)}
+            onClick={() => setListed((x) => !x)}
+          >
+            {own === 'phone' ? (
+              <>
+                <Icon name="messageSquare" /> {opened}
+              </>
+            ) : (
+              tn('thread.n', opened)
+            )}
+          </button>
+        )}
         {own !== 'computer' && (
           <IconButton
             icon="keyboard"
@@ -269,11 +337,22 @@ export function ScreenPane({
             onClick={() => keys.current?.focus({ preventScroll: true })}
           />
         )}
-        {!isRemote && (
+        {(own === 'phone' || !isRemote) && ( // a phone's row has no room for the sizes
           <MenuButton
             className="icon"
             label={t('menu.more')}
-            items={() => [{ label: t('screen.clear'), danger: true, act: () => setClearing(true) }]}
+            items={() => [
+              ...(own === 'phone'
+                ? sizes.map((s) => ({
+                    label: s.label,
+                    hint: s.hint,
+                    checked: s.value === size,
+                    act: () => pick(s.value),
+                  }))
+                : []),
+              ...(own === 'phone' && !isRemote ? [null] : []),
+              ...(isRemote ? [] : [{ label: t('screen.clear'), danger: true, act: () => setClearing(true) }]),
+            ]}
           >
             <Icon name="more" />
           </MenuButton>
@@ -287,73 +366,119 @@ export function ScreenPane({
           act={() => client.call(host, 'screen.clear', { project }).catch(setError)}
         />
       )}
-      <div
-        ref={box}
-        className="screen-room"
-      >
-        <canvas
-          ref={canvas}
-          hidden={!url || !!error}
-          role="img"
-          aria-label={state?.title || t('tab.screen')}
-          style={state && fit ? { width: state.width * fit, height: state.height * fit } : undefined}
-        />
-        {(bad || (phase === 'cut' && !error)) && (
-          <div
-            className={`screen-say banner ${bad ? 'err' : 'warn'}`}
-            role="status"
-          >
-            {t(bad ? 'screen.badAddress' : 'screen.reconnecting')}
-          </div>
-        )}
-        {echo.view}
-        {agent && live && (
-          <div
-            className="screen-agent"
-            role="status"
-          >
-            {t('screen.agent')}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => player.current?.input({ do: 'take' })}
-            >
-              {t('screen.take')}
-            </button>
-          </div>
-        )}
-        <textarea
-          ref={keys}
-          className="screen-keys"
-          aria-label={t('screen.keys')}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {error ? (
-          <Fails
-            error={error}
-            install={INSTALL[platform]}
-            retry={() => setTries((n) => n + 1)}
+      <div className="fv-split">
+        <div
+          ref={box}
+          className={`screen-room${rolling ? ' rolling' : ''}`}
+          onKeyDown={(e) => commenting && e.key === 'Escape' && setCommenting(false)}
+        >
+          <canvas
+            ref={canvas}
+            hidden={!url || !!error}
+            role="img"
+            aria-label={state?.title || t('tab.screen')}
+            style={state && fit ? { width: state.width * fit, height: state.height * fit } : undefined}
           />
-        ) : phase === 'opening' ? (
-          <Loading />
-        ) : !url ? (
-          <div className="screen-note">
-            <Empty>{t(ports.length ? 'screen.pick' : 'screen.start')}</Empty>
-            {ports.map((p) => (
+          {!error
+            && url
+            && state
+            && !!fit && ( // a cut keeps it: the words are in its field
+              <ScreenPins
+                state={state}
+                fit={fit}
+                canvas={canvas}
+                player={player}
+                places={places}
+                marks={marks}
+                labels={new Map(threads.map((x) => [x.id, x.quote?.split('\n')[0] ?? '']))}
+                on={commenting && !!comment}
+                held={held}
+                took={() => setHeld(undefined)}
+                sheet={own === 'phone'}
+                close={() => setCommenting(false)}
+                open={(id) => (setListed(true), setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 })))}
+                send={async (at, shot, text) =>
+                  !!comment
+                  && acts.start({ session: comment.session, text, quote: at.quote, pin: at.pin, ...(shot && { shot }) })
+                }
+                add={(at, text) => comment?.reply(`${path}: ${quoteFor({ path, quote: at.quote })}`, text)}
+              />
+            )}
+          {(bad || (phase === 'cut' && !error)) && (
+            <div
+              className={`screen-say banner ${bad ? 'err' : 'warn'}`}
+              role="status"
+            >
+              {t(bad ? 'screen.badAddress' : 'screen.reconnecting')}
+            </div>
+          )}
+          {echo.view}
+          {agent && live && (
+            <div
+              className="screen-agent"
+              role="status"
+            >
+              {t('screen.agent')}
               <button
-                key={p}
                 type="button"
                 className="btn"
-                onClick={() => open(p)}
+                onClick={() => player.current?.input({ do: 'take' })}
               >
-                {shortAddress(p)}
+                {t('screen.take')}
               </button>
-            ))}
-          </div>
-        ) : null}
+            </div>
+          )}
+          <textarea
+            ref={keys}
+            className="screen-keys"
+            aria-label={t('screen.keys')}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {error ? (
+            <Fails
+              error={error}
+              install={INSTALL[platform]}
+              retry={() => setTries((n) => n + 1)}
+            />
+          ) : phase === 'opening' ? (
+            <Loading />
+          ) : !url ? (
+            <div className="screen-note">
+              <Empty>{t(ports.length ? 'screen.pick' : 'screen.start')}</Empty>
+              {ports.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="btn"
+                  onClick={() => open(p)}
+                >
+                  {shortAddress(p)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {listed && url && (
+          <Threads
+            list={threads}
+            acts={acts}
+            page={{
+              marks,
+              focus,
+              shot: (th) => (
+                <SentImage
+                  k={`${host}/${th.session}`}
+                  id={th.shot!}
+                  name={t('screen.before')}
+                  f={(id) => client.call(host, 'session.image', { session: th.session, id })}
+                />
+              ),
+            }}
+          />
+        )}
       </div>
     </div>
   )

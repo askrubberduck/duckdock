@@ -139,7 +139,8 @@ export function mainPane(
             client={client}
             host={here.host.name}
             project={here.ws.projectId}
-            workspace={here.ws.id}
+            workspace={here.ws}
+            comment={artComment({})}
             ask={x.screen}
             active={on}
             ports={ports}

@@ -1,5 +1,5 @@
 // A workspace's files: its diff, what it reads, and its documents with their threads.
-import { byteType, isDoc, mergeArtifacts, threadMessage } from '../../protocol.ts'
+import { byteType, isDoc, isPage, mergeArtifacts, pageOf, threadMessage } from '../../protocol.ts'
 import type { Artifact, ArtifactThread } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { expand, FILES, OUTSIDE, PATCH_BRANCH, PATCH_TURN, stat } from './seed.ts'
@@ -11,7 +11,7 @@ const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
   const { H, ws } = cx
   const threads = new Map<string, ArtifactThread>() // artifact.comment's, by id, as hostd keeps them
-  const gitName = (path: string) => path.replace(/^(\.\/)+/, '') // as hostd names a file (./a.md is a.md)
+  const gitName = (path: string) => (isPage(path) ? pageOf(path) : path.replace(/^(\.\/)+/, '')) // as hostd names a file (./a.md is a.md) or a page
   const api = {
     'workspace.diff': (host, p) => {
       const { branch } = ws(host, p.id)
@@ -73,7 +73,7 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
     'artifact.comment': (host, p): ArtifactThread => {
       const w = ws(host, p.id)
       const path = gitName(p.path)
-      if (!FILES.includes(path)) throw new Error(`not a file: ${p.path}`)
+      if (!isPage(path) && !FILES.includes(path)) throw new Error(`not a file: ${p.path}`)
       const note = { by: 'human' as const, text: p.text, at: Date.now() }
       const was = p.thread ? threads.get(p.thread) : undefined
       if (p.thread && !was) throw new Error(`no thread ${p.thread}`)
@@ -90,6 +90,7 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
             ws: w.id,
             path,
             ...(p.quote && { quote: p.quote }),
+            ...(p.pin && { pin: p.pin }),
             session: s.id,
             state: 'open',
             at: note.at,

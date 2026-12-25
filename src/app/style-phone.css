@@ -408,7 +408,8 @@ html.phone .term-panel .why {
    own size goes under. A switch, a checkbox and a labelled or read-only tick keep their shape: the label (the row) or a
    box around it (below) is the target.
    The chat, the composer and a sidebar row's name keep their own sizes: an invisible box around a control takes the tap
-   (a 44 px trust shield beside a project's name left the name 3 px in a phone's drawer). */
+   (a 44 px trust shield beside a project's name left the name 3 px in a phone's drawer). A pin on the screen's page
+   too: at 44 px it hides the page. */
 html:is(.phone, .tablet)
   :is(
     button,
@@ -418,7 +419,7 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(:is(.chat, .composer, .nav-it .lead) *),
+  ):not(:is(.chat, .composer, .nav-it .lead) *, .screen-pin),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
   :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
