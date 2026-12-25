@@ -726,7 +726,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - The context line (`.dock-ctx-line`, 2px) is `--warn` from 80% and `--err` from 95%.
 - A limit (`.lim-bar`, 4px) is on `--fg` at 18%. A 2px `--fg` mark shows how much of the window's time passed. The part
   that is ahead of that mark is `--warn`. A spent limit is `--err`.
-- The context popover has the same figure as a 5px `.pace-bar`.
+- The context popover has the same figure as a 5px `.pace-bar`. Under it, one muted `--t-xs` row for each part that fills
+  the context, if the agent reports parts: conversation, MCP tools, system, memory, skills and agents.
 
 **Spinner** (`.spin`): 11px, a 1.5px `currentColor` ring with one open side.
 

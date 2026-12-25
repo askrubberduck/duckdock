@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentAuth,
   AgentKind,
+  ContextPart,
   ContextUsage,
   ArchiveStatus,
   UsageLimit,
@@ -44,7 +45,7 @@ import {
   placeOf,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
-import type { ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
+import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
@@ -202,6 +203,19 @@ export const ctxHint = (c: ContextUsage | undefined) =>
     : c.compactAt
       ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
       : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })
+const PART_KEY: Record<ContextPart, MsgKey> = {
+  chat: 'ctx.part.chat',
+  mcp: 'ctx.part.mcp',
+  system: 'ctx.part.system',
+  memory: 'ctx.part.memory',
+  skills: 'ctx.part.skills',
+}
+// What fills a chat's context, each part with its size; none: its agent does not say.
+export const ctxParts = (c: ContextUsage) => c.parts?.map((p) => [t(PART_KEY[p.id]), tokens(p.tokens)] as const) ?? []
+export type CompactAt = NonNullable<AgentSettings['compactAt']> | ''
+export const COMPACT_PICKS: CompactAt[] = ['', '200k', '400k', 'full'] // '': the agent's own
+export const compactAtLabel = (v: CompactAt) =>
+  v === '' ? t('agents.compactAt.auto') : v === 'full' ? t('agents.compactAt.full') : v.toUpperCase()
 // A context's size in thousands: a fork's context card (its user event's context) in characters, a chat's in tokens.
 export const ctxSize = (n: number) => t('handoff.ctxSize', { k: Math.max(1, Math.round(n / 1000)) })
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".

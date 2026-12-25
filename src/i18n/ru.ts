@@ -487,6 +487,7 @@ export const ru: Record<keyof typeof en, string> = {
   'mention.here': 'этот воркспейс',
   'mention.host': 'хост {host}',
   'chat.slashCompact': 'Пересказать разговор, чтобы освободить контекст',
+  'chat.compactHint': 'что сохранить',
   'chat.slashUnavailable':
     'Команды агента недоступны: {error}. Если hostd устарел, перезапустите его (ссылка «перезапустить» в приложении или R в списке воркспейсов TUI).',
   'chat.compacted': 'Контекст сжат',
@@ -2196,6 +2197,11 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.keepWarm': 'Держать кэш тёплым',
   'agents.keepWarmHint':
     'Новые чаты начинают с этим. Пока чат ждёт вас, duckdock обновляет его кэш. Каждое обновление стоит одного чтения кэша.',
+  'agents.compactAt': 'Автосжатие',
+  'agents.compactAtHint':
+    'Claude сжимает чат, когда контекст доходит до этого размера. Действует со следующего запуска агента.',
+  'agents.compactAt.auto': 'Авто',
+  'agents.compactAt.full': 'Всё окно',
   'chat.keepWarmTip': 'Пока этот чат ждёт вас, duckdock обновляет его кэш. Каждое обновление стоит одного чтения кэша.',
   'agents.settingsFile': 'Файл настроек',
   'agents.settingsFileHint': 'Собственная конфигурация агента на этом хосте.',
@@ -2218,6 +2224,11 @@ export const ru: Record<keyof typeof en, string> = {
   'ctx.tip': 'Контекст заполнен на {pct}%',
   'ctx.tipNone': '{agent} на {host}: контекст и лимиты',
   'ctx.compactAt': 'Автосжатие на {n}',
+  'ctx.part.chat': 'Переписка',
+  'ctx.part.mcp': 'Инструменты MCP',
+  'ctx.part.system': 'Система',
+  'ctx.part.memory': 'Память',
+  'ctx.part.skills': 'Навыки и агенты',
   'ctx.none': 'Агент ещё не сообщил о контексте',
   'ctx.untilCompact': '{n} до автосжатия',
   'ctx.left': 'осталось {n}',

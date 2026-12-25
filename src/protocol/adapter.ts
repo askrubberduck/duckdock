@@ -102,6 +102,7 @@ export interface AdapterStart {
   fast?: boolean
   options?: Record<string, string>
   plan?: boolean
+  compactAt?: number // the context size, in tokens, where the agent compacts on its own (AGENT_TRAITS compactAt); absent: its own
   disallowedTools?: string[] // tools the agent never gets (claude): a read-only chat's writes
   readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
   shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
@@ -178,7 +179,8 @@ export interface Adapter {
     plan?: boolean
   }): Promise<void | 'restart'>
   // Starts a compaction, reported like a turn: it ends with turn_complete.
-  compact?(): void
+  // note: the human's words on what the summary keeps, only for an agent that takes them (AGENT_TRAITS compactNote).
+  compact?(note?: string): void
   commands?(): Promise<SlashCommand[]>
   stopTask?(id: string): Promise<void>
   // Starts an MCP server of its again (session.mcpRestart); its status comes as an mcp event.

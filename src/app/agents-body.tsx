@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { allows, policyNote } from '../client/agent-login.ts'
 import { saveKey } from '../client/env-list.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { AGENT_NAME, COMPACT_PICKS, compactAtLabel } from '../client/look.ts'
 import { loginCmd } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
 import { loadUpdates, peekUpdates, usePageRead } from '../client/scope.ts'
@@ -109,6 +109,7 @@ export function AgentBody({
   const chanS = useSave()
   const serverS = useSave()
   const warmS = useSave()
+  const compactS = useSave()
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
@@ -351,6 +352,24 @@ export function AgentBody({
                 />
               </Row>
               <Err e={warmS.err} />
+            </>
+          )}
+          {AGENT_TRAITS[a].compactAt && (
+            <>
+              <Row
+                id="compact-at"
+                title={t('agents.compactAt')}
+                desc={t('agents.compactAtHint')}
+                mark={<Mark s={compactS} />}
+              >
+                <Seg
+                  name={`${a}-compact-at`}
+                  value={cur.compactAt ?? ''}
+                  onChange={(v) => void compactS.go(() => setHost({ agents: { [a]: { compactAt: v || null } } }))}
+                  options={COMPACT_PICKS.map((v) => ({ value: v, label: compactAtLabel(v) }))}
+                />
+              </Row>
+              <Err e={compactS.err} />
             </>
           )}
           <Row

@@ -537,6 +537,11 @@ export const btwOf = (text: string) => {
   const m = /^\/btw(?:\s+([\s\S]*))?$/.exec(text.trim())
   return m ? (m[1] ?? '').trim() : null
 }
+// A text that is a /compact: what its summary keeps ('' for none); null: not one.
+export const compactOf = (text: string) => {
+  const m = /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim())
+  return m ? (m[1] ?? '').trim() : null
+}
 // A chat's last message sent or turn ended (Session.activeAt), else its creation; a workspace's: its chats' latest
 // (0: none).
 export const lastActive = (_host: string, s: Session) => s.activeAt ?? s.createdAt

@@ -104,6 +104,10 @@ export interface AgentTraits {
   balance: boolean
   // While its chat waits, hostd can renew the chat's prompt cache with a hidden one-shot request (AdapterFactory.warm).
   keepWarm: boolean
+  // The human picks the context size where it compacts on its own (AgentSettings.compactAt).
+  compactAt: boolean
+  // Its compaction takes the human's words on what to keep (session.compact note).
+  compactNote: boolean
   // Its chat can be mirrored to claude.ai (Remote Control, session.remote): Claude's own feature, for Claude chats alone.
   remote: boolean
   // The human picks the release channel its own update follows; hostd writes it into its config (AgentModule.setChannel).
@@ -169,6 +173,8 @@ export const AGENT_TRAITS = {
     adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
     balance: false,
     keepWarm: true,
+    compactAt: true,
+    compactNote: true,
     remote: true,
     channel: true,
     suggest: 'free',
@@ -225,6 +231,8 @@ export const AGENT_TRAITS = {
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
     keepWarm: false,
+    compactAt: false,
+    compactNote: false,
     remote: false,
     channel: false,
     suggest: 'paid',
@@ -276,6 +284,8 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] }, // its provider keys are its sign-in
     balance: false,
     keepWarm: false,
+    compactAt: false,
+    compactNote: false,
     remote: false,
     channel: false,
     suggest: 'paid',
@@ -327,6 +337,8 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] },
     balance: true,
     keepWarm: false,
+    compactAt: false,
+    compactNote: false,
     remote: false,
     channel: false,
     suggest: null,
@@ -373,6 +385,8 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] },
     balance: false,
     keepWarm: false,
+    compactAt: false,
+    compactNote: false,
     remote: false,
     channel: false,
     suggest: null,
@@ -387,6 +401,13 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
   if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
+
+// session.compact's note (hostd and the mock): only for an agent whose compaction takes one.
+export const compactCheck = (a: AgentKind, p: { note?: string }) => {
+  if (p.note && !AGENT_TRAITS[a].compactNote)
+    throw new HostError('refused', `${a} takes no instructions for a compaction; send /compact alone`)
+}
+export const compactText = (note?: string) => (note ? `/compact ${note}` : '/compact') // its turn's user text
 
 // What keeps a chat's agent as it is (session.configure agent), hostd's rule, the mock's and the clients': kind, a
 // factory or review chat, picked for its role; released; turn, one runs or a limit's resume is on its way; background,

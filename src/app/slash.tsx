@@ -23,8 +23,8 @@ import { Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 
 // src: a chat's own commands, or a new chat's (askSlash). duckdock's own act on a chat, so only a chat lists them.
-// btw: the chat may have an aside (canSubchat), so /btw is listed.
-type Src = SlashSrc & { btw?: boolean }
+// btw: the chat may have an aside (canSubchat), so /btw is listed. note: its /compact takes words.
+type Src = SlashSrc & { btw?: boolean; note?: boolean }
 // A composer's command menu as its field calls useSlash.
 export type SlashOf = { call: Client['call']; host: string | undefined; src: Src | undefined; dest?: MentionAt }
 export function useSlash(
@@ -73,7 +73,10 @@ export function useSlash(
   )
 
   const list =
-    (typing && shut !== at.q && slashList(at, cmds, src && 'session' in src ? { btw: !!src.btw } : undefined)) || []
+    (typing
+      && shut !== at.q
+      && slashList(at, cmds, src && 'session' in src ? { btw: !!src.btw, note: src.note } : undefined))
+    || []
   const c = Math.min(caret, text.length),
     word = ((w) => w && `${w.mark}${w.q}`)(dest && !at ? mentionAt(text, c) : null) || undefined
   const [adding, setAdding] = useState(false) // the + menu is open: its search reads the candidates too

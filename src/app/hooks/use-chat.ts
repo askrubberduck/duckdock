@@ -1,5 +1,6 @@
 import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { chatAt } from '../../client/complete.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
@@ -130,7 +131,11 @@ export function useChat({
       ? handoff
         ? undefined // its message is the plan: no command
         : { agent: pickSel.agent, ...(project && { project: project.id }) }
-      : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
+      : cur && {
+          session: cur.session.id,
+          btw: canSubchat(cur.session),
+          note: AGENT_TRAITS[cur.session.agent].compactNote,
+        },
     dest: composing
       ? project && { project: project.id, ...(wsRow && { ws: wsRow.ws.id }) }
       : cur && chatAt(cur.session),

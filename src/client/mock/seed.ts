@@ -524,6 +524,7 @@ export function seedHosts() {
       name: 'local',
       home: HOME('local'),
       switchAgent: true,
+      compactNote: true,
       connected: true,
       version: VERSION,
       projects: [demo, notes, legacy],
@@ -532,7 +533,18 @@ export function seedHosts() {
         {
           ...session('a3f9', 'claude', 'working', 'add request logging', wa),
           createdAt: Date.now() - 37 * 60_000,
-          context: { used: 693_000, window: 1_000_000, compactAt: 963_000 },
+          context: {
+            used: 693_000,
+            window: 1_000_000,
+            compactAt: 963_000,
+            parts: [
+              { id: 'chat', tokens: 641_000 },
+              { id: 'mcp', tokens: 20_000 },
+              { id: 'system', tokens: 18_000 },
+              { id: 'memory', tokens: 8_000 },
+              { id: 'skills', tokens: 6_000 },
+            ],
+          },
           bg: 2, // bt1, bt2
           tasks: [
             {
@@ -595,6 +607,7 @@ export function seedHosts() {
       name: 'server-1',
       home: HOME('server-1'),
       switchAgent: true,
+      compactNote: true,
       connected: true,
       version: VERSION,
       projects: [app, demo2],

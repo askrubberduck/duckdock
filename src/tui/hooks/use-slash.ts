@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { canRemote } from '../../agents.ts'
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import {
@@ -112,7 +113,13 @@ export function useSlash(m: SlashModel) {
       && listOf(
         { q, whole: !mid },
         cmds,
-        formSlash ? undefined : { btw: !!cur && canSubchat(cur.session), extra: own() },
+        formSlash
+          ? undefined
+          : {
+              btw: !!cur && canSubchat(cur.session),
+              note: !!cur && AGENT_TRAITS[cur.session.agent].compactNote,
+              extra: own(),
+            },
       ))
     || []
   const slashList = slashOf(slashQ, slashMid)

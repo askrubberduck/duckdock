@@ -642,6 +642,7 @@ export function createClient(
           home: info!.home,
           root: info!.root,
           switchAgent: info!.switchAgent,
+          compactNote: info!.compactNote,
           ...(!treesNoted && { trees: info!.trees }),
           hub: info!.hub?.map((m) => m.name),
           ...(!memberNoted && { member: info!.member }),

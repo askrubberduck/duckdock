@@ -177,12 +177,14 @@ const limitMode = oneOf(['manual', 'auto'])
 export type LimitMode = z.infer<typeof limitMode>
 // The release channel that duckdock writes into the agent's config (AGENT_TRAITS.channel, protocol.ts channelOf)
 const channel = oneOf(CHANNEL_PICKS)
+export const COMPACT_AT = ['200k', '400k', 'full'] as const
 const agentSettings = table({
   limitMode,
   channel,
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
+  compactAt: oneOf(COMPACT_AT), // where it compacts on its own (AGENT_TRAITS compactAt), from its next start; default: the agent's own
   keepWarm: bool, // a new chat renews its prompt cache while it waits (AGENT_TRAITS keepWarm)
   env,
 })
