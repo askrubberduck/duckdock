@@ -27,7 +27,6 @@ import {
   type ListCommands,
   type ListModels,
   type AgentLogin,
-  MCP_CALL_SEC,
   type ListUsage,
   type LoginPolicy,
   type McpServer,
@@ -45,7 +44,7 @@ import {
   type Step,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { quote, shownCommand } from '../shell-words.ts'
+import { shownCommand } from '../shell-words.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { appServer, connect, noteOf } from './codex-app-server.ts'
 import { approvalOfRequest, decisionReply, neverKey, requestOf } from './codex-approvals.ts'
@@ -70,46 +69,35 @@ async function userServers(call: (method: string, params: unknown) => Promise<un
 
 // The PreToolUse hook that asks hostd about a sub-agent start (AdapterStart.subagent.hook). codex names the tool
 // collaborationspawn_agent, and a matcher must match the whole name: a substring one never fires (checked live, 0.173).
-// adb: the hook that asks the human about a command with adb (AdapterStart.adb). codex runs it for each command, so sh
-// looks for the letters first. It fails closed: exit code 2 refuses the command.
-const adbHook = (hook: string) =>
-  `sh -c ${quote(`i=$(cat); case $i in *adb*) printf %s "$i" | ${hook} || { [ $? = 2 ] || echo 'duckdock could not ask the human' >&2; exit 2; };; esac`)}`
-const hooksOf = ({ subagent, adb }: Pick<Parameters<AdapterFactory>[0], 'subagent' | 'adb'>) => [
-  ...(subagent
-    ? [{ matcher: '^(collaboration)?spawn_agent$', hooks: [{ type: 'command', command: subagent.hook }] }]
-    : []),
-  ...(adb
-    ? [{ matcher: '^Bash$', hooks: [{ type: 'command', command: adbHook(adb.hook), timeout: MCP_CALL_SEC + 60 }] }]
-    : []),
-]
-type Hooks = ReturnType<typeof hooksOf>
-const flagHooks = (r: unknown) =>
+const spawnHooks = (command: string) => ({
+  PreToolUse: [{ matcher: '^(collaboration)?spawn_agent$', hooks: [{ type: 'command', command }] }],
+})
+const flagHook = (r: unknown) =>
   parse(CX.hooks, r, 'codex hooks/list')
     .data.flatMap((e) => e.hooks)
-    .filter((h) => h.source === 'sessionFlags' && h.eventName === 'preToolUse')
+    .find((h) => h.source === 'sessionFlags' && h.eventName === 'preToolUse')
 // codex runs a hook of thread/start's config only once it is trusted: hooks.state names its key and hash, both codex's
 // own, so the human's config stays as it is. An ephemeral thread with the hook (the human's MCP servers off) learns
 // them from hooks/list, then goes. Once per app-server process and command: a reused pid fails the check after the
 // start, and is learnt again.
-const hookTrusts = ttlCache<Promise<Record<string, { trusted_hash: string }>>>(Infinity, 100)
-const trustKey = (pid: number, hooks: Hooks) => `${pid}\0${JSON.stringify(hooks)}`
+const hookTrusts = ttlCache<Promise<{ key: string; hash: string }>>(Infinity, 100)
 const hookTrust = (
   call: (method: string, params: unknown) => Promise<unknown>,
   pid: number,
-  hooks: Hooks,
+  command: string,
   cwd: string,
 ) =>
-  hookTrusts.once(trustKey(pid, hooks), false, async () => {
+  hookTrusts.once(`${pid}\0${command}`, false, async () => {
     const off = await userServers(call, cwd).catch(() => [])
     const config = {
-      hooks: { PreToolUse: hooks },
+      hooks: spawnHooks(command),
       ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),
     }
     const t = parse(CX.thread, await call('thread/start', { cwd, ephemeral: true, config }), 'codex thread/start')
     try {
-      const hs = flagHooks(await call('hooks/list', { threadId: t.thread.id }))
-      if (hs.length < hooks.length) throw new Error('codex does not list each hook of its thread/start')
-      return Object.fromEntries(hs.map((h) => [h.key, { trusted_hash: h.currentHash }]))
+      const h = flagHook(await call('hooks/list', { threadId: t.thread.id }))
+      if (!h) throw new Error('codex lists no hook of its thread/start')
+      return { key: h.key, hash: h.currentHash }
     } finally {
       await call('thread/unsubscribe', { threadId: t.thread.id }).catch(() => {})
     }
@@ -758,14 +746,17 @@ export const codex: AdapterFactory = async (opts) => {
     // Both take these; config keys are codex's config.toml names. The policy too: a resumed thread otherwise runs
     // with codex's own defaults, an "ask" chat's commands unasked among them.
     // Without a trusted hook the chat still starts: its sub-agents then run outside the human's bounds (said below).
-    const hooks = hooksOf(opts)
-    const trust = hooks.length ? await hookTrust(call, p.pid, hooks, opts.cwd).catch(() => undefined) : undefined
+    const sub = opts.subagent
+    const trust = sub && (await hookTrust(call, p.pid, sub.hook, opts.cwd).catch(() => undefined))
     const config = codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : [])
     const settings = {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
-      config: trust ? { ...config, hooks: { PreToolUse: hooks, state: trust } } : config,
+      config:
+        sub && trust
+          ? { ...config, hooks: { ...spawnHooks(sub.hook), state: { [trust.key]: { trusted_hash: trust.hash } } } }
+          : config,
       approvalPolicy: opts.permission === 'bypass' || opts.readOnly ? 'never' : 'untrusted',
       sandbox: opts.readOnly ? 'read-only' : opts.permission === 'bypass' ? 'danger-full-access' : 'workspace-write',
     } as const
@@ -780,27 +771,21 @@ export const codex: AdapterFactory = async (opts) => {
     )
     threadId = r.thread.id
     if (
-      hooks.length
+      sub
       && !(
         trust
         && (await call('hooks/list', { threadId }).then(
-          (x) => flagHooks(x).filter((h) => h.trustStatus === 'trusted').length >= hooks.length,
+          (x) => flagHook(x)?.trustStatus === 'trusted',
           () => false,
         ))
       )
     ) {
-      hookTrusts.delete(trustKey(p.pid, hooks))
+      hookTrusts.delete(`${p.pid}\0${sub.hook}`)
       // a notice, not an error: the chat works on, and an error would hold its queue
       opts.emit({
         type: 'notice',
         kind: 'warning',
-        text: [
-          'duckdock could not set its hooks in codex.',
-          opts.subagent && 'Subagents of this chat run outside your bounds.',
-          opts.adb && 'duckdock does not ask you before its adb commands.',
-        ]
-          .filter(Boolean)
-          .join(' '),
+        text: 'duckdock could not set its subagent hook in codex. Subagents of this chat run outside your bounds.',
       })
     }
     model = r.model ?? undefined

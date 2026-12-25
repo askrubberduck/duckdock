@@ -82,33 +82,6 @@ test("mcp.agent_put: a bypass chat's put waits for the human, lands in the host 
   const next = await c.call<Session>('session.create', { workspace: w.id, agent: 'claude', prompt: 'hi' })
   await waitStatus(c, next.id, 'idle')
   expect(Object.keys(starts.at(-1)!.servers ?? {})).toContain('echo')
-  // the screen's switch reaches a running agent at its next message
-  for (const browser of [false, true]) {
-    await c.call('settings.labs', { board: true, artifacts: true, browser })
-    await c.call('session.send', { session: next.id, text: 'again' })
-    await until(() => !!starts.at(-1)!.adb === browser || undefined, 10_000, 'the restart')
-    await waitStatus(c, next.id, 'idle')
-  }
-  // the same of adb in a bypass chat's shell: codex's hook waits for the human, and a hostd it cannot reach refuses too
-  const shell = async (command: string, hook = starts.at(-1)!.adb!.hook) => {
-    const stdin = new Blob([JSON.stringify({ tool_name: 'Bash', tool_input: { command } })])
-    const x = Bun.spawn(['sh', '-c', hook], { stdin, stderr: 'pipe' })
-    return [await x.exited, await new Response(x.stderr).text()] as const
-  }
-  expect((await shell('cat adb.md'))[0]).toBe(0)
-  const ran = shell('cd x && adb shell rm -r /sdcard')
-  const cmd = await until(
-    async () =>
-      (await c.call<SessionEvent[]>('session.events', { session: next.id, since: 0 })).find(
-        (e) => e.type === 'approval_request',
-      ),
-    10_000,
-    'the ask of adb',
-  )
-  expect(cmd).toMatchObject({ tool: 'Bash', input: { command: 'cd x && adb shell rm -r /sdcard' }, human: true })
-  await c.call('session.approve', { session: next.id, id: cmd.id, decision: 'deny' })
-  expect(await ran).toEqual([2, expect.stringContaining('The human declined')])
-  expect((await shell('adb devices', starts.at(-1)!.adb!.hook.replace('.json', '.gone')))[0]).not.toBe(0)
 
   await c.call('session.review', { token })
   const rev = await until(() => a.revs[0], 10_000, 'the reviewer')

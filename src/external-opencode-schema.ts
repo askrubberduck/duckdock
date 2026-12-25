@@ -156,10 +156,7 @@ export const oc = {
       }),
     ),
   }),
-  config: z.looseObject(
-    { mcp: z.record(z.string(), z.unknown()).nullish(), permissions: z.array(z.unknown()).nullish() },
-    { error: 'an object' },
-  ),
+  config: z.looseObject({ mcp: z.record(z.string(), z.unknown()).nullish() }, { error: 'an object' }),
   // OpenRouter's GET /api/v1/key, for a key in duckdock's env
   openrouter: obj({ data: obj({ limit: n.nullable(), limit_remaining: n.nullable(), usage: n }) }),
 }

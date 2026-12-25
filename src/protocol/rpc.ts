@@ -61,7 +61,6 @@ export const AGENT_METHODS = [
   'session.read',
   'session.wait',
   'session.subagent',
-  'session.adb',
   'session.review',
   'session.review_read',
   'artifact.publish',

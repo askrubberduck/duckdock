@@ -143,7 +143,7 @@ async function prompt(id: number, text: string) {
       ["p-read", { toolCallId: "t-read", name: "read_file", kind: "read", status: "pending", rawInput: { Path: "/home/me/.agents/skills/x/SKILL.md" } }],
       ["p-mcp", { toolCallId: "t-mcp", name: "mcp_duckdock_ticket_get", kind: "other", status: "pending", rawInput: { key: "DD-1" } }],
       ["p-edit", { toolCallId: "t-edit", name: "edit_file", kind: "edit", status: "pending", rawInput: { Path: "/repo/a.ts", Target: "a", Replacement: "b" } }],
-      ["p-cmd", { toolCallId: "t-cmd", name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine: process.env.FAKE_AGY_CMD ?? "ls -la" } }],
+      ["p-cmd", { toolCallId: "t-cmd", name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine: "ls -la" } }],
     ];
     for (const [reqId, tc] of reqs) {
       await askPerm(reqId, tc);

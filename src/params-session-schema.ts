@@ -206,7 +206,6 @@ export const SESSION_PARAMS = {
     open: bool.optional(),
     about: chars(0, 4000).optional(),
   }),
-  'session.adb': P({ ...token, command: str }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),
 } satisfies Partial<Record<Method, z.ZodType>>

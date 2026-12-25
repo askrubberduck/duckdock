@@ -156,7 +156,6 @@ simulator that runs on the Mac. It is a Labs feature, off by default (`src/hostd
 - «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
 - An agent gets only a device that you opened in its workspace. duckdock's device tools ask you before each act, in
   `bypass` too, and act only on the element that you allowed.
-- In `bypass`, duckdock also asks you before each terminal command that names `adb`.
 - A paired phone or tablet opens a screen only with its «screen» permission, off by default. The permission covers the
   hosts' pages, their Android devices and their iOS simulators.
 - hostd downloads scrcpy's server by a pinned sha256 and talks to it through a socket file. duckdock opens no port.
@@ -167,8 +166,8 @@ simulator that runs on the Mac. It is a Labs feature, off by default (`src/hostd
 **Known limits:**
 
 - In `bypass`, an agent acts unasked on a site where you signed in on the screen. A page can hold text that misleads it.
-- duckdock finds `adb` in a command by its name. It does not see a script that runs adb, or a name that the command
-  puts together.
+- In `bypass`, an agent runs `adb` in its terminal unasked. It reaches each device that adb on the host knows, also one
+  that you did not open.
 - duckdock hides known secrets in text only. The picture of a screen, an agent's or a comment's, shows them as they are.
 
 ## Input at the boundaries

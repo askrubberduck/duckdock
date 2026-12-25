@@ -177,7 +177,6 @@ export interface SessionMethods {
   // Its params: SubagentStart's (adapter.ts). With spawn.native duckdock, a start may run another model: model and
   // effort go into its input, context tells the agent why.
   'session.subagent': SubagentAnswer
-  'session.adb': { deny?: string } // the human's answer to a command that names adb (AdapterStart.adb)
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).

@@ -650,11 +650,6 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const { token, ...x } = p
       return subagentAsk(caller(token), x)
     },
-    // session.adb: codex's hook, before a command that names adb. The human answers it in bypass too.
-    async adb(p: Params<'session.adb'>): Promise<Result<'session.adb'>> {
-      const deny = await mods().api.hostAsk(caller(p.token), 'Bash', { command: p.command })
-      return deny ? { deny } : {}
-    },
     // session.close's checks: the server archives it.
     closable(p: Params<'session.close'>): SessionId {
       const { c } = childFor(p)
