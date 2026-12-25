@@ -55,6 +55,43 @@ const PKG = (hidden?: boolean) =>
     `${hidden ? 'sudo -n' : 'sudo'} sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }`,
   ].join('; ')
 
+// $s: what a script puts before a command that needs root.
+const asRoot = (what: string, hidden?: boolean) => [
+  `if [ "$(id -u)" = 0 ]; then s=; else command -v sudo >/dev/null || { echo "duckdock: installing ${what} needs root and there is no sudo here"; exit 1; }; s=sudo; fi`,
+  ...(hidden
+    ? [
+        `if [ -n "$s" ]; then sudo -n true 2>/dev/null || { echo "duckdock: installing ${what} needs an admin password"; exit ${SUDO_EXIT}; }; s="sudo -n"; fi`,
+      ]
+    : []),
+]
+
+// The screens' browser. Google's own package where it has one (.deb, .rpm): Ubuntu's chromium is a snap, whose sandbox
+// does not start for hostd. Elsewhere the distribution's Chromium.
+const CHROME = (hidden?: boolean) =>
+  [
+    'if [ "$(uname -s)" = Darwin ]; then PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; command -v brew >/dev/null && exec brew install --cask google-chrome; echo "duckdock: no Homebrew on this Mac. Install Chrome from https://www.google.com/chrome"; exit 1; fi',
+    'm=; for x in apt-get dnf yum; do command -v $x >/dev/null && { m=$x; break; }; done',
+    `if [ -n "$m" ]; then ${[
+      'set -e',
+      'case $(uname -m) in x86_64|amd64) d=amd64; r=x86_64 ;; arm64|aarch64) d=arm64; r=aarch64 ;; *) echo "duckdock: no Chrome build for $(uname -m)"; exit 1 ;; esac',
+      ...asRoot('Chrome', hidden),
+      'command -v curl >/dev/null || { echo "duckdock: installing Chrome needs curl"; exit 1; }',
+      'if [ $m = apt-get ]; then f=google-chrome-stable_current_$d.deb; else f=google-chrome-stable_current_$r.rpm; fi',
+      't=$(mktemp -d); trap \'rm -rf "$t"\' EXIT; chmod 755 "$t"',
+      'echo "duckdock: $f from dl.google.com"; curl -fsSL "https://dl.google.com/linux/direct/$f" -o "$t/$f"',
+      'if [ $m = apt-get ]; then $s apt-get -o DPkg::Lock::Timeout=300 update; $s apt-get -o DPkg::Lock::Timeout=300 install -y "$t/$f"; else $s $m install -y "$t/$f"; fi',
+      'exit 0',
+    ].join('; ')}; fi`,
+    'set -- chromium',
+    PKG(hidden),
+  ].join('; ')
+// adb, by its package's name on each manager.
+const ADB = (hidden?: boolean) =>
+  [
+    'if [ "$(uname -s)" = Darwin ]; then set -- android-platform-tools; elif command -v apt-get >/dev/null; then set -- adb; else set -- android-tools; fi',
+    PKG(hidden),
+  ].join('; ')
+
 // GitHub's release archive into ~/.local/bin, checked against the release's checksums file. The distro packages are
 // too old for `gh auth status --json` (Ubuntu 24.04 ships 2.45; it arrived in 2.81).
 const GH = [
@@ -137,12 +174,7 @@ const GVISOR = (hidden?: boolean) =>
     '[ "$(uname -s)" = Linux ] || { echo "duckdock: gVisor runs on Linux only"; exit 1; }',
     'command -v docker >/dev/null || { echo "duckdock: install Docker first"; exit 1; }',
     'case $(uname -m) in x86_64|amd64) a=x86_64 ;; arm64|aarch64) a=aarch64 ;; *) echo "duckdock: no gVisor build for $(uname -m)"; exit 1 ;; esac',
-    'if [ "$(id -u)" = 0 ]; then s=; else command -v sudo >/dev/null || { echo "duckdock: installing gVisor needs root and there is no sudo here"; exit 1; }; s=sudo; fi',
-    ...(hidden
-      ? [
-          `if [ -n "$s" ]; then sudo -n true 2>/dev/null || { echo "duckdock: installing gVisor needs an admin password"; exit ${SUDO_EXIT}; }; s="sudo -n"; fi`,
-        ]
-      : []),
+    ...asRoot('gVisor', hidden),
     'r=$(PATH=$PATH:/usr/local/bin command -v runsc || true)',
     'if [ -z "$r" ]; then command -v curl >/dev/null || { echo "duckdock: installing gVisor needs curl"; exit 1; }; if command -v zstd >/dev/null; then f=gvisor.tar.zstd; else f=gvisor.tar.bz2; fi; u=https://storage.googleapis.com/gvisor/releases/release/latest/$a; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cd "$d"; echo "duckdock: gVisor ($f) into /usr/local/bin"; curl -fsSLO "$u/$f"; curl -fsSLO "$u/$f.sha512"; sha512sum -c "$f.sha512"; $s tar --no-same-owner -xaf "$f" -C /usr/local/bin; r=/usr/local/bin/runsc; fi',
     `$s "$r" install --runtime ${SANDBOX_RUNTIME} -- --overlay2=none`,
@@ -162,11 +194,14 @@ export const INSTALLABLE = [
   'glab',
   'git',
   'tmux',
+  'chrome',
+  'adb',
   'codegraph',
   'graphify',
   'floorplan',
 ] as const satisfies readonly Tool[]
 export const INSTALLS = [...INSTALLABLE, 'gvisor'] as const satisfies readonly Installable[]
+export const hasInstall = (t: string): t is Installable => (INSTALLS as readonly string[]).includes(t)
 export const installable = (t: string): t is Tool => (INSTALLABLE as readonly string[]).includes(t)
 
 // An agent's install (AgentTraits.install): its cask with Homebrew there, else its vendor's script.
@@ -200,7 +235,11 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
                 ? ['sh', '-c', FLOORPLAN]
                 : t === 'gvisor'
                   ? ['sh', '-c', GVISOR(hidden)]
-                  : ['sh', '-c', PKG(hidden), 'sh', t],
+                  : t === 'chrome'
+                    ? ['sh', '-c', CHROME(hidden)]
+                    : t === 'adb'
+                      ? ['sh', '-c', ADB(hidden)]
+                      : ['sh', '-c', PKG(hidden), 'sh', t],
     hidden,
   )
 }

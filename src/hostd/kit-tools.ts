@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { GET, installLine, setupItem, type SetupId, setupLines, setupPlan } from '../client/setup-kit.ts'
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
+import { hasInstall, installCmd, SUDO_EXIT } from '../install-cmd.ts'
 import { type Kit, sha256 } from '../kit.ts'
 import type { KitTool } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
@@ -14,6 +15,7 @@ import { runPath, sys } from './host-ops.ts'
 import { type KitEnv, type KitSteps, type KitTry, PKG_MS } from './kit-steps.ts'
 import { userHome } from './proc.ts'
 import { table } from './schema.ts'
+import { toolPath } from './tool-path.ts'
 
 type Named = { name: string; cmd?: string }
 type Run = { env: KitEnv; retry: ReadonlySet<string> }
@@ -94,6 +96,7 @@ export function createKitTools(o: {
     const x = setupItem(i)
     if (x.file) return existsSync(join(userHome(), x.file))
     if (x.cmd === null) return null
+    if (i === 'chrome' || i === 'adb') return !!toolPath(i, itemPath())
     return [x.cmd ?? i, x.alt].some((c) => !!c && has(c, itemPath()))
   }
   const cmdsOf = (kit: Kit, i: SetupId) => ({
@@ -127,7 +130,14 @@ export function createKitTools(o: {
     if (!own && x.by === 'npm') return npms(x.name ?? i)
     if (!own && x.by === 'plugin') return { argv: [], go: async () => true } // the kit's plugins brought it
     const argv = sh(own ?? installLine(i))
-    return { argv, go: async (_name: string, _env: KitEnv, { step }: KitTry) => step(argv) }
+    return {
+      argv: !own && hasInstall(i) ? installCmd(i) : argv,
+      go: async (_name: string, _env: KitEnv, { step, a }: KitTry) => {
+        const ok = await step(argv)
+        if (!own && a.code === SUDO_EXIT) a.pw = true
+        return ok
+      },
+    }
   }
   const broken = new Set<string>() // kit/item: its last install failed, so it runs again even with a command there
   async function item(name: string, kit: Kit, i: SetupId, { env, retry }: Run) {

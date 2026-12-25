@@ -37,6 +37,7 @@ import { parse } from '../settings-schema.ts'
 import { claudeAuthCheck } from './accounts.ts'
 import { authProbe } from './auth-probe.ts'
 import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from './proc.ts'
+import { toolPath } from './tool-path.ts'
 import { viaOf } from './updates.ts'
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -201,7 +202,7 @@ function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>):
 // A status command, or the tests' one answer (auth-probe.ts).
 const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolve(authProbe.fixed) : f())
 
-const TOOLS: Tool[] = [...SCM_TOOLS, 'tmux', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
+const TOOLS: Tool[] = [...SCM_TOOLS, 'tmux', 'chrome', 'adb', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
 
 // The dirs the agent's chats get (its home-dir override; a ${secret:…} one is skipped), as an env: a status command reads
 // the login and config they use. A dir that equals hostd's own stays out: the command inherits hostd's env as it is.
@@ -252,8 +253,7 @@ export async function findTools(s: HostSettings, refresh = false): Promise<HostS
   const found = await Promise.all(
     TOOLS.map(async (name) => {
       if (name === 'floorplan') return claudePlugin('floorplan@floorplan', s)
-      const path =
-        (isAgent(name) ? s.agents?.[name]?.binary : undefined) ?? which(isAgent(name) ? AGENT_TRAITS[name].exe : name)
+      const path = (isAgent(name) ? s.agents?.[name]?.binary : undefined) ?? toolPath(name)
       if (!path) return null
       const via = viaOf(path)
       return { path, version: await toolVersion(name, path, refresh), ...(via && { via }) }
@@ -415,7 +415,9 @@ export async function hostStatus(
 
 export async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
   // floorplan is a plugin, no binary: host.status reads its install.
-  const v = await Promise.all(TOOLS.map(async (t) => (t === 'floorplan' ? null : toolVersion(t))))
+  const v = await Promise.all(
+    TOOLS.map(async (t) => (t === 'floorplan' ? null : toolVersion(t, toolPath(t) ?? undefined))),
+  )
   return {
     workspaceTickets: true,
     version: VERSION,

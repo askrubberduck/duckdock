@@ -159,6 +159,7 @@ const fileBodies = (
       setView: acts.setView ?? (() => {}),
       fileMenu: () => [],
       dots: () => createElement('span'),
+      install: () => undefined,
     },
   )
 }

@@ -281,7 +281,7 @@ export function createHostOps(o: {
   // The tool looked for with a fresh PATH (installResult); after an update, the update check again before the op ends.
   async function result(t: Installable, up: boolean, code: number) {
     await o.reload()
-    const state = installResult(!!(await o.status(t)), code, up)
+    const state = installResult(!!(await o.status(t)), code, up || t === 'chrome') // another browser there hides no failure
     if (up) await o.updated()
     return { state, code }
   }

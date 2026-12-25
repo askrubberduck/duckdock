@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 // Settings › a host's Overview: its sandboxes (HostSettings.sandbox), whether their engine can run, gVisor's install.
-import { installKey, installOf } from '../client/installs.ts'
 import { engineLook } from '../client/sandbox.ts'
 import { useHostLoad } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { type HostSettings, sandboxLimits } from '../protocol.ts'
+import { InstallButton } from './install-button.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, Err, Mark, Row, Sec, UnitField, useSave } from './settings-kit.tsx'
 import { Loading, Switch } from './ui/ui.tsx'
@@ -82,8 +82,10 @@ export function SandboxSec({
                   )}
                 </span>
                 {look.install && (
-                  <GvisorButton
+                  <InstallButton
                     host={h.name}
+                    tool="gvisor"
+                    label={t('sandbox.install')}
                     install={install}
                   />
                 )}
@@ -140,27 +142,5 @@ export function SandboxSec({
         )}
       </fieldset>
     </Sec>
-  )
-}
-
-// The install goes on hidden (client/installs.ts); one that stops at a password goes on in a terminal.
-function GvisorButton({ host, install }: { host: string; install: (t: Installable) => void }) {
-  const x = installOf(installKey(host, 'gvisor'))
-  const [text, act] = !x
-    ? [t('sandbox.install'), () => install('gvisor')]
-    : x.code === undefined
-      ? [x.queued ? t('install.queued') : x.terminal ? t('install.terminal') : t('install.installing'), x.show]
-      : x.sudo
-        ? [t('install.openTerm'), x.term]
-        : [t('install.retry'), () => void x.retry()]
-  return (
-    <button
-      type="button"
-      className="btn solid"
-      title={x?.error}
-      onClick={act}
-    >
-      {text}
-    </button>
   )
 }

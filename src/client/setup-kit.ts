@@ -4,9 +4,9 @@
 // app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
-import { CODEGRAPH_NPM, GRAPHIFY_PKG, installable, installCmd, quiet } from '../install-cmd.ts'
+import { CODEGRAPH_NPM, GRAPHIFY_PKG, hasInstall, installCmd, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import type { AgentKind, KitTools } from '../protocol.ts'
+import { type AgentKind, ITEMS_FORMAT, type KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 
 type Item<Id extends string = string> = {
@@ -35,7 +35,27 @@ export const SETUP_ITEMS = {
   antigravity: { by: 'script', how: 'vendor', cmd: 'agy', deps: ['curl'] },
   grok: { by: 'script', how: 'vendor', deps: ['curl'] },
   gh: { by: 'script', how: 'home', deps: ['curl'] },
+  glab: { by: 'script', how: 'home', deps: ['curl'] },
   tmux: { by: 'pkg', how: 'system' },
+  chrome: { by: 'script', how: 'system', cmd: 'google-chrome', deps: ['curl'] }, // there: hostd's toolPath says
+  adb: {
+    by: 'pkg',
+    how: 'system',
+    pm: { ...ALL('android-tools'), 'apt-get': 'adb', brew: 'android-platform-tools' },
+  },
+  iproute2: {
+    by: 'pkg',
+    how: 'system',
+    cmd: 'ss',
+    pm: {
+      'apt-get': 'iproute2',
+      dnf: 'iproute',
+      yum: 'iproute',
+      apk: 'iproute2',
+      pacman: 'iproute2',
+      zypper: 'iproute2',
+    },
+  },
   codegraph: { by: 'npm', how: 'home', name: CODEGRAPH_NPM, deps: ['nodejs', 'npm'] },
   graphify: { by: 'script', how: 'home', deps: ['uv'] },
   floorplan: {
@@ -69,6 +89,8 @@ export const SETUP_ITEMS = {
   bat: { by: 'pkg', how: 'system', alt: 'batcat' },
   htop: { by: 'pkg', how: 'system' },
   docker: { by: 'pkg', how: 'system', pm: { ...ALL('docker'), 'apt-get': 'docker.io', dnf: 'moby-engine' } },
+  // runsc on PATH does not say that Docker knows it: it runs once, and uses a runsc that is there
+  gvisor: { by: 'script', how: 'system', cmd: null, deps: ['curl', 'docker'] },
   'build-essential': {
     by: 'pkg',
     how: 'system',
@@ -123,7 +145,7 @@ const IDS = Object.keys(SETUP_ITEMS).filter(isSetupId)
 export const SETUP_GROUPS = {
   req: ['hostd', 'git', 'sudo', 'curl'],
   agents: ['claude', 'codex', 'opencode', 'antigravity', 'grok'],
-  dd: ['gh', 'tmux', 'codegraph', 'graphify', 'floorplan'],
+  dd: ['gh', 'glab', 'tmux', 'chrome', 'adb', 'iproute2', 'codegraph', 'graphify', 'floorplan'],
   rec: [
     'git-lfs',
     'gitleaks',
@@ -138,9 +160,13 @@ export const SETUP_GROUPS = {
   ],
   lang: ['nvm', 'uv', 'bun', 'rustup', 'go'],
   cli: ['ripgrep', 'fd', 'jq', 'fzf', 'bat', 'htop'],
-  ctr: ['docker'],
+  ctr: ['docker', 'gvisor'],
   build: ['build-essential', 'pkg-config'],
 } as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
+// The library format that a kit with these takes (protocol/hub.ts): a hostd before 0.14.0 does not read such a kit.
+const NEW_ITEMS = new Set<string>(['chrome', 'adb', 'glab', 'iproute2', 'gvisor'] satisfies SetupId[])
+export const itemsNeed = (kits: readonly (Pick<KitManifest, 'tools'> | undefined)[]) =>
+  kits.some((m) => m?.tools?.items?.some((i) => NEW_ITEMS.has(i))) ? ITEMS_FORMAT : undefined
 // The recommended rows: they show a badge.
 export const REC = new Set<string>(SETUP_GROUPS.rec)
 
@@ -185,7 +211,7 @@ export function installLine(i: SetupId): string {
         true,
       ),
     )
-  if (!installable(i)) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
+  if (!hasInstall(i)) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
   return line(installCmd(i, { hidden: true }))
 }
 // An item's setup after its install, made from the kit's agents ('': none): codegraph's and rtk's hooks for each agent

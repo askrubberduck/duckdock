@@ -142,6 +142,7 @@ export function mainPane(
             workspace={here.ws}
             comment={artComment({})}
             ask={x.screen}
+            install={(tool) => void acts.install(here.host.name, tool)}
             active={on}
             ports={ports}
             named={(at) => patchTab(x.id, { title: at ? ['tab.screenAt', { at }] : ['tab.screen'] })}

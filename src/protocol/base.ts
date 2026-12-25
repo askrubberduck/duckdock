@@ -10,6 +10,6 @@ export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === 'string' ? DU
 export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity', 'grok'] as const
 export type AgentKind = (typeof AGENTS)[number]
 // A host's tools: its source-control ones (protocol/forge.ts SCM_TOOLS), the rest, and the agents.
-export type Tool = ScmTool | 'tmux' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
+export type Tool = ScmTool | 'tmux' | 'chrome' | 'adb' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 // task: a folder of duckdock's own, with one worktree of each of its repositories inside (Workspace.parent)
 export type WorkspaceMode = 'worktree' | 'folder' | 'task'

@@ -1,13 +1,13 @@
 // A workspace's screen as an Android device that adb knows (ScreenPort): an emulator or a phone. The picture and the
 // input go through scrcpy.ts, what an agent reads through uiautomator and logcat.
-import { join } from 'node:path'
 
 import { HostError, type ScreenLog } from '../protocol.ts'
 import { readDump } from './android-tree.ts'
-import { runFile, userHome } from './proc.ts'
+import { runFile } from './proc.ts'
 import { type Adb, createAdb, createJar, quote, startScrcpy } from './scrcpy.ts'
 import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './screen-device.ts'
 import type { DevicePort, Screen } from './screens.ts'
+import { toolPath } from './tool-path.ts'
 
 const ID = 'android:',
   READS = 3 // of a screen that moves: each waits for it to rest
@@ -42,19 +42,13 @@ const META = [0x12, 0x3000, 0x30000, 0x41]
 const metaOf = (mods: number) => META.reduce((n, m, i) => (mods & (1 << i) ? n | m : n), 0)
 const CONTROL = 2
 
-const findAdb = () =>
-  Bun.which('adb', { PATH: process.env.PATH ?? '' })
-  ?? [process.env.ANDROID_HOME, join(userHome(), 'Android/Sdk'), join(userHome(), 'Library/Android/sdk')]
-    .flatMap((d) => (d ? [Bun.which(join(d, 'platform-tools/adb'))] : []))
-    .find(Boolean)
-
 export function createAndroidScreens(home: string): DevicePort {
   const jar = createJar(home),
     open = new Set<Screen>(),
     shared: Reach = new Map()
   return {
     async list() {
-      const exe = findAdb()
+      const exe = toolPath('adb')
       if (!exe) return []
       const r = await runFile([exe, 'devices', '-l'], { timeoutMs: 10_000 })
       // adb finds an emulator by its port on its own, and lists one that it was told to connect to twice
@@ -69,7 +63,7 @@ export function createAndroidScreens(home: string): DevicePort {
       })
     },
     async open(_project, _size, _url, device = '') {
-      const exe = findAdb(),
+      const exe = toolPath('adb'),
         serial = device.slice(ID.length)
       if (!exe || !device.startsWith(ID) || !serial) throw new HostError('absent', `no device ${device}`)
       const s = await createScreen({ exe, serial, home, jar: await jar(), shared })

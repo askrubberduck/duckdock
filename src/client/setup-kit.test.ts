@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { kitOf, kitTools, manifestToml } from '../kit.ts'
 import {
   installLine,
+  itemsNeed,
   kitPlugins,
   prepPkgs,
   SETUP_ITEMS,
@@ -34,6 +35,7 @@ test('the whole catalog goes into kit.toml as the picks and reads back the same'
   const kit = asKit(setupKit({ items: ALL, commands }, 'all'))
   expect(kit.manifest.tools).toEqual({ items: ALL })
   expect(setupIn(kitTools(kit.manifest))).toEqual(ALL)
+  expect([itemsNeed([kit.manifest]), itemsNeed([{ tools: { items: ['git'] } }])]).toEqual([3, undefined]) // an older hostd reads only the second
   expect(kit.manifest.commands).toEqual({
     jq: { install: 'brew install jq' },
     rtk: { setup: 'rtk init -g\nrtk init -g --codex' },
@@ -100,6 +102,7 @@ test('setupIn finds the items a kit brings by any of their names', () => {
     [{ pkg: ['build-base'] }, ['build-essential']],
     [{ npm: ['@colbymchenry/codegraph'] }, ['codegraph']],
     [{ bin: ['rg', 'gcc', 'node'] }, ['ripgrep', 'build-essential', 'nodejs']],
+    [{ pkg: ['android-tools', 'iproute'] }, ['adb', 'iproute2']],
     [{ bin: ['floorplan', 'nvm'] }, []], // no command shows them
     [{ pkg: ['left-pad'], npm: ['codegraph'], bin: ['ripgrep'] }, []],
     [{ pkg: ['@colbymchenry/codegraph'], npm: ['jq'] }, []], // each kind by its own installer

@@ -310,6 +310,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       tools: {
         git: '2',
         tmux: '3',
+        chrome: host === 'local' ? 'Google Chrome 159.0.8154.112' : null,
+        adb: null,
         gh: '2.102.0',
         glab: host === 'local' ? '1.50.0' : null,
         codegraph: '0.9.9',
@@ -482,6 +484,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const tools: HostStatus['tools'] = {
         git: { path: '/usr/bin/git', version: 'git version 2.47.0' },
         tmux: { path: '/usr/bin/tmux', version: 'tmux 3.5a' },
+        chrome:
+          host === 'local'
+            ? {
+                path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                version: 'Google Chrome 159.0.8154.112',
+              }
+            : null,
+        adb: null,
         codegraph: {
           path: '/usr/local/bin/codegraph',
           version: '0.9.9',
