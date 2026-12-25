@@ -716,6 +716,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         return open(a.url)
       case 'go':
         if (a.to === 'reload') return tell('Page.reload')
+        if (a.to !== 'back' && a.to !== 'forward') return
         return void history().then(
           (h) => {
             const to = h.entries[h.currentIndex + (a.to === 'back' ? -1 : 1)]
@@ -923,6 +924,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         .jpeg({ quality: 70 })
         .bytes()
     },
+    start: () => Promise.reject(new Error('this screen is a browser: give url, or on: device')),
     async open(url) {
       asked = url
       const r = await within(

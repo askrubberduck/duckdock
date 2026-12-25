@@ -255,6 +255,7 @@ export async function main() {
           { screens, lossy, device } = ws.data
         if (!client.hosts().some((h) => h.name === host && h.workspaces.some((w) => w.id === params.workspace)))
           throw refused(m.op)
+        if (params.device) throw refused('screen.open of a device') // the permission is for the workspaces' pages
         const still = () => socks.has(ws) && devices.screen(device)
         return pageScreen(client, ws, ++ptyId, { host, params }, { screens, lossy, still })
       }

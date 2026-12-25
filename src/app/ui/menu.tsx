@@ -419,6 +419,7 @@ export function Chip<V extends string>({
   name,
   title,
   warn,
+  onOpen,
 }: {
   value: V
   options: Choice<V>[]
@@ -427,6 +428,7 @@ export function Chip<V extends string>({
   name?: string
   title?: string
   warn?: boolean
+  onOpen?: () => void
 }) {
   const label = options.find((o) => o.value === value)?.label ?? value
   return (
@@ -441,6 +443,7 @@ export function Chip<V extends string>({
       <MenuButton
         className={warn ? 'chip warn' : 'chip'}
         title={title}
+        onOpen={onOpen}
         items={() =>
           options.flatMap((o, i) => [
             ...(o.sep && i > 0 ? [null] : []),

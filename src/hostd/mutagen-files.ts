@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import { HostError } from '../protocol.ts'
+import { download } from './download.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 
@@ -49,22 +50,7 @@ export function createMutagenFiles(home: string, log: (s: string) => void, settl
     mkdirSync(to, { recursive: true })
     try {
       const signal = AbortSignal.any([quit.signal, AbortSignal.timeout(DOWNLOAD_MS)])
-      const r = await fetch(mutagenRelease.url, { signal })
-      if (!r.ok || !r.body) throw new Error(`${mutagenRelease.url} answered ${r.status}`)
-      const sum = new Bun.CryptoHasher('sha256'),
-        out = Bun.file(got).writer()
-      let size = 0
-      try {
-        for await (const b of r.body) {
-          if ((size += b.length) > MAX_BYTES) throw new Error(`the download is over ${MAX_BYTES >> 20} MB`)
-          sum.update(b)
-          void out.write(b)
-          await out.flush()
-        }
-      } finally {
-        await out.end()
-      }
-      if (sum.digest('hex') !== want) throw new Error("the download's sha256 is not the release's")
+      await download(mutagenRelease.url, { to: got, sha256: want, maxBytes: MAX_BYTES, signal })
       await untar(got, 'mutagen', 'mutagen-agents.tar.gz')
       await untar(join(to, 'mutagen-agents.tar.gz'), PLATFORM)
       renameSync(join(to, PLATFORM), join(to, 'mutagen-agent'))

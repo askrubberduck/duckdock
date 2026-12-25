@@ -34,6 +34,8 @@ const ref = typed(
   "an element's ref from screen_look, like e12",
   (v) => /^@?e\d+$/.test(v),
 ).transform((v) => v.replace('@', ''))
+// home and apps (the list of open ones): a device's
+const GO = ['back', 'forward', 'reload', 'home', 'apps'] as const
 const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
 
 // An element of a page, by all that tells it apart (hostd/screen-pins.ts). only: the keys that no other element had when
@@ -61,8 +63,10 @@ export const SCREEN_PARAMS = {
     ...size,
     codecs: z.array(oneOf(['h264']), { error: 'a list' }),
     ahead: bool.optional(),
+    device: chars(1, 200).optional(),
   }),
   'screen.clear': P({ project: projectId }),
+  'screen.devices': P({}),
   'screen.look': P({
     ...token,
     ref: ref.describe('Read only what is under this element').optional(),
@@ -79,7 +83,17 @@ export const SCREEN_PARAMS = {
     )
       .describe('The address; localhost is this host. Unset: the page stays')
       .optional(),
-    go: among(['back', 'forward', 'reload']).describe('In place of url').optional(),
+    app: typed(
+      (e) => z.string(e),
+      'a package name',
+      (v) => /^\w+(\.\w+)+$/.test(v),
+    )
+      .describe('On a device, in place of url: the package of the app to start, like com.example.app')
+      .optional(),
+    on: among(['browser', 'device'])
+      .describe("device: the Android device that the human opened on this workspace's screen. Unset: the one used last")
+      .optional(),
+    go: among(GO).describe('In place of url. home, apps: on a device').optional(),
     size: among(Object.keys(SCREEN_SIZES) as ScreenSizeName[])
       .describe('The screen: computer 1280×800, tablet 820×1180, phone 390×844. Unset: as it is')
       .optional(),
@@ -126,7 +140,7 @@ export const screenInput = z.discriminatedUnion(
     }),
     P({ do: z.literal('logs'), on: bool }), // the page's log: ScreenLogs with lines answer
     P({ do: z.literal('open'), url: webUrl }),
-    P({ do: z.literal('go'), to: oneOf(['back', 'forward', 'reload']) }),
+    P({ do: z.literal('go'), to: oneOf(GO) }),
     P({ do: z.literal('size'), ...size }),
     P({
       do: z.literal('pointer'), // a finger on a touch screen, else the mouse

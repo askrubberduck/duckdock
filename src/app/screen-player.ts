@@ -23,7 +23,7 @@ import type { WsClient } from './app-types.ts'
 import { screenScroll } from './screen-scroll.ts'
 
 const GAP_MS = 150 // a video frame later than the next one by more is lost
-const SILENT_MS = 1500 // a still follows a delta before that, else all on the way got lost
+const SILENT_MS = 1500 // a page's still follows a delta before that, else all on the way got lost
 
 type Look = Omit<Params<'screen.attach'>, 'codecs' | 'ahead'>
 
@@ -128,7 +128,7 @@ export function screenPlayer(o: {
   const take = (f: ScreenFrame, mine: number) => {
     screen?.input({ do: 'ack', seq: f.seq })
     clearTimeout(silent)
-    if (f.kind === SCREEN_FRAME.delta) silent = setTimeout(again, SILENT_MS)
+    if (f.kind === SCREEN_FRAME.delta && !now?.device) silent = setTimeout(again, SILENT_MS)
     if (f.video) return inOrder(f, mine)
     if (f.kind === SCREEN_FRAME.state) {
       now = JSON.parse(new TextDecoder().decode(f.data)) as ScreenState
