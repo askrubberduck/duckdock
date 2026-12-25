@@ -142,8 +142,9 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 
 ## Screens
 
-A workspace's screen is a page in the host's own Chrome, or an Android device that adb on the host knows. It is a Labs
-feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src/hostd/screen-android.ts`):
+A workspace's screen is a page in the host's own Chrome, an Android device that adb on the host knows, or an iOS
+simulator that runs on the Mac. It is a Labs feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`,
+`src/hostd/screen-android.ts`, `src/hostd/screen-ios.ts`):
 
 - Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
@@ -157,8 +158,10 @@ feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src
   `bypass` too, and act only on the element that you allowed.
 - In `bypass`, duckdock also asks you before each terminal command that names `adb`.
 - A paired phone or tablet opens a screen only with its «screen» permission, off by default. The permission covers the
-  hosts' pages and their Android devices.
+  hosts' pages, their Android devices and their iOS simulators.
 - hostd downloads scrcpy's server by a pinned sha256 and talks to it through a socket file. duckdock opens no port.
+- hostd downloads the addon of serve-sim by a pinned sha256. The addon runs in a process of its own, behind a pipe.
+  duckdock does not start serve-sim's server, and no port is open.
 - An agent reads the log of the app that shows, and of no other app.
 
 **Known limits:**

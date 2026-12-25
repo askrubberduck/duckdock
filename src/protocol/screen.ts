@@ -42,11 +42,11 @@ export interface ScreenState {
   codec: string // what a VideoDecoder is configured with for the key and delta frames
 }
 
-// A device whose screen the host can show (screen.devices): an Android emulator or phone that adb knows.
+// A device whose screen the host can show (screen.devices): an Android emulator or phone that adb knows, or an iOS simulator that runs.
 export interface ScreenDevice {
   id: string // for screen.attach
   name: string // its model
-  serial: string // adb's: it tells two of one model apart
+  serial: string // adb's, or a simulator's system: it tells two of one model apart
 }
 
 export interface ScreenAgent {

@@ -95,9 +95,11 @@ Object.assign(limits, {
 // Nor Mutagen's release: a test that installs it has its own (folder-host.test.ts).
 const { mutagenRelease } = await import('./hostd/mutagen-files.ts')
 mutagenRelease.url = 'http://127.0.0.1:1/'
-// Nor scrcpy's, unless a real device is named for its test (screen-android.test.ts).
+// Nor scrcpy's and serve-sim's, unless a real device is named for its test (screen-android.test.ts, screen-ios.test.ts).
 const { scrcpyRelease } = await import('./hostd/scrcpy.ts')
 if (!process.env.ANDROID) scrcpyRelease.url = 'http://127.0.0.1:1/'
+const { simRelease } = await import('./hostd/screen-ios.ts')
+if (!process.env.IOS) simRelease.url = 'http://127.0.0.1:1/'
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
 const { accountProbe } = await import('./hostd/accounts.ts')
