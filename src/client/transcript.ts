@@ -1,20 +1,24 @@
 // The transcript's model, the app's and the TUI's: a session's events as turns, a tool's call, result and approval as
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
+import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
   REFS_HEAD,
   type ApprovalDecision,
   type Session,
   type SessionEvent,
+  type SessionId,
   type TodoItem,
   waiting,
 } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
+import { AGENT_NAME } from './look.ts'
 import {
   bgEnd,
   callRuns,
   doneStep,
   FOLD_MIN,
+  foldHead,
   hiddenIds,
   lastTodos,
   omittedOf,
@@ -23,7 +27,7 @@ import {
   thinkStep,
   type Step,
 } from './steps.ts'
-import { deliveredOf, isAgentTool, noticeLine, shownEvents } from './store.ts'
+import { deliveredOf, isAgentTool, noticeLine, shownEvents, switchLine } from './store.ts'
 import {
   duckActOf,
   factorySayOf,
@@ -93,8 +97,8 @@ export interface Group {
   k: 'group'
   seq: number
   items: Item[]
-  steps: Step[] // its tools' and thinking's, or its subagents' reports (foldHead)
-  key: number // its first step's seq: what opens it (openKey)
+  steps: Step[] // its tools' and thinking's, or its subagents' reports; none: its items are service lines (groupLine)
+  key: number // its first step's (service line's) seq: what opens it (openKey)
   tail: boolean // the transcript's last entry: while its turn runs, its closed preview is never empty (foldPreview)
 }
 
@@ -362,6 +366,32 @@ const tsOf = (i: Item | Group | Thread): number =>
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
 const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
+// A line that only says what went on around the chat: it folds with the ones beside it. What the human must see stays a
+// row: a warning, an agent stopped with its work, a fork's context.
+type Service = Extract<Item, { k: 'notice' | 'switch' | 'handoff' }>
+const isService = (i: Item | Group): i is Service =>
+  (i.k === 'notice' && i.e.kind !== 'warning')
+  || (i.k === 'switch' && i.e.type !== 'agent_stopped')
+  || (i.k === 'handoff' && i.e.type === 'handoff')
+// The title of a chat (id) on the host of the chat that names it (from).
+type TitleOf = (id: SessionId, from: SessionId) => string | undefined
+function serviceLine(i: Item, titleOf: TitleOf): string {
+  if (i.k === 'notice') return noticeLine(i.e).text
+  if (i.k === 'switch') return switchLine(i.e)
+  if (i.k !== 'handoff' || i.e.type !== 'handoff') return ''
+  return t('handoff.to', { title: titleOf(i.e.to, i.e.session) || i.e.to, agent: AGENT_NAME[i.e.agent] })
+}
+// A group's head, the app's and the TUI's: what its steps did (foldHead), or how many service lines and the last one.
+export const groupLine = (g: Group, titleOf: TitleOf): ReturnType<typeof foldHead> =>
+  g.steps.length
+    ? foldHead(g.steps)
+    : {
+        text: tn('fold.service', g.items.length, { text: serviceLine(g.items.at(-1)!, titleOf) }),
+        failed: 0,
+        add: 0,
+        del: 0,
+      }
+
 // What a closed group shows under its head: each call in it that still runs. While the turn runs (live), the group that
 // ends the transcript also shows the latest text, and its last call when none runs: the row does not blink between
 // steps. Past the turn a background command shows in the strip above the composer (runningOf), so only subagents stay.
@@ -418,7 +448,8 @@ export function callsInView(
 }
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
-// Subagents' reports back to back fold too, apart from steps.
+// Subagents' reports back to back fold too, apart from steps, and so do service lines.
+// Thinking with no other step beside it goes once its turn is over.
 // last: the transcript's last turn, whose last group is the tail.
 // grouped: the human's groupSteps; off, each step is a row of its own.
 export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped = true): (Item | Group)[] {
@@ -442,6 +473,9 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
     || !!verdictCall(i)
     || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
     || (i.k === 'tool' && !!i.ask && !i.decision) // waits for the human: in view
+  const cutBetween = (a: Item, b: Item) => cuts.some((c) => c >= tsOf(a) && c < tsOf(b))
+  // no turn_start: an import, or the last turn, long and maybe running, whose start is not loaded
+  const over = !!turn.end || !!turn.cut || (!turn.started && !last)
   const out: (Item | Group)[] = []
   let run: Item[] = []
   // A running turn's background call whose end has not come: the texts after it say the agent waits, not its answer.
@@ -468,7 +502,8 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
       steps.push(step)
       end = index + 1
     }
-    if (!grouped || steps.length < FOLD_MIN) out.push(...run)
+    if (grouped && over && steps.every((s) => s.kind === 'think')) out.push(...run.filter((i) => i.k !== 'think'))
+    else if (!grouped || steps.length < FOLD_MIN) out.push(...run)
     else {
       // The streamed answer is already below the group. Keep it there when its event arrives.
       if (!turn.end && run.some(waits)) end = run.length
@@ -486,14 +521,29 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
     run = []
   }
   for (const i of turn.items) {
-    if (run.length && (report(run[0]!) !== report(i) || cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))))
-      flush()
+    if (run.length && (report(run[0]!) !== report(i) || cutBetween(run.at(-1)!, i))) flush()
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
   flush()
   const end = out.at(-1)
   if (last && end?.k === 'group') end.tail = true
-  return out
+  return grouped ? foldService(out, cutBetween) : out
+}
+
+function foldService(shown: (Item | Group)[], cutBetween: (a: Item, b: Item) => boolean): (Item | Group)[] {
+  const runs: (Item | Group | Service[])[] = []
+  for (const i of shown) {
+    const prev = runs.at(-1)
+    if (!isService(i)) runs.push(i)
+    else if (Array.isArray(prev) && !cutBetween(prev.at(-1)!, i)) prev.push(i)
+    else runs.push([i])
+  }
+  return runs.flatMap((r) => {
+    if (!Array.isArray(r)) return [r]
+    if (r.length < FOLD_MIN) return r
+    const seq = r[0]!.seq
+    return [{ k: 'group' as const, seq, key: seq, items: r, steps: [], tail: false }]
+  })
 }
 
 // Each turn's shown items with the board runs folded (placeRuns): a run's Thread at its last member.

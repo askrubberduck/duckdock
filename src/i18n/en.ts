@@ -439,6 +439,7 @@ export const en = {
   'fold.cmd': '{n} command|{n} commands',
   'fold.agent': '{n} subagent|{n} subagents',
   'fold.report': '{n} subagent report|{n} subagent reports',
+  'fold.service': '{n} event · last: {text}|{n} events · last: {text}',
   'fold.createTickets': 'created {n} ticket|created {n} tickets',
   'fold.editTickets': 'edited {n} ticket|edited {n} tickets',
   'fold.moveTickets': 'moved {n} ticket|moved {n} tickets',

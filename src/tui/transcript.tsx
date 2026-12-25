@@ -19,7 +19,6 @@ import {
   denied,
   exitCode,
   failReason,
-  foldHead,
   quietOut,
   readNote,
   runEnd,
@@ -35,6 +34,7 @@ import {
   collapse,
   foldThreads,
   foldPreview,
+  groupLine,
   groupTurns,
   lineAsk,
   openKey,
@@ -277,7 +277,7 @@ export const Entry = memo(
     }
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: what they did, failures, +/-; open, its steps on a │ line
-      const h = foldHead(i.steps),
+      const h = groupLine(i, (id, from) => chatNear(from, id)?.title),
         stat = h.add || h.del ? ` +${h.add} −${h.del}` : '',
         bad = h.failed ? `  ${h.failed} ✕` : ''
       return (

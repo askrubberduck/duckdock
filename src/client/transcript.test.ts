@@ -20,6 +20,7 @@ import {
   duration,
   foldPreview,
   foldThreads,
+  groupLine,
   groupTurns,
   heldMessages,
   omittedIn,
@@ -190,6 +191,14 @@ test('fold: steps and their texts between fold from two; the answer, a waiting a
   expect(kinds(one(call('1'), res('1')))).toEqual(['tool'])
   expect(kinds(one(call('1'), res('1'), call('2'), res('2')))).toEqual(['group'])
   expect(one({ type: 'thinking', text: 'hm' }, call('1', 'Read'), res('1'))[0]).toMatchObject({ k: 'group' })
+  // thinking with no step beside it: a row while the turn runs, none after; the words between thoughts stay
+  const hm = { type: 'thinking', text: 'hm' } as const,
+    said = { type: 'assistant_text', text: 'said' } as const
+  expect(kinds(one(hm, said))).toEqual(['think', 'text'])
+  expect(kinds(one(hm, said, hm, said, { type: 'turn_end', turn: 1 }))).toEqual(['text', 'text'])
+  expect(kinds(one(hm, call('1'), res('1'), { type: 'turn_end', turn: 1 }))).toEqual(['group'])
+  const [late] = groupTurns(evs(hm)) // the last turn, its start not loaded
+  expect(kinds(collapse(late!, [], true))).toEqual(['think'])
   // a running call, and one still running while later ones end (codex), belong to the group
   const running = one(call('1'), res('1'), call('2'), res('2'), call('3'))
   expect(running[0]!.k === 'group' && ids(running[0]!.items)).toEqual(['1', '2', '3'])
@@ -459,6 +468,23 @@ test("rows of their own: a hand-off after a turn, a fork's context, shells betwe
     ),
   )
   expect(handed.map((x) => kinds(collapse(x)))).toEqual([['text'], ['handoff'], ['user']])
+  // service lines back to back fold, their head the last one's words; a warning and a stopped agent stay in view
+  const [service] = groupTurns(
+    evs(
+      { type: 'moved', fromHost: 'box' },
+      { type: 'handoff', to: asSessionId('s2'), agent: 'codex' },
+      { type: 'handoff', to: asSessionId('s3'), agent: 'codex' },
+      { type: 'notice', kind: 'warning', text: 'old config' },
+      { type: 'cleared' },
+      { type: 'agent_stopped', tasks: 1, reason: 'idle' },
+    ),
+  )
+  const rows = collapse(service!)
+  expect(kinds(rows)).toEqual(['group', 'notice', 'switch', 'switch'])
+  expect(rows[0]!.k === 'group' && groupLine(rows[0]!, (id) => (id === 's3' ? 'Plan' : undefined)).text).toBe(
+    '3 events · last: Continued in Plan',
+  )
+  expect(kinds(collapse(service!, [], false, false))).toHaveLength(6)
   const forked = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },

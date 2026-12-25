@@ -767,6 +767,7 @@ export function Chat({
                                 open={groupOpen(i)}
                                 toggle={() => toggle(openKey(i), groupOpen(i))}
                                 running={live}
+                                link={link}
                               />
                             ) : (
                               <ItemView
