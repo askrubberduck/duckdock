@@ -9,6 +9,7 @@ import { z } from 'zod'
 
 import type { Rpc } from './mcp-rpc.ts'
 import { PARAMS, trackerArgs } from './params-schema.ts'
+import { deviceGo, pageGo } from './params-screen-schema.ts'
 import {
   type ArtifactThread,
   type KitShow,
@@ -416,7 +417,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.look',
     description:
-      "See what is open on the workspace's screen, which the human watches too: a picture of what shows, and the elements of the whole page (on a device, of what shows), one a line, each with a ref (e12) that screen_act takes.",
+      "See what is open on the workspace's screen, which the human watches too: a picture of what shows, and the elements of the whole page (on a device, of what shows), one a line, each with a ref (e12) that screen_act takes, or device_act on a device.",
     args: PARAMS['screen.look'].omit(noToken),
     send: withToken,
     text: (r, a) =>
@@ -450,8 +451,8 @@ const TOOLS = [
     screen: true,
     method: 'screen.open',
     description:
-      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look. The human can open an Android device there too: on, app and go then work on it, and localhost is this host there as well.",
-    args: PARAMS['screen.open'].omit(noToken),
+      "Open a web page on the workspace's screen, go back, forward or reload, or change the screen's size. It is a Chrome on this host with a profile of the project's own; the human sees it live and may be signed in there. Use it to check your work: open the dev server, then screen_look.",
+    args: PARAMS['screen.open'].omit({ ...noToken, device: true, app: true }).extend({ go: pageGo }),
     send: withToken,
     text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,
   }),
@@ -462,9 +463,31 @@ const TOOLS = [
     method: 'screen.act',
     description:
       "Click, type, press a key or scroll on the workspace's screen. Take ref from screen_look; it scrolls to the element itself. The human's own input takes the screen: your act is then refused for some seconds. Never type a password: ask the human to sign in on the screen.",
-    args: PARAMS['screen.act'].omit(noToken),
+    args: PARAMS['screen.act'].omit({ ...noToken, device: true }),
     send: withToken,
     text: (r) => `Done; screen_look shows the page now. ${SCREEN_DATA}\n${pageLine(r)}`,
+  }),
+  tool({
+    name: 'device_open',
+    for: 'chat',
+    screen: true,
+    method: 'screen.open',
+    description:
+      "Start an app or open a web page on the Android device that the human opened on this workspace's screen, or go back, home or to the recent apps. localhost is this host there too. The human is asked each time. screen_look then shows the device.",
+    args: PARAMS['screen.open'].omit({ ...noToken, device: true, size: true }).extend({ go: deviceGo }),
+    send: (a, token) => ({ ...a, token, device: true }),
+    text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,
+  }),
+  tool({
+    name: 'device_act',
+    for: 'chat',
+    screen: true,
+    method: 'screen.act',
+    description:
+      "Tap, type, press a key or scroll on the Android device on the workspace's screen. Take ref from screen_look. The human is asked each time, so do no more than the task needs. Never type a password.",
+    args: PARAMS['screen.act'].omit({ ...noToken, device: true }),
+    send: (a, token) => ({ ...a, token, device: true }),
+    text: (r) => `Done; screen_look shows the device now. ${SCREEN_DATA}\n${pageLine(r)}`,
   }),
   tool({
     name: 'artifact_publish',

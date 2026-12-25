@@ -294,7 +294,7 @@ test.skipIf(!chrome)(
       await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'absent' })
       await expect(call('screen.open', { ...ours, url: 'file:///etc/passwd' })).rejects.toThrow('http')
       await expect(call('screen.open', { ...ours, url: 'http://127.0.0.1:1/' })).rejects.toThrow('did not load')
-      await expect(call('screen.open', { ...ours, on: 'device', go: 'home' })).rejects.toMatchObject({
+      await expect(call('screen.open', { ...ours, device: true, go: 'home' })).rejects.toMatchObject({
         kind: 'refused',
       }) // the human opened none
       const page = await call('screen.open', { ...ours, url: `http://127.0.0.1:${site.port}/`, size: 'phone' })

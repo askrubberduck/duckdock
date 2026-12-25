@@ -152,7 +152,8 @@ feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`, `src
 - Your input takes the screen from the agent.
 - What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
 - «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
-- An agent gets only a device that you opened in its workspace. It asks for each act there too.
+- An agent gets only a device that you opened in its workspace. duckdock's device tools ask you before each act, in
+  `bypass` too, and act only on the element that you allowed.
 - A paired phone or tablet cannot open a device's screen or list the devices.
 - hostd downloads scrcpy's server by a pinned sha256 and talks to it through a socket file. duckdock opens no port.
 - An agent reads the log of the app that shows, and of no other app.

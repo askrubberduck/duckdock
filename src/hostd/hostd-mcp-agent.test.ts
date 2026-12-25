@@ -1,10 +1,13 @@
 // An agent's relay tools (mcp.ts mcp_relay_put): hostd asks the human itself, in a bypass chat too, then writes the
 // host's own layer; a plain secret and a reviewer's chat are refused unasked. A stored duckdock… server is not run.
 import { afterEach, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { opencodeEnv } from '../adapters/opencode.ts'
 import type { AdapterStart, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { setEnv, sh } from '../test-hostd.ts'
 import { openDb } from './db.ts'
 import { agent, cleanup, client, fakeGh, moveRig, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -46,6 +49,28 @@ test("mcp.agent_put: a bypass chat's put waits for the human, lands in the host 
     args: ['hi'],
     repos: ['*'],
   })
+
+  // the same of a device: no act reaches it before the human's word, though the chat is in bypass
+  const bin = await temp(),
+    log = join(bin, 'log'),
+    PATH = process.env.PATH
+  sh(bin, 'adb', `echo "$*" >> ${log}; [ "$1" = devices ] && echo "s1 device model:Duck_1"`)
+  setEnv('PATH', `${bin}:${PATH}`)
+  try {
+    await c.call('settings.labs', { board: true, artifacts: true, browser: true })
+    const go = { token, description: 'pay', device: true, app: 'com.pond' }
+    await expect(c.call('screen.open', go)).rejects.toThrow('opened no device')
+    const size = { width: 400, height: 600, touch: true, codecs: [] }
+    await expect(c.call('screen.attach', { workspace: w.id, ...size, device: 'android:s1' })).rejects.toThrow()
+    const opened = c.call('screen.open', go).catch((e: unknown) => e)
+    const tap = await until(async () => (await asks())[1], 5000, 'the ask of the app')
+    expect(tap).toMatchObject({ tool: 'mcp__duckdock__device_open', input: { device: 'Duck 1', description: 'pay' } })
+    await c.call('session.approve', { session: chat.id, id: tap.id, decision: 'deny' })
+    expect(await opened).toMatchObject({ kind: 'refused' })
+    expect(new Set(readFileSync(log, 'utf8').trim().split('\n'))).toEqual(new Set(['devices -l']))
+  } finally {
+    setEnv('PATH', PATH)
+  }
 
   const next = await c.call<Session>('session.create', { workspace: w.id, agent: 'claude', prompt: 'hi' })
   await waitStatus(c, next.id, 'idle')

@@ -435,6 +435,8 @@ test('opencode rules and replies', () => {
     'duckdock_screen_look:allow',
     'duckdock_screen_logs:allow',
     'duckdock_mcp_relay_put:allow',
+    'duckdock_device_open:allow',
+    'duckdock_device_act:allow',
     'duckdock_sandbox_run:allow',
     'subagent:deny',
   ])

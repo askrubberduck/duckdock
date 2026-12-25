@@ -1077,6 +1077,7 @@ export async function startServer(
       caller: (t) => db.get(sessions.chatCaller(t))!,
       reads: (s) => readsOnly(db.sessionOpts(s.id)),
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
+      ask: (s, tool, input) => sessions.hostAsk(s.id, `mcp__duckdock__${tool}`, input),
     }),
   }
   hub.start() // it places its kits here through handlers

@@ -35,7 +35,11 @@ const ref = typed(
   (v) => /^@?e\d+$/.test(v),
 ).transform((v) => v.replace('@', ''))
 // home and apps (the list of open ones): a device's
+const PAGE_GO = ['back', 'forward', 'reload'] as const
+const DEVICE_GO = ['back', 'home', 'apps'] as const
 const GO = ['back', 'forward', 'reload', 'home', 'apps'] as const
+// on the device that the human opened in the workspace: hostd asks the human before it, in every permission mode
+const device = bool.optional()
 const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
 
 // An element of a page, by all that tells it apart (hostd/screen-pins.ts). only: the keys that no other element had when
@@ -56,6 +60,10 @@ export const screenPin = P({
   part: P({ x: far, y: far, width: far, height: far }).optional(),
 })
 export type ScreenPin = z.infer<typeof screenPin>
+
+// `go` of the MCP tools: a page's, a device's (mcp.ts).
+export const pageGo = among(PAGE_GO).describe('In place of url').optional()
+export const deviceGo = among(DEVICE_GO).describe('In place of url and app').optional()
 
 export const SCREEN_PARAMS = {
   'screen.attach': P({
@@ -88,12 +96,10 @@ export const SCREEN_PARAMS = {
       'a package name',
       (v) => /^\w+(\.\w+)+$/.test(v),
     )
-      .describe('On a device, in place of url: the package of the app to start, like com.example.app')
+      .describe('In place of url: the package of the app to start, like com.example.app')
       .optional(),
-    on: among(['browser', 'device'])
-      .describe("device: the Android device that the human opened on this workspace's screen. Unset: the one used last")
-      .optional(),
-    go: among(GO).describe('In place of url. home, apps: on a device').optional(),
+    device,
+    go: among(GO).describe('In place of url').optional(),
     size: among(Object.keys(SCREEN_SIZES) as ScreenSizeName[])
       .describe('The screen: computer 1280×800, tablet 820×1180, phone 390×844. Unset: as it is')
       .optional(),
@@ -101,6 +107,7 @@ export const SCREEN_PARAMS = {
   'screen.act': P({
     ...token,
     description,
+    device,
     do: among(['click', 'type', 'key', 'scroll']),
     ref: ref.describe('The element').optional(),
     x: num(0, MAX_SIDE).describe("click, scroll: a place in screen_look's picture, for what has no ref").optional(),
@@ -167,6 +174,6 @@ export const screenInput = z.discriminatedUnion(
   ],
   { error: 'a screen input' },
 )
-export type ScreenDo = Omit<z.infer<(typeof SCREEN_PARAMS)['screen.act']>, 'token' | 'description'>
+export type ScreenDo = Omit<z.infer<(typeof SCREEN_PARAMS)['screen.act']>, 'token' | 'description' | 'device'>
 export type ScreenAt = Extract<z.infer<typeof screenInput>, { do: 'at' }>
 export type ScreenInput = z.infer<typeof screenInput>

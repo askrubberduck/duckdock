@@ -8,6 +8,7 @@ export interface DumpNode {
   depth: number
   role: string
   name: string
+  words: string // of the elements in it, for one with no name
   id: string
   marks: string[]
   px: ScreenRect
@@ -58,6 +59,7 @@ export function readDump(xml: string): DumpNode[] {
       depth: path.length - 1,
       role,
       name,
+      words: '',
       id: get('resource-id').split('/').at(-1)!,
       marks: [
         ...(secret ? ['password'] : []),
@@ -71,10 +73,12 @@ export function readDump(xml: string): DumpNode[] {
   }
   // A row has its words in elements of its own: without them it would pass for the row that takes its place.
   out.forEach((n, i) => {
-    if (n.name || n.role === 'textbox' || !n.marks.concat(n.role).some((m) => m === 'clickable' || m === 'button'))
-      return
+    if (n.name || n.role === 'textbox') return
+    const inner: string[] = []
     for (let j = i + 1; j < out.length && out[j]!.depth > n.depth; j++)
-      if (out[j]!.role !== 'textbox') n.sig += `|${out[j]!.name}`
+      if (out[j]!.role !== 'textbox' && out[j]!.name) inner.push(out[j]!.name)
+    n.words = inner.join(' · ')
+    if (n.role === 'button' || n.marks.includes('clickable')) n.sig += `|${n.words}`
   })
   return out
 }
@@ -93,6 +97,26 @@ export function createRefs(dump: () => Promise<DumpNode[]>) {
   }
   return {
     find,
+    // What an act would hit now, for the human who is asked about it: the ref's element, else the one at the place, else
+    // the one that has the focus. sig: the same later only if nothing else took its place.
+    async target({ ref, px }: { ref?: string; px?: { x: number; y: number } }) {
+      const all = ref === undefined ? await dump() : [await find(ref)],
+        on = ({ px: r }: DumpNode) =>
+          !!px && px.x >= r.x && px.y >= r.y && px.x < r.x + r.width && px.y < r.y + r.height,
+        // the last one drawn there is on top
+        n =
+          ref !== undefined
+            ? all[0]!
+            : px
+              ? all.findLast(on)
+              : (all.findLast((x) => x.marks.includes('focused')) ?? all[0])
+      if (!n) throw new HostError('stale', 'nothing is there on the screen now: look again')
+      const words = (n.name || n.words).slice(0, 200)
+      return {
+        sig: n.sig,
+        label: [n.role, words && JSON.stringify(words), n.id && `id=${n.id}`].filter(Boolean).join(' '),
+      }
+    },
     async tree(clean: <T>(v: T) => T, under?: string) {
       const all = await dump()
       let nodes = all
