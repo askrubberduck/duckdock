@@ -9,7 +9,15 @@ import { join } from 'node:path'
 import { NEEDS_V2, VERSION, withCharge } from '../protocol.ts'
 import { keyId, resetAccounts, resolveAccount } from './accounts.ts'
 import { bridge, until } from './hostd-harness.ts'
-import { hostSystem, parseNvidiaSmi } from './system.ts'
+import {
+  hostSystem,
+  parseDiskstats,
+  parseIoreg,
+  parseMounts,
+  parseNetDev,
+  parseNetstat,
+  parseNvidiaSmi,
+} from './system.ts'
 
 describe('the login PATH', () => {
   // hostd started the way a client starts it (`duckdock hostd --bridge` over ssh: a bare PATH, no login shell) finds
@@ -552,7 +560,52 @@ describe('the machine', () => {
     expect(s.memAvailable).toBeGreaterThan(0)
     expect(s.memAvailable).toBeLessThanOrEqual(s.memTotal)
     expect(s.ownMem).toBeGreaterThan(0)
+    expect(s.disks![0]!.mount).toBe('/')
+    for (const d of s.disks!) expect(d.free).toBeLessThanOrEqual(d.total)
     expect(s.hostd).toMatchObject({ version: VERSION, pid: process.pid })
+  })
+
+  // The tools' own output, cut: counted twice, a partition, a disk image or a tunnel shows traffic that is not there.
+  test('disks, disk I/O and network: each device once', () => {
+    const mounts = `/dev/sda2 / ext4 rw,relatime 0 0
+/dev/loop0 /snap/core/1 squashfs ro 0 0
+/dev/sdb1 /data xfs rw 0 0
+/dev/sdb1 /srv/bind xfs rw 0 0
+/dev/sdc1 /etc/hosts ext4 rw 0 0
+/dev/sdc1 /media/My\\040Disk ext4 rw 0 0
+nas:/x /mnt/nas nfs4 rw 0 0`
+    expect(parseMounts(mounts, false)).toEqual(['/', '/data', '/media/My Disk'])
+    const mac = `/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse)
+/dev/disk3s7 on /Volumes/Same Container (apfs, local, journaled)
+/dev/disk4s1 on /Volumes/My Disk (apfs, local, journaled)
+/dev/disk5s1 on /Volumes/A (exfat, local, nodev, nosuid)
+/dev/disk5s2 on /Volumes/B (hfs, local, nodev, nosuid)
+/dev/disk6s1 on /Volumes/Installer (hfs, local, nodev, nosuid, read-only)
+//me@nas/x on /Volumes/x (smbfs, nodev, nosuid)`
+    expect(parseMounts(mac, true)).toEqual(['/', '/Volumes/A', '/Volumes/B', '/Volumes/My Disk'])
+    const stats = `   7       0 loop0 11 0 28 0 0 0 0 0 0 0 0
+   8       0 sda 363643 92115 28865467 1388017 24560944 58796079 1318948440 187240497 0 32033611 193642072
+   8       2 sda2 361368 92115 28693720 1380751 24560944 58796079 1318948440 187240497 0 38171633 193634806`
+    expect(parseDiskstats(stats, (x) => x === 'sda')).toEqual([28865467 * 512, 1318948440 * 512])
+    const ioreg = `+-o IOBlockStorageDriver  <class IOBlockStorageDriver, id 0x1000007f6>
+  |   "Statistics" = {"Operations (Write)"=6,"Bytes (Read)"=5816,"Errors (Write)"=0,"Bytes (Write)"=915}
+  +-o APPLE SSD AP0512Q Media  <class IOMedia, id 0x1000007f8>
++-o IOBlockStorageDriver  <class IOBlockStorageDriver, id 0x1000cda54>
+  |   "Statistics" = {"Operations (Write)"=0,"Bytes (Read)"=3187,"Errors (Write)"=0,"Bytes (Write)"=1}
+  +-o Apple disk image Media  <class IOMedia, id 0x1000cda55>`
+    expect(parseIoreg(ioreg)).toEqual([5816, 915])
+    const dev = ` face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier
+    lo: 7650157879 2516518    0    0    0     0          0         0 7650157879 2516518    0    0    0     0       0
+enp3s0: 106213590324 685133935    0 24104    0     0          0         0 5115952055 15191913    0    0    0     0       0`
+    expect(parseNetDev(dev, (x) => x === 'enp3s0')).toEqual([106213590324, 5115952055])
+    const netstat = `Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
+lo0        16384 <Link#1>                      312082367     0 683136809485 312082367     0 683136809485     0
+en0        1500  <Link#11>   02:00:00:00:00:00 128003743     0 115670329639 117455292     0  91090990851     0
+en0        1500  192.168.1     192.168.1.42    128003743     - 115670329639 117455292     -  91090990851     -
+en5        1500  <Link#12>                             1     0           10         1     0           20     0
+utun4      1280  <Link#19>                       1595202     0    459894080   9544410     0  10916889854     0`
+    expect(parseNetstat(netstat)).toEqual([115670329649, 91090990871])
   })
 
   test('nvidia-smi: one GPU, several as one, none or unreadable is null', () => {

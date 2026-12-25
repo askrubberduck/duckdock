@@ -246,6 +246,34 @@
   font: var(--t-xs)/var(--font-extent) var(--font-mono);
   color: var(--fg-muted);
 }
+/* a disk's path gives way, its free space does not */
+.lspec-row > .trunc {
+  min-width: 0;
+}
+.lspec-row > .lfree {
+  flex: none;
+}
+/* disk I/O and network: two rates over the figures' and the meter's columns, the chart in its own */
+.lflow {
+  grid-template-columns: 28px 48px 48px 116px 56px 1fr; /* no meter to hold its column: the 20 ticks' width */
+}
+.lflow .lfacts {
+  grid-column: 2 / 5;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+.lflow .lfacts > span {
+  white-space: nowrap;
+}
+.lflow b {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
 /* the resources popover's process table (procs.tsx); a fold row opens its group */
 .procs table {
   width: 100%;

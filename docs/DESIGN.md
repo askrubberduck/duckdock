@@ -719,7 +719,8 @@ to 220px.
 
 **Gauge and LCD** (`host-load.tsx`, `gauge.tsx`): `.segs` is a row of 2px ticks, 8px high, with 4px gaps. An off tick is
 `--fg` at 14%, a half tick at 50%. An on tick goes from `--fg` through `--warn` to `--err` as the load grows. duckdock's
-own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
+own share is `--accent`. CPU, memory and GPU warn from 50% and are hot from 80%, a disk from 80% and 90%. Disk I/O and
+network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 
 **Meter**: a flat bar in `--fg-muted`.
 - The context line (`.dock-ctx-line`, 2px) is `--warn` from 80% and `--err` from 95%.
