@@ -225,10 +225,14 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
   const sets: boolean[] = []
   const api = apiOf({
     status: async () => st,
-    // A panel before 0.12.0: why alone, no cause it shares.
     setOn: async (on: boolean) => (
       sets.push(on),
-      (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
+      (st = {
+        ...st,
+        on,
+        running: on,
+        ...(on && { why: 'not running', cause: { kind: 'stopped' as const, log: '/x/remote.log' } }),
+      })
     ),
   })
   const p = await host(() => DevicesPage({ api }))
@@ -248,10 +252,8 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
 
   await turn(true)
   expect([sets, add(), badge(p)]).toEqual([[true], true, t('devices.state.down')]) // on, not serving: no pairing yet
-  expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
   // A cause: its text, and its act (here the log's path to copy) instead of the raw why.
-  st = { ...st, why: 'not running', cause: { kind: 'stopped', log: '/x/remote.log' } }
-  await until(async () => (await p.settle(), p.find((e) => e.props.path === '/x/remote.log').length > 0), 5000)
+  expect(p.find((e) => e.props.path === '/x/remote.log').length).toBeGreaterThan(0)
   expect(banner()).toEqual([t('devices.cause.stopped')])
   // Asked again while it is not serving: once it does, the reason goes and pairing opens.
   st = { ...st, why: undefined, cause: undefined }

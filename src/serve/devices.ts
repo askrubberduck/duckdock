@@ -6,7 +6,7 @@
 // devices row with a token of its own and connect as a paired device;
 // the same limit hostd/peer.ts admits. Accepted: only a separate OS user or a sandbox for agents closes it.
 import { Database } from 'bun:sqlite'
-import { chmodSync, mkdirSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { PREFS, type WayId } from '../client/prefs.ts'
@@ -73,8 +73,6 @@ const normal = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, '')
 
 export function openDevices(dir = dirname(PREFS)) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // The keys and the log of the tailnet node that a panel before 0.12.0 had.
-  for (const f of ['tsnode', 'tsnode.log']) rmSync(join(dir, f), { recursive: true, force: true })
   const file = join(dir, 'remote.db'),
     was = process.umask(0o077)
   let db: Database
@@ -127,8 +125,6 @@ export function openDevices(dir = dirname(PREFS)) {
     db.run('CREATE TABLE IF NOT EXISTS screens (device TEXT PRIMARY KEY)')
     db.run('CREATE TABLE IF NOT EXISTS code_ways (hash TEXT PRIMARY KEY, way TEXT NOT NULL)')
     db.run('CREATE TABLE IF NOT EXISTS device_ways (device TEXT PRIMARY KEY, way TEXT NOT NULL)')
-    // Paired by the tailnet, which a panel before 0.12.0 had: no way lets them in, and a push would still reach them.
-    db.run("DELETE FROM devices WHERE id NOT IN (SELECT device FROM device_ways WHERE way <> 'tailscale')")
   }).immediate()
 
   // What a device may open: a row in the permission's table.
@@ -184,7 +180,7 @@ export function openDevices(dir = dirname(PREFS)) {
           for (let n = 2; !row.name && taken.some((x) => x.name === name); n++) name = `${own} ${n}`
           const device = Buffer.from(random(6)).toString('hex'),
             token = Buffer.from(random(32)).toString('hex')
-          // login: the tailnet's, before 0.12.0
+          // login: nothing reads it, but the table has it NOT NULL
           db.run("INSERT INTO devices VALUES (?, ?, '', ?, ?, NULL)", [device, name, sha(token), now])
           db.run('INSERT INTO device_ways VALUES (?, ?)', [device, way])
           return { device, token, name }

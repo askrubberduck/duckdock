@@ -22,17 +22,13 @@ const USAGE = `usage: duckdock kit ls
        duckdock kit rm <name>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
-// groups: the source's, for the names (null: not read)
-const kitRow = (k: LibraryKit, g: HostGroups | null) =>
+// groups: the source's, for the names
+const kitRow = (k: LibraryKit, g: HostGroups) =>
   [
     k.name,
     ...(k.title ? [k.title] : []),
     k.missing ? 'file gone' : shortVersion(k.version),
-    k.groups.length
-      ? `groups: ${groupsWord(g, k.groups)}`
-      : k.kept
-        ? 'kept where it is, assign it to groups'
-        : 'in no group',
+    k.groups.length ? `groups: ${groupsWord(g, k.groups)}` : 'in no group',
     ...(k.approve ? [`waits for approval (duckdock kit approve ${k.name})`] : []),
     ...(k.description ? [k.description] : []),
   ].join('\t')
@@ -56,14 +52,14 @@ export async function main(argv: string[]) {
   const KIT_SOURCE = kitSource(c.hosts()) ?? fail('a host names a hub that does not answer: the kits are on it')
   if (!c.hosts().find((h) => h.name === KIT_SOURCE)?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(KIT_SOURCE, m, p).catch((e: Error) => fail(e.message))
-  // the source's groups, read once by a command that shows or takes them; a source before 0.10.0 has none
-  let read: Promise<HostGroups | null> | undefined
-  const groups = () => (read ??= c.call(KIT_SOURCE, 'group.list', {}).catch(() => null))
+  // the source's groups, read once by a command that shows or takes them
+  let read: Promise<HostGroups> | undefined
+  const groups = () => (read ??= call('group.list', {}))
   // group names or ids, comma-separated, to their ids (a name as stored, or as shown: main's in this language); none: no
   // group
   const idsOf = async (names: string): Promise<GroupId[]> => {
     if (names === 'none') return []
-    const g = (await groups()) ?? fail(`the kits' source ${KIT_SOURCE} has no host groups: update it`)
+    const g = await groups()
     const all = groupList(g)
     return names.split(',').map((n) => {
       const x = n.trim()

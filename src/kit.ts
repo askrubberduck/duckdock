@@ -10,7 +10,7 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { setupPlan } from './client/setup-kit.ts'
 import { kitManifest, type KitManifest } from './kit-schema.ts'
 import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts'
-import { isObj, mcpName, parse } from './settings-schema.ts'
+import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
 type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
@@ -160,7 +160,7 @@ const canonical = (v: unknown): string =>
           .join(',')}}`
       : JSON.stringify(v)
 
-function manifestOf(files: KitFiles, read = false): KitManifest {
+function manifestOf(files: KitFiles): KitManifest {
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
   let raw: unknown
@@ -169,19 +169,16 @@ function manifestOf(files: KitFiles, read = false): KitManifest {
   } catch (e) {
     throw new Error(`kit.toml: ${(e as Error).message}`)
   }
-  // A kit saved before 0.10.0 with an MCP server named duckdock…: read without it, not refused whole.
-  if (read && isObj(raw) && isObj(raw.mcp))
-    for (const n of Object.keys(raw.mcp)) if (!mcpName.safeParse(n).success) delete raw.mcp[n]
   return parse(kitManifest, raw, 'kit.toml')
 }
 
-// files as a kit: kit.toml parsed, each skill with its SKILL.md. read: a stored kit's (readKit).
-export function kitOf(files: KitFiles, read = false): Kit {
+// files as a kit: kit.toml parsed, each skill with its SKILL.md.
+export function kitOf(files: KitFiles): Kit {
   for (const p of files.keys()) {
     const err = kitPathError(p) // every builder of a kit, not only a tar's reader
     if (err) throw new Error(err)
   }
-  const manifest = manifestOf(files, read)
+  const manifest = manifestOf(files)
   if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
     throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
   const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
@@ -204,7 +201,7 @@ export function readKit(bytes: Uint8Array): Kit {
   } catch {
     throw new Error(`not a .ddkit (zstd), or over ${KIT_LIMITS.bytes >> 20} MB`)
   }
-  return kitOf(unpackTar(tar), true)
+  return kitOf(unpackTar(tar))
 }
 
 // A folder's kit files (kit pack, kit.agent_save): what has a place in a kit, nothing else; a link is refused. check: the
@@ -249,11 +246,6 @@ export const partName = (n: string) => PART.test(n)
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
 
-const ITEMS_NEW = 'update this duckdock: the kit has tools that it does not show'
-// A client that shows no items (before 0.11.0) must not approve what it does not show.
-export const showsItems = (k: Kit, shows: boolean | undefined) => {
-  if (k.manifest.tools?.items?.length && !shows) throw new Error(ITEMS_NEW)
-}
 // What a version may run, for its approval.
 export const execView = (k: Kit): KitExec => ({
   version: k.version,
@@ -435,8 +427,6 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     else delete m.plugins
     touched = true
   }
-  // an editor before 0.11.0 knows no items, and would save the kit without them
-  if (p.tools && !p.tools.items && k.manifest.tools?.items?.length) throw new Error(ITEMS_NEW)
   if (p.tools) {
     const { items, ...rest } = p.tools
     const now = { ...rest, ...(items?.length && { items }) }

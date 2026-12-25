@@ -93,7 +93,7 @@ test('a SourceCraft project: its PRs listed and viewed over REST with the token,
   await git(src, ['remote', 'add', 'origin', 'git@git.sourcecraft.dev:org/repo.git'])
   const { call } = await client((await start(await realTemp())).path)
   const p = await call<Project>('project.add', { path: src })
-  expect(p.forge).toEqual({ kind: 'sourcecraft', caps: [...FORGES.sourcecraft.caps], supported: true })
+  expect(p.forge).toEqual({ kind: 'sourcecraft', caps: [...FORGES.sourcecraft.caps] })
 
   const l = await call<Result<'pr.list'>>('pr.list', { project: p.id })
   expect(l.error).toBeUndefined()

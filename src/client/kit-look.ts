@@ -222,14 +222,14 @@ export const kitRole = (l: KitHostLook): Role =>
           ? 'err'
           : 'muted'
 // A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
-// host's other trouble, then where it is (on n of its hosts, left on its hosts by an older build: kept, or nowhere).
+// host's other trouble, then where it is (on n of its hosts, or nowhere).
 // host: the host the word names.
 export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const bad = (f: (l: KitHostLook) => boolean) => on.find((x) => f(x.l))
   const conflict = bad((l) => l.k === 'conflicts'),
     other = bad((l) => kitNeeds(l))
-  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'kept' | 'nowhere' | 'placed' = k.missing
+  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'nowhere' | 'placed' = k.missing
     ? 'missing'
     : k.approve
       ? 'approve'
@@ -237,11 +237,9 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'conflict'
         : other
           ? 'trouble'
-          : k.kept
-            ? 'kept'
-            : !k.groups.length
-              ? 'nowhere'
-              : 'placed'
+          : !k.groups.length
+            ? 'nowhere'
+            : 'placed'
   const x = conflict ?? other
   const word =
     state === 'missing'
@@ -250,11 +248,9 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? t('kits.state.approve')
         : x && (state === 'conflict' || state === 'trouble')
           ? `${kitWord(x.l)} · ${x.host}`
-          : state === 'kept'
-            ? t('kits.kept')
-            : state === 'nowhere'
-              ? t('kits.hostsNone')
-              : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
+          : state === 'nowhere'
+            ? t('kits.hostsNone')
+            : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
   // Placed is green only once every host it is for has it, as a vault entry's.
   const role: Role =
     state === 'missing'
@@ -263,7 +259,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
         ? 'warn'
         : x
           ? kitRole(x.l)
-          : state === 'nowhere' || state === 'kept'
+          : state === 'nowhere'
             ? 'muted'
             : on.every((y) => y.l.k === 'ok')
               ? 'ok'
@@ -383,11 +379,11 @@ export function lineDiff(a: string, b: string): { op: ' ' | '-' | '+'; line: str
 
 // A kit's setup items and their commands, for its approval: the human's install (none: duckdock's) and the setup.
 export const itemLines = (x: KitExec | null) =>
-  (x?.items ?? []).flatMap((i) => [
+  x?.items.flatMap((i) => [
     `tool ${i.name}`,
     ...setupLines(i.install).map((l) => `  ${i.name} install: ${l}`),
     ...setupLines(i.setup).map((l) => `  ${i.name} setup: ${l}`),
-  ])
+  ]) ?? []
 // What a version runs, a line each, for the approval's text.
 const execText = (x: KitExec | null) => [
   ...itemLines(x),
@@ -474,14 +470,12 @@ export const vaultRole = (l: VaultLook): Role =>
       : l.k === 'pending'
         ? 'text'
         : 'muted'
-// A vault entry's row: a host's conflict first (host: its name), then where it is (kept: an older build's, left on its
-// hosts).
+// A vault entry's row: a host's conflict first (host: its name), then where it is.
 export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')
   const c = on.find((x) => x.l.k === 'conflict')
   if (c)
     return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
-  if (e.kept) return { state: 'kept' as const, word: t('kits.kept'), role: 'muted' as Role }
   if (!e.groups.length) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'muted' as Role }
   const ok = on.filter((x) => x.l.k === 'ok').length
   return {

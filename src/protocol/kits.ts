@@ -13,8 +13,6 @@ export const logTail = (s: string, n = s.length) => {
 export const VAULT_FILE = 1 << 20
 // A vault entry. A secret by its name, a file by its path under the host's home (~/…) and mode; sha256: its value's or
 // data's, to tell a host's copy from it. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none).
-// kept: an older build's entry for a list of hosts (before 0.10.0): kit-sync neither puts nor drops it till the human
-// assigns it.
 export type VaultEntry = {
   id: string
   kind: 'secret' | 'file'
@@ -23,7 +21,6 @@ export type VaultEntry = {
   size?: number
   sha256: string
   groups: GroupId[]
-  kept?: true
   at: number
 }
 // sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret's is the
@@ -43,8 +40,8 @@ export type KitExec = {
   install: string | null
   mcp: Record<string, { command: string; args?: string[]; repos: string[]; env?: Record<string, string> }>
   plugins: NonNullable<KitManifest['plugins']>
-  // its setup items and what they pull in, each with the human's install and its setup; none: before 0.11.0
-  items?: { name: string; install?: string; setup?: string }[]
+  // its setup items and what they pull in, each with the human's install and its setup
+  items: { name: string; install?: string; setup?: string }[]
 }
 // The folder's version (to) against the ready one (from; none: never approved), and its files that changed.
 export type KitReview = {
@@ -119,10 +116,8 @@ export type Marketplace = {
   plugins: MarketPlugin[] | null
   error?: string
 }
-// A library's kit. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none). kept: an older build's kit
-// for a list of hosts, or one host's own (before 0.10.0): kit-sync neither places nor drops it till the human assigns
-// it. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
-// host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
+// A library's kit. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none). missing: in kits.json, its
+// file gone from the folder (hosts keep theirs, a new host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
 // hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
 // install.sh's own installs are not in it. script: the ready version has an install.sh.
 export type LibraryKit = {
@@ -137,7 +132,6 @@ export type LibraryKit = {
   tools?: KitTools
   install?: true
   groups: GroupId[]
-  kept?: true
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
   approve?: true // the folder's version runs something not approved yet, or an agent made it

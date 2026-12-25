@@ -84,9 +84,6 @@ export function useKits({
     // The kit's editor (items/kit-edit.ts): a text in $EDITOR here, in a file of its name; the save one kit.edit.
     edit: async (k: LibraryKit, ui: Pick<KitEditDeps, 'note' | 'clock' | 'run' | 'setPop'>) => {
       const show = await call(src(), 'kit.show', { name: k.name })
-      const install = show.files.some((f) => f.path === 'install.sh')
-        ? dec((await call(src(), 'kit.file', { name: k.name, path: 'install.sh' })).data)
-        : null
       const hosts = captureHosts(state.hosts)
       const read = hosts.includes('local') ? 'local' : (hosts[0] ?? '')
       const editor = async (text: string, path: string) => {
@@ -106,7 +103,7 @@ export function useKits({
         }
       }
       openKitEdit(
-        { kit: k, show, d: draftOf(k, show, read, install), lib: lib?.kits ?? [] },
+        { kit: k, show, d: draftOf(k, show, read), lib: lib?.kits ?? [] },
         {
           ...ui,
           hosts: () => captureHosts(state.hosts),

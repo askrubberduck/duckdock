@@ -3,6 +3,7 @@
 import { AGENT_TRAITS, keepWarmCheck, keepWarmDefault } from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
 import { asSessionId } from '../../ids.ts'
+import { nativeCmd } from '../../native-cmd.ts'
 import {
   canSubchat,
   planOn,
@@ -342,7 +343,8 @@ export function createLifecycle(
       liveChat(s)
       notArchived(s.workspace)
       push(host, p.session, { type: 'status', status: 'released' })
-      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir }
+      const id = s.agentSessionId
+      return { agentSessionId: id, dir: s.workspace.dir, ...(id && { cmd: nativeCmd(s.agent, id) }) }
     },
     'session.reclaim': (host, p) => {
       const { s } = find(host, p.session)

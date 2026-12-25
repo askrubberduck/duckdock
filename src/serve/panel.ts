@@ -18,7 +18,7 @@ import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { type RemoteAddr, remoteStatus as remoteStatusSchema, remoteStatusOld } from '../serve-schema.ts'
+import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { type Device, openDevices } from './devices.ts'
 import { allFronts } from './front.ts'
@@ -101,13 +101,8 @@ export function panel(
   }
   const json = async <T>(alias: string, args: string, stdin?: string) => JSON.parse(await on(alias, args, stdin)) as T
   // A host panel's status: parsed here, as it names a path to copy.
-  const status = async (alias: string, args: string, stdin?: string): Promise<RemoteStatus> => {
-    const v: unknown = JSON.parse(await on(alias, args, stdin)),
-      old = remoteStatusOld.safeParse(v)
-    if (!old.success) return parse(remoteStatusSchema, v, `${alias}: status`)
-    const { running, port } = old.data // follow replaces it
-    return { on: old.data.on, running, port, own: {}, ways: [], why: `update duckdock on ${alias}` }
-  }
+  const status = async (alias: string, args: string, stdin?: string): Promise<RemoteStatus> =>
+    parse(remoteStatusSchema, JSON.parse(await on(alias, args, stdin)), `${alias}: status`)
   const at = () => readRemote().at ?? 'local'
   // The machine's side: this one in-process, a host through its panel binary.
   const side = (m: string) =>
@@ -293,11 +288,7 @@ export function panel(
   }
 
   const list = (): Promise<Device[]> => {
-    // A panel before 0.12.0 says no way: its devices get in till follow replaces it, so they are here to revoke.
-    if (at() !== 'local')
-      return json<(Omit<Device, 'way'> & { way?: WayId })[]>(at(), 'devices --json').then((l) =>
-        l.map((d) => ({ ...d, way: d.way ?? 'rtc' })),
-      )
+    if (at() !== 'local') return json<Device[]>(at(), 'devices --json')
     const d = openDevices()
     try {
       return Promise.resolve(d.list())

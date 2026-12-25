@@ -153,17 +153,7 @@ export const ticketIn = (
 export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoMap> = {}) =>
   new Set([...[...tickets].map((x) => prefixOf(x.key)), ...Object.values(repos).flatMap((m) => prefixOfMap(m) ?? [])])
 
-// Before 0.9.0 factory chats kept the run key only in their branch.
-export function sessionTicket(
-  s: Pick<Session, 'workspace' | 'factoryKey'> & Partial<Pick<Session, 'kind' | 'reviewOf'>>,
-) {
-  return (
-    s.factoryKey
-    ?? (s.kind === 'builder' || (s.kind === 'reviewer' && !s.reviewOf)
-      ? keyOf(s.workspace.branch)
-      : s.workspace.ticket?.key)
-  )
-}
+export const sessionTicket = (s: Pick<Session, 'workspace' | 'factoryKey'>) => s.factoryKey ?? s.workspace.ticket?.key
 
 export function sessionTracker(s: Parameters<typeof sessionTicket>[0], key = sessionTicket(s)) {
   const link = s.workspace.ticket

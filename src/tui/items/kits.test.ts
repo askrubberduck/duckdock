@@ -37,7 +37,7 @@ test('/kits: g turns a group on or off for a kit by its number; r picks a confli
   const items = kitsItems(
     {
       source: 'local',
-      lib: { id: asMachineId('lib'), dir: '/k', kits: [kit] },
+      lib: { id: asMachineId('lib'), format: 1, dir: '/k', kits: [kit] },
       moves: { stuck: null, other: null },
       have: { vps: [{ ...vps, script: { state: 'asks', at: 1, step: 'codegraph', ask: { text: q, at: 2 } } }] },
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],

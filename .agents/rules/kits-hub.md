@@ -78,11 +78,8 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 - A new secret goes to `main`. A secret for one host is that host's own. A secret for one repository goes to its
   variables.
 - An entry on no group is held: no host gets it till the human sends it. A save of an existing entry keeps its groups.
-- `kept` marks a kit or a file that an older build put on a list of hosts. kit-sync neither places nor drops it till
-  the human assigns it.
 - A group's env and MCP servers reach a host only through kit-sync (`settings.group`), never through `settings.dock`.
   `group.put` patches them by name, so that two writers keep each other's keys.
-- A client before 0.10.0 gets no `kit.list` or `vault.list`: it would drop every kit and the shared secrets.
 
 ## Kits
 

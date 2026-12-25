@@ -25,7 +25,7 @@ import { withLockSync } from './flock.ts'
 // every whole JSON string in it, keys too, each decoded alone (its raw text when that fails); and, for a damaged tail
 // no whole string covers, every fragment between JSON's marks and white space of 8 characters or more but for the
 // schema's own words. It over-redacts only while the file is broken, which hostd says loudly.
-const SCHEMA_WORDS = new Set(['value', 'updatedAt', 'from', 'vault', 'true', 'false', 'null'])
+const SCHEMA_WORDS = new Set(['value', 'updatedAt', 'true', 'false', 'null'])
 const strays = (text: string): string[] => {
   const whole = [...text.matchAll(/"((?:[^"\\]|\\.)*)"/gs)].map((m) => {
     try {
@@ -39,9 +39,8 @@ const strays = (text: string): string[] => {
 }
 
 // A secrets file, 0600: {NAME: {value, updatedAt}}. Values only ever leave through secretLayers' resolve(), and the vault's
-// through vault.get. An older build's row from the vault (before 0.10.0) is no secret of it: the source sends it to the shared layer;
-// its value is redacted while the file holds it. One store a file in a hostd; a write's whole read-modify-write holds
-// its lock (serve's push writes the host's file too).
+// through vault.get. One store a file in a hostd; a write's whole read-modify-write holds its lock (serve's push writes
+// the host's file too).
 export function secretStore(home: string, file = 'secrets.json') {
   const path = join(home, file)
   type Data = z.infer<typeof vaultSecrets>
@@ -79,9 +78,7 @@ export function secretStore(home: string, file = 'secrets.json') {
       throw new Error(`${path} is invalid: an entry fails the schema`) // never the schema's message: it quotes a key
     }
   }
-  // An older build's vault rows (from: 'vault', before 0.10.0): never a value of this host's own.
-  const held = (d: Data): Data => Object.fromEntries(Object.entries(d).filter(([, x]) => x.from !== 'vault'))
-  const read = () => held(strict(textOf()))
+  const read = () => strict(textOf())
   const write = (d: Data) => {
     const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
     const fd = openSync(tmp, 'wx', 0o600) // created 0600, never wider
@@ -104,8 +101,8 @@ export function secretStore(home: string, file = 'secrets.json') {
       const d = fn(read())
       if (d) write(d)
     })
-  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: what else
-  // it holds (then every string in it), redacted beside good, under a marker. A failed read is tried again once a
+  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: every
+  // string in it then, redacted beside good, under a marker. A failed read is tried again once a
   // second while the file's stat holds, at once when it moves. Both keep their objects till a read: redaction builds
   // its lines again only then (settings.ts).
   let at = '-',
@@ -127,9 +124,8 @@ export function secretStore(home: string, file = 'secrets.json') {
     let text: string | null = null
     try {
       text = textOf()
-      const d = strict(text)
-      good = Object.fromEntries(Object.entries(held(d)).map(([n, x]) => [n, x.value]))
-      stray = Object.values(d).flatMap((x) => (x.from === 'vault' /* before 0.10.0 */ ? [marked(x.value)] : []))
+      good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
+      stray = []
       failed = undefined
     } catch (e) {
       failed = (e as Error).message
@@ -190,8 +186,7 @@ export function secretStore(home: string, file = 'secrets.json') {
       load()
       return good
     },
-    // What the file holds beside values(): all of it while it does not read, an older build's vault rows (before 0.10.0). Redacted
-    // under a marker.
+    // What the file holds beside values(): all of it while it does not read. Redacted under a marker.
     strays(): [string, string][] {
       load()
       return stray

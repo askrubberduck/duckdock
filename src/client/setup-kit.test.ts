@@ -84,11 +84,6 @@ test("toolsWith keeps the human's own entries and moves the catalog's into items
     ...bins,
     items: ['claude', 'graphify', 'floorplan'],
   })
-  // an install.sh that duckdock made names its items; one that another pulls in is no pick
-  expect(setupIn({ pkg: ['git', 'curl'] }, '# duckdock setup kit\n# installs: uv graphify\n')).toEqual([
-    'git',
-    'graphify',
-  ])
 })
 
 // Catches a library kit's tool that the wizard does not mark as brought: a manager's own name (Debian's fd-find,

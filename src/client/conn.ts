@@ -18,12 +18,10 @@ import {
   type HostInfo,
   isKind,
   atWork,
-  FOLDERS_FORMAT,
   type Method,
   type Notifications,
   ONCE,
   type Params,
-  readsLibrary,
   type Result,
   rpcError,
   type RpcResponse,
@@ -634,16 +632,7 @@ export function createClient(
         info = await rpc('host.bootstrap', via ? { chatsOnly: true } : {}, (r) => {
           treesNoted = memberNoted = false // a trees or member notification before the reply is older
           set({ sessions: r.sessions, projects: r.projects, workspaces: r.workspaces })
-        }).catch((e: unknown) => (isKind(e, 'unknown_method') ? null : Promise.reject(e)))
-        if (!info) {
-          // before 0.10.0: a 0.9.x hostd has no host.bootstrap
-          info = await rpc('host.info', {})
-          await Promise.all([
-            !via && rpc('project.list', {}, (r) => set({ projects: r })),
-            !via && rpc('workspace.list', {}, (r) => set({ workspaces: r })),
-            rpc('session.list', {}, (r) => set({ sessions: r })),
-          ])
-        }
+        })
         const v = verdict(info!.version)
         if (v === 'ok') replaced = deployed = false
         undeadline()
@@ -693,20 +682,6 @@ export function createClient(
         // the replaced hostd's connect reads them again (factory-reads.ts)
         if (state.outdated === 'hostd' && FACTORY_READS.includes(method))
           throw new HostError('refused', tr('factory.upgrade', { host: name }))
-        if (
-          !info?.workspaceTickets
-          && (method === 'workspace.setTicket'
-            || (method === 'workspace.create' && 'ticket' in params && params.ticket))
-        )
-          throw new HostError('refused', tr('ticket.upgrade'))
-        // a 0.10 hostd drops the folders without a word
-        if (
-          method === 'group.put'
-          && 'folders' in params
-          && params.folders
-          && !readsLibrary((await rpc('library.state', {})).format, FOLDERS_FORMAT)
-        )
-          throw new HostError('refused', tr('folders.upgrade', { host: name }))
         if (method === 'term.attach' || method === 'screen.attach')
           throw new HostError('refused', `${method} takes a connection of its own`)
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second

@@ -30,7 +30,6 @@ import type { Scripts } from './scripts.ts'
 import type { Handlers, Sock } from './server.ts'
 import { listDirs } from './sessions-projects.ts'
 import type { Sessions } from './sessions.ts'
-import { typesafeView } from './settings-layers.ts'
 import type { Broadcast, Settings } from './settings.ts'
 import { type End, splice } from './splice.ts'
 import { hostProcs, hostSystem } from './system.ts'
@@ -263,10 +262,7 @@ export function hostHandlers(d: HostDeps) {
       }
     },
     'usage.byBranch': (p) => usageByBranch(db.raw, p),
-    'settings.get': (p) => {
-      const v = settings.get(p)
-      return { ...v, host: typesafeView(v.host) }
-    },
+    'settings.get': (p) => settings.get(p),
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
@@ -276,7 +272,7 @@ export function hostHandlers(d: HostDeps) {
       const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
       broadcast('kits', { library: moved })
       hub.kitsChanged(moved)
-      return typesafeView(r)
+      return r
     },
     'settings.dock': (p) => {
       const r = mcpChanged(settings.setDock(p))

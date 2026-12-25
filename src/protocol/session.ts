@@ -743,7 +743,7 @@ export interface Session {
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
   // A reviewer chat's (either kind) latest round and its verdict there, null: none given. Only shown: the line and the
-  // review card read their own records. Absent: a chat made before 0.11.0.
+  // review card read their own records. Absent: no round kept.
   check?: { round: number; pass: boolean | null }
   parent?: SessionId // a subchat of this chat (session.fork sub): its side question, returned by session.return
   // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can

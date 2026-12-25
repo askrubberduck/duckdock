@@ -658,12 +658,10 @@ export const moveNote = (st: RemoteStatus) =>
     t(st.own.proxy ? 'devices.where.noteProxy' : 'devices.where.note'),
   ].join(' ')
 type Way = RemoteStatus['ways'][number]
-// A device whose way is off, in words: it stays paired and can't connect. None: it is on, or not known: before the
-// status is, and by a panel before 0.12.0, which names no ways.
+// A device whose way is off, in words: it stays paired and can't connect. None: it is on, or not known:
+// before the status is.
 export const wayOff = (st: RemoteStatus | null, w: WayId) =>
-  st?.ways.length && !st.ways.some((x) => x.way === w && x.on)
-    ? t(w === 'rtc' ? 'devices.off.rtc' : 'devices.off.proxy')
-    : undefined
+  st && !st.ways.some((x) => x.way === w && x.on) ? t(w === 'rtc' ? 'devices.off.rtc' : 'devices.off.proxy') : undefined
 // Why the panel itself serves nobody; copy: a path to look at.
 export type Down = { text: string; copy?: string }
 export const panelDown = (st: RemoteStatus): Down | undefined =>
@@ -671,9 +669,7 @@ export const panelDown = (st: RemoteStatus): Down | undefined =>
     ? undefined
     : st.cause?.kind === 'stopped'
       ? { text: t('devices.cause.stopped'), copy: st.cause.log }
-      : st.why
-        ? { text: t('devices.access.why', { why: st.why }) } // a panel before 0.12.0 (panel.ts)
-        : undefined
+      : undefined
 // The ways a device can pair by now, the default first.
 export const servingWays = (st: RemoteStatus): Way[] =>
   st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !w.cause && !w.why) : []

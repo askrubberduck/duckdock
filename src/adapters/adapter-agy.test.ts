@@ -202,7 +202,7 @@ test("antigravity MCP names: the longest server that fits is the tool's", () => 
 test('antigravity: session/new takes the MCP servers and the project prompt; a turn per prompt, with its usage', () =>
   withAgy(async (sent) => {
     const c = agyChat({
-      model: 'gemini-3.8-flash-low', // a full id from before 0.10.0, when each level was its own model: it runs as it is
+      model: 'gemini-3.8-flash-low', // a full id with its level, not in the list: it runs as it is
       instructions: 'Be brief.',
       mcp: { command: 'duckdock', args: ['mcp'], env: { DUCKDOCK_MCP_TOKEN: 't' } },
       servers: { gh: { command: 'duckdock', args: ['mcp', '--relay', 'gh'], env: {} } },

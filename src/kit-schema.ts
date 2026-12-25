@@ -156,12 +156,6 @@ export const librarySnapshot = z.strictObject(
   TABLE,
 )
 const groupIds = z.array(groupId, { error: 'a list of group ids' })
-const hostList = z.union(
-  [z.literal('all'), z.array(rule<string>('a host name', isStr), { error: 'a list of hosts' })],
-  {
-    error: '"all" or a list of hosts',
-  },
-)
 const vaultEntry = {
   id: rule<string>('a uuid', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)),
   kind: z.enum(['secret', 'file']),
@@ -169,17 +163,12 @@ const vaultEntry = {
   mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
   at: rule<number>('a time', (v) => typeof v === 'number'),
 }
-// The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import. An
-// entry's hosts: an older build's (before 0.10.0), which vault.ts turns into groups on its read.
+// A mark that vault.json and kits.json of a duckdock before 0.14.0 may hold. Nothing reads it; without its key here
+// such a library would not read at all.
+const kept = z.unknown().optional()
+// The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import.
 export const vaultJson = z.strictObject(
-  {
-    entries: z.array(
-      z.union([
-        z.strictObject({ ...vaultEntry, hosts: hostList.nullable() }, TABLE),
-        z.strictObject({ ...vaultEntry, groups: groupIds, kept: z.literal(true).optional() }, TABLE),
-      ]),
-    ),
-  },
+  { entries: z.array(z.strictObject({ ...vaultEntry, groups: groupIds, kept }, TABLE)) },
   TABLE,
 )
 // A folder that a group's machines share. path: on each of them; own: a machine's own path, and a machine out of the
@@ -232,14 +221,12 @@ export const groupsJson = z
     TABLE,
   )
   .refine((g) => Object.hasOwn(g.groups, g.main), { error: 'main must be one of its groups' })
-// A host's secrets.json is of its form too (hostd/secrets.ts secretStore); from: an older build's vault mark (before
-// 0.10.0).
+// A host's secrets.json is of its form too (hostd/secrets.ts secretStore).
 export const vaultSecrets = z.record(
   rule<string>('a secret name', (k) => isStr(k) && SECRET_NAME.test(k)),
   z.object({
     value: rule<string>('a string', isStr),
     updatedAt: rule<number>('a time', (v) => typeof v === 'number'),
-    from: z.literal('vault').optional(),
   }),
   TABLE,
 )
@@ -257,16 +244,6 @@ const marks = {
   // each kit's versions that an agent made (kit.agent_save): one goes to the hosts only once kit.approve names it
   held: hashes.optional(),
 }
-// The library's kits.json (hostd/kit-library.ts): each kit's groups (protocol/groups.ts). kept: kits an older build
-// had on a list of hosts, or one host's own; kit-sync leaves them where they are till the human assigns them.
-export const kitsJson = z.strictObject(
-  { groups: z.record(kitName, groupIds, TABLE), kept: z.array(kitName).optional(), ...marks },
-  TABLE,
-)
+// The library's kits.json (hostd/kit-library.ts): each kit's groups (protocol/groups.ts).
+export const kitsJson = z.strictObject({ groups: z.record(kitName, groupIds, TABLE), kept, ...marks }, TABLE)
 export type KitsJson = z.infer<typeof kitsJson>
-// An older build's (before 0.10.0): each kit's hosts, all or a list; own: one host's own kits. kit-library.ts turns
-// it into kitsJson on its read.
-export const kitsJsonOld = z.strictObject(
-  { hosts: z.record(kitName, hostList, TABLE), own: z.array(kitName).optional(), ...marks },
-  TABLE,
-)

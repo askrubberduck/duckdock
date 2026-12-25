@@ -222,11 +222,8 @@ export async function moveHub(
 
 // A question, not a guarantee: a machine may fall behind right after. One that waits for its human has no files yet.
 async function askBehind(call: Call, src: string) {
-  const s = await call(src, 'folders.status', {}).catch((e) => {
-    if (isKind(e, 'unknown_method')) return null // before 0.11.0: it syncs none
-    throw e
-  })
-  const late = s?.rows.filter((r) => !r.center && r.state !== 'synced' && r.state !== 'waiting') ?? []
+  const { rows } = await call(src, 'folders.status', {})
+  const late = rows.filter((r) => !r.center && r.state !== 'synced' && r.state !== 'waiting')
   if (!late.length) return
   // the list alone: moveAsk and the CLI make the question of it, in their own language
   throw new HostError('behind', [...new Set(late.map((r) => `${r.folder} (${r.host ?? r.name})`))].join(', '))

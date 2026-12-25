@@ -28,7 +28,6 @@ import {
   KIT_NAME,
   kitsJson,
   type KitsJson,
-  kitsJsonOld,
   libraryJson,
   librarySnapshot,
   vaultJson,
@@ -38,7 +37,6 @@ import {
   editKit,
   encodeKit,
   showKit,
-  showsItems,
   execView,
   type Kit,
   type KitFiles,
@@ -69,14 +67,6 @@ import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
 import { inside } from './path.ts'
-
-// kits.json of an older build (before 0.10.0): each kit's hosts. readAssign turns it into groups; an import takes it.
-const oldKits = (j: unknown) => !!j && typeof j === 'object' && 'hosts' in j
-// A name list without name; empty: none (the field goes).
-const without = (l: string[] | undefined, name: string) => {
-  const r = (l ?? []).filter((n) => n !== name)
-  return r.length ? r : undefined
-}
 
 export function createKitLibrary(o: {
   dir: () => string
@@ -143,32 +133,17 @@ export function createKitLibrary(o: {
   const writeGroups = (g: HostGroups) =>
     writeAtomic(join(dir(), 'groups.json'), Buffer.from(JSON.stringify(g, null, 2) + '\n'))
   // None yet: no kit on a host. A broken one fails every call: read as none, kit-sync would drop each kit everywhere.
-  // An older build's (before 0.10.0) is written in groups once: all hosts as main's; a list of hosts, or a host's own,
-  // kept (unassigned, left where it is); an empty list on none.
   const readAssign = (): KitsJson => {
     const f = join(dir(), 'kits.json'),
       j = readJson(f)
-    if (j === null) return { groups: {} }
-    if (!oldKits(j)) return parse(kitsJson, j, f)
-    const { hosts, own, ...rest } = parse(kitsJsonOld, j, f),
-      { main } = readGroups()
-    const all = (n: string) => hosts[n] === 'all' && !own?.includes(n)
-    const kept = Object.keys(hosts).filter((n) => !all(n) && hosts[n]!.length)
-    const a: KitsJson = {
-      ...rest,
-      groups: Object.fromEntries(Object.keys(hosts).map((n) => [n, all(n) ? [main] : []])),
-      ...(kept.length && { kept }),
-    }
-    writeAssign(a)
-    return a
+    return j === null ? { groups: {} } : parse(kitsJson, j, f)
   }
   const writeAssign = (a: KitsJson) =>
     writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(a, null, 2) + '\n'))
-  // kit.assign's, kit.put's: [] none; the human's assignment takes kept off.
+  // kit.assign's, kit.put's: [] none.
   const setGroups = (a: KitsJson, name: string, groups: GroupId[]) => {
     if (groups.length) a.groups[name] = groups
     else delete a.groups[name]
-    a.kept = without(a.kept, name)
   }
 
   const cache = new Map<string, { key: string; kit: Kit | null }>()
@@ -304,7 +279,6 @@ export function createKitLibrary(o: {
       ...(tools && { tools }),
       ...(r?.files.has('install.sh') && { install: true as const }),
       groups: a.groups[name] ?? [],
-      ...(a.kept?.includes(name) && { kept: true as const }),
       ...(!kit && { missing: true as const }),
       ...(r && { ready: { version: r.version, exec: r.exec } }),
       ...(kit && !ok(a, kit) && { approve: true as const }),
@@ -406,11 +380,11 @@ export function createKitLibrary(o: {
     },
     list: () => {
       const a = readAssign()
-      const all = new Set([...names(), ...Object.keys(a.groups), ...(a.kept ?? [])])
+      const all = new Set([...names(), ...Object.keys(a.groups)])
       const kits = [...all]
         .toSorted()
         .map((n) => [n, kitAt(n)] as const)
-        .filter(([n, k]) => k || a.groups[n] || a.kept?.includes(n)) // a broken file on no host: not a kit of the library
+        .filter(([n, k]) => k || a.groups[n]) // a broken file on no host: not a kit of the library
         .map(([n, k]) => (tryPromote(n, a), view(n, k, a)))
       return {
         dir: dir(),
@@ -473,9 +447,7 @@ export function createKitLibrary(o: {
       if (vj) parse(vaultJson, JSON.parse(vj.toString('utf8')), 'vault/vault.json') // a broken one: refused here
       if (vs) parse(vaultSecrets, JSON.parse(vs.toString('utf8')), 'vault/secrets.json')
       if (groups) parse(groupsJson, JSON.parse(groups.toString('utf8')), 'groups.json')
-      // an older source's kits.json too (before 0.10.0): readAssign turns it into groups
-      const aj: unknown = json ? JSON.parse(json.toString('utf8')) : { groups: {} }
-      const a: Marked = oldKits(aj) ? parse(kitsJsonOld, aj, 'kits.json') : parse(kitsJson, aj, 'kits.json')
+      const a: KitsJson = parse(kitsJson, json ? JSON.parse(json.toString('utf8')) : { groups: {} }, 'kits.json')
       for (const [f, b] of kitFiles) {
         const k = readKit(b),
           name = f.replace(/^\.approved\//, '').slice(0, -6)
@@ -499,7 +471,7 @@ export function createKitLibrary(o: {
       mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
       for (const [f, b] of vaultFiles) writeAtomic(join(o.vault, f.slice('vault/'.length)), b)
       if (groups) writeAtomic(join(dir(), 'groups.json'), groups)
-      writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(aj, null, 2) + '\n'))
+      writeAssign(a)
       writeMarks(now) // last: a cut import leaves the pending mark
       o.changed()
       return {}
@@ -528,7 +500,6 @@ export function createKitLibrary(o: {
     review: (p: Params<'kit.review'>): KitReview => {
       const k = kitAt(p.name)
       if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
-      showsItems(k, p.items)
       const r = readyAt(p.name)
       const shas = (x: Kit | null) => new Map([...(x?.files ?? [])].map(([f, d]) => [f, sha256(d.data)]))
       const was = shas(r),
@@ -557,16 +528,14 @@ export function createKitLibrary(o: {
       o.changed()
       return view(p.name, k, a)
     },
-    // from pack: a key or a reserved MCP name in it refuses it; from import: it warns, and an old export's reserved
-    // names are dropped as on read. as: under that name. dry: only what it would be.
+    // from pack: a key in it refuses it; from import: it warns. as: under that name. dry: only what it would be.
     put: (p: Params<'kit.put'>) => {
       notPending()
       let bytes: Uint8Array = p.dry ? readFileSync(o.path(p.token)) : o.take(p.token)
       let kit = readKit(bytes)
-      if (p.from !== 'import') kitOf(kit.files)
       const b4 = readAssign(),
         agents = held(b4, kit) || !!b4.held?.[p.as ?? kit.manifest.name]?.length // from an agent's version, or a kit with one not approved
-      if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as), p.from === 'import')
+      if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as))
       if (p.as && kit.manifest.name !== p.as) throw new Error(`kit.toml's name could not be changed to ${p.as}`)
       // as: beside the kit of the same name, never over another
       if (p.as && (kitAt(p.as) || readAssign().groups[p.as] !== undefined))
@@ -684,7 +653,6 @@ export function createKitLibrary(o: {
       delete a.groups[p.name]
       delete a.approved?.[p.name]
       delete a.held?.[p.name]
-      a.kept = without(a.kept, p.name)
       writeAssign(a)
       rmSync(file(p.name), { force: true })
       rmSync(ready(p.name), { force: true })

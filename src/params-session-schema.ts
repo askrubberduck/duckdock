@@ -202,7 +202,7 @@ export const SESSION_PARAMS = {
     type: str.optional(),
     call: str.optional(),
     aliases: z.record(str, str, { error: 'an object of strings' }).optional(),
-    // spawn.native duckdock (sessions-peers.ts subagentAsk); a client before 0.9.1 sends none
+    // spawn.native duckdock (sessions-peers.ts subagentAsk)
     open: bool.optional(),
     about: chars(0, 4000).optional(),
   }),

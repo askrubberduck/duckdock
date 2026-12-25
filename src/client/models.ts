@@ -6,7 +6,6 @@ import {
   configText,
   TYPESAFE_MODEL,
   providerOf,
-  type DecisionSettings,
   type HostSettings,
   type AgentConfig,
   type AgentKind,
@@ -274,15 +273,13 @@ export function spentText(s: NonNullable<AgentUsage['spent']>) {
   }
 }
 
-// The host's own TypeSafe entry and its provider with defaults; patch: a change of the entry. A hostd before 0.9.1
-// holds and takes it as host.typesafe: a host layer with no decision key gets that shape (a newer hostd shims it).
-type OldHost = HostSettings & { typesafe?: DecisionSettings }
-export const typesafeOf = (hs: OldHost) => {
-  const own = hs.decision?.typesafe ?? hs.typesafe
+// The host's own TypeSafe entry and its provider with defaults; patch: a change of the entry.
+export const typesafeOf = (hs: HostSettings) => {
+  const own = hs.decision?.typesafe
   return {
     own,
     provider: providerOf(own && { typesafe: own }, 'typesafe')!,
-    patch: (p: Record<string, unknown> | null) => ('decision' in hs ? { decision: { typesafe: p } } : { typesafe: p }),
+    patch: (p: Record<string, unknown> | null) => ({ decision: { typesafe: p } }),
   }
 }
 // An agent's or a gate's config as words: "claude opus high fast", "TypeSafe (<model>)" (typesafe: the host's model,

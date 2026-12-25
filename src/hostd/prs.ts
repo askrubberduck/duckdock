@@ -158,12 +158,8 @@ export function createPrs(o: {
     dropPr(proj.id, p.number, stack)
     return {}
   }
-  // url as a CI job of PR n (isPrJob): by the view the client saw, else by the PR's checks read now. No n: a client
-  // before 0.11.0, by the project's views read here.
-  const viewed = (id: ProjectId, n: number | undefined, url: string) =>
-    [...viewCache.keys()].some(
-      (k) => (n ? k === `${id}#${n}` : k.startsWith(`${id}#`)) && isPrJob(viewCache.peek(k)?.checks ?? [], url),
-    )
+  // url as a CI job of PR n (isPrJob): by the view the client saw, else by the PR's checks read now.
+  const viewed = (id: ProjectId, n: number, url: string) => isPrJob(viewCache.peek(`${id}#${n}`)?.checks ?? [], url)
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
   // Actions checks, read fresh, once with --failed.
   async function prRerun(p: Params<'pr.rerun'>) {
@@ -198,7 +194,7 @@ export function createPrs(o: {
     const { f, cx } = settings.forge(proj.id, proj.path, h.env)
     can(proj.id, 'pr.checkLog')
     try {
-      if (!viewed(proj.id, p.number, p.url) && !(p.number && isPrJob(await f.checks(cx, p.number), p.url)))
+      if (!viewed(proj.id, p.number, p.url) && !isPrJob(await f.checks(cx, p.number), p.url))
         throw new Error(NOT_PR_JOB)
       return { tail: settings.redact(await f.checkLog(cx, p.url, p.all), h.secrets) }
     } catch (e) {

@@ -81,7 +81,7 @@ test('bridge: a hostd that fails to start is reported with its hostd.log error',
 })
 
 test('a client gives a host that has a hub no tracker tokens, and takes off what it left there', async () => {
-  // A stand-in member hostd (host.info's member), recording each method it is sent.
+  // A stand-in member hostd (host.bootstrap's member), recording each method it is sent.
   const script = join(home, 'member-hostd.ts'),
     calls = join(home, 'member-calls')
   writeFileSync(
@@ -91,8 +91,7 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
   appendFileSync(${JSON.stringify(calls)}, m.method + " " + JSON.stringify(m.params ?? {}) + "\\n");
-  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
-  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, member: { name: "hub-1", epoch: 1 } } });
+  if (m.method === "host.bootstrap") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, member: { name: "hub-1", epoch: 1 }, projects: [], workspaces: [], sessions: [] } });
   else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
   else out({ id: m.id, result: {} });
 }
@@ -165,9 +164,7 @@ import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts')
 appendFileSync(${JSON.stringify(count)}, 'x');
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
-  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
-  else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
+  if (m.method === "host.bootstrap") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, projects: [], workspaces: [], sessions: [] } });
 }
 `,
   )
@@ -418,13 +415,12 @@ test('a hostd that fails to start: the host row says why, one notice per reason;
 })
 
 test('a hostd that answers, then dies before the connect is up, is a failure with its stderr; local too', async () => {
-  // A 0.9.x hostd: refuses host.bootstrap, stops reading, and dies a moment later: the client's next requests always meet a closed pipe first.
+  // It pings, stops reading, and dies a moment later with host.bootstrap unanswered: the client's pong meets a closed pipe first.
   await withSsh(
     'dies-ssh',
     `read line
-id=$(echo "$line" | sed 's/.*"id":\\([0-9]*\\).*/\\1/')
 exec 0<&-
-echo '{"id":'$id',"error":{"code":-32601,"message":"unknown method","kind":"unknown_method"}}'
+echo '{"method":"ping","params":{"n":1}}'
 sleep 0.3
 echo "fatal: died loading projects" >&2
 exit 1`,
@@ -481,12 +477,11 @@ test('a slow but steady reply longer than connLimits.initMs still connects: the 
     `import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
-  if (m.method === "host.bootstrap") out({ id: m.id, error: { code: -32601, message: "unknown method", kind: "unknown_method" } }); // a 0.9.x hostd
-  else if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {} } });
-  else if (m.method === "workspace.list") {
-    process.stdout.write(\`{"id":\${m.id},"result":[\`);
+  if (m.method === "host.bootstrap") {
+    const r = { version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 }, home: "/h", tools: {}, projects: [], workspaces: [], sessions: [] };
+    process.stdout.write(\`{"id":\${m.id},"result":\`);
     for (let i = 0; i < 10; i++) (await Bun.sleep(100), process.stdout.write(" ")); // 1 s, never 300 ms quiet
-    process.stdout.write("]}\\n");
+    process.stdout.write(JSON.stringify(r) + "}\\n");
   } else out({ id: m.id, result: [] });
 }
 `,

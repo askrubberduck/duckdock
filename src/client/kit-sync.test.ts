@@ -1,15 +1,9 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
-import { asGroupId } from '../ids.ts'
-import { HostError } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { setHostGroup } from './kit-reads.ts'
 import { kitSyncClient as kitSync, kitSync as core, moveLibrary } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
-import { dockIntoGroup, readDock } from './prefs.ts'
 
 test("a host gets its group's kits, secrets, env and MCP servers; moved to another group, the new group's, the old one's off", async () => {
   const c = createMockClient()
@@ -37,39 +31,6 @@ test("a host gets its group's kits, secrets, env and MCP servers; moved to anoth
   )
   await until(async () => Bun.deepEquals(await on('local'), mainHas))
   s.stop()
-})
-
-test("dock.json's env and MCP servers move into the main group, then out of dock.json; main's own keys win, a later client's others join them", async () => {
-  const c = createMockClient()
-  const dir = mkdtempSync(join(tmpdir(), 'dock-env-')),
-    file = join(dir, 'dock.json')
-  const main = async () => {
-    const g = await c.call('local', 'group.list', {})
-    return g.groups[g.main]!
-  }
-  writeFileSync(
-    file,
-    JSON.stringify({ branchPrefix: 'vk/', env: { A: '1' }, mcp: { docs: { command: 'd', repos: [] } } }),
-  )
-  await dockIntoGroup(c.call, 'local', file)
-  expect([(await main()).env, Object.keys((await main()).mcp), readDock(file)]).toEqual([
-    { A: '1' },
-    ['docs'],
-    { branchPrefix: 'vk/' },
-  ])
-  // another client's dock.json, later: its new keys join main, main's A stays
-  writeFileSync(file, JSON.stringify({ env: { A: 'other', B: '2' }, mcp: { web: { command: 'w', repos: [] } } }))
-  await dockIntoGroup(c.call, 'local', file)
-  expect([(await main()).env, Object.keys((await main()).mcp).sort(), readDock(file)]).toEqual([
-    { A: '1', B: '2' },
-    ['docs', 'web'],
-    {},
-  ])
-  // a moved panel's copy: nothing moves, nothing changes
-  writeFileSync(file, JSON.stringify({ env: { C: '3' } }))
-  writeFileSync(`${file}.copy`, '')
-  await dockIntoGroup(c.call, 'local', file)
-  expect([(await main()).env, readDock(file)]).toEqual([{ A: '1', B: '2' }, { env: { C: '3' } }])
 })
 
 test('kit-sync sends no version that runs something before its approval; after it, it does', async () => {
@@ -143,41 +104,6 @@ test('while the library is pending, nothing is placed or dropped', async () => {
   expect(calls).toEqual(['hub kit.list', 'hub kit.list'])
 })
 
-test('before 0.10.0: a source without groups drops nothing; a target without settings.group takes them in settings.dock', async () => {
-  const G = asGroupId('00000000-0000-4000-8000-000000000000')
-  const run = async (old: 'source' | 'target') => {
-    const calls: [string, unknown][] = []
-    const call = (async (h: string, m: string, p: unknown) => {
-      calls.push([`${h} ${m}`, p])
-      if (m === 'kit.list') return { dir: '/k', kits: [] }
-      if (m === 'kit.status') return { kits: [{ name: 'gone', version: 'v' }] }
-      if (m === 'group.list' && old === 'source') throw new HostError('unknown_method', 'no group.list')
-      if (m === 'group.list') return { main: G, groups: { [G]: { name: 'Main', env: { A: '1' }, mcp: {}, at: 1 } } }
-      if (m === 'vault.list') return { entries: [] }
-      if (m === 'vault.state') return { secrets: {}, files: {}, owned: { secrets: [], files: [] } }
-      if (m === 'settings.group' && old === 'target') throw new HostError('unknown_method', 'no settings.group')
-      if (m === 'settings.get') return { app: { branchPrefix: 'x/', env: { OLD: '0' } } }
-      return {}
-    }) as never
-    const s = core({ call, targets: () => ['vps'], source: () => 'hub', log: () => {} })
-    s.sync('vps')
-    await until(() => calls.some(([c]) => c === 'hub group.list'))
-    s.sync('vps') // runs once the first pass ends
-    await until(() => calls.filter(([c]) => c === 'hub group.list').length === 2)
-    return calls.filter(([c]) => c.startsWith('vps ') && c !== 'vps kit.status' && c !== 'vps vault.state')
-  }
-  expect(await run('source')).toEqual([])
-  const sent: [string, unknown][] = [
-    ['vps kit.drop', { name: 'gone' }],
-    ['vps settings.group', { env: { A: '1' }, mcp: {} }],
-  ]
-  expect((await run('target')).slice(0, 4)).toEqual([
-    ...sent,
-    ['vps settings.get', {}],
-    ['vps settings.dock', { dock: { branchPrefix: 'x/', env: { A: '1' }, mcp: {} } }],
-  ])
-})
-
 test("kit-sync puts the vault's secrets and files on their hosts, leaves a host's own acting, takes the vault's off once unassigned", async () => {
   const c = createMockClient()
   const s = kitSync({ client: c, log: () => {} })
@@ -229,7 +155,8 @@ test('a copy that a hub move left undone goes on once the old source, a member b
       on: (fn: typeof on) => ((on = fn), () => {}),
       call: async (h: string, m: string) => {
         calls.push(`${h} ${m}`)
-        if (m === 'library.state') return h === 'b' ? { id: 'B', pending: 'a', move: 'M' } : { id: 'A' }
+        if (m === 'library.state')
+          return h === 'b' ? { id: 'B', format: 1, pending: 'a', move: 'M' } : { id: 'A', format: 1 }
         if (m === 'kit.pending') return {}
         throw new Error('no snapshot here')
       },

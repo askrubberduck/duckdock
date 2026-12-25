@@ -139,9 +139,8 @@ test('Kits: Yes to a question sends its answer', async () => {
   r.renderer.destroy()
 })
 
-// A kit of an older build: its tools are in an install.sh that duckdock made. A title alone leaves it as it is; a
-// tool's change moves them all into kit.toml. One written by hand stays beside the items.
-test('Edit: changed tools take an install.sh that duckdock made into kit.toml, and keep one written by hand', async () => {
+// A tool's change moves the kit's tools into items; an install.sh stays beside them.
+test('Edit: changed tools go into kit.toml as items, and an install.sh stays', async () => {
   const commands = { rtk: { setup: 'rtk init -g --auto-patch </dev/null' }, uv: { install: 'my-uv' } }
   const show = {
     version: kit.version,
@@ -151,22 +150,15 @@ test('Edit: changed tools take an install.sh that duckdock made into kit.toml, a
     manifest: { tools: { pkg: [{ name: 'curl' }, { name: 'jq' }] }, commands },
   }
   const k = { ...kit, agents: ['claude' as const] }
-  const edit = async (install: string, change: (d: KitDraft) => KitDraft) => {
+  const edit = async (change: (d: KitDraft) => KitDraft) => {
     let sent: unknown
     const call = async (_: string, __: string, p: unknown) => ((sent = p), k)
-    await saveDraft(call as never, 'local', k, show, change(draftOf(k, show, 'local', install)))
+    await saveDraft(call as never, 'local', k, show, change(draftOf(k, show, 'local')))
     return sent
   }
-  const made = '# duckdock setup kit: made by duckdock\n# installs: uv rtk\n'
   const base = { name: kit.name, base: kit.version }
-  expect(await edit(made, (d) => ({ ...d, title: 'База' }))).toEqual({ ...base, title: 'База' })
-  expect(await edit(made, (d) => ({ ...d, items: [...d.items, 'fd'] }))).toEqual({
-    ...base,
-    drop: ['install.sh'],
-    tools: { items: ['uv', 'fd', 'jq', 'rtk'] },
-    commands,
-  })
-  expect(await edit('echo mine', (d) => ({ ...d, items: [...d.items, 'uv'] }))).toEqual({
+  expect(await edit((d) => ({ ...d, title: 'База' }))).toEqual({ ...base, title: 'База' })
+  expect(await edit((d) => ({ ...d, items: [...d.items, 'uv'] }))).toEqual({
     ...base,
     tools: { items: ['curl', 'uv', 'jq'] },
     commands: {},

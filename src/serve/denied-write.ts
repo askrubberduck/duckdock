@@ -13,7 +13,7 @@ const FIELDS: Partial<Record<Method, string[]>> = {
     'patch.agents.*.env',
     'patch.decision.*.url',
     'patch.decision.*.key',
-    'patch.typesafe.url', // before 0.10.0: decision.typesafe's (settings-layers.ts typesafeShim)
+    'patch.typesafe.url', // a client before 0.14.0: decision.typesafe's (settings-layers.ts typesafeShim)
     'patch.typesafe.key',
   ],
 }

@@ -223,9 +223,8 @@ export const agentKit = typed(
 ).describe("The kit's name, as in its kit.toml")
 // The host groups a kit or a vault entry goes to ([] none): kit.assign, vault.set.
 export const groups = z.array(groupId, { error: 'a list of group ids' }).max(1000)
-// kit.list's, vault.list's: a client that reads groups. One before 0.10.0 sends none and is refused: its kit-sync
-// reads no hosts there, and would drop every kit and the shared secrets. Shim: before 0.10.0.
-export const readsGroups = z.literal(true, { error: 'true: update this duckdock, kits go to host groups now' })
+// kit.list's, vault.list's: nothing reads it, but a hostd before 0.14.0 refuses a call without it.
+export const groupsAsked = z.literal(true, { error: 'true' }).optional()
 // group.put's: a value sets a name, null takes it out; the names as the shared env's (sharedEnvSchema)
 export const envPatch = z.record(z.string(), str.nullable(), { error: 'a table' }).superRefine((e, ctx) => {
   const r = sharedEnvSchema.safeParse(Object.fromEntries(Object.keys(e).map((k) => [k, ''])))

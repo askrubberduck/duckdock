@@ -363,28 +363,6 @@ test("a host's own secret acts over the shared one; either goes without the othe
   expect((await h.call<SettingsView>('settings.get')).warning).toContain('secrets-shared.json')
 })
 
-test("an older build's row from the vault: no secret of the host's, over no shared one, still redacted", async () => {
-  const home = await temp()
-  writeFileSync(
-    join(home, 'secrets.json'),
-    JSON.stringify({
-      OLD: { value: 'old-vault-value-1', updatedAt: 1, from: 'vault' },
-      MINE: { value: 'my-value-12345', updatedAt: 1 },
-    }),
-    { mode: 0o600 },
-  )
-  const h = await hostd(fake, home)
-  const names = async () => (await h.call<{ name: string }[]>('secret.list')).map((x) => x.name)
-  expect(await names()).toEqual(['MINE'])
-  const e = await h
-    .call('project.add', { path: '/none/old-vault-value-1/my-value-12345' })
-    .catch((x: Error) => x.message)
-  expect(e).not.toContain('old-vault-value-1')
-  await h.call('vault.secrets', { values: { OLD: 'new-vault-value-2' } })
-  expect((await h.call<any>('vault.state', { secrets: ['OLD'], files: [] })).secrets.OLD.own).toBeUndefined()
-  expect(await names()).toEqual(['MINE', 'OLD'])
-})
-
 test("a fork's agent switch: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
   const sent: string[] = []
   const recording: AdapterFactory = async (o) => {

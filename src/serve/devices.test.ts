@@ -1,6 +1,5 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,32 +40,6 @@ test('a device names itself, the second of a name with a number; a name given wi
     'device',
   ])
   n.close()
-})
-
-test('a device that 0.11 paired by the tailnet is gone, its push with it; one of a way stays', () => {
-  const at = join(dir, 'old'),
-    was = openDevices(at)
-  const [old, now] = ['old', 'now'].map((n) => was.pair(was.issue(n, 'rtc'), 'rtc')!.device) as [string, string]
-  for (const device of [old, now])
-    was.subscribe({
-      device,
-      endpoint: 'https://push',
-      p256dh: 'p',
-      auth: 'a',
-      lang: 'en',
-      approval: 1,
-      turn: 1,
-      error: 1,
-    })
-  was.close()
-  mkdirSync(join(at, 'tsnode')) // its node's keys
-  const db = new Database(join(at, 'remote.db'))
-  db.run('DELETE FROM device_ways WHERE device = ?', [old])
-  db.close()
-  const d = openDevices(at)
-  expect([d.list().map((x) => x.id), d.subs().map((x) => x.device)]).toEqual([[now], [now]])
-  expect(existsSync(join(at, 'tsnode'))).toBe(false)
-  d.close()
 })
 
 test('journal: 90 days or 10,000 rows, whichever is less; no message text', () => {
