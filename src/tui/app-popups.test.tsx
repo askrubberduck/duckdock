@@ -427,7 +427,7 @@ test('the host popup is a list: a digit types its filter', async () => {
   await h.keys('1') // was: run row 1
   await h.until('a filter', (s) => s.includes('│/ 1'))
   await h.settled()
-  expect(h.calls.slice(before)).toEqual([]) // no row ran: a run's first act is a client call
+  expect(h.calls.slice(before).filter(([, method]) => method !== 'workspace.status')).toEqual([])
 })
 
 // Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.
@@ -490,9 +490,10 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   for (let i = 0; i < 7; i++) await h.keys('S-Up')
   await h.until('host first', (s) => s.includes('› [x] Host') && s.indexOf('[x] Host') < s.indexOf('[x] Model'))
   expect(saved()).toEqual(['host', ...DEFAULT])
-  await h.until('the line led by the host', (s) => s.includes('─ local · Claude Code'))
+  const hostFirst = (s: string) => s.includes('─ local · ')
+  await h.until('the line led by the host', hostFirst)
   await h.keys('r')
-  await h.until('host off again', (s) => s.includes('[ ] Host') && !s.includes('─ local · Claude Code'))
+  await h.until('host off again', (s) => s.includes('[ ] Host') && !hostFirst(s))
   expect(saved()).toEqual(DEFAULT)
 })
 

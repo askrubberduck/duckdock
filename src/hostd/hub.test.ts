@@ -368,10 +368,16 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   await forgetHost(call, hosts(['m6', 'm7', 'm8']), 'm8')
   expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m6', 'm7'])
   writeFileSync(join(dir, 'm8.home'), homes.m8!)
-  await until(
-    async () => (existsSync(join(homes.m8!, 'hostd.sock')) && !(await hubIn(homes.m8!)) ? true : null),
-    60_000,
-  )
+  await until(async () => {
+    if (!existsSync(join(homes.m8!, 'hostd.sock'))) return false
+    try {
+      return (await hubIn(homes.m8!)) === undefined
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (code === 'ECONNREFUSED' || code === 'ENOENT') return false
+      throw e
+    }
+  }, 60_000)
   expect(shared('m8')).toContain('first-value')
 
   await forgetHost(call, hosts(['m6', 'm7']), 'm6')

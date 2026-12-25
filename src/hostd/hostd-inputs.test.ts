@@ -242,7 +242,9 @@ test('session.shell: workspace dir, project env without secrets, output redacted
   })
   const ea = await end(a.id)
   expect(ea).toMatchObject({ exitCode: 3 })
-  expect(ea.output).toBe(`${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n`) // no secret in its env, even one the agent gets
+  // The two pipes can deliver stderr before or after stdout.
+  expect(ea.output).toMatch(/^oops$/m)
+  expect(ea.output.replace(/^oops\n/m, '')).toBe(`${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\n`)
   expect(ea.cut).toBeUndefined()
 
   const keep = shellLimits.keep
@@ -280,7 +282,7 @@ test('session.shell: workspace dir, project env without secrets, output redacted
   const [first, second] = fakeSends.map((x) => x.text)
   expect(
     first!.startsWith(
-      `<bash-input>pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo \${secret:TOK}; echo oops >&2; exit 3</bash-input>\n<bash-stdout>${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n</bash-stdout>\n<bash-exit-code>3</bash-exit-code>\n<bash-input>seq 1 5000</bash-input>`,
+      `<bash-input>pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo \${secret:TOK}; echo oops >&2; exit 3</bash-input>\n<bash-stdout>${ea.output}</bash-stdout>\n<bash-exit-code>3</bash-exit-code>\n<bash-input>seq 1 5000</bash-input>`,
     ),
   ).toBe(true)
   expect(first).toContain(
