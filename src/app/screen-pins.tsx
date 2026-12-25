@@ -4,6 +4,7 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
 
 import { waitsAgent } from '../client/artifacts.ts'
+import type { MentionSrc } from '../client/complete.ts'
 import { t } from '../i18n/index.ts'
 import {
   type ArtifactThread,
@@ -22,7 +23,8 @@ export type Mark = { n: number; tone: 'waits' | 'answered' | 'done'; gone: boole
 const SLOP = 6, // px before a press is an area
   AROUND = 16, // CSS px of the page around the element in its picture
   SIDE_MAX = 1000, // px of that picture
-  BOX = { width: 360, height: 130 }
+  BOX = { width: 360, height: 130 },
+  LIST_H = 200 // px over the field for the names that an @ gives; less: they go under it
 
 // The page's threads as their pins and cards show them: numbered in the order they came.
 export const marksOf = (threads: ArtifactThread[], places: Places) =>
@@ -64,6 +66,7 @@ export function ScreenPins({
   held,
   took,
   sheet,
+  chats,
   close,
   open,
   send,
@@ -80,6 +83,7 @@ export function ScreenPins({
   held?: { x: number; y: number } // a finger rested there: comment on it
   took: () => void // held is asked about: it opens no second field
   sheet: boolean // the field at the foot, not beside the element
+  chats: MentionSrc['chats'] // that an @<name> calls
   close: () => void // the mode ends
   open: (thread: string) => void // a pin's click
   send: (at: Spot, shot: string | undefined, text: string) => Promise<boolean>
@@ -203,6 +207,7 @@ export function ScreenPins({
           key={`${at.spot.rect.x} ${at.spot.rect.y} ${at.spot.label}`}
           quote={at.spot.label}
           placeholder={t('screen.commentPh')}
+          chats={chats}
           send={async (text) => {
             const ok = await send(at.spot, at.shot, text)
             if (ok) close()
@@ -210,7 +215,7 @@ export function ScreenPins({
           }}
           add={(text) => (add(at.spot, text), setAt(undefined))}
           close={() => (setAt(undefined), sheet && close())}
-          className={sheet ? 'screen-sheet' : undefined}
+          className={sheet ? 'screen-sheet' : beside(at.spot.rect).top < LIST_H ? 'screen-high' : undefined}
           style={sheet ? undefined : { position: 'absolute', ...beside(at.spot.rect) }}
         />
       )}

@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import type { ArtifactThread, ScreenPin, ThreadNote, WorkspaceId } from '../protocol.ts'
+import type { ArtifactThread, ScreenPin, SessionId, ThreadNote, WorkspaceId } from '../protocol.ts'
 import { table } from './schema.ts'
 
 type ThreadRow = {
@@ -12,6 +12,7 @@ type ThreadRow = {
   quote: string
   pin: string
   shot: string
+  chats: string
   session: string
   state: string
   at: number
@@ -25,6 +26,7 @@ const thread = (r: ThreadRow): ArtifactThread => ({
   ...(r.pin && { pin: JSON.parse(r.pin) as ScreenPin }),
   ...(r.shot && { shot: r.shot }),
   session: asSessionId(r.session),
+  ...(r.chats && { chats: JSON.parse(r.chats) as SessionId[] }),
   state: r.state === 'resolved' ? 'resolved' : 'open',
   at: r.at,
   notes: JSON.parse(r.notes) as ThreadNote[],
@@ -43,6 +45,7 @@ export function createThreadStore(raw: Database) {
       quote TEXT NOT NULL DEFAULT '',
       pin TEXT NOT NULL DEFAULT '',
       shot TEXT NOT NULL DEFAULT '',
+      chats TEXT NOT NULL DEFAULT '',
       session TEXT NOT NULL,
       state TEXT NOT NULL DEFAULT 'open',
       at INTEGER NOT NULL,
@@ -64,6 +67,20 @@ export function createThreadStore(raw: Database) {
             .query<ThreadRow, [string, string]>('SELECT * FROM artifact_threads WHERE ws = ? AND path = ? ORDER BY at')
             .all(ws, path)
       ).map(thread),
+    // The open ones of a chat, its own and those it was called into, oldest first.
+    openOf: (session: SessionId) =>
+      raw
+        .query<ThreadRow, [string, string]>(
+          `SELECT * FROM artifact_threads WHERE state = 'open' AND (session = ?
+           OR (chats != '' AND EXISTS (SELECT 1 FROM json_each(chats) WHERE value = ?))) ORDER BY at`,
+        )
+        .all(session, session)
+        .map(thread),
+    // These are in it from now on.
+    call(t: ArtifactThread, ids: SessionId[]) {
+      const chats = [...new Set([...(t.chats ?? []), ...ids])].filter((id) => id !== t.session)
+      if (chats.length) raw.run('UPDATE artifact_threads SET chats = ? WHERE id = ?', [JSON.stringify(chats), t.id])
+    },
     newId: () => randomUUID().slice(0, 8), // the id a new thread's message names before it is stored
     open(t: Pick<ArtifactThread, 'id' | 'ws' | 'path' | 'session' | 'quote' | 'pin' | 'shot'>, note: ThreadNote) {
       const { id, ws, path, session, quote = '', pin, shot = '' } = t

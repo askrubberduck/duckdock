@@ -7,7 +7,8 @@ import type { ScreenPin } from '../params-schema.ts'
 // key, delta or jpeg. jpeg: a whole picture at one pixel a CSS pixel, for a viewer without H.264. ahead: a ScreenAhead as
 // JSON, or null: none now. tile: one of its tiles. here: a scroll input's n as JSON; the pictures after it show that place.
 // agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it. at: a ScreenSpot as JSON, an
-// at input's answer. pins: a ScreenPins as JSON, of the last pins input, again as they move.
+// at input's answer. pins: a ScreenPins as JSON, of the last pins input, again as they move. logs: a
+// ScreenLogs as JSON.
 export const SCREEN_FRAME = {
   state: 0,
   key: 1,
@@ -20,6 +21,7 @@ export const SCREEN_FRAME = {
   agent: 8,
   at: 9,
   pins: 10,
+  logs: 11,
 } as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
@@ -55,6 +57,14 @@ export interface ScreenPage extends Pick<ScreenState, 'url' | 'title' | 'loading
 export interface ScreenLog {
   kind: 'error' | 'warning' | 'log' | 'failed' | 'request' | 'page'
   text: string
+}
+
+// What the page logged, as a viewer hears it. errors: since the page came (error and failed). lines: once the viewer
+// asked for them (the input logs), those since the last frame; all: the whole list, in place of what it has.
+export interface ScreenLogs {
+  errors: number
+  lines?: ScreenLog[]
+  all?: true
 }
 
 export type ScreenRect = { x: number; y: number; width: number; height: number } // CSS pixels

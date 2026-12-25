@@ -13,6 +13,7 @@ import {
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
+  type ScreenLogs,
   type ScreenPins,
   type ScreenSpot,
   type ScreenState,
@@ -87,7 +88,8 @@ test.skipIf(!chrome)(
         .finally(() => (v.over = true))
       await until(() => open || v.over, 40_000, 'an answer') // nothing may go up before it
       // what came after the first n frames, once a picture and then its still are there
-      const pictures = (n = 0) => got.slice(n).filter((f) => f.kind !== SCREEN_FRAME.state)
+      const pictures = (n = 0) =>
+        got.slice(n).filter((f) => f.kind !== SCREEN_FRAME.state && f.kind !== SCREEN_FRAME.logs)
       const sharp = (n: number, what: string) =>
         until(() => pictures(n).length > 1 && pictures(n).at(-1)!.kind === SCREEN_FRAME.still, 20_000, what)
       return Object.assign(v, { say, sharp, pictures, end: () => s.end() })
@@ -335,6 +337,7 @@ test.skipIf(!chrome)(
       const told: unknown[] = [],
         spots: ScreenSpot[] = [],
         at: ScreenPins[] = [],
+        lines: ScreenLogs[] = [],
         take = screenFrames(),
         read = new TransformStream<Uint8Array, Uint8Array>(),
         w = read.writable.getWriter()
@@ -348,6 +351,7 @@ test.skipIf(!chrome)(
         for await (const b of afterAnswer(read.readable))
           for (const f of take(b)) {
             if (f.kind === SCREEN_FRAME.agent) told.push(JSON.parse(new TextDecoder().decode(f.data)))
+            if (f.kind === SCREEN_FRAME.logs) lines.push(JSON.parse(new TextDecoder().decode(f.data)))
             if (f.kind === SCREEN_FRAME.at) spots.push(JSON.parse(new TextDecoder().decode(f.data)))
             if (f.kind === SCREEN_FRAME.pins) at.push(JSON.parse(new TextDecoder().decode(f.data)))
             v.write(rpcLine({ do: 'ack', seq: f.seq }))
@@ -366,6 +370,12 @@ test.skipIf(!chrome)(
 
       const url = `http://127.0.0.1:${site.port}/shop`,
         say = (x: ScreenInput) => void v.write(rpcLine(x))
+      // the page's console: the count comes unasked, the lines once asked for, then each new one alone
+      expect(lines[0]!.lines).toBeUndefined()
+      expect(lines[0]!.errors).toBeGreaterThan(1)
+      say({ do: 'logs', on: true })
+      await until(() => lines.at(-1)!.all, 5000, 'the lines')
+      expect(lines.at(-1)!.lines!.map((l) => l.kind)).toContain('failed')
       await call('screen.open', { ...ours, url: `${url}?key=quack`, size: 'computer' })
       const spot = async (x: number, y: number) => {
         const had = spots.length
@@ -374,6 +384,7 @@ test.skipIf(!chrome)(
         return spots.at(-1)!.found!
       }
       await until(async () => (await spot(20, 40))?.label === 'heading «Ducks»', 10_000, 'the shop')
+      await until(() => lines.some((x) => x.lines?.some((l) => l.text.includes('/shop'))), 5000, 'its new page')
       const top = await spot(20, 40),
         five = await spot(610, 30),
         found = new Map<string, NonNullable<ScreenSpot['found']>>()
@@ -398,15 +409,18 @@ test.skipIf(!chrome)(
       await call('artifact.reply', { token, thread: th.id, text: 'done', resolve: true })
       // the pins follow their elements over a reload; one of two alike never moves to the other
       say({ do: 'pins', list: [{ id: 'top', pin: top.pin }, { id: 'blue', pin: blue.pin }, { id: 'five', pin: five.pin }] }) // prettier-ignore
-      await until(() => at.length > 0, 5000, 'where they stand')
-      expect(at[0]).toEqual({ top: top.rect, blue: blue.rect, five: five.rect })
+      await until(() => at.at(-1)?.top && at.at(-1)!.blue && at.at(-1)!.five, 5000, 'where they stand')
+      expect(at.at(-1)).toEqual({ top: top.rect, blue: blue.rect, five: five.rect })
       for (const type of ['down', 'up'] as const)
         say({ do: 'pointer', type, x: 610, y: 30, button: 'left', clicks: 1, mods: 0 })
       await until(() => at.at(-1)!.five === null, 5000, 'the element made another one in place')
       cards = `${drop(6)}<p style="height:50px"></p>${card('blue')}<h1 data-testid=top>All ducks</h1>`
       say({ do: 'go', to: 'reload' })
-      await until(() => at.at(-1)!.blue === null, 10_000, 'the one that is gone')
-      expect(at.at(-1)!.five).toBeNull() // another test id, the same name
+      await until(
+        () => at.at(-1)!.blue === null && at.at(-1)!.five === null,
+        10_000,
+        'those gone; five: another test id, the same name',
+      )
       expect(at.at(-1)!.top!.y).toBeGreaterThan(top.rect.y)
       say({ do: 'take' })
 

@@ -4,13 +4,14 @@
 import { useState, type ReactNode, type RefObject } from 'react'
 
 import { foldQuiet, REPLIES_SHOWN, who, type Thread } from '../client/board.ts'
-import { complete, pickMention, type Mention } from '../client/complete.ts'
+import type { MentionSrc } from '../client/complete.ts'
 import { clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_MESSAGE, type Post } from '../protocol.ts'
 import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { isMod, kbd, MAC } from './keys.ts'
+import { useMentionList } from './mention-list.tsx'
 import { Icon } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { unsent } from './unsent.ts'
@@ -83,8 +84,8 @@ export const threadPane = ({ post, replies }: Thread, d: PostDeps, close: () => 
 // the text. reply.chats: they name its author; tag: goes before the text; to: where the post goes; off: nowhere now.
 export function useFeedField(o: {
   box: RefObject<HTMLTextAreaElement | null>
-  chats: Parameters<typeof complete>[2]['chats']
-  tickets: Parameters<typeof complete>[2]['tickets']
+  chats: MentionSrc['chats']
+  tickets: MentionSrc['tickets']
   reply: { post: Post; chats: PostDeps['chats']; cancel: () => void } | null
   tag?: ReactNode
   to?: ReactNode
@@ -93,15 +94,8 @@ export function useFeedField(o: {
 }) {
   const { box, reply } = o
   const [text, setText] = useState('')
-  const [caret, setCaret] = useState(0)
   const [busy, setBusy] = useState(false)
-  const comp = complete(text, caret, { chats: o.chats, tickets: o.tickets })
-  const pick = (c: Mention) => {
-    if (!comp) return
-    const { text: v, at } = pickMention(text, comp, c)
-    ;(setText(v), setCaret(at))
-    requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(at, at)))
-  }
+  const mention = useMentionList({ box, text, setText, src: { chats: o.chats, tickets: o.tickets } })
   const say = () => {
     const v = text.trim()
     if (!v || busy || o.off) return
@@ -125,26 +119,7 @@ export function useFeedField(o: {
           </button>
         </div>
       )}
-      {comp && (
-        <div
-          className="menu feed-complete"
-          role="listbox"
-        >
-          {comp.items.map((c, i) => (
-            <button
-              key={c.insert}
-              role="option"
-              aria-selected={i === 0}
-              className={`mi${i === 0 ? ' is-hover' : ''}`}
-              onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
-              onClick={() => pick(c)}
-            >
-              <span className="trunc">{c.label}</span>
-              {c.detail && <span className="meta">{c.detail}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      {mention.list}
       <div className="hrow gap-2 items-start">
         {o.tag}
         <textarea
@@ -155,11 +130,11 @@ export function useFeedField(o: {
           maxLength={MAX_MESSAGE}
           aria-label={t('board.post')}
           placeholder={t('board.placeholder')}
-          onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onChange={(e) => (setText(e.target.value), mention.setCaret(e.target.selectionStart))}
+          onSelect={(e) => mention.setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-            if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
+            mention.onKey(e)
           }}
         />
       </div>

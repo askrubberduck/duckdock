@@ -198,3 +198,39 @@ html:is(.phone, .tablet) .screen-pins > .screen-pin::after {
 .phone .screen .flip {
   display: none; /* forward: the row is short */
 }
+/* the page's log at the foot */
+.screen-console {
+  display: flex;
+  flex: 0 0 min(35%, 260px);
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.screen-logs {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-1) var(--sp-3);
+}
+.screen-log {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding-block: 2px;
+  font-size: var(--t-xs);
+}
+.screen-log > .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.screen-log:is([data-kind="error"], [data-kind="failed"]) > .mono {
+  color: var(--err);
+}
+.screen-log[data-kind="warning"] > .mono {
+  color: var(--warn);
+}
+.screen-log[data-kind="page"] {
+  margin-top: var(--sp-1);
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+}

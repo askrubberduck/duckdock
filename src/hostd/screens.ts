@@ -26,12 +26,13 @@ import { limits } from './limits.ts'
 import type { End } from './splice.ts'
 
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>
-export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' }>
+export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' | 'logs' }>
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
   scroll(to: { y: number; n: number; end: boolean }): void // this viewer's own: it takes no picture till its end
   at(a: ScreenAt): void // what is there: an at frame
+  logs(on: boolean): void // the page's log too: logs frames; the count of errors goes without it
   pins(list: Extract<ScreenInput, { do: 'pins' }>['list']): void // to follow: pins frames
   end(): void
 }
@@ -181,6 +182,10 @@ export function createScreens(o: {
           }
           if (x.do === 'at') {
             view.at(x)
+            continue
+          }
+          if (x.do === 'logs') {
+            view.logs(x.on)
             continue
           }
           if (x.do === 'pins') {

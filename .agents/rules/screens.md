@@ -39,6 +39,8 @@ paths:
 - Where the page takes a finger for itself, the finger goes to the host: a list with its own scroll, a map, a header.
   A page that the snapshot does not know (no phone layout, over `AREA_MAX`) scrolls on the host too.
 - Stop a screencast before you start another one. Chrome refuses the second, and the first keeps its old size.
+- Chrome refuses to start a screencast while a new page takes the old one's place. Try again, or no frame comes any more.
+- `Page.captureScreenshot` puts back the page's size from its start. Set a size that changed meanwhile again (`capture`).
 - Who has the screen is `screens.ts`'s rule, the same for each kind of screen. The human's input takes it, and an agent's
   act then fails with kind `busy`. An agent calls `go` right before each input: a human who came meanwhile wins.
 - An agent's element has a ref (`src/hostd/screen-agent.ts`). A ref is never another element's: one that went is kind
@@ -47,6 +49,8 @@ paths:
   none: with two alike, or another test id in the place, it is gone. It never jumps to a neighbour.
 - Pins go over the viewer's own stream (`at`, `pins`). They are no control: they do not take the screen from the agent.
 - A thread's `path` is `pageOf(url)`: no query and no sign-in. Its quote names the page's data as untrusted.
+- The page's log goes to a viewer over its stream (`logs`): the count of errors always, the lines once it asks.
+- What other agents said in a thread goes to a chat inside a fence, as untrusted data. A tag in a fence calls nothing.
 - What an agent reads of a page goes through `redact` and says that it is untrusted data.
 - `screen_look` and `screen_logs` only read (`MCP_READ_TOOLS`). `screen_open` and `screen_act` ask by the chat's mode.
 - hostd keeps no request's body (`Network.enable` with no buffers).

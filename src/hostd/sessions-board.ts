@@ -844,8 +844,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   // The chats of other hosts of the project's origin (board_remote), as feed_read lists them.
   const boardRemote = (project: ProjectId) => store.remoteChats(project)
+  // A chat's post that hostd writes for it (a comment thread's answer that calls another chat).
+  const boardAs = (me: Session, text: string) => write(me.workspace.projectId, off(me), text)
   return {
     api,
+    boardAs,
     boardSettled,
     boardRedrive,
     boardRules,

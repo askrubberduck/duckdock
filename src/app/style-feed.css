@@ -55,6 +55,15 @@
   bottom: 100%;
   left: var(--sp-6);
 }
+.sel-pop > .feed-complete {
+  left: 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.sel-pop.screen-high > .feed-complete {
+  top: 100%;
+  bottom: auto;
+}
 @media (max-width: 720px) {
   .feed > .rail {
     display: none;

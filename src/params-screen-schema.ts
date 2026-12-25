@@ -124,6 +124,7 @@ export const screenInput = z.discriminatedUnion(
       do: z.literal('pins'),
       list: z.array(P({ id: chars(1, 64), pin: screenPin }), { error: 'a list' }).max(SCREEN_PINS_MAX),
     }),
+    P({ do: z.literal('logs'), on: bool }), // the page's log: ScreenLogs with lines answer
     P({ do: z.literal('open'), url: webUrl }),
     P({ do: z.literal('go'), to: oneOf(['back', 'forward', 'reload']) }),
     P({ do: z.literal('size'), ...size }),

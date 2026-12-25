@@ -67,7 +67,9 @@ export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
   // Redacted before the cut, so a secret cut in two never shows a half.
   const refsText = async (s: Session, text: string) => {
     const secrets = mods().liveSecrets(s.id)
-    const found = (await snapshot(s, text)).map((x) =>
+    // what is fenced is not the human's: a tag in it calls for nothing
+    const own = text.replace(/<duckdock-message>[^]*?<\/duckdock-message>/g, '')
+    const found = (await snapshot(s, own)).map((x) =>
       unfence(capRedacted(x, (v) => redact(v, secrets), SNAPSHOT_TEXT, 'head')),
     )
     return found.length ? refsBlock(found) : ''

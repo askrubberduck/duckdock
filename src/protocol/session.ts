@@ -48,6 +48,9 @@ export const liveIn = (
   s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
   project: ProjectId,
 ) => s.workspace.projectId === project && !shelved(s)
+// A chat that an @<name> in a thread's note calls: a factory line's chat has no tool to answer with.
+export const canThread = (s: Pick<Session, 'kind' | 'archivedAt' | 'workspace'>, project: ProjectId) =>
+  liveIn(s, project) && s.kind === 'chat'
 // The chat's model, one rule for hostd and the clients (the human, 2026-12-05): its last turn that names one (the
 // exact version it ran), else the chat's own choice.
 export const ranModel = (es: readonly SessionEvent[], s: { model?: string }) =>

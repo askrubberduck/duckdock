@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { readFile, threadActs, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
+import { callable, readFile, threadActs, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { notify, clear } from '../client/notices.ts'
 import { artQuote } from '../client/quotes.ts'
@@ -161,6 +161,7 @@ export function FileView({
       {commenting && comment && (
         <ReplyBox
           quote={path}
+          chats={callable(comment.session)}
           send={(text) => newThread(undefined, text)} // step 5: a thread on the whole file
           close={() => setCommenting(false)}
           style={{ position: 'relative', width: 'auto', margin: 'var(--sp-2)' }}

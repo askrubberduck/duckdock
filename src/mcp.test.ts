@@ -832,6 +832,25 @@ test("a thread: the human's note reaches the chat, the agent answers and resolve
     expect(await c.call<ArtifactThread[]>('artifact.threads', { id: me.ws.id, path: 'docs/prices.md' })).toEqual([
       again,
     ])
+    // @<name> calls another chat in: it alone gets the note, with what was said before, and it answers in the thread
+    const got = async (id: Session['id']) =>
+      (await c.call<SessionEvent[]>('session.events', { session: id, since: 0 })).flatMap((e) =>
+        e.type === 'user' ? [e.text] : [],
+      )
+    const mine = (await got(me.id)).length
+    await c.call('artifact.comment', { id: me.ws.id, path: 'docs/prices.md', thread: t.id, text: '@smew agree?' })
+    await waitStatus(c, peer.id, 'idle')
+    expect((await got(peer.id)).at(-1)).toContain('<duckdock-message>\n- the human: Conductor charges $25: check')
+    expect((await got(me.id)).length).toBe(mine)
+    const called = shim(peer.mcp)
+    expect(await called.text('artifact_threads', {})).toContain(`Thread ${t.id} on docs/prices.md`)
+    // its own tag goes by the feed: a post of its own, which wakes the other chat
+    await called.text('artifact_reply', { thread: t.id, text: 'Yes. @teal fix it' })
+    await called.close()
+    await until(async () => (await got(me.id)).at(-1)?.includes(`comment thread ${t.id}`), 5000, 'the call')
+    const [now] = await c.call<ArtifactThread[]>('artifact.threads', { id: me.ws.id, path: 'docs/prices.md' })
+    expect(now).toMatchObject({ session: me.id, chats: [peer.id] })
+    expect(now!.notes.at(-1)).toMatchObject({ by: 'agent', session: peer.id })
     await c.call('settings.labs', { board: true, artifacts: false })
     await expect(
       c.call('artifact.comment', { id: me.ws.id, path: 'docs/prices.md', session: me.id, text: 'x' }),

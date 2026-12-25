@@ -1,7 +1,7 @@
 import { type SyntaxStyle, pathToFiletype } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { waitsAgent } from '../../client/artifacts.ts'
+import { noteBy, waitsAgent } from '../../client/artifacts.ts'
 import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
 import { PROGRAM_ROLE, programWord, scriptState } from '../../client/look.ts'
 import { ago, setupText } from '../../client/store.ts'
@@ -90,7 +90,7 @@ export function wsView(m: WsViewModel) {
                   fg={C.text}
                 >
                   {'  '}
-                  <b>{t(n.by === 'human' ? 'thread.you' : 'thread.agent')}</b>
+                  <b>{noteBy(n, th)}</b>
                   <span fg={C.dim}>{` ${ago(Date.now() - n.at)}  `}</span>
                   {n.text}
                 </text>
