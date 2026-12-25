@@ -416,11 +416,18 @@ export function openDb(home: string) {
     WHERE id = ?
   `
   // The chat's model (ranModel) as the clients read it from its events: its last turn that names one, else s's. The
-  // SQL keeps ranModel's predicate; INDEXED BY: only turn_ends are read, not the whole chat back to the one that names a model.
+  // SQL keeps ranModel's predicate; INDEXED BY: only turn_ends and model_switches are read, not the whole chat back to the one that names a model.
   const ranOf = (id: SessionId, s: { model?: string }) => {
     const r = db
       .query<EventRow, Bind>(
-        "SELECT * FROM events INDEXED BY events_type WHERE session_id = ? AND type = 'turn_end' AND json_extract(payload, '$.model') <> '' ORDER BY seq DESC LIMIT 1",
+        `SELECT * FROM events INDEXED BY events_type
+         WHERE session_id = ?1
+           AND type IN ('turn_end', 'model_switch')
+           AND (
+             (type = 'turn_end' AND json_extract(payload, '$.model') <> '')
+             OR (type = 'model_switch' AND json_extract(payload, '$.from.agent') <> json_extract(payload, '$.to.agent'))
+           )
+         ORDER BY seq DESC LIMIT 1`,
       )
       .get(id)
     return ranModel(r ? [toEvent(r)] : [], s)
@@ -522,11 +529,20 @@ export function openDb(home: string) {
     setStatus: (id: SessionId, status: SessionStatus) =>
       db.query('UPDATE sessions SET status = ? WHERE id = ?').run(status, id),
     setTitle: (id: SessionId, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),
-    // session.configure's agent: a fork's before its first message.
-    setAgent: (id: SessionId, agent: AgentKind, permission: PermissionMode, title: string) =>
-      db
-        .query('UPDATE sessions SET agent = ?, permission = ?, title = ? WHERE id = ?')
-        .run(agent, permission, title, id),
+    // session.configure's agent. The agent it leaves keeps its session as an earlier one of the chat: its transcript is
+    // still the chat's (usage-scan, archive).
+    setAgent: db.transaction((id: SessionId, agent: AgentKind, permission: PermissionMode, title: string) => {
+      db.query(`
+        INSERT OR IGNORE INTO agent_sessions (agent, agent_session, session_id)
+        SELECT agent, agent_session_id, id FROM sessions WHERE id = ? AND agent <> ? AND agent_session_id IS NOT NULL
+      `).run(id, agent)
+      db.query('UPDATE sessions SET agent = ?, permission = ?, title = ? WHERE id = ?').run(
+        agent,
+        permission,
+        title,
+        id,
+      )
+    }),
     setContext: (id: SessionId, c: ContextUsage) =>
       db.query('UPDATE sessions SET context = ? WHERE id = ?').run(JSON.stringify(c), id),
     setTodos: (id: SessionId, items: TodoItem[] | null) =>

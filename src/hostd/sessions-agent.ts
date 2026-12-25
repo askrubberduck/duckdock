@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { modules } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
+import { AGENT_TRAITS, agentSwitchCheck, keepWarmCheck, planning, planPicks } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   READ_DENIED_TOOLS,
@@ -51,6 +51,7 @@ type Port = {
   liveSession: (id: SessionId) => Session
   secretsOf: (a: AgentKind, project: ProjectId, o: object) => Record<string, string>
   dropAsks: (id: SessionId, l: Live) => void
+  dropLimit: (id: SessionId) => void
 }
 
 // A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
@@ -240,6 +241,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       })
     })().then(
       (a) => {
+        if (l.gen !== gen) return a // stopped as it started: its stop ends it, the chat may have another agent
         l.instance = a
         l.quietFailed = false
         syncAgentId(s.id, l, a)
@@ -519,8 +521,45 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     })
   }
 
+  // The chat's model changed, its agent as it was: said in a chat with messages. was, now: its choice, none the default.
+  function modelSwitched(s: Session, was: string | undefined, now: string | undefined) {
+    const from = was ?? db.ranOf(s.id, {})
+    if (was === now || from === now || s.agentOpen || !db.lastEvent(s.id, 'user')) return
+    const { agent } = s
+    append(s.id, {
+      type: 'model_switch',
+      from: { agent, ...(from && { model: from }) },
+      to: { agent, ...(now && { model: now }) },
+    })
+  }
+  // A chat keeps its permission as its agent changes: never a wider one. ask where the new agent refuses to start in
+  // bypass (its CLI as root, AGENT_TRAITS rootBypass).
+  const keptPermission = (s: Session, to: AgentKind, env: Record<string, string>) => {
+    const v = AGENT_TRAITS[to].rootBypass
+    return s.permission === 'bypass' && v && process.getuid?.() === 0 && (env[v] ?? process.env[v]) !== '1'
+      ? 'ask'
+      : s.permission
+  }
+
+  // agents.ts agentHeld on the chat as it runs here: a row holds neither its background tasks nor its limit
+  const switchCheck = (s: Session, p: Params<'session.configure'>) =>
+    agentSwitchCheck(
+      {
+        agentOpen: s.agentOpen,
+        kind: s.kind,
+        status: s.status,
+        bg: bgCount(lives.get(s.id)),
+        resuming: !!db.sessionOpts(s.id).limit?.resuming,
+      },
+      p,
+    )
+
   const configuring = new Map<string, Promise<Session>>() // session.configure calls in flight, by chat
   async function configureNow(p: Params<'session.configure'>, check: Check) {
+    if (p.agent) {
+      await lives.get(p.session)?.compacting?.catch(() => {}) // one starting its agent: its turn begins, or it failed
+      await lives.get(p.session)?.ending // the last turn's end, still on its way
+    }
     const s = liveSession(p.session)
     if (p.aside === false) {
       // Keep: only the aside's flag, its agent untouched
@@ -542,16 +581,19 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       return must(s.id)
     }
     if (p.permission && !p.agent) throw new Error('permission changes only with agent')
-    if (p.agent && !s.agentOpen)
-      throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+    if (p.agent) switchCheck(s, p)
     // A new agent: its own picks from p alone, plan as session.create sets it.
     const to = p.agent && p.agent !== s.agent ? p.agent : undefined
     const agent = to ?? s.agent
     if (to && !settings.agentOn(to)) throw new HostError('refused', agentOffText(to))
     const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
       if (!to) return
+      const plans = s.agentOpen
+        ? AGENT_TRAITS[to].plan && planOn(settings.effective(s.workspace.projectId).plan) && { plan: true }
+        : planning({ agent: s.agent, ...opts }) && planPicks(to) // a started chat plans on, or not, as it did
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
-      if (AGENT_TRAITS[to].plan && planOn(settings.effective(s.workspace.projectId).plan)) opts.plan = true
+      Object.assign(opts, plans)
+      if (!AGENT_TRAITS[to].keepWarm) delete opts.keepWarm
     }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)
@@ -592,11 +634,13 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       throw new Error(`${agent} model must be provider/model, got ${opts.model}`)
     const v = settings.spawn(agent, s.workspace.projectId, opts)
     await check(agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
-    // after an await: still before the chat's first message, and no other agent took it meanwhile
+    // after an await: still at rest, no message on its way, and no other agent took it meanwhile
     const open = () => {
-      const n = liveSession(s.id)
-      if (!n.agentOpen || n.agent !== s.agent)
-        throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+      liveSession(s.id)
+      const n = must(s.id)
+      if (n.agent !== s.agent) throw new HostError('busy', `chat ${n.title} changed its agent; try again`)
+      switchCheck(n, p)
+      mods().notDelivering(n)
       return n
     }
     if (p.agent && !to && p.permission) {
@@ -607,20 +651,35 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
     if (to) {
       open()
-      await stopAdapter(s.id, 'idle') // one session.commands started: it is the old agent's
-      open() // synchronously from here to setAgent: a send waits for this configure (configuring)
-      resetAgent(s.id)
+      await stopAdapter(s.id, 'switched') // an idle one, or one session.commands started: it is the old agent's
+      const n = open() // synchronously from here on: a send waits for this configure (configuring)
       const l = lives.get(s.id)
-      if (l) l.secrets = secretsNow(l, secretsOf(to, s.workspace.projectId, db.sessionOpts(s.id))) // the old ones kept
-      db.setAgent(
-        s.id,
-        to,
-        p.permission ?? settings.defaultPermission(to, s.workspace.projectId) ?? 'bypass',
-        handoffTitle(s, to),
-      )
-      const opts = db.sessionOpts(s.id)
-      change(opts)
-      db.setSessionOpts(s.id, opts)
+      if (l) {
+        l.secrets = secretsNow(l, secretsOf(to, s.workspace.projectId, db.sessionOpts(s.id))) // the old ones kept
+        l.suggestion = l.warm = l.opts = l.quietFailed = undefined // the old agent's
+      }
+      const was = n.model ?? db.ranOf(s.id, {})
+      db.raw.transaction(() => {
+        if (n.agentOpen)
+          db.setAgent(
+            s.id,
+            to,
+            p.permission ?? settings.defaultPermission(to, s.workspace.projectId) ?? 'bypass',
+            handoffTitle(n, to),
+          )
+        else db.setAgent(s.id, to, keptPermission(n, to, v.env), n.title)
+        resetAgent(s.id)
+        const opts = db.sessionOpts(s.id)
+        change(opts)
+        db.setSessionOpts(s.id, opts)
+        if (!n.agentOpen && db.lastEvent(s.id, 'user'))
+          append(s.id, {
+            type: 'model_switch',
+            from: { agent: s.agent, ...(was && { model: was }) },
+            to: { agent: to, ...(opts.model && { model: opts.model }) },
+          })
+      })()
+      t.dropLimit(s.id) // the old agent's
       broadcast('session', must(s.id))
       return must(s.id)
     }
@@ -641,8 +700,11 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     // read-only switch is the agent's start: it restarts too.
     const flipped = p.readOnly !== undefined && !!p.readOnly !== !!s.readOnly
     if (after?.adapter && (r === 'restart' || after.adapter !== started || flipped)) after.restart = true
-    change((now = db.sessionOpts(s.id)))
+    now = db.sessionOpts(s.id)
+    const was = now.model
+    change(now)
     db.setSessionOpts(s.id, now)
+    modelSwitched(must(s.id), was, now.model)
     broadcast('session', must(s.id))
     return must(s.id)
   }
@@ -675,6 +737,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     dropHook,
     nativeMcp,
     nativeOf: (id: SessionId) => natives.get(id),
+    modelSwitched,
     RESTARTS,
   }
 }

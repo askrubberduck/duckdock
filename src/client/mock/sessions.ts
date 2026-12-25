@@ -111,7 +111,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
   turns.set('a3f9', 1)
   turns.set('7c21', 1)
   const api = {
-    ...createLifecycle(cx, mods, seed, c, b, q, t, s, later).api,
+    ...createLifecycle(cx, mods, seed, c, b, q, l, t, s, later).api,
     ...b.api,
     ...s.api,
     ...q.api,

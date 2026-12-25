@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeForks, fakeSends } from '../adapters/fake.ts'
@@ -257,8 +257,6 @@ test("a fork's agent changes before its first message; that send's context is st
     decision: 'deny',
   })
   await waitStatus(c, s.id, 'idle')
-  const refused = "a chat's agent changes only before its first message after a fork"
-  await expect(c.call('session.configure', { session: s.id, agent: 'codex' })).rejects.toThrow(refused) // not a fork
 
   const last = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.lastSeq
   const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
@@ -308,7 +306,9 @@ test("a fork's agent changes before its first message; that send's context is st
 
   const now = (await c.call<Session[]>('session.list')).find((x) => x.id === h.id)!
   expect(now.agentOpen).toBeUndefined()
-  await expect(c.call('session.configure', { session: h.id, agent: 'claude' })).rejects.toThrow(refused)
+  await expect(c.call('session.configure', { session: h.id, agent: 'claude', permission: 'bypass' })).rejects.toThrow(
+    'a chat with messages keeps its permission',
+  )
   await expect(c.call('session.configure', { session: h.id, permission: 'ask' })).rejects.toThrow(
     'permission changes only with agent',
   )
@@ -324,6 +324,117 @@ test("a fork's agent changes before its first message; that send's context is st
   ).context as string
   expect(ctx).toStartWith('You continue a chat that codex')
   expect(ctx).toEndWith("Continue the human's last request above.")
+  c.close()
+})
+
+test('a started chat goes on with another agent: its title and permission stay, each agent gets the condensed transcript once with its writers named, the whole history in a file without secrets', async () => {
+  const src = await repo()
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree', { permission: 'ask' })
+  await c.call('session.events', { session: s.id, since: 0 })
+  const now = async (id: string = s.id) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
+  const say = async (text: string, id: string = s.id) => {
+    const n = fakeSends.length
+    await c.call('session.send', { session: id, text })
+    await waitStatus(c, id, 'needs-approval')
+    const evs = await c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
+    const ask = evs.findLast((e) => e.type === 'approval_request') as Extract<AgentEvent, { type: 'approval_request' }>
+    await expect(c.call('session.configure', { session: id, agent: 'codex' })).rejects.toThrow('only between turns')
+    await c.call('session.approve', { session: id, id: ask.id, decision: 'allow' })
+    await waitStatus(c, id, 'idle')
+    return fakeSends[n]!.text
+  }
+  const to = (agent: string, id: string = s.id) => c.call<Session>('session.configure', { session: id, agent })
+
+  await say(`first ask sk-switch-secret-1 ${'x'.repeat(3900)}`)
+  const cut = (await now()).lastSeq
+  for (let i = 0; i < 5; i++) await say(`ask ${i} ${'x'.repeat(3900)}`)
+  await c.call('secret.set', { name: 'TOK', value: 'sk-switch-secret-1' }) // after it was stored: the log holds the value
+  const claude = await now()
+  expect(await to('codex')).toMatchObject({
+    agent: 'codex',
+    permission: 'ask',
+    title: claude.title,
+    agentSessionId: null,
+  })
+
+  const got = await say('go on')
+  expect(got).toStartWith('You continue a chat that claude (fake-default) started in this workspace. The working tree')
+  expect(got).toContain('PREVIOUS AGENT (claude): echo: ask 4')
+  expect(got).not.toContain('ask 0 ')
+  expect(got).toEndWith('go on')
+  const file = `.duckdock/attachments/${s.id}/history.md`
+  expect(got).toContain(`is in ${file}.`)
+  const whole = readFileSync(join(claude.workspace.dir, file), 'utf8')
+  expect(whole).toContain('HUMAN: ask 0 ')
+  expect(whole).toContain('first ask ${secret:TOK}')
+  expect(got + whole).not.toContain('sk-switch-secret-1')
+  expect((await git(claude.workspace.dir, ['status', '--short'])).trim()).toBe('?? fake.txt') // git ignores it
+  expect(await say('next')).toBe('next') // once
+
+  // back: a new session of the first agent, both writers named
+  const mid = (await now()).lastSeq
+  expect((await to('claude')).agentSessionId).toBeNull()
+  const back = await say('and back')
+  expect(back).toStartWith('You continue a chat that codex (fake-default) worked on last in this workspace.')
+  expect(back).toContain('PREVIOUS AGENT (claude): echo: first ask')
+  expect(back).toContain('PREVIOUS AGENT (codex): echo: next')
+  expect(back).toContain("[the human changed this chat's agent from claude to codex]")
+
+  // a fork before the change is the first agent's work; the chat's agent now is that agent again: its own session goes on
+  fakeForks.calls.length = 0
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: cut })
+  await say('from the start', f.id)
+  expect(fakeForks.calls.map((x) => x.resume)).toEqual([claude.agentSessionId!])
+  // one at the other agent's turn is not
+  const g = await c.call<Session>('session.fork', { session: s.id, seq: mid })
+  expect(await say('from codex', g.id)).toStartWith('You continue a chat that codex (fake-default) worked on last')
+  expect(fakeForks.calls).toHaveLength(1)
+
+  // a rewind to before the changes: the turns left are still the first agent's, what it dropped is in neither text
+  await to('codex')
+  await c.call('session.rewind', { session: s.id, seq: cut })
+  const rewound = await say('again')
+  expect(rewound).toStartWith('You continue a chat that claude (fake-default) started')
+  expect(rewound).not.toContain('PREVIOUS AGENT (codex)')
+  expect(rewound).not.toContain('ask 4')
+  c.close()
+}, 20_000)
+
+test('a change of agent waits for background tasks; a start that fails keeps the transcript for the next send; a directory link planted for the history file takes no text', async () => {
+  let broken = false
+  const server = await start(await temp(), async (o) => (broken ? Promise.reject(new Error('not signed in')) : fake(o)))
+  const c = await client(server.path)
+  const s = await chat(c, await repo(), 'worktree')
+  await c.call('session.events', { session: s.id, since: 0 })
+  const say = async (text: string) => {
+    await c.call('session.send', { session: s.id, text })
+    await waitStatus(c, s.id, 'idle')
+  }
+  const to = (agent: string) => c.call<Session>('session.configure', { session: s.id, agent })
+  await say('!live 1')
+  await expect(to('codex')).rejects.toThrow('background tasks')
+  await say('!live 0')
+  for (let i = 0; i < 5; i++) await say(`ask ${i} ${'x'.repeat(3900)}`)
+
+  // a compaction and a change of agent at once: one goes first and the other is refused, never both
+  const both = await Promise.allSettled([c.call('session.compact', { session: s.id }), to('codex')])
+  expect(both.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
+  await waitStatus(c, s.id, 'idle')
+
+  const out = await temp()
+  symlinkSync(out, join(s.workspace.dir, '.duckdock'))
+  await to('codex')
+  broken = true
+  await expect(c.call('session.send', { session: s.id, text: 'lost?' })).rejects.toThrow('not signed in')
+  broken = false
+  const n = fakeSends.length
+  await say('now')
+  expect(fakeSends[n]!.text).toStartWith('You continue a chat that claude')
+  expect(fakeSends[n]!.text).toContain('HUMAN: lost?')
+  expect(fakeSends[n]!.text).not.toContain('history.md')
+  expect(readdirSync(out)).toEqual([])
   c.close()
 })
 

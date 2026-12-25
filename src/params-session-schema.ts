@@ -50,8 +50,8 @@ export const SESSION_PARAMS = {
     .refine((p) => !p.from === !p.handed, { error: 'from and handed go together' }),
   'session.configure': P({
     ...session,
-    agent: agent.optional(), // a fork's, before its first message (Session.agentOpen)
-    permission: permission.optional(), // with agent only
+    agent: agent.optional(), // the chat goes on with it
+    permission: permission.optional(), // with agent only, while Session.agentOpen
     model: orNull('a non-empty string', nonEmpty200).optional(),
     effort: orNull('a non-empty string', nonEmpty200).optional(),
     fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),

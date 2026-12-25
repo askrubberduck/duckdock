@@ -3,9 +3,10 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { writerAt } from '../../hostd/handoff.ts'
 import { asSessionId, asWorkspaceId } from '../../ids.ts'
 import { AGENTS, agentOn, HostError, landRepos, liveEvents, midTurn, originKey, secretNames } from '../../protocol.ts'
-import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, TaskMeta, Workspace } from '../../protocol.ts'
+import type { AgentKind, BlobInfo, MovedChat, Session, TaskMeta, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
 import { isWorktree, notArchived, type Rows } from './workspaces-core.ts'
@@ -145,13 +146,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
               fork: {
                 session: src.id,
                 at: cut!,
-                agent: src.agent,
-                // hostd's modelOf: the chat's layer, else the model its last turn ran
-                model:
-                  src.model
-                  ?? copied.findLast(
-                    (e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model,
-                  )?.model,
+                ...writerAt(mods().events(src.id), cut!, { agent: src.agent, model: src.model }),
                 title: src.title,
               },
             }),

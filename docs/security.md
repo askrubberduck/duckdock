@@ -72,6 +72,9 @@ A chat runs in one of three modes (`src/protocol/session.ts`):
 A project that you marked unsafe starts its chats in `ask`. The factory and a review start in `bypass`. The default mode
 does not change this.
 
+A chat that goes on with another agent keeps its mode. If the new agent refuses to start in `bypass` as root, the mode
+becomes `ask`.
+
 Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.
 

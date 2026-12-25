@@ -1,7 +1,8 @@
 // A chat's life: created, forked, rewound, imported, renamed, archived, released and removed.
 
-import { AGENT_TRAITS, keepWarmCheck, keepWarmDefault } from '../../agents.ts'
+import { AGENT_TRAITS, agentSwitchCheck, keepWarmCheck, keepWarmDefault, planning, planPicks } from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
+import { writerAt } from '../../hostd/handoff.ts'
 import { asSessionId } from '../../ids.ts'
 import { nativeCmd } from '../../native-cmd.ts'
 import {
@@ -24,6 +25,7 @@ import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
 import { type Core, type Later, liveChat, notReleased } from './sessions-core.ts'
+import type { Limits } from './sessions-limits.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
@@ -36,6 +38,7 @@ export function createLifecycle(
   c: Core,
   b: Board,
   q: Queue,
+  l: Limits,
   t: Turns,
   s: Send,
   later: Later,
@@ -44,6 +47,7 @@ export function createLifecycle(
   const { log, reviews, runAsks, find, row, retitle, subchatsOf, heldIn, handleOf } = c
   const { boardChat } = b
   const { clearQueue } = q
+  const { clearLimit } = l
   const { modelNow } = t
   const { send } = s
   const { push } = later
@@ -175,7 +179,8 @@ export function createLifecycle(
           .map((e) => ({ ...e, session: s.id })),
       )
       s.lastSeq = p.seq
-      push(host, s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, model: modelNow(host, src.id) })
+      const by = writerAt(log.get(src.id)!, p.seq, { agent: src.agent, model: modelNow(host, src.id) })
+      push(host, s.id, { type: 'forked', from: src.id, at: p.seq, ...by })
       if (!p.sub) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       if (p.ask)
         try {
@@ -243,19 +248,29 @@ export function createLifecycle(
         return s
       }
       if (p.permission && !p.agent) throw new Error('permission changes only with agent')
-      if (p.agent && !s.agentOpen)
-        throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+      if (p.agent) agentSwitchCheck({ ...s, resuming: s.limit?.resuming }, p)
+      const was = { agent: s.agent, model: modelNow(host, s.id) },
+        choice = s.model
       if (p.agent && p.agent !== s.agent) {
         if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
+        const plans = s.agentOpen
+          ? AGENT_TRAITS[p.agent].plan
+            && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan) && {
+              plan: true,
+            }
+          : planning(s) && planPicks(p.agent)
         for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
-        if (
-          AGENT_TRAITS[p.agent].plan
-          && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan)
-        )
-          s.plan = true
-        s.title = handoffTitle(s, p.agent)
-        s.permission = p.permission ?? permOf(host, p.agent, s.workspace.projectId)
+        Object.assign(s, plans)
+        if (!AGENT_TRAITS[p.agent].keepWarm) delete s.keepWarm
+        // a started chat keeps its title and its permission, never a wider one
+        if (s.agentOpen) {
+          s.title = handoffTitle(s, p.agent)
+          s.permission = p.permission ?? permOf(host, p.agent, s.workspace.projectId)
+        }
         s.agent = p.agent
+        s.status = 'idle'
+        delete s.context
+        clearLimit(s)
         if (!AGENT_TRAITS[s.agent].remote) delete s.remote // hostd ends the mirror too
       } else if (p.agent && p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
@@ -276,6 +291,13 @@ export function createLifecycle(
         if (Object.keys(o).length) s.options = o
         else delete s.options
       }
+      const moved = s.agent !== was.agent || (s.model !== choice && s.model !== was.model)
+      if (moved && !s.agentOpen && log.get(s.id)?.some((e) => e.type === 'user'))
+        push(host, s.id, {
+          type: 'model_switch',
+          from: was,
+          to: { agent: s.agent, ...(s.model && { model: s.model }) },
+        })
       emit(row(host, s))
       return s
     },
