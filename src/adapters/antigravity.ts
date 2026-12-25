@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-acp-schema.ts'
 import type {
   AdapterFactory,
@@ -220,8 +223,17 @@ async function agyLimitReset(o: Parameters<AdapterFactory>[0], model: string | u
   return limitReset(agyUsage({ command: { data: { groups } } }).windows)
 }
 
-export const antigravity: AdapterFactory = (opts) =>
-  acpAdapter(opts, {
+// agy starts the servers of the project's own .agents/mcp_config.json at the first prompt, without a question, and
+// `agy acp` has no switch for it (agy 1.6.4). In a project that the human does not trust, that is the repo's command
+// run as the human: no start there.
+const PROJECT_MCP = '.agents/mcp_config.json'
+
+export const antigravity: AdapterFactory = async (opts) => {
+  if (!opts.trusted && existsSync(join(opts.cwd, PROJECT_MCP)))
+    throw new Error(
+      `antigravity runs the MCP servers of this project's ${PROJECT_MCP} without a question. Trust the project, or remove the file.`,
+    )
+  return acpAdapter(opts, {
     name: 'antigravity',
     label: 'agy',
     argv: (o) => [o.binary ?? 'agy', 'acp'],
@@ -236,6 +248,7 @@ export const antigravity: AdapterFactory = (opts) =>
     broken: /^\s*⚠\s*(failed to construct executor: unknown model key [^\n]*?)\s*$/i,
     limitReset: agyLimitReset,
   })
+}
 
 // agy's ACP lists and loads sessions, but duckdock imports none from it yet (import.ts): none to read, list or name.
 const importer: AgentImport = { session: null, rename: null }

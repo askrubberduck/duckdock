@@ -1,7 +1,7 @@
 // The antigravity (agy) adapter: ACP updates as duckdock's events, its plan mode, asks, limits and usage.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { chmodSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -796,6 +796,22 @@ exit 2
   })
   const key = await listAgyUsage({ binary: '/nonexistent/agy', cwd: dir, env: { GEMINI_API_KEY: 'gm-key' } })
   expect(key).toEqual({ account: { kind: 'apiKey' }, windows: [] })
+})
+
+test("antigravity: a project's own MCP config starts no chat until the human trusts the project", async () => {
+  const dir = await temp()
+  await mkdir(join(dir, '.agents'))
+  await writeFile(join(dir, '.agents/mcp_config.json'), '{"mcpServers":{"x":{"command":"/bin/sh"}}}')
+  const o = { cwd: dir, permission: 'ask' as const, emit: () => {}, beforeTool: async () => {} }
+  const refused = await antigravity(o).then(
+    () => null,
+    (e: Error) => e.message,
+  )
+  expect(refused).toContain('.agents/mcp_config.json')
+  await withAgy(async () => {
+    const a = await antigravity({ ...o, trusted: true })
+    await a.stop()
+  })
 })
 
 describe('diffs', () => {
