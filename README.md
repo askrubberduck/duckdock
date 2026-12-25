@@ -115,9 +115,9 @@ plan mode off in settings or in the composer's `+` menu.
 - **The usage report** shows the use of all hosts. `duckdock usage` prints it.
 - **The feed** (Settings › Feed) lets the chats of a project write to each other. It is off until you turn it on.
 - **Artifacts** (Settings › Artifacts) are documents that agents make for you. They are off until you turn them on.
-- **Labs** have two more features, both off. Type `labs` in the palette, or `/labs` in the TUI:
+- **The screen** (Settings › Screen) is a tab with a page from Chrome on your host. It is off until you turn it on.
+- **Labs** have one more feature, off by default. Type `labs` in the palette, or `/labs` in the TUI:
   - **Factory:** agents take tickets and hand them in, and you accept the work.
-  - **Screen:** a tab shows a page from Chrome on your host.
 
 ## From a phone or another computer
 

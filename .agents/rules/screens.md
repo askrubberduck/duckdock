@@ -26,6 +26,9 @@ paths:
   kind `refused`. A paired device opens it with the same permission as a page.
 - A chat that only reads or is in plan mode looks, and hostd refuses its `screen.open` and `screen.act` (`actor`).
   Plan mode is `planning` (`src/agents.ts`): opencode's Plan agent counts.
+- `HostSettings.screen` holds the agents' access, the browser and the idle time (`screenSettings`). It is the human's
+  alone: no project layer sets it. `agent` and `actor` check the access at each call. With `off` the agent still answers
+  comments on a page.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and
   shows the element that the act would hit. After the answer that element must still be there, else kind `stale`. `screen_open` and `screen_act` never reach a device.
 - hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never

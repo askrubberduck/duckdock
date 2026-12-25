@@ -806,10 +806,15 @@ export async function startServer(
     log: folderLog,
   })
   const screens = createScreens({
-    port: createWebScreens({ dir: join(home, 'screens'), projects: () => db.projects().map((p) => p.id) }),
+    port: createWebScreens({
+      dir: join(home, 'screens'),
+      projects: () => db.projects().map((p) => p.id),
+      browser: () => settings.screen().browser,
+    }),
     devices: devicesOf({ android: createAndroidScreens(home), ios: createIosScreens(home) }),
     workspace: sessions.workspaceTerm,
     live: (id) => db.workspaces().some((w) => w.id === id && !w.archivedAt),
+    idleMs: () => settings.screen().idle * 60_000,
   })
   life.add(screens.stop)
   life.every(60_000, screens.tick, { unref: true, name: 'timer screens' })
@@ -1096,6 +1101,7 @@ export async function startServer(
       screens,
       raw,
       on: settings.screenOn,
+      agents: () => settings.screen().agents,
       caller: (t) => db.get(sessions.chatCaller(t))!,
       reads: (s) => readsOnly(db.sessionOpts(s.id)),
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),

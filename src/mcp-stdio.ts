@@ -6,7 +6,7 @@ import { duckdockHome } from './hostd/home.ts'
 import { lineBuffer, rpcLine } from './lines.ts'
 import { hostd, readAskFile } from './mcp-rpc.ts'
 import { listed } from './mcp.ts'
-import { VERSION } from './protocol.ts'
+import { SCREEN_AGENTS, type ScreenAgents, VERSION } from './protocol.ts'
 import { isObj } from './settings-schema.ts'
 
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
@@ -37,7 +37,7 @@ export async function main() {
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
     sandbox = process.env.DUCKDOCK_MCP_SANDBOX === '1',
-    screen = process.env.DUCKDOCK_MCP_SCREEN === '1',
+    screen: false | ScreenAgents = SCREEN_AGENTS.find((x) => x === process.env.DUCKDOCK_MCP_SCREEN) ?? false,
     labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
     subagents: false | 'start' | 'wait' = labs === 'wait' || labs === 'start' ? labs : false,
     copy = process.env.DUCKDOCK_MCP_ARTIFACT_COPY,

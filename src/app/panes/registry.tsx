@@ -133,7 +133,18 @@ export function mainPane(
   if (x.screen)
     // a stored layout's tab starts no Chrome with the lab off
     return !lab('browser')
-      ? on && <Empty>{t('screen.off')}</Empty>
+      ? on && (
+          <Empty>
+            {t('screen.off')}{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => acts.settings('screen')}
+            >
+              {t('settings.page.screen')}
+            </button>
+          </Empty>
+        )
       : here && (
           <ScreenPane
             client={client}

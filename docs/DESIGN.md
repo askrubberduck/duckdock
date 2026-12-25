@@ -954,6 +954,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
 - Agents: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
+- Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
+  browser, the idle time, and the project profiles with their size.
 - Labs: each lab has a tag (`.lab-tag`): a dashed outline, solid for a beta.
 
 ### 7.13 Usage report

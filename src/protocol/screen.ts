@@ -2,6 +2,22 @@
 // stream (rpc-screen.ts screen.attach).
 // Zod- and node-free: the app bundles it.
 import type { ScreenPin } from '../params-schema.ts'
+import type { HostSettings } from '../settings-schema.ts'
+
+// The Chromium-family browsers, by id, in the order of the search for one (client/browser.ts).
+export const BROWSER_NAMES = {
+  chrome: 'Google Chrome',
+  chromium: 'Chromium',
+  edge: 'Microsoft Edge',
+  brave: 'Brave Browser',
+} as const
+export type BrowserId = keyof typeof BROWSER_NAMES
+export const BROWSER_IDS = Object.keys(BROWSER_NAMES) as BrowserId[]
+// What a chat's agent may do on the screen. off: it still answers the comments on a page.
+export const SCREEN_AGENTS = ['act', 'look', 'off'] as const
+export type ScreenAgents = (typeof SCREEN_AGENTS)[number]
+// HostSettings.screen with its defaults. idle: minutes with no viewer before it closes; browser: none, the first found.
+export const screenSettings = (s: HostSettings['screen']) => ({ agents: 'act' as ScreenAgents, idle: 10, ...s })
 
 // What a frame carries. state: a ScreenState as JSON. key, delta: H.264 at one pixel a CSS pixel (annex B), a delta only
 // after the frame before it. still: a JPEG at SCREEN_SCALE pixels a CSS pixel, sent once the picture rests; it stands until the next

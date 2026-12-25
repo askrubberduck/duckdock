@@ -28,6 +28,9 @@ import {
   type Tool,
   isForgeCli,
   sandboxLimits,
+  BROWSER_IDS,
+  BROWSER_NAMES,
+  SCREEN_AGENTS,
 } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
@@ -239,6 +242,44 @@ function sandboxItems(
       keep: true,
       run: () => void run(call(host, 'sandbox.drop', { workspace: b.workspace })),
     })),
+  ]
+}
+// The host popup's screen: each row turns to its next value (Settings › Screen in the app).
+function screenItems(
+  { host, screen }: { host: string } & Partial<Pick<HostInfo, 'screen'>>,
+  { call, run, reread }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread'>,
+): Item[] {
+  if (screen?.host !== host) return []
+  const { agents, browser = '', idle } = screen.c
+  const row = <V extends string | number>(
+    id: string,
+    label: string,
+    vs: readonly V[],
+    v: NoInfer<V>,
+    word: (v: V) => string,
+  ) => ({
+    id: `screen/${id}`,
+    left: `${label}: ${word(v)}`,
+    right: '↻',
+    keep: true,
+    run: () => {
+      const next = vs[(vs.indexOf(v) + 1) % vs.length]!
+      void run(call(host, 'settings.setHost', { patch: { screen: { [id]: next || null } } }).then(() => reread(host)))
+    },
+  })
+  return [
+    row('agents', t('screen.set.agents'), SCREEN_AGENTS, agents, (v) => t(`screen.agents.${v}`)),
+    row('browser', t('screen.set.browser'), ['', ...BROWSER_IDS] as const, browser, (v) =>
+      v ? BROWSER_NAMES[v] : t('screen.set.browserAny'),
+    ),
+    // the app sets any other number
+    row(
+      'idle',
+      t('screen.set.idle'),
+      [10, 30, 60, 240] as readonly number[],
+      idle,
+      (v) => `${v} ${t('screen.set.min')}`,
+    ),
   ]
 }
 // The host popup's resources row: duckdock vs overall cpu and memory; ⏎ lists the unified load rows and processes
@@ -558,9 +599,10 @@ export function hostItems(
     terms,
     sandbox,
     autoUpdate,
+    screen,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox' | 'autoUpdate'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox' | 'autoUpdate' | 'screen'>>,
   {
     call,
     run,
@@ -682,6 +724,7 @@ export function hostItems(
       ],
     ],
     [t('sandbox.title'), sandboxItems({ host, sandbox }, { call, run, reread, install })],
+    [t('settings.page.screen'), screenItems({ host, screen }, { call, run, reread })],
     [
       t('tui.group.updates'),
       [

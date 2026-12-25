@@ -202,6 +202,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'folders.hosts',
   'screen.attach', // a page behind the host's own logins
   'screen.clear',
+  'screen.profiles',
   'screen.devices',
 ])
 export type Params<M extends Method> = ParamsOf[M]

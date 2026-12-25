@@ -203,6 +203,7 @@ export type ChangesAndTermsActions = {
   fileMenu: FileMenus['fileMenu']
   dots: (items: () => MenuItems) => JSX.Element
   install: ToolActs['install']
+  settings: OpenSettings
 }
 
 // The window's: the connection, the workspace's host, the workspace archived. Once, over the main area's groups.

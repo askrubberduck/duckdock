@@ -75,6 +75,7 @@ export const SCREEN_PARAMS = {
   }),
   'screen.clear': P({ project: projectId }),
   'screen.devices': P({}),
+  'screen.profiles': P({}),
   'screen.look': P({
     ...token,
     ref: ref.describe('Read only what is under this element').optional(),

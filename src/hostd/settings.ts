@@ -34,6 +34,7 @@ import {
   steersOn,
   usesSecret,
   forgeInfo,
+  screenSettings,
   VIEWS_OFF,
 } from '../protocol.ts'
 import {
@@ -541,8 +542,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     boardOn: () => db.settings('labs').board === true,
     // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
     artifactsOn: () => db.settings('labs').artifacts === true,
-    // The Labs' screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
+    // The screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
     screenOn: () => db.settings('labs').browser === true,
+    screen: () => screenSettings(host().screen),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {

@@ -25,6 +25,7 @@ import type {
   UserOrigin,
   Workspace,
   WorkspaceId,
+  ScreenAgents,
 } from '../protocol.ts'
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow, QueuedRow } from './db.ts'
@@ -53,7 +54,7 @@ type Mcp = {
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
     sandbox?: boolean,
-    screen?: boolean,
+    screen?: false | ScreenAgents,
   ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined

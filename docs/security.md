@@ -143,17 +143,20 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 ## Screens
 
 A workspace's screen is a page in the host's own Chrome, an Android device that adb on the host knows, or an iOS
-simulator that runs on the Mac. It is a Labs feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`,
+simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`,
 `src/hostd/screen-android.ts`, `src/hostd/screen-ios.ts`):
 
 - Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
 - duckdock talks to Chrome through a pipe. No debugging port is open.
 - An agent reads the page unasked. To open an address or to act on the page, it asks as the chat's permission mode says.
+- Settings › Screen sets what duckdock's screen tools let agents do on a host: look and act, only look, or nothing. hostd
+  checks it at each call. No project sets it. It does not limit `adb` or a browser in the agent's own terminal.
 - A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
 - What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
-- «Clear profile» in the screen's menu ends the project's Chrome and deletes its logins, cookies and site data.
+- «Clear profile» in the screen's menu and in Settings › Screen ends the project's Chrome and deletes its logins,
+  cookies and site data.
 - An agent gets only a device that you opened in its workspace. duckdock's device tools ask you before each act, in
   `bypass` too, and act only on the element that you allowed.
 - A paired phone or tablet opens a screen only with its «screen» permission, off by default. The permission covers the

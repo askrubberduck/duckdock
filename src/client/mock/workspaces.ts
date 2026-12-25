@@ -34,6 +34,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const { api: folders, syncFolders } = createFolders(cx, mods)
   const { api: transfer, ...blobs } = createTransfer(cx, mods, rows)
   const reviews = new Map<string, Review>() // by the reviewed chat
+  const cleared = new Set<string>() // screen.clear's, by host/project
   const syncs = new Map<string, { ahead: number; behind: number }>() // workspace.git's moves, by host/workspace
   const syncOf = (host: string, w: Workspace) => ({ ...(syncs.get(`${host}/${w.id}`) ?? { ahead: 0, behind: 2 }) })
 
@@ -333,7 +334,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'screen.attach': () => {
       throw new HostError('browser', 'no screen on a mock host')
     },
-    'screen.clear': () => ({}),
+    'screen.clear': (host, p) => {
+      cleared.add(`${host}/${p.project}`)
+      return {}
+    },
+    'screen.profiles': (host) =>
+      cx.hosts
+        .find((h) => h.name === host)!
+        .projects.filter((p) => !cleared.has(`${host}/${p.id}`))
+        .slice(0, 2)
+        .map((p, i) => ({ project: p.id, bytes: (212 - i * 170) * 1024 ** 2 })),
     'screen.devices': () => [{ id: 'android:emulator-5554', name: 'Pixel 9', serial: 'emulator-5554' }],
     'screen.look': noAgents,
     'screen.logs': noAgents,

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { installedBrowsers } from '../client/browser.ts'
@@ -428,12 +428,18 @@ test.skipIf(!chrome)(
       expect(at.at(-1)!.top!.y).toBeGreaterThan(top.rect.y)
       say({ do: 'take' })
 
+      expect(await call('screen.profiles', {})).toEqual([{ project: p.id, bytes: expect.any(Number) }])
+      // the browser that the human picked opens next
+      sh(bin, 'brave-browser', `echo brave >${join(bin, 'picked')}\nexec ${chrome} --no-sandbox "$@"`)
+      await call('settings.setHost', { patch: { screen: { browser: 'brave' } } })
       await call('screen.clear', { project: p.id })
+      expect(await call('screen.profiles', {})).toEqual([])
       await expect(call('screen.look', { token })).rejects.toMatchObject({ kind: 'absent' })
       v.end()
       expect(await call('screen.open', { ...ours, url: `http://127.0.0.1:${site.port}/` })).toMatchObject({
         title: 'Form',
       })
+      if (process.platform !== 'darwin') expect(existsSync(join(bin, 'picked'))).toBe(true)
     } finally {
       limits.screenHumanMs = human
       setEnv('PATH', PATH)

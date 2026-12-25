@@ -42,7 +42,6 @@ export const limits = {
   sandboxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
   sandboxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
-  screenIdleMs: 10 * 60_000, // a screen with no viewer closes after it, and its Chrome with the last one
   screenHumanMs: 30_000, // after the human's last input an agent may not act on a screen so long
   screenAgentMs: 10_000, // and the screen says so long after an agent's last act that it has it
   termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit

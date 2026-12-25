@@ -160,6 +160,7 @@ const fileBodies = (
       fileMenu: () => [],
       dots: () => createElement('span'),
       install: () => undefined,
+      settings: () => {},
     },
   )
 }

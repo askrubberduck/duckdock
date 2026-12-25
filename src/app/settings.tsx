@@ -46,6 +46,7 @@ import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
+import { ScreenPage } from './settings-screen.tsx'
 import { HOST_TERMS, SUB_TERMS, TERMS } from './settings-search.ts'
 import { SubchatsPage } from './settings-subchats.tsx'
 import { TasksSec } from './settings-tasks.tsx'
@@ -59,17 +60,17 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 // The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
 const PERSONAL = ['general', 'appearance', 'notifications', 'remote'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
-const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
+const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'screen'] as const
 const FLEET = ['projects', 'hosts', 'hub', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'mcp']
+const BETA: readonly string[] = ['board', 'artifacts', 'screen', 'mcp']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git']
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git', 'screen']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git']
+const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git', 'screen']
 const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
 // Factory only with the "factory" lab. A paired phone has
 // every page but the Mac's own (archive, remote) and the hub's (serve --remote's REMOTE_DENIED); no form of
@@ -106,6 +107,7 @@ const ICON = {
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
+  screen: 'globe',
   kits: 'archive',
   archive: 'trash',
   remote: 'plug',
@@ -911,6 +913,7 @@ export function Settings({
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
                   {page.k === 'permissions' && <PermFlow />}
+                  {page.k === 'screen' && <LabRow lab="browser" />}
                   {/* the forge CLIs' sign-in on every host: tables above the app layer and the hosts' rows */}
                   {page.k === 'git' && (
                     <ForgeSignin
@@ -993,6 +996,13 @@ export function Settings({
                             key={o.name}
                             client={client}
                             h={o}
+                          />
+                        ) : page.k === 'screen' ? (
+                          <ScreenPage
+                            key={o.name}
+                            client={client}
+                            h={o}
+                            install={(x) => guard(() => install(o.name, x))}
                           />
                         ) : (
                           <Fragment key={o.name}>
