@@ -128,7 +128,7 @@ export async function moveHub(
     const choose = () =>
       new HostError(
         'choose',
-        `both ${src} and ${to} hold kits, secrets or group folders: choose which to keep, and start again on the other (its Kits page)`,
+        `both ${src} and ${to} hold kits, secrets, group folders or automations: choose which to keep, and start again on the other (its Kits page)`,
       )
     if (lib?.id === there.id) {
       // one machine under two names: its library stays where it is
@@ -157,7 +157,7 @@ export async function moveHub(
         if (!lib && !own)
           throw new HostError(
             'choose',
-            `${src ?? 'the old hub'} does not answer, and ${to} holds kits, secrets or group folders: the hosts would get those of ${to}, and lose the others. Nothing is copied`,
+            `${src ?? 'the old hub'} does not answer, and ${to} holds kits, secrets, group folders or automations: the hosts would get those of ${to}, and lose the others. Nothing is copied`,
             src ?? 'unknown',
           )
       } else {

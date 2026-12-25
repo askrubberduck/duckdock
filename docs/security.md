@@ -227,7 +227,8 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
 An automation starts a chat or a command by itself. It is a beta feature, off by default (`src/hostd/automation.ts`):
 
 - Only you make, change or run one. No method for an agent does it. A hub's member takes automations only from its hub.
-- A paired device can run an automation that is there. It cannot change what an automation does.
+- A paired device can run an automation or turn it on or off. It cannot change what an automation does.
+- Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a

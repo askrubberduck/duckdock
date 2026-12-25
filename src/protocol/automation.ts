@@ -1,7 +1,9 @@
 // Automations: a source's event makes one run in each place of each host. Free of zod and node imports: the app
 // bundles it.
-import type { AutomationId, AutomationPlace } from '../params-automation-schema.ts'
+import type { Automation, AutomationId, AutomationPlace } from '../params-automation-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
+import type { GroupId, MachineId } from '../settings-schema.ts'
+import { HostError } from './rpc.ts'
 
 export type {
   Automation,
@@ -40,3 +42,18 @@ export type AutomationRun = AutomationEvent & {
 export type AutomationHere = { id: AutomationId; next?: number; stopped: AutomationPlace[] }
 export const RUN_FAILS = 3
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
+
+export const MAX_AUTOMATIONS = 500
+// Whether a host takes part: machine is its library's id, group its host group (groups.ts groupOf).
+export const automationOn = (a: Pick<Automation, 'hosts'>, machine: MachineId, group: GroupId) =>
+  a.hosts.kind === 'all' || (a.hosts.kind === 'groups' ? a.hosts.ids.includes(group) : a.hosts.ids.includes(machine))
+// The library's list after a change (hostd and the mock).
+export function putAutomation(all: readonly Automation[], a: Automation) {
+  if (all.some((x) => x.id === a.id)) return all.map((x) => (x.id === a.id ? a : x))
+  if (all.length >= MAX_AUTOMATIONS) throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
+  return [...all, a]
+}
+export const offGroup = (all: readonly Automation[], group: GroupId): Automation[] =>
+  all.map((a) =>
+    a.hosts.kind === 'groups' ? { ...a, hosts: { ...a.hosts, ids: a.hosts.ids.filter((x) => x !== group) } } : a,
+  )

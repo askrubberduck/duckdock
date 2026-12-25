@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
+import { MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
@@ -28,11 +29,12 @@ const schedule = z.strictObject({ kind: z.literal('schedule'), cron: chars(1, 20
 const source = z.discriminatedUnion('kind', [schedule], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 
+// groups: none left once the last one is deleted, and then no host has it.
 const hosts = z.discriminatedUnion(
   'kind',
   [
     z.strictObject({ kind: z.literal('all') }),
-    z.strictObject({ kind: z.literal('groups'), ids: z.array(groupId).min(1).max(100) }),
+    z.strictObject({ kind: z.literal('groups'), ids: z.array(groupId).max(100) }),
     z.strictObject({ kind: z.literal('machines'), ids: z.array(machineId).min(1).max(100) }),
   ],
   { error: 'the hosts' },
@@ -96,8 +98,16 @@ export const automation = z
   )
 export type Automation = z.infer<typeof automation>
 
+const automations = z.array(automation).max(MAX_AUTOMATIONS)
+// The library's automations.json (hostd/kit-library.ts), beside kits.json.
+export const automationsJson = z.strictObject({ automations }, TABLE)
+
 export const AUTOMATION_PARAMS = {
-  'automation.sync': P({ automations: z.array(automation).max(500) }),
+  'automation.list': P({}),
+  'automation.put': P({ automation }),
+  'automation.toggle': P({ id: automationId, on: bool }),
+  'automation.delete': P({ id: automationId }),
+  'automation.sync': P({ automations }),
   'automation.runs': P({
     id: automationId.optional(),
     before: posInt.optional(), // a run's id: those older than it

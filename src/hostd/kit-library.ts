@@ -1,6 +1,6 @@
 // The kit library on the kits' source (protocol.ts kit.list): a folder of <name>.ddkit files (HostSettings kits.dir,
 // else <home>/kits), its kits.json (the groups each kit goes to, the execs the human approved), groups.json (the host
-// groups, protocol/groups.ts) and .approved/<name>.ddkit, the version hosts get. A version whose exec is '' or approved goes there at once; another waits for kit.approve.
+// groups, protocol/groups.ts), automations.json (protocol/automation.ts) and .approved/<name>.ddkit, the version hosts get. A version whose exec is '' or approved goes there at once; another waits for kit.approve.
 // A file is read once per change (mtime, size); one that does not read as a kit is listed by none. Only kit.approve
 // approves: put (an import, a pack) never does. A version an agent made (save) waits for it even if it runs nothing.
 import { randomUUID } from 'node:crypto'
@@ -49,7 +49,11 @@ import {
   scanKit,
   sha256,
 } from '../kit.ts'
+import { automationsJson } from '../params-automation-schema.ts'
 import {
+  type Automation,
+  AUTOMATIONS_FORMAT,
+  type AutomationId,
   type BlobInfo,
   firstGroups,
   type GroupId,
@@ -61,7 +65,9 @@ import {
   type KitReview,
   type KitShow,
   type LibraryKit,
+  offGroup,
   type Params,
+  putAutomation,
   putGroup,
   withoutFolders,
 } from '../protocol.ts'
@@ -142,6 +148,19 @@ export function createKitLibrary(o: {
   }
   const writeAssign = (a: KitsJson) =>
     writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(a, null, 2) + '\n'))
+  const autoFile = () => join(o.dir(), 'automations.json')
+  const readAutos = (): Automation[] => {
+    const f = autoFile(),
+      j = readJson(f)
+    return j === null ? [] : parse(automationsJson, j, f).automations
+  }
+  const writeAutos = (automations: Automation[]) =>
+    writeAtomic(autoFile(), Buffer.from(JSON.stringify({ automations }, null, 2) + '\n'))
+  const mustAuto = (all: Automation[], id: AutomationId) => {
+    const a = all.find((x) => x.id === id)
+    if (!a) throw new HostError('absent', `no automation ${id}`)
+    return a
+  }
   // kit.assign's, kit.put's: [] none.
   const setGroups = (a: KitsJson, name: string, groups: GroupId[]) => {
     if (groups.length) a.groups[name] = groups
@@ -204,7 +223,7 @@ export function createKitLibrary(o: {
     const g = groupsNow()
     if (g && groupsHold(g)) writeGroups(withoutFolders(g))
   }
-  // Kits or secrets are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
+  // Kits, secrets or automations are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
   const holds = () => {
     try {
       const ls = (d: string) => (existsSync(d) ? readdirSync(d) : [])
@@ -213,6 +232,7 @@ export function createKitLibrary(o: {
         ls(o.dir())
           .concat(ls(join(o.dir(), '.approved')))
           .some((f) => f.endsWith('.ddkit'))
+        || readAutos().length > 0
         || ls(join(o.vault, 'files')).some((f) => !f.endsWith('.tmp'))
         || (existsSync(join(o.vault, 'vault.json'))
           && parse(vaultJson, json('vault.json'), 'vault.json').entries.length > 0)
@@ -232,13 +252,14 @@ export function createKitLibrary(o: {
       return { holds: true, needs: LIBRARY_FORMAT }
     }
   }
-  // As the marks' rules take it; a kit that does not read takes the newest format.
+  // As the marks' rules take it; what does not read takes the newest format.
   const contents = (): rules.Held => {
     const g = groupsHeld()
     let items: number | undefined = LIBRARY_FORMAT
     try {
       const kits = existsSync(o.dir()) ? names() : [] // names() makes the folder, and here() goes by it
-      items = itemsNeed(kits.flatMap((n) => [kitAt(n)?.manifest, readyAt(n)?.manifest]))
+      const kinds = kits.flatMap((n) => [kitAt(n)?.manifest, readyAt(n)?.manifest])
+      items = readAutos().length ? AUTOMATIONS_FORMAT : itemsNeed(kinds)
     } catch {}
     return { holds: g.holds || holds(), needs: items ?? g.needs }
   }
@@ -300,12 +321,12 @@ export function createKitLibrary(o: {
       .filter((f) => f.endsWith('.ddkit') && KIT_NAME.test(f.slice(0, -6)))
       .map((f) => f.slice(0, -6))
 
-  // The library's own files in a folder: its kits, .approved/, kits.json and groups.json, not what else the human keeps
+  // The library's own files in a folder: its kits, .approved/ and its JSON files, not what else the human keeps
   // there.
   const ownIn = (d: string) =>
     existsSync(d)
       ? readdirSync(d).filter(
-          (f) => f.endsWith('.ddkit') || f === '.approved' || f === 'kits.json' || f === 'groups.json',
+          (f) => f.endsWith('.ddkit') || ['.approved', 'kits.json', 'groups.json', 'automations.json'].includes(f),
         )
       : []
   const real = (p: string) => {
@@ -417,6 +438,7 @@ export function createKitLibrary(o: {
         eraseVault()
         for (const n of names()) rmSync(file(n), { force: true })
         rmSync(join(dir(), '.approved'), { recursive: true, force: true })
+        rmSync(autoFile(), { force: true })
         writeAssign({ groups: {} })
       }
       writeMarks(now)
@@ -429,6 +451,7 @@ export function createKitLibrary(o: {
       const at = (rel: string) => (files[rel] = readFileSync(join(dir(), rel)).toString('base64'))
       if (existsSync(join(dir(), 'kits.json'))) at('kits.json')
       if (existsSync(join(dir(), 'groups.json'))) at('groups.json')
+      if (readAutos().length) at('automations.json') // an empty one would keep the library off an older hostd
       // what reads as a kit only: a broken file would fail every import of it
       for (const n of names()) if (kitAt(n)) at(`${n}.ddkit`)
       for (const n of names()) if (readyAt(n)) at(`.approved/${n}.ddkit`)
@@ -450,7 +473,8 @@ export function createKitLibrary(o: {
       if (now === was) return {}
       const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
       const json = all.find(([f]) => f === 'kits.json')?.[1],
-        groups = all.find(([f]) => f === 'groups.json')?.[1]
+        groups = all.find(([f]) => f === 'groups.json')?.[1],
+        autos = all.find(([f]) => f === 'automations.json')?.[1]
       const kitFiles = all.filter(([f]) => f.endsWith('.ddkit'))
       const vaultFiles = all.filter(([f]) => f.startsWith('vault/'))
       const vj = vaultFiles.find(([f]) => f === 'vault/vault.json')?.[1],
@@ -458,6 +482,9 @@ export function createKitLibrary(o: {
       if (vj) parse(vaultJson, JSON.parse(vj.toString('utf8')), 'vault/vault.json') // a broken one: refused here
       if (vs) parse(vaultSecrets, JSON.parse(vs.toString('utf8')), 'vault/secrets.json')
       if (groups) parse(groupsJson, JSON.parse(groups.toString('utf8')), 'groups.json')
+      const { automations } = autos
+        ? parse(automationsJson, JSON.parse(autos.toString('utf8')), 'automations.json')
+        : { automations: [] }
       const a: KitsJson = parse(kitsJson, json ? JSON.parse(json.toString('utf8')) : { groups: {} }, 'kits.json')
       for (const [f, b] of kitFiles) {
         const k = readKit(b),
@@ -482,6 +509,7 @@ export function createKitLibrary(o: {
       mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
       for (const [f, b] of vaultFiles) writeAtomic(join(o.vault, f.slice('vault/'.length)), b)
       if (groups) writeAtomic(join(dir(), 'groups.json'), groups)
+      if (automations.length || existsSync(autoFile())) writeAutos(automations)
       writeAssign(a)
       writeMarks(now) // last: a cut import leaves the pending mark
       o.changed()
@@ -643,7 +671,8 @@ export function createKitLibrary(o: {
       const g = readGroups()
       if (p.id === g.main) throw new HostError('refused', 'the main group stays: a host with no group is in it')
       if (!Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
-      const a = readAssign()
+      const a = readAssign(),
+        autos = readAutos() // before any write: one that does not read stops it whole
       for (const [n, gs] of Object.entries(a.groups))
         if (gs.includes(p.id))
           setGroups(
@@ -653,10 +682,35 @@ export function createKitLibrary(o: {
           )
       writeAssign(a)
       o.unassign(p.id)
+      if (autos.length) writeAutos(offGroup(autos, p.id))
       delete g.groups[p.id]
       writeGroups(g)
       o.changed()
       return {}
+    },
+    automations: {
+      list: () => (rules.notWiped(readMarks()), { automations: readAutos() }),
+      put: ({ automation }: Params<'automation.put'>) => {
+        notPending()
+        writeAutos(putAutomation(readAutos(), automation))
+        o.changed()
+        return {}
+      },
+      toggle: ({ id, on }: Params<'automation.toggle'>) => {
+        notPending()
+        const all = readAutos()
+        writeAutos(putAutomation(all, { ...mustAuto(all, id), on }))
+        o.changed()
+        return {}
+      },
+      delete: ({ id }: Params<'automation.delete'>) => {
+        notPending()
+        const all = readAutos()
+        mustAuto(all, id)
+        writeAutos(all.filter((x) => x.id !== id))
+        o.changed()
+        return {}
+      },
     },
     remove: (p: Params<'kit.remove'>) => {
       notPending()

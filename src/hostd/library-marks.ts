@@ -10,7 +10,7 @@ import { HostError, LIBRARY_FORMAT, type LibraryState, type Params, readsLibrary
 
 export type Marks = z.infer<typeof libraryJson>
 
-// What the library holds: anything (kits, secrets, group folders), and the format that takes (LibraryState.needs).
+// What the library holds: anything (kits, secrets, group folders, automations), and the format that takes (LibraryState.needs).
 export type Held = { holds: boolean; needs?: number }
 
 export const stateOf = (m: Marks, h: Held): LibraryState => ({
@@ -49,7 +49,7 @@ const empty = (m: Marks, holds: boolean, from: string) => {
   if (holds && !m.wiped)
     throw new HostError(
       'choose',
-      `the kit library here holds kits, secrets or group folders: no copy from ${from} lands over it. Choose which one to keep, and start again on the other`,
+      `the kit library here holds kits, secrets, group folders or automations: no copy from ${from} lands over it. Choose which one to keep, and start again on the other`,
     )
 }
 
