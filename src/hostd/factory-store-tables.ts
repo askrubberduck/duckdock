@@ -15,7 +15,7 @@ export function factoryTables(raw: Database) {
   // (GitHub's); merged_at:
   // GitHub's merge time, the held window's start (windowEnd). source, spawned_from: FactoryItem's
   // source, spawnedFrom.
-  // file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
+  // file: a proposal let go, its ticket still to be made, or claimed under its key, before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: Asking, JSON; due: Due[], JSON, the
   // messages its builder is owed, in order, stored with the move or the act that causes them; dropped when the item leaves its build, not by a park; asks: questions asked in the attempt asks_attempt (attempts then).

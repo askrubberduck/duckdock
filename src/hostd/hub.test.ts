@@ -29,6 +29,8 @@ import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 import {
+  act,
+  aTick,
   claudeAs,
   cleanup,
   client,
@@ -676,6 +678,37 @@ test("a direct enqueue whose put fails drops its claim: another member's enqueue
     "the epic's claim dropped",
   )
   expect(hub.lines().claims.map((c) => `${c.key} ${c.host} ${c.state}`)).toEqual(['ENG-1 m2 held', 'ENG-6 m1 held'])
+  hub.close()
+}, 60_000)
+
+test("a ticket made from a proposal starts only with the hub's claim: it waits for a hub that is down, and no other member takes it", async () => {
+  const { ms } = await members(2)
+  const m1 = ms.m1!,
+    raw = new Database(':memory:')
+  let hub = await hubOf(ms, 'hub', raw)
+  await hub.tick()
+  await m1.enqueue('ENG-1')
+  await m1.reach('ENG-1', 'build')
+  const token = await until(() => m1.a.tokens[0] ?? null, 10_000, "the builder's agent")
+  await m1.c.call('project.setTrust', { project: m1.p.id, mode: 'trusted' }) // its proposals become tickets
+  await m1.c.call('factory.propose', { token, title: 'split', prompt: 'do split' })
+  let made = 0
+  m1.tk.create = (items) => {
+    made++
+    for (const m of Object.values(ms)) m.tk.put('ENG-42', items[0]!.body, READY)
+    return { created: [{ ref: 'p', key: 'ENG-42', url: 'https://tracker.test/ENG-42' }] }
+  }
+  hub.close()
+  await act(m1.c, m1.p.id, 'FP-1', { do: 'go' })
+  await until(async () => (await m1.item('ENG-42'))?.reason?.includes('is not connected') || null, 10_000, 'it waits')
+  await aTick()
+  expect((await m1.item('ENG-42')).state).toBe('queued') // a place is free
+  hub = await hubOf(ms, 'hub', raw)
+  await hub.tick()
+  await m1.reach('ENG-42', 'build')
+  const e = await enq(ms.m2!, 'ENG-42')
+  expect([isKind(e, 'claimed'), (e as HostError).host]).toEqual([true, 'm1'])
+  expect([made, await keys(ms.m2!)]).toEqual([1, []])
   hub.close()
 }, 60_000)
 
