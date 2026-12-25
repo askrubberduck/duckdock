@@ -55,6 +55,7 @@ import {
   HostError,
   type HostGroups,
   LIBRARY_FORMAT,
+  groupsHold,
   groupsNeed,
   type KitReview,
   type KitShow,
@@ -198,12 +199,10 @@ export function createKitLibrary(o: {
       j = readJson(f)
     return j === null ? null : parse(groupsJson, j, f)
   }
-  // The format it takes (none yet: any).
-  const groupsFormat = () => {
+  const dropFolders = () => {
     const g = groupsNow()
-    return g ? groupsNeed(g) : undefined
+    if (g && groupsHold(g)) writeGroups(withoutFolders(g))
   }
-  const dropFolders = () => void (groupsFormat() && writeGroups(withoutFolders(readGroups())))
   // Kits or secrets are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
   const holds = () => {
     try {
@@ -223,13 +222,19 @@ export function createKitLibrary(o: {
       return true
     }
   }
-  // As the marks' rules take it; a groups.json that does not read counts as kept, in the newest format.
-  const contents = (): rules.Held => {
-    let needs: number | undefined = LIBRARY_FORMAT
+  // What groups.json keeps and the format it takes; one that does not read counts as kept, in the newest format.
+  const groupsHeld = (): rules.Held => {
     try {
-      needs = groupsFormat()
-    } catch {}
-    return { holds: !!needs || holds(), needs }
+      const g = groupsNow()
+      return { holds: !!g && groupsHold(g), needs: g ? groupsNeed(g) : undefined }
+    } catch {
+      return { holds: true, needs: LIBRARY_FORMAT }
+    }
+  }
+  // As the marks' rules take it.
+  const contents = (): rules.Held => {
+    const g = groupsHeld()
+    return { holds: g.holds || holds(), needs: g.needs }
   }
   const readyAt = (name: string) => readAt(name, ready(name))
   // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).
@@ -326,7 +331,7 @@ export function createKitLibrary(o: {
       const own = ownIn(from)
       if (!own.length) return
       // its files are a hub's move's (groups.json alone, with no folders: made by a read)
-      if (own.some((f) => f !== 'groups.json') || contents().needs) notPending()
+      if (own.some((f) => f !== 'groups.json') || groupsHeld().holds) notPending()
       const made = !existsSync(to),
         stage = join(to, `.moving-${randomUUID()}`),
         placed: string[] = []

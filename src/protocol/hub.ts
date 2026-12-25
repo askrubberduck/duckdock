@@ -16,10 +16,11 @@ export const hubPlaced = (m: string, p: object): p is { hub?: string; epoch?: nu
   m === 'factory.release' || (m === 'factory.enqueue' && 'hub' in p && p.hub !== undefined)
 export const inHubEpoch = (h: HubEpoch | undefined, p: { hub?: string; epoch?: number }) =>
   !!h?.name && (p.hub === undefined || p.hub === h.name) && p.epoch === h.epoch
-// The library format this build reads and writes: 2, its groups hold folders.
+// The library format this build reads and writes: 3, its groups hold an update rule (2: folders).
 // A library moves only where its content is read (readsLibrary): a new kind of content takes the next number here.
-export const LIBRARY_FORMAT = 2
+export const LIBRARY_FORMAT = 3
 export const FOLDERS_FORMAT = 2 // the one that group folders take: it stays as LIBRARY_FORMAT grows
+export const AUTO_UPDATE_FORMAT = 3 // the one that a group's update rule takes
 export const readsLibrary = (format: number, needs = 1) => needs <= format
 // A kit library's id and marks (hostd/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
 // to; pendingId, that library's id (none: a source off line, or 'unknown'). move: the move's id; a library that waits

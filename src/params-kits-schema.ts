@@ -19,7 +19,20 @@ import {
   vaultPath,
 } from './params-base-schema.ts'
 import { KIT_LOG, type Method, reservedSecret } from './protocol.ts'
-import { bool, groupId, intRange, isStr, mcpName, mcpServer, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+import {
+  autoUpdate,
+  bool,
+  groupId,
+  intRange,
+  isStr,
+  mcpName,
+  mcpServer,
+  oneOf,
+  rule,
+  str,
+  typed,
+  upTo,
+} from './settings-schema.ts'
 
 export const KIT_PARAMS = {
   'kit.list': P({ groups: groupsAsked }),
@@ -127,6 +140,7 @@ export const KIT_PARAMS = {
     env: envPatch.optional(),
     mcp: z.record(mcpName, mcpServer.nullable(), { error: 'a table' }).optional(),
     folders: folderPatch.optional(),
+    autoUpdate: autoUpdate.nullable().optional(),
   }),
   'group.delete': P({ id: groupId }),
   'kit.remove': P({ name: kitName }),
