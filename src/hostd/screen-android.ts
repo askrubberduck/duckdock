@@ -145,6 +145,7 @@ async function createScreen(o: {
 
     return {
       units: density,
+      tellsFocus: true,
       again: server.again,
       async shot({ width, height }, quality) {
         const png = await a.bytes('screencap -p')
@@ -178,7 +179,7 @@ async function createScreen(o: {
         const code = codeOf(key)
         if (code !== undefined) server.key(down, code, metaOf(mods))
       },
-      type: server.type,
+      type: async (text) => server.type(text),
       clear() {
         press(codeOf('a')!, metaOf(CONTROL))
         press(KEYS.Backspace!)

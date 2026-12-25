@@ -8,6 +8,8 @@ paths:
   - "src/hostd/server-screen.ts"
   - "src/hostd/android-*.ts"
   - "src/hostd/device-*.ts"
+  - "src/hostd/ios-tree.ts"
+  - "src/hostd/sim-helper.ts"
   - "src/hostd/scrcpy.ts"
   - "src/client/screens.ts"
   - "src/app/screen*"
@@ -17,7 +19,7 @@ paths:
 
 - A workspace has a page, and a screen for each device that the human opens in it. `src/hostd/screens.ts` owns their
   viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
-  `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows.
+  `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows, `src/hostd/screen-ios.ts` an iOS simulator that runs on the Mac.
 - What is the same for each device is in `src/hostd/screen-device.ts`: viewers, frames, elements, pins, input. A kind of
   device is a `DeviceDriver`.
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
@@ -33,8 +35,13 @@ paths:
   no `adb reverse` that was there before.
 - A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/device-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
   A dump takes the device a second and one runs at a time: look only while a viewer follows pins or asks.
+- serve-sim's addon runs Apple's private code: only `duckdock hostd --sim` loads it (`src/hostd/sim-helper.ts`), never
+  hostd. Never start serve-sim's own server: it opens a port and kills what holds it.
+- A simulator's picture stays upright when it is turned, and its elements' places do not. Read no elements then.
+- A finger that rests on a simulator must still move a hair, else iOS takes its last step for a flick.
+- A string goes to a simulator by its clipboard: it reads single keys by the keyboard that is on.
 - `uiautomator dump` holds the screen's words: remove its file at once. Read only the log of the app that shows.
-- Test a device by hand, or name its serial in `ANDROID` for the test.
+- Test a device by hand, or name its serial in `ANDROID` for the test, a simulator's udid in `IOS`.
 - Chrome runs on the host, with a profile for each project (`<home>/screens/<project>`), never the human's own. hostd
   never turns its sandbox off and opens no port: CDP goes over a pipe, and hostd itself answers the helper page's
   request. A host with no Chrome is kind `browser`. A host whose sandbox cannot start is kind `sandbox`.

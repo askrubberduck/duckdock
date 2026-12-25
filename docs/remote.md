@@ -113,7 +113,7 @@ TUI, or `duckdock remote terminal <id> on`.
 ## Screens
 
 If you turn screens on for a device, it sees and controls the pages in Chrome on your hosts. This includes the pages
-that you logged in to there. It also sees and controls the Android devices that `adb` on your hosts knows, with all
+that you logged in to there. It also sees and controls the Android devices and iOS simulators of your hosts, with all
 that is on their screens.
 
 A device opens no workspace's screen until you turn screens on for that device. Use Settings › Remote access, `/devices`

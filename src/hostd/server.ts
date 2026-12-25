@@ -88,8 +88,9 @@ import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { dockerEngine } from './sandbox-docker.ts'
 import { createAndroidScreens } from './screen-android.ts'
+import { createIosScreens } from './screen-ios.ts'
 import { createWebScreens } from './screen-web.ts'
-import { createScreens } from './screens.ts'
+import { createScreens, devicesOf } from './screens.ts'
 import { createScripts } from './scripts.ts'
 import { factoryHandlers } from './server-factory.ts'
 import { folderHandlers } from './server-folders.ts'
@@ -805,7 +806,7 @@ export async function startServer(
   })
   const screens = createScreens({
     port: createWebScreens({ dir: join(home, 'screens'), projects: () => db.projects().map((p) => p.id) }),
-    devices: createAndroidScreens(home),
+    devices: devicesOf({ android: createAndroidScreens(home), ios: createIosScreens(home) }),
     workspace: sessions.workspaceTerm,
     live: (id) => db.workspaces().some((w) => w.id === id && !w.archivedAt),
   })

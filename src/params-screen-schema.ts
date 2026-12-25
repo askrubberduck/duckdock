@@ -93,10 +93,10 @@ export const SCREEN_PARAMS = {
       .optional(),
     app: typed(
       (e) => z.string(e),
-      'a package name',
-      (v) => /^\w+(\.\w+)+$/.test(v),
+      'a package name or a bundle id',
+      (v) => /^\w[\w-]*(\.[\w-]+)+$/.test(v),
     )
-      .describe('In place of url: the package of the app to start, like com.example.app')
+      .describe('In place of url: the package or the bundle id of the app to start, like com.example.app')
       .optional(),
     device,
     go: among(GO).describe('In place of url').optional(),

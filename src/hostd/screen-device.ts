@@ -1,6 +1,6 @@
 // A device's screen as a workspace's (Screen), the same for each kind: its viewers, the picture's chain of frames, the
 // elements that an agent reads and that comments stand on, and the input. What the device itself does is behind
-// DeviceDriver (screen-android.ts).
+// DeviceDriver (screen-android.ts, screen-ios.ts).
 import {
   type ScreenLog,
   type ScreenAt,
@@ -36,6 +36,7 @@ export interface Packet {
 type Place = { x: number; y: number } // of the picture
 export interface DeviceDriver {
   units: number // an element's pixels in one of the picture's
+  tellsFocus: boolean // its elements say which one takes the keys
   again(): void // a new key frame
   shot(size: { width: number; height: number }, quality: number): Promise<Uint8Array | undefined> // a JPEG of that size
   app(): Promise<{ pkg: string; title: string } | undefined> // that shows; none: not known now
@@ -45,7 +46,7 @@ export interface DeviceDriver {
   wheel(at: Place, dx: number, dy: number): void // the picture's pixels; down and right are positive
   knows(key: string): boolean
   key(down: boolean, key: string, mods: number): void // one that it does not know: nothing
-  type(text: string): void
+  type(text: string, byKey?: boolean): Promise<void> // byKey: the human typed it with one key
   clear(): void // what the field with the focus has
   go(to: 'back' | 'home' | 'apps'): void
   open(url: string): Promise<void>
@@ -234,11 +235,11 @@ export async function createDeviceScreen(
         stirred()
         // what types a character goes as text: a key's place differs between keyboards
         if (x.text && [...x.key].length === 1 && !((x.mods ?? 0) & ~8))
-          return x.type === 'down' ? device.type(x.text) : undefined
+          return x.type === 'down' ? void device.type(x.text, true).catch(() => {}) : undefined
         return device.key(x.type === 'down', x.key, x.mods ?? 0)
       case 'text':
         stirred()
-        return device.type(x.text)
+        return void device.type(x.text).catch(() => {})
       case 'go':
         stirred()
         return x.to === 'forward' || x.to === 'reload' ? undefined : device.go(x.to)
@@ -359,11 +360,14 @@ export async function createDeviceScreen(
     },
     act,
     tree: (clean, under) => refs.tree(clean, under),
-    target: ({ ref, x, y }) =>
-      refs.target({
+    async target({ do: what, ref, x, y }) {
+      if (what === 'type' && ref === undefined && (x === undefined || y === undefined) && !device.tellsFocus)
+        throw new Error('type: give ref, as this device does not tell which field has the focus')
+      return refs.target({
         ...(ref !== undefined && { ref }),
         ...(x !== undefined && y !== undefined && { px: { x: x * device.units, y: y * device.units } }),
-      }),
+      })
+    },
     shot: () => device.shot(state!, 80),
     async logs(clean) {
       await foreground()
@@ -395,7 +399,7 @@ export async function createDeviceScreen(
           go(p)
           stirred()
           if (x.ref !== undefined) device.clear() // the text replaces what the field has
-          if (x.text) device.type(x.text)
+          if (x.text) await device.type(x.text)
           return
         case 'key': {
           if (x.key === undefined) throw new Error('key: give key')

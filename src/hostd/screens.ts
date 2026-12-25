@@ -1,5 +1,5 @@
 // The screens of this host's workspaces, one each, and their viewers (screen.attach). What a screen is (a page in
-// Chrome, screen-web.ts; an Android device, screen-android.ts) is behind ScreenPort. Here: who looks at it, how much of it is on the way to each, and when it
+// Chrome, screen-web.ts; an Android device, screen-android.ts; an iOS simulator, screen-ios.ts) is behind ScreenPort. Here: who looks at it, how much of it is on the way to each, and when it
 // closes.
 import { asWorkspaceId } from '../ids.ts'
 import { lineBuffer } from '../lines.ts'
@@ -72,6 +72,24 @@ export interface ScreenPort {
 // The host's devices: a screen is one of them, whatever the project and the size.
 export interface DevicePort extends ScreenPort {
   list(): Promise<ScreenDevice[]>
+}
+
+// Those of all kinds; a device's id starts with its kind.
+export function devicesOf(kinds: Record<string, DevicePort>): DevicePort {
+  const all = Object.values(kinds)
+  return {
+    // a kind whose tool fails hides no other
+    list: async () =>
+      (await Promise.allSettled(all.map((k) => k.list()))).flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
+    async open(project, size, url, device = '') {
+      const kind = Object.entries(kinds).find(([k]) => device.startsWith(`${k}:`))?.[1]
+      if (!kind) throw new HostError('absent', `no device ${device}`)
+      return kind.open(project, size, url, device)
+    },
+    clear: async (project) => void (await Promise.all(all.map((k) => k.clear(project)))),
+    sweep: () => all.forEach((k) => k.sweep()),
+    stop: () => all.forEach((k) => k.stop()),
+  }
 }
 
 // An agent's call on its workspace's screen.

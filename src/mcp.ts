@@ -474,7 +474,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.open',
     description:
-      "Start an app or open a web page on the Android device that the human opened on this workspace's screen, or go back, home or to the recent apps. localhost is this host there too. The human is asked each time. screen_look then shows the device. Refused in plan mode.",
+      "Start an app or open a web page on the Android device or iOS simulator that the human opened on this workspace's screen, or go back, home or to the recent apps. localhost is this host there too. The human is asked each time. screen_look then shows the device. Refused in plan mode.",
     args: PARAMS['screen.open'].omit({ ...noToken, device: true, size: true }).extend({ go: deviceGo }),
     send: (a, token) => ({ ...a, token, device: true }),
     text: (r) => `Opened. ${SCREEN_DATA}\n${pageLine(r)}`,
@@ -485,7 +485,7 @@ const TOOLS = [
     screen: true,
     method: 'screen.act',
     description:
-      "Tap, type, press a key or scroll on the Android device on the workspace's screen. Take ref from screen_look. The human is asked each time, so do no more than the task needs. Never type a password. Refused in plan mode.",
+      "Tap, type, press a key or scroll on the Android device or iOS simulator on the workspace's screen. Take ref from screen_look. The human is asked each time, so do no more than the task needs. Never type a password. Refused in plan mode.",
     args: PARAMS['screen.act'].omit({ ...noToken, device: true }),
     send: (a, token) => ({ ...a, token, device: true }),
     text: (r) => `Done; screen_look shows the device now. ${SCREEN_DATA}\n${pageLine(r)}`,
