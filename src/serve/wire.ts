@@ -72,6 +72,7 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'clip.files',
   'editor.open',
   'url.open',
+  'html.open',
   'url.forward',
   'url.unforward',
   'dock.get',

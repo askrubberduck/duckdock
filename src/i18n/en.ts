@@ -1070,6 +1070,8 @@ export const en = {
   'settings.app.openWith': 'Open with',
   'settings.app.lineNumbers': 'Line numbers',
   'settings.app.lineNumbersHint': 'In the file tab and the diff.',
+  'settings.app.htmlFull': 'Load HTML in full',
+  'settings.app.htmlFullHint': 'The file’s scripts run at once. They read the files of its folder and use the network.',
   'settings.app.customCommand': 'Custom command',
   'settings.app.commandHint':
     'Runs on this machine without a shell; words split on spaces; {dir}, {file}, {host} are replaced',
@@ -2748,6 +2750,9 @@ export const en = {
   'diff.commentAdded': 'Comment added to the message',
   'panel.preview': 'Preview',
   'panel.source': 'Source',
+  'panel.htmlFull': 'Load in full: runs the file’s scripts and loads files from its folder and the network',
+  'panel.htmlSafe': 'Back to the safe preview',
+  'panel.htmlBrowser': 'Open in the browser with scripts',
   'pr.here': 'here',
   'pr.inWs': 'in {name}',
   'pr.mergedRow': 'PR #{n} is merged',

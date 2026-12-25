@@ -7,8 +7,9 @@ import { notify, clear } from '../client/notices.ts'
 import { artQuote } from '../client/quotes.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
+import { type Artifact, type SessionId, byteType, type FileContent, isHtml, type Workspace } from '../protocol.ts'
 import type { Focus } from './diff.tsx'
+import { type HtmlClient, useHtmlPage } from './hooks/use-html-page.ts'
 import { EDITORS } from './items/files.tsx'
 import { OriginalLink } from './markdown.tsx'
 import { prefs } from './prefs.ts'
@@ -26,10 +27,10 @@ export type TabFile = Pick<Artifact, 'path' | 'title'> & { art?: Pick<Artifact, 
 const bytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
 
-// One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox, pdf and images
-// from their bytes, in a main-area tab (acts/tabs.ts openFile). close: its tab's, when the first read fails; note: the
-// agent's words on it, above it. active: its tab shown; a hidden one stays mounted with its scroll and drafts, reads
-// nothing and takes no keys, and reads once on showing if the file changed meanwhile.
+// One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox or whole
+// (use-html-page.ts), pdf and images from their bytes, in a main-area tab (acts/tabs.ts openFile). close: its tab's,
+// when the first read fails; note: the agent's words on it, above it. active: its tab shown; a hidden one stays mounted
+// with its scroll and drafts, reads nothing and takes no keys, and reads once on showing if the file changed meanwhile.
 export function FileView({
   client,
   host,
@@ -49,7 +50,7 @@ export function FileView({
   focus,
   pin,
 }: {
-  client: Client
+  client: Client & HtmlClient
   host: string
   ws: Workspace
   path: string
@@ -92,6 +93,9 @@ export function FileView({
     thread: newThread,
   }
   const [source, setSource] = useState<'preview' | 'source'>('preview')
+  const html = isHtml(path) && !isRemote
+  const page = useHtmlPage(client, host, ws.id, path, html && active)
+  const running = html && page.full && source === 'preview'
   // a chip's click on a comment here: its lines are in the source (a rendered md or html has none)
   useEffect(() => {
     if (focus && drafts?.some((th) => th.id === focus.id && th.path === path)) setSource('source')
@@ -135,6 +139,21 @@ export function FileView({
                 ]}
               />
             )}
+            {html && (
+              <>
+                <IconButton
+                  icon="play"
+                  label={t(page.full ? 'panel.htmlSafe' : 'panel.htmlFull')}
+                  aria-pressed={page.full}
+                  onClick={page.toggle}
+                />
+                <IconButton
+                  icon="globe"
+                  label={t('panel.htmlBrowser')}
+                  onClick={page.browse}
+                />
+              </>
+            )}
             {comment && (
               <IconButton
                 icon="quote"
@@ -174,17 +193,24 @@ export function FileView({
         <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
       ) : (
         <>
-          {file.truncated && <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>}
+          {file.truncated && !running && (
+            <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>
+          )}
           <div className="fv-split">
             <div
               ref={view}
               className="viewer-wrap"
             >
-              <Viewer
-                file={file}
-                source={source === 'source'}
-                lines={lines}
-              />
+              {running && !page.url ? (
+                <Loading />
+              ) : (
+                <Viewer
+                  file={file}
+                  source={source === 'source'}
+                  lines={lines}
+                  page={running ? page.url : undefined}
+                />
+              )}
             </div>
             {sel && (
               <SelPop

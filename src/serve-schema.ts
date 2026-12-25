@@ -216,6 +216,9 @@ const request = z.discriminatedUnion(
     // through that remote host, a tunnel of its own (hostBrowse); no url with a remote host: a bare browser there.
     // Result {argv: []} for both.
     req('url.open', { url: str.optional(), pty: num.optional(), host: str.optional() }),
+    // An HTML file's page with its scripts and the files of its folder (serve/html-page.ts), at this machine's loopback.
+    // Result {url}. Denied to a device.
+    req('html.open', { host: str, ws: workspaceId, path: str }),
     // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
     // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
     req('url.forward', { host: str, port: int, v6: bool.optional() }),

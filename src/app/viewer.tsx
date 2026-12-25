@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// A workspace file shown by its type: md rendered, html in a sandbox, pdf and images from their bytes (workspace.read
+// A workspace file shown by its type: md rendered, html in a sandbox (page: with its scripts), pdf and images from their bytes (workspace.read
 // as 'bytes'), the rest as text. The file is the agent's, so untrusted: html runs no script and gets an opaque origin,
 // svg goes through <img> (no script there), never inline.
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -74,7 +74,18 @@ export function viewOf(file: FileContent, source: boolean): 'pdf' | 'image' | 'm
   return 'text'
 }
 
-export function Viewer({ file, source, lines }: { file: FileContent; source: boolean; lines?: LineComment }) {
+// page: an HTML file's URL from serve, once the human asked for it whole (hooks/use-html-page.ts).
+export function Viewer({
+  file,
+  source,
+  lines,
+  page,
+}: {
+  file: FileContent
+  source: boolean
+  lines?: LineComment
+  page?: string
+}) {
   const view = viewOf(file, source)
   const url = useBlobUrl(file.data, file.data === undefined ? undefined : byteType(file.path))
   switch (view) {
@@ -104,7 +115,15 @@ export function Viewer({ file, source, lines }: { file: FileContent; source: boo
         </div>
       )
     case 'html':
-      return (
+      return page ? (
+        <iframe
+          key={file.text} // the file changed: loaded again
+          className="viewer-frame"
+          title={file.path}
+          sandbox="allow-scripts"
+          src={page}
+        />
+      ) : (
         <iframe
           className="viewer-frame"
           title={file.path}

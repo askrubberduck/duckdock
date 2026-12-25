@@ -224,6 +224,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   expect(devices.list().length).toBe(before)
   await refused({ op: 'clip.files', names: ['example.png'] })
   await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
+  await refused({ op: 'html.open', host: 'local', ws: 'w1', path: 'a.html' })
   // A dock client's role: the hub's.
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
