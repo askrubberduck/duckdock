@@ -19,6 +19,7 @@ import {
   landRepos,
   type SessionId,
   canSubchat,
+  midTurn,
   secretNames,
   type Workspace,
   type WorkspaceId,
@@ -397,8 +398,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     if (label) db.setLabel(id, label)
   }
   // Chats: new ones under new ids; one that came from a chat still in the workspace (revived) gets only the events it
-  // lacks. Gives the import's result.
-  function landChats(ws: WorkspaceId, chats: MovedChat[], fromHost: string, revived: boolean) {
+  // lacks. Gives their ids here by those there.
+  function landChats(ws: WorkspaceId, chats: MovedChat[], fromHost: string) {
     const w = db.workspace(ws)!
     const ids = new Map(
       chats.map((c) => [
@@ -450,8 +451,12 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       broadcast('session', must(id))
       void mods().syncHandle(id)
     }
-    return { ...db.workspace(ws)!, ...(revived && { revived: true as const }) }
+    return ids
   }
+  const imported = (ws: WorkspaceId, revived: boolean) => ({
+    ...db.workspace(ws)!,
+    ...(revived && { revived: true as const }),
+  })
   // What an import takes in, for land: the chats, and each bundle's commits in its project's repository. One import of a
   // branch into a project at a time: landTree's checks of the branch hold until it is done. The blobs go whatever its end.
   // path: a task's worktree, its repository named in an error.
@@ -513,7 +518,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         await undo()
         throw e
       }
-      return landChats(id, chats, p.fromHost, !!old)
+      landChats(id, chats, p.fromHost)
+      return imported(id, !!old)
     })
   }
   // workspace.importTask, see protocol.ts.
@@ -579,7 +585,71 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         } else await mods().removeWorkspace(id, true, true) // undoImport: its branches go back
         throw e
       }
-      return landChats(id, chats, p.fromHost, !!old)
+      landChats(id, chats, p.fromHost)
+      return imported(id, !!old)
+    })
+  }
+
+  // Refuses a chat that session.export cannot move, before anything changes.
+  function movable(id: SessionId) {
+    const s = mods().liveSession(id),
+      w = s.workspace
+    if (w.mode !== 'folder')
+      throw new Error(`chat ${s.title} is in a ${w.mode} workspace; move the workspace ${w.name} instead`)
+    if (s.parent) throw new Error(`chat ${s.title} is a subchat; move its parent instead`)
+    const live = [s, ...db.subchats(s.id).filter((c) => !c.archivedAt && !c.workspace.archivedAt)]
+    const away = live.find((c) => c.workspace.id !== w.id) // it works in a worktree, which would stay without it
+    if (away)
+      throw new Error(
+        `subchat ${away.title} is in workspace ${away.workspace.name}; move or archive that workspace first`,
+      )
+    for (const c of live) {
+      mods().notDelivering(c)
+      const why = midTurn(c.status)
+        ? 'is working'
+        : mods().bgOf(c.id)
+          ? 'has background tasks'
+          : mods().shellsOf(c.id)
+            ? 'has a shell run going'
+            : db.queued(c.id).length
+              ? 'has queued messages'
+              : null
+      if (why) throw new HostError('busy', `chat ${c.title} ${why}`)
+    }
+  }
+  // session.export once its chat is archived (server-session.ts), see protocol.ts.
+  async function chatExport(p: Params<'session.export'>): Promise<Result<'session.export'>> {
+    const s = must(p.session)
+    // archive took those live till then right after it, those archived before stay
+    const list = mods()
+      .chatsIn(s.workspace.id)
+      .filter((c) => c.id === s.id || (c.parent === s.id && c.archivedAt! >= s.archivedAt!))
+    try {
+      const { chats, meta } = await chatsOut(s.workspace, list, [s.workspace.projectId])
+      for (const c of list) {
+        db.setChatMovedTo(c.id, p.to)
+        mods().api.changed(c.id)
+      }
+      return { chats: await blobs.info(chats), meta }
+    } catch (e) {
+      mods().api.restore({ session: s.id })
+      throw e
+    }
+  }
+  // session.land, see protocol.ts.
+  function chatLand(p: Params<'session.land'>): Promise<Session> {
+    const proj = mods().liveProject(p.project)
+    return receive([], p.chats, async (moved) => {
+      const w = mods().liveWs((await mods().folderWs(proj.id)).id)
+      // One restored here meanwhile went on by itself: what comes is a new chat then.
+      const chats = moved.map(({ movedFrom, ...c }) => ({
+        ...c,
+        ...(movedFrom && db.get(movedFrom.session)?.movedTo && { movedFrom }),
+      }))
+      const root = chats.find((c) => !c.opts.parent)
+      if (!root) throw new Error('the move carries no chat')
+      const id = landChats(w.id, chats, p.fromHost).get(root.id)!
+      return must(id).archivedAt ? mods().api.restore({ session: id }) : must(id)
     })
   }
 
@@ -690,6 +760,9 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         }
       return mods().api.changed(s.id)
     },
+    movable,
+    chatExport,
+    chatLand,
     workspaceExport: exportWorkspace,
     workspaceImport: importWorkspace,
     workspaceExportTask: exportTask,

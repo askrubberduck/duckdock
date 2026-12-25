@@ -111,6 +111,13 @@ export function sessionHandlers({
       return remote.set({ session: p.session, on: false }) // Remote Control goes off with the agent
     },
     'session.restore': sessions.restore,
+    async 'session.export'(p) {
+      await sessions.notInTui(p.session, 'archive')
+      sessions.movable(p.session)
+      await handlers['session.archive']({ session: p.session, force: true }) // its terminal: asked above
+      return sessions.chatExport(p)
+    },
+    'session.land': sessions.chatLand,
     'session.remote': remote.set,
     'session.peers': sessions.peers,
     'session.start': (p) =>

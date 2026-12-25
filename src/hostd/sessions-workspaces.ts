@@ -375,6 +375,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       for (const k of held) picking.delete(k)
     }
   }
+  // A project's folder workspace, made if there is none. A concurrent call may make it first: theirs then.
+  async function folderWs(project: ProjectId): Promise<Workspace> {
+    const find = () => db.workspaces(project).find((x) => x.mode === 'folder')
+    return (
+      find()
+      ?? (await createWorkspace({ project, mode: 'folder' }).catch((e) => {
+        const w = find()
+        if (!w || mods().projectRemoving(project)) throw e
+        return w
+      }))
+    )
+  }
   // Its row goes first, then a worktree for each repository: one that fails removes the task, and a hostd killed
   // between leaves a task that the human removes.
   async function makeTask(p: Params<'workspace.create'>, held: string[]) {
@@ -1042,6 +1054,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     stopChats,
     wsChanged,
     opWs,
+    folderWs,
     archiveWorkspace,
     restoreWorkspace,
     taskGuides,

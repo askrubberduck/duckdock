@@ -138,6 +138,7 @@ export type Ctx = Deps & {
     send(p: Params<'session.send'>, via?: Via): Promise<{}>
     changed(id: SessionId): Session
     clearLimit(id: SessionId): void
+    restore(p: Params<'session.restore'>): Session
     remove(p: Params<'session.remove'>): Promise<{}>
   }
   // sessions-turns.ts: the live chats (lives), their adapters, turns, asks, tasks and shell runs.
@@ -186,6 +187,7 @@ export type Ctx = Deps & {
     p: Params<'workspace.create'>,
     fork?: { at: string; baseBranch: string | null; avoid?: string },
   ): Promise<Workspace>
+  folderWs(project: ProjectId): Promise<Workspace>
   chatsIn(ws: WorkspaceId): Session[]
   busyWhy(ws: WorkspaceId, terms?: string | null): string | null
   termsIn(ws: WorkspaceId): ReturnType<typeof openTerms>

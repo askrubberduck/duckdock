@@ -10,7 +10,7 @@ import type { Op } from './client/journal.ts'
 import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
-import type { CopyOpts, MoveOpts } from './client/move.ts'
+import type { CopyOpts, MoveChatOpts, MoveOpts } from './client/move.ts'
 import { type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
@@ -54,6 +54,7 @@ const moveOpts = z.object({
   chats: bool.optional(),
   onDiverged: oneOf(['overwrite', 'rename']).optional(),
 }) satisfies z.ZodType<MoveOpts>
+const moveChatOpts = z.object({ session: sessionId, project: projectId }) satisfies z.ZodType<MoveChatOpts>
 const copyOpts = z.object({
   workspace: workspaceId,
   session: sessionId,
@@ -185,6 +186,8 @@ const request = z.discriminatedUnion(
     req('host.reconnect', { alias: str }), // a known host that is down: connect now, not after the backoff
     // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
     req('workspace.move', { from: str, to: str, ...moveOpts.shape }),
+    // move.ts moveChat from host `from` to `to`, progress as log frames. Result: MoveChatResult.
+    req('chat.move', { from: str, to: str, ...moveChatOpts.shape }),
     // move.ts copyChat from host `from` to `to`, progress as log frames. Result: CopyResult.
     req('chat.copy', { from: str, to: str, ...copyOpts.shape }),
     // result {pty}

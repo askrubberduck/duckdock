@@ -163,11 +163,12 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'library.wipe',
   'library.wiped',
   // A kit brings MCP servers and an import brings its chats' variables: where a secret goes is the computer's to say
-  // (serve/denied-write.ts). workspace.move and chat.copy are serve's own.
+  // (serve/denied-write.ts). workspace.move, chat.move and chat.copy are serve's own.
   'kit.put',
   'kit.edit',
   'workspace.import',
   'workspace.importTask',
+  'session.land',
   'kit.pending', // its fresh start erases a vault too
   'archive.write',
   'archive.restore',

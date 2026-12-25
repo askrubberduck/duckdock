@@ -219,9 +219,9 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
       db.setChatArchived(s.id, null)
       rehome(s.id)
-      // those archived with it, or after: one the human archived before stays
+      // those archived with it, or after: one the human archived before stays, as one in an archived workspace does
       for (const c of db.subchats(s.id))
-        if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
+        if (c.archivedAt && c.archivedAt >= s.archivedAt && !c.workspace.archivedAt) api.restore({ session: c.id })
       return changed(s.id)
     },
   }

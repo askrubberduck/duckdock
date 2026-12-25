@@ -531,7 +531,7 @@ export type AgentEvent =
   // url.ask: the agent (MCP open_url) or a command in its shell (cli: duckdock open as BROWSER) asks the human to open
   // an http(s) link. Nothing opens it but the human's click on its card, by the Links setting.
   | { type: 'open_ask'; url: string; note?: string; by: 'agent' | 'cli' }
-  | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
+  | { type: 'moved'; fromHost: string } // workspace.import or session.land brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: 'agent_stopped'; reason: StopReason; tasks: number }
   // The agent dropped its context (claude's /clear): clients fold what came before, handoffs start after it.
@@ -756,7 +756,8 @@ export interface Session {
   aside?: true
   child?: Child // session.start made it: a subchat its parent's agent runs
   reply?: { text: string; seq: number }
-  movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
+  movedFrom?: { host: string; session: SessionId } // copied here by workspace.import or session.land; host: the client's name for it
+  movedTo?: { host: string } // archived by session.export; session.restore drops it
   limit?: UsageLimit
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear

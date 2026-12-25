@@ -111,7 +111,7 @@ async function carry<X extends { chats: BlobInfo; meta: TaskMeta }, T>(
     const size = [...k.bundles(x), x.chats].reduce((n, b) => n + b.size, 0)
     if (size > MAX_MOVE_BYTES)
       throw new Error(
-        `the ${what} is ${mib(size)} MiB, over ${mib(MAX_MOVE_BYTES)} MiB; push the branch, then retry the ${what}`,
+        `the ${what} is ${mib(size)} MiB, over ${mib(MAX_MOVE_BYTES)} MiB${k.bundles(x).length ? `; push the branch, then retry the ${what}` : ''}`,
       )
     const bundles: BlobInfo[] = []
     for (const b of k.bundles(x)) bundles.push(await relay(call, from, to, b, 'bundle', log))
@@ -220,6 +220,65 @@ async function move<X extends { chats: BlobInfo; meta: TaskMeta }>(
     throw new Error(`${from} kept the workspace: ${msg(e)}`)
   }
   return { workspace: w, missingSecrets, envDropped: x.meta.envDropped }
+}
+
+export interface MoveChatOpts {
+  session: SessionId // on from, in its project's folder workspace
+  project: ProjectId // on to
+}
+export type MoveChatResult = { session: Session; missingSecrets: string[]; envDropped: string[] }
+
+// A chat of a folder workspace, with its subchats and without the folder's files, to another host's project. from
+// archives it before anything is sent (session.export), so it cannot go on meanwhile; a move that fails restores it.
+export async function moveChat(
+  call: Call,
+  from: string,
+  to: string,
+  o: MoveChatOpts,
+  log: (s: string) => void = () => {},
+): Promise<MoveChatResult> {
+  if (from === to) throw new Error('the chat is on that host already')
+  const old = (host: string) => (e: unknown) => {
+    throw isKind(e, 'unknown_method') ? new Error(`duckdock on ${host} is too old for this move; update it`) : e
+  }
+  let archived = false,
+    lost = false
+  try {
+    const { x, missingSecrets, w } = await carry(
+      call,
+      from,
+      to,
+      'move',
+      {
+        exp: async () => {
+          const x = await call(from, 'session.export', { session: o.session, to }).catch((e) => {
+            if (isKind(e, 'disconnected'))
+              throw new Error(`${from} did not confirm the export (${msg(e)}); the chat may be in the archive there`)
+            return old(from)(e)
+          })
+          archived = true
+          return x
+        },
+        bundles: () => [],
+        imp: (_, __, chats) =>
+          call(to, 'session.land', { project: o.project, chats, fromHost: from }).catch((e) => {
+            lost = isKind(e, 'disconnected')
+            return old(to)(e)
+          }),
+      },
+      log,
+    )
+    return { session: w, missingSecrets, envDropped: x.meta.envDropped }
+  } catch (e) {
+    // A lost reply may hide a chat that landed: it stays archived here rather than live on both.
+    if (lost)
+      throw new Error(`${to} did not confirm the move (${msg(e)}); check ${to}. The chat is in the archive on ${from}`)
+    if (archived)
+      await call(from, 'session.restore', { session: o.session }).catch(() => {
+        throw new Error(`${msg(e)}. The chat is in the archive on ${from}; restore it there`)
+      })
+    throw e
+  }
 }
 
 export interface CopyOpts {

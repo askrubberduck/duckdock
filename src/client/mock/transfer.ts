@@ -3,8 +3,8 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { asWorkspaceId } from '../../ids.ts'
-import { AGENTS, agentOn, HostError, landRepos, liveEvents, originKey, secretNames } from '../../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../../ids.ts'
+import { AGENTS, agentOn, HostError, landRepos, liveEvents, midTurn, originKey, secretNames } from '../../protocol.ts'
 import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, TaskMeta, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
@@ -77,14 +77,17 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
     agent: s.agent,
     permission: s.permission,
     createdAt: s.createdAt,
-    opts: {},
+    opts: { ...(s.parent && { parent: s.parent }) },
     ...o,
   })
   function landChats(host: string, w: Workspace, chats: MovedChat[], fromHost: string) {
+    const ids = new Map(chats.map((c) => [c.id, asSessionId(rid())]))
     for (const c of chats) {
+      const parent = c.opts.parent && ids.get(c.opts.parent)
       const s: Session = {
-        ...session(rid(), c.agent, 'idle', c.title, w),
+        ...session(ids.get(c.id)!, c.agent, 'idle', c.title, w),
         agentSessionId: null,
+        ...(parent && { parent }),
         movedFrom: { host: fromHost, session: c.id },
       }
       H(host).sessions.push(s)
@@ -95,6 +98,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
         { type: 'moved', fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
       ])
     }
+    return ids
   }
   const api = {
     // Mock blobs are a single chunk each: read returns all of it.
@@ -225,6 +229,49 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       landChats(host, w, chats, p.fromHost)
       wsRow(host, w)
       return w
+    },
+    // hostd's refusals (sessions-transfer.ts movable), then the archive.
+    'session.export': (host, p) => {
+      const { s } = mods().find(host, p.session),
+        w = s.workspace
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+      if (w.mode !== 'folder')
+        throw new Error(`chat ${s.title} is in a ${w.mode} workspace; move the workspace ${w.name} instead`)
+      if (s.parent) throw new Error(`chat ${s.title} is a subchat; move its parent instead`)
+      const list = [s, ...H(host).sessions.filter((c) => c.parent === s.id && !c.archivedAt && !c.workspace.archivedAt)]
+      const away = list.find((c) => c.workspace.id !== w.id)
+      if (away)
+        throw new Error(
+          `subchat ${away.title} is in workspace ${away.workspace.name}; move or archive that workspace first`,
+        )
+      for (const c of list) {
+        const why = midTurn(c.status)
+          ? 'is working'
+          : c.bg
+            ? 'has background tasks'
+            : c.queue?.length
+              ? 'has queued messages'
+              : null
+        if (why) throw new HostError('busy', `chat ${c.title} ${why}`)
+      }
+      cx.call(host, 'session.archive', { session: s.id })
+      for (const c of list) c.movedTo = { host: p.to }
+      cx.emit({ type: 'hosts', host })
+      return { chats: made(JSON.stringify(list.map((c) => movedChat(c)))), meta: metaOut(host, w) }
+    },
+    // No revive.
+    'session.land': (host, p) => {
+      const x = proj(host, p.project)
+      const chats = JSON.parse(blobOf(p.chats.token).toString()) as MovedChat[]
+      rmSync(blob(p.chats.token), { force: true })
+      const root = chats.find((c) => !c.opts.parent)
+      if (!root) throw new Error('the move carries no chat')
+      const w =
+        H(host).workspaces.find((y) => y.projectId === x.id && y.mode === 'folder')
+        ?? cx.call(host, 'workspace.create', { project: x.id, mode: 'folder' })
+      const id = landChats(host, w, chats, p.fromHost).get(root.id)!
+      wsRow(host, w)
+      return mods().find(host, id).s
     },
     // The chats and the rows of a task; its trees' bundles are fake too.
     'workspace.exportTask': (host, p) => {

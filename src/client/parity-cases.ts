@@ -270,6 +270,26 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect(await refusal(s.call('session.restore', { session: c.id }))).toBe(`chat ${a.title} is not archived`)
   })
 
+  on('session.export refuses a worktree chat, a subchat and a working one, and archives none of them', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const make = async (w: Workspace) =>
+      s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
+    const tree = await worktree(s, project),
+      inTree = await make(tree)
+    const c = await make(await s.call('workspace.create', { project, mode: 'folder' }))
+    const move = (id: typeof c.id) => refusal(s.call('session.export', { session: id, to: 'b' }))
+    expect(await move(inTree.id)).toBe(
+      `chat ${inTree.title} is in a worktree workspace; move the workspace ${tree.name} instead`,
+    )
+    await s.call('session.send', { session: c.id, text: 'go' })
+    await s.working(c.id)
+    expect(await move(c.id)).toEndWith(' is working')
+    const seq = (await s.call('session.events', { session: c.id, since: 0 })).at(-1)!.seq
+    const sub = await s.call('session.fork', { session: c.id, seq, sub: true })
+    expect(await move(sub.id)).toBe(`chat ${sub.title} is a subchat; move its parent instead`)
+    expect((await s.call('session.list', {})).some((x) => x.archivedAt)).toBe(false)
+  })
+
   // DD-138: an enqueue before a queued key places it there; a key not queued is refused first, and nothing is enqueued.
   on('enqueue before and rank order the queue; a key not queued is refused (DD-138)', async (s) => {
     const l = await s.line(),
