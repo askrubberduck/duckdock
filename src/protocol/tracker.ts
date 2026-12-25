@@ -49,8 +49,8 @@ export const createdKeys = (text: string) =>
 // and artifact_reply read and answer its own chat's threads; open_url only puts a card on its own chat. The subchat
 // tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
 // them, in hostd, and mode ask holds each message for the human's Deliver. mcp_relay_list reads the relay's servers, env
-// names only. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put is not
-// either: hostd asks the human itself (MCP_HOSTD_ASKS).
+// names only. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put,
+// device_open and device_act are not either: hostd asks the human itself (MCP_HOSTD_ASKS).
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
@@ -79,7 +79,10 @@ export const MCP_READ_TOOLS = [
 ] as const
 // The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
 // a duckdock tool): the adapters let them through unasked, so the human is asked once.
-export const MCP_HOSTD_ASKS = ['mcp_relay_put'] as const
+export const MCP_HOSTD_ASKS = ['mcp_relay_put', 'device_open', 'device_act'] as const
+// A device_open's or device_act's ask, hostd's approval_request input (server-screen.ts): the call, with the device by its
+// name. element: what its ref names, as the agent last read it.
+export type DeviceAsk = { device: string; description: string; element?: string } & Record<string, unknown>
 // The settings layers an MCP server of a host's chats comes from: the host's own, its host group's, a kit's.
 export const MCP_LAYERS = ['host', 'group', 'kit'] as const
 export type McpLayer = (typeof MCP_LAYERS)[number]

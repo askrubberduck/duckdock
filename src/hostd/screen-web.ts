@@ -924,7 +924,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         .jpeg({ quality: 70 })
         .bytes()
     },
-    start: () => Promise.reject(new Error('this screen is a browser: give url, or on: device')),
+    start: () => Promise.reject(new Error('this screen is a browser: give url. device_open starts an app on a device')),
     async open(url) {
       asked = url
       const r = await within(

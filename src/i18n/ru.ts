@@ -494,6 +494,8 @@ export const ru: Record<keyof typeof en, string> = {
   'ap.denyStopTip': 'Запрещает этот запрос и останавливает ход: агент не идёт дальше',
   'ap.tool': 'Разрешить {tool}?',
   'ap.kitSave': 'Сохранить этот кит в библиотеку? На хост он попадёт только после одобрения на странице «Киты».',
+  'ap.deviceWhy': 'Слова агента',
+  'ap.device': 'Разрешить агенту действовать на {name}?',
   'ap.mcpRelay': 'Запустить MCP-сервер {name} на хосте этого чата?',
   'ap.mcpRelayRemove': 'Удалить MCP-сервер {name} с хоста этого чата?',
   'ap.mcpRelayReplace': 'Заменить MCP-сервер {name} ({layer})?',

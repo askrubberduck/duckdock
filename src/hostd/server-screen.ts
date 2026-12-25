@@ -1,5 +1,5 @@
 // hostd's handlers of a workspace's screen (server.ts): its viewers', and its agents' (the MCP tools screen_*).
-import { HostError, type Session } from '../protocol.ts'
+import { type DeviceAsk, HostError, type Session } from '../protocol.ts'
 import type { createScreens } from './screens.ts'
 import type { Handlers, Sock } from './server.ts'
 import type { End } from './splice.ts'
@@ -11,6 +11,7 @@ export const screenHandlers = (o: {
   caller: (token: string) => Session
   reads: (s: Session) => boolean // a chat that changes nothing
   clean: <T>(s: Session, v: T) => T // the secrets go out
+  ask: (s: Session, tool: string, input: DeviceAsk) => Promise<string | undefined> // the human's answer (sessions hostAsk)
 }) => {
   const { screens } = o
   const agent = (token: string) => {
@@ -23,6 +24,13 @@ export const screenHandlers = (o: {
     if (o.reads(s)) throw new HostError('refused', 'a chat that only reads does not act on the screen')
     return s
   }
+  // On a device each call waits for the human, in every permission mode: it may be their own phone.
+  const asks =
+    (s: Session, tool: string, { ref: _, ...p }: { description: string; ref?: string }) =>
+    async (device: string, element?: string) => {
+      const no = await o.ask(s, tool, o.clean(s, { ...p, device, ...(element && { element }) }))
+      if (no) throw new HostError('refused', no)
+    }
   return {
     'screen.attach': async (p, s) => {
       const run = await screens.attach(p) // first: a refusal leaves s an RPC connection
@@ -39,13 +47,15 @@ export const screenHandlers = (o: {
       const s = agent(token)
       return screens.logs({ ...p, workspace: s.workspace.id, by: s.id }, (v) => o.clean(s, v))
     },
-    'screen.open': async ({ token, description: _, ...p }) => {
-      const s = actor(token)
-      return o.clean(s, await screens.open({ ...p, workspace: s.workspace.id, by: s.id }))
+    'screen.open': async ({ token, description, device, ...p }) => {
+      const s = actor(token),
+        ask = device && asks(s, 'device_open', { description, ...p })
+      return o.clean(s, await screens.open({ ...p, ...(ask && { ask }), workspace: s.workspace.id, by: s.id }))
     },
-    'screen.act': async ({ token, description: _, ...p }) => {
-      const s = actor(token)
-      return o.clean(s, await screens.act({ ...p, workspace: s.workspace.id, by: s.id }))
+    'screen.act': async ({ token, description, device, ...p }) => {
+      const s = actor(token),
+        ask = device && asks(s, 'device_act', { description, ...p })
+      return o.clean(s, await screens.act({ ...p, ...(ask && { ask }), workspace: s.workspace.id, by: s.id }))
     },
   } satisfies Partial<Handlers>
 }

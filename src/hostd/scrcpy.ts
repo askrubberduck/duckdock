@@ -9,7 +9,7 @@ import { download } from './download.ts'
 import { runFile, within } from './proc.ts'
 
 const VERSION = '5.2'
-const RELEASE = {
+export const scrcpyRelease = {
   url: `https://github.com/Genymobile/scrcpy/releases/download/v${VERSION}/scrcpy-server-v${VERSION}`,
   sha256: '24c077cb675b72adfa759e9d46a561585201a999fba172e196de85c71aae7e56',
 }
@@ -45,7 +45,12 @@ export function createJar(home: string) {
       const to = join(home, 'tmp', `scrcpy-${randomInt(2 ** 32)}`)
       for (const d of ['tmp', 'scrcpy']) mkdirSync(join(home, d), { recursive: true })
       try {
-        await download(RELEASE.url, { ...RELEASE, to, maxBytes: 8 << 20, signal: AbortSignal.timeout(DOWNLOAD_MS) })
+        await download(scrcpyRelease.url, {
+          ...scrcpyRelease,
+          to,
+          maxBytes: 8 << 20,
+          signal: AbortSignal.timeout(DOWNLOAD_MS),
+        })
         renameSync(to, file)
         return file
       } catch (e) {

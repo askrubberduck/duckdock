@@ -379,6 +379,11 @@ async function createScreen(o: {
     },
     act,
     tree: (clean, under) => refs.tree(clean, under),
+    target: ({ ref, x, y }) =>
+      refs.target({
+        ...(ref !== undefined && { ref }),
+        ...(x !== undefined && y !== undefined && { px: { x: x * density, y: y * density } }),
+      }),
     shot: () => shot(80),
     async logs(clean) {
       await foreground()

@@ -36,11 +36,16 @@ test('an agent reads a device by refs: no password, no line of an app that passe
   )
   expect(await refs.tree((x) => x, 'e3')).toBe('e3 button\n  e4 text "Wi-Fi"')
   expect((await refs.find('e4')).px).toEqual({ x: 20, y: 200, width: 680, height: 100 })
+  // what the human is asked about: the row by its words, whichever way the agent names it
+  const wifi = await refs.target({ px: { x: 30, y: 250 } })
+  expect(wifi.label).toBe('text "Wi-Fi"')
+  expect((await refs.target({ ref: 'e3' })).label).toBe('button "Wi-Fi"')
   xml = screen(row(0, 'Bluetooth', 100), row(1, 'Bluetooth', 200), field('new'))
   for (const x of ['e3', 'e4']) {
     const gone = await refs.find(x).catch((e: unknown) => e) // the row's button too: another one took its place
     expect(gone).toMatchObject({ kind: 'stale' })
   }
+  expect((await refs.target({ px: { x: 30, y: 250 } })).sig).not.toBe(wifi.sig)
   expect((await refs.find('e5')).role).toBe('textbox') // it was typed into: the same field
 })
 

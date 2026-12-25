@@ -490,6 +490,8 @@ export const en = {
   'ap.denyStopTip': 'Denies this request and stops the turn: the agent does not go on',
   'ap.tool': 'Allow {tool}?',
   'ap.kitSave': 'Save this kit to your library? It goes to a host only after you approve it on the Kits page.',
+  'ap.deviceWhy': 'The agent says',
+  'ap.device': 'Let the agent use {name}?',
   'ap.mcpRelay': "Run MCP server {name} on this chat's host?",
   'ap.mcpRelayRemove': "Remove MCP server {name} from this chat's host?",
   'ap.mcpRelayReplace': 'Replace MCP server {name} ({layer})?',

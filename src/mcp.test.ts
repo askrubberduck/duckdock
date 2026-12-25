@@ -173,16 +173,13 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect([hints('review_request').readOnlyHint, hints('review_read').readOnlyHint]).toEqual([false, true])
   expect(await w.close()).toBe(0)
   // The Labs' screen: off, no tool of it; on, the agent looks unasked and is asked before it acts.
-  expect(tools.some((t) => t.name.startsWith('screen_'))).toBe(false)
+  const eyed = (t: { name: string }) => /^(screen|device)_/.test(t.name)
+  expect(tools.some(eyed)).toBe(false)
   const eyes = shim(me.mcp, { DUCKDOCK_MCP_SCREEN: '1' })
-  expect(
-    (await eyes.tools()).flatMap((t) => (t.name.startsWith('screen_') ? [[t.name, t.annotations.readOnlyHint]] : [])),
-  ).toEqual([
-    ['screen_look', true],
-    ['screen_logs', true],
-    ['screen_open', false],
-    ['screen_act', false],
-  ])
+  const seen = (await eyes.tools()).filter(eyed)
+  const acts = ['screen_open', 'screen_act', 'device_open', 'device_act']
+  expect(seen.map((t) => t.name)).toEqual(['screen_look', 'screen_logs', ...acts])
+  expect(seen.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(acts)
   expect(await eyes.close()).toBe(0)
   // Without trackers: no ticket tool, none callable.
   const none = shim(me.mcp, { DUCKDOCK_MCP_TICKETS: '', DUCKDOCK_MCP_WRITE: '' })

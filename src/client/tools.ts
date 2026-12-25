@@ -47,6 +47,8 @@ export const duckdockAsk = byBare({
   ticket_edit: 'ap.ticketEdit',
   kit_save: 'ap.kitSave',
   mcp_relay_put: 'ap.mcpRelay',
+  device_open: 'ap.device',
+  device_act: 'ap.device',
 } as const)
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
 const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
@@ -76,6 +78,7 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
   }
   const { tool } = a,
     k = duckdockAsk(tool) ?? (Object.hasOwn(QUESTION, tool) ? QUESTION[tool] : undefined)
+  if (k === 'ap.device') return t(k, { name: String((a.input as Record<string, unknown> | null)?.device ?? '') })
   if (k === 'ap.mcpRelay') {
     // hostd knows no name of its own host: the chat's host is the one the card stands in
     const o = (a.input && typeof a.input === 'object' ? a.input : {}) as Record<string, unknown>,
@@ -585,6 +588,7 @@ export function writeText(w: FactoryWrite): { target: string; text: string } {
 export function askWhat(input: unknown, tool = '') {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   if (bareToolName(tool) === 'mcp_relay_put') return relayLines(o)
+  if (duckdockAsk(tool) === 'ap.device') return deviceLines(o)
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
     str(o.command)
@@ -623,6 +627,17 @@ const relayLines = (o: Record<string, unknown>) => {
     `${t('mcp.repos')}: ${repos.includes('*') ? t('mcp.allShort') : repos.join(', ')}`,
   ].join('\n')
 }
+
+// A device call's ask: what hostd knows of it first. The agent's own words are in quotes, on one line each: they cannot
+// pass for hostd's.
+const deviceLines = ({ device: _, description, element, do: act, ...rest }: Record<string, unknown>) =>
+  [
+    [act, element].filter(Boolean).join(' '),
+    description !== undefined && `${t('ap.deviceWhy')}: ${JSON.stringify(description)}`,
+    ...Object.entries(rest).map(([k, v]) => `${k}: ${JSON.stringify(v)}`),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
 export { planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.

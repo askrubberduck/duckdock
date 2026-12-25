@@ -51,6 +51,7 @@ export interface Screen {
   // An agent's. go: called right before each input, with its place in the picture; it throws once the human has the screen.
   // clean: takes the secrets out, whatever it is given.
   tree(clean: Clean, under?: string): Promise<string>
+  target?(a: ScreenDo): Promise<{ sig: string; label: string }> // a device's: what the act would hit now
   shot(): Promise<Uint8Array | undefined> // a JPEG, a pixel for a CSS pixel; none: the page changes right now
   logs(clean: Clean): ScreenLog[] | Promise<ScreenLog[]>
   hand(a: ScreenDo, go: (at?: ScreenAgent['at']) => void): Promise<void>
@@ -76,8 +77,10 @@ export interface DevicePort extends ScreenPort {
 // An agent's call on its workspace's screen.
 type At<M extends 'screen.look' | 'screen.logs' | 'screen.open' | 'screen.act'> = Omit<
   Params<M>,
-  'token' | 'description'
-> & { workspace: WorkspaceId; by: SessionId }
+  'token' | 'description' | 'device'
+> & { workspace: WorkspaceId; by: SessionId; ask?: DeviceSay } // ask: the call is for the device
+// The human's word on a call for the device, by its name; element: what it would hit. It throws on a no.
+type DeviceSay = (device: string, element?: string) => Promise<void>
 
 // On the way to a viewer, unacked: past it, a new picture waits, and only the newest one goes then. Bytes, as a slow
 // network's queue is what makes a click late; two frames always, else a far viewer gets one a round trip.
@@ -157,6 +160,18 @@ export function createScreens(o: {
     e.turn = r.catch(() => {})
     return r
   }
+  const moved = () =>
+    new HostError(
+      'stale',
+      'another screen is open here now: nothing was done. screen_act acts on the web page, device_act on the device. To change the screen, call screen_open or device_open; then screen_look',
+    )
+  const deviceOf = (id: WorkspaceId) => {
+    const device = given.get(id)
+    if (!device)
+      throw new HostError('refused', 'the human opened no device here: ask them to open one on the Screen tab')
+    return device
+  }
+  const nameOf = async (device: string) => (await o.devices.list()).find((d) => d.id === device)?.name ?? device
   const there = (id: WorkspaceId, by?: SessionId) => {
     const w = o.workspace(id),
       key = keyOf(w.id, used.get(w.id)),
@@ -258,16 +273,18 @@ export function createScreens(o: {
         page: clean(await s.settled()),
         logs: (await s.logs(clean)).filter((l) => !errors || l.kind === 'error' || l.kind === 'failed'),
       })),
-    async open({ workspace, by, url, app, on, go, size }: At<'screen.open'>): Promise<ScreenPage> {
+    async open({ workspace, by, url, app, ask, go, size }: At<'screen.open'>): Promise<ScreenPage> {
       const w = o.workspace(workspace),
-        device = on === 'browser' ? '' : on === 'device' ? given.get(w.id) : (used.get(w.id) ?? '')
-      if (device === undefined)
-        throw new HostError('refused', 'the human opened no device here: ask them to open one on the Screen tab')
+        device = ask ? deviceOf(w.id) : ''
+      if (ask) {
+        await ask(await nameOf(device))
+        if (given.get(w.id) !== device) throw moved()
+      }
       if (!device && !url && !open.has(keyOf(w.id))) (used.set(w.id, ''), there(w.id))
       const e = entry(w, SCREEN_SIZES[size ?? 'computer'], device, url && '')
       seen.set(by, keyOf(w.id, device))
       return inTurn(e, async (s) => {
-        free(e)
+        if (!ask) free(e) // the human's yes is newer than their last touch
         hand(e, {})
         if (size) s.act({ do: 'size', ...SCREEN_SIZES[size] })
         if (app) await s.start(app)
@@ -276,14 +293,30 @@ export function createScreens(o: {
         return s.settled()
       })
     },
-    async act({ workspace, by, ...a }: At<'screen.act'>): Promise<ScreenPage> {
-      const e = there(workspace),
-        was = seen.get(by)
-      if (was && open.get(was) !== e)
-        throw new HostError('stale', 'another screen is open here now: nothing was done. Call screen_look first')
+    async act({ workspace, by, ask, ...a }: At<'screen.act'>): Promise<ScreenPage> {
+      const mine = () => {
+        const e = there(workspace),
+          was = seen.get(by)
+        if (open.get(keyOf(workspace, ask ? deviceOf(workspace) : '')) !== e || (was && open.get(was) !== e))
+          throw moved()
+        return e
+      }
+      const e = mine()
+      if (!ask)
+        return inTurn(e, async (s) => {
+          free(e)
+          await s.hand(a, (at) => (free(e), hand(e, at ? { at } : {})))
+          return s.settled()
+        })
+      // The answer may take minutes: the act goes only where the human said yes to.
+      const target = (s: Screen) => s.target!(a),
+        was = await inTurn(e, target)
+      await ask(await nameOf(deviceOf(workspace)), was.label)
+      if (mine() !== e) throw moved()
       return inTurn(e, async (s) => {
-        free(e)
-        await s.hand(a, (at) => (free(e), hand(e, at ? { at } : {})))
+        if ((await target(s)).sig !== was.sig)
+          throw new HostError('stale', 'the screen changed before the human answered: nothing was done. Look again')
+        await s.hand(a, (at) => hand(e, at ? { at } : {}))
         return s.settled()
       })
     },
