@@ -4,8 +4,10 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { callable, threadActs, threadsOn, useThreads } from '../client/artifacts.ts'
+import { installKey, installOf } from '../client/installs.ts'
 import { msg } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
+import type { Installable } from '../install-cmd.ts'
 import {
   isKind,
   pageOf,
@@ -23,6 +25,7 @@ import {
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { SentImage } from './attach.tsx'
+import { InstallButton } from './install-button.tsx'
 import { isPhone, touch } from './phone.tsx'
 import { ScreenConsole } from './screen-console.tsx'
 import { useEcho } from './screen-echo.tsx'
@@ -30,7 +33,7 @@ import { barAddress, screenInput, shortAddress, webAddress } from './screen-inpu
 import { marksOf, ScreenPins } from './screen-pins.tsx'
 import { type Player, screenPlayer } from './screen-player.ts'
 import type { QuoteActs } from './sel-pop.tsx'
-import { copy, isRemote } from './tauri.ts'
+import { isRemote } from './tauri.ts'
 import { Threads } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip, MenuButton } from './ui/menu.tsx'
@@ -46,13 +49,6 @@ const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // host
 const RESIZE_MS = 200
 const LOGS_MAX = 300 // lines of the console
 
-const INSTALL: Record<string, string> = {
-  'linux-x64':
-    'curl -fLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install ./google-chrome-stable_current_amd64.deb',
-  'darwin-arm64': 'brew install --cask google-chrome',
-  'darwin-x64': 'brew install --cask google-chrome',
-}
-
 export function ScreenPane({
   client,
   host,
@@ -63,6 +59,7 @@ export function ScreenPane({
   ports,
   named,
   comment,
+  install,
 }: {
   client: WsClient
   host: string
@@ -70,6 +67,7 @@ export function ScreenPane({
   workspace: Workspace
   ask: ScreenAsk
   active: boolean
+  install: (t: Installable) => void
   ports: string[] // what listens in the workspace, as addresses on its host
   named: (at: string) => void // the page's short address, for the tab
   comment?: Pick<QuoteActs, 'reply'> & { session: SessionId } // the chat that a comment goes to; none: no comments
@@ -542,7 +540,8 @@ export function ScreenPane({
           {error ? (
             <Fails
               error={error}
-              install={INSTALL[platform]}
+              host={host}
+              install={install}
               retry={() => setTries((n) => n + 1)}
             />
           ) : phase === 'opening' ? (
@@ -595,9 +594,26 @@ export function ScreenPane({
   )
 }
 
-// The screen does not open: what the host lacks and the command for it, else the error itself.
-function Fails({ error, install, retry }: { error: unknown; install?: string; retry: () => void }) {
+// The screen does not open: what the host lacks with its install, else the error itself. Once installed it opens.
+function Fails({
+  error,
+  host,
+  install,
+  retry,
+}: {
+  error: unknown
+  host: string
+  install: (t: Installable) => void
+  retry: () => void
+}) {
   const need = isKind(error, 'browser') ? 'browser' : isKind(error, 'sandbox') ? 'sandbox' : undefined
+  const key = installKey(host, 'chrome'),
+    x = installOf(key),
+    ran = useRef(false)
+  useEffect(() => {
+    if (need && ran.current && !x) retry()
+    ran.current = !!x
+  }, [!!x])
   return (
     <div
       className="screen-note"
@@ -605,16 +621,14 @@ function Fails({ error, install, retry }: { error: unknown; install?: string; re
     >
       <b>{t(need ? `screen.${need}` : 'screen.failed')}</b>
       <span className="muted">{need ? t(`screen.${need}Note`) : msg(error)}</span>
-      {need && install && <code>{install}</code>}
       <div className="hstack gap-2">
-        {need && install && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => void copy(install)}
-          >
-            {t('screen.copy')}
-          </button>
+        {need && (
+          <InstallButton
+            host={host}
+            tool="chrome"
+            label={t('screen.install')}
+            install={install}
+          />
         )}
         <button
           type="button"

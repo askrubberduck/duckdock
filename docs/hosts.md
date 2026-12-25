@@ -144,9 +144,11 @@ cases, this runs:
 | grok | xAI's installer, `https://x.ai/cli/install.sh` (run with bash) | no | the installer's own folder |
 | gh | GitHub's release archive for the host's platform, checked against the release's checksums file | no | `~/.local/bin/gh` |
 | glab | GitLab's release archive for the host's platform, checked against the release's checksums file | no | `~/.local/bin/glab` |
+| chrome | Google's package `google-chrome-stable`: .deb with apt, .rpm with dnf or yum; `chromium` with apk, pacman or zypper; on macOS, Homebrew's cask | yes on Linux (none as root); no on macOS | the system's |
+| adb | the package manager's `adb` or `android-tools`; on macOS, Homebrew's `android-platform-tools` | yes on Linux (none as root); no on macOS | the system's |
 | git, tmux | the system's package manager: apt, dnf, yum, apk, pacman or zypper; on macOS, Homebrew | yes on Linux (none as root); no on macOS | the system's |
 
-- The installers need curl or wget. The gh and glab installers need curl. The claude, opencode, antigravity and grok
+- The installers need curl or wget. The gh, glab and Chrome installers need curl. The claude, opencode, antigravity and grok
   installers need bash.
 - An agent picks its executable from the PATH that it runs with. A `PATH` in Settings › Environment, or in an agent's
   env, wins over hostd's PATH. A wrapper or another installation that you set there thus stays in use.

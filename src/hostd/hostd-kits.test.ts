@@ -852,6 +852,17 @@ setup = "${fzf}"
       expect(apt.log()).toEqual(['fd-find', 'golang'])
       expect(readFileSync(ran, 'utf8')).toBe('one\n')
 
+      // an installer of duckdock's that needs sudo's password asks for the terminal, as a package does
+      const fakes = { uname: '[ "$1" = -m ] && echo x86_64 || echo Linux', id: 'echo 1000', curl: 'true' }
+      for (const [n, body] of Object.entries({ ...fakes, sudo: 'exit 1' }))
+        writeFileSync(join(user, 'fake-apt', n), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+      await send(kit({}, 'name = "web"\n[tools]\nitems = ["chrome"]\n'))
+      await until(async () =>
+        (await c.call<{ kits: { tools: KitTool[] }[] }>('kit.status')).kits.some((k) =>
+          k.tools.some((x) => x.name === 'chrome' && x.state === 'password'),
+        ),
+      )
+
       await s.stop()
       const c2 = await client((await start(home)).path)
       expect(new Set(Object.values(await states(c2)))).toEqual(new Set(['ok']))
@@ -968,6 +979,8 @@ test("a kit's MCP server is under the host's: the host's of its name wins", asyn
 
 test('a library snapshot carries its kits, ready versions, hosts and approvals; a pending library takes no change', async () => {
   const { c, user } = await rig()
+  await c.call('library.state')
+  expect(existsSync(join(user, '.duckdock/kits'))).toBe(false) // a look makes no library: an agent's kit tools go by the folder
   const TOOLS = 'name = "vk-base"\n[tools]\npkg = [{ name = "sh", cmd = "sh" }]\n'
   const a = await lib(c, kit(SKILL, TOOLS))
   await c.call('kit.approve', { name: 'vk-base', exec: a.exec })

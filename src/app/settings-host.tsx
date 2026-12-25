@@ -249,7 +249,7 @@ function SystemSec({ h }: { h: HostState }) {
 }
 
 // The host tab's system tools: the agents have their own page, the kit's tools install through Prepare the server.
-const HOST_TOOLS = [...SCM_TOOLS, 'tmux'] as const
+const HOST_TOOLS = [...SCM_TOOLS, 'tmux', 'chrome', 'adb'] as const
 
 // A host's tabs: its overview (system, hostd, tools, danger), its ssh (ConnectionPage) and its environment (EnvTab).
 export type HostTab = 'overview' | 'ssh' | 'env'
@@ -431,46 +431,48 @@ export function OverviewTab({
             cols="minmax(80px, 0.7fr) minmax(240px, 2fr) minmax(160px, 1.6fr)"
             head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
           >
-            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
-              <ListRow
-                key={tool}
-                id={tool}
-                name={tool}
-                cells={[
-                  <span
-                    key="tool"
-                    className="mono"
-                    title={x?.path}
-                  >
-                    {tool}
-                  </span>,
-                  // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
-                  h.connected ? (
-                    <Version
-                      key="v"
-                      host={h.name}
-                      tool={tool}
-                      x={x}
-                      install={install}
-                    />
-                  ) : x?.version ? (
+            {HOST_TOOLS.filter((x) => x in st.tools)
+              .map((tool) => ({ tool, x: st.tools[tool] }))
+              .map(({ tool, x }) => (
+                <ListRow
+                  key={tool}
+                  id={tool}
+                  name={tool}
+                  cells={[
                     <span
-                      key="v"
+                      key="tool"
                       className="mono"
-                      title={x.version}
+                      title={x?.path}
                     >
-                      {x.version}
-                    </span>
-                  ) : (
-                    '—'
-                  ),
-                  <ListStatus
-                    key="state"
-                    {...hostToolLook(h, x, isForgeCli(tool) ? { auth: loginAuth(st, tool), cli: tool } : undefined)}
-                  />,
-                ]}
-              />
-            ))}
+                      {tool}
+                    </span>,
+                    // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
+                    h.connected ? (
+                      <Version
+                        key="v"
+                        host={h.name}
+                        tool={tool}
+                        x={x}
+                        install={install}
+                      />
+                    ) : x?.version ? (
+                      <span
+                        key="v"
+                        className="mono"
+                        title={x.version}
+                      >
+                        {x.version}
+                      </span>
+                    ) : (
+                      '—'
+                    ),
+                    <ListStatus
+                      key="state"
+                      {...hostToolLook(h, x, isForgeCli(tool) ? { auth: loginAuth(st, tool), cli: tool } : undefined)}
+                    />,
+                  ]}
+                />
+              ))}
           </List>
         )}
       </Sec>

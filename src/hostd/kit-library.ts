@@ -22,6 +22,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
+import { itemsNeed } from '../client/setup-kit.ts'
 import { asGroupId, asMachineId } from '../ids.ts'
 import {
   groupsJson,
@@ -231,10 +232,15 @@ export function createKitLibrary(o: {
       return { holds: true, needs: LIBRARY_FORMAT }
     }
   }
-  // As the marks' rules take it.
+  // As the marks' rules take it; a kit that does not read takes the newest format.
   const contents = (): rules.Held => {
     const g = groupsHeld()
-    return { holds: g.holds || holds(), needs: g.needs }
+    let items: number | undefined = LIBRARY_FORMAT
+    try {
+      const kits = existsSync(o.dir()) ? names() : [] // names() makes the folder, and here() goes by it
+      items = itemsNeed(kits.flatMap((n) => [kitAt(n)?.manifest, readyAt(n)?.manifest]))
+    } catch {}
+    return { holds: g.holds || holds(), needs: items ?? g.needs }
   }
   const readyAt = (name: string) => readAt(name, ready(name))
   // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).

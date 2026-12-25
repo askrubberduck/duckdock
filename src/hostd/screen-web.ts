@@ -8,7 +8,6 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
-import { installedBrowsers } from '../client/browser.ts'
 import {
   HostError,
   type ProjectId,
@@ -23,11 +22,12 @@ import {
   SCREEN_TILE,
 } from '../protocol.ts'
 import { type Cdp, createCdp } from './cdp.ts'
-import { killGroup, quiet, userHome, within } from './proc.ts'
+import { killGroup, quiet, within } from './proc.ts'
 import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
 import { createPins, PINS_IN_PAGE } from './screen-pins.ts'
 import type { Screen, ScreenAct, ScreenPort, ScreenSize } from './screens.ts'
+import { toolPath } from './tool-path.ts'
 
 const RETELL_MS = 100,
   BLANK_MS = 5000,
@@ -204,7 +204,7 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
   let stopped = false
 
   async function launch(project: ProjectId): Promise<Browser> {
-    const exe = installedBrowsers(process.platform, userHome())[0]?.exe
+    const exe = toolPath('chrome')
     if (!exe) throw new HostError('browser', 'no Chrome on this host')
     mkdirSync(profile(project), { recursive: true, mode: 0o700 })
     const p = spawn(exe, [...FLAGS, `--user-data-dir=${profile(project)}`, 'about:blank'], {

@@ -28,6 +28,7 @@ import {
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
+import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import type { useChanges } from '../changes.tsx'
@@ -201,6 +202,7 @@ export type ChangesAndTermsActions = {
   setView: (v: string) => void
   fileMenu: FileMenus['fileMenu']
   dots: (items: () => MenuItems) => JSX.Element
+  install: ToolActs['install']
 }
 
 // The window's: the connection, the workspace's host, the workspace archived. Once, over the main area's groups.
