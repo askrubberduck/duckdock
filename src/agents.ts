@@ -21,6 +21,8 @@ export interface AgentTraits {
   anthropic: boolean
   // It has a plan mode: it reads and plans, and changes nothing until it ends.
   plan: boolean
+  // Or the pick that is its plan mode: AgentOption id -> value id (planning).
+  planPick?: Record<string, string>
   // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
   reviews: boolean
   // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
@@ -234,6 +236,7 @@ export const AGENT_TRAITS = {
     homeDir: null,
     anthropic: false,
     plan: false,
+    planPick: { agent: 'plan' },
     reviews: false,
     transcripts: false,
     commands: true,
@@ -398,6 +401,12 @@ export const remoteCheck = (a: AgentKind, p: { on: boolean }, open: boolean) => 
 }
 // Whether a client shows the Remote Control switch; on for another agent's chat (a hostd before 0.13.0): to turn it off.
 export const canRemote = (s: Pick<Session, 'agent' | 'remote'>) => AGENT_TRAITS[s.agent].remote || !!s.remote
+
+// The chat's agent plans and changes nothing: duckdock's plan mode, or the agent's own pick for it.
+export const planning = (s: Pick<Session, 'agent' | 'plan' | 'options'>) => {
+  const { planPick }: AgentTraits = AGENT_TRAITS[s.agent]
+  return !!s.plan || Object.entries(planPick ?? {}).some(([id, v]) => s.options?.[id] === v)
+}
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.
 export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS, t)

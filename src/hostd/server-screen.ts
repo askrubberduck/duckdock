@@ -1,4 +1,5 @@
 // hostd's handlers of a workspace's screen (server.ts): its viewers', and its agents' (the MCP tools screen_*).
+import { planning } from '../agents.ts'
 import { type DeviceAsk, HostError, type Session } from '../protocol.ts'
 import type { createScreens } from './screens.ts'
 import type { Handlers, Sock } from './server.ts'
@@ -22,7 +23,7 @@ export const screenHandlers = (o: {
   const actor = (token: string) => {
     const s = agent(token)
     if (o.reads(s)) throw new HostError('refused', 'a chat that only reads does not act on the screen')
-    if (s.plan)
+    if (planning(s))
       throw new HostError('refused', 'this chat is in plan mode: it only looks at the screen. Put the act in the plan')
     return s
   }

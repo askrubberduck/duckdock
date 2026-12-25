@@ -62,6 +62,10 @@ test("mcp.agent_put: a bypass chat's put waits for the human, lands in the host 
     await expect(c.call('screen.act', { token, description: 'pay', do: 'click' })).rejects.toThrow('plan mode')
     expect(await asks()).toHaveLength(1)
     await c.call('session.configure', { session: chat.id, plan: false })
+    // opencode's own Plan is plan mode too
+    const oc = { workspace: w.id, agent: 'opencode', permission: 'bypass', options: { agent: 'plan' }, prompt: 'hi' }
+    await waitStatus(c, (await c.call<Session>('session.create', oc)).id, 'idle')
+    await expect(c.call('screen.open', { ...go, token: a.tokens.at(-1)! })).rejects.toThrow('plan mode')
     await expect(c.call('screen.open', go)).rejects.toThrow('opened no device')
     const size = { width: 400, height: 600, touch: true, codecs: [] }
     await expect(c.call('screen.attach', { workspace: w.id, ...size, device: 'android:s1' })).rejects.toThrow()

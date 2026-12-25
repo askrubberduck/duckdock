@@ -20,6 +20,7 @@ paths:
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
   kind `refused`. A paired device cannot open a device's screen (`remote.ts`).
 - A chat that only reads or is in plan mode looks, and hostd refuses its `screen.open` and `screen.act` (`actor`).
+  Plan mode is `planning` (`src/agents.ts`): opencode's Plan agent counts.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and
   shows the element that the act would hit. After the answer that element must still be there, else kind `stale`. `screen_open` and `screen_act` never reach a device.
 - hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never

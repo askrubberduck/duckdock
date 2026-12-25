@@ -627,6 +627,9 @@ test("write: a worktree of its own, the parent's rights and no more; none from p
   await expect(r.go(me.token, { write: true, workspace: 'same' })).rejects.toThrow('a new workspace')
   const planner = await r.chat('ask', true)
   await expect(r.go(planner.token, { write: true })).rejects.toThrow('plan mode')
+  const oc = await r.chat('ask', false, 'opencode') // its own Plan is plan mode too
+  await r.c.call('session.configure', { session: oc.id, options: { agent: 'plan' } })
+  await expect(r.go(oc.token, { write: true })).rejects.toThrow('plan mode')
   // a subchat starts none
   const kid = await r.taken(1)
   await expect(r.go(kid.o.mcp!.env.DUCKDOCK_MCP_TOKEN!)).rejects.toThrow('starts no subchats')
