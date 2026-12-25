@@ -4,9 +4,9 @@ import { bytes } from '../../client/archive-rule.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { installKey, installOf, versionLook } from '../../client/installs.ts'
+import { installKey, installOf, newerOf, updateAll, versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
-import { AGENT_NAME, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
+import { AGENT_NAME, autoUpdateWord, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
@@ -437,7 +437,7 @@ function installRow(
   x: { version?: string | null } | null | undefined,
   go: () => unknown,
 ): Item {
-  // The app's Version (client/installs.ts versionLook): ↑ a newer one, ↓ missing, a spinner and the target while it
+  // The app's Version (client/installs.ts versionLook): ↓ a newer one or missing, a spinner and the target while it
   // runs, a red ! with the error once it failed (enter: its log).
   const v = versionLook(host, tool, x)
   const cur = v.current ?? '—'
@@ -486,7 +486,6 @@ function installRow(
         ],
       ],
     }
-  const arrow = v.state === 'missing' ? '↓' : '↑'
   return {
     id: `install/${tool}`,
     left: tool,
@@ -496,12 +495,48 @@ function installRow(
     lines: [
       [
         [`${tool}  ${cur} `, C.text],
-        [arrow, C.ok],
+        ['↓', C.ok],
         [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}${v.channel ? ` · ${t(`channel.${v.channel}`)}` : ''}`, C.dim],
       ],
     ],
   }
 }
+// Update all, while there is a newer tool or agent, and the host's rule for updates by hostd itself: what the human
+// types is the setting's own text, hostd's schema refuses another.
+function autoUpdateItems(
+  { host, autoUpdate }: { host: string } & Partial<Pick<HostInfo, 'autoUpdate'>>,
+  { call, run, setPop, reread }: { call: Client['call']; run: Run; setPop: SetPop } & Pick<HostInfo, 'reread'>,
+): Item[] {
+  const n = newerOf(host).list.length
+  const own = autoUpdate?.own,
+    save = (q: string) =>
+      call(host, 'settings.setHost', { patch: { autoUpdate: q.trim() || null } }).then(() => reread(host))
+  return [
+    ...(n
+      ? [
+          {
+            id: 'updateAll',
+            left: t('autoUpdate.all', { n }),
+            right: '⏎',
+            keep: true,
+            run: () => run(updateAll({ call }, host)),
+          },
+        ]
+      : []),
+    ...(autoUpdate?.host === host
+      ? [
+          {
+            id: 'autoUpdate',
+            left: `${t('autoUpdate.title')}: ${autoUpdateWord(own ?? autoUpdate.app ?? 'off')}${own ? '' : ` (${t('autoUpdate.asGroup')})`}`,
+            right: '⏎',
+            run: () =>
+              setPop((m) => ({ k: 'rename', text: t('autoUpdate.prompt'), q: own ?? '', up: m ?? undefined, save })),
+          },
+        ]
+      : []),
+  ]
+}
+
 // The host popup's rows, by group: the host (versions, the machine's facts, its load, a browser through a remote host,
 // a root hostd's fix), its agents' sign-in, its own settings (group, history, hub, MCP servers, the factory's with its
 // lab on), then installs and updates. Each row that runs has an id: the popup opens on one, and the facts load above it.
@@ -522,9 +557,10 @@ export function hostItems(
     procs,
     terms,
     sandbox,
+    autoUpdate,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox' | 'autoUpdate'>>,
   {
     call,
     run,
@@ -659,6 +695,7 @@ export function hostItems(
               run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
             ),
           ),
+        ...autoUpdateItems({ host, autoUpdate }, { call, run, setPop, reread }),
         ...updateItems({ update }, { selfUpdate, check }),
       ],
     ],

@@ -101,6 +101,8 @@ export function useHostInfo(m: HostInfoModel) {
     hubSv = hub ? pv.known[hub] : undefined
   // the host popup's history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
   const keep = sysHost && sv ? { host: sysHost, own: sv.host.retentionDays, app: sv.app?.retentionDays } : null
+  // its update rule: the host's own, and its group's or every host's
+  const autoUpdate = sysHost && sv ? { host: sysHost, own: sv.host.autoUpdate, app: sv.app?.autoUpdate } : null
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
   const blocked = sysHost && sv ? { host: sysHost, agents: rootBlocked(sv.host, sv.app?.env) } : null
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
@@ -218,6 +220,7 @@ export function useHostInfo(m: HostInfoModel) {
     sys,
     missing,
     keep,
+    autoUpdate,
     sandbox,
     // a change of the host's settings there: its answer read again
     reread: (h: string) => pv.read(h).then(() => {}),

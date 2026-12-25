@@ -518,6 +518,7 @@ export function App({ deps }: { deps: AppDeps }) {
     loadSignin: host.loadSignin,
     reread: host.reread,
     keep: host.keep,
+    autoUpdate: host.autoUpdate,
     sandbox: host.sandbox,
     group: host.group,
     setGroup: host.setGroup,

@@ -3,13 +3,11 @@
 // Its reads (system, ports, tool updates, status) live while it is open.
 import { useEffect } from 'react'
 
-import { versionLook } from '../../client/installs.ts'
 import { portUrl } from '../../client/ports.ts'
-import { loadUpdates, needStatus, peekStatus, useHostLoad } from '../../client/scope.ts'
+import { loadUpdates, needStatus, useHostLoad } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { INSTALLABLE, type Installable } from '../../install-cmd.ts'
-import type { Session, ToolStatus } from '../../protocol.ts'
+import type { Session } from '../../protocol.ts'
 import { hostActs, markCounts, type HostActions } from '../items/host.tsx'
 import { Link } from '../markdown.tsx'
 import { hostSt, MarkGlyph } from '../marks.tsx'
@@ -17,10 +15,10 @@ import { Elapsed } from '../ui/elapsed.tsx'
 import { HostLoad } from '../ui/host-load.tsx'
 import { type Anchor, Popover } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
+import { HostUpdate } from '../ui/version.tsx'
 
 export type HostCardActions = Pick<HostActions, 'client' | 'setDialog' | 'settings'> & {
   pickChat: (host: string, s: Session) => void
-  install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
 }
 
 export function HostCard({
@@ -34,7 +32,7 @@ export function HostCard({
   close: () => void
   acts: HostCardActions
 }) {
-  const { client, pickChat, install, settings } = acts
+  const { client, pickChat, settings } = acts
   const { reconnect, restart, restartLabel, browser } = hostActs(h, acts)
   const { dot, word } = hostSt(h)
   const load = useHostLoad(h.name, 'system', h.connected)?.load ?? []
@@ -42,15 +40,6 @@ export function HostCard({
   useEffect(() => {
     if (h.connected) void (loadUpdates(client, h.name), needStatus(client.call, h.name))
   }, [h.name, h.connected])
-  // the tools with a newer version and no update under way (versionLook's avail)
-  const st = h.connected ? peekStatus(h.name) : undefined
-  const newer = st
-    ? INSTALLABLE.flatMap((tool) => {
-        const l = versionLook(h.name, tool, st.tools[tool])
-        return l.state === 'avail' ? [{ tool, v: l.next }] : []
-      })
-    : []
-  const updateAll = () => newer.forEach(({ tool }) => install(h.name, tool, { via: st?.tools[tool]?.via }))
   const go = (f: () => unknown) => () => (close(), f())
   return (
     <Popover
@@ -88,14 +77,11 @@ export function HostCard({
           </span>
         )}
         <span className="acts">
-          {newer.length > 0 && (
-            <IconButton
-              icon="arrowDown"
-              className="accent pip"
-              label={t('hostCard.update', { list: newer.map((x) => `${x.tool} ${x.v}`).join(', ') })}
-              onClick={go(updateAll)}
-            />
-          )}
+          <HostUpdate
+            h={h}
+            call={client.call}
+            done={close}
+          />
           {h.connected && (
             <IconButton
               icon="refresh"

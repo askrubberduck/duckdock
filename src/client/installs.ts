@@ -4,12 +4,12 @@
 // with the frontend's steps, for its own ops and another client's alike.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
+import { INSTALLABLE, type Installable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type Tool, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
 import { clear, notify } from './notices.ts'
-import { peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
+import { peekStatus, peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
 import { ANSI, changed, msg } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -261,6 +261,22 @@ export function dropInstall(key: string) {
   changed()
   void client?.call(x.host, 'host.opDrop', { key: x.op.key }).catch(() => {})
 }
+
+// The tools and agents of a host with a newer version and no update under way (versionLook's avail), for its Update
+// all; tip: them with their versions.
+export function newerOf(host: string) {
+  const st = peekStatus(host)
+  const list = st
+    ? INSTALLABLE.flatMap((tool) => {
+        const x = st.tools[tool],
+          l = versionLook(host, tool, x)
+        return l.state === 'avail' ? [{ tool, v: l.next, via: x?.via }] : []
+      })
+    : []
+  return { list, tip: t('hostCard.update', { list: list.map((x) => `${x.tool} ${x.v}`).join(', ') }) }
+}
+export const updateAll = (c: Pick<Client, 'call'>, host: string) =>
+  Promise.all(newerOf(host).list.map(({ tool, via }) => install(c, host, tool, { via })))
 
 // A tool to (re)install: missing, or still on a v1 where only v2 works (opencode).
 export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) =>

@@ -1160,7 +1160,7 @@ function App({ client }: { client: WsClient }) {
             h={openHost}
             at={hostOpen.at}
             close={() => setHostOpen(null)}
-            acts={{ client, setDialog, settings, pickChat, install }}
+            acts={{ client, setDialog, settings, pickChat }}
           />
         )}
         {dialogs(dialogsModel, dialogsActs)}

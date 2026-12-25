@@ -44,7 +44,7 @@ import {
   placeOf,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
-import type { ArchiveSettings } from '../settings-schema.ts'
+import type { ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
@@ -400,6 +400,9 @@ export const projectInherit = (copy: boolean, origin: boolean, back = t('setting
 // Days or never (archive clean, retentionDays; undefined: never), and checkpoints' every or off, as both frontends say them.
 export const daysWord = (v: number | 'off' | undefined) =>
   v === undefined || v === 'off' ? t('archive.neverBox') : t('archive.days', { n: v })
+// When hostd updates the tools by itself (AutoUpdate), as both frontends say it.
+export const autoUpdateWord = (v: AutoUpdate) =>
+  v === 'off' || v === 'quiet' ? t(`autoUpdate.${v}`) : t('autoUpdate.at', { time: v.replace('-', '–') })
 export const cpWord = (c: { on?: boolean; every?: number } | undefined) =>
   c?.on ? t('archive.cpEvery', { n: c.every ?? CHECKPOINT_EVERY }) : t('archive.cpOff')
 // A host's archive by its last run, both frontends' row status: off, restoring, running, failed (since its last try),

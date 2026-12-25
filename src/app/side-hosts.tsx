@@ -1,17 +1,19 @@
 /** @jsxImportSource react */
 // The rail's host switcher (main.html .host-pop): a filter, the online and offline counts, a row per host (picking one
-// switches, its status button opens its card), then the current host's menu and Add host (items/host.tsx switcherItems).
-import { useState } from 'react'
+// switches, its arrow updates its tools and agents, its status button opens its card), then the current host's menu and Add host (items/host.tsx switcherItems).
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { loadUpdates, needStatus } from '../client/scope.ts'
 import { state } from '../client/store.ts'
-import type { HostState } from '../client/types.ts'
+import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { markCounts } from './items/host.tsx'
 import { hostSt, MarkGlyph } from './marks.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
+import { HostUpdate } from './ui/version.tsx'
 
 // A host's chats by mark, or why it is off line (shown only: the row's dot names it).
 const HostMarks = ({ h }: { h?: HostState }) =>
@@ -42,12 +44,14 @@ export function HostSwitch({
   otherN,
   items,
   card,
+  call,
 }: {
   curH?: HostState
   curHost: string
   otherN: number
   items: () => MenuItems
   card: (host: string, at: DOMRect) => void
+  call: Client['call']
 }) {
   const [at, setAt] = useState<DOMRect | null>(null),
     [q, setQ] = useState(''),
@@ -57,7 +61,11 @@ export function HostSwitch({
     cut = all.indexOf(null),
     hosts = (cut < 0 ? all : all.slice(0, cut)).filter((x) => !!x && x.label.toLowerCase().includes(q.toLowerCase())),
     rest = cut < 0 ? [] : all.slice(cut + 1)
-  const on = state.hosts.filter((h) => h.connected).length,
+  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  useEffect(() => {
+    if (at) for (const h of up) void (loadUpdates({ call }, h), needStatus(call, h))
+  }, [!!at, up.join(' ')])
+  const on = up.length,
     off = state.hosts.length - on
   const pop = at && (
     <Popover
@@ -91,7 +99,7 @@ export function HostSwitch({
         {off > 0 && <span className="err">{t('side.offline', { n: off })}</span>}
       </div>
       {hosts.map((it) => (
-        // a row: the host's button switches to it; its reconnect and status buttons sit beside it
+        // a row: the host's button switches to it; its reconnect, update and status buttons sit beside it
         <div
           key={it!.label}
           title={it!.title}
@@ -111,6 +119,10 @@ export function HostSwitch({
             <HostMarks h={state.hosts.find((h) => h.name === it!.label)} />
           </button>
           {it!.end}
+          <HostUpdate
+            h={state.hosts.find((h) => h.name === it!.label)}
+            call={call}
+          />
           <IconButton
             icon="activity"
             label={t('cmd.status')}

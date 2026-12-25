@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
+import { newerOf, updateAll } from '../client/installs.ts'
 import { groupList, kitSource } from '../client/kit-look.ts'
 import { setHostGroup, useGroups, useHostGroups } from '../client/kit-reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
@@ -23,6 +24,7 @@ import {
   SCM_TOOLS,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { AutoUpdateRow } from './auto-update.tsx'
 import { checkState, checkLabel, CheckList, useCheck } from './hostform-check.tsx'
 import { cmdOf, formErrors, formOf, HostForm } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -310,6 +312,8 @@ export function OverviewTab({
   const [prep, setPrep] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const rs = useSave()
+  const { v, setHost } = useHostSettings(client, h)
+  const newer = h.connected ? newerOf(host) : undefined
   return (
     <>
       <GroupSec
@@ -384,6 +388,15 @@ export function OverviewTab({
         head={
           <>
             <span className="grow" />
+            {!!newer?.list.length && (
+              <button
+                className="btn sm solid"
+                title={newer.tip}
+                onClick={() => void updateAll(client, host)}
+              >
+                {t('autoUpdate.all', { n: newer.list.length })}
+              </button>
+            )}
             <button
               className="btn sm ghost"
               onClick={toAgents}
@@ -399,6 +412,13 @@ export function OverviewTab({
           </>
         }
       >
+        <AutoUpdateRow
+          own={v?.host.autoUpdate}
+          inherited={v?.app?.autoUpdate}
+          over={{ own: t('env.own'), inherit: t('autoUpdate.asGroup') }}
+          disabled={!h.connected || !v}
+          save={(autoUpdate) => setHost({ autoUpdate })}
+        />
         <Err
           e={h.connected ? stErr : ''}
           retry={recheck}
