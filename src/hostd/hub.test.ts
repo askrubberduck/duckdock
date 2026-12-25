@@ -40,6 +40,7 @@ import {
   servers,
   start,
   temp,
+  tracker,
   until,
   waitStatus,
 } from './hostd-harness.ts'
@@ -521,6 +522,7 @@ async function hubOf(
     key: async () => KEY,
     call: o.call ? o.call(real) : real,
     members: () => Object.keys(ms).map((name) => ({ name, connected: !o.off?.has(name) })),
+    me: () => '', // its own line: none here
     log: () => {},
   })
   for (const [name, c] of Object.entries(conns))
@@ -894,6 +896,41 @@ test('a key on two members at activation is one conflict row; every claim of it 
 
 const OPEN = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
 
+test("a hub's own line is one of its members: its intake ticket and a member's own one each stay on one line", async () => {
+  const hub = await line('hang', { intake: { status: 'Ready' }, wip: 2 })
+  const home = await temp(),
+    user = await temp(),
+    src = join(await temp(), 'src')
+  writeFileSync(join(dir, 'm9.home'), home)
+  writeFileSync(join(dir, 'm9.env'), `export HOME=${user}; export CLAUDE_CONFIG_DIR=${user}/claude\n`)
+  await git(user, ['clone', '-q', (await git(hub.src, ['remote', 'get-url', 'origin'])).trim(), src])
+  await hub.c.call('hub.set', { members: [member('m9')], epoch: 1, self: 'hubbox' })
+  await until(async () => (await info(hub.c)).hub?.[0]?.connected === true, 20_000)
+  const c = await client(join(home, 'hostd.sock'))
+  const p = await c.call<Project>('project.add', { path: src })
+  await c.call('settings.setLocal', {
+    project: p.id,
+    patch: { factory: { on: true, foreman: { model: false }, intake: { status: 'Ready' } } },
+  })
+  const tk = await tracker(c)
+  const on = (key: string) =>
+    c.call('factory.enqueue', { project: p.id, key }).catch((e: unknown) => e as HostError) as Promise<unknown>
+  const holder = (e: unknown) => [isKind(e, 'claimed'), (e as HostError).host]
+
+  for (const t of [tk, hub.tk]) t.put('ENG-2', 'Waits.', { blockedBy: [OPEN] }) // queued, never started
+  await until(async () => ((await on('ENG-2')) instanceof Error ? null : true), 20_000, 'm9 joined, the origin active')
+  expect(holder(await enq(hub, 'ENG-2'))).toEqual([true, 'm9'])
+
+  for (const t of [tk, hub.tk]) t.put('ENG-1', 'One.', READY)
+  await hub.reach('ENG-1', 'build') // m9 has no account
+  expect(holder(await on('ENG-1'))).toEqual([true, 'hubbox'])
+  expect((await keys(hub)).map((k) => k.split(' ')[0])).toEqual(['ENG-1'])
+  const there = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+  expect(there.items.map((i) => i.key)).toEqual(['ENG-2'])
+  c.close()
+  await hub.c.call('hub.set', { members: [], epoch: 2 })
+}, 90_000)
+
 // One move, held at each step: the release on its way, then the target's enqueue.
 test("a move: before the source confirms release the target's claim and enqueue are refused claimed; after it only the target's claim is granted; a started item is refused", async () => {
   const { ms, origin } = await members(3)
@@ -1159,6 +1196,7 @@ describe('the feed across hosts', () => {
       key: async () => KEY,
       call,
       members: () => names.map((name) => ({ name, connected: !off.has(name) })),
+      me: () => '',
       log: () => {},
       joined: (n) => feed.joined(n),
     })

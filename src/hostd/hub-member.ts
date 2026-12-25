@@ -30,6 +30,10 @@ import { limits } from './limits.ts'
 
 // A handle ask (DD-237) as a chat's host makes it: its id and epoch come with the send.
 export type HandleAsk = Omit<Extract<Notifications['hub.ask'], { op: 'handle' }>, 'id' | 'epoch' | 'op'>
+// A claim ask or a drop of the hub's own line (hub.ts ask); epoch: a drop's, its claim's.
+export type LineAsk = Omit<Extract<Notifications['hub.ask'], { op: 'claim' | 'drop' }>, 'id' | 'epoch'> & {
+  epoch?: number
+}
 type Bare<A> = A extends unknown ? Omit<A, 'id' | 'epoch'> : never // each op's own fields
 type Q = Bare<Notifications['hub.ask']>
 type Ask = {

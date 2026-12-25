@@ -600,7 +600,14 @@ export async function startServer(
         error: failure(e, secrets),
       }))
     },
-    member,
+    // Its hub, itself if it is one: a tracker key's claim, from its own claims in process or from its hub.
+    member: {
+      claim: (origin, key, rid) =>
+        hub.ask({ op: 'claim', origin, key, ...(rid && { rid }) }) ?? member.claim(origin, key, rid),
+      drop: (origin, key, epoch) => hub.ask({ op: 'drop', origin, key, epoch }) ?? member.drop(origin, key, epoch),
+      epoch: () => hub.epoch() || member.epoch(),
+      hubbed: () => hub.epoch() > 0 || member.hubbed(),
+    },
     held,
   })
   if (held) db.deleteSettings('hold') // taken once both started held: a start that throws before keeps it

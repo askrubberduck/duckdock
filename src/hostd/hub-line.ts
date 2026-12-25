@@ -1,10 +1,11 @@
 // A hub's placing of factory tickets on its members (protocol.ts hub.enqueue), in its epoch (hub.set's, kept in
 // hub_epoch): each tick it joins the members on line with it, reads their rooms and their intake, and places each
-// ticket of an origin on one member (hub-policy.ts place). The lines stay on the members; the hub holds each key's claim
-// (hub_claims): a member asks it before any put of a tracker key (hub.ask), and only the holder may put. An origin is
-// decided once active (hub_active): its claims are built then from the rooms (a key on one line held there, on two a
-// conflict); before that, and with no epoch, the hub decides nothing of it. A placing or a move writes its claim first,
-// with its rids, and sends again with them till answered (a restart too): each member runs it once.
+// ticket of an origin on one member (hub-policy.ts place). The hub's own line is a member too (me), with no join. The
+// lines stay on the members; the hub holds each key's claim (hub_claims): a member asks it before any put of a tracker
+// key (hub.ask), and only the holder may put. An origin is decided once active (hub_active): its claims are built then
+// from the rooms (a key on one line held there, on two a conflict); before that, and with no epoch, the hub decides
+// nothing of it. A placing or a move writes its claim first, with its rids, and sends again with them till answered (a
+// restart too): each member runs it once.
 import type { Database } from 'bun:sqlite'
 
 import { ttlCache } from '../cache.ts'
@@ -43,7 +44,8 @@ type HubDeps = {
   self: () => string // the hub's name, as its members keep it (hub.join)
   key: () => Promise<string> // its public key
   call: HubCall
-  members: () => { name: string; connected: boolean }[]
+  members: () => { name: string; connected: boolean }[] // me among them
+  me: () => string // the hub's own line among the members
   log: (s: string) => void
   joined?: (name: string) => void // a member took the hub's join (hub-feed.ts: what it missed)
 }
@@ -65,7 +67,7 @@ type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow,
 // A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
 const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
 
-export function createHubLine({ raw, self, key, call, members, log, joined: took }: HubDeps) {
+export function createHubLine({ raw, self, key, call, members, me, log, joined: took }: HubDeps) {
   // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.
   const had = (t: string) => !!raw.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)
   const lost = had('hub_epoch') && !(had('hub_claims') && had('hub_active'))
@@ -201,7 +203,8 @@ export function createHubLine({ raw, self, key, call, members, log, joined: took
     rooms.set(r.host, r),
     raw.query('INSERT OR REPLACE INTO hub_rooms VALUES (?, ?)').run(r.host, JSON.stringify(r))
   )
-  const mineOf = (r: Pick<Room, 'hub' | 'at'>) => r.at > 0 && r.hub?.name === self() && r.hub.epoch === epoch()
+  const mineOf = (r: Pick<Room, 'host' | 'hub' | 'at'>) =>
+    r.at > 0 && (r.host === me() || (r.hub?.name === self() && r.hub.epoch === epoch()))
   // Every member's room; one that never reported: unknown (at 0), which holds back every origin. mine: it joined this
   // hub in its epoch (one that did not is no candidate; its keys still count).
   const roomList = (): Room[] =>
@@ -360,7 +363,7 @@ export function createHubLine({ raw, self, key, call, members, log, joined: took
   // At a member's connection (hub.ts calls it every few seconds), and each tick till it takes: a member in a greater
   // epoch refuses (kind hub); an old hub, reconnected or restarted after the hub moved, takes nothing.
   const join = async (name: string) => {
-    if (joined.has(name) || !epoch()) return
+    if (name === me() || joined.has(name) || !epoch()) return
     const pub = await key()
     await call(name, 'hub.join', { hub: self(), epoch: epoch(), key: pub }).then(
       () => void (joined.add(name), took?.(name)),
