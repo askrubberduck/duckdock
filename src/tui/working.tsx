@@ -35,7 +35,7 @@ export function Working({
     waited = useElapsed(line.k === 'ask' ? wait : undefined, undefined, true)
   const mark =
     line.k === 'ask' ? (
-      <span fg={C.warn}>!</span>
+      <span fg={C.accent}>!</span>
     ) : line.k === 'off' || line.k === 'retry' ? (
       <span fg={C.dim}>•</span>
     ) : (

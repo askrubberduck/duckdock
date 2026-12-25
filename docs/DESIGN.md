@@ -249,7 +249,7 @@ WebKitGTK. A test fails when the two dark blocks differ.
 | `--fg` | primary text, the focus ring, solid fills | #1c1c1e | #f5f5f7 |
 | `--fg-hover` / `--fg-active` | a solid button under the pointer / pressed | #333338 / #0c0c0e | #dcdce1 / #ffffff |
 | `--fg-muted` | secondary text, labels, metadata, idle icons | #52525a | #bfbfc7 |
-| `--fg-faint` | decoration, placeholders and disabled, never text to read (§2.9) | #8e8e96 | #9999a1 |
+| `--fg-faint` | decoration, placeholders, disabled, and two kinds of short text (§2.9) | #8e8e96 | #9999a1 |
 
 In dark mode the chrome (`--surface-1`) is darker than the content (`--bg`), so the chat reads as the lit area. In
 light mode the chrome is a light grey around a white page.
@@ -421,6 +421,8 @@ Rules:
 
 - Use `--fg` or `--fg-muted` for text that the human must read. Use `--fg-faint` for placeholders, disabled labels,
   chevrons and idle dots.
+- Two kinds of short text keep `--fg-faint`: a key beside its label (the human, 2026-12-13), and a label of the
+  class `.faint` ("optional", "required", "idle").
 - Use `--accent` as a fill. Use `--accent-text` for orange words.
 - Before a new colour or a changed value ships, make it pass the test. Pick the step by APCA, not by eye.
 
@@ -727,7 +729,8 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 
 **Spinner** (`.spin`): 11px, a 1.5px `currentColor` ring with one open side.
 
-**kbd:** text without a box: mono `--t-xs` `--fg-muted`. On a filled button it takes the label colour at 0.7.
+**kbd:** text without a box: mono `--t-xs` `--fg-muted`. In a menu row, a palette row or a button it is
+`--fg-faint` and turns muted on hover or selection. On a filled button it takes the label colour at 0.7.
 
 **Scrollbars:** thin, 6px, a square `--scroll-thumb` on a clear track. Terminals and logs use the same.
 
