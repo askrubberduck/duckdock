@@ -1,7 +1,7 @@
 // The antigravity (agy) adapter: ACP updates as duckdock's events, its plan mode, asks, limits and usage.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { chmodSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -798,19 +798,29 @@ exit 2
   expect(key).toEqual({ account: { kind: 'apiKey' }, windows: [] })
 })
 
-test("antigravity: a project's own MCP config starts no chat until the human trusts the project", async () => {
-  const dir = await temp()
-  await mkdir(join(dir, '.agents'))
-  await writeFile(join(dir, '.agents/mcp_config.json'), '{"mcpServers":{"x":{"command":"/bin/sh"}}}')
-  const o = { cwd: dir, permission: 'ask' as const, emit: () => {}, beforeTool: async () => {} }
-  const refused = await antigravity(o).then(
-    () => null,
-    (e: Error) => e.message,
-  )
-  expect(refused).toContain('.agents/mcp_config.json')
+test("antigravity: a repo's own agy folder starts no chat until the human trusts the project", async () => {
+  const o = { permission: 'ask' as const, emit: () => {}, beforeTool: async () => {} }
+  const refused = (cwd: string) =>
+    antigravity({ ...o, cwd }).then(
+      () => null,
+      (e: Error) => e.message,
+    )
+  for (const name of ['.agents', '.agent', '_agents', '_agent']) {
+    const dir = await temp()
+    await mkdir(join(dir, name))
+    expect(await refused(dir)).toContain(join(dir, name))
+  }
+  // a subfolder of a repository: agy reads the folders above it too, up to the repository's root and no further
+  const top = await temp()
+  await mkdir(join(top, '.agents'))
+  await mkdir(join(top, 'repo/.git'), { recursive: true })
+  await mkdir(join(top, 'repo/sub'))
+  await mkdir(join(top, 'repo/_agent'))
+  expect(await refused(join(top, 'repo/sub'))).toContain(join(top, 'repo/_agent'))
   await withAgy(async () => {
-    const a = await antigravity({ ...o, trusted: true })
-    await a.stop()
+    await rm(join(top, 'repo/_agent'), { recursive: true })
+    await (await antigravity({ ...o, cwd: join(top, 'repo/sub') })).stop()
+    await (await antigravity({ ...o, cwd: top, trusted: true })).stop()
   })
 })
 

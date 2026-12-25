@@ -115,8 +115,8 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 - Setup and teardown scripts run unasked, so they run without secrets.
 - A run script gets the secrets when you start it and when the factory runs it. See [factory.md](factory.md).
 - duckdock lists a project's own MCP servers only when you trust the project.
-- Antigravity runs the MCP servers of a project's `.agents/mcp_config.json` without a question. duckdock starts no
-  Antigravity chat in a project with that file until you trust the project.
+- Antigravity runs the hooks, MCP servers and plugins of a repository's own `.agents` folder without a question.
+  duckdock starts no Antigravity chat in a project with such a folder until you trust the project.
 - Trust does not cover git. The filters and hooks of the repository's git setup run in each project. See
   [hosts.md](hosts.md#what-git-runs-from-the-repository).
 

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-acp-schema.ts'
 import type {
@@ -223,15 +223,23 @@ async function agyLimitReset(o: Parameters<AdapterFactory>[0], model: string | u
   return limitReset(agyUsage({ command: { data: { groups } } }).windows)
 }
 
-// agy starts the servers of the project's own .agents/mcp_config.json at the first prompt, without a question, and
-// `agy acp` has no switch for it (agy 1.6.4). In a project that the human does not trust, that is the repo's command
-// run as the human: no start there.
-const PROJECT_MCP = '.agents/mcp_config.json'
+// agy runs a repo's own commands at the first prompt, without a question: the hooks, MCP servers and plugins of these
+// folders, in cwd and in each folder above it up to the repository's root (agy 1.6.4). `agy acp` has no switch for it.
+// In a project that the human does not trust, that is the repo's command run as the human: no start there.
+const AGY_DIRS = ['.agents', '.agent', '_agents', '_agent']
+function agyRuns(cwd: string) {
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    const own = AGY_DIRS.find((x) => existsSync(join(dir, x)))
+    if (own) return join(dir, own)
+    if (existsSync(join(dir, '.git')) || dir === dirname(dir)) return
+  }
+}
 
 export const antigravity: AdapterFactory = async (opts) => {
-  if (!opts.trusted && existsSync(join(opts.cwd, PROJECT_MCP)))
+  const runs = opts.trusted ? undefined : agyRuns(opts.cwd)
+  if (runs)
     throw new Error(
-      `antigravity runs the MCP servers of this project's ${PROJECT_MCP} without a question. Trust the project, or remove the file.`,
+      `antigravity runs the hooks and MCP servers of ${runs} without a question. Trust the project to start this chat.`,
     )
   return acpAdapter(opts, {
     name: 'antigravity',
