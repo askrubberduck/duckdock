@@ -507,7 +507,7 @@ const TOOLS = [
     thread: true,
     method: 'artifact.threads_of',
     description:
-      "Read the open comment threads the human left on this workspace's files and on pages of its screen for this chat: each thread's id, its file or address, the quoted place and the notes. A new note of the human's also comes to you as a message.",
+      "Read the open comment threads the human left on this workspace's files and on its screen (a page, or a device's app as app://<package>) for this chat: each thread's id, its file or address, the quoted place and the notes. A new note of the human's also comes to you as a message.",
     args: PARAMS['artifact.threads_of'].omit(noToken),
     send: withToken,
     text: (ts) => (ts.length ? ts.map(threadText).join('\n\n') : 'No open threads.'),

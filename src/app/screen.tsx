@@ -94,7 +94,6 @@ export function ScreenPane({
     [clearing, setClearing] = useState(false), // the profile: asked
     [platform, setPlatform] = useState(''),
     [room, setRoom] = useState({ width: 0, height: 0 })
-  const commented = device ? undefined : comment // a device has no comments yet
   const echo = useEcho(state?.field ?? '', own !== 'computer')
   const path = pageOf(state?.url ?? ''),
     threads = threadsOn(useThreads(client, host, workspace, active)?.v ?? undefined, path),
@@ -110,7 +109,7 @@ export function ScreenPane({
   const followed = threads.flatMap(({ id, pin }) => (pin ? [{ id, pin }] : [])).slice(0, SCREEN_PINS_MAX)
   const marks = marksOf(threads, places),
     opened = threads.filter((x) => x.state === 'open').length
-  const now = { size, device, platform, ask, comments: !!commented, followed, console: !!logs },
+  const now = { size, device, platform, ask, holds: !!comment && !device, followed, console: !!logs },
     cur = useRef(now)
   cur.current = now
 
@@ -198,7 +197,7 @@ export function ScreenPane({
       state: () => p.state,
       send: p.input,
       scroll: { ...p.scroll, by: (dy) => (setRolling(true), p.scroll.by(dy)) },
-      holds: () => cur.current.comments,
+      holds: () => cur.current.holds, // a device has a long press of its own
       held: setHeld,
       touched: (e) => {
         const r = box.current!.getBoundingClientRect()
@@ -359,7 +358,7 @@ export function ScreenPane({
             onOpen={loadDevices}
           />
         )}
-        {commented
+        {comment
           && own !== 'phone' && ( // a phone's finger rests on the element
             <IconButton
               icon="quote"
@@ -431,6 +430,15 @@ export function ScreenPane({
                       act: () => choose(d.id),
                     })),
                     null,
+                    ...(comment && device && live
+                      ? [
+                          {
+                            label: t('screen.commentPh'),
+                            checked: commenting,
+                            act: () => setCommenting((x) => !x),
+                          },
+                        ]
+                      : []),
                     {
                       label: t('screen.console'),
                       ...(errors > 0 && { hint: String(errors) }),
@@ -478,17 +486,17 @@ export function ScreenPane({
                 places={places}
                 marks={marks}
                 labels={new Map(threads.map((x) => [x.id, x.quote?.split('\n')[0] ?? '']))}
-                on={commenting && !!commented}
+                on={commenting && !!comment}
                 held={held}
                 took={() => setHeld(undefined)}
                 sheet={own === 'phone'}
                 close={() => setCommenting(false)}
-                chats={commented ? callable(commented.session) : []}
+                chats={comment ? callable(comment.session) : []}
                 open={showThread}
                 send={async (at, shot, text) =>
-                  !!commented
+                  !!comment
                   && acts.start({
-                    session: commented.session,
+                    session: comment.session,
                     text,
                     quote: at.quote,
                     pin: at.pin,
@@ -578,9 +586,7 @@ export function ScreenPane({
         <ScreenConsole
           logs={logs}
           threads={threads}
-          send={
-            commented && ((quote) => acts.open({ session: commented.session, text: t('screen.toChatNote'), quote }))
-          }
+          send={comment && ((quote) => acts.open({ session: comment.session, text: t('screen.toChatNote'), quote }))}
           open={showThread}
           close={() => showLogs(false)}
         />

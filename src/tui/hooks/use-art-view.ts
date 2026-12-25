@@ -123,7 +123,8 @@ export function useArtView(m: ArtViewModel) {
       rows: artCommentItems(
         { threads: shown },
         {
-          ...(isPage(path) && { page: () => openLink(path, 'host', host) }),
+          // a device's app has no address that opens
+          ...(isPage(path) && !path.startsWith('app:') && { page: () => openLink(path, 'host', host) }),
           ...(a?.url && { original: () => openLink(a.url!, 'host', host) }),
           chat: () => (pickChat(chatKey(host, to)), quoteIn(artQuote(path), 'reply', chatKey(host, to))),
           write: (title, send) => setPop({ k: 'rename', text: title, q: '', save: send }),

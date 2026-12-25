@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { SCREEN_FRAME } from '../protocol.ts'
+import { SCREEN_FRAME, type ScreenPin } from '../protocol.ts'
+import { pinAt, placesOf } from './android-pins.ts'
 import { createRefs, readDump } from './android-tree.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { createAndroidScreens } from './screen-android.ts'
@@ -49,6 +50,48 @@ test('an agent reads a device by refs: no password, no line of an app that passe
   expect((await refs.find('e5')).role).toBe('textbox') // it was typed into: the same field
 })
 
+test('a comment holds its element of a device by its words: it moves with a scroll, and never goes to another one', () => {
+  const size = { width: 360, height: 640, density: 2 },
+    icon = (y: number) => node(7, 'android.widget.ImageView', { 'resource-id': 'com.pond:id/icon' }, `[600,${y}][700,${y + 80}]`), // prettier-ignore
+    shows = (typed: string) => readDump(screen(row(0, 'Wi-Fi', 100), row(1, 'Bluetooth', 200), row(2, 'Bluetooth', 300), field(typed), icon(1100))), // prettier-ignore
+    was = shows('quack123'),
+    at = (x: number, y: number, more = {}) => pinAt(was, { x, y, ...more }, size, 'com.pond')!,
+    placeOf = (nodes: ReturnType<typeof readDump>, pin: ScreenPin) =>
+      placesOf(nodes, [{ id: 't', pin }], 2, 'com.pond').t!,
+    gone = { x: 0, y: 0, width: 0, height: 0 }
+  const wifi = at(50, 75)
+  expect(wifi).toMatchObject({ label: 'text «Wi-Fi»', rect: { x: 10, y: 50, width: 340, height: 50 } })
+  expect(wifi.quote).toContain('"app":"com.pond"')
+  expect(at(50, 125).pin.role).toBe('FrameLayout') // two alike: what holds them both
+  const typed = at(50, 475)
+  expect(typed.pin).toMatchObject({ role: 'textbox', id: 'pass' })
+  expect(JSON.stringify(typed)).not.toContain('quack123')
+  const part = at(20, 60, { width: 30, height: 10 })
+  const now = readDump(screen(row(0, 'Bluetooth', 100), row(1, 'Wi-Fi', 400), field('new')))
+  expect(placeOf(now, wifi.pin)).toEqual({ x: 10, y: 200, width: 340, height: 50 })
+  expect(placeOf(now, part.pin)).toEqual({ x: 20, y: 210, width: 30, height: 10 })
+  expect(placeOf(shows('new'), typed.pin)).toEqual({ x: 0, y: 450, width: 360, height: 50 })
+  expect(placeOf(now, at(310, 560).pin)).toEqual(gone)
+  // an icon goes with its row's words, not with its place in the list
+  const bell = (index: number, text: string, y: number) =>
+    node(index, 'android.widget.LinearLayout', {}, `[0,${y}][720,${y + 100}]`, node(0, 'android.widget.ImageView', { 'resource-id': 'android:id/icon' }, `[0,${y}][90,${y + 100}]`) + node(1, 'android.widget.TextView', { text }, `[100,${y}][720,${y + 100}]`)) // prettier-ignore
+  const rows = (...texts: string[]) => readDump(screen(...texts.map((x, i) => bell(i, x, 100 + i * 100))))
+  const image = pinAt(rows('Wi-Fi', 'Sound'), { x: 20, y: 120 }, size, 'com.pond')!
+  expect(image.quote).toContain('"on":{"role":"image","id":"icon"}')
+  expect(placeOf(rows('Mail', 'Sound'), image.pin).width).toBe(45)
+  expect(placeOf(rows('Sound', 'Mail'), image.pin)).toEqual({ x: 0, y: 50, width: 45, height: 50 })
+  expect(placeOf(rows('Mail', 'Files'), image.pin)).toEqual(gone)
+  const photo = (i: number) => node(i, 'android.widget.ImageView', {}, `[0,${i * 100}][720,${i * 100 + 100}]`)
+  const grid = readDump(screen(row(0, 'Photos', 0), node(1, 'a.List', { scrollable: 'true' }, '[0,100][720,900]', photo(2) + photo(3)))) // prettier-ignore
+  expect(placeOf(grid, pinAt(grid, { x: 50, y: 120 }, size, 'com.pond')!.pin)).toEqual(gone) // it scrolls away in there
+  // what covers a smaller one, another app's window, and words in a field
+  const sheet = readDump(screen(row(0, 'Covered', 100), node(1, 'a.Sheet', {}, '[0,0][720,900]', row(0, 'On top', 80)), node(2, 'android.widget.MultiAutoCompleteTextView', {}, '[0,900][720,1000]', node(0, 'android.widget.TextView', { text: 'quack123' }, '[0,900][720,1000]')))) // prettier-ignore
+  expect(pinAt(sheet, { x: 50, y: 70 }, size, 'com.pond')!.label).toBe('text «On top»')
+  expect(pinAt(sheet, { x: 50, y: 70 }, size, 'com.other')).toBeUndefined()
+  expect(JSON.stringify([pinAt(sheet, { x: 50, y: 470 }, size, 'com.pond'), pinAt(sheet, { x: 5, y: 600 }, size, 'com.pond')])).not.toContain('quack123') // prettier-ignore
+  expect(placeOf(readDump(screen(row(0, 'Wi-Fi', 100), row(1, 'Wi-Fi', 200))), wifi.pin)).toEqual(gone)
+})
+
 const device = process.env.ANDROID // its serial
 if (!device) console.warn('screen-android.test: skipped on a device; name its serial in ANDROID')
 test.skipIf(!device)(
@@ -60,11 +103,13 @@ test.skipIf(!device)(
       size = { width: 1, height: 1, touch: true }
     expect((await port.list()).map((d) => d.serial)).toContain(device!)
     const s = await port.open(asProjectId('p'), size, '', `android:${device}`),
-      kinds: number[] = []
+      kinds: number[] = [],
+      told = new Map<number, string>()
+    const last = (kind: number) => JSON.parse(told.get(kind) ?? '{}')
     const view = s.view(
       { codecs: ['h264'] },
       () => true,
-      (kind) => void kinds.push(kind),
+      (kind, data) => (kinds.push(kind), told.set(kind, new TextDecoder().decode(data))),
     )
     await until(() => kinds.includes(SCREEN_FRAME.key), 10_000, 'a picture')
     expect(kinds[0]).toBe(SCREEN_FRAME.state)
@@ -74,7 +119,16 @@ test.skipIf(!device)(
     expect(await s.settled()).toMatchObject({ url: 'app://com.android.settings', device: true })
     const tree = await s.tree((x) => x),
       ref = /(e\d+) text "Search/.exec(tree)?.[1] ?? `none: ${tree}`
+    // a comment on what is under the middle: its pin stands there, and goes once another screen shows
+    const { width, height } = await s.settled()
+    view.at({ do: 'at', n: 1, x: width / 2, y: height / 2 })
+    await until(() => last(SCREEN_FRAME.at).found, 20_000, 'the element')
+    const { pin, rect } = last(SCREEN_FRAME.at).found
+    view.pins([{ id: 't', pin }])
+    await until(() => last(SCREEN_FRAME.pins).t?.width, 20_000, 'its pin')
+    expect(Math.round(last(SCREEN_FRAME.pins).t.y)).toBe(rect.y)
     await s.hand({ do: 'click', ref }, () => {})
+    expect(last(SCREEN_FRAME.pins).t.width).toBe(0)
     let box = ''
     await until(async () => (box = /(e\d+) textbox/.exec(await s.tree((x) => x))?.[1] ?? ''), 40_000, 'the field')
     await s.hand({ do: 'type', ref: box, text: 'сеть' }, () => {})

@@ -6,7 +6,7 @@ paths:
   - "src/hostd/cdp.ts"
   - "src/hostd/screen*.ts"
   - "src/hostd/server-screen.ts"
-  - "src/hostd/android-tree.ts"
+  - "src/hostd/android-*.ts"
   - "src/hostd/scrcpy.ts"
   - "src/client/screens.ts"
   - "src/app/screen*"
@@ -28,6 +28,8 @@ paths:
 - hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never
   a port. Take off each `adb forward`, `adb reverse` and file on the device at the end, but
   no `adb reverse` that was there before.
+- A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/android-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
+  A dump takes the device a second and one runs at a time: look only while a viewer follows pins or asks.
 - `uiautomator dump` holds the screen's words: remove its file at once. Read only the log of the app that shows.
 - Test a device by hand, or name its serial in `ANDROID` for the test.
 - Chrome runs on the host, with a profile for each project (`<home>/screens/<project>`), never the human's own. hostd

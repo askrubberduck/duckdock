@@ -14,6 +14,11 @@ import { parse } from '../settings-schema.ts'
 const QUOTE_MAX = 2000, // artifact.comment's quote
   LABEL_MAX = 60
 const wordCut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, s.lastIndexOf(' ', n) + 1).trim()}…`)
+// On one line, cut at a word: half a secret would pass redact.
+export const cutWords = (s: string, n: number) => {
+  const line = s.replace(/\s+/g, ' ').trim()
+  return line.length <= n ? line : line.slice(0, line.lastIndexOf(' ', n) + 1).trim()
+}
 
 // In the page's isolated world (screen-web.ts IN_PAGE). Places are the picture's: the page's own zoom is counted in.
 // A text is cut at a word: half a secret would pass redact.
@@ -165,6 +170,35 @@ const round = (r: ScreenRect) => ({
   height: Math.round(r.height),
 })
 
+// What the human is shown of an element, and its quote for the agent: data is what the page or the app says of it.
+export function spotOf(
+  pin: ScreenPin,
+  at: ScreenRect,
+  { styles, ...told }: Record<string, unknown>,
+  size: { width: number; height: number; touch?: boolean },
+): NonNullable<ScreenSpot['found']> {
+  const rect = round(at),
+    what = pin.name ?? (pin.text && pin.text.length <= LABEL_MAX ? pin.text : ''), // a longer one is of many elements
+    label = `${pin.role ?? pin.tag}${what ? ` «${wordCut(what, LABEL_MAX)}»` : ''}`
+  const data: Record<string, unknown> = {
+    ...told,
+    screen: `${size.width}×${size.height}${size.touch === false ? '' : ' touch'}`,
+    box: rect,
+    ...(pin.part && { area: 'the human marked a part of the element' }),
+    styles,
+  }
+  // one line of JSON: the page's text cannot pass for the human's
+  const said = () => `${label}\n${PAGE_DATA} ${JSON.stringify(data)}`
+  for (const k of ['css', 'styles', 'text', 'component']) if (said().length > QUOTE_MAX) delete data[k] // whole or not at all: half a secret would pass redact
+  return {
+    pin,
+    rect,
+    label,
+    tip: `${label} · ${rect.width}×${rect.height}${told.component ? ` · ${String(told.component)}` : ''}`,
+    quote: said(),
+  }
+}
+
 export function createPins(o: {
   call: <R>(method: string, params?: object) => Promise<R>
   world: () => number | undefined // the page's isolated one
@@ -200,35 +234,24 @@ export function createPins(o: {
       ])
       if (!f) return
       const pin = parse(screenPin, f.pin, ''),
-        rect = round(f.rect),
-        component = typeof by?.result.value === 'string' ? by.result.value.slice(0, 80) : '',
-        what = pin.name ?? (pin.text && pin.text.length <= LABEL_MAX ? pin.text : ''), // a longer one is of many elements
-        label = `${pin.role ?? pin.tag}${what ? ` «${wordCut(what, LABEL_MAX)}»` : ''}`
+        component = typeof by?.result.value === 'string' ? by.result.value.slice(0, 80) : ''
       const { tag, role, testid, id, name, text, css } = pin
-      const data: Record<string, unknown> = {
-        css,
-        tag,
-        role,
-        testid,
-        id,
-        name,
-        ...(text !== name && { text }),
-        ...(component && { component }),
-        screen: `${size.width}×${size.height}${size.touch ? ' touch' : ''}`,
-        box: rect,
-        ...(pin.part && { area: 'the human marked a part of the element' }),
-        styles: f.styles,
-      }
-      // one line of JSON: the page's text cannot pass for the human's
-      const said = () => `${label}\n${PAGE_DATA} ${JSON.stringify(data)}`
-      for (const k of ['css', 'styles', 'text', 'component']) if (said().length > QUOTE_MAX) delete data[k] // whole or not at all: half a secret would pass redact
-      return {
+      return spotOf(
         pin,
-        rect,
-        label,
-        tip: `${label} · ${rect.width}×${rect.height}${component ? ` · ${component}` : ''}`,
-        quote: said(),
-      }
+        f.rect,
+        {
+          css,
+          tag,
+          role,
+          testid,
+          id,
+          name,
+          ...(text !== name && { text }),
+          ...(component && { component }),
+          styles: f.styles,
+        },
+        size,
+      )
     },
     // late: not all were looked for yet
     pins: async (

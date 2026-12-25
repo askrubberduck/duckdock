@@ -866,8 +866,9 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 - Screen console (`.screen-console`): the page's log at the foot, up to 35% of the height. Its button counts the page's
   errors in `--err`. An error or a failed request has «Send to chat», then «Thread» while that thread is open.
 - The screen's chip holds the page's sizes, then the devices connected to the host. A device has Back, Home and Recent apps
-  in place of Back, Forward and Reload, and no comments.
-- A phone has the screen's sizes, the devices and its console in ⋯.
+  in place of Back, Forward and Reload. Its pins hide while it moves.
+- A phone has the screen's sizes, the devices and its console in ⋯. For a device it has the comment mode there too: a
+  finger at rest is the device's own.
 - A thread with more chats than its own names each answer's author. An `@` in a reply lists the project's chats.
 - Status pane: rows with a label column of min(35%, 112px).
 
