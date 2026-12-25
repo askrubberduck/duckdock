@@ -2,6 +2,7 @@ import { AGENT_TRAITS, canRemote } from '../agents.ts'
 import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
+import { movingOf } from '../client/move-project.ts'
 import { notify, run } from '../client/notices.ts'
 import { hubMove, labOn, moveAsk, type MoveOk } from '../client/scope.ts'
 import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
@@ -213,7 +214,7 @@ export function acts(m: ActsModel) {
                                   : b.id === 'turnDiff'
                                     ? liveTurn(cur?.session) !== undefined && !!at && hasChanges(at.p, w)
                                     : b.id === 'moveWs'
-                                      ? !!w && w.mode !== 'folder' && !w.archivedAt
+                                      ? !!at && !!movingOf(at)
                                       : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
                                         ? !!st?.branch && !!st.origin && !w?.archivedAt
                                         : b.id === 'checks'

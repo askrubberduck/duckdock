@@ -296,6 +296,15 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
           >
             {isUnread(k) ? <b>{title}</b> : title}
           </text>
+          {s.movedTo && (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+            >
+              {' '}
+              {t('move.movedTo', { host: s.movedTo.host })}
+            </text>
+          )}
           {folder || sum ? null : (
             <text
               fg={C.dim}

@@ -3,13 +3,14 @@ import { useRef, useState } from 'react'
 import { runningSubs } from '../../client/children.ts'
 import { type GitOp } from '../../client/git-ops-domain.ts'
 import { gitRefusal, restartText } from '../../client/look.ts'
-import { moveWorkspace } from '../../client/move.ts'
+import { moveRow, movingName, movingOf } from '../../client/move-project.ts'
+import { moveChat, moveWorkspace } from '../../client/move.ts'
 import { notify, run } from '../../client/notices.ts'
 import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { offLab } from '../../client/slash.ts'
 import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
-import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
+import { removeProjectText, removeWsText, msg, wsLabel, state, key, tilde } from '../../client/store.ts'
 import { moveTargets } from '../../client/task-folder.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -175,15 +176,16 @@ export function useWsOps(m: WsOpsModel) {
     const text = restartText(h) + (h.outdated === 'client' ? '' : t('tui.restartHostdApp'))
     setPop({ k: 'choose', at: Date.now(), text, opts: { y: () => call(h.name, 'host.shutdown', { force: true }) } })
   }
-  // m (/move): the worktree or the task to another connected host (move.ts in this process), picked by number. Only into
-  // the one project there with the same origin, a task into the one folder with its repositories; diverged branches and the rest are the app's.
+  // m (/move): the row's workspace, folder chat or project (movingOf) to another connected host (move.ts in this
+  // process), picked by number. Only into the one project there that moveTargets gives; diverged branches and the rest
+  // are the app's.
   function moveWs() {
-    if (!at || !w || !onWs() || w.mode === 'folder' || w.archivedAt) return false
-    const host = at.h.name,
-      ws = w,
-      from = at.h,
-      task = w.mode === 'task',
-      origin = at.p.approvedOrigin // the source project's approved one, never an agent's set-url
+    const what = at && onWs() ? movingOf(at) : null
+    if (!at || !what) return false
+    const { h: from, p } = at,
+      host = from.name,
+      name = movingName(what),
+      task = what.k === 'ws' && what.w.mode === 'task' ? what.w : undefined
     const others = state.hosts.filter((h) => h.connected && h.name !== host).slice(0, 9)
     if (!others.length) return void notify(t('tui.moveNoHost'))
     const go = (to: string) =>
@@ -192,21 +194,32 @@ export function useWsOps(m: WsOpsModel) {
           const { projects: ps, repos } = await moveTargets(
             call,
             from,
-            ws,
+            p,
             state.hosts.find((h) => h.name === to)!,
+            task,
           )
           if (ps.length !== 1)
             return notify(
-              `✕ ${task ? t('tui.moveNoFolder', { repos, host: to }) : t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`,
+              `✕ ${task ? t('tui.moveNoFolder', { repos, host: to }) : t('tui.moveNoProject', { origin: p.approvedOrigin ?? tilde(host, p.path), host: to })}`,
             )
-          const o = { workspace: ws.id, project: ps[0]!.id, ...(task && { task }) }
-          const r = await moveWorkspace(call, host, to, o, (l) => notify(l))
-          if (!('diverged' in r)) shared.rekey(key(host, ws.id), key(to, r.workspace.id)) // its pin or group in the app
+          const r = await moveRow(
+            {
+              moveWorkspace: (...a) => moveWorkspace(call, ...a),
+              moveChat: (...a) => moveChat(call, ...a),
+            },
+            state.hosts.find((h) => h.name === host)!,
+            what,
+            to,
+            ps[0]!.id,
+            (a, b) => shared.rekey(key(host, a.id), key(to, b.id)), // a workspace's pin or group in the app
+            (l) => void notify(l),
+          )
+          if ('left' in r && r.left.length) return notify(`✕ ${t('move.left', { host })} ${r.left.join(' · ')}`)
           notify(
             'diverged' in r
               ? `✕ ${t('move.diverged', { branch: r.diverged, host: to })}`
               : [
-                  t('move.done', { name: wsLabel(ws), host: to }),
+                  t('move.done', { name, host: to }),
                   ...(r.envDropped.length ? [t('move.envDropped', { names: r.envDropped.join(', ') })] : []),
                 ].join(' · '),
           )
@@ -215,7 +228,7 @@ export function useWsOps(m: WsOpsModel) {
     setPop({
       k: 'choose',
       at: Date.now(),
-      text: t('tui.moveTo', { name: wsLabel(ws), hosts: others.map((h, i) => `${i + 1} ${h.name}`).join('  ') }),
+      text: t('tui.moveTo', { name, hosts: others.map((h, i) => `${i + 1} ${h.name}`).join('  ') }),
       hint: t('tui.moveKeys'),
       opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])),
     })

@@ -6,7 +6,7 @@
 import { useRef, useState } from 'react'
 
 import { run } from '../client/notices.ts'
-import { ago } from '../client/store.ts'
+import { ago, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -42,10 +42,17 @@ export function ChatHistory({
           .finally(() => n === opened.current && setWaiting((w) => w - 1)),
       )
   }
+  // its archived chat moved to another host
+  const movedTo = (x: Past) => {
+    const to = state.hosts
+      .find((h) => h.name === host)
+      ?.sessions.find((s) => s.agentSessionId === x.agentSessionId)?.movedTo
+    return to && t('move.movedTo', { host: to.host })
+  }
   // the human's own chat has no kind word
   const rows: MenuItems = list.map((x) => ({
     label: x.title.replace(/\s+/g, ' ').trim() || x.agentSessionId,
-    aside: [x.kind !== 'chat' && t(`history.kind.${x.kind}`), x.agent, ago(Date.now() - x.at)]
+    aside: [x.kind !== 'chat' && t(`history.kind.${x.kind}`), movedTo(x), x.agent, ago(Date.now() - x.at)]
       .filter(Boolean)
       .join(' · '),
     act: () =>

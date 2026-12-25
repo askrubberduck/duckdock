@@ -1,42 +1,49 @@
 /** @jsxImportSource react */
-// Move a worktree workspace or a task to another connected host.
+// Move a worktree workspace, a task, a folder's chat or a whole project to another connected host.
 import { useEffect, useState } from 'react'
 
+import { moveRow, type Moving, movingName } from '../client/move-project.ts'
 import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
-import { state, wsLabel, msg, tilde } from '../client/store.ts'
+import { state, msg, tilde } from '../client/store.ts'
 import { moveTargets, taskTrees } from '../client/task-folder.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
+import { type Project, type ProjectId, secretNames, type Session, type Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, Dialog, DialogX } from './ui/ui.tsx'
 
-// Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
-// origin, a clone, or a folder added as a project (a task's: a folder with its repositories); a branch that diverged there can be overwritten or renamed.
-// done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
+// Move what to another connected host (serve runs move.ts). The project there: one with the same origin, a clone, or a
+// folder added as a project (a task's: a folder with its repositories); a workspace's branch that diverged there can be
+// overwritten or renamed. moved: a workspace or a chat landed. done: all of it did; its warnings: what it lacks there
+// (secrets, chat env left behind), for the toast.
 export function MoveModal({
   client,
   host,
-  w,
+  what,
   to: init,
   close,
+  moved,
   done,
 }: {
   client: WsClient
   host: string
-  w: Workspace
-  to?: string
+  what: Moving
+  to: string
   close: () => void
-  done: (host: string, w: Workspace, warnings: string[]) => void
+  moved: (host: string, from: Workspace | Session, to: Workspace | Session) => void
+  done: (host: string, last: Workspace | Session | undefined, warnings: string[]) => void
 }) {
-  const task = w.mode === 'task',
+  const w = what.k === 'ws' ? what.w : undefined,
+    task = w?.mode === 'task' ? w : undefined,
     src = state.hosts.find((x) => x.name === host)
-  const n = src?.sessions.filter((s) => s.workspace.id === w.id && !s.archivedAt).length ?? 0
+  const projectId = what.k === 'project' ? what.p.id : (what.k === 'ws' ? what.w : what.s.workspace).projectId,
+    p = src?.projects.find((x) => x.id === projectId)
+  const n = w ? (src?.sessions.filter((s) => s.workspace.id === w.id && !s.archivedAt).length ?? 0) : 0
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name)
-  const [to, setTo] = useState(init ?? others[0] ?? '')
+  const [to, setTo] = useState(init)
   const [info, setInfo] = useState<{
     to: string
     origin: string | null
@@ -54,14 +61,15 @@ export function MoveModal({
   const [typed, setTyped] = useState(false)
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
+  const [left, setLeft] = useState<string[]>([]) // a project's, not moved
   const [diverged, setDiverged] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     setInfo(null)
     setDiverged(null)
     // The source project's approved origin: what it clones and matches, never an agent's set-url.
-    const approved = src?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
-    const projects = [w, ...(src && task ? taskTrees(src, w).map((x) => x.w) : [])].map((x) => x.projectId)
+    const approved = p?.approvedOrigin
+    const projects = [projectId, ...(src && task ? taskTrees(src, task).map((x) => x.w.projectId) : [])]
     void Promise.all([
       Promise.resolve(approved ?? null),
       Promise.all(
@@ -80,19 +88,21 @@ export function MoveModal({
       const dest = state.hosts.find((x) => x.name === to),
         none = { projects: [], repos: '' }
       const { projects: matches, repos } =
-        src && dest ? await moveTargets(client.call, src, w, dest).catch(() => none) : none
+        src && p && dest ? await moveTargets(client.call, src, p, dest, task).catch(() => none) : none
       if (!live) return
       setInfo({ to, origin, matches, repos, missing: names.filter((n) => !have.includes(n)) })
       setHow(task || matches.length ? 'match' : origin ? 'clone' : 'add')
       setPick(matches.length === 1 ? matches[0]!.id : '')
       setUrl(origin ?? '')
       setPath(
-        cloneDir(
-          origin
-            ?.replace(/\.git$/, '')
-            .split(/[/:]/)
-            .pop() || w.name,
-        ),
+        p && !p.git
+          ? tilde(host, p.path)
+          : cloneDir(
+              origin
+                ?.replace(/\.git$/, '')
+                .split(/[/:]/)
+                .pop() || movingName(what),
+            ),
       )
     })
     return () => void (live = false)
@@ -102,6 +112,7 @@ export function MoveModal({
     setBusy(true)
     setLog('')
     setErr('')
+    setLeft([])
     if (!onDiverged) setDiverged(null) // a refused overwrite still offers rename
     try {
       let project = pick
@@ -117,15 +128,21 @@ export function MoveModal({
         setPick((project = p.id))
       }
       if (!project) throw new Error('no project picked') // ready requires one: never thrown
-      const r = await client.moveWorkspace(
-        host,
+      let last: Workspace | Session | undefined
+      const r = await moveRow(
+        client,
+        state.hosts.find((x) => x.name === host)!, // as it is now: a second run moves what the first left
+        what,
         to,
-        { workspace: w.id, project, chats, ...(task && { task }), ...(onDiverged && { onDiverged }) },
+        project,
+        (from, there) => moved(to, from, (last = there)),
         setLog,
+        { chats, ...(onDiverged && { onDiverged }) },
       )
       if ('diverged' in r) setDiverged(r.diverged)
+      else if ('left' in r && r.left.length) setLeft(r.left)
       else
-        return done(to, r.workspace, [
+        return done(to, last, [
           ...(r.missingSecrets.length
             ? [t('move.secretsShort', { host: to, names: r.missingSecrets.join(', ') })]
             : []),
@@ -146,10 +163,14 @@ export function MoveModal({
       style={{ width: 'min(560px, 92vw)' }}
     >
       <div className="dialog-head">
-        <h2 className="title">{t('move.title', { name: wsLabel(w) })}</h2>
+        <h2 className="title">{t('move.title', { name: movingName(what) })}</h2>
         <DialogX />
       </div>
-      <span className="xs muted">{t(task ? 'move.noteTask' : 'move.note')}</span>
+      <span className="xs muted">
+        {t(task ? 'move.noteTask' : w ? 'move.note' : what.k === 'chat' ? 'move.noteChat' : 'move.noteProject', {
+          host,
+        })}
+      </span>
       {n > 1 && <span className="xs muted">{tn('move.withChats', n)}</span>}
       <div className="setting-row compact">
         <span className="xs muted">{t('move.host')}</span>
@@ -172,8 +193,12 @@ export function MoveModal({
                   value={how}
                   onChange={setHow}
                   options={[
-                    { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
-                    { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
+                    {
+                      value: 'match',
+                      label: t(p && !p.git ? 'move.how.path' : 'move.how.match'),
+                      disabled: !cur.matches.length,
+                    },
+                    ...(cur.origin ? [{ value: 'clone' as const, label: t('move.how.clone') }] : []),
                     { value: 'add', label: t('move.how.add') },
                   ]}
                 />
@@ -248,18 +273,20 @@ export function MoveModal({
               </div>
             </div>
           )}
-          <div className="setting-row compact">
-            <span className="xs muted">{t('history.title')}</span>
-            <label className="check xs">
-              <input
-                className="cb"
-                type="checkbox"
-                checked={chats}
-                onChange={(e) => setChats(e.target.checked)}
-              />
-              {t('move.chats')}
-            </label>
-          </div>
+          {w && (
+            <div className="setting-row compact">
+              <span className="xs muted">{t('history.title')}</span>
+              <label className="check xs">
+                <input
+                  className="cb"
+                  type="checkbox"
+                  checked={chats}
+                  onChange={(e) => setChats(e.target.checked)}
+                />
+                {t('move.chats')}
+              </label>
+            </div>
+          )}
           {cur.missing.length > 0 && (
             <div className="banner warn">{t('move.secrets', { host: to, names: cur.missing.join(', ') })}</div>
           )}
@@ -283,6 +310,14 @@ export function MoveModal({
               act={() => go('overwrite')}
             />
           </div>
+        </div>
+      )}
+      {left.length > 0 && (
+        <div className="banner warn stack">
+          {t('move.left', { host })}
+          {left.map((x, i) => (
+            <span key={i}>{x}</span>
+          ))}
         </div>
       )}
       {log && <LogView text={log} />}

@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 
 import type { BoardFilter } from '../client/board.ts'
+import type { Moving } from '../client/move-project.ts'
 // What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
 import type { AgentKind, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
@@ -50,7 +51,7 @@ export type Dialog =
   | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs.ts), by its key
   | { k: 'usage' } // the chat's usage popover
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
-  | { k: 'move'; host: string; ws: Workspace; to?: string }
+  | { k: 'move'; host: string; what: Moving; to: string }
   | { k: 'signIn'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (sign-in.tsx)
 
 export type Overlay = Screen | Dialog

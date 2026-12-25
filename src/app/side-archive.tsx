@@ -44,6 +44,7 @@ export function SideArchive({
       {open
         && arch.map(({ h, p, w, at, s }) => {
           const k = key(h.name, (s ?? w).id),
+            to = (s ?? w).movedTo,
             pick = () => (s ? pickChat(h.name, s) : pickWs(h.name, w.id)),
             menu = () => (s ? archivedChatMenu({ h, p, w, at, s }) : wsMenu(h, w))
           return (
@@ -61,7 +62,7 @@ export function SideArchive({
             >
               <span className="trunc muted grow">
                 {s ? s.title.replace(/\s+/g, ' ').trim() || s.id : wsLabel(w)}
-                {!s && w.movedTo && <span className="muted"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
+                {to && <span className="muted"> {t('move.movedTo', { host: to.host })}</span>}
               </span>
               <span className="ws-end">
                 <span className="meta">{p.name}</span>
