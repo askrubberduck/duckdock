@@ -35,6 +35,9 @@ bun run app:dev       # web UI, prints its URL
 
 [desktop/README.md](desktop/README.md) tells how to build the desktop app.
 
+[docs/architecture.md](docs/architecture.md) shows how the parts of duckdock work together. If your change makes one of
+its diagrams wrong, change the diagram too.
+
 ## Check your change
 
 Run `bun run check` (format, lint, types) and the tests of the part that you edited:
