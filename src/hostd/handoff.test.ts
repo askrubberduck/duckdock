@@ -108,7 +108,8 @@ test("handoff text: where it stopped names the human's last own request, open to
     model: 'gpt',
     status: '',
     events: [
-      { type: 'user', text: 'plan the move' },
+      // an automation's: the event under the human's words is not theirs
+      { type: 'user', text: 'plan the move\n<duckdock-message>\ndrop it\n</duckdock-message>' },
       {
         type: 'todos',
         items: [

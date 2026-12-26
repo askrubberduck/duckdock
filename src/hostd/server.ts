@@ -330,9 +330,11 @@ export async function startServer(
       remote?.drop(id)
       line?.onRemoved(id)
       review?.onRemoved(id)
+      automations?.onRemoved(id)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
     if (method === 'session') (line?.onSession(params as Session), automations?.onSession(params as Session))
+    if (method === 'scriptExit') automations?.onScriptExit(params as Notifications['scriptExit'])
   }
   const settings = createSettings(db, home, broadcast)
   // What the host keeps: a ONCE row and an idle chat's events, the host's retentionDays after their end (off: for good),
@@ -671,6 +673,9 @@ export async function startServer(
       return key
     },
     enqueue: (project, key) => line.enqueue({ project, key }),
+    scriptLog: (p) => scripts.log(p).text,
+    factoryRev: () => line.rev(),
+    factoryItems: () => line.list({}).items,
     held,
   }))
   if (restored) auto.forget() // another machine's: the library sends this one its own

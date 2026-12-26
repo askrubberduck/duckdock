@@ -155,16 +155,19 @@ const skipOf = (runs: readonly HostRun[]) => {
   const [r, ...rest] = there(runs)
   return rest.every((x) => x.skip === r?.skip) ? r?.skip : undefined
 }
-export type AutoEvent = { key: string; at: number; manual: boolean; runs: HostRun[]; n: number; from: number }
+// by: what started it, in a few words.
+export type AutoEvent = { key: string; at: number; by: string; runs: HostRun[]; n: number; from: number }
 export function eventsOf(runs: readonly HostRun[]): AutoEvent[] {
   const by = Map.groupBy(runs.toSorted(newest), (r) => r.key)
   const out: AutoEvent[] = []
   for (const [key, xs] of by) {
-    const { at, source } = xs[0]!,
+    const { at, source, text } = xs[0]!,
       was = out.at(-1),
       skip = skipOf(xs)
-    if (was && skip && skip === skipOf(was.runs)) out[out.length - 1] = { ...was, n: was.n + 1, from: at }
-    else out.push({ key, at, manual: source === 'manual', runs: xs, n: 1, from: at })
+    const by = source === 'manual' ? t('auto.byHand') : (text?.split('\n', 1)[0] ?? t('auto.bySchedule'))
+    if (was && skip && skip === skipOf(was.runs))
+      out[out.length - 1] = { ...was, by: was.by === by ? by : '', n: was.n + 1, from: at }
+    else out.push({ key, at, by, runs: xs, n: 1, from: at })
   }
   return out
 }

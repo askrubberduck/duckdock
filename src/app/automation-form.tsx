@@ -10,7 +10,10 @@ import {
   inSandbox,
   oneHost,
   placeOf,
+  type Source,
+  SOURCES,
   sumText,
+  tellsEvent,
   templateForm,
   TEMPLATES,
 } from '../client/automation-form.ts'
@@ -21,7 +24,7 @@ import { groupList, toggleGroup } from '../client/kit-look.ts'
 import { readHost, useViewReads } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type Automation, type AutomationId, automationOn, type SessionId } from '../protocol.ts'
+import { type Automation, type AutomationId, automationOn, DUCK_EVENTS, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ModelMenu, type Slot } from './models.tsx'
 import {
@@ -78,7 +81,8 @@ export function AutomationForm({
   const when = (x: Partial<When>) => put({ when: { ...f.when, ...x } })
   const whole = automationOf(f, was),
     lacks = 'lacks' in whole ? whole.lacks : undefined
-  const times = useTimes(client, cronOf(f.when), f.tz)
+  const timed = f.source === 'schedule',
+    times = useTimes(client, cronOf(f.when), f.tz)
   // the host whose models and approvals the task's chips show
   const at =
       (f.hosts.kind === 'machines' ? f.hosts.ids : []).flatMap((id) => machines.find((m) => m.id === id)?.host ?? [])[0]
@@ -268,20 +272,38 @@ export function AutomationForm({
           )}
         </div>
       )}
+      {tellsEvent(f) && <p className="xs muted">{t('auto.f.eventText')}</p>}
       <Row label={t('auto.f.when')}>
         <Select
           label={t('auto.f.when')}
-          value={f.when.k}
-          options={PERIODS.map((k) => ({ value: k, label: t(`auto.when.${k}`) }))}
-          onChange={(k: Period) => when({ k, cron: k === 'cron' ? cronOf(f.when) || f.when.cron : f.when.cron })}
+          value={f.source}
+          options={SOURCES.map((k) => ({ value: k, label: t(`auto.source.${k}`) }))}
+          onChange={(source: Source) => put({ source })}
         />
-        <WhenFields
-          w={f.when}
-          set={when}
-        />
+        {timed ? (
+          <>
+            <Select
+              label={t('auto.f.period')}
+              value={f.when.k}
+              options={PERIODS.map((k) => ({ value: k, label: t(`auto.when.${k}`) }))}
+              onChange={(k: Period) => when({ k, cron: k === 'cron' ? cronOf(f.when) || f.when.cron : f.when.cron })}
+            />
+            <WhenFields
+              w={f.when}
+              set={when}
+            />
+          </>
+        ) : (
+          <Select
+            label={t('auto.f.event')}
+            value={f.event}
+            options={DUCK_EVENTS.map((k) => ({ value: k, label: t(`auto.event.${k}`) }))}
+            onChange={(event) => put({ event })}
+          />
+        )}
       </Row>
-      <p className={`xs au-under ${times ? 'muted' : 'err'}`}>
-        {times ? times.map((x) => atText(x)).join('  /  ') : t('auto.f.cronBad')}
+      <p className={`xs au-under ${timed && !times ? 'err' : 'muted'}`}>
+        {!timed ? t('auto.f.eventNote') : times ? times.map((x) => atText(x)).join('  /  ') : t('auto.f.cronBad')}
       </p>
       {f.act !== 'send' && (
         <Row label={t('auto.f.hosts')}>
@@ -400,17 +422,19 @@ export function AutomationForm({
             onChange={setAct}
           />
         </Row>
-        <Row label={t('auto.f.tz')}>
-          <Select
-            label={t('auto.f.tz')}
-            value={f.tz}
-            options={[...new Set([myZone(), f.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((z) => ({
-              value: z,
-              label: z,
-            }))}
-            onChange={(tz) => put({ tz })}
-          />
-        </Row>
+        {timed && (
+          <Row label={t('auto.f.tz')}>
+            <Select
+              label={t('auto.f.tz')}
+              value={f.tz}
+              options={[...new Set([myZone(), f.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((z) => ({
+                value: z,
+                label: z,
+              }))}
+              onChange={(tz) => put({ tz })}
+            />
+          </Row>
+        )}
         <Row label={t('auto.f.check')}>
           <Switch
             aria-label={t('auto.f.check')}
@@ -432,7 +456,7 @@ export function AutomationForm({
                 hosts: hostsText(whole, machines, groups),
                 repos,
                 chat: chat?.s.title,
-                next: times?.[0],
+                next: timed ? times?.[0] : undefined,
               }))}
       </div>
       <div className="dialog-foot">
@@ -447,7 +471,7 @@ export function AutomationForm({
         <button
           type="button"
           className="btn solid"
-          disabled={!!lacks || !times || busy}
+          disabled={!!lacks || (timed && !times) || busy}
           onClick={save}
         >
           {t(was?.draft && f.on ? 'auto.f.accept' : was ? 'common.save' : 'auto.f.create')}

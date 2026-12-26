@@ -10,19 +10,31 @@ export type {
   AutomationExec,
   AutomationId,
   AutomationPlace,
+  AutomationSource,
   Schedule,
 } from '../params-automation-schema.ts'
 
+// What happens on a host that starts an automation (hostd/automation-watch.ts). Chats are the human's own.
+export const DUCK_EVENTS = ['chat-ended', 'chat-failed', 'script-failed', 'factory-waits', 'factory-done'] as const
+export type DuckEvent = (typeof DUCK_EVENTS)[number]
+
 // What started a run. key: the event's own id, one run of a place for each; at: when it happened (a schedule's: when
-// it was due).
-export type AutomationEvent = { source: 'schedule' | 'manual'; key: string; at: number }
+// it was due). text: what happened, its first line for the journal; others wrote parts of it, so it is untrusted, and
+// redacted.
+export type AutomationEvent = {
+  source: 'schedule' | 'manual' | 'duckdock'
+  key: string
+  at: number
+  text?: string
+}
 
 // starting: the check runs, or the chat is being made; a hostd that died there left unknown, never tried again. A
 // running chat's run ends as its first turn does.
 export type RunState = 'queued' | 'starting' | 'running' | 'ok' | 'error' | 'skipped' | 'unknown'
 export const RUN_ACTIVE = ['queued', 'starting', 'running'] as const satisfies readonly RunState[]
 export const RUN_RAN = ['ok', 'error', 'unknown'] as const satisfies readonly RunState[] // it ended, and was not skipped
-// Why a run was skipped. overlap: the place's last one still runs or waits for the human; nothing: the check found no
+// Why a run was skipped. overlap: the place's last one still runs or waits for the human (an event's: RUN_QUEUE of
+// them do); nothing: the check found no
 // work; waits: a message now would answer for the human, or give up the wait for its agent's limit; place: this host
 // has no such repository, folder or chat; hold: hostd started with the human's hold; gone, off: the automation left
 // this host, or was turned off (the Labs too), while the run was queued.
@@ -44,6 +56,7 @@ export type AutomationRun = AutomationEvent & {
 // failed RUN_FAILS times in a row, still till the human's own run.
 export type AutomationHere = { id: AutomationId; next?: number; stopped: AutomationPlace[] }
 export const RUN_FAILS = 3
+export const RUN_QUEUE = 20 // the runs of a place that events may have under way; past it an event is skipped
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
 
 export const MAX_AUTOMATIONS = 500

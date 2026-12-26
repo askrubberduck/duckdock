@@ -17,7 +17,9 @@ export type RunChat = { session: SessionId; workspace?: WorkspaceId }
 type InChat = AutomationRun & { session: SessionId }
 const inChat = (r: AutomationRun): r is InChat => !!r.session
 // The rid of the message that a run sends.
-export const ridOf = (r: AutomationRun) => `automation:${r.id}`
+const RID = 'automation:'
+export const ridOf = (r: AutomationRun) => `${RID}${r.id}`
+export const isRunRid = (rid: string | undefined) => !!rid?.startsWith(RID)
 
 export function createRunChats(o: {
   db: Db

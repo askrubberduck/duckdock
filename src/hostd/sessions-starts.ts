@@ -112,7 +112,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         factory?: boolean
         factoryKey?: string
         reviewer?: boolean
-
+        automation?: boolean
         startedBy?: SessionId
         reviewOf?: SessionId
         itemReviewOf?: SessionId
@@ -153,6 +153,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.factoryKey && { factoryKey: link.factoryKey }),
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),
+        ...(link?.automation && { automation: true }),
 
         ...(link?.startedBy && { startedBy: link.startedBy }),
         ...(link?.reviewOf && { reviewOf: link.reviewOf }),

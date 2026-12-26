@@ -435,6 +435,7 @@ export type AgentEvent =
       files?: FileRef[]
       relay?: string
       origin?: UserOrigin
+      automation?: true // the human's words that an automation sent
       planFrom?: SessionId
       planTitle?: string
       planComment?: string

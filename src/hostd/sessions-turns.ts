@@ -43,9 +43,10 @@ import {
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
+import { isRunRid } from './automation-chats.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { git } from './git.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, writers } from './handoff.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { capHead, capRedacted } from './redact.ts'
@@ -568,7 +569,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (s.title !== s.workspace.name || db.renamed(id)) return
     if (AGENT_TRAITS[s.agent].autoTitle) {
       if (seq !== undefined && ordinaryTitleMessage(e) && !hasOrdinaryMessage(id, seq))
-        firstTitle(id, e.text, l.secrets)
+        firstTitle(id, unfenced(e.text), l.secrets)
     } else {
       const title = titleOf(redact(e.text, l.secrets))
       if (title) retitle(id, title)
@@ -1138,6 +1139,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(stored.refs.length && { files: stored.refs }),
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
+        ...(isRunRid(row ? row.rid : p.rid) && { automation: true as const }),
         ...handed,
       }
       let ev: SessionEvent | undefined

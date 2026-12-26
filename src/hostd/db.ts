@@ -966,6 +966,7 @@ type SessionOpts = {
   factoryKey?: string
   reviewer?: boolean
 
+  automation?: boolean // a run of an automation made it
   startedBy?: SessionId
   reviewOf?: SessionId
   itemReviewOf?: SessionId

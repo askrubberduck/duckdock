@@ -9,6 +9,7 @@ import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts
 import type { Db } from './db.ts'
 import { limits } from './limits.ts'
 import { namedRun, runSteps, stepsBy } from './scripts.ts'
+import { eventFramed } from './sessions-frame.ts'
 import { expandHome } from './sessions-projects.ts'
 import type { InSandbox } from './sessions-sandbox.ts'
 import type { Check, Sessions } from './sessions.ts'
@@ -64,7 +65,15 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     'scripts' in x
       ? namedRun(settings, p.id, x.scripts)
       : { shell: settings.shell(p.id), steps: [{ name: 'command', command: x.command, secrets: true }] }
-  const eventOf = (r: AutomationRun) => JSON.stringify({ source: r.source, key: r.key, at: r.at })
+  const eventOf = ({ source, key, at, text }: AutomationRun) => JSON.stringify({ source, key, at, text })
+  // The words that go to an agent, with what happened under them. Not under a slash command: it would take that as its
+  // arguments, which a command may run.
+  const withEvent = (text: string, a: Automation, r: AutomationRun) => {
+    const [s] = a.sources
+    return r.text && s?.kind === 'duckdock' && !text.trimStart().startsWith('/')
+      ? `${text}\n\n${eventFramed(s.event, r.text)}`
+      : text
+  }
 
   type Exec = (x: AutomationExec, p: Project, r: AutomationRun, ms: number) => ReturnType<typeof runSteps>
   // The event goes as a file, never into the command's text.
@@ -99,14 +108,21 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     a: Automation,
     { kind: _, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
     p: Project,
+    r: AutomationRun,
   ) {
     const w = p.git
       ? await sessions.workspaceCreate({ project: p.id, mode: 'worktree', label: a.name })
       : await sessions.folderWs(p.id)
+    store.set(r.id, { workspace: w.id }) // now: its setup may fail before the chat is made (ownsWorkspace)
     try {
-      return await sessions.create({ ...opts, plan: !!opts.plan, workspace: w.id }, o.checkModel, { title: a.name })
+      return await sessions.create(
+        { ...opts, prompt: withEvent(opts.prompt, a, r), plan: !!opts.plan, workspace: w.id },
+        o.checkModel,
+        { title: a.name, automation: true },
+      )
     } catch (e) {
       if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {}) // the first error is the one to tell
+      store.set(r.id, { workspace: null }) // last: the removal runs its teardown
       throw e
     }
   }
@@ -122,7 +138,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     const { action } = a
     switch (action.kind) {
       case 'chat': {
-        const s = await chat(a, action, await project())
+        const s = await chat(a, action, await project(), r)
         return { chat: { session: s.id, workspace: s.workspace.id } }
       }
       case 'send': {
@@ -131,7 +147,10 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
         if (!s) throw new Skip('place')
         if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
         if (!sessions.free(session)) throw new Skip('waits')
-        await sessions.send({ session, text, rid: ridOf(r) }, { queue: true, calm: true, unasked: true })
+        await sessions.send(
+          { session, text: withEvent(text, a, r), rid: ridOf(r) },
+          { queue: true, calm: true, unasked: true },
+        )
         return { chat: { session } }
       }
       case 'ticket': {

@@ -129,7 +129,7 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
           ...(events.length ? [] : [line(t('auto.logNone'), C.dim)]),
           ...events.flatMap((e): Item[] => {
             const { word, look } = eventWord(e),
-              by = t(e.manual ? 'auto.byHand' : 'auto.bySchedule')
+              { by } = e
             const head: Item = {
               left: by,
               right: '',

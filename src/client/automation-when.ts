@@ -55,8 +55,10 @@ const whenText = (w: When) =>
             : w.cron
 export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const zoned = (tz: string) => (tz === myZone() ? '' : ` · ${tz}`)
-export const scheduleText = (a: Pick<Automation, 'sources'>) =>
-  a.sources.map((s) => whenText(whenOf(s.cron)) + zoned(s.tz)).join(', ') || t('auto.when.never')
+export function scheduleText({ sources: [s] }: Pick<Automation, 'sources'>) {
+  if (!s) return t('auto.when.never')
+  return s.kind === 'schedule' ? whenText(whenOf(s.cron)) + zoned(s.tz) : t(`auto.event.${s.event}`)
+}
 export const inText = (at: number, now = Date.now()) => t('auto.in', { time: span(Math.max(60_000, at - now), ' ') })
 // Today's time alone, another day's with its date.
 export function atText(at: number, now = Date.now()) {

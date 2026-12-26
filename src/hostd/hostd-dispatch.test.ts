@@ -308,8 +308,8 @@ test("an agent's automation stays a draft till the human puts it, and the agent 
   )
   await c.call('automation.put', { automation: live })
   await draft('0 7 * * *')
-  expect((await list()).map((a) => [a.on, a.sources[0]!.cron])).toEqual([
-    [true, '0 8 * * *'],
-    [false, '0 7 * * *'],
+  expect(await list()).toMatchObject([
+    { on: true, sources: [{ cron: '0 8 * * *' }] },
+    { on: false, sources: [{ cron: '0 7 * * *' }] },
   ])
 })

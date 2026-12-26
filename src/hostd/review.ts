@@ -29,6 +29,7 @@ import { type Db } from './db.ts'
 import { cell, criteriaTable, checkCriteria, criteriaOf } from './factory-policy-verdict.ts'
 import { data } from './factory-policy.ts'
 import { gitLimits, tryGit } from './git.ts'
+import { unfenced } from './handoff.ts'
 import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
@@ -144,7 +145,7 @@ export function createReview(
     if (turn !== undefined && at < 0) throw new Error(`no turn ${turn} in session ${session}`)
     const u =
       at < 0 ? evs.find((e) => e.type === 'user' && !e.relay) : evs.slice(0, at).findLast((e) => e.type === 'user')
-    const t = u?.type === 'user' ? u.text.trim() : ''
+    const t = u?.type === 'user' ? unfenced(u.text) : ''
     return t.length > MAX_TASK ? `${t.slice(0, MAX_TASK)}…` : t
   }
 

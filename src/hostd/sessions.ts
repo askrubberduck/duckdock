@@ -133,6 +133,7 @@ export type Ctx = Deps & {
         title?: string
         factory?: boolean
         factoryKey?: string
+        automation?: boolean
         startedBy?: SessionId
         parent?: SessionId
         readOnly?: boolean

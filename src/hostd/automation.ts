@@ -6,26 +6,32 @@ import {
   type Automation,
   type AutomationEvent,
   type AutomationHere,
+  type AutomationPlace,
   type AutomationRun,
+  type DuckEvent,
   HostError,
   type Params,
   type Result,
+  RUN_QUEUE,
   RUN_SLOTS,
   samePlace,
   type Schedule,
+  type Session,
 } from '../protocol.ts'
 import { type ActionDeps, createActions, Skip } from './automation-actions.ts'
 import { createRunChats } from './automation-chats.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
+import { createWatch, type WatchDeps } from './automation-watch.ts'
 import { errorHead } from './redact.ts'
 import type { Broadcast } from './settings.ts'
 
 export function createAutomations(
-  o: ActionDeps & {
-    broadcast: Broadcast
-    held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
-  },
+  o: ActionDeps
+    & WatchDeps & {
+      broadcast: Broadcast
+      held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
+    },
 ) {
   const { db, settings, sessions, broadcast } = o
   const store = createAutomationStore(db.raw)
@@ -46,13 +52,15 @@ export function createAutomations(
   const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
   const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
 
-  // e's runs of a, one a place: all queued, or none.
-  function fire(a: Automation, e: AutomationEvent) {
-    const active = store.active().filter((r) => r.automation === a.id && r.source === 'schedule'),
+  // e's runs of a, one a place. A schedule's next time comes again, so one that finds the last at work is let go; what
+  // happened comes once, so it waits its turn.
+  const most = { schedule: 1, duckdock: RUN_QUEUE, manual: Infinity }
+  function fire(a: Automation, e: AutomationEvent, places = a.places) {
+    const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
       now = Date.now()
-    for (const place of a.places) {
+    for (const place of places) {
       if (e.source !== 'manual' && standsStill(store.ran(a.id, place))) continue
-      const overlap = e.source === 'schedule' && active.some((r) => samePlace(r.place, place))
+      const overlap = active.filter((r) => samePlace(r.place, place)).length >= most[e.source]
       store.add(a.id, e, place, overlap ? { state: 'skipped', skip: 'overlap', ended: now } : { state: 'queued' })
     }
   }
@@ -98,9 +106,32 @@ export function createAutomations(
     pump()
   }
 
+  const hears = (e: DuckEvent) => (a: Automation) =>
+    a.on && a.sources.some((s) => s.kind === 'duckdock' && s.event === e)
+  const watch = createWatch({
+    ...o,
+    store,
+    listeners: (e) =>
+      down || !settings.automationsOn()
+        ? []
+        : store
+            .all()
+            .map((k) => k.spec)
+            .filter(hears(e)),
+    // later: the row or the exit that says it goes out first, and may be in a transaction
+    fire: (a: Automation, e: AutomationEvent, places: AutomationPlace[]) =>
+      queueMicrotask(() => {
+        if (down) return
+        fire(a, e, places)
+        changed()
+        pump()
+      }),
+  })
+
   return {
     tick() {
       const now = Date.now()
+      watch.tick() // while they are off too: what happens then starts none later
       if (!settings.automationsOn()) return (store.passAll(now), pump())
       for (const { spec: a, since } of store.all()) {
         const due = Math.max(...(a.on ? times(a, (s) => lastDue(s, since, now)) : []))
@@ -114,7 +145,9 @@ export function createAutomations(
       chats.look()
       pump()
     },
-    onSession: chats.onSession,
+    onSession: (s: Session) => (watch.onSession(s), chats.onSession(s)),
+    onRemoved: watch.onRemoved,
+    onScriptExit: watch.onScriptExit,
     // ponytail: a command under way goes on without hostd, as a factory check does (one in a sandbox stops); its run
     // reads unknown after.
     stop: () => void (down = true),

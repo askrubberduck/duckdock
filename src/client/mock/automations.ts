@@ -60,6 +60,15 @@ export const seedAutomations = (local: MachineId): Automation[] => [
     action: chat('Collect the changes of the last day.'),
   },
   {
+    id: id(6),
+    name: 'Look at a failed script',
+    on: true,
+    sources: [{ kind: 'duckdock', event: 'script-failed' }],
+    hosts: { kind: 'machines', ids: [local] },
+    places: [DEMO],
+    action: chat('Find why the script failed. Do not change the code.'),
+  },
+  {
     id: id(4),
     name: 'Clean the cache',
     on: false,
@@ -89,6 +98,7 @@ const SEEDS = new Map<AutomationId, Seed[]>([
   [id(2), [BAD, BAD, BAD, OK]],
   [id(3), [OK, OK]],
   [id(4), [OK]],
+  [id(6), [OK, OK]],
 ])
 
 export function createAutomations(cx: Deps, mods: () => Ctx) {
@@ -120,8 +130,9 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
           h.runs.push({
             id: ++last,
             automation: a.id,
-            source: 'schedule',
-            key: `schedule:${at}`,
+            ...(a.sources[0]?.kind === 'duckdock'
+              ? { source: 'duckdock', key: `script-failed:${at}`, text: 'demo · test: exit 1' }
+              : { source: 'schedule', key: `schedule:${at}` }),
             at,
             place,
             ...(here
@@ -170,7 +181,9 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
         automations: h.specs
           .filter((a) => p.id === undefined || a.id === p.id)
           .map((a): AutomationHere => {
-            const next = Math.min(...(a.on ? a.sources.flatMap((s) => nextDue(s, Date.now()) ?? []) : []))
+            const next = Math.min(
+              ...(a.on ? a.sources.flatMap((s) => (s.kind === 'schedule' ? (nextDue(s, Date.now()) ?? []) : [])) : []),
+            )
             return {
               id: a.id,
               ...(next < Infinity && { next }),

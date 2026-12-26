@@ -270,7 +270,7 @@ function Event({
   const head = (
     <>
       <span className="mono">{eventTime(e)}</span>
-      <span className="muted xs">{t(e.manual ? 'auto.byHand' : 'auto.bySchedule')}</span>
+      <span className="muted xs trunc">{e.by}</span>
       <span className="grow" />
       {e.n > 1 ? (
         <span className="muted">{`${word} · ${tn('auto.times', e.n)}`}</span>
