@@ -60,11 +60,11 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 // The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
 const PERSONAL = ['general', 'appearance', 'notifications', 'remote'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
-const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'screen'] as const
+const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'automations', 'screen'] as const
 const FLEET = ['projects', 'hosts', 'hub', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'screen', 'mcp']
+const BETA: readonly string[] = ['board', 'artifacts', 'automations', 'screen', 'mcp']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
@@ -107,6 +107,7 @@ const ICON = {
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
+  automations: 'clock',
   screen: 'globe',
   kits: 'archive',
   archive: 'trash',
@@ -707,6 +708,7 @@ export function Settings({
                 {lab('board') && overrides('feed')}
               </>
             )}
+            {page.k === 'automations' && <LabRow lab="automations" />}
             {page.k === 'artifacts' && (
               <ArtifactsPage
                 dock={layer}

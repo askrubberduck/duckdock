@@ -24,7 +24,7 @@ import { Icon } from './ui/icons.tsx'
 import { Empty, Loading } from './ui/ui.tsx'
 
 const TPL_ICON = { prs: 'listChecks', deps: 'refresh', digest: 'layers', night: 'terminal' } as const
-export const AutoDot = ({ k }: { k: AutoState }) => (
+const AutoDot = ({ k }: { k: AutoState }) => (
   <span
     className={`dot ${AUTO_LOOK[k].role}${k === 'running' || k === 'starting' ? ' running' : ''}`}
     role="img"

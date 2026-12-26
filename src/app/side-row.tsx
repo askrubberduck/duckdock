@@ -1,5 +1,8 @@
 /** @jsxImportSource react */
 // Sidebar row widgets: marks, the workspace peek, keyboard press, inline rename, a page row.
+import { inText } from '../client/automation-when.ts'
+import { autoNeeds, type AutoRow } from '../client/automations.ts'
+import { useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { urgentChat } from '../client/sidebar.ts'
@@ -164,7 +167,16 @@ export function Rename({
   )
 }
 
-// The row of a page for every project: Work, Factory, Feed. Called, not mounted: the Sidebar's tree holds it.
+// The Automations row's end: how many need the human, else when the next one runs.
+export function AutoEnd({ rows }: { rows: readonly AutoRow[] }) {
+  useSlowTick()
+  const needs = rows.filter(autoNeeds).length,
+    next = Math.min(...rows.map((r) => r.next ?? Infinity))
+  if (needs) return <span className="badge-need">{needs}</span>
+  return next < Infinity ? <span className="meta">{inText(next)}</span> : null
+}
+
+// The row of a page for every project: Work, Factory, Automations, Feed. Called, not mounted: the Sidebar's tree holds it.
 export const pageRow = (
   icon: IconName,
   label: string,

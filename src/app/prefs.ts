@@ -18,7 +18,7 @@ export interface Prefs {
   scrollback: number
   editor: 'code' | 'zed' | 'custom'
   editorTemplate: string // custom: argv words, {dir} {file} {host} substituted by serve
-  notify: { approval: boolean; turn: boolean; error: boolean; script: boolean; board: boolean }
+  notify: { approval: boolean; turn: boolean; error: boolean; script: boolean; board: boolean; auto: boolean }
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
   dockLimits: 'host' | 'all'
@@ -167,7 +167,7 @@ const DEFAULTS: Prefs = {
   scrollback: 5000,
   editor: 'code',
   editorTemplate: 'subl {file}',
-  notify: { approval: true, turn: true, error: true, script: true, board: true },
+  notify: { approval: true, turn: true, error: true, script: true, board: true, auto: true },
   theme: 'system',
   chatWidth: 'narrow',
   dockLimits: 'host',

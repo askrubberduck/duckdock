@@ -2,6 +2,7 @@
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
+import { ttlCache } from '../../cache.ts'
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
 import { scriptDone } from '../../client/scripts.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
@@ -17,10 +18,13 @@ import type { WsRow } from './use-workspace.ts'
 
 // Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
 // enabled in app prefs (no-op in a browser).
+// The chats whose error it told a moment ago: an automation that failed in one says nothing more (use-watch.ts).
+export const toldErrors = ttlCache<true>(60_000, 100)
 function onAttention(host: string, s: Session, kind: Attention) {
   if (!prefs().notify[switchOf(kind)]) return
   const k = key(host, s.id) // on screen: the selected chat, or one beside it (a chat's pane, a child)
   if ((k === state.selected || beside.has(k)) && document.hasFocus()) return
+  if (kind === 'error') toldErrors.set(k, true)
   // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
   invoke('notify', noteOf(host, s, kind))
 }

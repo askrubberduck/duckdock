@@ -36,6 +36,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('settings.app.notifyTurn'),
     t('settings.app.notify'),
     t('settings.app.notifyScript'),
+    lab('automations') ? t('settings.app.notifyAuto') : '',
     'notify',
   ],
   appearance: () => [
@@ -73,6 +74,7 @@ export const TERMS: Record<PageK, () => string[]> = {
       : []),
     lab('artifacts') ? t('settings.overrides') : '',
   ],
+  automations: () => ['automation automations schedule cron timer расписание', t('labs.automations.note')],
   screen: () => [
     'screen browser chrome chromium edge brave adb android device profile cookies idle agent look act',
     t('labs.browser.note'),

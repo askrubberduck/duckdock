@@ -1,6 +1,7 @@
 // The automations as the app and the TUI show them: the library's list joined with each host's journal, and the words
 // of both. Pure: automation-reads.ts reads the hosts.
 import { type MsgKey, t } from '../i18n/index.ts'
+import { asAutomationId } from '../ids.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -20,7 +21,7 @@ import { atText, scheduleText } from './automation-when.ts'
 import { groupsWord } from './kit-look.ts'
 import { AGENT_NAME, fmtTime } from './look.ts'
 import { waits } from './store.ts'
-import type { HostState } from './types.ts'
+import { type HostState, key } from './types.ts'
 
 // A run as it shows. wait: its chat waits for the human; limit: for its agent's limit.
 type RunLook = RunState | 'wait' | 'limit'
@@ -56,6 +57,19 @@ const NOTE: Partial<Record<AutoState, MsgKey>> = {
 export const autoNote = (k: AutoState) => (NOTE[k] ? t(NOTE[k]) : '')
 // Whether it waits for the human.
 export const autoNeeds = (r: Pick<AutoRow, 'state'>) => r.state in NOTE
+
+// The desktop notification of a run that failed. key: what a click opens (autoOfNote reads it): its chat, else its
+// automation.
+const NOTE_KEY = 'automation:'
+export const failNote = ({ a }: Pick<AutoRow, 'a'>, host: string, r: AutomationRun) => ({
+  title: [a.name, host !== 'local' && host].filter(Boolean).join(' · '),
+  body: [t('auto.failed'), r.note?.split('\n', 1)[0]].filter(Boolean).join('\n'),
+  key: r.session ? key(host, r.session) : `${NOTE_KEY}${a.id}`,
+})
+export const autoOfNote = (k: string) => (k.startsWith(NOTE_KEY) ? asAutomationId(k.slice(NOTE_KEY.length)) : undefined)
+// The failed runs that a host's journal did not have failed before. No journal before: none is new.
+export const newFails = (was: readonly AutomationRun[] | undefined, now: readonly AutomationRun[]) =>
+  was ? now.filter((r) => r.state === 'error' && !was.some((x) => x.id === r.id && x.state === 'error')) : []
 
 export function lookRuns(host: string, runs: readonly AutomationRun[], hosts: readonly HostState[]): HostRun[] {
   const sessions = hosts.find((h) => h.name === host)?.sessions ?? []

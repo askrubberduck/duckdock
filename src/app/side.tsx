@@ -2,6 +2,7 @@
 // The app's sidebar: the host switcher, Needs you, pins, groups and the current host's projects > workspaces.
 import { useState } from 'react'
 
+import type { AutoRow } from '../client/automations.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -64,10 +65,9 @@ import { RailLimits } from './provider-limits.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
-import { type RailAutos, SideAutomations } from './side-automations.tsx'
 import { FactoryMark } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
-import { Marks, pageRow, pressKeys, Rename, UnreadBadge } from './side-row.tsx'
+import { AutoEnd, Marks, pageRow, pressKeys, Rename, UnreadBadge } from './side-row.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems } from './ui/menu.tsx'
 import { IconButton, pastMiddle, Resizer, Stat } from './ui/ui.tsx'
@@ -125,7 +125,7 @@ export interface SideActions {
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
-  automations: RailAutos | null // null: its lab is off
+  automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void } | null // null: its lab is off
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
   // the Factory page: the counts for its rows, a view or its first project's settings to open
@@ -672,6 +672,7 @@ export function Sidebar({
               { on: factory.on, open: () => factory.open() },
               factory.n.needs > 0 && <span className="badge-need">{factory.n.needs}</span>,
             )}
+          {automations && pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
           {feed
             && pageRow(
               'board',
@@ -687,7 +688,6 @@ export function Sidebar({
               ),
             )}
         </div>
-        {automations && <SideAutomations {...automations} />}
         {needs.length + others.length > 0 && (
           <div className="rail-group">
             <div className="rail-lbl">
