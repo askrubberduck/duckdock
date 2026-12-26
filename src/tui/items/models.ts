@@ -1,10 +1,10 @@
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, permissionFixed } from '../../agents.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
 import { agentsOff, modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS } from '../../protocol.ts'
+import { AGENTS, midTurn, PERMISSIONS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
 import { C } from '../views.tsx'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
@@ -71,6 +71,19 @@ export function modelItems(
             run: () => run(call(host, 'session.configure', { session: cur.session.id, plan: !cur.session.plan })),
           },
         ]
+      : []),
+    ...(!back && cur && !permissionFixed(cur.session)
+      ? PERMISSIONS.map((p): Item => {
+          const on = cur.session.permission === p,
+            late = midTurn(cur.session.status) && cur.session.permission === 'bypass'
+          return {
+            id: `permission/${p}`,
+            left: `${t('common.permission')}: ${t(`perm.${p}`)}`,
+            right: on ? '✓' : late && AGENT_TRAITS[slot.agent].narrowsNextTurn ? t('perm.nextTurn') : '',
+            keep: true,
+            run: () => run(call(host, 'session.configure', { session: cur.session.id, permission: p })),
+          }
+        })
       : []),
     ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : !off.includes(s.agent))).map((s) => row(s, true)),
     // a running chat's own agent stays though off: its chat goes on

@@ -177,6 +177,9 @@ export interface Adapter {
     fast?: boolean
     options?: Record<string, string>
     plan?: boolean
+    // The chat's now; undefined: as it was. A wider one holds from the next ask, a narrower one too, unless AGENT_TRAITS narrowsNextTurn. An
+    // ask already open stays the human's.
+    permission?: AgentPermission
   }): Promise<void | 'restart'>
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   // note: the human's words on what the summary keeps, only for an agent that takes them (AGENT_TRAITS compactNote).

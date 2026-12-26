@@ -214,6 +214,12 @@ export const codexResult = {
       mcp_servers: z.record(z.string(), z.unknown()).nullish(),
       forced_login_method: oneOf(['chatgpt', 'api']).nullish(),
       forced_chatgpt_workspace_id: z.union([s, list(s)]).nullish(),
+      sandbox_workspace_write: obj({
+        writable_roots: list(s).nullish(),
+        network_access: z.boolean().nullish(),
+        exclude_tmpdir_env_var: z.boolean().nullish(),
+        exclude_slash_tmp: z.boolean().nullish(),
+      }).nullish(),
     }),
   }),
   models: obj({ data: list(codexModel), nextCursor: s.nullish() }),

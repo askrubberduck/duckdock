@@ -6,6 +6,7 @@ import {
   boxCheck,
   keepWarmCheck,
   keepWarmDefault,
+  permissionCheck,
   planning,
   planPicks,
 } from '../../agents.ts'
@@ -269,7 +270,7 @@ export function createLifecycle(
         emit(row(host, s))
         return s
       }
-      if (p.permission && !p.agent) throw new Error('permission changes only with agent')
+      if (p.permission && !p.agent) permissionCheck(s)
       if (p.agent) agentSwitchCheck({ ...s, resuming: s.limit?.resuming }, p)
       const was = { agent: s.agent, model: modelNow(host, s.id) },
         choice = s.model
@@ -295,7 +296,7 @@ export function createLifecycle(
         delete s.context
         clearLimit(s)
         if (!AGENT_TRAITS[s.agent].remote) delete s.remote // hostd ends the mirror too
-      } else if (p.agent && p.permission) s.permission = p.permission
+      } else if (p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
         if (p[k] === null) delete s[k]
         else if (p[k] !== undefined) s[k] = p[k]

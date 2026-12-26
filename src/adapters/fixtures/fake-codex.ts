@@ -19,7 +19,7 @@ const all = (await Bun.file(join(import.meta.dir, process.env.FAKE_CODEX_TURN ??
 const turn = process.env.FAKE_CODEX_TURN ? all : all.filter((l) => JSON.parse(l).id === undefined);
 const pages: { nextCursor: string | null }[] = await Bun.file(join(import.meta.dir, "codex-models.json")).json();
 const results: Record<string, unknown> = {
-  "config/read": { config: { mcp_servers: { duckdock: {}, external: {} } } },
+  "config/read": { config: { mcp_servers: { duckdock: {}, external: {} }, sandbox_workspace_write: { network_access: true } } },
   initialize: {}, "thread/start": { thread: { id: "th-1" }, model: process.env.FAKE_CODEX_MODEL }, "thread/resume": { thread: { id: "th-1" } }, "thread/fork": { thread: { id: "th-fork" } }, "turn/start": { turn: { id: "tu-1" } },
   "review/start": { turn: { id: "tu-1" }, reviewThreadId: "th-1" },
   "skills/list": {

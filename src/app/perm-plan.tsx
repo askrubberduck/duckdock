@@ -55,11 +55,13 @@ export function PermChip({
   set,
   def,
   reviewer,
+  nextTurn,
 }: {
   value: '' | PermissionMode
   set: (v: '' | PermissionMode) => void
   def?: PermissionMode | null // undefined: none to fall back to, so no row of it
   reviewer: boolean | null // the host has an approvals' reviewer (auto); null: not known yet
+  nextTurn?: boolean // an open chat's, in bypass: it asks from its next turn (AGENT_TRAITS narrowsNextTurn)
 }) {
   const mode = value || (def ?? null),
     phone = usePhone()
@@ -93,7 +95,7 @@ export function PermChip({
           label: t(`perm.${p}`),
           glyph: <Shield mode={p} />,
           aside: p === 'bypass' ? t('perm.asideBypass') : p === 'auto' ? t('perm.asideAuto') : undefined,
-          note: t(`perm.note.${p}`),
+          note: nextTurn && p !== value ? `${t('perm.nextTurn')}. ${t(`perm.note.${p}`)}` : t(`perm.note.${p}`),
           checked: value === p,
           act: () => set(p),
         })),
@@ -106,7 +108,7 @@ export function PermChip({
     </MenuButton>
   )
 }
-// An open chat's permission: fixed when the chat starts, so a label with no menu.
+// The permission of a chat that keeps it (permissionFixed): a label with no menu.
 export const PermLabel = ({ mode }: { mode: PermissionMode }) => (
   <span
     className={`perm-chip${mode === 'bypass' ? ' warn' : ''}`}

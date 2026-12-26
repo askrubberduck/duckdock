@@ -23,6 +23,8 @@ export interface SessionMethods {
   // send carries the condensed transcript. While Session.agentOpen: permission as given or the agent's default, and the
   // title gets the agent (handoffTitle). Else: only at rest (agentHeld), the title and the permission stay (ask where the
   // agent refuses to start in it), permission is refused, a usage limit's wait ends, a model_switch event says it.
+  // permission: from now on, a queued message too; a turn of an agent with AGENT_TRAITS narrowsNextTurn ends on the old one.
+  // Refused where permissionFixed.
   // aside false: an aside (Session.aside) becomes a plain subchat; true is refused (only session.fork ask makes one).
   'session.configure': Session
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a

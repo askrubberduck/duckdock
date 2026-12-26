@@ -472,7 +472,8 @@ export const listModels: ListModels = (o) =>
     }),
   )
 
-async function start(opts: AdapterStart): Promise<Adapter> {
+async function start(from: AdapterStart): Promise<Adapter> {
+  const opts = { ...from } // configure changes its permission
   let model = splitModel(opts.model)
   let effort = opts.effort
   let agent = opts.options?.agent
@@ -481,7 +482,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let stopped = false
   const st = newState()
   const pending = new Map<string, Extract<OcEvent, { type: 'permission.asked' }>['data']>() // permission id -> the permission request
-  const rules = opencodeRules(opts.permission, opts.readOnly)
+  const rules = () => opencodeRules(opts.permission, opts.readOnly)
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = []
@@ -690,7 +691,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     void mcpNow() // the stream is open: a change after this read comes as its event
     if (opts.resume) {
       // Our rules replace the session's stored ones (and any grants opencode itself saved, e.g. from its own TUI).
-      await api('PATCH', `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) =>
+      await api('PATCH', `/api/session/${opts.resume}`, { permissions: rules() }).catch((e: Error) =>
         Promise.reject(Object.assign(e, { resume: true })),
       )
       st.sid = opts.resume
@@ -700,7 +701,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     } else {
       const s = await api('POST', '/api/session', {
         location: { directory: opts.cwd },
-        permissions: rules,
+        permissions: rules(),
         ...(model && { model: modelRef(model, effort) }),
         ...(agent && { agent }),
       })
@@ -853,6 +854,10 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         await api('POST', `/api/session/${st.sid}/agent`, { agent: next ?? (await defaultAgent()) })
       }
       agent = next
+      if (!c.permission || c.permission === opts.permission) return
+      const permissions = opencodeRules(c.permission, opts.readOnly)
+      await api('PATCH', `/api/session/${st.sid}`, { permissions })
+      opts.permission = c.permission
     },
     async rename(title) {
       await api('PATCH', `/api/session/${st.sid}`, { title })

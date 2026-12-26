@@ -309,9 +309,6 @@ test("a fork's agent changes before its first message; that send's context is st
   await expect(c.call('session.configure', { session: h.id, agent: 'claude', permission: 'bypass' })).rejects.toThrow(
     'a chat with messages keeps its permission',
   )
-  await expect(c.call('session.configure', { session: h.id, permission: 'ask' })).rejects.toThrow(
-    'permission changes only with agent',
-  )
   // a fork of the fork: its context names the agent that wrote it
   const g = await c.call<Session>('session.fork', { session: h.id, seq: now.lastSeq })
   expect((await c.call<Session>('session.configure', { session: g.id, agent: 'claude' })).agent).toBe('claude')

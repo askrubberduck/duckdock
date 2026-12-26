@@ -253,7 +253,10 @@ const listUsage: ListUsage = (o) =>
     return claudeUsage(a, u)
   })
 
-const workMode = (p: PermissionMode): SdkPermissionMode => (p === 'bypass' ? 'bypassPermissions' : 'default')
+// skips: the CLI started in bypass. Only such a one takes the mode later: another chat's stays in default, and canUseTool
+// allows its asks. So claude.ai (Remote Control) can never put a chat that started in ask into bypass.
+const workMode = (p: PermissionMode, skips = true): SdkPermissionMode =>
+  p === 'bypass' && skips ? 'bypassPermissions' : 'default'
 
 // The deny rules a "never" answer adds: the suggestions' rules (what "always" would allow), as settings strings.
 export const neverRules = (us: PermissionUpdate[]) =>
@@ -385,7 +388,8 @@ export function claudeOptions(
   // "never" answers: the same tool and input again, and, for a directory grant, any later ask for a path under one
   // are refused unasked (the CLI has no deny for directories).
   const neverDirs: string[] = [],
-    never = new Set<string>()
+    never = new Set<string>(),
+    skips = opts.permission === 'bypass'
   const underNever = (input: Record<string, unknown>, blocked?: string) =>
     [blocked, input.file_path, input.path, input.notebook_path].some(
       (p) =>
@@ -510,19 +514,15 @@ export function claudeOptions(
       // command it cannot parse, rm or not. Bypass: the human chose no asks, so the agent rewrites the command (the
       // human, 2026-12-19). matchedAskRule: the human's own rule wants them asked. A hook's ask on such a command comes as
       // the CLI's check alone, so it is refused too.
-      if (
-        opts.permission === 'bypass'
-        && !inPlan()
-        && tool === 'Bash'
-        && decisionReason
-        && !askOpts.matchedAskRule
-        && claudeAskWhy.safeParse(askOpts).data?.decisionReasonType === 'safetyCheck'
-      )
+      const why = claudeAskWhy.safeParse(askOpts).data?.decisionReasonType,
+        unasked = opts.permission === 'bypass' && !inPlan() && !askOpts.matchedAskRule
+      if (unasked && tool === 'Bash' && decisionReason && why === 'safetyCheck')
         return {
           behavior: 'deny',
           message: `Not run, no part of it: Claude Code's safety check stopped this command, and this chat does not ask the human. ${decisionReason}
 If it removes nothing, send it again in plain syntax that bash and zsh both read. If it removes files, name each target as a literal absolute path or "\${VAR:?}"/name, with no cd, command substitution or sh -c around the rm. If the target is already a literal path, the path itself is refused: do not send it again. Do not delete the files another way. If you cannot rewrite it, leave the files and tell the human.`,
         }
+      if (unasked && !skips && !exit && why !== 'hook') return { behavior: 'allow', updatedInput: toolInput }
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined
       const always = grant && alwaysOf(grant)
       const decision = new Promise<{ d: ApprovalDecision; m?: string; stop?: boolean }>((r) => {
@@ -578,7 +578,7 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
         return {
           behavior: 'allow',
           updatedInput: toolInput,
-          updatedPermissions: [{ type: 'setMode', mode: workMode(opts.permission), destination: 'session' }],
+          updatedPermissions: [{ type: 'setMode', mode: workMode(opts.permission, skips), destination: 'session' }],
         }
       if (d === 'always') for (const u of grant ?? []) if (u.type === 'setMode') remote.grant(u.mode)
       return {
@@ -720,7 +720,10 @@ const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
   }
 }
 
-export const claude: AdapterFactory = async (opts) => {
+export const claude: AdapterFactory = async (from) => {
+  const opts = { ...from }, // configure changes its permission
+    skips = opts.permission === 'bypass',
+    work = () => workMode(opts.permission, skips)
   const exe = mustExe(opts)
 
   // took: a send's, settled as the CLI replays it (replay-user-messages: the agent read it, mid-turn after the running
@@ -767,7 +770,7 @@ export const claude: AdapterFactory = async (opts) => {
   const remote = claudeRemote({
     q: () => q,
     emit: (e) => void (closed || opts.emit(e)),
-    work: workMode(opts.permission),
+    work,
     inPlan: () => plan,
     planDone: () => {
       if (!plan) return
@@ -805,7 +808,7 @@ export const claude: AdapterFactory = async (opts) => {
   // The CLI runs its auto classifier in a plan entered from default, none in one entered from bypass (every write
   // tool asks): a bypass chat steps through default. Plan mode's exit returns to bypass (canUseTool's setMode).
   const enterPlan = async () => {
-    if (opts.permission === 'bypass') await q.setPermissionMode('default')
+    if (skips) await q.setPermissionMode('default')
     await q.setPermissionMode('plan')
   }
   // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared. A plan
@@ -1006,18 +1009,28 @@ export const claude: AdapterFactory = async (opts) => {
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {
-      if (!!c.plan !== plan) await (c.plan ? enterPlan() : q.setPermissionMode(workMode(opts.permission)))
-      plan = !!c.plan
       remote.model(c.model)
       await q.setModel(c.model)
       await q.applyFlagSettings({
         effortLevel: (c.effort as EffortLevel | undefined) ?? null,
         fastMode: c.fast ? true : null,
       })
+      // Last: a refused model leaves the permission as the chat shows it. Set before the CLI reports the mode, or
+      // Remote Control takes it for claude.ai's.
+      const was = opts.permission,
+        from = work()
+      opts.permission = c.permission ?? was
+      try {
+        if (c.plan ? !plan : plan || from !== work()) await (c.plan ? enterPlan() : q.setPermissionMode(work()))
+      } catch (e) {
+        opts.permission = was
+        throw e
+      }
+      plan = !!c.plan
       // agent and outputStyle are start options only.
-      const was = opts.options ?? {},
+      const old = opts.options ?? {},
         now = c.options ?? {}
-      if (['agent', 'outputStyle'].some((k) => was[k] !== now[k])) return 'restart'
+      if (['agent', 'outputStyle'].some((k) => old[k] !== now[k])) return 'restart'
     },
     async remoteOn(o) {
       const r = await remote.link(o)

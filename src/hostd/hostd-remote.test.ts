@@ -95,12 +95,20 @@ test('remote: what the human does on claude.ai reaches the chat once; a wider pe
   expect(await h.row(s.id)).toMatchObject({ model: 'big', title: 'named on the web' })
   expect((await send('web stop')).filter((e) => e.type === 'error')).toEqual([])
 
+  const permit = (permission: Session['permission']) => h.c.call('session.configure', { session: s.id, permission })
+  await permit('bypass') // its next claude starts in bypass
   await h.again()
   await until(async () => (await asked('remote_control')).length === 2)
   expect((await asked('remote_control'))[1]).toMatchObject({ reattach_session_id: 'cse_fake1' })
   expect((await h.row(s.id)).remote).toBe(on.remote)
   // the login is gone: off, in claude's words
   await until(async () => (await h.row(s.id)).status === 'idle')
+  // back in ask here: claude.ai cannot return it to the bypass its claude started in
+  await permit('ask')
+  expect((await asked('set_permission_mode')).at(-1)?.mode).toBe('default')
+  expect((await send('web bypass')).findLast((e) => e.type === 'assistant_text')).toMatchObject({
+    text: 'deny, then run',
+  })
   await send('web gone')
   expect((await h.row(s.id)).remote).toBeUndefined()
   expect(await h.errors(s.id)).toEqual(['Remote Control: Remote Control requires a claude.ai subscription.'])

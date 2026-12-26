@@ -280,7 +280,8 @@ interface AcpHooks {
 
 const CANCEL_MS = 10_000
 
-export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapter> {
+export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adapter> {
+  const opts = { ...start } // configure changes its permission
   const p = Bun.spawn(h.argv(opts), {
     cwd: opts.cwd,
     env: { ...process.env, ...opts.env, ...h.env },
@@ -713,6 +714,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       effort = c.effort
       const on = !!c.plan || !!opts.readOnly
       if (on !== plan) await setMode(on)
+      if (c.permission) opts.permission = c.permission // last: a refused change leaves it as the chat shows it
       plan = on
       if (!plan) planOff()
     },

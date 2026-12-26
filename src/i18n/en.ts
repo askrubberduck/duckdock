@@ -1966,6 +1966,7 @@ export const en = {
   'perm.asideBypass': 'no asking',
   'perm.asideAuto': 'rules + reviewer',
   'perm.note.bypass': 'The agent edits files and runs commands without asking you',
+  'perm.nextTurn': 'From the next turn',
   'perm.note.ask': 'The agent asks you before it edits files or runs commands',
   'perm.note.auto': "The host's rules answer first, then its reviewer. The rest come to you.",
   'chat.autoTip': "auto: the host's rules answer first, then its reviewer, then you. The chat shows each answer.",

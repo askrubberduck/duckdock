@@ -19,7 +19,9 @@ import { agentHome, quiet } from '../hostd/proc.ts'
 import {
   bareToolName,
   MCP_HOSTD_ASKS,
+  type Adapter,
   type AdapterFactory,
+  type AdapterStart,
   type AdapterImage,
   type AgentUsage,
   type ApprovalDecision,
@@ -306,7 +308,32 @@ export function codexMcp(
   return { name, state, ...(state === 'failed' && error && { error }) }
 }
 
-export const codex: AdapterFactory = async (opts) => {
+// The policies of a thread. Each takes them in its own shape: thread/start a sandbox's name, turn/start its policy.
+const policies = (o: Pick<AdapterStart, 'permission' | 'readOnly'>) => ({
+  approvalPolicy: o.permission === 'bypass' || o.readOnly ? ('never' as const) : ('untrusted' as const),
+  sandbox: o.readOnly
+    ? ('read-only' as const)
+    : o.permission === 'bypass'
+      ? ('danger-full-access' as const)
+      : ('workspace-write' as const),
+})
+// A sandbox's name as turn/start's policy. thread/start fills workspace-write from the human's config, turn/start does not.
+async function sandboxPolicy(name: ReturnType<typeof policies>['sandbox'], config: () => Promise<unknown>) {
+  if (name === 'read-only') return { type: 'readOnly' }
+  if (name === 'danger-full-access') return { type: 'dangerFullAccess' }
+  const w = parse(CX.config, await config(), 'codex config/read').config.sandbox_workspace_write
+  return {
+    type: 'workspaceWrite',
+    writableRoots: w?.writable_roots ?? [],
+    networkAccess: !!w?.network_access,
+    excludeTmpdirEnvVar: !!w?.exclude_tmpdir_env_var,
+    excludeSlashTmp: !!w?.exclude_slash_tmp,
+  }
+}
+
+export const codex: AdapterFactory = async (from) => {
+  const opts = { ...from } // configure changes its permission
+  let applied = opts.permission // the thread's: a turn/start brings it to opts.permission, a review/start cannot
   let stopped = false
   let threadId = ''
   let turn: Promise<string> | null = null // resolves to the active turn id
@@ -757,10 +784,9 @@ export const codex: AdapterFactory = async (opts) => {
         sub && trust
           ? { ...config, hooks: { ...spawnHooks(sub.hook), state: { [trust.key]: { trusted_hash: trust.hash } } } }
           : config,
-      approvalPolicy: opts.permission === 'bypass' || opts.readOnly ? 'never' : 'untrusted',
+      ...policies(opts),
       // Without it the thread takes the reviewer of the human's config, and codex may answer in place of duckdock.
       approvalsReviewer: 'user',
-      sandbox: opts.readOnly ? 'read-only' : opts.permission === 'bypass' ? 'danger-full-access' : 'workspace-write',
     } as const
     const r = parse(
       CX.thread,
@@ -876,13 +902,24 @@ export const codex: AdapterFactory = async (opts) => {
                 },
               }
             : {}
-        const was = planned
+        const was = planned,
+          had = applied
         planned = plan
+        applied = opts.permission
+        const { approvalPolicy, sandbox } = policies(opts)
+        const moved = had !== applied
+        const policy = async () =>
+          moved && {
+            approvalPolicy,
+            sandboxPolicy: await sandboxPolicy(sandbox, () => call('config/read', { cwd: opts.cwd })),
+          }
         return begin(
-          async () => call('turn/start', { threadId, input: await input(text, images), ...o, ...mode }),
+          async () =>
+            call('turn/start', { threadId, input: await input(text, images), ...o, ...mode, ...(await policy()) }),
           () => {
             next ??= o // not applied: the next turn tries again
             planned = was
+            applied = had
             sent = undefined
           },
         )
@@ -937,9 +974,10 @@ export const codex: AdapterFactory = async (opts) => {
         opts.emit({ type: 'turn_complete' })
       })
     },
-    async configure(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
+    async configure(c: Parameters<NonNullable<Adapter['configure']>>[0]) {
       next = nextTurn(await allModels(call), c)
       plan = !!c.plan
+      if (c.permission) opts.permission = c.permission // the running turn's asks too
     },
     // codex reloads its MCP servers' config, every thread's on this app-server (a shared one's too), and starts them
     // again; this one's connection on the thread is then read. Unknown yet: starting, so its next start event decides.

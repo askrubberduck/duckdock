@@ -8,6 +8,7 @@ import {
   type FactoryItem,
   type Method,
   type Params,
+  type PermissionMode,
   type ProjectId,
   type Result,
   type Session,
@@ -233,6 +234,19 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await until(async () => (await chat()).status === 'needs-approval')
     const to = (p: object) => s.call('session.configure', { session: id, agent: 'codex', ...p })
     const held = await to({}).catch((e: unknown) => e)
+    // the permission alone changes mid-turn too; the open ask stays the human's, and a read-only subchat keeps its own
+    const permit = (session: Session['id'], permission: PermissionMode) =>
+      s.call('session.configure', { session, permission })
+    await permit(id, 'bypass')
+    const { permission: wide, status } = await chat()
+    await permit(id, 'ask')
+    const seq = (await s.call('session.events', { session: id, since: 0 })).at(-1)!.seq
+    const sub = await s.call('session.fork', { session: id, seq, sub: true })
+    expect([wide, status, isKind(await permit(sub.id, 'bypass').catch((e: unknown) => e), 'refused')]).toEqual([
+      'bypass',
+      'needs-approval',
+      true,
+    ])
     await s.call('session.interrupt', { session: id })
     await until(async () => (await chat()).status === 'idle')
     const { title } = await chat()
