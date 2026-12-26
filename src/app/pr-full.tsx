@@ -223,6 +223,12 @@ export function PrFull({
                     add={f.added}
                     del={f.removed}
                   />
+                  {!held && (
+                    <Icon
+                      name="arrowUpRight"
+                      size={12}
+                    />
+                  )}
                 </button>
               ))}
             </div>
@@ -482,9 +488,12 @@ function Side({
             {v.labels.map((l) => (
               <span
                 key={l.name}
-                className="badge"
-                style={{ color: `#${l.color}` }}
+                className="badge hstack gap-1"
               >
+                <span
+                  className="dot"
+                  style={{ background: `#${l.color}` }}
+                />
                 {l.name}
               </span>
             ))}

@@ -10,8 +10,8 @@ import { t } from '../i18n/index.ts'
 import type { WorkspaceId } from '../protocol.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
-import { Popover, Seg } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { Popover } from './ui/menu.tsx'
+import { IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const FEW = 10 // rows shown before Show more
 
@@ -94,14 +94,20 @@ function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: 
         <h3>
           {t('procs.title')} <span className="host-n">· {h.name}</span>
         </h3>
-        <Seg
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'tree', label: t('procs.tree') },
-            { value: 'chats', label: t('procs.chats') },
-          ]}
-        />
+        <Tabs>
+          <Tab
+            on={view === 'tree'}
+            onClick={() => setView('tree')}
+          >
+            {t('procs.tree')}
+          </Tab>
+          <Tab
+            on={view === 'chats'}
+            onClick={() => setView('chats')}
+          >
+            {t('procs.chats')}
+          </Tab>
+        </Tabs>
       </header>
       {hist.length > 0 && <HostLoad hist={hist} />}
       {err && <p className="err">{err}</p>}

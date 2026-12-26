@@ -472,7 +472,7 @@ test("review: a card's latest round shows its verdict, the findings their place 
       events,
     }),
   ).replaceAll('<!-- -->', '')
-  expect(html).toContain('APPROVE')
+  expect(html).toContain('Approved')
   expect(html).toContain('src/a.ts:7')
   expect(html).toContain('fixed by 9a0e3b1')
 })

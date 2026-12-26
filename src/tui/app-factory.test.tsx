@@ -58,10 +58,10 @@ test('/factory: m reads the numbers and shows them; esc closes them', async () =
   const read = () => h.calls.filter(([, m]) => m === 'factory.metrics').length
   expect(read()).toBe(0)
   await h.keys('m')
-  await h.until('the numbers', (x) => x.includes('OUTCOMES') && /CPU\s+\d+%/.test(x))
+  await h.until('the numbers', (x) => x.includes('Outcomes') && /CPU\s+\d+%/.test(x))
   expect(read()).toBeGreaterThan(0)
   await h.keys('Escape')
-  await h.until('closed', (x) => !x.includes('OUTCOMES') && x.includes('LINE RUN'))
+  await h.until('closed', (x) => !x.includes('Outcomes') && x.includes('LINE RUN'))
 })
 
 // A: the whole line halted (each project of each connected host) and LINE STOP; A again resumes it. R

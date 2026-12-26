@@ -2,7 +2,7 @@
 .drawer-scrim {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: calc(var(--z-screen) - 2);
   display: flex;
   background: var(--overlay);
 }
@@ -22,7 +22,6 @@ html:is(.phone, .tablet) {
   background: var(--bg);
 }
 html.tablet {
-  --touch: 44px;
   --bar-t: 52px; /* the main bar: the right drawer hangs under it */
 }
 /* the app pads the notch, the sides and the home bar itself */
@@ -82,8 +81,8 @@ html:is(.phone, .tablet) .pair-screen > * {
 html:is(.phone, .tablet) .ff-drawer {
   padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
 }
-/* from 1100px the numbers stay a popover: under the main bar, above the home bar */
-@media (min-width: 1100px) {
+/* above 1100px the numbers stay a popover: under the main bar, above the home bar */
+@media (min-width: 1101px) {
   html.tablet .ff-met {
     top: calc(var(--vvt, 0px) + var(--safe-t) + var(--bar-t) + var(--sp-1));
     max-height: calc(var(--frame-h) - var(--safe-t) - var(--bar-t) - var(--inset-b) - 2 * var(--sp-1));
@@ -252,7 +251,6 @@ html.phone {
   --lh-md: 26px;
   --t-lg: 28px;
   --lh-lg: 34px;
-  --touch: 44px;
 }
 html.phone,
 html.phone body {
@@ -1052,4 +1050,32 @@ html.phone .procs .procs-mem {
   html.phone .dock-comp.plan .dock-foot :is(.ink-plan, .chip-effort) {
     display: none;
   }
+}
+
+.phead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h-bar);
+  padding: 0 var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  flex: none;
+}
+.phead-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  background: var(--bg);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-dialog);
 }

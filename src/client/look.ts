@@ -295,6 +295,19 @@ export const CHECK_ROLE: Record<PrCheck['state'], GhRole> = {
   pending: 'gh-attention',
   skipped: 'gh-neutral',
 }
+export const CHECK_GLYPH: Record<PrCheck['state'], string> = {
+  pass: '✓',
+  fail: '✕',
+  pending: '…',
+  skipped: '–',
+}
+// Ticket status category dot class (to do hollow, started amber, done green).
+export const TICKET_DOT: Record<'todo' | 'started' | 'done' | 'canceled', string> = {
+  todo: 'hollow',
+  started: 'warn',
+  done: 'ok',
+  canceled: '',
+}
 // A PR's review state (PullRequest.review) or a review round's verdict (FactoryReview.verdict): approved ok, changes
 // asked err, else still to come.
 export const REVIEW_ROLE = {

@@ -26,6 +26,7 @@ import type { FactoryItem, Standing } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
+import { Chev } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 // How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
@@ -697,7 +698,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
             aria-expanded={!folded}
             onClick={() => setCollapsed((x) => !x)}
           >
-            <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
+            <Chev />
             {lang}
           </button>
         ) : (

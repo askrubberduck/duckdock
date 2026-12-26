@@ -1,5 +1,5 @@
 import type { LinkKind } from '../../client/links.ts'
-import { CHECK_ROLE } from '../../client/look.ts'
+import { CHECK_GLYPH, CHECK_ROLE } from '../../client/look.ts'
 import { checkTiming } from '../../client/prs.ts'
 import { timer } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -7,7 +7,6 @@ import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { C } from '../views.tsx'
 import { type Item } from './pop.ts'
 
-const CHECK = { pass: '✓', fail: '✕', pending: '…', skipped: '–' } as const // a PR check's glyph, coloured by look.ts CHECK_ROLE
 // c: the PR's checks (pr.view), in a menu.
 export function checkItems(
   { prView }: { prView: WsOps['prView'] },
@@ -21,7 +20,7 @@ export function checkItems(
     const elapsed = checkTiming(c)
     return {
       left: c.name,
-      glyph: [CHECK[c.state], C[CHECK_ROLE[c.state]]],
+      glyph: [CHECK_GLYPH[c.state], C[CHECK_ROLE[c.state]]],
       right:
         c.state === 'skipped' ? t('pr.skipped') : elapsed?.to !== undefined ? timer(elapsed.to - elapsed.from) : '',
       elapsedFrom: elapsed?.to === undefined ? elapsed?.from : undefined,

@@ -26,7 +26,7 @@ import { Err, KV, Leave, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows }
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select } from './ui/menu.tsx'
-import { ConfirmDialog } from './ui/ui.tsx'
+import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type At = Exclude<McpFrom, { k: 'kit' }>
@@ -221,7 +221,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
     >
       <p className="muted">{t('mcp.introApp')}</p>
       {!rows.length ? (
-        <p className="muted">{t('mcp.none')}</p>
+        <Empty>{t('mcp.none')}</Empty>
       ) : (
         <List
           label={t('settings.page.mcp')}

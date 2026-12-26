@@ -29,9 +29,9 @@ test('a host changes a common deny, is warned that its own is weaker, and goes b
   const own = async () => (await mock.call('local', 'settings.get', {})).host.permissions
   const answer = async () =>
     Object.values((await mock.call('local', 'settings.get', {})).effective.permissions?.rules ?? {})
-  await until('the common rule', () => link('Change'))
+  await until('the common rule', () => link('Own for this host'))
   expect(link('Same as all hosts')).toBeUndefined()
-  link('Change')!.props.onClick()
+  link('Own for this host')!.props.onClick()
   await until('its editor', () => s.find((e) => e.type === RuleEditor)[0])
   const ed = () => s.find((e) => e.type === RuleEditor)[0]!
   ed().props.set({ ...ed().props.d, decision: 'allow' })

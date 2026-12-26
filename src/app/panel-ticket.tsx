@@ -1,15 +1,16 @@
 /** @jsxImportSource react */
 // The panel's Ticket tab: the workspace ticket with its details, and a ticket's badge.
+import { TICKET_DOT } from '../client/look.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
+import type { Ticket, TicketView as TicketData } from '../tickets.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { copy } from './tauri.ts'
+import { Icon } from './ui/icons.tsx'
 import { SplitAction, Loading } from './ui/ui.tsx'
 
 // Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
 // ticketOf): its key only.
-const TICKET_DOT: Record<Category, string> = { todo: 'hollow', started: 'warn', done: 'ok', canceled: '' }
 export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
   const label = 'state' in x ? t('ticket.chip', { key: x.key, state: x.state }) : x.key
   return (
@@ -119,7 +120,11 @@ function TicketDetails({ v, host }: { v: TicketData; host: string }) {
                   className="link"
                   onClick={() => links.git(r.url, host)}
                 >
-                  <TicketBadge x={r} /> {r.title}
+                  <TicketBadge x={r} /> {r.title}{' '}
+                  <Icon
+                    name="arrowUpRight"
+                    size={12}
+                  />
                 </button>
               ) : (
                 <TicketBadge

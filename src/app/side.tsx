@@ -83,8 +83,6 @@ export interface SideActions {
   settings: () => void
   palette: (q: string) => void
   addProject: () => void
-  newWsIn: (host: string, p: Project) => void
-  canAddWs: (h: HostState, p: Project) => boolean
   addable: (g: Group) => { h: HostState; p: Project }[]
   newWs: (g: Group) => void
   newChat: (g: Group) => void // the chats layout's + (acts/workspace.ts)
@@ -138,7 +136,6 @@ export function Sidebar({
   curH,
   curHost,
   otherN,
-  here,
   needs,
   others,
   connecting,
@@ -159,7 +156,6 @@ export function Sidebar({
   curH?: HostState
   curHost: string
   otherN: number
-  here?: { h: HostState; p: Project }
   needs: ReturnType<typeof chatsNeedYou>
   others: Others
   connecting: boolean
@@ -186,8 +182,6 @@ export function Sidebar({
     help,
     palette,
     addProject,
-    newWsIn,
-    canAddWs,
     addable,
     newWs,
     pickChat,
@@ -628,7 +622,7 @@ export function Sidebar({
           />
         )}
       </div>
-      {/* typing or a click opens the palette with that text; + adds a workspace to the open project, else a project */}
+      {/* typing or a click opens the palette with that text */}
       <div className="rail-search">
         <input
           className="input"
@@ -638,20 +632,6 @@ export function Sidebar({
           onChange={(e) => palette(e.target.value)}
           onMouseDown={(e) => (e.preventDefault(), palette(''))}
         />
-        {here && here.h.name === curHost ? (
-          <IconButton
-            icon="plus"
-            label={t('side.newWsTip')}
-            disabled={!here.h.connected || !canAddWs(here.h, here.p)}
-            onClick={() => newWsIn(here.h.name, here.p)}
-          />
-        ) : (
-          <IconButton
-            icon="plus"
-            label={`${t('side.addProjectTip')} (${kbd('O')})`}
-            onClick={() => addProject()}
-          />
-        )}
       </div>
       <div
         className="rail-scroll"
@@ -659,12 +639,7 @@ export function Sidebar({
       >
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
-          {pageRow(
-            'columns2',
-            t('work.title'),
-            work,
-            work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>,
-          )}
+          {pageRow('columns2', t('work.title'), work, work.n > 0 && <span className="badge-need">{work.n}</span>)}
           {lab('factory')
             && pageRow(
               'zap',
@@ -846,10 +821,17 @@ export function Sidebar({
             style={{ paddingRight: 'var(--sp-2)' }}
           >
             <span className="rail-lbl">{t('side.workspaces')}</span>
-            {dots(() => [
-              { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
-              { label: t('menu.newGroup'), act: () => newGroup() },
-            ])}
+            <span className="icon-row">
+              <IconButton
+                icon="plus"
+                label={`${t('side.addProjectTip')} (${kbd('O')})`}
+                onClick={() => addProject()}
+              />
+              {dots(() => [
+                { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
+                { label: t('menu.newGroup'), act: () => newGroup() },
+              ])}
+            </span>
           </div>
           {side.map((g) => {
             const live = projWss(g),
@@ -875,14 +857,16 @@ export function Sidebar({
             const boardBtn = lab('board') && (
               <button
                 type="button"
-                className={`btn ghost sm${boardN ? ' accent' : ''}${boardOn ? ' on' : ''}`}
+                className={`btn ghost sm${boardOn ? ' on' : ''}`}
                 title={boardTip}
                 aria-label={boardTip}
                 aria-pressed={boardOn}
                 onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
               >
-                <Icon name="board" />
-                {boardN > 0 && boardN}
+                <span className={boardN ? 'hstack gap-1 accent' : 'hstack gap-1'}>
+                  <Icon name="board" />
+                  {boardN > 0 && boardN}
+                </span>
               </button>
             )
             // the project file waiting for approval: the one trust state the sidebar shows
@@ -1045,11 +1029,6 @@ export function Sidebar({
         <div className="util-bar">
           <span className="icon-row">
             <IconButton
-              icon="plus"
-              label={`${t('side.addProjectTip')} (${kbd('O')})`}
-              onClick={() => addProject()}
-            />
-            <IconButton
               icon="chart"
               className={report.on ? 'on' : ''}
               aria-pressed={report.on}
@@ -1065,7 +1044,7 @@ export function Sidebar({
           </span>
           <span className="icon-row">
             <IconButton
-              icon="quote"
+              icon="keyboard"
               label={`${t('cmd.keys')} (${kbd('/')})`}
               onClick={help}
             />

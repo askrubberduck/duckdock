@@ -13,6 +13,7 @@ import type { HostLoad as HostLoadData } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
+import { Chev } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 const v = (o: Record<string, string>) => o as CSSProperties
@@ -53,7 +54,7 @@ function HostMetricCard({ host, hist, hot }: { host: string; hist: HostLoadData[
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          {t('procs.list')} {open ? '▾' : '▸'}
+          {t('procs.list')} <Chev />
         </button>
       </div>
       <HostLoad hist={hist} />

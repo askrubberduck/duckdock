@@ -213,7 +213,11 @@ export function GeneralPage({
               className="link"
               onClick={() => links.app(REPO)}
             >
-              {REPO.replace('https://', '')}
+              {REPO.replace('https://', '')}{' '}
+              <Icon
+                name="arrowUpRight"
+                size={12}
+              />
             </button>
           </div>
         </div>
@@ -344,7 +348,12 @@ export function LabRow({ lab }: { lab: (typeof SHARED_LABS)[number] }) {
   return (
     <Row
       id={lab}
-      title={t(`labs.${lab}`)}
+      title={
+        <span className="hrow gap-2">
+          <span>{t(`labs.${lab}`)}</span>
+          <span className="lab-tag beta">{t('settings.beta')}</span>
+        </span>
+      }
       desc={t(hostBrowsing().dockCopy ? 'settings.dockCopy' : `labs.${lab}.note`)}
     >
       <Switch
@@ -369,10 +378,14 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
           ['approval', t('settings.app.notifyApproval')],
           ['turn', t('settings.app.notifyTurn')],
           ['error', t('settings.app.notify')],
-          ['script', t('settings.app.notifyScript')],
-          ['board', t('settings.app.notifyBoard')],
-          ...(!push && hostBrowsing().labs.includes('automations')
-            ? [['auto', t('settings.app.notifyAuto')] as const]
+          ...(!push
+            ? ([
+                ['script', t('settings.app.notifyScript')],
+                ['board', t('settings.app.notifyBoard')],
+                ...(hostBrowsing().labs.includes('automations')
+                  ? [['auto', t('settings.app.notifyAuto')] as const]
+                  : []),
+              ] as const)
             : []),
         ] as const
       ).map(([k, label]) => (

@@ -12,7 +12,7 @@ import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
 import { ModelMenu } from './models.tsx'
-import { Err, Mark, Row, useSave } from './settings-kit.tsx'
+import { Err, Mark, Row, Sec, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
@@ -67,8 +67,10 @@ export function FactoryPage({
         retry={reload}
       />
       {p && (
-        <section className="section">
-          <span className="section-label">{t('factorySettings.block.run')}</span>
+        <Sec
+          id="factory-run"
+          title={t('factorySettings.block.run')}
+        >
           <Row
             id="factory-builder"
             title={t('factorySettings.row.builder')}
@@ -94,11 +96,13 @@ export function FactoryPage({
               </button>
             </div>
           )}
-        </section>
+        </Sec>
       )}
       {p && (
-        <section className="section">
-          <span className="section-label">{t('factorySettings.block.gate')}</span>
+        <Sec
+          id="factory-gate"
+          title={t('factorySettings.block.gate')}
+        >
           <Row
             id="factory-check"
             title={t('factorySettings.row.check')}
@@ -117,16 +121,18 @@ export function FactoryPage({
               onChange={(e) => write(p.reviewPatch(e.target.checked))}
             />
           </Row>
-        </section>
+        </Sec>
       )}
       {v && (
-        <section className="section">
-          <span className="section-label">{t('factorySettings.block.capacity')}</span>
+        <Sec
+          id="factory-capacity"
+          title={t('factorySettings.block.capacity')}
+        >
           <Slots
             client={client}
             {...{ s, toHosts }}
           />
-        </section>
+        </Sec>
       )}
     </>
   )

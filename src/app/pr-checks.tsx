@@ -12,7 +12,7 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { forgeCan, type PrCheck, type ProjectId } from '../protocol.ts'
 import { Link, links } from './markdown.tsx'
-import { DOT, type PrActs } from './pr-parts.tsx'
+import { type PrActs } from './pr-parts.tsx'
 import { pressKeys } from './side-row.tsx'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -189,7 +189,7 @@ export function Checks({
               >
                 <Chev />
                 <span
-                  className={`dot ${DOT[CHECK_ROLE[c.state]] ?? 'hollow'}`}
+                  className={`dot ${CHECK_ROLE[c.state]}`}
                   role="img"
                   aria-label={t(`pr.check.${c.state}`)}
                   title={t(`pr.check.${c.state}`)}

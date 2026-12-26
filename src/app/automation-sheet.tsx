@@ -198,7 +198,7 @@ function Notice({
   const chatButton = (host: string, s: Session, label: string) => (
     <button
       type="button"
-      className="btn accent"
+      className="btn solid"
       onClick={() => openChat(host, s)}
     >
       <Icon name="messageSquare" />

@@ -252,3 +252,51 @@
 .duck.a-grok {
   box-shadow: inset 0 0 0 1.5px var(--agent-grok);
 }
+
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 780px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.post:last-child {
+  border-bottom: none;
+}
+.post-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.post-author {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.post-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.mention {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  font-weight: 600;
+  color: var(--fg);
+}
+.mention.me {
+  color: var(--accent-text);
+}
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 4px 0 0 var(--sp-4);
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--border-strong);
+}

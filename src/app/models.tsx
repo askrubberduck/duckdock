@@ -47,7 +47,7 @@ import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
+import { IconButton, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
 export { MAX_SLOTS, nextEffort, windowLabel, type Slot } from '../client/models.ts'
@@ -646,17 +646,11 @@ export function Loadout({
                   </div>
                 </div>
                 <span className="meta">{[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ')}</span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={t('common.remove')}
+                <IconButton
+                  icon="x"
+                  label={t('common.remove')}
                   onClick={(e) => (e.stopPropagation(), remove(i))}
-                >
-                  <Icon
-                    name="x"
-                    size={14}
-                  />
-                </button>
+                />
               </div>
             )
           })}

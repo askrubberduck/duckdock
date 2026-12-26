@@ -95,7 +95,7 @@ test('task lists: the last one is a checklist, /todos shows it in a popup', asyn
 test('/review: the verdict card in the chat, its findings, a dismissal; a second round stacks', async () => {
   const h = await fresh()
   await send(h, '/review')
-  const s = await h.until('the card', (s) => s.includes('REJECT') && s.includes('src/app.ts:3'))
+  const s = await h.until('the card', (s) => s.includes('Rejected') && s.includes('src/app.ts:3'))
   expect(s).toContain('✕ c1 the task in the prompt is done')
   expect(s).toContain('src/log.ts:1 console.log left in · r1f2')
   await send(h, '/findings')

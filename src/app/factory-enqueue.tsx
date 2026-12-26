@@ -284,7 +284,7 @@ export function WriteRows({
           >
             <span className="meta">{n + 1}</span>
             <b className="mono">{w.op}</b>
-            <div className={`vstack gap-1 grow${w.changed ? ' faint' : ''}`}>
+            <div className={`vstack gap-1 grow${w.changed ? ' muted' : ''}`}>
               <span className="mono">{x.target}</span>
               {ed ? (
                 <>

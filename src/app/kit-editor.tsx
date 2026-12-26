@@ -49,7 +49,9 @@ import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '
 import type { WsClient } from './app-types.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'
 import { tog } from './prep-parts.tsx'
+import { Chev } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
+import { IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call'>
 // Required is Prepare server's (prep-parts.tsx): a library kit's rows go without it
@@ -256,16 +258,26 @@ export function KitEditor(p: KitEditorProps) {
           ))}
         </span>
       </div>
-      <Seg
-        name="ke-sec"
-        value={sec}
-        onChange={setSec}
-        options={[
-          { value: 'tools', label: `${t('ke.sec.tools')} · ${plan.items.length}` },
-          { value: 'plug', label: `${t('ke.sec.plug')} · ${nP}` },
-          { value: 'parts', label: `${t('kits.parts')} · ${nC}` },
-        ]}
-      />
+      <Tabs>
+        <Tab
+          on={sec === 'tools'}
+          onClick={() => setSec('tools')}
+        >
+          {`${t('ke.sec.tools')} · ${plan.items.length}`}
+        </Tab>
+        <Tab
+          on={sec === 'plug'}
+          onClick={() => setSec('plug')}
+        >
+          {`${t('ke.sec.plug')} · ${nP}`}
+        </Tab>
+        <Tab
+          on={sec === 'parts'}
+          onClick={() => setSec('parts')}
+        >
+          {`${t('kits.parts')} · ${nC}`}
+        </Tab>
+      </Tabs>
       {sec === 'tools' && toolsSec(p, plan, { open, setOpen, q, setQ })}
       {sec === 'plug' && (
         <PlugSec
@@ -373,7 +385,7 @@ function toolsSec(
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), f.setOpen((s) => tog(s, `t:${i}`)))}
               >
-                {`${t('ke.t.opts')} ${shown ? '▾' : '›'}`}
+                {t('ke.t.opts')} <Chev />
               </button>
             )}
           </span>
@@ -549,7 +561,7 @@ function PlugSec({
                 aria-expanded={shown}
                 onClick={(e) => (e.preventDefault(), fold(k))}
               >
-                {`${t('ke.skillsN', { n: pl.skills.length })} ${shown ? '▾' : '›'}`}
+                {t('ke.skillsN', { n: pl.skills.length })} <Chev />
               </button>
             )}
           </span>
@@ -751,14 +763,22 @@ function PartsSec({
           {t('kits.text')}
         </button>
       )}
-      <button
-        type="button"
-        className={x.gone ? 'btn ghost sm' : 'icon-btn'}
-        aria-label={`${x.gone ? t('kits.keepPart') : t('kits.removePart')} ${name}`}
-        onClick={rm}
-      >
-        {x.gone ? t('kits.keepPart') : '✕'}
-      </button>
+      {x.gone ? (
+        <button
+          type="button"
+          className="btn ghost sm"
+          aria-label={`${t('kits.keepPart')} ${name}`}
+          onClick={rm}
+        >
+          {t('kits.keepPart')}
+        </button>
+      ) : (
+        <IconButton
+          icon="x"
+          label={`${t('kits.removePart')} ${name}`}
+          onClick={rm}
+        />
+      )}
     </div>
   )
   const none = (

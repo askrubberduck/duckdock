@@ -599,7 +599,7 @@ square caps and miter joins. Pass `size` only for an exception: 12px in rows and
 | Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
 | Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `keyboard`, `messageSquare`, `quote` |
 | Git | `github`, `gitlab`, `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
-| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `shrink`, `eye`, `squareEqual`, `volumeX`, `logIn` |
+| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
 | Feedback | `check`, `info`, `alert`, `circleX`, `bell`, `circle`, `clock`, `shieldCheck`, `shieldAlert`, `shieldOff` |
 
 `Chev` points right. It turns 90° when its button has `aria-expanded="true"` or its `<details>` is open.
@@ -767,8 +767,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Head: the host switch and a host browser button. Under Tauri it is the title bar.
 - Host switch popup (`.host-pop`): a row a host. A host with newer tools has the version's ring, as the host
   card does. It updates all of them.
-- Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a
-  workspace or a project.
+- Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. The Projects section header
+  has `+` to add a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
 - Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
   600. Factory, Automations and Feed show only when they are on.
@@ -959,7 +959,7 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - A setting row: a label column of minmax(220px, 320px), then the control. The hint goes under the label.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
-- Agents: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
+- Models: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
 - Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
   browser, the idle time, and the project profiles with their size.
 - Labs: each lab has a tag (`.lab-tag`): a dashed outline, solid for a beta.

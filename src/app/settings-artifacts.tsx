@@ -11,7 +11,7 @@ import { LabRow } from './settings-app.tsx'
 import { AutoField, Err, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Loading } from './ui/ui.tsx'
+import { Empty, Loading } from './ui/ui.tsx'
 
 type Own = Pick<ProjectSettings, 'feed' | 'artifactCopy' | 'artifactDir' | 'commentWake'>
 type Copy = Group['on'][number]
@@ -98,7 +98,7 @@ export function ProjectOverrides({
       note={t(`settings.overrides.${of}`)}
     >
       <Loading on={!rows} />
-      {rows?.length === 0 && !got?.unread && <p className="muted">{t('settings.overrides.none')}</p>}
+      {rows?.length === 0 && !got?.unread && <Empty>{t('settings.overrides.none')}</Empty>}
       {!!rows?.length && (
         <List
           label={t('settings.overrides')}

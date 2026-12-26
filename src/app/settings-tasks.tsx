@@ -54,7 +54,7 @@ export function TasksSec({
   const entries = Object.entries(rows)
   // a body line: its label in the 130px column, the control beside it (the design's acc-body)
   const line = (label: string, ctl: ReactNode) => (
-    <div className="task-line">
+    <div className="setting-row compact">
       <span className="xs muted">{label}</span>
       {ctl}
     </div>
@@ -67,7 +67,7 @@ export function TasksSec({
     >
       <div className="hrow gap-2 items-baseline">
         <span className="xs muted">{t('task.note')}</span>
-        <span className="meta">{t('settings.experimental')}</span>
+        <span className="lab-tag">{t('settings.experimental')}</span>
         <Mark s={s} />
       </div>
       <Err e={s.err} />

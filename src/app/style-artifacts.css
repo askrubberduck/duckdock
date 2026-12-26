@@ -37,3 +37,24 @@
     border-top: 1px solid var(--border);
   }
 }
+
+.th-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.th-reply {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: var(--t-xs);
+}
+.th-quote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--sp-2);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}

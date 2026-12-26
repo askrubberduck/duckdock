@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { labsTyped } from '../../client/labs.ts'
-import { AGENT_NAME, prRole } from '../../client/look.ts'
+import { AGENT_NAME, prRole, prWords } from '../../client/look.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
 import { holderOf } from '../../client/prs.ts'
@@ -180,7 +180,14 @@ export function paletteItems(
               label: `#${x.number} ${x.title}`,
               title: `#${x.number} ${x.title}`,
               context: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
-              glyph: <span className={`dot ${prRole(x)}`} />,
+              glyph: (
+                <span
+                  className={`dot ${prRole(x)}`}
+                  role="img"
+                  aria-label={prWords(x)}
+                  title={prWords(x)}
+                />
+              ),
               keywords: `${h.name} ${p.name} ${x.head} ${x.author} pr`,
               run: () =>
                 w

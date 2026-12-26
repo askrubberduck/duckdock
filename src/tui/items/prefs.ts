@@ -51,7 +51,7 @@ const chatItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
       run: () => void run(saveDock({ steer: !steersOn(app) })),
     },
     {
-      left: `${t('settings.suggest')}: ${t(app.suggest ? 'settings.switchOn' : 'settings.switchOff')}`,
+      left: `${t('settings.suggest')}: ${t(app.suggest ? 'tui.on' : 'tui.off')}`,
       right: '↻',
       keep: true,
       run: () => void run(saveDock({ suggest: app.suggest ? null : true })),
@@ -72,7 +72,8 @@ const artItems = (app: Dock, { run, saveDock }: SaveDock): Item[] => {
     },
     {
       left: `${t('settings.project.artifactDir')}: ${app.artifactDir ?? ARTIFACT_DIR}`,
-      right: '',
+      right: t('perm.readOnly'),
+      fg: C.dim,
       keep: true,
       run: () => notify(t('settings.project.artifactDirHint')),
     },
@@ -138,7 +139,7 @@ export function prefsItems(
     ...(m.groupSteps !== undefined
       ? [
           {
-            left: `${t('settings.groupSteps')}: ${t(m.groupSteps ? 'settings.switchOn' : 'settings.switchOff')}`,
+            left: `${t('settings.groupSteps')}: ${t(m.groupSteps ? 'tui.on' : 'tui.off')}`,
             right: '↻',
             keep: true,
             run: () => void run(saveDock({ groupSteps: m.groupSteps ? false : null })),

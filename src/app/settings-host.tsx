@@ -587,7 +587,10 @@ export function HostKeep({
       empty={t('archive.keepAsAll')}
       mark={<Mark s={s} />}
     >
-      <fieldset disabled={!h.connected || !v}>
+      <fieldset
+        className="host-page"
+        disabled={!h.connected || !v}
+      >
         <Err e={s.err} />
         {saveDock && (
           <Row

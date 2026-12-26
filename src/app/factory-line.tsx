@@ -28,7 +28,7 @@ import { useDevice } from './phone.tsx'
 import { reduced } from './prefs.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Tab, Tabs } from './ui/ui.tsx'
 
 const STACK = 8 // a station's tickets on the map; the rest in the rows
 
@@ -205,15 +205,20 @@ export function lineScreen(s: Screen, openSettings: () => void) {
         className="ln-tools"
         ref={s.top}
       >
-        <Seg
-          label={t('line.views')}
-          value={s.rows ? 'rows' : 'map'}
-          options={[
-            { value: 'map', label: t('factory.tab.line') },
-            { value: 'rows', label: t('line.tickets') },
-          ]}
-          onChange={(x) => s.setRows(x === 'rows')}
-        />
+        <Tabs>
+          <Tab
+            on={!s.rows}
+            onClick={() => s.setRows(false)}
+          >
+            {t('factory.tab.line')}
+          </Tab>
+          <Tab
+            on={s.rows}
+            onClick={() => s.setRows(true)}
+          >
+            {t('line.tickets')}
+          </Tab>
+        </Tabs>
         <span className="muted">{tn('line.count', s.toks.length)}</span>
         <form
           className="hstack gap-2"

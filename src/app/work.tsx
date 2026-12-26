@@ -699,8 +699,8 @@ const COL_DOT: Record<Column, string> = {
   backlog: 'hollow',
   progress: 'ok',
   needs: 'accent',
-  review: 'gh-open',
-  merged: 'gh-merged',
+  review: 'gh-success',
+  merged: 'gh-done',
 }
 
 const PHONE_COLS: readonly Column[] = ['needs', 'progress', 'review', 'backlog', 'merged']

@@ -29,7 +29,7 @@ import { usePhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
-import { Dialog, DialogX, dialogFoot } from './ui/ui.tsx'
+import { Dialog, DialogX, dialogFoot, Tab, Tabs } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
@@ -703,16 +703,18 @@ export function AddProject({
         batchView(batch)
       ) : (
         <>
-          <Seg
-            value={mode}
-            onChange={pick}
-            options={MODES.map((m, i) => ({
-              value: m,
-              label: t(`add.mode.${m}`),
-              title: `${MOD}${i + 1}`,
-              disabled: busy,
-            }))}
-          />
+          <Tabs>
+            {MODES.map((m, i) => (
+              <Tab
+                key={m}
+                on={mode === m}
+                title={`${MOD}${i + 1}`}
+                onClick={() => !busy && pick(m)}
+              >
+                {t(`add.mode.${m}`)}
+              </Tab>
+            ))}
+          </Tabs>
           {hostChips}
           {mode === 'clone' ? cloneTab() : mode === 'new' ? newTab() : folderTab()}
         </>

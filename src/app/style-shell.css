@@ -1021,3 +1021,15 @@ input.rename {
   font-size: 12px;
   color: var(--fg-muted);
 }
+
+.rail .nav-it.on > .meta,
+.rail .ws.on .ws-open .muted {
+  color: var(--fg-hover);
+}
+.rail .ws.on.mk-input .ws-open {
+  color: var(--fg);
+}
+.rail .ws.on .ticket-badge {
+  color: var(--fg);
+  background: var(--surface-2);
+}

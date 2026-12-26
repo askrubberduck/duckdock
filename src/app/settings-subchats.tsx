@@ -41,12 +41,12 @@ export function SubchatsPage({
           base={!!app}
         />
       )}
-      {hs && !app && (
+      {hs && (
         <TasksSec
           call={client.call}
           host={h.name}
-          own={hs.tasks}
-          under={tasksUnder([v?.app?.tasks])}
+          own={app ? dock?.tasks : hs.tasks}
+          under={tasksUnder(app ? [] : [v?.app?.tasks])}
           write={write}
         />
       )}

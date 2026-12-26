@@ -17,10 +17,9 @@ import { notify } from '../client/notices.ts'
 import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, state } from '../client/store.ts'
-import { tasksUnder } from '../client/tasks.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { AGENTS, type AgentKind, FORGE_CLIS, type Project, type ToolStatus } from '../protocol.ts'
+import { AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { AutoUpdateRow } from './auto-update.tsx'
@@ -47,9 +46,8 @@ import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { ScreenPage } from './settings-screen.tsx'
-import { HOST_TERMS, SUB_TERMS, TERMS } from './settings-search.ts'
+import { GIT_HOST_TERMS, HOST_TERMS, SUB_TERMS, TERMS } from './settings-search.ts'
 import { SubchatsPage } from './settings-subchats.tsx'
-import { TasksSec } from './settings-tasks.tsx'
 import { Trackers, type TicketsApi } from './settings-trackers.tsx'
 import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
@@ -70,7 +68,7 @@ export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git', 'screen']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git', 'screen']
+const HOST_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git', 'screen']
 const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
 // Factory only with the "factory" lab. A paired phone has
 // every page but the Mac's own (archive, remote) and the hub's (serve --remote's REMOTE_DENIED); no form of
@@ -102,19 +100,19 @@ const ICON = {
   hosts: 'server',
   appearance: 'eye',
   notifications: 'bell',
-  models: 'layers',
-  trackers: 'puzzle',
+  models: 'brain',
+  trackers: 'listChecks',
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
   automations: 'clock',
   screen: 'globe',
-  kits: 'archive',
-  archive: 'trash',
-  remote: 'plug',
+  kits: 'puzzle',
+  archive: 'archive',
+  remote: 'phone',
   agents: 'terminal',
-  env: 'lock',
-  permissions: 'lock',
+  env: 'key',
+  permissions: 'shieldCheck',
   subchats: 'messageSquare',
   mcp: 'plug',
   git: 'gitBranch',
@@ -173,8 +171,8 @@ export function Settings({
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
-  const [modelsTab, setModelsTab] = useState<'working' | 'tasks'>('working')
   const [modelsHost, setModelsHost] = useState('') // the Models page's host select; '': all
+  const [subTab, setSubTab] = useState<string | undefined>(undefined)
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -193,9 +191,11 @@ export function Settings({
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentTab) => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
-  const go = (to: Page, toHost = host, a?: AgentKind, row?: string) => {
-    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host)
+  const go = (to: Page, toHost = host, a?: AgentTab, row?: string, nextSub?: string) => {
+    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) {
+      if (nextSub) setSubTab(nextSub)
       return HOST_ROWS.includes(to.k) && row && openHost !== row ? guard(() => setOpenHost(row)) : a && pickAgent(a)
+    }
     // another tab of the same copy: its draft is one for all of them, kept
     if (to.k === 'repo' && page.k === 'repo' && to.key === page.key && to.id === page.id && toHost === host)
       return (setLeaving(null), setPage(to))
@@ -203,6 +203,7 @@ export function Settings({
       setPage(to)
       setHost(toHost)
       setOpenHost(row ?? null)
+      setSubTab(nextSub)
       if (a) setAgent(a)
       setLeaving(null)
     })
@@ -263,14 +264,15 @@ export function Settings({
     || page.k === 'repo'
     || page.k === 'archive'
     || page.k === 'agents'
+    || page.k === 'hosts'
+    || page.k === 'mcp'
+    || page.k === 'env'
     || ((page.k === 'artifacts' || page.k === 'board') && lab(page.k))
     || APP_ROWS.includes(page.k)
   const bad = !!file && 'error' in file
   const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const upHosts = state.hosts.filter((x) => x.connected).map((x) => x.name)
-  // Models' Task routing tab: the app layer's tasks (dock.json), not on a phone
-  const routing = !!h && !!layer && !isRemote
   const hostPage = page.k === 'repo' || page.k === 'host' || page.k === 'factory' || perHost
   const gone =
     hostPage
@@ -311,16 +313,33 @@ export function Settings({
   const all: {
     page: Page
     host: string
-    agent?: AgentKind
+    agent?: AgentTab
     sec?: string
+    sub?: string
     path: string
     terms: string
     only?: boolean
   }[] = [
     // Environment: one shared page; each host's own values are its tab, listed through tabsOf
     ...shown(PAGES)
-      .filter((k) => !PER_HOST.includes(k) || k === 'env')
+      .filter((k) => !PER_HOST.includes(k) || k === 'env' || k === 'git')
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
+    ...shown(['archive']).map((k) => ({
+      page: { k } as Page,
+      host,
+      sub: 'retention',
+      path: `${pageTitle(k)} › ${t('archive.keepAll')}`,
+      terms: `${t('archive.keepAll')} ${t('archive.history')} ${t('archive.workspaces')} ${t('archive.checkpoints')} retention checkpoints`,
+      only: true,
+    })),
+    ...shown(['env']).map((k) => ({
+      page: { k } as Page,
+      host,
+      sub: 'files',
+      path: `${pageTitle(k)} › ${t('vault.files')}`,
+      terms: `${t('vault.files')} vault file files`,
+      only: true,
+    })),
     // Git's forge CLIs' sign-in: one table each for every host, so one entry each, not one in each host's Git
     ...shown(['git']).flatMap((k) =>
       FORGE_CLIS.map((cli) => ({
@@ -332,11 +351,18 @@ export function Settings({
         only: true,
       })),
     ),
+    ...shown(['agents']).map(() => ({
+      page: { k: 'agents' } as Page,
+      host,
+      agent: 'typesafe' as AgentTab,
+      path: `${pageTitle('agents')} › TypeSafe`,
+      terms: 'typesafe',
+    })),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,
         host: x.name,
-        agent: a,
+        agent: a as AgentTab,
         path: `${pageTitle('agents')} › ${AGENT_NAME[a]} · ${x.name}`,
         terms: TERMS.agents().join(' '),
       })),
@@ -346,7 +372,7 @@ export function Settings({
           page: { k } as Page,
           host: x.name,
           path: `${pageTitle(k)} · ${x.name}`,
-          terms: TERMS[k]().join(' '),
+          terms: (k === 'git' ? GIT_HOST_TERMS() : TERMS[k]()).join(' '),
         })),
       ...tabsOf(x.name).map((tab) => ({
         page: { k: 'host', tab } satisfies Page,
@@ -382,7 +408,7 @@ export function Settings({
   const pick = (x: (typeof all)[number]) => (
     setListing(false),
     x.sec && (sec.current = x.sec),
-    go(x.page, x.host, x.agent, !x.sec && HOST_ROWS.includes(x.page.k) ? x.host : undefined),
+    go(x.page, x.host, x.agent, !x.sec && !x.sub && HOST_ROWS.includes(x.page.k) ? x.host : undefined, x.sub),
     setQ('')
   )
   const navBtn = (
@@ -752,6 +778,7 @@ export function Settings({
                   client={client}
                   dock={layer}
                   save={saveDock}
+                  initSub={subTab === 'retention' ? 'retention' : undefined}
                 />
               </fieldset>
             )}
@@ -767,27 +794,7 @@ export function Settings({
             {page.k === 'models' && (
               <>
                 <div className="models-head">
-                  {routing ? (
-                    <Tabs>
-                      <Tab
-                        on={modelsTab === 'working'}
-                        onClick={() => setModelsTab('working')}
-                      >
-                        {t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}
-                      </Tab>
-                      <Tab
-                        on={modelsTab === 'tasks'}
-                        onClick={() => setModelsTab('tasks')}
-                      >
-                        {t('task.routing')}
-                        <span className="meta">
-                          {Object.keys(tasksUnder([tasksUnder([]), layer?.tasks ?? {}])).length}
-                        </span>
-                      </Tab>
-                    </Tabs>
-                  ) : (
-                    <b>{t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}</b>
-                  )}
+                  <b>{t('loadout.tab', { n: loadout().length, max: MAX_SLOTS })}</b>
                   {upHosts.length > 1 && (
                     <Select
                       label={t('agents.col.host')}
@@ -801,22 +808,12 @@ export function Settings({
                     />
                   )}
                 </div>
-                {(modelsTab === 'working' || !routing) && state.hosts.length > 0 && (
+                {state.hosts.length > 0 && (
                   <Loadout
                     call={(...x) => client.call(...x)}
                     hosts={state.hosts}
                     only={modelsHost}
                     setup={(a, host) => go({ k: 'agents' }, host, a, host)}
-                  />
-                )}
-                {modelsTab === 'tasks' && routing && (
-                  <TasksSec
-                    call={(...x) => client.call(...x)}
-                    host={upHosts.includes(modelsHost) ? modelsHost : host}
-                    own={layer?.tasks}
-                    under={tasksUnder([])}
-                    write={saveDock}
-                    off={locked}
                   />
                 )}
               </>
@@ -911,6 +908,7 @@ export function Settings({
                 <EnvAll
                   client={client}
                   copy={locked}
+                  initSub={subTab === 'files' ? 'files' : undefined}
                 />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
@@ -1025,7 +1023,7 @@ export function Settings({
               ) : (
                 <fieldset
                   className="host-page"
-                  disabled={page.k !== 'repo' && (!h!.connected || (!!appLayer && locked))} // a project's page disables its own
+                  disabled={page.k !== 'repo' && ((page.k !== 'factory' && !h!.connected) || (!!appLayer && locked))} // a project's page disables its own; Factory reads appH
                   key={host}
                 >
                   {page.k !== 'factory' && page.k !== 'repo' && (
@@ -1037,7 +1035,7 @@ export function Settings({
                   {page.k === 'factory' && (
                     <FactoryPage
                       client={client}
-                      h={h!}
+                      h={appH!}
                       app={appLayer}
                       dock={layer}
                       toHosts={() => go({ k: 'hosts' })}

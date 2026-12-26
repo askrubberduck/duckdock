@@ -7,7 +7,7 @@ import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
 import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { links } from './markdown.tsx'
-import { DOT, PrAction, prMain, prVerdict, StackBlock, type PrActs } from './pr-parts.tsx'
+import { PrAction, prMain, prVerdict, StackBlock, type PrActs } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { SplitAction } from './ui/ui.tsx'
@@ -63,7 +63,7 @@ export function PrHead({
             extTitle={t('pr.openOnGh', { forge: forgeName(pr) })}
             onExternal={() => openGh(pr)}
           >
-            <span className={`dot ${DOT[role] ?? 'hollow'}`} />#{pr.number}
+            <span className={`dot ${role}`} />#{pr.number}
           </SplitAction>
           <span
             className="xs muted trunc"
