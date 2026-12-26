@@ -31,7 +31,7 @@ export const FORGE_EVENTS = [
   'release-new',
 ] as const
 export type ForgeEvent = (typeof FORGE_EVENTS)[number]
-// Whose PRs and issues count. team: on GitHub the owner, members and collaborators, on GitLab Developer and up.
+// Whose PRs and issues count. team: those who may write to the repository.
 export const FORGE_AUTHORS = ['me', 'team', 'all'] as const
 export type ForgeAuthor = (typeof FORGE_AUTHORS)[number]
 export type ItemKind = 'pr' | 'issue' | 'release'

@@ -48,7 +48,7 @@ const str = (x: unknown) => (typeof x === 'string' ? x : null)
 
 // The repository's last changed items: one query of a few points of the 5000 an hour.
 const WRITTEN =
-  'number title url body createdAt updatedAt state authorAssociation author{login} labels(first:20){nodes{name}} timelineItems(last:10,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}'
+  'number title url body createdAt updatedAt state author{login} labels(first:20){nodes{name}} timelineItems(last:10,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}'
 const LAST = 'first:100,orderBy:{field:UPDATED_AT,direction:DESC}'
 const RECENT: Record<ItemKind, string> = {
   pr: `pullRequests(${LAST}){nodes{${WRITTEN} isDraft mergedAt headRefName headRefOid baseRefName isCrossRepository reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}} statusCheckRollup{contexts(first:1){checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}`,
@@ -56,24 +56,49 @@ const RECENT: Record<ItemKind, string> = {
   release:
     'releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{tagName name url description isDraft createdAt publishedAt updatedAt author{login}}}',
 }
-const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+const WRITES = new Set(['ADMIN', 'MAINTAIN', 'WRITE'])
 const GOING = new Set(['IN_PROGRESS', 'QUEUED', 'PENDING', 'WAITING', 'REQUESTED', 'EXPECTED'])
 const BROKEN = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'STARTUP_FAILURE']) // a cancelled run did not fail
 async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
-  const query = `query($owner:String!,$name:String!){viewer{login} repository(owner:$owner,name:$name){${RECENT[kind]}}}`
   const host = cx.repo?.split('/')[0] ?? '',
     at = host && host !== 'github.com' ? ['--hostname', host] : [] // gh api asks github.com, whatever GH_REPO says
-  const answer: unknown = JSON.parse(
-    await run(cx, ['api', 'graphql', ...at, '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${query}`]),
-  )
-  const base = (x: GhWritten, me: string) => ({
+  const ask = async (what: string): Promise<unknown> => {
+    const query = `query($owner:String!,$name:String!){viewer{login} repository(owner:$owner,name:$name){viewerPermission ${what}}}`
+    return JSON.parse(
+      await run(cx, ['api', 'graphql', ...at, '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${query}`]),
+    )
+  }
+  const answer = await ask(RECENT[kind])
+  // Those of the authors who may write. GitHub tells it only to one who may write too, and not to each token: for another
+  // there are none. authorAssociation does not tell it: a reader can be a MEMBER, a writer a CONTRIBUTOR.
+  const writers = async (all: GhWritten[], own: string | null | undefined) => {
+    const logins = [...new Set(all.flatMap((x) => x.author?.login || []))] // an empty one would match anybody
+    if (!logins.length || !WRITES.has(own ?? '')) return new Set<string>()
+    const each = logins.map(
+      (l, i) => `a${i}:collaborators(login:${JSON.stringify(l)},first:1){edges{permission node{login}}}`,
+    )
+    const roles = await ask(each.join(' ')).catch((e: Error) => {
+      if (/do not have permission|not accessible by/i.test(e.message)) return null
+      throw e
+    })
+    if (!roles) return new Set<string>()
+    const { repository } = parse(GH.writers, roles, 'gh api graphql').data
+    return new Set(
+      Object.values(repository).flatMap((x) =>
+        x && typeof x === 'object'
+          ? (x.edges ?? []).flatMap((e) => (WRITES.has(e.permission) ? e.node.login : []))
+          : [],
+      ),
+    )
+  }
+  const base = (x: GhWritten, me: string, team: Set<string>) => ({
     id: String(x.number),
     title: x.title,
     url: x.url,
     body: x.body ?? '',
     author: x.author?.login ?? '',
     me: x.author?.login === me,
-    team: TEAM.has(x.authorAssociation ?? ''),
+    team: team.has(x.author?.login ?? ''),
     labels: x.labels?.nodes.map((l) => l.name) ?? [],
     labeled: Object.fromEntries(
       x.timelineItems?.nodes.map((e) => [e.label.name.toLowerCase(), Date.parse(e.createdAt)]) ?? [],
@@ -84,7 +109,8 @@ async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
   })
   if (kind === 'issue') {
     const { viewer, repository } = parse(GH.recentIssues, answer, 'gh api graphql').data
-    return repository.issues.nodes.map((x) => ({ kind, ...base(x, viewer.login) }))
+    const team = await writers(repository.issues.nodes, repository.viewerPermission)
+    return repository.issues.nodes.map((x) => ({ kind, ...base(x, viewer.login, team) }))
   }
   if (kind === 'release') {
     const { viewer, repository } = parse(GH.recentReleases, answer, 'gh api graphql').data
@@ -106,6 +132,7 @@ async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
       }))
   }
   const { viewer, repository } = parse(GH.recentPrs, answer, 'gh api graphql').data
+  const team = await writers(repository.pullRequests.nodes, repository.viewerPermission)
   return repository.pullRequests.nodes.map((x) => {
     const c = x.statusCheckRollup?.contexts,
       states = [...(c?.checkRunCountsByState ?? []), ...(c?.statusContextCountsByState ?? [])]
@@ -113,7 +140,7 @@ async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
         .map((y) => y.state)
     return {
       kind,
-      ...base(x, viewer.login),
+      ...base(x, viewer.login, team),
       pr: {
         head: x.headRefName,
         base: x.baseRefName,

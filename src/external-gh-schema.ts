@@ -72,7 +72,7 @@ const names = nodes(obj({ name: s })).nullish()
 const counts = list(obj({ state: s, count: n })).nullish()
 const recent = <S extends z.ZodRawShape>(shape: S) =>
   obj({
-    data: obj({ viewer: obj({ login: s }), repository: obj(shape) }),
+    data: obj({ viewer: obj({ login: s }), repository: obj({ viewerPermission: s.nullish(), ...shape }) }),
   })
 const written = obj({
   number: n,
@@ -81,7 +81,6 @@ const written = obj({
   body: s.nullish(),
   createdAt: s,
   updatedAt: s,
-  authorAssociation: s.nullish(),
   author,
   state: s,
   labels: names,
@@ -104,6 +103,15 @@ export const gh = {
         }).nullish(),
       }),
     ),
+  }),
+  // by an alias for each login asked, beside viewerPermission
+  writers: obj({
+    data: obj({
+      repository: z.record(
+        s,
+        z.union([s, obj({ edges: list(obj({ permission: s, node: obj({ login: s }) })).nullish() })]).nullable(),
+      ),
+    }),
   }),
   recentIssues: recent({ issues: nodes(written) }),
   recentReleases: recent({

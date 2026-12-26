@@ -200,7 +200,7 @@ test("New chat: a git project opens its New workspace screen; outside git the fo
 })
 
 test('the rail keeps one Automations row, whatever their number: how many need the human, else the next run', () => {
-  const at = Date.now() + 34 * 60_000 + 30_000
+  const at = Date.now() + 34 * 60_000
   const row = (...rows: Pick<AutoRow, 'state' | 'next'>[]) =>
     render(h, { automations: { rows: rows as AutoRow[], on: false, open() {} } })
       .split('class="nav-it')
