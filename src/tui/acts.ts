@@ -43,6 +43,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'autoUpdate'
     | 'sandbox'
     | 'screen'
+    | 'lend'
     | 'reread'
     | 'group'
     | 'setGroup'
@@ -99,6 +100,7 @@ export function acts(m: ActsModel) {
     keep,
     autoUpdate,
     sandbox,
+    lend,
     group,
     setGroup,
     blocked,
@@ -239,6 +241,7 @@ export function acts(m: ActsModel) {
         keep,
         autoUpdate,
         sandbox,
+        lend,
         group,
         blocked,
         missing,

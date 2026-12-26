@@ -9,7 +9,7 @@ import { fake } from '../adapters/fake.ts'
 import {
   ALIVE,
   HostError,
-  type LendRow,
+  type LendStatus,
   type LibraryState,
   type MachineId,
   type RemoteRun,
@@ -183,7 +183,11 @@ test.skipIf(!docker)(
 
       // changed on both sides
       const both = run('sleep 3; echo there >a.txt')
-      await until(async () => (await mac.c.call<LendRow[]>('lend.list'))[0]?.state === 'run', 20_000, 'the command')
+      await until(
+        async () => (await mac.c.call<LendStatus>('lend.status')).boxes[0]?.state === 'run',
+        20_000,
+        'the command',
+      )
       await Bun.sleep(1500)
       put('a.txt', 'here\n')
       const { conflicts } = (await both) as RemoteRun

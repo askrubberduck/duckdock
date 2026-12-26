@@ -194,6 +194,27 @@ setup = "npm ci"
   archive its workspace. The next command makes a new sandbox.
 - If the disk under the sandboxes has less than 2 GB free, duckdock stops what runs in them.
 
+## Commands on another host
+
+A project can run its long commands on another of your hosts. The chat, the keys and git stay on the chat's host. The
+other host gives its processor, memory and disk. This is a Labs feature: turn on "Commands on another host" under Labs.
+
+1. Install Docker on the other host.
+2. Open the project's settings, Scripts, and select "Only on" the chat's host.
+3. Select the host for long commands. Allow the chat's host there.
+4. List the commands that always run there, for example `bun test`. The agent uses its `remote_run` tool for them and
+   for other long commands.
+
+- A command has the network, the DNS and the `localhost` of the chat's host. It cannot reach the other host's network.
+- duckdock sends the project's changes before a command and brings the changed files back after it. If a file changed
+  on both sides, yours stays. The agent gets the path of the other version.
+- `.env` files go along only if you turn that on.
+- The administrator of the other host can read the project there. Allow only hosts that you trust.
+- The hosts talk over SSH. Between two servers, the chat's host needs its own SSH alias for the other one. Give the alias
+  the name that duckdock shows.
+- If the other host is not available, the command fails at once. duckdock does not run it on the chat's host.
+- The other host's settings set the limits, and list each project there with its size. You can stop or delete one.
+
 ## Privacy
 
 There is no duckdock account, no telemetry and no crash reports. Your chats, code and secrets never reach duckdock's

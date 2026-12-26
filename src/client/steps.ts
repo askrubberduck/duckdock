@@ -11,6 +11,7 @@ import {
   type StepKind,
   type TodoItem,
   bareToolName,
+  readRemoteHead,
 } from '../protocol.ts'
 import { BG_DONE_GLYPH } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
@@ -133,11 +134,16 @@ export function stepOf(
   const skill = kind === 'skill' ? (skillFile ?? str(o.skill) ?? str(o.name)) : undefined
   const act = duckActOf(name),
     duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
-  const sandbox = bareToolName(name) === 'sandbox_run' // a command as the shell's, its row says where it ran
+  // a command as the shell's, its row says where it ran
+  const remote = bareToolName(name) === 'remote_run',
+    ran = remote ? readRemoteHead(r?.output ?? '') : null,
+    sandbox = remote || bareToolName(name) === 'sandbox_run'
   const title = duck
     ? duck.verb
     : sandbox
-      ? t('step.sandbox')
+      ? remote
+        ? (ran?.host ?? t('step.remote'))
+        : t('step.sandbox')
       : oneLine(
           str(o.description)
             ?? skill
