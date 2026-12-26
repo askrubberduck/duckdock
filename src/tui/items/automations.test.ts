@@ -33,7 +33,7 @@ test('/automations: what each row offers, and where a key goes', async () => {
   const items = (open?: string, live = true) =>
     automationsItems(
       {
-        autos: { rows, live, err: '', machines: [], groups: null },
+        autos: { rows, live, err: '', machines: [], groups: null, bots: {} },
         ...{ source: 's', hosts, runs: [], wide: 60 },
         open: open ? asAutomationId(open) : undefined,
       },

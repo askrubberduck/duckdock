@@ -21,15 +21,18 @@ import {
   placeText,
   type Repo,
   runWord,
+  taskHead,
   taskText,
   there,
 } from '../client/automations.ts'
+import { autoBot, healthText } from '../client/bots.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { Session, SessionId } from '../protocol.ts'
+import { botOf, type Session, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { BotNotice } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
 import { Link } from './markdown.tsx'
 import { isRemote } from './tauri.ts'
@@ -48,6 +51,7 @@ const AUTO_ICON: Record<AutoState, IconName> = {
   starting: 'activity',
   queued: 'clock',
   ok: 'check',
+  unsent: 'alert',
   skipped: 'minus',
   off: 'minus',
   fresh: 'clock',
@@ -99,7 +103,8 @@ export function AutomationSheet({
       { again: row.looked },
     )
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
-    next = nextText(row),
+    bot = autoBot(a, row.hosts[0], autos.bots),
+    next = bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
     how = howText(a),
     again = row.state === 'hold' || row.state === 'error' || row.state === 'unknown' // the notice runs it
   return (
@@ -151,6 +156,7 @@ export function AutomationSheet({
           </MenuButton>
         ) : (
           !a.draft
+          && !botOf(a)
           && !again && (
             <button
               type="button"
@@ -185,6 +191,16 @@ export function AutomationSheet({
       </header>
       <p className="muted au-line">{next ? `${line}. ${next}` : line}</p>
       {row.blind && <p className="warn au-line">{blindText(row)}</p>}
+      {bot?.lack && !isRemote && a.on && (
+        <BotNotice
+          client={client}
+          bots={autos.bots}
+          kind={bot.kind}
+          host={bot.host}
+          lack={bot.lack}
+          role="err"
+        />
+      )}
       <Notice
         row={row}
         repos={repos}
@@ -192,8 +208,8 @@ export function AutomationSheet({
         openChat={openChat}
       />
       <section>
-        <h3>{t(`auto.task.${a.action.kind}`)}</h3>
-        <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>
+        <h3>{taskHead(a)}</h3>
+        {taskText(a) && <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>}
         {how && <p className="xs muted au-how">{how}</p>}
       </section>
       {!a.draft && (
@@ -270,14 +286,16 @@ function Notice({
         <strong>{autoNote(k)}</strong>
         {bad?.note && <pre>{bad.note}</pre>}
       </div>
-      <button
-        type="button"
-        className="btn solid"
-        onClick={again}
-      >
-        <Icon name="refresh" />
-        {t('auto.retry')}
-      </button>
+      {!botOf(a) && (
+        <button
+          type="button"
+          className="btn solid"
+          onClick={again}
+        >
+          <Icon name="refresh" />
+          {t('auto.retry')}
+        </button>
+      )}
     </div>
   )
 }
@@ -311,9 +329,9 @@ function Event({
     )
   }
   const said = (r: HostRun) =>
-    (r.ticket ?? r.note) && (
+    (r.ticket ?? r.note ?? r.unsent) && (
       <div className="au-note muted">
-        <Fold>{[r.ticket, r.note].filter(Boolean).join('\n')}</Fold>
+        <Fold>{[r.ticket, r.note, r.unsent && t('auto.unsent')].filter(Boolean).join('\n')}</Fold>
       </div>
     )
   const [one] = e.n === 1 && runs.length === 1 ? runs : [],

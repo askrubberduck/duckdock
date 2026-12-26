@@ -291,6 +291,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   autos: (call, host) => call(host, 'automation.list', {}),
   autoRuns: (call, host, o) => call(host, 'automation.runs', o.auto ? { id: o.auto, limit: 200 } : {}),
   library: (call, host) => call(host, 'library.state', {}),
+  bots: (call, host) => call(host, 'bot.list', {}),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {

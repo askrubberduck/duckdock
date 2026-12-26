@@ -7,6 +7,7 @@ import {
   type AutomationExec,
   type AutomationPlace,
   type AutomationSource,
+  type BotKind,
   type DuckEvent,
   type ForgeAuthor,
   type ForgeEvent,
@@ -23,7 +24,7 @@ import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
 
 // The form: every field of each action, so that a switch between them loses nothing.
-export const SOURCES = ['schedule', 'forge', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
+export const SOURCES = ['schedule', 'forge', 'bot', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
 export type Source = (typeof SOURCES)[number]
 export type AutoForm = {
   id: Automation['id']
@@ -37,6 +38,8 @@ export type AutoForm = {
   who: ForgeAuthor
   branch: string | null
   label: string | null
+  bot: BotKind // a messenger's, with approve
+  approve: boolean
   hosts: Automation['hosts']
   place: AutomationPlace['kind']
   repos: string[] // origins
@@ -68,6 +71,8 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   who: 'team',
   branch: null,
   label: null,
+  bot: 'slack',
+  approve: true,
   hosts: { kind: 'machines', ids: host ? [host] : [] },
   place: 'repo',
   repos: [],
@@ -107,6 +112,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       branch: s.branch ?? null,
       label: s.label ?? null,
     }),
+    ...(s?.kind === 'bot' && { source: s.kind, bot: s.bot, approve: s.approve }),
     hosts: a.hosts,
     place: places[0]!.kind,
     repos: places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
@@ -126,13 +132,13 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     check: a.check ? execForm(a.check) : null,
   }
 }
-// A message goes to one chat and a ticket to one host's line, and each host would tell of a forge's event: the form
-// asks for one host.
+// A message goes to one chat and a ticket to one host's line, each host would tell of a forge's event, and a bot is on
+// one host: the form asks for one.
 export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) =>
-  f.source === 'forge' || f.act === 'send' || f.act === 'ticket'
-// A forge's event is in repositories, a message needs no place, and a ticket a repository: the form asks for none.
+  f.source === 'forge' || f.source === 'bot' || f.act === 'send' || f.act === 'ticket'
+// A forge's event and a bot's task are in repositories, a message needs no place, and a ticket a repository: the form asks for none.
 export const placeOf = (f: Pick<AutoForm, 'source' | 'act' | 'place'>) =>
-  f.source === 'forge' || f.act === 'ticket' ? 'repo' : f.act === 'send' ? 'own' : f.place
+  f.source === 'forge' || f.source === 'bot' || f.act === 'ticket' ? 'repo' : f.act === 'send' ? 'own' : f.place
 // The forge's source as the form has it so far.
 export const gitSource = (f: Pick<AutoForm, 'git' | 'who' | 'branch' | 'label'>): ForgeSource => {
   const branch = isPrEvent(f.git) && f.branch?.trim(),
@@ -150,7 +156,10 @@ export const canReply = (f: Pick<AutoForm, 'source' | 'act' | 'git'>) =>
   f.source === 'forge' && f.act === 'chat' && f.git !== 'release-new'
 // The run's agent gets what happened under the task: not under a slash command (hostd's withEvent), nor in a ticket.
 export const tellsEvent = (f: Pick<AutoForm, 'source' | 'act' | 'text'>) =>
-  f.source !== 'schedule' && (f.act === 'chat' || f.act === 'send') && !f.text.trimStart().startsWith('/')
+  f.source !== 'schedule'
+  && f.source !== 'bot'
+  && (f.act === 'chat' || f.act === 'send')
+  && !f.text.trimStart().startsWith('/')
 // Whether the scripts are what runs: a folder can hold a project of its own, so those that it has stay till taken off.
 export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
   place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
@@ -175,7 +184,9 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         ? { kind: 'schedule', cron, tz: f.tz }
         : f.source === 'forge'
           ? gitSource(f)
-          : { kind: 'duckdock', event: f.event }
+          : f.source === 'bot'
+            ? { kind: 'bot', bot: f.bot, approve: f.approve }
+            : { kind: 'duckdock', event: f.event }
   const place = placeOf(f)
   const exec = (x: ExecForm): AutomationExec | null =>
     byScripts(place, x)
@@ -195,7 +206,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     || (oneHost(f) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
     || (f.hosts.kind !== 'all' && !f.hosts.ids.length && 'auto.f.hosts')
     || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
-    || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
+    || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && f.source !== 'bot' && !text && 'auto.f.task')
     || (!!f.check && !check && 'auto.f.check')
   if (lacks) return { lacks }
   // a host that the human has just picked has no address yet: its save finds that (automation-reads.ts)

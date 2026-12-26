@@ -234,7 +234,7 @@ label.au-on {
   min-width: 0;
   color: var(--fg);
 }
-.au-stack > :is(p, .input, .au-ctl, .au-task) {
+.au-stack > :is(p, .input, .au-ctl, .au-task, .au-notice) {
   width: 100%;
   margin: 0;
 }
@@ -309,4 +309,52 @@ html.phone .au-under {
   .au-sheet {
     padding: var(--sp-4);
   }
+}
+/* a messenger bot (bots.tsx): its state in Settings, and the steps that connect one */
+.bot-state,
+.bot-health {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.modal.bot-form {
+  width: min(600px, 94vw);
+}
+.bot-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bot-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding-block: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.bot-step b {
+  font-weight: 600;
+}
+.bot-step > .mono {
+  color: var(--fg-muted);
+}
+.bot-step.done > .mono {
+  color: var(--ok);
+}
+.bot-step.next b {
+  color: var(--fg-muted);
+}
+.modal label.bot-token {
+  display: grid;
+  gap: var(--sp-1);
+  width: 100%;
+  margin: 0;
+}
+.bot-code {
+  font: 600 var(--t-lg) / var(--lh-lg) var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.bot-step a.btn {
+  text-decoration: none;
 }
