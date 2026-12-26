@@ -1,7 +1,9 @@
 // The MCP server's kit tools (mcp.ts kit_list, kit_read, kit_save) over the kit library: an ordinary chat's agent reads
 // kits and saves one from a folder of its workspace. What it saves waits for the human's kit.approve (kit-library.ts
 // hold), so a chat whose agent asks nobody (bypass) puts nothing on a host. A read-only chat lists and reads, and saves
-// nothing; a line's and a reviewer's chat gets none of it.
+// nothing; a line's and a reviewer's chat gets none of it. Its automation_draft puts a draft beside the kits, by the same
+// rule: the human turns it on.
+import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -15,8 +17,11 @@ import {
   setupPlan,
   toolsWith,
 } from '../client/setup-kit.ts'
+import { asAutomationId } from '../ids.ts'
 import { editKit, filesOf, type Kit, kitOf, kitTools, showKit } from '../kit.ts'
-import { HostError, type Params, type Result, type Session } from '../protocol.ts'
+import { automation } from '../params-automation-schema.ts'
+import { type AutomationPlace, HostError, type Params, type Result, type Session } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import type { createKitLibrary } from './kit-library.ts'
 
 const TEXT = 256 << 10 // a file's bytes an agent reads whole
@@ -26,6 +31,8 @@ export function createKitAgent(o: {
   chat: (token: string) => Session // the token's chat; a line's is refused
   opts: (s: Session) => { reviewOf?: unknown; readOnly?: boolean }
   at: (s: Session, path: string) => string // a path of its workspace, real; one out of it is refused
+  place: (s: Session) => AutomationPlace // its project's
+  automationsOn: () => boolean
   hubbed: () => boolean // this host has a hub: the library is there
 }) {
   const caller = (token: string) => {
@@ -112,6 +119,33 @@ export function createKitAgent(o: {
       }
       if (p.items) k = withItems(k, p.items)
       return o.library.save(k.files, p.name, p.base ?? null)
+    },
+    // On this host alone, a chat of its in auto: the human widens it as they turn it on.
+    draft: (p: Params<'automation.agent_draft'>): Result<'automation.agent_draft'> => {
+      const s = caller(p.token)
+      if (!o.automationsOn()) throw new HostError('refused', 'automations are off in the Labs')
+      if (o.opts(s).readOnly) throw new Error('a read-only chat drafts no automation')
+      const { list, put } = o.library.automations,
+        old = list().automations.find((a) => a.draft && a.name === p.name),
+        x = p.action
+      const draft = {
+        id: old?.id ?? asAutomationId(randomUUID()),
+        name: p.name,
+        on: false,
+        draft: s.id,
+        sources: [{ kind: 'schedule', cron: p.cron, tz: p.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone }],
+        hosts: { kind: 'machines', ids: [o.library.state().id] },
+        places: [x.kind === 'send' || p.where === 'own' ? { kind: 'own' } : o.place(s)],
+        ...(p.check && { check: p.check }),
+        action:
+          x.kind === 'chat'
+            ? { ...x, agent: s.agent, permission: 'auto' }
+            : x.kind === 'send'
+              ? { ...x, session: s.id }
+              : x,
+      }
+      put({ automation: parse(automation, draft, 'automation') })
+      return { replaced: !!old }
     },
   }
 }

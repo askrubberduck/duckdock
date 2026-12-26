@@ -167,6 +167,7 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
     ['kit.agent_list', {}],
     ['kit.agent_read', { name: 'a' }],
     ['kit.agent_save', { name: 'a', folder: 'a' }],
+    ['automation.agent_draft', { name: 'a', cron: '0 9 * * *', action: { kind: 'send', text: 'a' } }],
   ] as const)
     await expect(c.call(m, { token: lineToken, ...x })).rejects.toThrow("a factory line's chat has no chat tools")
   await c.call('workspace.archive', { id: ws.id, force: true })
@@ -285,4 +286,30 @@ test('the user approves factory_enqueue, in each agent, or declines it; the chat
   expect(rules).toContain('duckdock_session_read:allow')
   expect(rules.filter((r) => /factory_enqueue/.test(r))).toEqual([]) // the "*:ask" rule's
   expect(duckdockAsk('duckdock_factory_enqueue')).toBe('ap.factoryEnqueue')
+})
+
+test("an agent's automation stays a draft till the human puts it, and the agent changes no live one", async () => {
+  const { c, me, token } = await rig()
+  await c.call('settings.labs', { board: true, artifacts: true, automations: true })
+  await c.call('kit.list', { groups: true }) // a client looked: the library is here
+  const draft = (cron: string, name = 'Morning') =>
+    c.call('automation.agent_draft', { token, name, cron, tz: 'UTC', action: { kind: 'chat', prompt: 'look around' } })
+  const list = async () => (await c.call<Result<'automation.list'>>('automation.list')).automations
+  expect([await draft('0 9 * * *'), await draft('0 8 * * *')]).toEqual([{ replaced: false }, { replaced: true }])
+  await expect(draft('daily', 'x')).rejects.toThrow('a cron expression of 5 fields')
+  const [made, ...rest] = await list()
+  expect(rest).toEqual([])
+  expect(made).toMatchObject({ on: false, draft: me.id, sources: [{ cron: '0 8 * * *' }], action: { agent: 'claude' } })
+  // a switch, which a paired device has, is not enough: the human puts the whole of what they saw
+  const { draft: _, ...live } = { ...made!, on: true }
+  await expect(c.call('automation.toggle', { id: live.id, on: true })).rejects.toMatchObject({ kind: 'refused' })
+  await expect(c.call('automation.put', { automation: { ...made!, on: true } })).rejects.toThrow(
+    'a draft, which is off',
+  )
+  await c.call('automation.put', { automation: live })
+  await draft('0 7 * * *')
+  expect((await list()).map((a) => [a.on, a.sources[0]!.cron])).toEqual([
+    [true, '0 8 * * *'],
+    [false, '0 7 * * *'],
+  ])
 })

@@ -31,6 +31,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'artifact.reply': [{ token, thread: '' }, 'thread must be 1 to 64 characters'],
   'kit.agent_read': [{ token, name: '../x' }, 'name must be lower case letters'],
   'kit.agent_save': [{ token, name: 'a', folder: 'a', base: 'x' }, 'base must be a sha256 in hex'],
+  'automation.agent_draft': [{ token, name: 'a', cron: '* * * * *', where: 'x' }, 'where must be project or own'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'mcp.agent_put': [
     { token, name: 'DuckDock-tools', command: 'x' },

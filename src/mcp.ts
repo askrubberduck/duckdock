@@ -145,6 +145,7 @@ function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   board?: true
   sandbox?: true
   remote?: true
+  automation?: true
   screen?: true
   artifact?: true
   thread?: true
@@ -606,6 +607,18 @@ const TOOLS = [
     text: (k) => savedText(k),
   }),
   tool({
+    name: 'automation_draft',
+    for: 'chat',
+    automation: true,
+    method: 'automation.agent_draft',
+    description:
+      'Draft an automation: work that duckdock starts by itself on a schedule. Use it when the human asks for something regular or for later. The draft does nothing until the human turns it on in duckdock. You cannot turn it on, change a live one or run one.',
+    args: PARAMS['automation.agent_draft'].omit(noToken),
+    send: withToken,
+    text: (r) =>
+      `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Automations.`,
+  }),
+  tool({
     name: 'mcp_relay_list',
     for: 'chat',
     method: 'mcp.agent_list',
@@ -721,6 +734,7 @@ type ListedFlags = {
   subagents?: false | 'start' | 'wait'
   sandbox?: boolean // the host has sandboxes (DUCKDOCK_MCP_SANDBOX): off, no sandbox_run
   remote?: boolean // the project has another host for its commands (DUCKDOCK_MCP_REMOTE): off, no remote_run
+  automations?: boolean // the Labs' automations (DUCKDOCK_MCP_AUTOMATIONS): off, no automation_draft
   screen?: false | ScreenAgents // the screen (DUCKDOCK_MCP_SCREEN): off, no screen_* tools; look: those that read
 }
 export const listed = ({
@@ -735,6 +749,7 @@ export const listed = ({
   sandbox = false,
   remote = false,
   screen = false,
+  automations = false,
 }: ListedFlags) => {
   const line = reviewer || builder // a line's chat: the board alone (hostd lets a reviewer read it only between its calls)
   const on: Record<For, boolean> = {
@@ -754,6 +769,7 @@ export const listed = ({
           && (board || !t.board)
           && (sandbox || !t.sandbox)
           && (remote || !t.remote)
+          && (automations || !t.automation)
           && (!t.screen || screen === 'act' || (screen === 'look' && isRead(t.name)))
           && (artifacts || !t.artifact)
           && (artifacts || screen || !t.thread)

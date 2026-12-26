@@ -44,6 +44,7 @@ export function kitsHandlers({
     'kit.agent_list': kitAgent.list,
     'kit.agent_read': kitAgent.read,
     'kit.agent_save': kitAgent.save,
+    'automation.agent_draft': kitAgent.draft,
     'kit.list': library.list,
     'kit.get': library.get,
     'kit.put': library.put,

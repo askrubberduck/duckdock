@@ -2,7 +2,7 @@
 // automation domain (params-schema.ts PARAMS). A new source or action is one more member of its union.
 import { z } from 'zod'
 
-import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid, sessionId } from './params-base-schema.ts'
+import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
@@ -90,9 +90,11 @@ export const automation = z
       places: z.array(place).min(1).max(50),
       check: exec.optional(), // before the action: exit 0 goes on, 75 (EX_TEMPFAIL) says there is no work
       action,
+      draft: sessionId.optional(), // the chat whose agent proposes it: no host gets it till the human puts it without
     },
     TABLE,
   )
+  .refine((a) => !a.draft || !a.on, { error: 'a draft, which is off' })
   .refine(
     (a) => {
       const execs = [a.check, a.action.kind === 'run' ? a.action.exec : undefined].filter((x) => !!x)
@@ -115,7 +117,40 @@ const automations = z.array(automation).max(MAX_AUTOMATIONS)
 // The library's automations.json (hostd/kit-library.ts), beside kits.json.
 export const automationsJson = z.strictObject({ automations }, TABLE)
 
+const drafted = z.discriminatedUnion(
+  'kind',
+  [
+    z
+      .strictObject({ kind: z.literal('chat'), prompt: chars(1, MAX_SEND) })
+      .describe('Start a new chat of your agent with this prompt'),
+    z
+      .strictObject({ kind: z.literal('send'), text: chars(1, MAX_SEND) })
+      .describe('Send this text to the chat that you are in'),
+    z.strictObject({ kind: z.literal('run'), exec }).describe('Run scripts, or a command'),
+    z
+      .strictObject({ kind: z.literal('ticket'), title: chars(1, 255), body: chars(0, 30_000) })
+      .describe("Make a ticket in the project's tracker and put it on its factory line"),
+  ],
+  { error: 'an action' },
+)
+
 export const AUTOMATION_PARAMS = {
+  'automation.agent_draft': P({
+    ...token,
+    name: chars(1, 100).describe('Short, in the words of the human. A draft of the same name is replaced'),
+    cron: chars(1, 200).describe('When it runs: a cron expression of 5 fields'),
+    tz: chars(1, 100).describe("The IANA time zone of cron; this computer's if unset").optional(),
+    where: z
+      .enum(['project', 'own'], { error: 'project or own' })
+      .describe("project: this chat's project, if unset. own: an empty folder of its own, for work without a project")
+      .optional(),
+    check: exec
+      .describe(
+        'Runs before the action. Exit code 0: go on; 75: there is no work, so the action does not run. scripts: names of the [scripts.run] of a project with a git remote, which takes no command. command: a shell line, for where: own or a project without a remote',
+      )
+      .optional(),
+    action: drafted,
+  }),
   'automation.list': P({}),
   'automation.put': P({ automation }),
   'automation.toggle': P({ id: automationId, on: bool }),

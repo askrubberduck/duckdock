@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { setHostGroup } from '../client/kit-reads.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import type { Call } from '../client/move.ts'
-import { asAutomationId, asMachineId } from '../ids.ts'
+import { asAutomationId, asMachineId, asSessionId } from '../ids.ts'
 import { AUTOMATIONS_FORMAT, type Automation, type AutomationId, type Result } from '../protocol.ts'
 import { cleanup, client, start, temp, until } from './hostd-harness.ts'
 
@@ -40,7 +40,8 @@ test("the library's automations reach the hosts that each names, a change while 
   const all = automation({}),
     servers = automation({ hosts: { kind: 'groups', ids: [group] } }),
     mac = automation({ hosts: { kind: 'machines', ids: [await machine('mac')] } })
-  for (const a of [all, servers, mac]) await call('mac', 'automation.put', { automation: a })
+  const draft = automation({ on: false, draft: asSessionId('s1') }) // an agent's: no host gets it
+  for (const a of [draft, all, servers, mac]) await call('mac', 'automation.put', { automation: a })
   await settle({ mac: [all.id, mac.id], box: [all.id, servers.id] })
 
   // box is away: the edit waits for it
@@ -63,6 +64,7 @@ test("the library's automations reach the hosts that each names, a change while 
   await call('box', 'automation.toggle', { id: mac.id, on: false })
   const { automations }: Result<'automation.list'> = await call('box', 'automation.list', {})
   expect(automations.map((a) => [a.id, a.on])).toEqual([
+    [draft.id, false],
     [servers.id, true],
     [mac.id, false],
   ])

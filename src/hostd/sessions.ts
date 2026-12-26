@@ -59,7 +59,8 @@ type Mcp = {
     sandbox?: boolean,
     screen?: false | ScreenAgents,
     remote?: boolean,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools; remote: remote_run
+    automations?: boolean,
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools; remote: remote_run; automations: automation_draft
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']

@@ -587,7 +587,7 @@ test('concurrent first calls share one hostd connection; replies in chunks reach
 // would show as {} and drop out for the agent).
 test("every tool's inputSchema has a type for each of its fields and no $schema", async () => {
   for (const env of [
-    {},
+    { DUCKDOCK_MCP_AUTOMATIONS: '1' },
     { DUCKDOCK_MCP_REVIEWER: '1' },
     { DUCKDOCK_MCP_BUILDER: '1', DUCKDOCK_MCP_DOC: '1' },
     { DUCKDOCK_MCP_ROLE: '1' },
