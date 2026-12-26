@@ -83,6 +83,7 @@ const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
   tickets: 'tui.ticketKeys',
   facSettings: 'factorySettings.tui.keys',
   archive: 'tui.archive.keys',
+  automations: 'tui.auto.keys',
   permissions: 'tui.perm.keys',
   statusline: 'statusline.keys',
   prefs: 'prefs.keys',

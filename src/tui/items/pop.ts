@@ -7,6 +7,7 @@ import type { Dialogue } from '../../client/talk.ts'
 import {
   type AgentConfig,
   type AgentKind,
+  type AutomationId,
   type FactoryItem,
   type ForgeKind,
   type GateConfig,
@@ -122,6 +123,7 @@ export type Pop = { up?: Pop } & (
         | 'devices'
         | 'devicesPick' // /devices' places, or one device's acts
         | 'archive'
+        | 'automations'
         | 'groups'
         | 'kits'
         | 'kitEdit'
@@ -176,6 +178,7 @@ export type Pop = { up?: Pop } & (
       github?: true
       group?: GroupId // /groups: the open group (its folders); folder: the open folder of it
       folder?: string
+      auto?: AutomationId // /automations: the one shown
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

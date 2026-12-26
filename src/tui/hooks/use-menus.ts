@@ -20,6 +20,7 @@ import { type acts } from '../acts.ts'
 import type { AppDeps } from '../app.tsx'
 import { accountsItems } from '../items/accounts.ts'
 import { archiveItems } from '../items/archive.ts'
+import { automationsItems } from '../items/automations.ts'
 import { boardFeedW, boardItems, filterOf, sessionsOf } from '../items/board.ts'
 import { findingItems, todoItems, turnItems } from '../items/chat.ts'
 import { checkItems } from '../items/checks.ts'
@@ -53,6 +54,7 @@ import { saveLinks } from '../prefs-feed.ts'
 import { statusInput } from '../screen/chat.tsx'
 import { type useAddProject } from './use-add-project.ts'
 import { type useArchiveHub } from './use-archive-hub.ts'
+import { type useAutomations } from './use-automations.ts'
 import { type useAway } from './use-away.ts'
 import { type useBoard } from './use-board.ts'
 import { type useChanges } from './use-changes.ts'
@@ -79,6 +81,7 @@ type Menu = Extract<Pop, { k: 'menu' }>
 export function useMenus(d: {
   addp: ReturnType<typeof useAddProject>
   archiveHub: ReturnType<typeof useArchiveHub>
+  automations: ReturnType<typeof useAutomations>
   board: ReturnType<typeof useBoard>
   changes: ReturnType<typeof useChanges>
   chat: ReturnType<typeof useChat>
@@ -116,6 +119,7 @@ export function useMenus(d: {
   const {
     addp,
     archiveHub,
+    automations,
     board,
     changes,
     chat,
@@ -526,6 +530,26 @@ export function useMenus(d: {
           remove: vault.remove,
           take: vault.take,
           keep: vault.keep,
+          clock: Date.now,
+          run,
+          setPop,
+        },
+      ),
+    automations: (m) =>
+      automationsItems(
+        {
+          autos: automations.list,
+          source: kitSource() ?? '…',
+          hosts: state.hosts,
+          open: m.auto,
+          runs: automations.runs,
+          wide: Math.min(cols, 72) - 8,
+        },
+        {
+          start: automations.acts.run,
+          turn: automations.acts.turn,
+          remove: automations.acts.remove,
+          openChat: (k) => (setPop(null), nav.tabTo(k)),
           clock: Date.now,
           run,
           setPop,

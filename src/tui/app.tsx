@@ -24,6 +24,7 @@ import { acts } from './acts.ts'
 import { useAddProject } from './hooks/use-add-project.ts'
 import { useArchiveHub } from './hooks/use-archive-hub.ts'
 import { useArtView } from './hooks/use-art-view.ts'
+import { useAutomations } from './hooks/use-automations.ts'
 import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
 import { useChanges } from './hooks/use-changes.ts'
@@ -359,6 +360,7 @@ export function App({ deps }: { deps: AppDeps }) {
     folders: inGroups,
     suspended: away.suspended,
   })
+  const automations = useAutomations(client, nav.pop)
   const vault = useVault({
     call,
     client,
@@ -560,6 +562,7 @@ export function App({ deps }: { deps: AppDeps }) {
     openMsg,
     addp,
     archiveHub,
+    automations,
     board,
     changes,
     chat,
