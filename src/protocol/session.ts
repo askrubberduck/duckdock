@@ -402,12 +402,25 @@ export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: Agent
 // the agent's config decides.
 export const channelOf = (dock: DockSettings, host: HostSettings, agent: AgentKind): ChannelPick =>
   host.agents?.[agent]?.channel ?? dock.agents?.[agent]?.channel ?? 'unset'
-// dock.json for a hostd that refuses it whole for a key it does not know (a repository's sandbox): sent again without
-// it. undefined: nothing of that kind in it. Shim: before 0.14.0.
+// The permission a new chat gets when nobody picks one: ask in an unsafe project, else the host's own, else every host's.
+export const defaultPermissionOf = (
+  dock: DockSettings | undefined,
+  host: HostSettings | undefined,
+  agent: AgentKind,
+  unsafe: boolean,
+): PermissionMode =>
+  unsafe ? 'ask' : (host?.agents?.[agent]?.defaultPermission ?? dock?.agents?.[agent]?.defaultPermission ?? 'bypass')
+// dock.json for a hostd that refuses it whole for a key it does not know (a repository's sandbox, an agent's default
+// permission): sent again without them. undefined: nothing of that kind in it. Shim: before 0.14.0.
 export const dockBefore014 = (d: DockSettings): DockSettings | undefined => {
-  const repos = Object.entries(d.repos ?? {})
-  if (!repos.some(([, r]) => r.sandbox)) return undefined
-  return { ...d, repos: Object.fromEntries(repos.map(([k, { sandbox: _, ...r }]) => [k, r])) }
+  const repos = Object.entries(d.repos ?? {}),
+    agents = Object.entries(d.agents ?? {})
+  if (!repos.some(([, r]) => r.sandbox) && !agents.some(([, a]) => a.defaultPermission)) return undefined
+  return {
+    ...d,
+    ...(d.repos && { repos: Object.fromEntries(repos.map(([k, { sandbox: _, ...r }]) => [k, r])) }),
+    ...(d.agents && { agents: Object.fromEntries(agents.map(([k, { defaultPermission: _, ...a }]) => [k, a])) }),
+  }
 }
 export interface UsageLimit {
   seq: number // the usage_limit history event and the identity checked by both actions

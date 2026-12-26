@@ -158,7 +158,6 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('agents.compactAt'),
     'auto-compact context window autoCompactWindow /autocompact',
     t('usageLimit.title'),
-    t('agents.updates'),
     t('agents.channel'),
     t('channel.stable'),
     'update channel stable latest autoUpdatesChannel',

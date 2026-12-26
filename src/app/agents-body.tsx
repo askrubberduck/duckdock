@@ -22,6 +22,9 @@ import {
   type LimitMode,
   limitModeOf,
   channelOf,
+  defaultPermissionOf,
+  PERMISSIONS,
+  type PermissionMode,
   CHANNEL_PICKS,
   type ChannelPick,
 } from '../protocol.ts'
@@ -124,7 +127,6 @@ export function AgentBody({
   const note = policyNote(a, auth)
   const mode =
     'providers' in second ? 'second' : !can.second ? 'cli' : !can.cli ? 'second' : (want ?? (used ? 'second' : 'cli'))
-  const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A root host's way out (rootPatch): its env var lands in an open raw-env draft too.
   const fixRoot = (how: RootFix) =>
     s.go(async () => {
@@ -176,6 +178,9 @@ export function AgentBody({
   // the host's own, else every host's as saved
   const limit = limitModeOf(app, hs, a)
   const setLimit = (limitMode: LimitMode | null) => void limitS.go(() => setHost({ agents: { [a]: { limitMode } } }))
+  const perm = defaultPermissionOf(app, hs, a, false)
+  const setPerm = (defaultPermission: PermissionMode | null) =>
+    void s.go(() => setHost({ agents: { [a]: { defaultPermission } } }))
   // The release channel: the host's own, else every host's; the one the agent follows, read back after hostd wrote it.
   const allChan = app.agents?.[a]?.channel ?? 'unset'
   const chan = channelOf(app, hs, a)
@@ -321,17 +326,21 @@ export function AgentBody({
             desc={t('agents.permissionHint')}
             mark={<Mark s={s} />}
           >
-            {/* unset is bypass: one option for both, a saved "bypass" stays until ask is picked */}
-            <Seg
-              name={`${a}-permission`}
-              value={cur.defaultPermission === 'bypass' ? '' : (cur.defaultPermission ?? '')}
-              onChange={set('defaultPermission')}
-              options={[
-                { value: '', label: t('chat.permDefault', { mode: t('perm.bypass') }) },
-                { value: 'ask', label: t('perm.ask') },
-                { value: 'auto', label: t('perm.auto') },
-              ]}
-            />
+            <Over
+              own={cur.defaultPermission !== undefined}
+              inherited={t(`perm.${defaultPermissionOf(app, undefined, a, false)}`)}
+              label={t('settings.agents.defaultPermission')}
+              onOwn={() => setPerm(perm)}
+              onInherit={() => setPerm(null)}
+            >
+              <Seg
+                name={`${a}-permission`}
+                label={t('settings.agents.defaultPermission')}
+                value={perm}
+                onChange={setPerm}
+                options={permissions()}
+              />
+            </Over>
           </Row>
           <Err e={s.err} />
           {AGENT_TRAITS[a].keepWarm && (
@@ -542,6 +551,7 @@ export function AgentBody({
 
 export const channels = (a: AgentKind) =>
   CHANNEL_PICKS.map((value) => ({ value, label: t(`channel.${value}`, { agent: AGENT_NAME[a] }) }))
+export const permissions = () => PERMISSIONS.map((value) => ({ value, label: t(`perm.${value}`) }))
 export const limitModes = () =>
   (['manual', 'auto'] as const).map((value) => ({
     value,

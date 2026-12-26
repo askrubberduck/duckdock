@@ -15,11 +15,11 @@ import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
-  channelOf,
   CHANNEL_PICKS,
   limitModeOf,
+  PERMISSIONS,
+  type AgentKind,
   type AgentUsage,
-  type ChannelPick,
   type DockSettings,
   type HostSettings,
   type LimitMode,
@@ -123,6 +123,48 @@ export function accountsItems(
     })
   const rows = rowsOf(accountsOf(shown))
   const loading = rs.some((r) => !r.u)
+  // An agent's setting that every host shares and a host may have its own of; picks[0]: none set. Enter steps to the
+  // next pick, a host's own starts at the first pick and goes after
+  // the last to every host's again.
+  const layered = <K extends 'defaultPermission' | 'channel', V extends string>(
+    agent: AgentKind,
+    key: K,
+    picks: readonly V[],
+    title: string,
+    name: (v: V) => string,
+  ): Item[] => {
+    if (!limits || !saveDock || !reloadLimits) return []
+    const at = (o: Pick<DockSettings, 'agents'> | HostSettings) => o.agents?.[agent]?.[key] as V | undefined
+    const all = at({ agents: limits.agents }) ?? picks[0]!
+    const next = (v: V) => picks[(picks.indexOf(v) + 1) % picks.length]!
+    return [
+      line(`${title} · ${AGENT_NAME[agent]}`),
+      {
+        left: t('settings.allHosts'),
+        right: name(all),
+        keep: true,
+        run: () => run(saveDock({ agents: { [agent]: { [key]: next(all) === picks[0] ? null : next(all) } } })),
+      },
+      ...on.flatMap(({ name: host }): Item[] => {
+        const hs = limits.host[host]
+        if (!hs) return []
+        const own = at(hs)
+        return [
+          {
+            left: `  ${host}`,
+            right: own ? name(own) : `${t('settings.asAllHosts')} · ${name(all)}`,
+            keep: true,
+            run: () =>
+              run(
+                call(host, 'settings.setHost', {
+                  patch: { agents: { [agent]: { [key]: !own ? picks[0] : own === picks.at(-1) ? null : next(own) } } },
+                }).then(() => reloadLimits(host)),
+              ),
+          },
+        ]
+      }),
+    ]
+  }
   const settings: Item[] =
     limits && saveDock && reloadLimits
       ? [
@@ -157,44 +199,17 @@ export function accountsItems(
                 })
               : []
           }),
-          // The release channel (AGENT_TRAITS.channel): every host's, then each host's own; enter steps to the next one,
-          // a host's own last to every host's again
-          ...AGENTS.filter((a) => AGENT_TRAITS[a].channel).flatMap((agent): Item[] => {
-            const all = limits.agents?.[agent]?.channel ?? 'unset'
-            const name = (c: ChannelPick) => t(`channel.${c}`, { agent: AGENT_NAME[agent] })
-            const next = (c: ChannelPick) => CHANNEL_PICKS[(CHANNEL_PICKS.indexOf(c) + 1) % CHANNEL_PICKS.length]!
-            return [
-              line(`${t('agents.channel')} · ${AGENT_NAME[agent]}`),
-              {
-                left: t('settings.allHosts'),
-                right: name(all),
-                keep: true,
-                run: () =>
-                  run(saveDock({ agents: { [agent]: { channel: next(all) === 'unset' ? null : next(all) } } })),
-              },
-              ...on.flatMap(({ name: host }): Item[] => {
-                const hs = limits.host[host]
-                if (!hs) return []
-                const own = hs.agents?.[agent]?.channel
-                const resolved = name(channelOf({ agents: limits.agents }, hs, agent))
-                return [
-                  {
-                    left: `  ${host}`,
-                    right: own ? resolved : `${t('settings.asAllHosts')} · ${resolved}`,
-                    keep: true,
-                    run: () =>
-                      run(
-                        call(host, 'settings.setHost', {
-                          patch: {
-                            agents: { [agent]: { channel: own === CHANNEL_PICKS.at(-1) ? null : next(own ?? all) } },
-                          },
-                        }).then(() => reloadLimits(host)),
-                      ),
-                  },
-                ]
-              }),
-            ]
-          }),
+          // The default permission and the release channel (AGENT_TRAITS.channel)
+          ...AGENTS.flatMap((agent) => [
+            ...layered(agent, 'defaultPermission', PERMISSIONS, t('settings.agents.defaultPermission'), (p) =>
+              t(`perm.${p}`),
+            ),
+            ...(AGENT_TRAITS[agent].channel
+              ? layered(agent, 'channel', CHANNEL_PICKS, t('agents.channel'), (c) =>
+                  t(`channel.${c}`, { agent: AGENT_NAME[agent] }),
+                )
+              : []),
+          ]),
           // Auto-compact: the context size where the agent compacts on its own, from its next start
           line(t('agents.compactAt')),
           ...on.flatMap(({ name }) => {

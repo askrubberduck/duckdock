@@ -15,6 +15,7 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import {
   AGENTS,
+  defaultPermissionOf,
   STYLES,
   type AgentKind,
   type DockSettings,
@@ -24,7 +25,7 @@ import {
   type ToolStatus,
   STYLE_DEFAULT,
 } from '../protocol.ts'
-import { AgentBody, channels, limitModes } from './agents-body.tsx'
+import { AgentBody, channels, limitModes, permissions } from './agents-body.tsx'
 import { HostsTable } from './agents-hosts.tsx'
 import { TypeSafeHosts } from './agents-typesafe.tsx'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
@@ -156,8 +157,8 @@ function HostAgent({
   )
 }
 
-// An agent's update channel, every host's (the app layer).
-function Channel({
+// An agent's settings of every host (the app layer): its default permission and its update channel.
+function EveryHost({
   client,
   agent,
   dock,
@@ -170,11 +171,12 @@ function Channel({
   off: boolean
   saveDock: (patch: unknown) => Promise<unknown>
 }) {
-  const s = useSave()
+  const s = useSave(),
+    permS = useSave()
   return (
     <Sec
-      id="updates"
-      title={t('agents.updates')}
+      id="all-hosts"
+      title={t('settings.allHosts')}
       head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
     >
       <fieldset
@@ -182,26 +184,47 @@ function Channel({
         disabled={off}
       >
         <Row
-          id="channel"
-          title={t('agents.channel')}
-          desc={t('agents.channelHint', { agent: AGENT_NAME[agent] })}
-          mark={<Mark s={s} />}
+          id="permission"
+          title={t('settings.agents.defaultPermission')}
+          desc={t('agents.permissionHint')}
+          mark={<Mark s={permS} />}
         >
           <Seg
-            name={`${agent}-channel`}
-            label={t('agents.channel')}
-            value={dock?.agents?.[agent]?.channel ?? 'unset'}
-            onChange={(channel) =>
-              s.go(() =>
-                saveDock({ agents: { [agent]: { channel: channel === 'unset' ? null : channel } } }).then(() =>
-                  Promise.all(state.hosts.filter((o) => o.connected).map((o) => loadUpdates(client, o.name))),
-                ),
-              )
+            name={`${agent}-permission-all`}
+            label={t('settings.agents.defaultPermission')}
+            value={defaultPermissionOf(dock, undefined, agent, false)}
+            onChange={(p) =>
+              permS.go(() => saveDock({ agents: { [agent]: { defaultPermission: p === 'bypass' ? null : p } } }))
             }
-            options={channels(agent)}
+            options={permissions()}
           />
         </Row>
-        <Err e={s.err} />
+        <Err e={permS.err} />
+        {AGENT_TRAITS[agent].channel && (
+          <>
+            <Row
+              id="channel"
+              title={t('agents.channel')}
+              desc={t('agents.channelHint', { agent: AGENT_NAME[agent] })}
+              mark={<Mark s={s} />}
+            >
+              <Seg
+                name={`${agent}-channel`}
+                label={t('agents.channel')}
+                value={dock?.agents?.[agent]?.channel ?? 'unset'}
+                onChange={(channel) =>
+                  s.go(() =>
+                    saveDock({ agents: { [agent]: { channel: channel === 'unset' ? null : channel } } }).then(() =>
+                      Promise.all(state.hosts.filter((o) => o.connected).map((o) => loadUpdates(client, o.name))),
+                    ),
+                  )
+                }
+                options={channels(agent)}
+              />
+            </Row>
+            <Err e={s.err} />
+          </>
+        )}
       </fieldset>
     </Sec>
   )
@@ -451,8 +474,8 @@ export function AgentsPage({
           </Tab>
         ))}
       </Tabs>
-      {isAgent(agent) && AGENT_TRAITS[agent].channel && (
-        <Channel
+      {isAgent(agent) && (
+        <EveryHost
           key={agent}
           client={client}
           agent={agent}

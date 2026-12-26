@@ -184,7 +184,7 @@ const agentSettings = table({
   channel,
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
-  defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
+  defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission (protocol.ts defaultPermissionOf)
   compactAt: oneOf(COMPACT_AT), // where it compacts on its own (AGENT_TRAITS compactAt), from its next start; default: the agent's own
   keepWarm: bool, // a new chat renews its prompt cache while it waits (AGENT_TRAITS keepWarm)
   env,
@@ -761,7 +761,7 @@ const repoSettings = projectSettings.extend({ env: repoEnvSchema.optional() })
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
   limitMode,
-  agents: z.partialRecord(z.enum(AGENTS), table({ channel }), TABLE), // every host's, under each host's own
+  agents: z.partialRecord(z.enum(AGENTS), table({ channel, defaultPermission: oneOf(PERMISSIONS) }), TABLE), // every host's, under each host's own
   plan: bool, // new chats start in plan mode on every host; default true
   ...artifactKeys,
   stream: bool, // live text on every host; default false

@@ -6,7 +6,7 @@ import { readHost, useViewReads } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import {
   type AgentKind,
-  type HostSettings,
+  defaultPermissionOf,
   type PermissionMode,
   PERMISSIONS,
   type ProjectId,
@@ -34,10 +34,12 @@ export function useHostSettingsValue(
 // Whether the host has an approvals' reviewer (auto); null: not loaded yet.
 export const hasReviewer = (v: Pick<SettingsView, 'app' | 'host'> | null) =>
   v && !!permissionsOf(v.app, v.host).reviewer
-// The permission a chat gets when session.create omits it: "ask" in an unsafe project, else the host's
-// agent setting, else bypass. null until the host settings load.
-export const defaultPerm = (hs: HostSettings | null, agent: AgentKind, unsafe: boolean): PermissionMode | null =>
-  unsafe ? 'ask' : hs ? (hs.agents?.[agent]?.defaultPermission ?? 'bypass') : null
+// The permission a chat gets when session.create omits it. null until the host settings load.
+export const defaultPerm = (
+  v: Pick<SettingsView, 'app' | 'host'> | null,
+  agent: AgentKind,
+  unsafe: boolean,
+): PermissionMode | null => (v || unsafe ? defaultPermissionOf(v?.app, v?.host, agent, unsafe) : null)
 // Each permission's shield: bypass off, ask checked, auto alert.
 const SHIELD = { bypass: 'shieldOff', ask: 'shieldCheck', auto: 'shieldAlert' } as const
 const Shield = ({ mode }: { mode: PermissionMode | null }) => (

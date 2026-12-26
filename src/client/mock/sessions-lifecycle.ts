@@ -15,6 +15,7 @@ import { asSessionId } from '../../ids.ts'
 import { nativeCmd } from '../../native-cmd.ts'
 import {
   canSubchat,
+  defaultPermissionOf,
   planOn,
   cleanName,
   implementPlan,
@@ -72,12 +73,14 @@ export function createLifecycle(
     if (s.status === 'released') push(host, s.id, { type: 'status', status: 'idle' })
     for (const c of subchatsOf(host, s.id)) endTui(host, c)
   }
-  // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass. An import without a
-  // workspace goes to the demo's own, whose project the host can lack.
+  // An import without a workspace goes to the demo's own, whose project the host can lack.
   const permOf = (host: string, agent: AgentKind, project: ProjectId) =>
-    H(host).projects.find((x) => x.id === project)?.trustMode === 'unsafe'
-      ? 'ask'
-      : (mods().hostOf(host)?.agents?.[agent]?.defaultPermission ?? 'bypass')
+    defaultPermissionOf(
+      mods().dockOf(host),
+      mods().hostOf(host),
+      agent,
+      H(host).projects.find((x) => x.id === project)?.trustMode === 'unsafe',
+    )
   const gone: Session[] = [] // removed chats: workspace.history offers them back
   const api = {
     'session.create': (host, p) => {

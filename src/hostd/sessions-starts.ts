@@ -146,7 +146,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
-      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
+      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
         ...(!link && settings.keepWarm(p.agent) && { keepWarm: true }),
@@ -224,7 +224,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const s = await insert(
         id,
         p.agent,
-        p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
+        p.permission ?? settings.defaultPermission(p.agent, proj.id),
         w.id,
         canAutoTitle ? w.name : `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
         p.agentSessionId,

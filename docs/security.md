@@ -70,8 +70,8 @@ A chat runs in one of three modes (`src/protocol/session.ts`):
   Reads pass. Most of duckdock's own tools pass too. Each agent's CLI decides what counts as a read.
 - `auto`: the agent asks as in `ask`. The host's reviewer model answers what your rules leave. The rest comes to you.
 
-A project that you marked unsafe starts its chats in `ask`. The factory and a review start in `bypass`. The default mode
-does not change this.
+A project that you marked unsafe starts its chats in `ask`. Else a new chat gets the agent's default mode: the host's own,
+or the one for all hosts. The factory and a review start in `bypass`. The default mode does not change this.
 
 A chat that goes on with another agent keeps its mode. If the new agent refuses to start in `bypass` as root, the mode
 becomes `ask`.

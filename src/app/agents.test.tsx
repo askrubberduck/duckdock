@@ -306,7 +306,7 @@ test("a host's usage limit over every host's, and codex's shared server in its o
     return r
   }
   const find = (f: (e: any) => boolean) => all(el).find(f)
-  const over = () => find((e) => e.type === Over)!.props
+  const over = () => find((e) => e.type === Over && e.props.label === t('usageLimit.title'))!.props
   const server = () => find((e) => e.type === Switch && e.props['aria-label'] === t('perm.codexServer'))
   let r = await draw()
   expect([over().own, over().inherited]).toEqual([false, t('usageLimit.mode.auto')])
