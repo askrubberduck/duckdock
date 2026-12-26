@@ -365,16 +365,12 @@ export function createBotMail(o: {
            WHERE i.kind = ? AND o.key = ? AND i.event ->> 'button' = ? ORDER BY i.at LIMIT 1`,
         )
         .get(kind, key, button)?.at,
-    // What a message said; '' once it is swept.
-    textOf: (kind: BotKind, id: string) =>
-      db
-        .query<{ text: string }, Bind>("SELECT event ->> 'text' AS text FROM bot_in WHERE kind = ? AND id = ?")
-        .get(kind, id)?.text ?? '',
     // Something of a dialog did not get there: refused, or still tried again.
     unsent: (kind: BotKind, place: Place) =>
       !!db
         .query('SELECT 1 FROM bot_out WHERE kind = ? AND place = ? AND error NOT NULL LIMIT 1')
         .get(kind, JSON.stringify(place)),
+    has: (kind: BotKind, key: string) => !!db.query('SELECT 1 FROM bot_out WHERE kind = ? AND key = ?').get(kind, key),
     on: (kind: BotKind) => lines.has(kind),
 
     start() {
