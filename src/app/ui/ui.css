@@ -1396,7 +1396,9 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
   visibility: hidden;
 }
 :hover > .reveal,
+:hover > .icon-row > .reveal,
 :focus-within > .reveal,
+:focus-within > .icon-row > .reveal,
 .reveal:focus-visible,
 .sel > .reveal,
 .row.on > .reveal {

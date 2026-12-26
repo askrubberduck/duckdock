@@ -822,15 +822,15 @@ export function Sidebar({
           >
             <span className="rail-lbl">{t('side.workspaces')}</span>
             <span className="icon-row">
+              {dots(() => [
+                { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
+                { label: t('menu.newGroup'), act: () => newGroup() },
+              ])}
               <IconButton
                 icon="plus"
                 label={`${t('side.addProjectTip')} (${kbd('O')})`}
                 onClick={() => addProject()}
               />
-              {dots(() => [
-                { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
-                { label: t('menu.newGroup'), act: () => newGroup() },
-              ])}
             </span>
           </div>
           {side.map((g) => {
@@ -857,7 +857,7 @@ export function Sidebar({
             const boardBtn = lab('board') && (
               <button
                 type="button"
-                className={`btn ghost sm${boardOn ? ' on' : ''}`}
+                className={`${boardN ? 'btn ghost sm' : 'icon-btn'}${boardOn ? ' on' : ''}`}
                 title={boardTip}
                 aria-label={boardTip}
                 aria-pressed={boardOn}
