@@ -12,6 +12,7 @@ import {
   RUN_RAN,
   type RunState,
   type SessionId,
+  type Workspace,
 } from '../protocol.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 
@@ -21,6 +22,7 @@ type Row = {
   source: AutomationEvent['source']
   key: string
   at: number
+  text: string | null
   place: string
   state: RunState
   skip: AutomationRun['skip'] | null
@@ -47,6 +49,7 @@ const toRun = (r: Row): AutomationRun => ({
   source: r.source,
   key: r.key,
   at: r.at,
+  ...(r.text && { text: r.text }),
   place: JSON.parse(r.place) as AutomationPlace,
   state: r.state,
   ...(r.skip && { skip: r.skip }),
@@ -80,6 +83,7 @@ export function createAutomationStore(db: Database) {
       source TEXT NOT NULL,
       key TEXT NOT NULL,
       at INTEGER NOT NULL,
+      text TEXT,
       place TEXT NOT NULL,
       state TEXT NOT NULL,
       skip TEXT,
@@ -124,9 +128,9 @@ export function createAutomationStore(db: Database) {
     // A new run; an event that the place already took adds none.
     add(id: AutomationId, e: AutomationEvent, place: AutomationPlace, x: RunPatch & { state: RunState }) {
       db.query(`
-        INSERT OR IGNORE INTO automation_runs (automation, source, key, at, place, state, skip, ended)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, e.source, e.key, e.at, JSON.stringify(place), x.state, x.skip ?? null, x.ended ?? null)
+        INSERT OR IGNORE INTO automation_runs (automation, source, key, at, text, place, state, skip, ended)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, e.source, e.key, e.at, e.text ?? null, JSON.stringify(place), x.state, x.skip ?? null, x.ended ?? null)
       db.query(`
         DELETE FROM automation_runs
         WHERE automation = ?1 AND place = ?2 AND state NOT IN (${ACTIVE}) AND id <= (
@@ -149,6 +153,11 @@ export function createAutomationStore(db: Database) {
         id,
         JSON.stringify(place),
       ),
+    // A worktree that a run made is the run's whole; a folder is the human's too.
+    ownsWorkspace: ({ id, mode }: Workspace) =>
+      mode === 'worktree' && !!db.query('SELECT 1 FROM automation_runs WHERE workspace = ? LIMIT 1').get(id),
+    // The runs that made a ticket of this key: a key repeats between repositories.
+    madeTicket: (key: string) => runs('ticket = ?', key),
     // Without id, for each one in each place: the newest that ran, the newest skipped, and those under way.
     journal: (id: AutomationId | undefined, limit = 100) =>
       id === undefined

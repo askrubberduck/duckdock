@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 
 import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../protocol.ts'
-import { unfence } from './handoff.ts'
+import { unfence, unfenced } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -68,7 +68,7 @@ export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
   const refsText = async (s: Session, text: string) => {
     const secrets = mods().liveSecrets(s.id)
     // what is fenced is not the human's: a tag in it calls for nothing
-    const own = text.replace(/<duckdock-message>[^]*?<\/duckdock-message>/g, '')
+    const own = unfenced(text)
     const found = (await snapshot(s, own)).map((x) =>
       unfence(capRedacted(x, (v) => redact(v, secrets), SNAPSHOT_TEXT, 'head')),
     )

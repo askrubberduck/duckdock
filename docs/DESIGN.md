@@ -980,9 +980,10 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
   columns between hairlines, two when narrow.
 - Notice (`.au-notice`): a 2px rule and a 7% tint of its role: accent for a question or a draft, `--err` for a failure,
   `--warn` for an unknown end. It holds the act that ends it.
-- Runs (`.au-log`): one line an event, with how many went well. It opens to a line for each host and project. Events in
+- Runs (`.au-log`): one line an event, with what started it and how many went well. It opens to a line for each host and project. Events in
   a row with the same skip fold into one line with their count.
-- Form (`.au-form`): a dialog up to 600px. The task box is a chat composer's: the glyph
+- Form (`.au-form`): a dialog up to 600px. When has two selects: the source, then its period or its event. The time zone
+  shows only for a schedule. The task box is a chat composer's: the glyph
   or ⇧Tab turns plan mode on (off by default), and the model and permission chips are under the text. Hosts, projects and
   scripts are `Toggles`. A command has the switch "In a sandbox": its hint says what the command loses, and a `--warn`
   line names the hosts whose sandboxes are off. The last line says what will happen (`.au-sum`), or which field is empty.

@@ -3,6 +3,7 @@
 
 export * from './protocol/base.ts'
 export * from './protocol/turn.ts'
+export * from './protocol/rest.ts'
 export * from './protocol/session.ts'
 export * from './protocol/usage.ts'
 export * from './protocol/workspace.ts'

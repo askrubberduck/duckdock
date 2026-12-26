@@ -239,6 +239,10 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   of the project's secrets. Its changes are dropped. If the host has no sandboxes, the run fails: it never goes to the
   host instead.
 - A command gets the event as a file. No part of the event goes into the text of a command.
+- What happens on a host can start an automation: a chat's end, a failed script, a factory item. The agent gets the text
+  of the event in a block that is marked as untrusted. A prompt that starts with `/` gets no such block, and a ticket
+  gets no text of the event.
+- A chat, a worktree or a ticket that an automation made starts no automation.
 - An automation can write to one chat of yours on one host. The message is your own text. It never
   answers, declines or dismisses what waits for you: it waits for the chat's turn, or the run is skipped. It does not
   start a queue that you paused.

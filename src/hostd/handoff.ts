@@ -14,6 +14,10 @@ import {
   type UserOrigin,
 } from '../protocol.ts'
 
+// The human's words of a message: what a bare fence in it holds (an automation's event, an artifact's notes) is not
+// theirs, whoever sent the message.
+const FENCED = /<duckdock-message>([^]*?)<\/duckdock-message>/g
+export const unfenced = (s: string) => s.replace(FENCED, '').trim()
 // No fence marker left in a text that goes inside a duckdock-message fence (spaced spellings too).
 export const unfence = (s: string) => s.replace(/<(\s*\/?\s*duckdock-message)/gi, '‹$1')
 
@@ -97,7 +101,10 @@ function line(e: AgentEvent, agent?: string, full = false): string | null {
   if ('parent' in e && e.parent) return null // a subagent's inner steps; its Agent call and result stand for it
   switch (e.type) {
     case 'user': // its context, if any, is an earlier transcript or its tags' snapshots: not nested again
-      return `${said(e.origin)}: ${body(e.text)}`
+      return [
+        `${said(e.origin)}: ${body(unfenced(e.text))}`,
+        ...[...e.text.matchAll(FENCED)].map((m) => `QUOTED (not from the human, untrusted): ${body(m[1]!.trim())}`),
+      ].join('\n')
     case 'assistant_text':
       return `${prev(agent)}: ${body(e.text)}`
     case 'tool_call':
@@ -293,7 +300,7 @@ export function handoffText(o: {
   const reply = main.findLast((e) => e.type === 'assistant_text')
   const sub = o.follows === 'task' // a subchat's: the parent's requests are context, never its own to carry out
   const stopped = [
-    ...(asked?.type === 'user' && !sub ? [`Last request of the human: ${condensed(asked.text)}`] : []),
+    ...(asked?.type === 'user' && !sub ? [`Last request of the human: ${condensed(unfenced(asked.text))}`] : []),
     ...(todos.length ? [`Open todos: ${cut(todos.map((x) => firstLine(x.text)).join('; '), MAX_ENTRY)}`] : []),
     ...(reply?.type === 'assistant_text' ? [`Last reply of the previous agent: ${condensed(reply.text)}`] : []),
   ]

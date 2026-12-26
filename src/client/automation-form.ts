@@ -6,6 +6,8 @@ import {
   type Automation,
   type AutomationExec,
   type AutomationPlace,
+  type AutomationSource,
+  type DuckEvent,
   type PermissionMode,
   type SessionId,
 } from '../protocol.ts'
@@ -15,12 +17,16 @@ import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
 
 // The form: every field of each action, so that a switch between them loses nothing.
+export const SOURCES = ['schedule', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
+export type Source = (typeof SOURCES)[number]
 export type AutoForm = {
   id: Automation['id']
   name: string
   on: boolean
-  when: When
+  source: Source
+  when: When // a schedule's, with tz
   tz: string
+  event: DuckEvent // duckdock's
   hosts: Automation['hosts']
   place: AutomationPlace['kind']
   repos: string[] // origins
@@ -42,8 +48,10 @@ export const blankForm = (slot: Slot): AutoForm => ({
   id: asAutomationId(crypto.randomUUID()),
   name: '',
   on: true,
+  source: 'schedule',
   when: WHEN,
   tz: myZone(),
+  event: 'chat-ended',
   hosts: { kind: 'all' },
   place: 'repo',
   repos: [],
@@ -69,7 +77,8 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     id: a.id,
     name: a.name,
     on: a.on || !!a.draft,
-    ...(s && { when: whenOf(s.cron), tz: s.tz }),
+    ...(s?.kind === 'schedule' && { when: whenOf(s.cron), tz: s.tz }),
+    ...(s?.kind === 'duckdock' && { source: s.kind, event: s.event }),
     hosts: a.hosts,
     place: places[0]!.kind,
     repos: places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
@@ -92,6 +101,9 @@ export const oneHost = (act: AutoForm['act']) => act === 'send' || act === 'tick
 // A message needs no place, and a ticket a repository: the form asks for none.
 export const placeOf = (f: Pick<AutoForm, 'act' | 'place'>) =>
   f.act === 'send' ? 'own' : f.act === 'ticket' ? 'repo' : f.place
+// The run's agent gets what happened under the task: not under a slash command (hostd's withEvent), nor in a ticket.
+export const tellsEvent = (f: Pick<AutoForm, 'source' | 'act' | 'text'>) =>
+  f.source !== 'schedule' && (f.act === 'chat' || f.act === 'send') && !f.text.trimStart().startsWith('/')
 // Whether the scripts are what runs: a folder can hold a project of its own, so those that it has stay till taken off.
 export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
   place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
@@ -102,7 +114,9 @@ export const inSandbox = (f: Pick<AutoForm, 'act' | 'place' | 'sandbox'>) =>
 export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
   const name = f.name.trim(),
     text = f.text.trim(),
-    cron = cronOf(f.when)
+    cron = cronOf(f.when),
+    source: AutomationSource =
+      f.source === 'schedule' ? { kind: 'schedule', cron, tz: f.tz } : { kind: 'duckdock', event: f.event }
   const place = placeOf(f)
   const exec = (x: ExecForm): AutomationExec | null =>
     byScripts(place, x)
@@ -119,7 +133,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
     || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
     || (f.act === 'send' && !f.session && 'auto.f.chat')
-    || (!cron && 'auto.f.when')
+    || (f.source === 'schedule' && !cron && 'auto.f.when')
     || (oneHost(f.act) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
     || (f.hosts.kind !== 'all' && !f.hosts.ids.length && 'auto.f.hosts')
     || (((place === 'repo' && !f.repos.length) || (place === 'folder' && !f.folder.trim())) && 'auto.f.place')
@@ -131,7 +145,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     id: f.id,
     name,
     on: f.on,
-    sources: [{ kind: 'schedule', cron, tz: f.tz }, ...(was?.sources.slice(1) ?? [])],
+    sources: [source],
     hosts: f.hosts,
     places:
       place === 'repo'

@@ -43,7 +43,8 @@ test('the form gives back every kind of automation whole', () => {
     base({ places: [{ kind: 'folder', path: '~/x' }], check: { scripts: ['a'] } }),
     base({ hosts: one, places: [{ kind: 'own' }], action: { kind: 'send', session: chat, text: 't' } }),
     base({ hosts: one, action: { kind: 'ticket', title: 't', body: '' } }),
-    base({ sources: ['*/45 * * * *', '0 0 1 * *'].map((cron) => ({ kind: 'schedule', cron, tz: 'UTC' })) }),
+    base({ sources: [{ kind: 'schedule', cron: '*/45 * * * *', tz: 'UTC' }] }),
+    base({ sources: [{ kind: 'duckdock', event: 'script-failed' }] }),
   ]
   const back = all.map((a) => automationOf(formOf(a, { agent: 'claude', model: '' }), a))
   expect(back).toEqual(all)

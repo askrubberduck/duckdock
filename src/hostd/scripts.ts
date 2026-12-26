@@ -37,6 +37,7 @@ interface Proc {
   name: string
   child: ChildProcess
   exited: Promise<number | null>
+  stopped?: true // by the human or hostd: its exit code says nothing of the script
 }
 
 // Groups left running by a hostd that died without stopping them. A pgid can't be reused while its group
@@ -374,7 +375,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       }
       release()
       sendNotes()
-      broadcast('scriptExit', { workspace: w.id, name, code: c, ...time })
+      broadcast('scriptExit', { workspace: w.id, name, code: p.stopped ? null : c, ...time })
       runsChanged(w.id)
       return c
     })
@@ -400,6 +401,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
   const kill = (p: Proc, sig: NodeJS.Signals) => killGroup(p.child.pid!, sig) // a gone one: a no-op
   async function stop(p: Proc) {
+    p.stopped = true
     if (p.child.pid === undefined) return void (await p.exited)
     kill(p, 'SIGTERM')
     await Promise.race([p.exited, Bun.sleep(limits.killMs)])

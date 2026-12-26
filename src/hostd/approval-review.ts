@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import { REVIEW_MS, RISKS, type AgentEvent, type AskReview, type Risk, type SessionEvent } from '../protocol.ts'
 import { ask, UNCLEAR, type Question } from './decide.ts'
+import { unfenced } from './handoff.ts'
 
 type Asker = Parameters<typeof ask>[2]
 
@@ -78,7 +79,8 @@ export function reviewState(events: SessionEvent[], dir: string, tool: string, i
   const said = events
     .filter(human)
     .slice(-HUMAN)
-    .map((e) => `<message>\n${bare(cut((e as Extract<SessionEvent, { type: 'user' }>).text, CUT.message))}\n</message>`)
+    .map((e) => unfenced((e as Extract<SessionEvent, { type: 'user' }>).text))
+    .map((x) => `<message>\n${bare(cut(x, CUT.message))}\n</message>`)
   const recent = events
     .flatMap((e) => shown(e) ?? [])
     .slice(-EVENTS)

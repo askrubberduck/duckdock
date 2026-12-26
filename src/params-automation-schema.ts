@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { MAX_AUTOMATIONS } from './protocol/automation.ts'
+import { DUCK_EVENTS, MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
@@ -26,8 +26,14 @@ const occurs = ({ cron, tz }: { cron: string; tz: string }) => {
 }
 const OCCURS = { error: 'a cron expression of 5 fields that occurs, and a time zone' }
 const schedule = z.strictObject({ kind: z.literal('schedule'), ...CRON }, TABLE).refine(occurs, OCCURS)
-const source = z.discriminatedUnion('kind', [schedule], { error: 'a source' })
+// what happens on a host of the automation, in one of its places
+const duckdock = z.strictObject(
+  { kind: z.literal('duckdock'), event: z.enum(DUCK_EVENTS, { error: 'an event of duckdock' }) },
+  TABLE,
+)
+const source = z.discriminatedUnion('kind', [schedule, duckdock], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
+export type AutomationSource = z.infer<typeof source>
 
 // groups: none left once the last one is deleted, and then no host has it.
 const hosts = z.discriminatedUnion(
@@ -87,7 +93,7 @@ export const automation = z
       id: automationId,
       name: chars(1, 100),
       on: bool,
-      sources: z.array(source).max(10),
+      sources: z.array(source).max(1), // none: only the human's own runs
       hosts,
       places: z.array(place).min(1).max(50),
       check: exec.optional(), // before the action: exit 0 goes on, 75 (EX_TEMPFAIL) says there is no work
