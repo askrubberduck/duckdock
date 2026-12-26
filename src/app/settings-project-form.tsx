@@ -20,9 +20,9 @@ import {
   SANDBOX_IMAGE,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
+import { BorrowSec, borrowOf, draftOf } from './settings-borrow.tsx'
 import { chip } from './settings-host-factory.tsx'
 import { Sec, Mark, Row, TextRow, Over, type Save, rowsOf, objOf, patch, KV, empty, Dirty } from './settings-kit.tsx'
-import { BorrowSec, borrowOf, draftOf } from './settings-lend.tsx'
 import type { Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'

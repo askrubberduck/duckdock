@@ -1,6 +1,6 @@
 // The commands that a workspace's chats run on another host (remote_run): one environment there for each workspace, one
 // command at a time in it. Its files go there before the command and what changed comes back after it (lend-files.ts); its
-// network is this host's (lend-service.ts). The other host decides how many run at one time and how long an idle
+// network is this host's (lend-engine.ts). The other host decides how many run at one time and how long an idle
 // environment stays (lend-boxes.ts).
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,8 +20,9 @@ import {
 import type { PeerHost } from '../settings-schema.ts'
 import { readsOnly } from './db.ts'
 import { gitDirs } from './git.ts'
-import { bring, type Brought, forget, mark, sendEnv } from './lend-files.ts'
-import { type LendEngine, lendEngine } from './lend-service.ts'
+import { type LendEngine, lendEngine } from './lend-engine.ts'
+import { bring, forget } from './lend-files.ts'
+import { mark, sendEnv } from './lend-scan.ts'
 import { limits } from './limits.ts'
 import { errorHead } from './redact.ts'
 import { sha } from './sandbox-docker.ts'
@@ -96,6 +97,26 @@ export function createBorrow(cx: Deps, mods: () => Ctx) {
     return { parts, st, held: env ? held.filter((x) => !/(^|\/)\.env(\.[^/]*)?$/.test(x)) : held }
   }
 
+  // What the command changed, back into each part. back: the project's paths that come though git ignores them.
+  async function bringAll(
+    e: LendEngine,
+    name: string,
+    parts: SetPart[],
+    back: string[],
+    keep: string,
+    signal: AbortSignal,
+  ) {
+    const all = { back: [] as string[], conflicts: [] as string[], refused: [] as string[] }
+    const trees: Record<string, string> = {}
+    for (const p of parts) {
+      const also = back.flatMap((x) => (x.startsWith(p.at) ? [x.slice(p.at.length)] : []))
+      const got = await bring(e, name, p, { also, but: inner(p, parts), tmp, signal, aside: join(keep, p.at) })
+      for (const k of ['back', 'conflicts', 'refused'] as const) all[k].push(...got[k].map((x) => p.at + x))
+      trees[p.at] = got.tree
+    }
+    return { ...all, trees }
+  }
+
   const lost = (to: PeerHost, ran: boolean) =>
     new HostError(
       'disconnected',
@@ -141,31 +162,20 @@ export function createBorrow(cx: Deps, mods: () => Ctx) {
             const { parts, st, held } = await prepare(e, w, to, name, there, signal)
             if (run.late || signal.aborted) return null
             run.at = 'run'
-            const box: Box = { ...st }
             const t1 = Date.now()
             const r = await e.exec(name, shell(p.command), {
               ms: Math.min(left(), began + RUN_MS - t1),
               signal,
             })
             const t2 = Date.now()
-            const all: Omit<Brought, 'tree'> = { back: [], conflicts: [], refused: [] }
+            let all: Omit<Awaited<ReturnType<typeof bringAll>>, 'trees'> = { back: [], conflicts: [], refused: [] }
             if (r.code !== null) {
               ended = `exit code ${r.code}`
               timer = setTimeout(() => late.abort(), began + FILES_MS - t2)
               const cut = AbortSignal.any([signal, late.signal])
-              const back = conf(w)?.back ?? []
-              for (const q of parts) {
-                const o = {
-                  also: back.flatMap((x) => (x.startsWith(q.at) ? [x.slice(q.at.length)] : [])),
-                  but: inner(q, parts),
-                  tmp,
-                  signal: cut,
-                }
-                const got = await bring(e, name, q, { ...o, aside: join(keep, q.at) })
-                for (const k of ['back', 'conflicts', 'refused'] as const) all[k].push(...got[k].map((x) => q.at + x))
-                box.trees = { ...box.trees, [q.at]: got.tree }
-              }
-              states.save(name, box)
+              const { trees, ...came } = await bringAll(e, name, parts, conf(w)?.back ?? [], keep, cut)
+              all = came
+              states.save(name, { ...st, trees: { ...st.trees, ...trees } })
               await mark(e, name, cut).catch(() => {}) // without it the next call sends these files again
             }
             const some = (l: string[]) => l.slice(0, 50).map(clean)

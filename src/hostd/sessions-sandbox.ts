@@ -22,6 +22,7 @@ import {
 } from '../protocol.ts'
 import { readsOnly } from './db.ts'
 import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
+import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
@@ -81,12 +82,12 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
 
   // A place among the max that run: an idle sandbox stops for it, else it waits for a busy one's end.
   // One at a time: a sandbox that place stops is not one that another call has just taken.
-  let placing: Promise<unknown> = Promise.resolve()
-  function place(id: WorkspaceId, max: number, e: SandboxEngine, signal: AbortSignal) {
-    const next = placing.then(() => placeNow(id, max, e, signal))
-    placing = next.catch(() => {})
-    return orAbort(next, signal)
-  }
+  const placing = turns<'place'>()
+  const place = (id: WorkspaceId, max: number, e: SandboxEngine, signal: AbortSignal) =>
+    orAbort(
+      placing('place', () => placeNow(id, max, e, signal)),
+      signal,
+    )
   async function placeNow(id: WorkspaceId, max: number, e: SandboxEngine, signal: AbortSignal) {
     while (busy.size >= max) await orAbort(new Promise<void>((done) => freed.add(done)), signal)
     signal.throwIfAborted()

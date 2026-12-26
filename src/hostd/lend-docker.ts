@@ -3,9 +3,12 @@
 // network: with no source on the other end of the relay there is none. This host downloads nothing: an image that it
 // lacks comes from the source. Every container and image has the source's id in its name, so a source reaches its own
 // alone and never another image of this host.
+import type { ImageParts } from '../params-lend-schema.ts'
 import { ALIVE, type MachineId } from '../protocol.ts'
-import { type ImageParts, imageTar } from './image-pull.ts'
-import { NET_ADD, NET_BASE, NET_SCRIPT } from './lend-net.ts'
+import { imageTar } from './image-pull.ts'
+import { turns } from './in-turn.ts'
+import { NET_ADD, NET_BASE } from './lend-net.ts'
+import RELAY from './lend-relay.py' with { type: 'text' }
 import { exitOf, pipeWrite, runFile } from './proc.ts'
 import { bytesOf, dockerEngine, type SandboxEngine, sha, words } from './sandbox-docker.ts'
 import { type End, programEnd, through } from './splice.ts'
@@ -43,7 +46,7 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
   async function relay(name: string, mode: 'all' | 'bare', source: End) {
     relays.get(name)?.kill()
     const p = Bun.spawn(
-      ['docker', 'exec', '-i', name, 'python3', '-u', '-c', NET_SCRIPT, mode, String(ALIVE.pingMs / 1000)],
+      ['docker', 'exec', '-i', name, 'python3', '-u', '-c', RELAY, mode, String(ALIVE.pingMs / 1000)],
       { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
     )
     const e = programEnd(p),
@@ -64,14 +67,7 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
     failed = undefined
     if (e) throw e
   }
-  // One change of a box at a time.
-  const tails = new Map<string, Promise<unknown>>()
-  function inTurn<T>(name: string, f: () => Promise<T>): Promise<T> {
-    const next = (tails.get(name) ?? Promise.resolve()).then(f)
-    const tail: Promise<unknown> = next.catch(() => {}).finally(() => tails.get(name) === tail && tails.delete(name))
-    tails.set(name, tail)
-    return next
-  }
+  const inTurn = turns<string>() // a change of a box
 
   const own: Pick<SandboxEngine, 'state' | 'clear'> & {
     arch(): Promise<string>
