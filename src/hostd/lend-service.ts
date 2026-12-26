@@ -10,6 +10,7 @@ import { HostError, type MachineId, type SandboxEngineState, type SandboxLimits 
 import { parse } from '../settings-schema.ts'
 import { imageBytes, pullImage } from './image-pull.ts'
 import { type LendNeed, lendDocker } from './lend-docker.ts'
+import type { LendFiles } from './lend-files.ts'
 import { NET_BASE, serveNet } from './lend-net.ts'
 import { limits } from './limits.ts'
 import { loopbackPorts } from './ports.ts'
@@ -18,6 +19,7 @@ import type { SandboxBox, SandboxEngine, SandboxExec } from './sandbox-docker.ts
 import type { End } from './splice.ts'
 
 const MAX_LINE = 1 << 20
+const OUT_MS = 10 * 60_000
 const text = new TextEncoder()
 
 // The answers of each op.
@@ -36,6 +38,7 @@ type Answers = {
   prune: {}
   clear: {}
   exec: SandboxExec
+  out: {}
   net: {}
   netImage: {}
 }
@@ -93,6 +96,18 @@ export function createLendService(o: { home: string; redact: (s: string) => stri
     cut: AbortSignal // the source went, or stopped this ask
     raw: (f: (s: End) => Promise<void>) => {} // after the answer the stream is f's
   }
+  // What goes with an ask, as a file while f runs.
+  async function spooled<T>(bytes: AsyncIterable<Uint8Array>, f: (file: string) => Promise<T>) {
+    const file = join(o.home, 'tmp', `lend-${randomBytes(6).toString('hex')}`)
+    try {
+      const w = Bun.file(file).writer()
+      for await (const b of bytes) (void w.write(b), await w.flush())
+      await w.end()
+      return await f(file)
+    } finally {
+      await rm(file, { force: true })
+    }
+  }
   const ok = async (p: Promise<unknown>) => (await p, {})
   const answers: { [O in Op]: (a: Ask<O>, x: Cx) => Answers[O] | Promise<Answers[O]> } = {
     state: async (_, { e }) => {
@@ -117,18 +132,16 @@ export function createLendService(o: { home: string; redact: (s: string) => stri
     prune: ({ label, keep }, { e }) => ok(e.prune(label, keep)),
     clear: (_, { e }) => ok(e.clear()),
     async exec({ name, argv, stdin, op: _, ...x }, { e, take, cut }) {
-      const file = join(o.home, 'tmp', `lend-${randomBytes(6).toString('hex')}`)
-      try {
-        if (stdin !== undefined) {
-          const w = Bun.file(file).writer()
-          for await (const b of take(stdin)) (void w.write(b), await w.flush())
-          await w.end()
-        }
-        return await e.exec(name, argv, { ...x, signal: cut, ...(stdin !== undefined && { stdin: Bun.file(file) }) })
-      } finally {
-        await rm(file, { force: true })
-      }
+      if (stdin === undefined) return e.exec(name, argv, { ...x, signal: cut })
+      return spooled(take(stdin), (f) => e.exec(name, argv, { ...x, signal: cut, stdin: Bun.file(f) }))
     },
+    out: ({ name, argv, dir, stdin }, { e, take, raw }) =>
+      new Promise((answer, fail) => {
+        spooled(
+          take(stdin),
+          (f) => new Promise<void>((done) => answer(raw((s) => e.out(name, argv, dir, f, s).finally(done)))),
+        ).catch(fail)
+      }),
     net: ({ name }, { e, raw }) => raw((s) => e.net(name, s)),
     netImage: (_, { e, raw }) => raw((s) => e.netImage(s)),
   }
@@ -150,7 +163,7 @@ export function createLendService(o: { home: string; redact: (s: string) => stri
             .catch(() => {})
             .finally(() => cut.abort())
         }
-        if (!left && a.op !== 'net' && a.op !== 'netImage') watch()
+        if (!left && a.op !== 'out' && a.op !== 'net' && a.op !== 'netImage') watch()
         const cx: Cx = {
           e: engineOf(source),
           async *take(n) {
@@ -203,7 +216,11 @@ async function ask<O extends Op>(
 export const lendState = (s: End) => ask(s, { op: 'state' }, { ms: limits.folderDialMs })
 
 // An executor's environments, as the source's engine: open gives a stream to it, dir is where a box's files lie.
-export function lendEngine(o: { url: string; open: () => Promise<End>; dir: (box: string) => string }): SandboxEngine {
+export function lendEngine(o: {
+  url: string
+  open: () => Promise<End>
+  dir: (box: string) => string
+}): SandboxEngine & LendFiles {
   const call = async <O extends Op>(a: Ask<O>, x?: Parameters<typeof ask>[2]) => ask(await o.open(), a, x)
   // The bytes after the answer.
   const raw = async (a: Ask<'net' | 'netImage'>) => {
@@ -222,7 +239,7 @@ export function lendEngine(o: { url: string; open: () => Promise<End>; dir: (box
     }
   }
   let making: Promise<unknown> = Promise.resolve() // one create at a time: two may need the same image
-  const self: SandboxEngine = {
+  const self: SandboxEngine & LendFiles = {
     url: o.url,
     state: async () => lendState(await o.open()),
     boxes: () => call({ op: 'boxes' }),
@@ -272,6 +289,24 @@ export function lendEngine(o: { url: string; open: () => Promise<End>; dir: (box
     commit: async (name, image, labels) => void (await call({ op: 'commit', name, image, labels })),
     prune: async (label, keep) => void (await call({ op: 'prune', label, keep })),
     clear: async () => void (await call({ op: 'clear' })),
+    async out(name, argv, stdin, signal) {
+      const s = await o.open()
+      const late = AbortSignal.any([signal, AbortSignal.timeout(OUT_MS)])
+      late.addEventListener('abort', s.kill, { once: true })
+      if (late.aborted) s.kill()
+      void s.write(text.encode(JSON.stringify({ op: 'out', name, argv, dir: o.dir(name), stdin: stdin.size }) + '\n'))
+      void (async () => {
+        for await (const b of stdin.stream()) await s.write(b)
+      })().catch(s.kill)
+      return (async function* () {
+        try {
+          yield* afterAnswer(s.read)
+        } finally {
+          late.removeEventListener('abort', s.kill)
+          s.kill()
+        }
+      })()
+    },
     async exec(name, argv, { env = {}, stdin, ms, signal, keep }) {
       const a = { op: 'exec' as const, name, argv, env, ms, dir: o.dir(name), ...(keep && { keep }) }
       const r = call(stdin ? { ...a, stdin: stdin.size } : a, { signal, ...(stdin && { body: stdin.stream() }) })

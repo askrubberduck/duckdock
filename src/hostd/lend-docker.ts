@@ -78,6 +78,8 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
     load(image: string, p: ImageParts, take: (n: number) => AsyncIterable<Uint8Array>): Promise<void>
     netImage(source: End): Promise<void>
     net(name: string, source: End): Promise<void>
+    // What argv writes goes to the source; a failure cuts the stream.
+    out(name: string, argv: string[], dir: string, stdin: string, source: End): Promise<void>
     need(image: string): Promise<LendNeed | undefined>
   } = {
     state: engine.state,
@@ -121,6 +123,18 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
     // The source gone, the box stops: nothing runs here for one that is away.
     async net(name, source) {
       if (await relay(beside(box(name)), 'all', source)) await boxes.down(name)
+    },
+    async out(name, argv, dir, stdin, source) {
+      const p = Bun.spawn(['docker', 'exec', '-i', '-w', dir, box(name), ...argv], {
+        stdin: Bun.file(stdin),
+        stdout: 'pipe',
+        stderr: 'ignore',
+      })
+      const kill = () => p.kill('SIGKILL')
+      void source.read[Symbol.asyncIterator]().next().then(kill, kill) // the source says no more: this is its cut
+      for await (const b of p.stdout) await source.write(b)
+      if ((await exitOf(p)) === 0) await source.end()
+      else source.kill()
     },
     async clear() {
       for (const e of relays.values()) e.kill()

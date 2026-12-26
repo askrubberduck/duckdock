@@ -16,7 +16,7 @@ const MAX_TAKE = 5 << 20 // bytes of one file taken out
 // Files that hold a secret by their name. One that HEAD has goes in as HEAD has it: the repository shows that already.
 const SECRET =
   /^(\.env(\..*)?|.*\.env|\.envrc|\.npmrc|\.pypirc|\.netrc|\.git-credentials|credentials.*\.json|.*\.tfvars|.*\.tfstate.*|.*\.(pem|key|p8|p12|pfx|jks|keystore)|id_(rsa|ed25519).*)$/i
-const secret = (path: string) =>
+export const secret = (path: string) =>
   SECRET.test(basename(path)) || /(^|\/)(\.(aws|ssh)\/|\.docker\/config\.json$|\.kube\/config$)/i.test(path)
 // What the project's setup installs from: another one of them runs setup again.
 const LOCKS =
@@ -43,7 +43,7 @@ export const hasTree = async (repo: string, tree: string) => (await tryGit(repo,
 
 // A repository's files in the sandbox go from one tree to another; from null: it has none.
 export async function send(
-  e: SandboxEngine,
+  e: Pick<SandboxEngine, 'exec'>,
   name: string,
   p: Part,
   from: string | null,
