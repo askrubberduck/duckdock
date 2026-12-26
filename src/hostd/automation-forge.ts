@@ -102,7 +102,7 @@ export function createForge(o: {
     id,
     title: settings.redact(title),
     url,
-    ...(pr && (me || team) && { pr: { head: pr.head, base: pr.base, crossRepo: pr.crossRepo } }),
+    ...(pr?.own && (me || team) && { pr: { head: pr.head, base: pr.base, crossRepo: pr.crossRepo } }),
   })
   // text: its first line names the item in the journal; the rest is for the agent.
   function told(p: Project, x: ForgeItem) {
@@ -111,7 +111,9 @@ export function createForge(o: {
       x.url,
       `Author: ${x.author}`,
       x.pr && `Branch: ${x.pr.head}, into ${x.pr.base}\nCommit: ${x.pr.sha}`,
-      x.pr && !x.me && !x.team && 'The worktree is on the base branch: the author is not a member of the repository.',
+      x.pr
+        && !brief(x).pr
+        && 'The worktree is on the base branch: duckdock cannot tell that only a member of the repository changes this code.',
       x.labels.length && `Labels: ${x.labels.join(', ')}`,
       x.body && `\n${x.body}`,
     ]

@@ -210,7 +210,7 @@ const WRITTEN =
   'iid title webUrl description createdAt updatedAt state author{id username} labels(first:20){nodes{title}}'
 const LAST = 'first:100,sort:UPDATED_DESC'
 const RECENT: Record<ItemKind, string> = {
-  pr: `mergeRequests(${LAST}){nodes{${WRITTEN} draft mergedAt sourceBranch targetBranch diffHeadSha sourceProjectId targetProjectId reviewers(first:20){nodes{username}} headPipeline{status}}}`,
+  pr: `mergeRequests(${LAST}){nodes{${WRITTEN} draft mergedAt sourceBranch targetBranch diffHeadSha sourceProjectId targetProjectId sourceProject{fullPath} reviewers(first:20){nodes{username}} headPipeline{status}}}`,
   issue: `issues(${LAST}){nodes{${WRITTEN}}}`,
   release:
     'releases(first:20,sort:RELEASED_AT_DESC){nodes{tagName name description createdAt releasedAt upcomingRelease author{id username} links{selfUrl}}}',
@@ -297,6 +297,9 @@ async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
       base: x.targetBranch,
       sha: x.diffHeadSha ?? '',
       crossRepo: x.sourceProjectId !== x.targetProjectId,
+      own:
+        x.sourceProjectId === x.targetProjectId
+        || (!!x.author && x.sourceProject?.fullPath.split('/').slice(0, -1).join('/') === x.author.username),
       draft: x.draft,
       asked: !!me && !!x.reviewers?.nodes.some((r) => r.username === me),
       failed: x.headPipeline?.status === 'FAILED',

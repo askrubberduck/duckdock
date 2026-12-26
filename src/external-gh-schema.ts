@@ -97,6 +97,7 @@ export const gh = {
         headRefOid: s,
         baseRefName: s,
         isCrossRepository: b,
+        headRepositoryOwner: obj({ login: s }).nullish(),
         reviewRequests: nodes(obj({ requestedReviewer: obj({ login: s.nullish() }).nullish() })).nullish(),
         statusCheckRollup: obj({
           contexts: obj({ checkRunCountsByState: counts, statusContextCountsByState: counts }),
