@@ -1,15 +1,17 @@
 // The human's messenger bots: at most one of each messenger on a host. Free of zod and node imports: the app bundles it.
-export const BOT_KINDS = ['slack'] as const
+export const BOT_KINDS = ['slack', 'discord'] as const
 export type BotKind = (typeof BOT_KINDS)[number]
 // tokens: what bot.connect takes, by the names that bots.json keeps them under.
 export const BOTS = {
   slack: { name: 'Slack', tokens: ['SLACK_BOT_TOKEN', 'SLACK_APP_TOKEN'] },
+  discord: { name: 'Discord', tokens: ['DISCORD_BOT_TOKEN'] },
 } as const satisfies Record<BotKind, { name: string; tokens: readonly string[] }>
 
 // refused: the messenger takes its tokens no more; only new ones help.
 export type BotHealth = 'live' | 'down' | 'refused'
 export type Bot = {
   kind: BotKind
+  id: string // the messenger's
   name: string // as the messenger shows it
   space?: string // its workspace or server
   account?: string // the id of the human's account, the only one that it hears; none: not linked yet

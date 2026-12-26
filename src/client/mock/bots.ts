@@ -12,7 +12,15 @@ export function createBots({ emit }: Deps) {
       const { name, tokens: names } = BOTS[kind]
       if (names.some((n) => !tokens[n]?.trim())) throw new HostError('refused', `${name} needs ${names.join(', ')}`)
       if (Object.values(tokens).some((x) => x.includes('bad'))) throw new Error(`${kind}: auth.test: invalid_auth`)
-      const bot: Bot = { ...of(host).get(kind), kind, name: 'quack', space: 'Pond', health: 'live', since: Date.now() }
+      const bot: Bot = {
+        ...of(host).get(kind),
+        kind,
+        id: '1',
+        name: 'quack',
+        space: 'Pond',
+        health: 'live',
+        since: Date.now(),
+      }
       of(host).set(kind, bot)
       changed(host)
       return structuredClone(bot)

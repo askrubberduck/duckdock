@@ -1,5 +1,5 @@
 // The messenger bots as both frontends show them: each host's own, their health in words and what one lacks. How to make
-// one is per messenger (BOT_SETUP).
+// one is per messenger (botSetup).
 import { useEffect } from 'react'
 
 import { type MsgKey, t } from '../i18n/index.ts'
@@ -23,14 +23,19 @@ const MANIFEST = {
   },
 }
 type Token<K extends BotKind> = (typeof BOTS)[K]['tokens'][number]
-type Setup<K extends BotKind> = {
+type TokenField = { label: MsgKey; hint?: string }
+type Setup<T extends string> = {
   url: string // where the human makes the app
   make: MsgKey
   makeNote: MsgKey
   open: MsgKey
-  tokens: Record<Token<K>, { label: MsgKey; hint: string }>
+  tokens: Record<T, TokenField>
+  // What the human does before they can write to the bot, with its tokens given.
+  meet?: { label: MsgKey; note: MsgKey; url: (b: Bot) => string }
 }
-export const BOT_SETUP: { [K in BotKind]: Setup<K> } = {
+// To see channels, write and read there, open threads and write in them.
+const DISCORD_CAN = 2n ** 10n + 2n ** 11n + 2n ** 16n + 2n ** 35n + 2n ** 38n
+const BOT_SETUP: { [K in BotKind]: Setup<Token<K>> } = {
   slack: {
     url: `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(MANIFEST))}`,
     make: 'bots.slack.make',
@@ -41,7 +46,20 @@ export const BOT_SETUP: { [K in BotKind]: Setup<K> } = {
       SLACK_APP_TOKEN: { label: 'bots.slack.appToken', hint: 'xapp-' },
     },
   },
+  discord: {
+    url: 'https://discord.com/developers/applications?new_application=true',
+    make: 'bots.discord.make',
+    makeNote: 'bots.discord.makeNote',
+    open: 'bots.discord.open',
+    tokens: { DISCORD_BOT_TOKEN: { label: 'bots.discord.botToken' } },
+    meet: {
+      label: 'bots.discord.meet',
+      note: 'bots.discord.meetNote',
+      url: ({ id }) => `https://discord.com/oauth2/authorize?client_id=${id}&scope=bot&permissions=${DISCORD_CAN}`,
+    },
+  },
 }
+export const botSetup = (kind: BotKind): Setup<string> => BOT_SETUP[kind]
 
 // Each connected host's bots. A host that has not answered has no entry.
 export type HostBots = Record<string, readonly Bot[] | undefined>
@@ -57,6 +75,9 @@ export function useBots({ call, on }: Pick<Client, 'call' | 'on'>, active: boole
     Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.bots?.v?.bots])),
   )
 }
+
+// The first messenger that has a bot of the human's: what a new automation begins with.
+export const hasBot = (bots: HostBots) => Object.values(bots).find((b) => b?.length)?.[0]!.kind
 
 // What a bot lacks to work: itself, new tokens or the human's account.
 export type BotLack = 'none' | 'refused' | 'link'

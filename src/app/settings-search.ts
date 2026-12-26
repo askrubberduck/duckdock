@@ -1,6 +1,6 @@
 // The settings search's terms beyond each page's and tab's title.
 import { t } from '../i18n/index.ts'
-import { AGENTS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../protocol.ts'
+import { AGENTS, BOT_KINDS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../protocol.ts'
 import { lab } from './models.tsx'
 import type { HostTab } from './settings-host.tsx'
 import type { Sub } from './settings-project.tsx'
@@ -79,7 +79,9 @@ export const TERMS: Record<PageK, () => string[]> = {
   automations: () => [
     'automation automations schedule cron timer расписание',
     t('labs.automations.note'),
-    ...(lab('automations') && !isRemote ? [t('bots.title'), t('bots.note'), 'bot bots slack messenger'] : []),
+    ...(lab('automations') && !isRemote
+      ? [t('bots.title'), t('bots.note'), `bot bots messenger ${BOT_KINDS.join(' ')}`]
+      : []),
   ],
   screen: () => [
     'screen browser chrome chromium edge brave adb android device profile cookies idle agent look act',

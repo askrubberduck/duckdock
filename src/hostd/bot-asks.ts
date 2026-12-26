@@ -26,10 +26,14 @@ function actOf(input: unknown) {
       : all.map(([k, v]) => `${k}: ${valueOf(v)}`).join('\n'),
   )
 }
-// A plan goes as Markdown, which hides some of what it is given: a link's target, a comment, the words after a fence.
+// A plan goes as Markdown if nothing in it can hide from the human in one of the messengers: a link's target, a comment, a
+// tag, a spoiler, the words after a fence, a fence with no end. Else it goes as code.
 const openly = (s: string) =>
-  visible(s) === s && !/\]\(|^[ >]*\[[^\]]*\]:|<!--|^[ >]*(?:```+|~~~+)[ \t]*\S+[ \t]+\S/m.test(s)
-const toolOf = (s: string) => s.replace(/[^\w.:/ -]/g, '').slice(0, 100)
+  visible(s) === s
+  && !/\]\(|^[ >]*\[[^\]]*\]:|<[a-z/!:@#]|\|\||^[ >]*(?:```+|~~~+)[ \t]*\S+[ \t]+\S/im.test(s)
+  && s.split(/```+|~~~+/).length % 2 === 1
+// In code: a name such as mcp__x__y is Markdown too.
+const toolOf = (s: string) => `\`${s.replace(/[^\w.:/ -]/g, '').slice(0, 100)}\``
 
 // A question that a tap or a line of text can answer.
 export const plainQuestion = (qs: readonly Question[]) =>
@@ -50,12 +54,13 @@ function body(e: AskEvent, room: AskRoom, say: Say): Outbound & { whole: boolean
   if (plan && openly(plan) && plan.length + 100 < room.maxText) {
     const { plan: _, ...more } = e.input as Record<string, unknown>, // what else the approval grants
       code = Object.keys(more).length ? actOf(more) : ''
-    if (code.length <= room.maxCode)
+    if (code.length <= room.maxCode && plan.length + code.length + 100 < room.maxText)
+      // both go in one message
       return { text: `**${say('bot.plan')}**\n\n${plan}`, ...(code && { code }), whole: !e.hidden }
   }
   const text = say('bot.mayRun', { tool: toolOf(e.tool) }),
     code = actOf(e.input)
-  return e.hidden || plan || code.length > room.maxCode ? { text, whole: false } : { text, code, whole: true }
+  return e.hidden || code.length > room.maxCode ? { text, whole: false } : { text, code, whole: true }
 }
 
 export function askOut(e: AskEvent, room: AskRoom, say: Say): Outbound {
