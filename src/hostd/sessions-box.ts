@@ -17,7 +17,7 @@ const SETUP_MS = 20 * 60_000
 // One stream, so the output keeps its order.
 export const shell = (cmd: string) => ['sh', '-c', 'exec sh -c "$1" 2>&1', 'sh', cmd]
 export const setupIn = (
-  e: SandboxEngine,
+  e: Pick<SandboxEngine, 'exec'>,
   name: string,
   at: string,
   cmd: string,
@@ -28,18 +28,18 @@ export const setupIn = (
 // A box's state, a file on this host: the git tree each repository in it has, by its folder ('' the workspace's own),
 // and the lock files its setup ran for. key: the image and setups it was made with. No trees: a send was cut.
 export type State = { key: string; trees?: Record<string, string>; locks: Record<string, string> }
-export const boxStates = (dir: string) => {
+export const boxStates = <S extends State>(dir: string) => {
   const file = (name: string) => join(dir, `${name}.json`)
   return {
     file,
-    read(name: string): State | null {
+    read(name: string): S | null {
       try {
-        return JSON.parse(readFileSync(file(name), 'utf8')) as State
+        return JSON.parse(readFileSync(file(name), 'utf8')) as S
       } catch {
         return null
       }
     },
-    save: (name: string, s: State) => writeFileSync(file(name), JSON.stringify(s)),
+    save: (name: string, s: S) => writeFileSync(file(name), JSON.stringify(s)),
     drop: (name: string) => rmSync(file(name), { force: true }),
   }
 }
@@ -59,14 +59,14 @@ export async function partsNow(w: Workspace, mods: Ctx, settings: Deps['settings
   return { parts, held }
 }
 // st, if a box of key still has what it says.
-export async function stillGood(st: State | null, key: string, there: boolean, parts: Part[]) {
+export async function stillGood<S extends State>(st: S | null, key: string, there: boolean, parts: Part[]) {
   if (!st || st.key !== key || !st.trees || !there) return null
   for (const p of parts) if (st.trees[p.at] && !(await hasTree(p.dir, st.trees[p.at]!))) return null // git's gc took it
   return st
 }
 // The parts' files go in, then the setup of each whose lock files changed.
 export async function fill(
-  e: SandboxEngine,
+  e: Pick<SandboxEngine, 'exec'>,
   name: string,
   st: State,
   parts: SetPart[],

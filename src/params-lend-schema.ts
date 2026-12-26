@@ -1,49 +1,50 @@
 // hostd's RPC params of commands on another host (params-schema.ts PARAMS), and what crosses a stream of theirs.
 import { z } from 'zod'
 
-import { chars, P, workspaceId } from './params-base-schema.ts'
+import { chars, P, timeoutSec, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { isStr, machineId, peerHost, rule } from './settings-schema.ts'
 
+// An environment, by the source's own word.
+const name = rule<string>('a name', (v) => isStr(v) && /^[\w][\w.-]{0,199}$/.test(v))
 export const LEND_PARAMS = {
   'lend.join': P({ machine: machineId }),
   'lend.use': P({ machine: machineId, to: machineId }),
   'lend.check': P({ executor: peerHost }),
+  'lend.list': P({}),
+  'lend.stop': P({ machine: machineId, name }),
+  'lend.drop': P({ machine: machineId, name }),
+  'remote.run': P({
+    ...token,
+    command: chars(1, 100_000).describe('A shell command (sh -c), run in the root of the workspace'),
+    timeoutSec,
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 // The first line of a stream to the executor (hostd/lend-service.ts): what the source asks. The names are the source's
 // own: the executor gives each container and image a name that no other one has (hostd/lend-docker.ts).
 const op = <O extends string, S extends z.ZodRawShape>(o: O, s: S) => P({ op: z.literal(o), ...s })
-const name = rule<string>('a name', (v) => isStr(v) && /^[\w][\w.-]{0,199}$/.test(v)),
-  image = chars(1, 300),
+const image = chars(1, 300),
   dir = rule<string>(
     'an absolute path',
     (v) => isStr(v) && /^\/[^\0]{1,4095}$/.test(v) && !v.split('/').includes('..'),
   ),
   size = z.number().int().min(0),
-  part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size }),
-  key = z.string().regex(/^[\w.-]{1,100}$/),
-  value = chars(0, 1000)
+  part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size })
 export const lendAsk = z.discriminatedUnion(
   'op',
   [
     op('state', {}),
-    op('boxes', {}),
-    op('stats', { names: z.array(name).max(1000) }),
-    op('labels', { image }),
+    // held until the stream ends: a place among the commands that run there. project: what its human sees of it
+    op('place', { name, project: chars(1, 300) }),
     // then the image's bytes (hostd/image-pull.ts)
     op('load', {
       image,
       parts: P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) }),
     }),
-    op('create', { name, image, workspace: workspaceId.nullable(), dir }),
+    op('create', { name, image, dir }),
     op('up', { name }),
-    op('down', { name }),
     op('remove', { name }),
-    op('room', { name }),
-    op('commit', { name, image, labels: z.record(key, value) }),
-    op('prune', { label: z.tuple([key, value]), keep: image }),
-    op('clear', {}),
     // then stdin's bytes
     op('exec', {
       name,

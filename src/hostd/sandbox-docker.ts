@@ -423,7 +423,7 @@ export function dockerEngine({ id, engine, home, beside }: EngineOf): SandboxEng
 }
 
 // `docker stats`' memory in use ("1.2GiB / 4GiB").
-function bytesOf(s: string) {
+export function bytesOf(s: string) {
   const m = /^([\d.]+)\s*([KMGT]?)i?B/i.exec(s.trim())
   return m ? Math.round(Number(m[1]) * 1024 ** ' KMGT'.indexOf(m[2]!.toUpperCase() || ' ')) : 0
 }

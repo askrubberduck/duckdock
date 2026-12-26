@@ -1,7 +1,7 @@
 // The connections for commands on another host (protocol/lend.ts), one for a pair of machines, apart from the chats'.
 // The side that reaches the other one opens it. Whoever did, the source asks and the executor serves: it opens no
 // stream itself. Each side's human names the other one in the settings; nothing that crosses changes them.
-import { ALIVE, HostError, type MachineId, type Params } from '../protocol.ts'
+import { ALIVE, HostError, letsIn, type MachineId, type Params } from '../protocol.ts'
 import type { LendSettings, PeerHost } from '../settings-schema.ts'
 import { createDialer, type Way } from './dial.ts'
 import { limits } from './limits.ts'
@@ -48,10 +48,7 @@ export function createLendLink<S>(o: {
   // have one of each way (via: this machine's alias for it, '' if it called); a newer one closes the older of its way.
   const sources = new Map<string, { machine: MachineId; mux: Mux }>()
   const calling = new Map<string, AbortController>()
-  const allowed = (m: MachineId) => {
-    const l = o.lend()
-    return !!l?.on && !!l.from?.some((x) => x.machine === m)
-  }
+  const allowed = (m: MachineId) => letsIn(o.lend(), m)
   const serve = (m: MachineId, c: End, via: string) => {
     const k = `${m} ${via}`
     sources.get(k)?.mux.kill()

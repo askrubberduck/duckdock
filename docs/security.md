@@ -169,7 +169,12 @@ disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts
 - What a command changed comes back into the workspace. The source checks each path. Nothing goes into `.git`, through a
   link or out of the workspace. No link that leads out or into `.git` comes back. What git ignores stays there, but for
   the paths that the project's setting names. A file that changed on the source meanwhile stays as it is.
-- The executor's human sets the memory and the cores of an environment. The source cannot.
+- The executor's human sets the memory and the cores of an environment. The source cannot. So for how many commands
+  run at one time, on battery power or not, and how long an idle environment stays (`src/hostd/lend-boxes.ts`).
+- The executor's human sees each environment and can stop or delete it. An environment of a source that is let in no
+  more goes.
+- Only the human's own settings choose a project's executor. A repository's file cannot. A chat that only reads runs
+  nothing there. In an `ask` chat, `remote_run` asks as a command on the host does.
 - The names of the hosts in the settings are labels. The machine's id decides. Whoever can SSH into a host as you can
   claim any id there, as with every other method.
 

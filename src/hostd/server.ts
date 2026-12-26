@@ -43,7 +43,6 @@ import {
   type ProjectId,
   type Tool,
 } from '../protocol.ts'
-import { lendLimits } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
@@ -72,6 +71,7 @@ import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
+import { createLendBoxes } from './lend-boxes.ts'
 import { createLendLink } from './lend-link.ts'
 import { createLendService, lendState } from './lend-service.ts'
 import { fit, limits } from './limits.ts'
@@ -584,6 +584,7 @@ export async function startServer(
       lost: (id, message, final) => remote?.lost(id, message, final),
     },
     done: once.done,
+    lender: (to) => lend.open(to),
     held,
   })
   remote = createRemote(db, sessions)
@@ -758,16 +759,14 @@ export async function startServer(
     log: folderLog,
   })
   life.add(folders.stop)
+  const lendBoxes = createLendBoxes({ home, lend: () => settings.host().lend, log: folderLog })
+  lendBoxes.sweep(life)
   const lend = createLendLink<Sock>({
     machine: () => library.state().id,
     lend: () => settings.host().lend,
     way: wayTo,
     raw,
-    serve: createLendService({
-      home,
-      redact,
-      allow: () => ({ ...lendLimits(settings.host().lend), network: true }),
-    }),
+    serve: createLendService({ home, redact, boxes: lendBoxes }),
     log: folderLog,
   })
   life.add(lend.stop)
@@ -1117,6 +1116,9 @@ export async function startServer(
     ...folders.handlers,
     ...lend.handlers,
     'lend.check': async ({ executor }) => lendState(await lend.open(executor)),
+    'lend.list': () => lendBoxes.list(),
+    'lend.stop': async ({ machine, name }) => (await lendBoxes.stop(machine, name), {}),
+    'lend.drop': async ({ machine, name }) => (await lendBoxes.drop(machine, name), {}),
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({

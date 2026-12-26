@@ -19,6 +19,7 @@ import {
   MAX_FACTORY_RESULT,
   MAX_FILE_NAME,
   MAX_MESSAGE,
+  MAX_WAIT_SEC,
   PERMISSIONS,
   type TrackerOp,
   fileNameOk,
@@ -423,3 +424,7 @@ export const sessionOpts = z.object({
 
 // A ONCE method's (protocol.ts): the client's uuid for the call, the same when it sends it again.
 export const rid = { rid: chars(1, 100).optional() }
+// A command's: sandbox_run's, remote_run's.
+export const timeoutSec = typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
+  .describe(`Seconds until it is stopped, at most ${MAX_WAIT_SEC}; 120 if unset`)
+  .optional()

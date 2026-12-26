@@ -6,10 +6,21 @@ import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { ALIVE, HostError, type LibraryState, type MachineId, type SandboxEngineState } from '../protocol.ts'
+import {
+  ALIVE,
+  HostError,
+  type LendRow,
+  type LibraryState,
+  type MachineId,
+  type RemoteRun,
+  type SandboxEngineState,
+  type Workspace,
+} from '../protocol.ts'
 import { setEnv, sh } from '../test-hostd.ts'
-import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
+import { agent, cleanup, client, repo, servers, temp, until } from './hostd-harness.ts'
+import { createLendBoxes } from './lend-boxes.ts'
 import { createMux } from './mux.ts'
+import { dockerEngine } from './sandbox-docker.ts'
 import { startServer } from './server.ts'
 import { type End, socketEnd, splice } from './splice.ts'
 
@@ -43,12 +54,12 @@ afterAll(() => {
 })
 
 // A hostd that takes this test's children (the bridges) as clients; alias: how the other one calls it.
-async function hostd(alias: string) {
+async function hostd(alias: string, factory = fake) {
   const home = await temp(),
     u = undefined
   const s = (await startServer(
     home,
-    () => fake,
+    () => factory,
     u,
     u,
     u,
@@ -58,7 +69,7 @@ async function hostd(alias: string) {
   servers.push(s)
   writeFileSync(join(dir, `${alias}.home`), home)
   const c = await client(s.path)
-  return { c, id: (await c.call<LibraryState>('library.state')).id }
+  return { home, c, id: (await c.call<LibraryState>('library.state')).id }
 }
 type Hostd = Awaited<ReturnType<typeof hostd>>
 const lend = (h: Hostd, l: object) => h.c.call('settings.setHost', { patch: { lend: l } })
@@ -114,6 +125,90 @@ test('an executor serves only the hosts its human let in, whichever side calls, 
   expect(await check(mac, mac.id, 'server')).toStartWith('stale')
   expect(await check(mac, server.id, 'gone')).toBe('disconnected: ssh: no route to gone')
 }, 60_000)
+
+// On this machine's Docker, else skipped; with SANDBOX_TESTS (CI) it fails instead.
+const docker =
+  !!process.env.SANDBOX_TESTS
+  || (await dockerEngine({ id: '', engine: '', home: await temp(), beside: (n) => n }).state()).state === 'ready'
+test.skipIf(!docker)(
+  'remote_run: a command works on the chat’s files on the other host; a lost one is not run again and leaves nothing',
+  async () => {
+    const a = agent('held'),
+      server = await hostd('server', a.factory),
+      mac = await hostd('mac')
+    const p = await server.c.call('project.add', {
+      path: await repo({ 'a.txt': '1\n', '.gitignore': 'dist\nsetups\n' }),
+    })
+    const w = await server.c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+    const run = async (command: string, plan = false) => {
+      const n = a.tokens.length
+      await server.c.call('session.create', {
+        workspace: w.id,
+        agent: 'claude',
+        permission: 'bypass',
+        plan,
+        prompt: 'x',
+      })
+      const token = await until(() => a.tokens[n], 10_000, 'the agent')
+      return server.c
+        .call<RemoteRun>('remote.run', { token, command, timeoutSec: 60 })
+        .catch((e: HostError) => `${e.kind}: ${e.message}`)
+    }
+    const put = (f: string, x: string) => writeFileSync(join(w.dir, f), x)
+    const file = (f: string) => readFileSync(join(w.dir, f), 'utf8')
+    expect(await run('true')).toStartWith('refused: the human chose no other host')
+    const borrow = { executor: { machine: mac.id, name: 'mac' }, back: ['dist'] }
+    const sandbox = { image: 'alpine:3.23', setup: 'echo ran >>setups' }
+    await server.c.call('settings.setLocal', { project: p.id, patch: { borrow, sandbox } })
+    expect(await run('true')).toBe('disconnected: mac is not connected')
+    await lend(mac, {
+      on: true,
+      from: [{ machine: server.id, name: 'server', host: 'server' }],
+      memory: 1,
+      battery: true,
+    })
+    await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
+    try {
+      put('a.txt', '2\n')
+      const one = await run('pwd; cat a.txt setups; echo 3 >a.txt; mkdir dist; echo x >dist/x; echo i >setups; exit 3')
+      expect(one).toMatchObject({
+        state: 'done',
+        host: 'mac',
+        code: 3,
+        output: `${w.dir}\n2\nran\n`,
+        back: { count: 2 },
+      })
+      expect([file('a.txt'), file('dist/x'), existsSync(join(w.dir, 'setups'))]).toEqual(['3\n', 'x\n', false])
+      expect(await run('true', true)).toStartWith('refused: this chat only reads')
+
+      // changed on both sides
+      const both = run('sleep 3; echo there >a.txt')
+      await until(async () => (await mac.c.call<LendRow[]>('lend.list'))[0]?.state === 'run', 20_000, 'the command')
+      await Bun.sleep(1500)
+      put('a.txt', 'here\n')
+      const { conflicts } = (await both) as RemoteRun
+      expect([file('a.txt'), readFileSync(join(conflicts!.aside, 'a.txt'), 'utf8')]).toEqual(['here\n', 'there\n'])
+
+      // the way goes while a command runs
+      const lost = run('echo cut >a.txt; echo cut >new; sleep 60')
+      await Bun.sleep(3000)
+      process.kill(Number(pids('server').at(-1)), 'SIGKILL')
+      expect(await lost).toStartWith('disconnected: the connection to mac was lost: the command stopped there')
+      await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way back')
+      expect(await run('cat a.txt; ls')).toMatchObject({
+        output: 'here\nREADME.md\na.txt\ndist\nsetups\n',
+        back: { count: 0 },
+      })
+      expect(file('a.txt')).toBe('here\n')
+    } finally {
+      await lend(mac, { from: [] })
+      await createLendBoxes({ home: mac.home, lend: () => undefined, log: () => {} })
+        .engineOf(server.id)
+        .clear()
+    }
+  },
+  180_000,
+)
 
 // Two ends of one socket.
 async function pair() {

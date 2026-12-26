@@ -300,6 +300,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'lend.join': noLink,
     'lend.use': noLink,
     'lend.check': () => ({ state: 'ready' as const, version: '29.1.3' }),
+    'lend.list': () => [],
+    'lend.stop': () => ({}),
+    'lend.drop': () => ({}),
+    'remote.run': () => {
+      throw new Error('no agents in mock mode')
+    },
     'host.bootstrap': (host, p) => ({
       ...cx.call(host, 'host.info', {}),
       projects: p.chatsOnly ? [] : cx.call(host, 'project.list', {}),
