@@ -488,12 +488,22 @@ function App({ client }: { client: WsClient }) {
     ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => ((clicked = k), go())
     go()
   })
-  const showScreen = (url?: string) => {
-    if (!wsRow) return
+  // Another workspace's waits until that one shows with its stored tabs, which may have its screen.
+  const [screenOf, setScreenOf] = useState<string | null>(null)
+  const showScreen = (url?: string, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) => {
+    if (!at) return
+    const k = key(at.host, at.ws)
+    if (k !== wsKey) return (pickWs(at.host, at.ws), setScreenOf(k))
     if (phone) drawers.close()
-    openScreen(wsRow.host.name, wsRow.ws.id, url)
+    leaveScreen(isPage)
+    openScreen(at.host, at.ws, url)
   }
-  links.screen = screens() ? showScreen : undefined
+  useEffect(() => {
+    if (!screenOf || (screenOf === wsKey && !panes.restored)) return
+    setScreenOf(null) // another one was picked meanwhile: none
+    if (screenOf === wsKey) showScreen()
+  })
+  links.screen = screens() ? (url) => showScreen(url) : undefined
   links.ticket = (item) => setScreen({ k: 'work', item })
   const {
     continueWith,
@@ -613,6 +623,7 @@ function App({ client }: { client: WsClient }) {
     archiveWs,
     restoreWs,
     editorItems,
+    showScreen: (host, ws) => showScreen(undefined, { host, ws }),
     removeWs,
     curHost,
     newChatIn,

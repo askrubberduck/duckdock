@@ -12,7 +12,7 @@ import { childOf, DEFAULT, paneGone, refocused } from './panes-area.ts'
 import type { WsRow } from './use-workspace.ts'
 
 // a stored tab's key, to open again (acts/tabs.ts restoreTab)
-const restorable = (p: string) => !isTabPane(p) && !isSide(p) && !childOf(p)
+export const restorable = (p: string) => !isTabPane(p) && !isSide(p) && !childOf(p)
 
 void scope.emit('layouts.set', layoutPref.load()).catch(report)
 

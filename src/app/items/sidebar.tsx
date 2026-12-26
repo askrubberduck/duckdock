@@ -32,6 +32,7 @@ import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { kbd } from '../keys.ts'
 import { links } from '../markdown.tsx'
+import { screens } from '../models.tsx'
 import type { SetDialog } from '../overlay.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
@@ -61,6 +62,7 @@ export type SidebarMenuDeps = {
   archiveWs: WorkspaceActs['archiveWs']
   restoreWs: WorkspaceActs['restoreWs']
   editorItems: FileMenus['editorItems']
+  showScreen: (host: string, ws: Workspace['id']) => void
   removeWs: WorkspaceActs['removeWs']
   curHost: string
   newChatIn: WorkspaceActs['newChatIn']
@@ -156,7 +158,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     null,
     { label: t('menu.deleteGroup'), danger: true, act: () => deps.deleteGroup(g) },
   ]
-  // The sidebar row's and the header's (by the crumb), as the design draws it: open, rename, pin, move, archive, remove.
+  // The sidebar row's and the header's (by the crumb), as the design draws it: open, screen, rename, pin, move, archive, remove.
   // The rest has its own place: New chat (the tabs' +, ⌘N), the terminal and ports (the dock), changes (the Diff tab),
   // review and the feed (⌘K), the path and the branch (the header, Open in's Copy path).
   const wsMenu = (h: HostState, w: HostState['workspaces'][number]): MenuItems => {
@@ -196,6 +198,9 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     return [
       // a paired device: no editor on the Mac
       ...(isRemote ? [] : [{ label: t('menu.openWith'), kbd: kbd('e'), sub: deps.editorItems(h.name, w.dir) }]),
+      ...(screens() && !w.archivedAt
+        ? [{ label: t('cmd.screen'), disabled: !h.connected, act: () => deps.showScreen(h.name, w.id) }]
+        : []),
       {
         label: t('menu.rename'),
         kbd: 'F2',
