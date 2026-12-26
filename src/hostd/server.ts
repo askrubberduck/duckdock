@@ -15,6 +15,7 @@ import {
   AGENTS,
   channelOf,
   ALIVE,
+  BOT_KINDS,
   type AdapterFactory,
   type AgentLogin,
   type AgentKind,
@@ -666,7 +667,7 @@ export async function startServer(
     db: db.raw,
     tokens: settings.botTokens,
     redact: (s) => settings.redact(s),
-    changed: () => broadcast('bots', {}),
+    changed: () => (broadcast('bots', {}), broadcast('automations', {})),
     got: (kind) => automations?.talk.got(kind),
   })
   const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
@@ -691,7 +692,7 @@ export async function startServer(
     factoryItems: () => line.list({}).items,
     held,
   }))
-  if (restored) (auto.forget(), mail.forget()) // another machine's: the library sends this one its own
+  if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
@@ -979,6 +980,7 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
   life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
+  life.every(PRUNE_MS, () => mail.sweep(), { unref: true, name: 'timer bots' })
   life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
@@ -1358,8 +1360,8 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
-  auto.talk.start()
   mail.start()
+  auto.talk.start()
   life.add(mail.stop)
   prune.run()
   centerOf.push()

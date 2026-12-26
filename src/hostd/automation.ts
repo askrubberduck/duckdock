@@ -255,7 +255,7 @@ export function createAutomations(
               return {
                 id: a.id,
                 ...(next < Infinity && { next }),
-                stopped: a.places.filter((x) => standsStill(store.ran(a.id, x))),
+                stopped: botOf(a) ? [] : a.places.filter((x) => standsStill(store.ran(a.id, x))),
                 ...(looked < Infinity && { looked }),
                 ...(blind && { blind }),
               }

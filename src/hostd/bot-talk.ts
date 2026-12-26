@@ -10,6 +10,7 @@ import {
   type AutomationEvent,
   type AutomationPlace,
   type AutomationRun,
+  botOf,
   BOT_KINDS,
   type BotKind,
   midTurn,
@@ -18,7 +19,9 @@ import {
   type SessionId,
   shelved,
 } from '../protocol.ts'
+import { human } from './approval-review.ts'
 import { BOT_RID } from './automation-chats.ts'
+import { type AskEnd, type AskEvent, askDone, askOut, plainQuestion } from './bot-asks.ts'
 import type { BotMail } from './bot-mail.ts'
 import type { Db } from './db.ts'
 import { type Bind, table } from './schema.ts'
@@ -34,6 +37,7 @@ type Row = {
   kind: BotKind
   place: string
   task: string // the id of the message that began it
+  text: string // the task's words; after a start that failed, those before too
   automation: string
   at: number
   taken: number
@@ -71,13 +75,19 @@ export function pieces(text: string, max: number): string[] {
   return [...out, rest]
 }
 
-const nameOf = (p: AutomationPlace) =>
+const nameOf = (p: AutomationPlace, parts = 1) =>
   p.kind === 'repo'
     ? p.origin
         .replace(/\.git$/, '')
         .split(/[/:]/)
-        .pop()!
+        .slice(-parts)
+        .join('/')
     : ''
+// Its name among the others: with its owner where two are alike.
+const nameIn = (p: AutomationPlace, all: readonly AutomationPlace[]) =>
+  nameOf(p, all.some((x) => x !== p && nameOf(x) === nameOf(p)) ? 2 : 1)
+// A pick's button is on the project, not on its number: the automation may change under it.
+const pickId = (p: AutomationPlace) => `p${Bun.hash(JSON.stringify(p)).toString(36)}`
 
 export function createBotTalk(o: {
   db: Db
@@ -98,6 +108,7 @@ export function createBotTalk(o: {
       kind TEXT NOT NULL,
       place TEXT NOT NULL,
       task TEXT NOT NULL,
+      text TEXT NOT NULL,
       automation TEXT NOT NULL,
       at INTEGER NOT NULL,
       taken INTEGER NOT NULL,
@@ -143,6 +154,9 @@ export function createBotTalk(o: {
     })
   }
   const cardOf = (d: Dialog, turn?: number) => `card:${d.id}${turn === undefined ? '' : `:${turn}`}`
+  // The first turn goes on with the card that its run began.
+  const turnCard = (d: Dialog, turn: number) =>
+    cardOf(d, o.db.lastEvent(d.session!, 'turn_start', turn) ? turn : undefined)
   // Before its chat is there, as its run stands.
   function showRun(d: Dialog) {
     const r = o.run(d.automation, keyOf(d))
@@ -151,92 +165,144 @@ export function createBotTalk(o: {
     if (r.state === 'queued') return card(d, cardOf(d), { word: w('bot.queued') })
     if (r.state === 'starting' || r.state === 'running') return card(d, cardOf(d), { word: w('bot.starting') })
     const why = r.skip ? w(`auto.skip.${r.skip}`) : r.note
-    card(d, cardOf(d), { word: w('bot.failed'), note: [why, w('bot.goOn')].filter(Boolean).join('\n') })
+    card(d, cardOf(d), { word: w('bot.failed'), note: [why, w(`bot.goOn.${d.place.by}`)].filter(Boolean).join('\n') })
   }
   // A turn's end: what the agent said last, in a message of its own, since a changed one calls nobody.
-  function answer(d: Dialog, end: number, text: string, title: string) {
+  function answer(d: Dialog, turn: number, text: string, title: string) {
     const all = pieces(text, mail.max(d.kind).maxText),
       some = all.slice(0, PIECES)
     some.forEach((x, i) =>
-      mail.put(d.kind, `said:${d.id}:${end}:${i}`, d.place, {
+      mail.put(d.kind, `said:${d.id}:${turn}:${i}`, d.place, {
         text: x,
         ...(i === PIECES - 1 && all.length > PIECES && { note: say(d.kind, 'bot.rest', { title }) }),
       }),
     )
   }
+  // What the agent asks: open, or how it ended if it was shown at all.
+  const approveOf = (a: Automation | undefined) => !!a && !!botOf(a)?.approve
+  const askKey = (d: Dialog, id: string) => `ask:${d.id}:${id}`
+  const roomOf = ({ kind, place }: Dialog) => ({
+    ...mail.max(kind),
+    approve: approveOf(o.automation(kind)),
+    by: place.by,
+  })
+  const sayOf = (kind: BotKind) => (k: MsgKey, vars?: Record<string, string | number>) => say(kind, k, vars)
+  const showAsk = (d: Dialog, e: AskEvent) =>
+    mail.put(d.kind, askKey(d, e.id), d.place, askOut(e, roomOf(d), sayOf(d.kind)))
+  function closeAsk(d: Dialog, e: AskEvent, end: AskEnd | undefined, ts: number) {
+    const key = askKey(d, e.id)
+    if (!mail.has(d.kind, key)) return
+    const here = mail.pressed(d.kind, key, 'yes') ?? mail.pressed(d.kind, key, 'no')
+    mail.put(d.kind, key, d.place, askDone(e, end, here !== undefined, roomOf(d), sayOf(d.kind), clock(d.kind, ts)))
+  }
   // The chat's log since what is told, turn by turn. A turn of the human's in duckdock stays there.
+  type Turn = { seq: number; key: string; at: number; open: Map<string, AskEvent>; text: string; error: string }
   function show(d: Dialog) {
     const s = d.session && o.db.get(d.session)
     if (!s || !mail.on(d.kind)) return
-    const w = (k: MsgKey, vars?: Record<string, string | number>) => say(d.kind, k, vars)
+    const w = (k: MsgKey, vars?: Record<string, string | number>) => say(d.kind, k, vars),
+      waits = new Set(sessions.asks(s.id).map(([id]) => id)),
+      asked = new Map<string, AskEvent>()
     let { ours, seen } = d,
-      turn: { key: string; at: number; open: Set<string>; text: string; error: string } | null = null
+      next = ours, // of what the human wrote into a turn: it counts only if that turn was cut short
+      held = false, // an ask outlives its turn (a plan of Codex): it is read again till it is answered
+      last = { seq: d.seen, ts: Date.now() },
+      turn: Turn | null = null
+    // cut: hostd's restart or an archive ended it, with no turn_end in the log
+    const finish = (x: Turn, ts: number, cut: boolean) => {
+      if (!ours) return
+      const min = Math.round((ts - x.at) / 60_000),
+        stopped = mail.pressed(d.kind, x.key, 'stop'),
+        left = !cut && [...x.open.keys()].some((id) => waits.has(id))
+      held ||= left
+      for (const [id, ask] of x.open) !cut && waits.has(id) ? showAsk(d, ask) : closeAsk(d, ask, undefined, ts)
+      card(d, x.key, {
+        word: stopped
+          ? w('bot.stopped')
+          : cut || x.error
+            ? w('bot.failed')
+            : left
+              ? w('bot.waits')
+              : min
+                ? w('bot.doneIn', { n: min })
+                : w('bot.done'),
+      })
+      if ((cut || x.error) && !stopped)
+        mail.put(d.kind, `said:${d.id}:${x.seq}:0`, d.place, {
+          ...(x.error && { text: x.error }),
+          note: w(`bot.goOn.${d.place.by}`),
+        })
+      else if (x.text) answer(d, x.seq, x.text, s.title)
+    }
     for (const e of o.db.events(s.id, d.seen)) {
+      last = e
       if ('parent' in e && e.parent) continue
-      if (e.type === 'user' && !turn) ours = e.bot || !o.db.lastEvent(s.id, 'user', e.seq) ? 1 : 0
-      else if (e.type === 'turn_start') {
-        const first = !o.db.lastEvent(s.id, 'turn_start', e.seq)
-        turn = { key: cardOf(d, first ? undefined : e.seq), at: e.ts, open: new Set(), text: '', error: '' }
+      if (human(e)) {
+        next = (e.type === 'user' && e.bot) || !o.db.lastEvent(s.id, 'user', e.seq) ? 1 : 0
+        if (!turn) ours = next
+      } else if (e.type === 'turn_start') {
+        if (turn) {
+          finish(turn, e.ts, true)
+          ours = next
+        }
+        turn = { seq: e.seq, key: turnCard(d, e.seq), at: e.ts, open: new Map(), text: '', error: '' }
+      } else if (e.type === 'approval_resolved' || e.type === 'answered') {
+        const ask = asked.get(e.id)
+        turn?.open.delete(e.id)
+        if (ask) closeAsk(d, ask, e, e.ts)
+      } else if (e.type === 'approval_request' || e.type === 'question') {
+        asked.set(e.id, e)
+        if (turn) turn.open.set(e.id, e)
+        else if (ours && waits.has(e.id)) {
+          held = true // of an agent in the background: no turn is open
+          showAsk(d, e)
+        }
       } else if (!turn) continue
-      else if (e.type === 'approval_request' || e.type === 'question') turn.open.add(e.id)
-      else if (e.type === 'approval_resolved' || e.type === 'answered') turn.open.delete(e.id)
       else if (e.type === 'assistant_text') ((turn.text = e.text), (turn.error = ''))
       else if (e.type === 'error' || e.type === 'usage_limit') turn.error = e.message
       else if (e.type === 'turn_end') {
-        if (ours) {
-          const min = Math.round((e.ts - turn.at) / 60_000),
-            stopped = mail.pressed(d.kind, turn.key, 'stop')
-          card(d, turn.key, {
-            word: stopped
-              ? w('bot.stopped')
-              : turn.error
-                ? w('bot.failed')
-                : min
-                  ? w('bot.doneIn', { n: min })
-                  : w('bot.done'),
-          })
-          if (turn.error && !stopped)
-            mail.put(d.kind, `said:${d.id}:${e.seq}:0`, d.place, { text: turn.error, note: w('bot.goOn') })
-          else if (turn.text) answer(d, e.seq, turn.text, s.title)
-        }
+        finish(turn, e.ts, false)
         turn = null
-        seen = e.seq
+        next = ours
+        if (!held) seen = e.seq
       }
     }
-    if (turn && ours)
+    if (turn && !midTurn(s.status)) {
+      finish(turn, last.ts, true)
+      ours = next
+      if (!held) seen = last.seq // told once: the messages of it may be swept
+    } else if (turn && ours) {
       card(d, turn.key, {
-        ...(turn.open.size ? { word: w('bot.waits'), note: w('bot.askThere') } : { word: w('bot.working') }),
+        word: w(turn.open.size ? 'bot.waits' : 'bot.working'),
         stop: true,
       })
+      for (const ask of turn.open.values()) showAsk(d, ask)
+    }
     if (seen !== d.seen || ours !== d.ours)
       db.query('UPDATE bot_dialogs SET seen = ?, ours = ? WHERE id = ?').run(seen, ours, d.id)
   }
 
   // What the human wrote --------------------------------------------------------------------------------------------
-  function begin(kind: BotKind, e: Message) {
+  // was: the words of the task that did not start here before.
+  function begin(kind: BotKind, e: Message, was?: string) {
     const a = o.automation(kind)
     if (!a) return reply(kind, e, { text: say(kind, 'bot.off') })
-    db.query('INSERT INTO bot_dialogs (kind, place, task, automation, at, taken) VALUES (?, ?, ?, ?, ?, ?)').run(
-      kind,
-      JSON.stringify(e.place),
-      e.id,
-      a.id,
-      e.at,
-      Date.now(),
-    )
+    db.query(
+      'INSERT INTO bot_dialogs (kind, place, task, text, automation, at, taken) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(kind, JSON.stringify(e.place), e.id, [was, e.text].filter(Boolean).join('\n\n'), a.id, e.at, Date.now())
     const d = at(kind, e.place)!
     if (e.files) reply(kind, e, { text: say(kind, 'bot.noFiles') })
     if (a.places.length === 1) return choose(d, a, a.places[0]!)
     mail.put(kind, `pick:${d.id}`, d.place, {
       text: say(kind, 'bot.pick'),
-      buttons: a.places.map((p, i) => ({ id: `p${i}`, label: nameOf(p) })).slice(0, 25), // the others by their names
+      buttons: a.places.map((p) => ({ id: pickId(p), label: nameIn(p, a.places) })).slice(0, 25), // the others by their names
     })
   }
   function choose(d: Dialog, a: Automation, p: AutomationPlace) {
     db.query('UPDATE bot_dialogs SET project = ? WHERE id = ?').run(JSON.stringify(p), d.id)
     if (a.places.length > 1)
-      mail.put(d.kind, `pick:${d.id}`, d.place, { text: say(d.kind, 'bot.project', { name: nameOf(p) }) })
-    o.begin(a, { source: 'bot', key: keyOf(d), at: d.at, text: mail.textOf(d.kind, d.task) }, p)
+      mail.put(d.kind, `pick:${d.id}`, d.place, { text: say(d.kind, 'bot.project', { name: nameIn(p, a.places) }) })
+    o.begin(a, { source: 'bot', key: keyOf(d), at: d.at, text: d.text }, p)
     showRun(at(d.kind, d.place)!)
   }
   // Does what the message says; false: not yet, its chat starts.
@@ -248,18 +314,26 @@ export function createBotTalk(o: {
       return one(() => reply(kind, e, { text: say(kind, 'bot.old'), note: say(kind, 'bot.oldNote') }))
     if (!d) return one(() => begin(kind, e))
     const a = o.automation(kind)
-    if (a?.id !== d.automation) return one(() => reply(kind, e, { text: say(kind, 'bot.off') }))
+    if (a?.id !== d.automation) return one(() => reply(kind, e, { text: say(kind, a ? 'bot.gone' : 'bot.off') }))
     if (!d.project) {
-      const p = a.places.find((x) => nameOf(x).toLowerCase() === e.text.toLowerCase())
+      const p = a.places.find((x) => nameIn(x, a.places).toLowerCase() === e.text.toLowerCase())
       return one(() => (p ? choose(d, a, p) : reply(kind, e, { text: say(kind, 'bot.pick') })))
     }
     if (!d.session) {
       const r = o.run(d.automation, keyOf(d))
-      return r && (RUN_ACTIVE as readonly string[]).includes(r.state) ? false : one(() => begin(kind, e)) // it did not start: again
+      return r && (RUN_ACTIVE as readonly string[]).includes(r.state) ? false : one(() => begin(kind, e, d.text)) // it did not start: again
     }
     const s = o.db.get(d.session)
     if (!s || shelved(s)) return one(() => reply(kind, e, { text: say(kind, 'bot.gone') }))
     if (e.files) reply(kind, e, { text: say(kind, 'bot.noFiles') })
+    const [[id, qs] = [undefined, null]] = sessions.asks(s.id),
+      q = d.ours && qs && plainQuestion(qs),
+      own = q && q.options.find((x) => x.label.toLowerCase() === e.text.toLowerCase())?.label
+    if (id && q && (own || q.custom)) {
+      mail.done(kind, e.id) // first: an answer that is lost is asked again, one that comes twice answers another question
+      await sessions.answer({ session: s.id, id, answers: [[own || e.text]] })
+      return true
+    }
     await sessions.send(
       { session: s.id, text: e.text, rid: `${BOT_RID}${e.id}` },
       { queue: true, calm: true, taken: () => mail.done(kind, e.id) },
@@ -272,28 +346,47 @@ export function createBotTalk(o: {
     const on = mail.sent(kind, e.message),
       d = on && at(kind, on.place),
       a = o.automation(kind)
-    if (!d || a?.id !== d.automation) return
-    if (on.key === `pick:${d.id}`) {
-      const p = a.places[Number(e.button.slice(1))]
+    if (!d) return
+    if (a?.id !== d.automation && e.button !== 'stop')
+      return reply(kind, e, { text: say(kind, a ? 'bot.gone' : 'bot.off') })
+    if (a && on.key === `pick:${d.id}`) {
+      const p = a.places.find((x) => pickId(x) === e.button)
       if (!d.project && p) db.transaction(() => choose(d, a, p))()
     } else if (e.button === 'stop') {
       const s = d.session && o.db.get(d.session),
         start = s && midTurn(s.status) && o.db.lastEvent(s.id, 'turn_start')
       // the turn that the button is on, never a later one
-      if (start && start.seq > d.seen && [cardOf(d), cardOf(d, start.seq)].includes(on.key))
-        await sessions.interrupt({ session: s.id })
-    }
+      if (start && on.key === turnCard(d, start.seq)) await sessions.interrupt({ session: s.id })
+    } else if (d.session) await answerAsk(d, d.session, on.key, e.button)
+  }
+
+  // The ask that the button is on, if it still waits and the button is one that it has now.
+  async function answerAsk(d: Dialog, session: SessionId, key: string, button: string) {
+    const start = o.db.lastEvent(session, 'turn_start')?.seq ?? 0,
+      ask = o.db
+        .events(session, start)
+        .find((x): x is AskEvent => (x.type === 'approval_request' || x.type === 'question') && askKey(d, x.id) === key)
+    if (!ask || !sessions.asks(session).some(([id]) => id === ask.id)) return later(session)
+    if (!askOut(ask, roomOf(d), sayOf(d.kind)).buttons?.some((b) => b.id === button)) return later(session)
+    if (ask.type === 'question')
+      await sessions.answer({
+        session,
+        id: ask.id,
+        answers: [[ask.questions[0]!.options[Number(button.slice(1))]!.label]],
+      })
+    else await sessions.approve({ session, id: ask.id, decision: button === 'yes' ? 'allow' : 'deny' })
   }
 
   const trouble = (kind: BotKind, e: Inbound) => (x: Error) => {
+    if (!mail.on(kind)) return false // hostd stops: the next start does it
     mail.done(kind, e.id)
     reply(kind, e, { text: o.redact(x.message).slice(0, 500) })
     return true
   }
   const under = new Set<string>() // the presses under way
-  const busy = new Set<BotKind>()
-  // The messages one by one; the presses at once, or a question would wait for the turn that waits for its answer.
-  async function got(kind: BotKind) {
+  const busy = new Set<string>() // the threads whose messages go in
+  // A thread's messages one by one; the presses at once, or a question would wait for the turn that waits for its answer.
+  function got(kind: BotKind) {
     for (const e of mail.undone(kind))
       if (e.kind === 'press' && !under.has(e.id)) {
         under.add(e.id)
@@ -301,17 +394,17 @@ export function createBotTalk(o: {
           .catch(trouble(kind, e))
           .finally(() => under.delete(e.id))
       }
-    if (busy.has(kind)) return
-    busy.add(kind)
-    const wait = new Set<string>() // the dialogs whose chat starts: their next messages keep their order
-    try {
-      for (;;) {
-        const e = mail.undone(kind).find((x): x is Message => x.kind === 'message' && !wait.has(x.place.thread))
-        if (!e) break
-        if (!(await message(kind, e).catch(trouble(kind, e)))) wait.add(e.place.thread)
-      }
-    } finally {
-      busy.delete(kind)
+    const nextOf = (thread?: string) =>
+      mail.undone(kind).filter((x): x is Message => x.kind === 'message' && (!thread || x.place.thread === thread))
+    for (const { place } of nextOf()) {
+      const { thread } = place,
+        id = `${kind}/${place.channel}/${thread}`
+      if (busy.has(id)) continue
+      busy.add(id)
+      void (async () => {
+        for (let e; (e = nextOf(thread)[0]);) if (!(await message(kind, e).catch(trouble(kind, e)))) break
+        busy.delete(id)
+      })()
     }
   }
 
@@ -335,9 +428,10 @@ export function createBotTalk(o: {
     'approval_resolved',
     'question',
     'answered',
+    'error',
   ])
   return {
-    got: (kind: BotKind) => void got(kind),
+    got,
     onEvent: (e: SessionEvent) => void (TELLS.has(e.type) && later(e.session)),
     // The journal moved: the dialogs whose chat is not there yet.
     look() {
@@ -345,7 +439,7 @@ export function createBotTalk(o: {
         .query<Row, Bind>('SELECT * FROM bot_dialogs WHERE session IS NULL AND project NOT NULL AND taken > ?')
         .all(Date.now() - DAY)
       for (const d of starts.map(toDialog)) showRun(d)
-      for (const kind of BOT_KINDS) if (mail.undone(kind).length) void got(kind)
+      for (const kind of BOT_KINDS) if (mail.undone(kind).length) got(kind)
     },
     // A run's chat is there.
     chat({ automation, key }: AutomationRun, session: SessionId) {
@@ -358,10 +452,8 @@ export function createBotTalk(o: {
     },
     // hostd started: what its last one did not tell.
     start() {
-      const open = db.query<{ session: SessionId }, Bind>(
-        'SELECT session FROM bot_dialogs WHERE session NOT NULL AND taken > ?',
-      )
-      for (const { session } of open.all(Date.now() - 7 * DAY)) later(session)
+      const open = db.query<{ session: SessionId }, Bind>('SELECT session FROM bot_dialogs WHERE session NOT NULL')
+      for (const { session } of open.all()) later(session)
       this.look()
     },
     unsent: (r: AutomationRun) => {
