@@ -6,28 +6,17 @@ import { chmodSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 
-import { afterAnswer, lineBuffer, rpcLine } from '../lines.ts'
+import { lineBuffer, rpcLine } from '../lines.ts'
 import { folderAsk, type FolderOpen, folderOpen } from '../params-folders-schema.ts'
-import {
-  ALIVE,
-  HostError,
-  isKind,
-  type MachineId,
-  type Method,
-  type Notifications,
-  type Params,
-  type Result,
-} from '../protocol.ts'
+import { ALIVE, HostError, isKind, type MachineId, type Method, type Notifications, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { createDialer, type Way } from './dial.ts'
 import { limits } from './limits.ts'
-import { exitOf, within } from './proc.ts'
-import { type End, type Program, programEnd, splice } from './splice.ts'
+import { type End, type Program, socketEnd, splice } from './splice.ts'
 
 const MAX_LINE = 1 << 16 // a hub's, and the engine's
 const MAX_WAIT_MS = 30_000 // between two tries to join the hub
 
-// How this hostd reaches another one (client/route.ts): the argv of a connection to it, and Route.forget for it.
-type Way = { argv: string[]; forget?: () => void }
 // Whether a machine answers: a joined one's connection lives, else the last call to it got an answer. error: why not,
 // or what it refused; its kind is unknown_method if duckdock there is too old.
 type Reach = { up: boolean; error?: Error }
@@ -66,61 +55,9 @@ export function createFolderLink<S>(
     log: (s: string) => void
   },
 ) {
-  const live = new Set<End>() // each process and connection made here, for stop
-  const own = (e: End, gone: Promise<unknown>) => {
-    live.add(e)
-    void gone.then(() => live.delete(e))
-    return e
-  }
-  // stop ends it.
-  const program = (p: Program, stop?: AbortSignal) => {
-    const e = own(programEnd(p), exitOf(p))
-    stop?.addEventListener('abort', e.kill)
-    void exitOf(p).then(() => stop?.removeEventListener('abort', e.kill))
-    return e
-  }
+  const { own, program, dial, stop: hangUp } = createDialer(TOO_OLD)
   const pair = (a: End, b: End) => void splice(a, b, ALIVE.deadMs)
   const reach = new Map<MachineId, Reach>()
-
-  // A connection of its own to another hostd, raw from the answer to its one call on. stop ends it, opened or not.
-  async function dial<M extends Method>(
-    way: Way,
-    method: M,
-    params: Params<M>,
-    stop?: AbortSignal,
-  ): Promise<End & { result: Result<M> }> {
-    if (stop?.aborted) throw new HostError('disconnected', 'no longer wanted')
-    let p
-    try {
-      p = Bun.spawn(way.argv, { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
-    } catch (e) {
-      throw new HostError('disconnected', (e as Error).message)
-    }
-    let result: unknown
-    const c = program(p, stop),
-      why = lastLine(p.stderr),
-      bytes = afterAnswer(c.read, (r) => (result = r))
-    try {
-      void c.write(new TextEncoder().encode(rpcLine({ id: 1, method, params })))
-      const first = await within<IteratorResult<Uint8Array> | null>(bytes.next(), limits.folderDialMs, () => null)
-      if (!first) {
-        way.forget?.()
-        throw new HostError('disconnected', `no answer in ${limits.folderDialMs / 1000} s`)
-      }
-      if (first.done) {
-        const said = await Promise.race([why, Bun.sleep(500).then(() => '')]) // ssh's shared connection may hold it open
-        throw new HostError('disconnected', said || 'the connection closed')
-      }
-      const read = async function* () {
-        yield first.value
-        yield* bytes
-      }
-      return { ...c, read: read(), result: result as Result<M> }
-    } catch (e) {
-      c.kill()
-      throw isKind(e, 'unknown_method') ? new HostError('unknown_method', TOO_OLD) : e
-    }
-  }
 
   // The center.
   const joined = new Map<MachineId, S>()
@@ -172,23 +109,9 @@ export function createFolderLink<S>(
   }
   async function engine(x: Socket) {
     x.on('error', () => {}) // it closes too
-    const closed = new Promise<void>((r) => x.once('close', () => r())),
-      read = x[Symbol.asyncIterator]() as AsyncIterableIterator<Uint8Array>
-    const e = own(
-      {
-        read,
-        write(b) {
-          if (x.destroyed || x.write(b)) return
-          return new Promise<void>((r) => {
-            const go = () => (x.off('drain', go), x.off('close', go), r())
-            x.on('drain', go).on('close', go)
-          })
-        },
-        end: () => (x.end(), closed),
-        kill: () => x.destroy(),
-      },
-      closed,
-    )
+    const end = socketEnd(x),
+      { read, closed } = end
+    const e = own(end, closed)
     const late = setTimeout(e.kill, limits.folderDialMs),
       quit = new AbortController()
     let opening = true
@@ -393,16 +316,9 @@ export function createFolderLink<S>(
     stop() {
       standing.abort()
       void server?.then((l) => l.close())
-      for (const e of live) e.kill()
+      hangUp()
       for (const a of asked.values()) clearTimeout(a.timer)
       if (server) rmSync(path, { force: true })
     },
   }
-}
-
-async function lastLine(err: ReadableStream<Uint8Array>) {
-  const dec = new TextDecoder()
-  let tail = ''
-  for await (const b of err) tail = (tail + dec.decode(b, { stream: true })).slice(-4000)
-  return tail.trim().split('\n').at(-1)!.trim()
 }
