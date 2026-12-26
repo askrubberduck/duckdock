@@ -300,7 +300,23 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'lend.join': noLink,
     'lend.use': noLink,
     'lend.check': () => ({ state: 'ready' as const, version: '29.1.3' }),
-    'lend.list': () => [],
+    'lend.status': (host) => {
+      const c = hostSettings.get(host)?.lend,
+        { id } = cx.call(host, 'library.state', {})
+      const row = { machine: id, from: 'devbox', at: Date.now() - 2 * 3_600_000 }
+      return {
+        machine: id,
+        hostname: host === 'local' ? 'macbook' : host,
+        ...(c && { lend: c }),
+        ...(c?.on && { engine: { state: 'ready', version: '29.1.3' } }),
+        boxes: !c?.on
+          ? []
+          : [
+              { ...row, name: 'a', project: 'duckdock / main', state: 'run', disk: 1.9 * 2 ** 30 },
+              { ...row, name: 'b', project: 'demo / Request logging', state: 'stopped', disk: 840 * 2 ** 20 },
+            ],
+      }
+    },
     'lend.stop': () => ({}),
     'lend.drop': () => ({}),
     'remote.run': () => {

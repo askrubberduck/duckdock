@@ -2,6 +2,7 @@
 // gives it processor, memory and disk. Its network, names and logins stay the source's (hostd/lend-link.ts). Free of
 // zod and node imports.
 import type { LendSettings, MachineId } from '../settings-schema.ts'
+import type { SandboxEngineState } from './sandbox.ts'
 
 // HostSettings.lend's values where the human set none. memory: GB.
 export const LEND_DEFAULTS = { memory: 8, cpus: 4, max: 1, battery: false, keepDays: 7 } as const
@@ -28,6 +29,15 @@ export type LendRow = {
   disk: number
 }
 
+// A host as the others name it, and what it gives them. engine, boxes: only while it runs their commands.
+export type LendStatus = {
+  machine: MachineId
+  hostname: string
+  lend?: LendSettings
+  engine?: SandboxEngineState
+  boxes: LendRow[]
+}
+
 // What a command on another host did (remote.run). host: that one's name. ms: files: both ways, with what the
 // environment needed. back: the files that came into the workspace, up to 50 of them named; conflicts: those that changed
 // here meanwhile and stay as they are, aside: the folder with the other version; refused: no path for a file here.
@@ -41,4 +51,14 @@ export type RemoteRun = {
   conflicts?: { paths: string[]; aside: string }
   refused?: string[]
   held?: string[]
+}
+// The first line of remote_run's answer, which the agent reads and the chat's row shows (client/steps.ts).
+const secs = (ms: number) => Math.round(ms / 1000)
+export const remoteHead = (r: RemoteRun) =>
+  `Exit code ${r.code} on ${r.host}. Command ${secs(r.ms.command)} s, files ${secs(r.ms.files)} s. Files back: ${r.back.count}. Conflicts: ${r.conflicts?.paths.length ?? 0}.`
+export function readRemoteHead(text: string) {
+  const m = /^Exit code \d+ on (.+)\. Command (\d+) s, files (\d+) s\. Files back: (\d+)\. Conflicts: (\d+)\.$/m.exec(
+    text,
+  )
+  return m && { host: m[1]!, command: Number(m[2]), files: Number(m[3]), back: Number(m[4]), conflicts: Number(m[5]) }
 }

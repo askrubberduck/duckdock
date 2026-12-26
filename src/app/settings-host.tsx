@@ -46,6 +46,7 @@ import {
   UnitField,
   useStatus,
 } from './settings-kit.tsx'
+import { LendSec } from './settings-lend.tsx'
 import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -480,6 +481,10 @@ export function OverviewTab({
         client={client}
         h={h}
         install={install}
+      />
+      <LendSec
+        client={client}
+        h={h}
       />
       {toArchive ? (
         <Row

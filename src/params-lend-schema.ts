@@ -11,7 +11,7 @@ export const LEND_PARAMS = {
   'lend.join': P({ machine: machineId }),
   'lend.use': P({ machine: machineId, to: machineId }),
   'lend.check': P({ executor: peerHost }),
-  'lend.list': P({}),
+  'lend.status': P({}),
   'lend.stop': P({ machine: machineId, name }),
   'lend.drop': P({ machine: machineId, name }),
   'remote.run': P({

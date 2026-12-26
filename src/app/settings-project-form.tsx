@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { projectInherit } from '../client/look.ts'
+import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
   type EffectiveSettings,
@@ -21,6 +22,7 @@ import {
 import { lab } from './models.tsx'
 import { chip } from './settings-host-factory.tsx'
 import { Sec, Mark, Row, TextRow, Over, type Save, rowsOf, objOf, patch, KV, empty, Dirty } from './settings-kit.tsx'
+import { BorrowSec, borrowOf, draftOf } from './settings-lend.tsx'
 import type { Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -38,6 +40,7 @@ export function LocalForm({
   off,
   s: sv,
   host,
+  call,
   toEnv,
   effective: eff,
   under,
@@ -57,6 +60,7 @@ export function LocalForm({
   off?: string // why nothing saves now
   s: Save
   host: string
+  call: Client['call']
   toEnv: () => void
   effective: EffectiveSettings
   under: NonNullable<SettingsView['under']>
@@ -83,6 +87,7 @@ export function LocalForm({
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
+  const [borrow, setBorrow] = useState(draftOf(cur.borrow))
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   // undefined: this layer leaves it to the layers under it
   const [own, setOwn] = useState<Partial<Inherited>>({
@@ -140,14 +145,17 @@ export function LocalForm({
     ...own,
     ...(layout && { layout }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
+    // of one copy: another host reaches the executor in its own way
+    borrow: layer === 'local' ? borrowOf(borrow) : base.borrow,
     // not edited in this form: kept as they are
     factory: base.factory,
     permissions: base.permissions,
     spawn: base.spawn,
     tasks: base.tasks,
   }
-  const p = patch(base, next),
-    // a row without a name yet is not in the patch, but it is the human's
+  const p = patch(base, next) as ProjectSettings
+  if (p.borrow?.executor) p.borrow.executor = next.borrow!.executor // goes whole
+  const // a row without a name yet is not in the patch, but it is the human's
     clean =
       empty(p)
       && env.every(([k, v]) => k.trim() || !v)
@@ -513,6 +521,24 @@ export function LocalForm({
                 />
               </TextRow>
             </Sec>
+          )}
+          {git && layer === 'repo' && lab('borrow') && !isRemote && (
+            <Sec
+              id="borrow"
+              title={t('borrow.title')}
+            >
+              <small className="muted">
+                {t('borrow.perCopy', { layer: t('settings.repo.layerHere', { host: copy }) })}
+              </small>
+            </Sec>
+          )}
+          {git && layer === 'local' && (
+            <BorrowSec
+              call={call}
+              host={host}
+              d={borrow}
+              set={setBorrow}
+            />
           )}
           <Sec
             id="variables"

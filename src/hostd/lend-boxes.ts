@@ -10,6 +10,7 @@ import { type LendSettings, machineId, parse } from '../settings-schema.ts'
 import { lendDocker } from './lend-docker.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
+import { dockerEngine } from './sandbox-docker.ts'
 import { orAbort } from './sessions-box.ts'
 
 const DAY_MS = 24 * 3_600_000
@@ -36,6 +37,8 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
   const engines = new Map<MachineId, ReturnType<typeof lendDocker>>()
   const engineOf = (source: MachineId) =>
     engines.get(source) ?? engines.set(source, lendDocker({ source, home: o.home })).get(source)!
+
+  const any = dockerEngine({ id: 'lend', engine: '', home: o.home, beside: (n) => n }) // asked of its state alone
 
   // A file for each environment: what it is for, and by its time the last use. Without one no docker runs here.
   type Box = { machine: MachineId; name: string; project: string; at: number }
@@ -139,24 +142,30 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
     }
   }
 
+  async function list(): Promise<LendRow[]> {
+    const rows: LendRow[] = []
+    for (const m of sources()) {
+      const [there, disk] = await Promise.all([engineOf(m).boxes(), engineOf(m).disk()])
+      const from = o.lend()?.from?.find((x) => x.machine === m)?.name ?? m
+      for (const { name, project, at } of boxesOf(m)) {
+        const state = held.has(key(m, name)) ? 'run' : there.some((b) => b.name === name && b.up) ? 'idle' : 'stopped'
+        rows.push({ machine: m, name, from, project, state, at, disk: disk.get(name) ?? 0 })
+      }
+    }
+    return rows
+  }
+
   return {
     engineOf,
     allow: () => ({ ...lim(), network: true }),
     place,
     check,
     full,
-    async list(): Promise<LendRow[]> {
-      const rows: LendRow[] = []
-      for (const m of sources()) {
-        const [there, disk] = await Promise.all([engineOf(m).boxes(), engineOf(m).disk()])
-        const from = o.lend()?.from?.find((x) => x.machine === m)?.name ?? m
-        for (const { name, project, at } of boxesOf(m)) {
-          const state = held.has(key(m, name)) ? 'run' : there.some((b) => b.name === name && b.up) ? 'idle' : 'stopped'
-          rows.push({ machine: m, name, from, project, state, at, disk: disk.get(name) ?? 0 })
-        }
-      }
-      return rows
+    async status() {
+      const engine = await any.state()
+      return { engine, boxes: engine.state === 'ready' ? await list() : [] }
     },
+    list,
     stop: (m: MachineId, name: string) => end(m, name, 'the human of that host stopped the command'),
     // The human's: a list may be old, so never one that runs a command.
     async drop(m: MachineId, name: string) {

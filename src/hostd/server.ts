@@ -1116,7 +1116,15 @@ export async function startServer(
     ...folders.handlers,
     ...lend.handlers,
     'lend.check': async ({ executor }) => lendState(await lend.open(executor)),
-    'lend.list': () => lendBoxes.list(),
+    'lend.status': async () => {
+      const { lend: l } = settings.host()
+      return {
+        machine: library.state().id,
+        hostname: hostname().replace(/\.(local|lan)$/, ''),
+        ...(l && { lend: l }),
+        ...(l?.on ? await lendBoxes.status() : { boxes: [] }),
+      }
+    },
     'lend.stop': async ({ machine, name }) => (await lendBoxes.stop(machine, name), {}),
     'lend.drop': async ({ machine, name }) => (await lendBoxes.drop(machine, name), {}),
     ...folderHost.handlers,
