@@ -155,11 +155,14 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     }
     throw new Error('docker network create: no free addresses')
   }
-  // Its root sets the rules of its own network, and no more. base: a sandbox's network.
+  // Its root sets the rules of its own network, and no more. base: a sandbox's network. No search domain: Docker would
+  // give this host's to the commands too, and the source adds its own as it resolves.
   const netBox = (name: string, image: string, on: { network: string; base: string } | null) =>
     docker([
       ...['run', '-d', '--name', name, '--label', mine, '--label', `duckdock.base=${on?.base ?? ''}`, '--init'],
-      ...(on ? ['--network', on.network, '--ip', `${on.base}.2`] : ['--network', 'none', '--dns', '127.0.0.1']),
+      ...(on
+        ? ['--network', on.network, '--ip', `${on.base}.2`]
+        : ['--network', 'none', '--dns', '127.0.0.1', '--dns-search', '.']),
       ...['--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--cap-add', 'NET_BIND_SERVICE'],
       ...['--security-opt', 'no-new-privileges', '--memory', '256m', '--pids-limit', '256'],
       ...['--entrypoint', 'tail', image, '-f', '/dev/null'],

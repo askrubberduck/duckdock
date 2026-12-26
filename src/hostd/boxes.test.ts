@@ -162,6 +162,8 @@ test.skipIf(!ready)(
       // its folder, its user, no right over the network
       const inside = await sh('pwd; id -u; grep CapEff /proc/self/status; ip route del local default dev lo')
       expect(inside.output).toMatch(/^\/srv\/of a\n1000\nCapEff:\s+0+\n.*not permitted/s)
+      // no domain of this host's: a short name would lead to its private servers, not the source's
+      expect((await sh('grep ^search /etc/resolv.conf')).output).toBe('')
       // files in
       const put = await b.exec(['sh', '-c', 'cat >f; wc -c <f'], {
         ms: 9000,
