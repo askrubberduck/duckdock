@@ -11,6 +11,8 @@ tag=${1:?usage: brew-release.sh [--dry-run] <tag>}
 case $tag in v[0-9]*) ;; *) echo "tag must look like vX.Y.Z" >&2; exit 2 ;; esac
 ver=${tag#v}
 src=askrubberduck/duckdock
+# The source repo's releases, read with SRC_TOKEN when the workflow gives one: its GH_TOKEN reaches the tap alone.
+src_gh() { if [ -n "${SRC_TOKEN-}" ]; then GH_TOKEN=$SRC_TOKEN gh "$@"; else gh "$@"; fi; }
 tap=askrubberduck/homebrew-tap
 rel=duckdock-$ver
 base=https://github.com/$tap/releases/download/$rel
@@ -20,13 +22,13 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/dl"
 # Only these go to the tap.
 files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip THIRD_PARTY_NOTICES.md"
-gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
+src_gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
 # The notes are public (.agents/rules/release.md): the tap and duckdock.dev's changelog show them. The images and
 # videos they link on the tap's release go public too, and nothing else (release.sh checks the same pattern).
-gh release view "$tag" -R "$src" --json body -q .body >"$tmp/notes.md"
+src_gh release view "$tag" -R "$src" --json body -q .body >"$tmp/notes.md"
 media=$(grep -oE "github\.com/$tap/releases/download/$rel/[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp|mp4|webm)" "$tmp/notes.md" | sed 's|.*/||' | sort -u)
-[ -z "$media" ] || gh release download "$tag" -R "$src" -D "$tmp/dl" $(printf -- '-p %s ' $media)
+[ -z "$media" ] || src_gh release download "$tag" -R "$src" -D "$tmp/dl" $(printf -- '-p %s ' $media)
 sum() { awk -v f="$1" '$2 == f { print $1 }' "$tmp/dl/SHA256SUMS"; }
 # An empty sum would render sha256 "" (set -e doesn't reach $(...) in a heredoc).
 for f in $files; do
@@ -37,7 +39,7 @@ done
 # published one is rechecked, not reuploaded (a rerun after the push failed).
 if [ -z "$dry" ]; then
   # The source's "vX.Y.Z — phrase" becomes "duckdock X.Y.Z — phrase".
-  name=$(gh release view "$tag" -R "$src" --json name -q .name)
+  name=$(src_gh release view "$tag" -R "$src" --json name -q .name)
   case $name in "$tag"*) phrase=${name#"$tag"} ;; *) phrase= ;; esac
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
     gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver$phrase" \
