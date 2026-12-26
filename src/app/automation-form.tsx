@@ -6,6 +6,7 @@ import {
   type AutoForm,
   automationOf,
   byScripts,
+  inSandbox,
   oneHost,
   placeOf,
   sumText,
@@ -16,10 +17,10 @@ import { autoActs, type Automations } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
 import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
-import { readHost } from '../client/scope.ts'
+import { readHost, useViewReads } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Automation, AutomationId, SessionId } from '../protocol.ts'
+import { type Automation, type AutomationId, automationOn, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ModelMenu, type Slot } from './models.tsx'
 import { hasReviewer, PermChip, useHostSettingsValue } from './perm-plan.tsx'
@@ -78,6 +79,16 @@ export function AutomationForm({
   const picked = repos.filter((r) => f.repos.some((o) => sameRepo(o, r.origin))),
     lost = f.repos.filter((o) => !repos.some((r) => sameRepo(o, r.origin))), // on no host known now
     scripts = useScripts(client, picked)
+  // Of the hosts that it runs on, those that have a picked project and no sandboxes.
+  const shut = useSandboxesOff(
+    client,
+    inSandbox(f)
+      ? machines
+          .filter((m) => m.group && automationOn({ hosts: f.hosts }, m.id, m.group))
+          .map((m) => m.host)
+          .filter((h) => picked.some((r) => r.at.some((x) => x.host === h)))
+      : [],
+  )
   const chats = state.hosts.flatMap((h) => {
       const m = machines.find((x) => x.host === h.name)
       return m ? h.sessions.filter((s) => s.kind === 'chat' && !s.archivedAt).map((s) => ({ m, s })) : []
@@ -342,7 +353,23 @@ export function AutomationForm({
           )}
         </Row>
       )}
-      {f.act === 'run' && <Row label={t('auto.f.exec')}>{exec(f.exec, (exec) => put({ exec }), t('auto.f.exec'))}</Row>}
+      {f.act === 'run' && (
+        <>
+          <Row label={t('auto.f.exec')}>{exec(f.exec, (exec) => put({ exec }), t('auto.f.exec'))}</Row>
+          <Row label={t('auto.f.sandbox')}>
+            <Switch
+              aria-label={t('auto.f.sandbox')}
+              checked={inSandbox(f)}
+              disabled={place !== 'repo'}
+              onChange={() => put({ sandbox: !f.sandbox })}
+            />
+          </Row>
+          {(inSandbox(f) || place !== 'repo') && (
+            <p className="xs muted au-under">{t(place === 'repo' ? 'auto.f.sandboxNote' : 'auto.f.sandboxRepo')}</p>
+          )}
+          {!!shut.length && <p className="xs au-under warn">{t('auto.f.sandboxOff', { hosts: shut.join(', ') })}</p>}
+        </>
+      )}
       <details open={init.act !== 'chat' || !!init.check || init.when.k === 'cron' || undefined}>
         <summary>
           <Chev />
@@ -484,6 +511,14 @@ function useTimes(client: WsClient, cron: string, tz: string) {
     return () => ((on = false), clearTimeout(wait))
   }, [cron, tz])
   return times
+}
+// The hosts whose sandboxes are off; one that has not answered is not among them.
+function useSandboxesOff(client: WsClient, hosts: readonly string[]) {
+  const { known, read } = useViewReads(client.call, 'settings', hosts)
+  useEffect(() => {
+    for (const h of hosts) if (state.hosts.some((x) => x.name === h && x.connected)) void read(h).catch(() => {})
+  }, [hosts.join()])
+  return hosts.filter((h) => known[h] && !known[h].host.sandbox?.on)
 }
 // The run scripts that the picked projects have, on the first connected host of each.
 function useScripts(client: WsClient, repos: readonly Repo[]) {

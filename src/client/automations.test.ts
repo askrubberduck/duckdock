@@ -31,6 +31,7 @@ test('the form gives back every kind of automation whole', () => {
   const prompt = { kind: 'chat', prompt: 'p', agent: 'codex', permission: 'ask' } as const
   const all = [
     base({}),
+    base({ action: { kind: 'run', exec: { scripts: ['test'] }, sandbox: true } }),
     base({ check: { scripts: ['new-pr'] }, action: { ...prompt, model: 'm', effort: 'high', fast: true } }),
     base({
       action: { ...prompt, options: { variant: 'x' } },

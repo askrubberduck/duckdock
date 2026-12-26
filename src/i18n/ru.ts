@@ -5333,6 +5333,7 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.place.folder': 'Папка',
   'auto.act.chat': 'Новый чат',
   'auto.act.run': 'Команда',
+  'auto.act.sandbox': 'Команда в песочнице',
   'auto.act.send': 'Сообщение в чат',
   'auto.act.ticket': 'Билет в фабрику',
   'auto.fact.when': 'Расписание',
@@ -5378,6 +5379,11 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.f.title': 'Заголовок',
   'auto.f.chat': 'Чат',
   'auto.f.exec': 'Скрипт или команда',
+  'auto.f.sandbox': 'В песочнице',
+  'auto.f.sandboxNote':
+    'Каждый запуск получает чистую копию проекта. У команды нет ваших секретов и доступа к хосту. Изменения файлов не сохраняются.',
+  'auto.f.sandboxRepo': 'Песочница работает только с проектами.',
+  'auto.f.sandboxOff': 'Песочницы выключены на {hosts}. Запуск там закончится ошибкой.',
   'auto.f.when': 'Когда',
   'auto.f.minute': 'Минута',
   'auto.f.time': 'Время',
@@ -5406,6 +5412,7 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.sum.ticket': 'билет на линии фабрики',
   'auto.sum.scripts': 'скрипт {names}|скрипты {names}|скрипты {names}',
   'auto.sum.command': 'команда',
+  'auto.sum.sandbox': '{what} в песочнице',
   'auto.tpl.prs': 'Разбор новых PR',
   'auto.tpl.prs.text':
     'Посмотри PR, которые открыли или изменили за последний час. Найди изменения, которые могут нарушить обратную совместимость. Для каждого риска укажи файл и предложи тест. Если таких PR нет, скажи об этом и остановись.',

@@ -106,7 +106,7 @@ export const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
 
 // A call under way in a workspace: whose, on which engine, how far it is, and what ends it.
 export type Run = {
-  by: SessionId
+  by?: SessionId // none: an automation's
   ws: WorkspaceId
   url: string
   ctl: AbortController

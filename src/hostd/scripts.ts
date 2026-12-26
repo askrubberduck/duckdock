@@ -109,25 +109,46 @@ export async function runSteps(
   cap = ms,
   extra?: Record<string, string>,
 ): ReturnType<typeof runNamed> {
+  const used: Record<string, string> = {}
+  return stepsBy(
+    steps,
+    dir,
+    ms,
+    cap,
+    (x) => settings.redact(x, used),
+    async (s, cwd, left) => {
+      const { env, secrets } = settings.scriptEnv(project, s.secrets)
+      Object.assign(used, secrets)
+      const o = await runFile([shell, '-lc', s.command], { cwd, env: { ...env, ...extra }, timeoutMs: left })
+      return { code: o.code, out: o.stdout + o.stderr }
+    },
+  )
+}
+// The steps by run, which gives each one's output and exit code (null: timed out). The automations' sandbox has a run of
+// its own (automation-actions.ts).
+export async function stepsBy(
+  steps: Step[],
+  dir: string,
+  ms: number,
+  cap: number,
+  clean: (s: string) => string,
+  run: (s: Step & { command: string }, cwd: string, left: number) => Promise<{ code: number | null; out: string }>,
+): ReturnType<typeof runNamed> {
   const end = Date.now() + ms,
-    out: string[] = [],
-    used: Record<string, string> = {}
-  const tail = () => settings.redact(out.join('').trim(), used).slice(-4000)
+    out: string[] = []
+  const tail = () => clean(out.join('').trim()).slice(-4000)
   for (const s of steps) {
     let own = ''
     const fail = (how: string, code?: number | null) => ({
       tail: tail(),
-      failed: { name: s.name, how, out: settings.redact(own, used), ...(code !== undefined && { code }) },
+      failed: { name: s.name, how, out: clean(own), ...(code !== undefined && { code }) },
     })
     if (!s.command) return fail('no such script in [scripts.run]')
     const cwd = resolve(dir, s.cwd ?? '.')
     if (!inside(dir, cwd)) return fail(`cwd escapes the checkout: ${s.cwd}`)
-    const { env, secrets } = settings.scriptEnv(project, s.secrets)
-    Object.assign(used, secrets)
-    const left = end - Date.now()
-    const o = await runFile([shell, '-lc', s.command], { cwd, env: { ...env, ...extra }, timeoutMs: Math.max(1, left) })
-    out.push(o.stdout, o.stderr)
-    own = o.stdout + o.stderr
+    const o = await run({ ...s, command: s.command }, cwd, Math.max(1, end - Date.now()))
+    own = o.out
+    out.push(own)
     if (o.code === null) return fail(`timed out after ${cap / 1000} s`, null)
     if (o.code !== 0) return fail(`exit ${o.code}`, o.code)
   }

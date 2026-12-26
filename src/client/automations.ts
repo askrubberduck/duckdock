@@ -231,7 +231,7 @@ export function autoFacts(
           t('auto.fact.model'),
           [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`)].filter(Boolean).join(' · '),
         ]
-      : [t('auto.fact.act'), t(`auto.act.${x.kind}`)],
+      : [t('auto.fact.act'), t(x.kind === 'run' && x.sandbox ? 'auto.act.sandbox' : `auto.act.${x.kind}`)],
     ...(a.check ? [[t('auto.fact.check'), execText(a.check)] satisfies [string, string]] : []),
   ]
 }

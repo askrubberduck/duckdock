@@ -115,7 +115,8 @@ export function createAutomations(
       pump()
     },
     onSession: chats.onSession,
-    // ponytail: a command under way goes on without hostd, as a factory check does; its run reads unknown after.
+    // ponytail: a command under way goes on without hostd, as a factory check does (one in a sandbox stops); its run
+    // reads unknown after.
     stop: () => void (down = true),
     // The host left duckdock, or its database came from another machine's archive.
     forget() {

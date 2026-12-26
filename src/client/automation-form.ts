@@ -24,6 +24,7 @@ export type AutoForm = {
   slot: Slot
   permission: PermissionMode
   exec: ExecForm
+  sandbox: boolean
   session: SessionId | null
   check: ExecForm | null
 }
@@ -45,6 +46,7 @@ export const blankForm = (slot: Slot): AutoForm => ({
   slot,
   permission: 'auto',
   exec: NO_EXEC,
+  sandbox: false,
   session: null,
   check: null,
 })
@@ -70,7 +72,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       slot: slotOf(x),
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
-    ...(x.kind === 'run' && { exec: execForm(x.exec) }),
+    ...(x.kind === 'run' && { exec: execForm(x.exec), sandbox: !!x.sandbox }),
     ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
     check: a.check ? execForm(a.check) : null,
   }
@@ -83,6 +85,9 @@ export const placeOf = (f: Pick<AutoForm, 'act' | 'place'>) =>
 // Whether the scripts are what runs: a folder can hold a project of its own, so those that it has stay till taken off.
 export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
   place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
+// A sandbox gets the files that git sees, so only a repository can run in one. The switch keeps its place meanwhile.
+export const inSandbox = (f: Pick<AutoForm, 'act' | 'place' | 'sandbox'>) =>
+  f.sandbox && f.act === 'run' && placeOf(f) === 'repo'
 // was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
 export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
   const name = f.name.trim(),
@@ -138,7 +143,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         : f.act === 'send'
           ? { kind: 'send', session: f.session!, text }
           : f.act === 'run'
-            ? { kind: 'run', exec: run! }
+            ? { kind: 'run', exec: run!, ...(inSandbox(f) && { sandbox: true }) }
             : { kind: 'ticket', title: f.title.trim(), body: text },
   }
 }
@@ -150,7 +155,7 @@ export function sumText(
 ): string {
   if (!a.on) return t('auto.sum.off')
   const { action: x } = a,
-    what =
+    act =
       x.kind === 'chat'
         ? t('auto.sum.chat', { agent: AGENT_NAME[x.agent] })
         : x.kind === 'send'
@@ -159,7 +164,8 @@ export function sumText(
             ? t('auto.sum.ticket')
             : 'scripts' in x.exec
               ? tn('auto.sum.scripts', x.exec.scripts.length, { names: x.exec.scripts.join(', ') })
-              : t('auto.sum.command')
+              : t('auto.sum.command'),
+    what = x.kind === 'run' && x.sandbox ? t('auto.sum.sandbox', { what: act }) : act
   return [
     t('auto.sum.line', {
       when: scheduleText(a),

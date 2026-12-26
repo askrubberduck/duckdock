@@ -70,7 +70,8 @@ const action = z.discriminatedUnion(
       fast: bool.optional(),
       options: z.record(z.string(), str, TABLE).optional(),
     }),
-    z.strictObject({ kind: z.literal('run'), exec }),
+    // sandbox: the check and the command, in a container of the run's own (sessions-sandbox.ts)
+    z.strictObject({ kind: z.literal('run'), exec, sandbox: bool.optional() }),
     // to one chat of the one host it names
     z.strictObject({ kind: z.literal('send'), session: sessionId, text: chars(1, MAX_SEND) }),
     // a ticket in the project's tracker, then on its factory line
@@ -111,6 +112,9 @@ export const automation = z
     },
     { error: 'one host for a message or a ticket, and a repository for a ticket' },
   )
+  .refine((a) => a.action.kind !== 'run' || !a.action.sandbox || a.places.every((p) => p.kind === 'repo'), {
+    error: 'a repository for a sandbox: it gets the files that git sees',
+  })
 export type Automation = z.infer<typeof automation>
 
 const automations = z.array(automation).max(MAX_AUTOMATIONS)
@@ -126,7 +130,17 @@ const drafted = z.discriminatedUnion(
     z
       .strictObject({ kind: z.literal('send'), text: chars(1, MAX_SEND) })
       .describe('Send this text to the chat that you are in'),
-    z.strictObject({ kind: z.literal('run'), exec }).describe('Run scripts, or a command'),
+    z
+      .strictObject({
+        kind: z.literal('run'),
+        exec,
+        sandbox: bool
+          .describe(
+            "Run in a sandbox: a clean copy of the project, without the project's secrets or the host's files. Its changes are dropped. Only for a project with a git remote",
+          )
+          .optional(),
+      })
+      .describe('Run scripts, or a command'),
     z
       .strictObject({ kind: z.literal('ticket'), title: chars(1, 255), body: chars(0, 30_000) })
       .describe("Make a ticket in the project's tracker and put it on its factory line"),

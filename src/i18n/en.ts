@@ -5317,6 +5317,7 @@ export const en = {
   'auto.place.folder': 'Folder',
   'auto.act.chat': 'New chat',
   'auto.act.run': 'Command',
+  'auto.act.sandbox': 'Command in a sandbox',
   'auto.act.send': 'Message to a chat',
   'auto.act.ticket': 'Factory ticket',
   'auto.fact.when': 'Schedule',
@@ -5362,6 +5363,11 @@ export const en = {
   'auto.f.title': 'Title',
   'auto.f.chat': 'Chat',
   'auto.f.exec': 'Script or command',
+  'auto.f.sandbox': 'In a sandbox',
+  'auto.f.sandboxNote':
+    'Each run gets a clean copy of the project. The command has no secrets of yours and no access to the host. Its file changes are not kept.',
+  'auto.f.sandboxRepo': 'A sandbox works only with projects.',
+  'auto.f.sandboxOff': 'Sandboxes are off on {hosts}. A run there will fail.',
   'auto.f.when': 'When',
   'auto.f.minute': 'Minute',
   'auto.f.time': 'Time',
@@ -5390,6 +5396,7 @@ export const en = {
   'auto.sum.ticket': 'a ticket on the factory line',
   'auto.sum.scripts': 'the script {names}|the scripts {names}',
   'auto.sum.command': 'a command',
+  'auto.sum.sandbox': '{what} in a sandbox',
   'auto.tpl.prs': 'Review of new PRs',
   'auto.tpl.prs.text':
     'Look at the pull requests opened or changed since the last hour. Find changes that can break backward compatibility. For each risk, name the file and suggest a test. If there are no such pull requests, say so and stop.',
