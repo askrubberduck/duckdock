@@ -248,9 +248,10 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   gets no text of the event.
 - What happens on GitHub or GitLab can start an automation on one host. The host asks for it with your own `gh` or
   `glab` login. It opens no port, and a repository needs no webhook.
-- By default only a PR or an issue of the repository's members counts: on GitHub the owner, members and
-  collaborators, on GitLab Developer and up. You can also choose only yourself, or anyone. With anyone, the text
-  of strangers reaches the agent: the form warns you.
+- By default only a PR or an issue of those who may write to the repository counts: on GitHub the write role and up, on
+  GitLab Developer and up. GitHub shows the roles only to a login that may write itself. With another login, only your
+  own PRs and issues count. You can also choose only yourself, or anyone. With anyone, the text of strangers reaches the
+  agent: the form warns you.
 - A chat for a member's PR works on the code of the PR, in a worktree of its own. The project's setup script and the
   agent's hooks run there. For the PR of anyone else the worktree is on the base branch: the code of a stranger does not
   run by itself.

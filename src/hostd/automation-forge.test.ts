@@ -22,7 +22,6 @@ const pr = (number: number, sha: string, o: object = {}) => ({
   createdAt: new Date(Date.now() + 1000).toISOString(),
   updatedAt: new Date(Date.now() + 1000).toISOString(),
   state: 'OPEN',
-  authorAssociation: 'MEMBER',
   author: { login: 'ann' },
   labels: { nodes: [] },
   isDraft: false,
@@ -32,7 +31,15 @@ const pr = (number: number, sha: string, o: object = {}) => ({
   isCrossRepository: false,
   ...o,
 })
-const answer = (repository: object) => gh.apiIs({ data: { viewer: { login: 'me' }, repository } })
+// ann may write to it; bob, a member of the organization, may not.
+const may = (login: string, permission: string) => ({ edges: [{ permission, node: { login } }] })
+const answer = (repository: object) =>
+  gh.apiIs({
+    data: {
+      viewer: { login: 'me' },
+      repository: { viewerPermission: 'WRITE', a0: may('ann', 'WRITE'), a1: may('bob', 'READ'), ...repository },
+    },
+  })
 const prsAre = (...nodes: object[]) => answer({ pullRequests: { nodes } })
 
 // Else a restart or a first look floods the host, a stranger's PR reaches an agent, or an automation answers its own
@@ -87,7 +94,7 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
     await looked()
 
     const first = await push(2, 'one'),
-      stranger = pr(3, await push(3, 'x'), { authorAssociation: 'NONE' })
+      stranger = pr(3, await push(3, 'x'), { author: { login: 'bob' } })
     prsAre(pr(2, first), stranger, old)
     const [run] = (await ended(1)) as [AutomationRun]
     expect(run).toMatchObject({ source: 'forge', state: 'ok', item: { kind: 'pr', id: '2' } })
