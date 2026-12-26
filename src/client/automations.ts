@@ -13,6 +13,7 @@ import {
   type MachineId,
   originKey,
   type RunState,
+  RUN_RAN,
   samePlace,
 } from '../protocol.ts'
 import { atText, scheduleText } from './automation-when.ts'
@@ -30,6 +31,7 @@ export type AutoRow = {
   a: Automation
   state: AutoState
   hosts: string[] // the known hosts that it runs on
+  why?: HostRun // the run that the state comes from
   runs: HostRun[] // newest first
   next?: number
 }
@@ -62,6 +64,7 @@ export function lookRuns(host: string, runs: readonly AutomationRun[], hosts: re
     return { ...r, host, look: s && waits(s) ? 'wait' : s?.limit ? 'limit' : r.state }
   })
 }
+const isRan = (s: RunState) => RUN_RAN.some((x) => x === s)
 const newest = (a: AutomationRun, b: AutomationRun) => b.at - a.at || b.id - a.id
 
 export function autoRows(
@@ -75,31 +78,49 @@ export function autoRows(
     // a host that it left says nothing of it any more, nor does one that is down of its next time
     const at = known.filter((k) => on(k) ?? true),
       mine = runs.filter((r) => r.automation === a.id && at.some((k) => k.name === r.host)),
-      here = at.flatMap((k) => k.here.filter((x) => x.id === a.id).map((x) => ({ ...x, up: k.up })))
+      here = at.flatMap((k) => k.here.filter((x) => x.id === a.id).map((x) => ({ ...x, host: k.name, up: k.up })))
     const next = Math.min(...here.flatMap((x) => (x.up ? (x.next ?? []) : [])))
     return {
       a,
       hosts: known.filter(on).map((k) => k.name),
       runs: mine,
-      state: stateOf(
+      ...stateOf(
         a,
         mine,
-        here.some((x) => x.stopped.length),
+        here.flatMap(({ host, stopped }) => stopped.map((place) => ({ host, place }))),
       ),
       ...(a.on && next < Infinity && { next }),
     }
   })
 }
-function stateOf(a: Automation, runs: readonly HostRun[], stopped: boolean): AutoState {
-  if (a.draft) return 'draft'
-  if (runs.some((r) => r.look === 'wait')) return 'wait'
-  if (stopped) return 'hold'
-  const under = (['running', 'starting', 'queued', 'limit'] as const).find((k) => runs.some((r) => r.look === k))
-  if (under || !a.on) return under ?? 'off'
+// stopped: the places that stand still, by host.
+function stateOf(
+  a: Automation,
+  runs: readonly HostRun[],
+  stopped: readonly Pick<HostRun, 'host' | 'place'>[],
+): Pick<AutoRow, 'state' | 'why'> {
+  if (a.draft) return { state: 'draft' }
+  const first = (from: readonly HostRun[], ...looks: RunLook[]) => {
+    for (const state of looks) {
+      const why = from.find((r) => r.look === state)
+      if (why) return { state, why }
+    }
+    return undefined
+  }
   // the last run that ran in each place that it still has: a skip after a failure does not end it
   const ran = runs.filter((r) => r.look !== 'skipped' && a.places.some((p) => samePlace(p, r.place))),
     last = ran.filter((r, i) => ran.findIndex((x) => x.host === r.host && samePlace(x.place, r.place)) === i)
-  return (['error', 'unknown', 'ok'] as const).find((k) => last.some((r) => r.look === k)) ?? runs[0]?.look ?? 'fresh'
+  const wait = first(runs, 'wait')
+  if (wait) return wait
+  // its last failure, while the human's new try is under way too
+  if (stopped.length)
+    return {
+      state: 'hold',
+      why: runs.find((r) => isRan(r.state) && stopped.some((x) => x.host === r.host && samePlace(x.place, r.place))),
+    }
+  const under = first(runs, 'running', 'starting', 'queued', 'limit')
+  if (under || !a.on) return under ?? { state: 'off' }
+  return first(last, 'error', 'unknown', 'ok') ?? (runs[0] ? { state: runs[0].look, why: runs[0] } : { state: 'fresh' })
 }
 
 // The list's groups, in order; q narrows by name.

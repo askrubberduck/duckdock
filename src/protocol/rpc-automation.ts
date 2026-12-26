@@ -19,7 +19,7 @@ export interface AutomationMethods {
   // The next times of a schedule, at most 3, for the human who writes it: hostd owns the rules of cron.
   'automation.next': { times: number[] }
   // How each automation stands here, and with id its journal, newest first; without it, for each one in each place
-  // its newest run, the newest that was not skipped, and those under way. A change sends automations.
+  // the newest that ran, the newest skipped, and those under way. A change sends automations.
   'automation.runs': { automations: AutomationHere[]; runs: AutomationRun[] }
   // The human's «Run now», in each of its places, turned off or not. kind absent: this host does not have it. The same
   // rid on several hosts makes their runs one event.

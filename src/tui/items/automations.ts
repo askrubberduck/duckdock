@@ -113,7 +113,7 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     id && m.hosts.find((h) => h.name === host)?.sessions.some((s) => s.id === id) ? key(host, id) : undefined
   const opens = (k: Key | undefined) => (k ? { keep: true, run: () => a.openChat(k) } : undefined)
   const drafter = m.hosts.map((h) => chat(h.name, r.a.draft)).find(Boolean),
-    bad = r.state === 'hold' || r.state === 'error' ? runs.find((x) => x.look === 'error' && x.note) : undefined
+    bad = autoNeeds(r) ? r.why : undefined
   const out: Item[] = [
     line(`${glyph} ${t(`auto.state.${r.state}`)}`, C[role]),
     ...(autoNeeds(r) ? text(autoNote(r.state), C.dim) : []),

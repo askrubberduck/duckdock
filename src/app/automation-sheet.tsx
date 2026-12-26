@@ -12,7 +12,6 @@ import {
   eventsOf,
   eventTime,
   eventWord,
-  type HostRun,
   hostsText,
   placeText,
   type Repo,
@@ -149,7 +148,6 @@ export function AutomationSheet({
       </dl>
       <Notice
         row={row}
-        runs={runs}
         repos={repos}
         again={start}
         edit={live && !isRemote ? edit : undefined}
@@ -185,15 +183,13 @@ export function AutomationSheet({
 
 // What needs the human: a draft to accept, a chat that asks, a failure.
 function Notice({
-  row: { a, state: k },
-  runs,
+  row: { a, state: k, why: bad },
   repos,
   again,
   edit,
   openChat,
 }: {
   row: AutoRow
-  runs: readonly HostRun[]
   repos: readonly Repo[]
   again: () => void
   edit?: () => void
@@ -219,7 +215,6 @@ function Notice({
       </div>
     )
   }
-  const bad = runs.find((r) => r.look === (k === 'hold' ? 'error' : k))
   if (k === 'wait') {
     const s = bad && chatOf(bad.host, bad.session)
     return (

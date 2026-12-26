@@ -187,7 +187,8 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
                     (x) =>
                       x.automation === r.automation
                       && samePlace(x.place, r.place)
-                      && (x.state === 'skipped') === (r.state === 'skipped'),
+                      && (x.state === 'skipped') === (r.state === 'skipped')
+                      && !active.includes(x.state),
                   ) === i,
               ),
         ),
