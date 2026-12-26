@@ -22,7 +22,7 @@ import { AGENTS, type AgentKind } from '../protocol.ts'
 import { useHostUsage } from './hooks/use-host-usage.ts'
 import { LimitId, ProviderUsage } from './provider-limits.tsx'
 import { UsageBar } from './report.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Loading } from './ui/ui.tsx'
 import { consoleOf, updatedText } from './usage.tsx'
 
 // A reading worth a row: a known account, or limits read without one.
@@ -94,13 +94,7 @@ export function Accounts({
             {notes.join(' · ')}
           </p>
         )}
-        {!ready ? (
-          <p className="muted">{t('common.loading')}</p>
-        ) : !entries.length ? (
-          <p className="muted">{t('accounts.empty')}</p>
-        ) : (
-          groups(entries)
-        )}
+        {!ready ? <Loading on /> : !entries.length ? <Empty>{t('accounts.empty')}</Empty> : groups(entries)}
       </div>
     </section>
   )

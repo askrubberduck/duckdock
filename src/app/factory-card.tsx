@@ -36,6 +36,7 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
+import { Icon } from './ui/icons.tsx'
 import { Select } from './ui/menu.tsx'
 import { IconButton, Tabs, Loading } from './ui/ui.tsx'
 
@@ -269,7 +270,11 @@ export function ticketCard({
                         className="link muted"
                         onClick={() => links.git(url, p.host)}
                       >
-                        {url}
+                        {url}{' '}
+                        <Icon
+                          name="arrowUpRight"
+                          size={12}
+                        />
                       </button>
                     )}
                     {c && (

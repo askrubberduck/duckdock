@@ -325,6 +325,7 @@ export function Sec({
   title,
   note,
   head,
+  save,
   children,
   className = '',
 }: {
@@ -332,6 +333,7 @@ export function Sec({
   title?: ReactNode // none: no header (a section a deep link scrolls to)
   note?: ReactNode
   head?: ReactNode
+  save?: Save
   children: ReactNode
   className?: string
 }) {
@@ -342,10 +344,12 @@ export function Sec({
       id={`sec-${id}`}
       className={`section ${className}`}
     >
-      {(title || head) && (
+      {(title || head || save) && (
         <header>
           <b>{title}</b>
           {note && <span className="muted">{note}</span>}
+          {save && !head && <span className="grow" />}
+          {save && <Mark s={save} />}
           {head}
         </header>
       )}
@@ -389,7 +393,7 @@ export function Row({
 }: {
   id: string
   icon?: IconName
-  title: string
+  title: ReactNode
   desc?: ReactNode
   hint?: string
   tag?: ReactNode

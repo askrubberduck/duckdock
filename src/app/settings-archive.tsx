@@ -20,16 +20,18 @@ import { AutoField, DaysField, Err, Mark, Row, Sec, UnitField, useSave } from '.
 import { shelfOp } from './shared.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
 
 export function ArchivePage({
   client,
   dock,
   save,
+  initSub,
 }: {
   client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'archiveRestore' | 'removeHost' | 'call' | 'on'>
   dock?: DockSettings
   save: (patch: unknown) => Promise<unknown>
+  initSub?: 'backups' | 'retention'
 }) {
   const [status, setStatus] = useState(client.archive)
   useEffect(() => {
@@ -44,7 +46,8 @@ export function ArchivePage({
   const [pick, setPick] = useState<string | null>(null) // the host whose Restore to… lists its targets
   const [ask, setAsk] = useState<{ from: string; to: RestoreTarget } | null>(null)
   const [restoring, setRestoring] = useState<string | null>(null)
-  const [sub, setSub] = useState<'backups' | 'retention'>('backups')
+  const [sub, setSub] = useState<'backups' | 'retention'>(initSub ?? 'backups')
+  useEffect(() => void (initSub && setSub(initSub)), [initSub])
   const restore = (from: string, to: string) => (
     setRestoring(from),
     rs
@@ -352,13 +355,11 @@ export function ArchivePage({
                             className="line-row"
                           >
                             <span className="mono grow">{p}</span>
-                            <button
-                              className="icon-btn"
-                              aria-label={`${t('common.remove')} ${p}`}
+                            <IconButton
+                              icon="x"
+                              label={`${t('common.remove')} ${p}`}
                               onClick={() => void setPaths(paths.filter((x) => x !== p))}
-                            >
-                              ✕
-                            </button>
+                            />
                           </div>
                         ))}
                         <div className="hrow gap-2">

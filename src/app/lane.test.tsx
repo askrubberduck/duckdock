@@ -136,7 +136,7 @@ test("a review round card is one line (its findings counted, a click away); its 
   const line = html(<EventCard c={{ k: 'review', ts: r1!.ts, r: r1! }} />) // an open finding too: closed
   expect(line).toContain('Review r1')
   expect(line).toContain('codex-reviewer')
-  expect(line).toContain('CHANGES')
+  expect(line).toContain('Changes')
   expect(line).toContain('1 fixed · 1 open')
   expect(line).not.toContain('class="eb"')
   const h = html(<Findings r={r1!} />) // what a click opens
@@ -149,7 +149,7 @@ test("a review round card is one line (its findings counted, a click away); its 
   expect(h).toContain('href="https://github.com/me/demo/pull/48#pullrequestreview-1"')
   const h2 = html(<EventCard c={{ k: 'review', ts: r2!.ts, r: r2! }} />) // all clear: one line
   expect(h2).toContain('changed since r1: 2 files')
-  expect(h2).toContain('APPROVE')
+  expect(h2).toContain('Approve')
   expect(h2).not.toContain('class="eb"')
 })
 

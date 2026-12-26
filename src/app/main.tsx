@@ -63,7 +63,6 @@ import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
 import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
-import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { LaneSide } from './lane.tsx'
 import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
@@ -634,8 +633,6 @@ function App({ client }: { client: WsClient }) {
     settings: () => settings(),
     palette: (q) => setDialog({ k: 'palette', q }),
     addProject: () => addProject(),
-    newWsIn,
-    canAddWs,
     addable,
     newWs,
     newChat: newChatOf,
@@ -1123,7 +1120,6 @@ function App({ client }: { client: WsClient }) {
           curH={curH}
           curHost={curHost}
           otherN={otherN}
-          here={here}
           needs={needs}
           others={others}
           connecting={connecting}

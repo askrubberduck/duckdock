@@ -11,6 +11,7 @@ import { t } from '../i18n/index.ts'
 import { type FactoryItem, waitOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { type FactoryProject } from './factory-parts.tsx'
+import { AgentGlyph } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { IconButton, InBody } from './ui/ui.tsx'
 
@@ -69,7 +70,15 @@ const Row = ({ r }: { r: InspectRow }) => (
     <span className="muted">{r.label}</span>
     <span className={r.tone}>
       {r.mark && <b>{r.mark} </b>}
-      {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${AGENT_NAME[r.agent]} `}</span>}
+      {r.agent && (
+        <>
+          <AgentGlyph
+            agent={r.agent}
+            size={12}
+          />{' '}
+          {`${AGENT_NAME[r.agent]} `}
+        </>
+      )}
       {r.text}
     </span>
   </div>

@@ -29,6 +29,7 @@ const AutoDot = ({ k }: { k: AutoState }) => (
     className={`dot ${AUTO_LOOK[k].role}${k === 'running' || k === 'starting' ? ' running' : ''}`}
     role="img"
     aria-label={t(`auto.state.${k}`)}
+    title={t(`auto.state.${k}`)}
   />
 )
 // What a row says at its end: what needs the human, else when it runs next.

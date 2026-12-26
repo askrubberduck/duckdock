@@ -59,7 +59,7 @@ test('a project line on the mock: the map, a ticket by its click and by its key,
   expect(html(path('check/audit'))).toContain('The condition does not hold: Label ui')
 
   // the rows keep the ticket
-  await act(async () => m.find((e) => e.props.label === t('line.views'))!.props.onChange('rows'))
+  await act(async () => m.find((e) => e.props.children === t('line.tickets') && e.props.onClick)!.props.onClick())
   await m.settle()
   expect(ticket('ENG-163').props['aria-pressed']).toBe(true)
   expect(states()[0]).toBe('now')

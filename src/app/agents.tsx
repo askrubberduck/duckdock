@@ -33,7 +33,7 @@ import { Err, Mark, Row, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { Tab, Tabs } from './ui/ui.tsx'
+import { Loading, Tab, Tabs } from './ui/ui.tsx'
 
 export type AgentTab = AgentKind | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'typesafe']
@@ -117,7 +117,15 @@ function HostAgent({
   toAccounts?: () => void
 }) {
   const { v, hs, err, setHost, reload } = useHostSettings(client, h)
-  if (!hs) return err ? <Err e={err} /> : <div className="muted">{t('common.loading')}</div>
+  if (!hs)
+    return err ? (
+      <Err
+        e={err}
+        retry={reload}
+      />
+    ) : (
+      <Loading on />
+    )
   return (
     <>
       <Err e={err} />

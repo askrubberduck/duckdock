@@ -32,12 +32,14 @@ export const TERMS: Record<PageK, () => string[]> = {
     'line numbers gutter',
   ],
   notifications: () => [
+    t('settings.app.push'),
     t('settings.app.notifyApproval'),
     t('settings.app.notifyTurn'),
     t('settings.app.notify'),
     t('settings.app.notifyScript'),
+    t('settings.app.notifyBoard'),
     lab('automations') ? t('settings.app.notifyAuto') : '',
-    'notify',
+    'notify push',
   ],
   appearance: () => [
     t('settings.app.theme'),
@@ -128,9 +130,11 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('devices.paired'),
     t('devices.revoke'),
     t('devices.term'),
+    t('devices.screen'),
   ],
   agents: () => [
     AGENTS.join(' '),
+    'typesafe',
     t('settings.plan'),
     'plan mode',
     t('settings.newChats'),
@@ -180,7 +184,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('spawn.agents'),
     t('spawn.max'),
     t('task.title'),
-    'subchats spawn subagents agents start tasks подчаты',
+    t('task.routing'),
+    'subchats spawn subagents agents start tasks routing подчаты',
   ],
   git: () => [
     t('settings.git.tokens'),
@@ -214,6 +219,9 @@ export const HOST_TERMS: Record<HostTab, () => string[]> = {
     'browser tunnel socks',
     t('settings.adv.tools'),
     'git gh tmux version tools',
+    t('settings.page.groups'),
+    t('autoUpdate.title'),
+    t('archive.keepHost'),
     t('sandbox.title'),
     'sandbox docker gvisor container',
     ...(lab('borrow') ? [t('lend.title'), t('lend.on'), t('lend.boxes'), 'lend remote power cpu'] : []),
@@ -294,7 +302,18 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
         ]
       : []),
     t('spawn.title'),
+    t('task.title'),
+    t('task.routing'),
     t('settings.project.effective'),
-    'prompt instructions plan style layout feed',
+    'prompt instructions plan style layout feed tasks routing',
   ],
 }
+
+export const GIT_HOST_TERMS = () => [
+  t('settings.git.tokens'),
+  ...TOKEN_FORGES.flatMap((f) => [FORGES[f].name, ...FORGE_TOKENS[f].env]),
+  t('settings.project.branchPrefix'),
+  'branch prefix',
+  t('settings.git.signingHint'),
+  'signing sign gpg ssh key commit.gpgsign',
+]

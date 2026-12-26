@@ -5,7 +5,7 @@ import { prWords } from '../client/look.ts'
 import { setupText } from '../client/store.ts'
 import { checksSum, type mergedSum, type TaskRepo } from '../client/task-folder.ts'
 import { t } from '../i18n/index.ts'
-import { DOT, PrBadge, Spin } from './pr-parts.tsx'
+import { PrBadge, Spin } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Stat } from './ui/ui.tsx'
 
@@ -25,7 +25,7 @@ export function TaskHead({ trees }: Pick<TaskPanel, 'trees'>) {
       <span className="xs flex-none">{prs}</span>
       {checks && (
         <span className="xs muted hstack gap-2 flex-none">
-          <span className={`dot ${DOT[checks.role] ?? 'hollow'}`} />
+          <span className={`dot ${checks.role}`} />
           {checks.text}
         </span>
       )}

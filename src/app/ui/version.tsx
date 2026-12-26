@@ -156,6 +156,8 @@ export function Version({
         {v.state === 'done' && (
           <span
             className="ok-ring"
+            role="img"
+            aria-label={t('install.done')}
             title={t('install.done')}
           >
             <Ring glyph="check" />

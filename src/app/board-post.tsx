@@ -253,7 +253,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
                 <button
                   key={o.label}
                   role="radio"
-                  className={`btn sm${i === 0 || picked === o.label ? ' accent' : ''}`}
+                  className={`btn sm${picked === undefined && i === 0 ? ' accent' : ''}`}
                   aria-checked={picked === o.label}
                   disabled={picked !== undefined}
                   title={[`${i + 1}`, o.description].filter(Boolean).join(' · ')}

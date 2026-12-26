@@ -57,7 +57,7 @@ export function childMenu({ chat, list, archiving }: ChildMenuModel, a: ChildMen
       alt: () => a.tab(r),
       end: (
         <span className="mi-acts">
-          {opens && btn('widthFull', t('sub.tab'), () => a.tab(r))}
+          {opens && btn('panelRight', t('sub.tab'), () => a.tab(r))}
           {r.kind === 'agent'
             ? [
                 r.call && btn('messageSquare', t('sub.show'), () => a.show(r.call!)),

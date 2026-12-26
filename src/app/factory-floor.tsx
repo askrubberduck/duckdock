@@ -15,7 +15,7 @@ import type { FactoryProject } from './factory-parts.tsx'
 import { chipDrag, chipOf } from './factory-pool.ts'
 import { reduced } from './prefs.ts'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { pastMiddle, Tabs } from './ui/ui.tsx'
 
 // Render functions, not components: the screen's tests read their elements (factory-harness.tsx); their state is the
@@ -418,7 +418,7 @@ export function board({
                 data-lane={p.id}
                 onClick={() => setUi((u) => ({ ...u, shut: off ? u.shut.filter((x) => x !== pk) : [...u.shut, pk] }))}
               >
-                <span className="faint">{off ? '▸' : '▾'}</span>
+                <Chev />
                 <i
                   className="pc"
                   style={pcOf(pc)}

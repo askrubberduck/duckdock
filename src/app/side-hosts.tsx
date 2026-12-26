@@ -184,6 +184,7 @@ export function HostSwitch({
             className={`dot ${hostSt(curH).dot}`}
             role="img"
             aria-label={hostSt(curH).word}
+            title={hostSt(curH).word}
           />
         )}
         <span className="mono strong trunc">{curHost}</span>

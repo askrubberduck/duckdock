@@ -110,7 +110,12 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | 
       >
         {nav}
         <span className="phead-title">
-          <span className={`dot ${hostSt(wsRow.host).dot}`} />
+          <span
+            className={`dot ${hostSt(wsRow.host).dot}`}
+            role="img"
+            aria-label={hostSt(wsRow.host).word}
+            title={hostSt(wsRow.host).word}
+          />
           <span className="trunc">{wsLabel(wsRow.ws)}</span>
           <span className="meta">{wsRow.host.name}</span>
         </span>
@@ -165,7 +170,14 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | 
           on={on === 'run'}
           onClick={() => phoneTab?.('run')}
         >
-          {wsRow.ws.running ? <span className="dot ok" /> : null}
+          {wsRow.ws.running ? (
+            <span
+              className="dot ok"
+              role="img"
+              aria-label={t('mark.working')}
+              title={t('mark.working')}
+            />
+          ) : null}
           {t('dock.run')}
         </Tab>
         {screen && (

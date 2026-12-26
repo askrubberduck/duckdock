@@ -83,7 +83,15 @@ export function useVault(client: Call) {
 
 // The whole page: the shared list, the vault's files, a host's effective values (its tab Environment's). copy: a moved
 // panel's copy, all of the shared list read-only.
-export function EnvAll({ client, copy }: { client: WsClient; copy: boolean }) {
+export function EnvAll({
+  client,
+  copy,
+  initSub,
+}: {
+  client: WsClient
+  copy: boolean
+  initSub?: 'vars' | 'files' | 'eff'
+}) {
   const vault = useVault(client)
   const [views, setViews] = useState<Record<string, HostEnv>>({})
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -107,7 +115,8 @@ export function EnvAll({ client, copy }: { client: WsClient; copy: boolean }) {
     views,
   })
   const reload = () => (void vault.load(), loadViews())
-  const [sub, setSub] = useState<'vars' | 'files' | 'eff'>('vars')
+  const [sub, setSub] = useState<'vars' | 'files' | 'eff'>(initSub ?? 'vars')
+  useEffect(() => void (initSub && setSub(initSub)), [initSub])
   const [adding, setAdding] = useState(false)
   // the list emptied: its own add form shows, so the head's one closes
   useEffect(() => void (rows.length || setAdding(false)), [rows.length])

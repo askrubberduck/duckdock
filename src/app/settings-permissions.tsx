@@ -172,10 +172,10 @@ export function PermissionsPage({
               <button
                 type="button"
                 className="btn ghost sm"
-                aria-label={`${t('archive.own')}: ${ruleText(r)}`}
+                aria-label={`${t('env.own')}: ${ruleText(r)}`}
                 onClick={() => openRule(draftOf(r), x.k)}
               >
-                {t('archive.own')}
+                {t('env.own')}
               </button>
               {x.at === 'over' && (
                 <button

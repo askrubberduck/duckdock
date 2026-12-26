@@ -31,7 +31,10 @@ export function MarkGlyph({
 
   if (!m)
     return (
-      <span className="glyph">
+      <span
+        className="glyph"
+        {...(released ? { role: 'img', title: t('status.released'), 'aria-label': t('status.released') } : {})}
+      >
         <span className={`dot ${released ? 'released' : 'hollow idle'}`} />
       </span>
     )

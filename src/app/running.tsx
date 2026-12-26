@@ -11,7 +11,7 @@ import type { Session } from '../protocol.ts'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
 
@@ -212,7 +212,7 @@ export function RunningStrip({
                 aria-expanded={ended}
                 onClick={() => setEnded(!ended)}
               >
-                {ended ? '▾' : '▸'} {t('tasks.ended', { n: done.length })}
+                <Chev /> {t('tasks.ended', { n: done.length })}
               </button>
             </div>
           )}

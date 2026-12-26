@@ -738,3 +738,21 @@ html:is(.phone, .tablet) .run-details {
   display: inline-flex;
   color: var(--warn);
 }
+
+.cm-card {
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.cm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+}
+.cm-text {
+  padding: var(--sp-2) 10px;
+}

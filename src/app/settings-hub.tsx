@@ -12,7 +12,7 @@ import type { WsClient } from './app-types.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog } from './ui/ui.tsx'
+import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 export function HubPage({
   api,
@@ -156,7 +156,7 @@ export function HubPage({
               ))}
             </List>
           )}
-          {check && !check.members.length && <p className="muted">{t('hub.noMembers')}</p>}
+          {check && !check.members.length && <Empty>{t('hub.noMembers')}</Empty>}
           <p className="muted">{t('hub.key')}</p>
           <div>
             <button

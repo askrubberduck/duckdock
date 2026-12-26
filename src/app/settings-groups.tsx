@@ -14,7 +14,7 @@ import { AUTO_UPDATE_FORMAT, type DockSettings, type GroupId, onGroup, readsLibr
 import type { WsClient } from './app-types.ts'
 import { AutoUpdateRow } from './auto-update.tsx'
 import { GroupFolders } from './settings-folders.tsx'
-import { AutoField, Ctx, Err, Row, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Ctx, Err, Mark, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Toggles } from './ui/menu.tsx'
@@ -71,9 +71,10 @@ export function GroupsPage({
       head={
         <>
           <span className="grow" />
+          <Mark s={s} />
           <button
             className="btn solid sm"
-            disabled={!groups || s.busy}
+            disabled={!groups || s.busy || c?.copy}
             onClick={() => void add()}
           >
             {t('groups.new')}
@@ -109,7 +110,10 @@ export function GroupsPage({
                 names(r.vars, true),
               ]}
               body={
-                <>
+                <fieldset
+                  className="host-page"
+                  disabled={c?.copy}
+                >
                   <AutoField
                     key={blank}
                     label={t('groups.name')}
@@ -197,7 +201,7 @@ export function GroupsPage({
                       </button>
                     </div>
                   )}
-                </>
+                </fieldset>
               }
             />
           ))}

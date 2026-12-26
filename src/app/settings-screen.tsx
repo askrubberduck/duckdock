@@ -20,7 +20,7 @@ import { Err, Mark, Row, Sec, UnitField, useLoad, useSave, useStatus } from './s
 import { isRemote } from './tauri.ts'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg, Select } from './ui/menu.tsx'
-import { asked, ConfirmDialog, Loading } from './ui/ui.tsx'
+import { asked, ConfirmDialog, Empty, Loading } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
 export function ScreenPage({
@@ -138,7 +138,7 @@ function Profiles({ client, h }: { client: Pick<Client, 'call'>; h: HostState })
         retry={err ? reload : undefined}
       />
       <Loading on={!list && !err} />
-      {list && !list.length && <p className="muted">{t('screen.set.profilesNone')}</p>}
+      {list && !list.length && <Empty>{t('screen.set.profilesNone')}</Empty>}
       {!!list?.length && (
         <List
           label={t('screen.set.profiles')}
