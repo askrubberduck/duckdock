@@ -28,7 +28,7 @@ import {
   workspaceId,
 } from './params-base-schema.ts'
 import { MAX_WAIT_SEC, type Method } from './protocol.ts'
-import { bool, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+import { bool, boxChoice, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 export const SESSION_PARAMS = {
   'session.create': sessionOpts
@@ -40,6 +40,7 @@ export const SESSION_PARAMS = {
       prompt: str.optional(),
       images: images.optional(),
       files: files.optional(),
+      box: boxChoice.optional(),
       // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host;
       // again: a decided plan, handed off once more
       from: sessionId.optional(),
@@ -57,6 +58,7 @@ export const SESSION_PARAMS = {
     fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     plan: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     readOnly: bool.optional(), // a subchat's (Session.readOnly): its agent restarts with it
+    box: boxChoice.optional(), // Session.box; {}: on the chat's host, no sandbox
     aside: rule<false>('false', (v) => v === false).optional(), // Keep: an aside becomes a plain subchat
     keepWarm: bool.optional(), // Session.keepWarm, alone: no agent restart
     // A bad key is the table's: its path would end in it, empty or 200+ characters.

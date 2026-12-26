@@ -36,8 +36,7 @@ export * from './protocol/archive.ts'
 export * from './protocol/hub.ts'
 export * from './protocol/automation.ts'
 export * from './protocol/screen.ts'
-export * from './protocol/sandbox.ts'
-export * from './protocol/lend.ts'
+export * from './protocol/box.ts'
 export * from './protocol/adapter.ts'
 
 export type {

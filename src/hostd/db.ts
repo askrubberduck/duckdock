@@ -38,6 +38,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
+import type { PeerHost } from '../settings-schema.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
 import { ensureHome } from './home.ts'
@@ -357,6 +358,7 @@ export function openDb(home: string) {
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
       ...(o.keepWarm && { keepWarm: true }),
+      ...(o.box && { box: o.box }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
@@ -751,6 +753,16 @@ export function openDb(home: string) {
     // copied before it.
     asideReply: (id: SessionId) =>
       db.query<{ seq: number; text: string }, Bind>(ASIDE_REPLY_SQL).get(id, id) ?? undefined,
+    // The other hosts that open chats run their commands on.
+    boxHosts: () =>
+      db
+        .query<{ host: string }, []>(
+          `SELECT DISTINCT json_extract(s.opts, '$.box.host') AS host FROM sessions s
+           JOIN workspaces w ON w.id = s.workspace_id
+           WHERE host IS NOT NULL AND s.chat_archived_at IS NULL AND s.chat_moved_to IS NULL AND w.archived_at IS NULL`,
+        )
+        .all()
+        .map((r) => JSON.parse(r.host) as PeerHost),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>
       JSON.parse(
@@ -961,6 +973,7 @@ type SessionOpts = {
   options?: Record<string, string>
   plan?: boolean
   keepWarm?: boolean
+  box?: Session['box']
   handoffFrom?: SessionId
   factory?: boolean
   factoryKey?: string
@@ -1004,6 +1017,8 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
+  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (boxes.ts)
+  boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions-box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)
   folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them

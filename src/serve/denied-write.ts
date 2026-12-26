@@ -1,17 +1,17 @@
 import type { Method } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 
-// Where a secret goes: a provider's address and key, variables, MCP servers; and which hosts run a project's commands,
-// here or for another host. Per method, the params' fields (*: each
+// Where a secret goes: a provider's address and key, variables, MCP servers; and another host for a chat's
+// commands: this one would call it by any alias. Per method, the params' fields (*: each
 // name's) that a paired device may not write through a call that it may send.
 const FIELDS: Partial<Record<Method, string[]>> = {
   'group.put': ['env', 'mcp'],
-  'session.create': ['env'],
-  'settings.setLocal': ['patch.env', 'patch.borrow'],
+  'session.create': ['env', 'box.host'],
+  'session.configure': ['box.host'],
+  'settings.setLocal': ['patch.env'],
   'settings.setHost': [
     'patch.env',
     'patch.mcp',
-    'patch.lend',
     'patch.agents.*.env',
     'patch.decision.*.url',
     'patch.decision.*.key',

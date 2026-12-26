@@ -52,7 +52,6 @@ type HostDeps = Pick<
   member: ReturnType<typeof createHubMember<Sock>>
   line: ReturnType<typeof createFactory>
   library: ReturnType<typeof createKitLibrary>
-  lend: { sync: () => void }
   blobs: Blobs
   archive: ReturnType<typeof createArchive>
   restore: ReturnType<typeof createRestore>
@@ -89,7 +88,6 @@ export function hostHandlers(d: HostDeps) {
     member,
     line,
     library,
-    lend,
     blobs,
     archive,
     restore,
@@ -270,7 +268,6 @@ export function hostHandlers(d: HostDeps) {
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
-      lend.sync()
       sessions.limitsChanged()
       channelsChanged()
       factorySeen(true)

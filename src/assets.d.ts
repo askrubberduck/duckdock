@@ -8,7 +8,7 @@ declare module '*.sh' {
   const text: string
   export default text
 }
-// The same for a program that runs in a container (hostd/lend-relay.py).
+// The same for a program that runs in a container (hostd/box-relay.py).
 declare module '*.py' {
   const text: string
   export default text

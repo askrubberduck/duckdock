@@ -94,7 +94,7 @@ const action = z.discriminatedUnion(
       fast: bool.optional(),
       options: z.record(z.string(), str, TABLE).optional(),
     }),
-    // sandbox: the check and the command, in a container of the run's own (sessions-sandbox.ts)
+    // sandbox: the check and the command, in a container of the run's own (sessions-box.ts)
     z.strictObject({ kind: z.literal('run'), exec, sandbox: bool.optional() }),
     // to one chat of the one host it names
     z.strictObject({ kind: z.literal('send'), session: sessionId, text: chars(1, MAX_SEND) }),

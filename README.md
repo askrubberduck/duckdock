@@ -168,21 +168,35 @@ The keys also work on a Russian keyboard layout. The duck reads the key, not the
 
 [docs/security.md](docs/security.md) has the full model, with the limits of each protection.
 
-## Sandboxes
+## Commands in a container
 
-A chat can run code apart from your files, logins and keys. Turn sandboxes on for a host in its settings, under
-Sandboxes. The agent stays on the host. Its `sandbox_run` tool runs the command in a Docker container of the chat's
-workspace.
+A chat can run its commands in a Docker container. You choose two things in the chat: the host, and a sandbox or not.
+The choice stays until you change it. A new chat runs its commands on its own host, without a container. This is a Labs
+feature: turn on "Commands in a container" under Labs.
 
-- The container needs Docker 28 or newer. A Linux host also needs gVisor: the settings install it. A Mac uses the VM of
-  Docker Desktop.
-- The workspace must be a git repository.
-- "Where they run" moves the containers to another host over SSH: `ssh://user@build-1`. The chat stays where it is.
-- The workspace's files go in as git sees them. `.git`, ignored files and new files with a secret's name stay out.
-- The code can use the internet, so it can send the repository's content out. If you do not want that, turn the internet
-  off. The host and its private network are always closed.
-- A project names its image and its sandbox setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This
-  setup is not `[scripts.setup]`:
+| Choice | Where a command runs | What it can reach |
+|---|---|---|
+| this host | on the host, as always | all that you can |
+| this host, sandbox | a container here | the project's files and the public internet |
+| another host | a container there | the project's files, `.env`, and the network and `localhost` of the chat's host |
+| another host, sandbox | a container there | the project's files and the public internet |
+
+The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
+the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
+gives its processor, memory and disk. A command never uses the network of that host.
+
+- The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: the host's settings
+  install it. A Mac uses the VM of Docker Desktop.
+- The workspace must be a git repository. Its files go in as git sees them. `.git`, ignored files and new files with a
+  secret's name stay out. Outside a sandbox, the `.env` files go in too.
+- What a command changes stays in the container. The agent names the files that it wants in the workspace, and only a
+  chat with full access can take them.
+- The code in a sandbox can use the internet, so it can send the repository's content out. If you do not want that, turn
+  the internet off in the settings of the host that runs it.
+- If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
+- Your choice of another host lets the chat's host run commands there. This ends when no chat uses that host.
+- A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
+  not `[scripts.setup]`:
 
 ```toml
 [sandbox]
@@ -190,32 +204,12 @@ image = "node:26.13.0-trixie"
 setup = "npm ci"
 ```
 
-- The first sandbox runs this setup. The next sandboxes start from an image that has the setup's result. duckdock makes
+- The first container runs this setup. The next sandboxes start from an image that has the setup's result. duckdock makes
   this image from the default branch.
-- A sandbox stops after 15 minutes without a command. duckdock removes it after a week without a command, or when you
-  archive its workspace. The next command makes a new sandbox.
-- If the disk under the sandboxes has less than 2 GB free, duckdock stops what runs in them.
-
-## Commands on another host
-
-A project can run its long commands on another of your hosts. The chat, the keys and git stay on the chat's host. The
-other host gives its processor, memory and disk. This is a Labs feature: turn on "Commands on another host" under Labs.
-
-1. Install Docker on the other host.
-2. Open the project's settings, Scripts, and select "Only on" the chat's host.
-3. Select the host for long commands. Allow the chat's host there.
-4. List the commands that always run there, for example `bun test`. The agent uses its `remote_run` tool for them and
-   for other long commands.
-
-- A command has the network, the DNS and the `localhost` of the chat's host. It cannot reach the other host's network.
-- duckdock sends the project's changes before a command and brings the changed files back after it. If a file changed
-  on both sides, yours stays. The agent gets the path of the other version.
-- `.env` files go along only if you turn that on.
-- The administrator of the other host can read the project there. Allow only hosts that you trust.
-- The hosts talk over SSH. Between two servers, the chat's host needs its own SSH alias for the other one. Give the alias
-  the name that duckdock shows.
-- If the other host is not available, the command fails at once. duckdock does not run it on the chat's host.
-- The other host's settings set the limits, and list each project there with its size. You can stop or delete one.
+- A container stops after 15 minutes without a command. duckdock removes it after a day without a command, or when you
+  archive its workspace on the same host. The next command makes a new one.
+- The settings of a host hold its limits: memory, cores, commands at one time, work on battery, days to keep.
+- If the disk under the containers has less than 2 GB free, duckdock stops what runs in them.
 
 ## Privacy
 
@@ -246,8 +240,7 @@ servers. It talks to hostd over `hostd.sock` with a token. The token is valid wh
 | `session_send` | one more message to a subchat it started | only with Start set to Ask |
 | `session_stop`, `session_options` | stop a subchat it started; read the limits that you set for subchats | no |
 | `review_request` | an independent review of the chat's work; `review_read` reads the verdict | yes |
-| `sandbox_run` | a command in the workspace's sandbox; listed while the host has sandboxes on | no |
-| `remote_run` | a command on the project's other host, with this host's network; listed while the project has one | yes |
+| `box_run` | a command in a container, where you chose for this chat; listed while a choice is set | yes, but not in a sandbox |
 | `open_url` | a card with a link in the chat; the link opens when you click it | no |
 | `ticket_get` | a Linear or Jira ticket, a GitHub or GitLab issue: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |

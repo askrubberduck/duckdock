@@ -2,12 +2,12 @@
 import { useState, type CSSProperties } from 'react'
 
 import { byteParts } from '../client/archive-rule.ts'
+import { boxCount, boxLook, boxName } from '../client/box.ts'
 import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
-import { buildName, sandboxCount, sandboxName, sandboxWord } from '../client/sandbox.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { WorkspaceId } from '../protocol.ts'
+import type { BoxRow } from '../protocol.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
@@ -167,7 +167,7 @@ function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: 
           {t(all ? 'procs.less' : 'procs.more')}
         </button>
       )}
-      <Sandboxes
+      <Boxes
         h={h}
         call={call}
       />
@@ -175,26 +175,25 @@ function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: 
   )
 }
 
-// The host's sandboxes under its processes, while it has some.
-function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
-  const e = useHostLoad(h.name, 'sandboxes', true),
-    l = e?.sandboxes
+// The host's containers under its processes, while it has some.
+function Boxes({ h, call }: { h: HostState; call: Client['call'] }) {
+  const l = useHostLoad(h.name, 'boxes', true)?.boxes
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()) // asked to go, till the answer
   const [err, setErr] = useState('')
-  if (!l?.boxes.length && !l?.builds.length) return null
-  const drop = (workspace: WorkspaceId) => {
-    const back = () => setGone((x) => new Set([...x].filter((y) => y !== workspace)))
+  if (!l?.boxes.length) return null
+  const key = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
+  const end = (b: BoxRow) => {
     setErr('')
-    setGone((x) => new Set([...x, workspace]))
-    call(h.name, 'sandbox.drop', { workspace })
+    setGone((x) => new Set([...x, key(b)]))
+    call(h.name, b.state === 'run' ? 'box.stop' : 'box.drop', { machine: b.machine, name: b.name })
       .catch((x) => setErr(msg(x)))
-      .finally(back)
+      .finally(() => setGone((x) => new Set([...x].filter((y) => y !== key(b)))))
   }
   return (
     <>
       <header className="spread">
         <h3>
-          {t('sandbox.title')} <span className="host-n">· {sandboxCount(l)}</span>
+          {t('box.title')} <span className="host-n">· {boxCount(l)}</span>
         </h3>
       </header>
       {err && <p className="err">{err}</p>}
@@ -207,51 +206,34 @@ function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
         </colgroup>
         <tbody>
           {l.boxes.map((b) => {
-            const name = sandboxName(b, h),
-              up = b.state !== 'stopped'
+            const name = boxName(b, h),
+              { role, word } = boxLook(b),
+              up = b.state !== 'stopped',
+              act = t(b.state === 'run' ? 'box.stop' : 'box.drop')
             return (
-              <tr key={b.workspace}>
+              <tr key={key(b)}>
                 <td className="trunc">
                   <span
                     className="procs-name"
-                    title={`${name} · ${sandboxWord(b.state)}`}
+                    title={`${name} · ${word}`}
                   >
-                    <span className={b.state === 'run' ? 'ok' : b.state === 'prepare' ? 'warn' : 'muted'}>
-                      {up ? '●' : '○'}
-                    </span>
+                    <span className={role}>{up ? '●' : '○'}</span>
                     <span className="leaf procs-label trunc">{name}</span>
                   </span>
                 </td>
                 <td className="num trunc">{up ? cpuText(b.cpu) : '—'}</td>
                 <td className="num trunc">{up ? byteParts(b.rss).join(' ') : '—'}</td>
                 <td>
-                  <IconButton
-                    icon="trash"
-                    label={t('sandbox.drop')}
-                    aria-label={`${t('sandbox.drop')}: ${name}`}
-                    disabled={gone.has(b.workspace)}
-                    onClick={() => drop(b.workspace)}
-                  />
+                  {b.state !== 'build' && (
+                    <IconButton
+                      icon={b.state === 'run' ? 'stop' : 'trash'}
+                      label={act}
+                      aria-label={`${act}: ${name}`}
+                      disabled={gone.has(key(b))}
+                      onClick={() => end(b)}
+                    />
+                  )}
                 </td>
-              </tr>
-            )
-          })}
-          {l.builds.map((b) => {
-            const name = `${buildName(b, h)} · ${t('sandbox.building')}`
-            return (
-              <tr key={b.project}>
-                <td className="trunc">
-                  <span
-                    className="procs-name"
-                    title={name}
-                  >
-                    <span className="warn">●</span>
-                    <span className="leaf procs-label trunc">{name}</span>
-                  </span>
-                </td>
-                <td className="num trunc">{cpuText(b.cpu)}</td>
-                <td className="num trunc">{byteParts(b.rss).join(' ')}</td>
-                <td />
               </tr>
             )
           })}

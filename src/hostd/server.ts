@@ -53,6 +53,8 @@ import { createAutomationDraft } from './automation-draft.ts'
 import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
+import { boxDocker } from './box-docker.ts'
+import { createBoxes } from './boxes.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
@@ -73,7 +75,6 @@ import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
-import { createLend } from './lend.ts'
 import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
@@ -90,7 +91,6 @@ import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
-import { dockerEngine } from './sandbox-docker.ts'
 import { createAndroidScreens } from './screen-android.ts'
 import { createIosScreens } from './screen-ios.ts'
 import { createWebScreens } from './screen-web.ts'
@@ -128,7 +128,7 @@ interface Conn {
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
-  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, lend.join, screen.attach): its bytes are no RPC
+  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, box.join, screen.attach): its bytes are no RPC
   wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
 }
 const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
@@ -302,10 +302,10 @@ export async function startServer(
     db.setSettings('hold', { on: true })
     db.setSettings('trees', { on: true })
     // another machine's: its human let that one join and open its folders, not this; and what it knew of its sync
-    for (const k of ['folderHub', 'folders', 'folderHosts', 'folderSync'] as const) db.deleteSettings(k)
+    // nor did its human let anybody run commands here
+    for (const k of ['boxGrants', 'boxHosts', 'folderHub', 'folders', 'folderHosts', 'folderSync'] as const)
+      db.deleteSettings(k)
     forgetPairs(home)
-    const { lend: _, ...host } = db.settings('host') // nor did its human let anybody run commands here
-    db.setSettings('host', host)
   }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
@@ -462,7 +462,7 @@ export async function startServer(
     env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
     status: async (t) => {
       if (t !== 'gvisor') return (await findTools(settings.get({}).host, true))[t]
-      const s = await dockerEngine({ id: '', engine: '', home }).state()
+      const s = await boxDocker({ id: 'none', pulls: true }).state()
       return s.state === 'ready' ? { path: 'docker', version: s.version ?? null } : null
     },
     reload: () => reloadPath(console.error),
@@ -587,7 +587,7 @@ export async function startServer(
       lost: (id, message, final) => remote?.lost(id, message, final),
     },
     done: once.done,
-    lender: (to) => lend.open(to),
+    boxes: (to) => boxes.open(to),
     held,
   })
   remote = createRemote(db, sessions)
@@ -785,11 +785,19 @@ export async function startServer(
     log: folderLog,
   })
   life.add(folders.stop)
-  const lend = createLend<Sock>({
+  const boxes = createBoxes<Sock>({
     home,
     life,
     machine: () => library.state().id,
-    lend: () => settings.host().lend,
+    settings: () => settings.host().box,
+    alive: (w) => {
+      const x = db.workspace(w)
+      return !!x && !x.archivedAt
+    },
+    grants: {
+      get: () => db.settings('boxGrants').from ?? [],
+      set: (from) => db.setSettings('boxGrants', { from }),
+    },
     way: wayTo,
     raw,
     redact,
@@ -1058,7 +1066,6 @@ export async function startServer(
     })
   const handlers: Handlers = {
     ...hostHandlers({
-      lend,
       home,
       workspaceList: () => handlers['workspace.list'],
       db,
@@ -1151,7 +1158,7 @@ export async function startServer(
       factorySeen,
     }),
     ...folders.handlers,
-    ...lend.handlers,
+    ...boxes.handlers,
     ...folderHost.handlers,
     ...auto.handlers,
     ...folderHandlers({ db, centerOf, folders }),

@@ -1003,7 +1003,7 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
     off by default, with whose account it is from.
   - What to do starts with the action as a `Seg`. The task box is a chat composer's: the glyph or ⇧Tab turns plan mode
     on (off by default), and the model and permission chips are under the text. A command has the switch "In a sandbox":
-    its hint says what the command loses, and a `--warn` line names the hosts whose sandboxes are off.
+    its hint says what the command loses.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none

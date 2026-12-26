@@ -2,6 +2,7 @@
 // reader that does not keep up is waited for, so its writer stops. Either end closing ends the other.
 import type { Socket } from 'node:net'
 
+import { HostError } from '../protocol/rpc.ts'
 import { limits } from './limits.ts'
 import { exitOf, pipeWrite } from './proc.ts'
 
@@ -82,6 +83,42 @@ export async function through(a: End, b: End) {
   await Promise.all([one(a, b), one(b, a)]).catch(() => {})
   a.kill()
   b.kill()
+}
+
+// Two ends of one stream inside this process. A writer waits until its bytes are taken; a kill cuts both ways.
+export function endPair(): [End, End] {
+  type Way = { q: { b: Uint8Array; took: () => void }[]; over: boolean; wake: () => void }
+  let cut = false
+  const way = (): Way => ({ q: [], over: false, wake() {} })
+  const ways = [way(), way()] as const
+  const kill = () => {
+    cut = true
+    for (const w of ways) {
+      for (const x of w.q.splice(0)) x.took()
+      w.wake()
+    }
+  }
+  async function* read(w: Way) {
+    for (;;) {
+      const x = w.q.shift()
+      if (x) {
+        x.took()
+        yield x.b
+      } else if (w.over) return
+      else if (cut) throw new HostError('disconnected', 'the stream was cut')
+      else await new Promise<void>((r) => (w.wake = r))
+    }
+  }
+  const end = (from: Way, to: Way): End => ({
+    read: read(from),
+    write(b) {
+      if (cut || to.over) return
+      return new Promise<void>((took) => (to.q.push({ b, took }), to.wake()))
+    },
+    end: () => ((to.over = true), to.wake()),
+    kill,
+  })
+  return [end(ways[0], ways[1]), end(ways[1], ways[0])]
 }
 
 export type Program = Pick<Bun.Subprocess<'pipe', 'pipe'>, 'pid' | 'exited' | 'stdin' | 'stdout' | 'kill'>

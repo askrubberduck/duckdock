@@ -15,12 +15,12 @@ import type { AgentUsage, HostLoad, HostOp } from './host.ts'
 import type { HubEpoch } from './hub.ts'
 import type { AutomationMethods } from './rpc-automation.ts'
 import type { BoardMethods } from './rpc-board.ts'
+import type { BoxMethods } from './rpc-box.ts'
 import type { FactoryMethods } from './rpc-factory.ts'
 import type { FolderMethods } from './rpc-folders.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
-import type { LendMethods } from './rpc-lend.ts'
 import type { ScreenMethods } from './rpc-screen.ts'
 import type { SessionMethods } from './rpc-session.ts'
 import type { WorkspaceMethods } from './rpc-workspace.ts'
@@ -40,7 +40,7 @@ interface Methods
     HubMethods,
     KitMethods,
     FolderMethods,
-    LendMethods,
+    BoxMethods,
     ScreenMethods,
     AutomationMethods {}
 export type Method = keyof Methods
@@ -71,8 +71,7 @@ export const AGENT_METHODS = [
   'artifact.threads_of',
   'artifact.reply',
   'url.ask',
-  'sandbox.run',
-  'remote.run',
+  'box.run',
   'screen.look',
   'screen.logs',
   'screen.open',
@@ -202,10 +201,13 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'term.kill',
   'tool.terminal',
   'tool.terminalDone',
-  // Commands on another host: the connection between the two hostds, and a call to any alias of this host's.
-  'lend.join',
-  'lend.use',
-  'lend.check',
+  // Commands on another host: the connection between the two hostds, a call to any alias of this host's, and who may run
+  // commands here.
+  'box.join',
+  'box.use',
+  'box.check',
+  'box.grant',
+  'box.revoke',
   // A folder's stream, the hub that gets it from this machine, and the folders open here: between hostds, and the human's
   // own client.
   'folders.pipe',

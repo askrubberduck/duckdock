@@ -29,7 +29,7 @@ import {
   OP_DONE,
   TERMINAL_MS,
   TRUST_MODES,
-  sandboxLimits,
+  boxLimits,
 } from '../../protocol.ts'
 import type {
   AgentKind,
@@ -41,7 +41,8 @@ import type {
   Params,
   Project,
   ProjectSettings,
-  SandboxRow,
+  BoxRow,
+  PeerHost,
   SettingsSource,
   ToolStatus,
   Trust,
@@ -252,74 +253,80 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     }
   }
   const put = new Map<string, Set<Installable>>()
-  // hostd's: gvisor is no tool of host.status, the sandbox engine's state has it
+  // hostd's: gvisor is no tool of host.status, the containers' engine's state has it
   const isThere = (host: string, t: Installable): boolean =>
     t === 'gvisor' ? putOf(host).has(t) : !!api['host.status'](host).tools[t]
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
-  // hostd's sandboxes (sessions-sandbox.ts): on this Mac Docker Desktop isolates them, a Linux host needs gVisor first.
-  const boxes = new Map<string, SandboxRow[]>()
+  // hostd's containers (boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
+  const boxes = new Map<string, BoxRow[]>()
   const boxesOf = (host: string) => {
-    const seeded = (): SandboxRow[] =>
-      (cx.hosts.find((h) => h.name === host)?.workspaces ?? []).slice(0, 3).map(
-        (w, i) =>
-          ({
-            workspace: w.id,
-            ...([
-              { state: 'run', cpu: 186.2, rss: 1.2 * 2 ** 30 },
-              { state: 'idle', cpu: 0, rss: 210 * 2 ** 20 },
-            ][i] ?? { state: 'stopped', cpu: 0, rss: 0 }),
-          }) as SandboxRow,
-      )
-    return boxes.get(host) ?? boxes.set(host, seeded()).get(host)!
+    const ago = (h: number) => Date.now() - h * 3_600_000
+    const seeded = (): BoxRow[] => [
+      ...(cx.hosts.find((h) => h.name === host)?.workspaces ?? []).slice(0, 2).map((w, i) => ({
+        ...{ name: w.id, from: '', project: demo.name, workspace: w.id, sandbox: true, disk: 840 * 2 ** 20 },
+        ...(i
+          ? { state: 'stopped' as const, at: ago(5), cpu: 0, rss: 0 }
+          : { state: 'run' as const, at: ago(0), cpu: 186.2, rss: 1.2 * 2 ** 30 }),
+      })),
+      {
+        ...{
+          machine: cx.call(cx.hosts.at(-1)!.name, 'library.state', {}).id,
+          name: 'a',
+          from: 'devbox',
+          project: 'duckdock / main',
+          sandbox: false,
+        },
+        ...{ state: 'idle', at: ago(0.1), cpu: 0, rss: 210 * 2 ** 20, disk: 1.9 * 2 ** 30 },
+      },
+    ]
+    return boxes.get(host) ?? boxes.set(host, host === 'local' ? seeded() : []).get(host)!
   }
+  const grants = new Map<string, PeerHost[]>()
 
   const noLink = (): never => {
     throw new Error('no other hosts in mock mode')
   }
   const api = {
-    'sandbox.list': (host) => {
-      const c = hostSettings.get(host)?.sandbox
-      if (!c?.on) return { max: sandboxLimits(c).max, boxes: [], builds: [] }
-      const ready = !!c.engine || host === 'local' || isThere(host, 'gvisor')
-      return {
-        engine: { state: ready ? 'ready' : 'gvisor', version: '29.1.3' },
-        max: sandboxLimits(c).max,
-        boxes: ready ? boxesOf(host) : [],
-        builds: ready && host === 'local' ? [{ project: demo.id, cpu: 98, rss: 640 * 2 ** 20 }] : [],
-      }
+    'box.join': noLink,
+    'box.use': noLink,
+    'box.check': () => ({ state: 'ready', version: '29.1.3' }),
+    'box.grant': (host, { from }) => {
+      const had = grants.get(host) ?? []
+      grants.set(host, [...had.filter((x) => x.machine !== from.machine), from])
+      return { fresh: !had.some((x) => x.machine === from.machine) }
     },
-    'sandbox.drop': (host, p) => {
-      const l = boxesOf(host)
-      l.splice(0, l.length, ...l.filter((b) => b.workspace !== p.workspace))
+    'box.revoke': (host, p) => {
+      grants.set(
+        host,
+        (grants.get(host) ?? []).filter((x) => x.machine !== p.machine),
+      )
       return {}
     },
-    'sandbox.run': () => {
-      throw new Error('no agents in mock mode')
+    'box.list': (host) => ({
+      machine: cx.call(host, 'library.state', {}).id,
+      hostname: host === 'local' ? 'macbook' : host,
+      engine: { state: host === 'local' || isThere(host, 'gvisor') ? 'ready' : 'gvisor', version: '29.1.3' },
+      limits: boxLimits(
+        hostSettings.get(host)?.box,
+        host === 'local' ? { memory: 16, cpus: 10 } : { memory: 32, cpus: 12 },
+      ),
+      from: grants.get(host) ?? [],
+      boxes: boxesOf(host),
+    }),
+    'box.stop': (host, p) => {
+      for (const b of boxesOf(host))
+        if (b.name === p.name && b.machine === p.machine) Object.assign(b, { state: 'stopped', cpu: 0, rss: 0 })
+      return {}
     },
-    'lend.join': noLink,
-    'lend.use': noLink,
-    'lend.check': () => ({ state: 'ready' as const, version: '29.1.3' }),
-    'lend.status': (host) => {
-      const c = hostSettings.get(host)?.lend,
-        { id } = cx.call(host, 'library.state', {})
-      const row = { machine: id, from: 'devbox', at: Date.now() - 2 * 3_600_000 }
-      return {
-        machine: id,
-        hostname: host === 'local' ? 'macbook' : host,
-        ...(c && { lend: c }),
-        ...(c?.on && { engine: { state: 'ready', version: '29.1.3' } }),
-        boxes: !c?.on
-          ? []
-          : [
-              { ...row, name: 'a', project: 'duckdock / main', state: 'run', disk: 1.9 * 2 ** 30 },
-              { ...row, name: 'b', project: 'demo / Request logging', state: 'stopped', disk: 840 * 2 ** 20 },
-            ],
-      }
+    'box.drop': (host, p) => {
+      const l = boxesOf(host)
+      if (l.some((b) => b.name === p.name && b.machine === p.machine && b.state === 'run'))
+        throw new HostError('busy', 'a command runs there: stop it first')
+      l.splice(0, l.length, ...l.filter((b) => b.name !== p.name || b.machine !== p.machine))
+      return {}
     },
-    'lend.stop': () => ({}),
-    'lend.drop': () => ({}),
-    'remote.run': () => {
+    'box.run': () => {
       throw new Error('no agents in mock mode')
     },
     'host.bootstrap': (host, p) => ({

@@ -30,7 +30,6 @@ import { cmdOf, formErrors, formOf, HostForm } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
-import { SandboxSec } from './settings-host-sandbox.tsx'
 import {
   useLoad,
   useSave,
@@ -46,7 +45,6 @@ import {
   UnitField,
   useStatus,
 } from './settings-kit.tsx'
-import { LendSec } from './settings-lend.tsx'
 import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -477,15 +475,6 @@ export function OverviewTab({
           </List>
         )}
       </Sec>
-      <SandboxSec
-        client={client}
-        h={h}
-        install={install}
-      />
-      <LendSec
-        client={client}
-        h={h}
-      />
       {toArchive ? (
         <Row
           id="keep"

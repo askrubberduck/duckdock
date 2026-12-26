@@ -1,18 +1,16 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { allows, deviceRow, policyNote } from '../../client/agent-login.ts'
 import { bytes } from '../../client/archive-rule.ts'
-import { lendLook } from '../../client/borrow.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { installKey, installOf, newerOf, updateAll, versionLook } from '../../client/installs.ts'
+import { newerOf, updateAll, versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
 import { AGENT_NAME, autoUpdateWord, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
-import { buildName, engineLook, sandboxCount, sandboxName, sandboxWord } from '../../client/sandbox.ts'
 import { peekUpdates } from '../../client/scope.ts'
 import { ago, dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
@@ -28,8 +26,6 @@ import {
   type HostTerm,
   type Tool,
   isForgeCli,
-  sandboxLimits,
-  lendLimits,
   BROWSER_IDS,
   BROWSER_NAMES,
   SCREEN_AGENTS,
@@ -176,118 +172,6 @@ const termItems = (terms: HostTerm[], openTerm: (n?: number) => unknown): Item[]
     run: () => openTerm(x.n),
   })),
 ]
-// The host popup's sandboxes: on or off, their engine (⏎ installs gVisor), the internet, the limits (the app edits them
-// and the engine), each one (⏎ deletes it).
-function sandboxItems(
-  { host, sandbox }: { host: string } & Partial<Pick<HostInfo, 'sandbox'>>,
-  { call, run, reread, install }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread'> & Pick<Away, 'install'>,
-): Item[] {
-  if (sandbox?.host !== host) return []
-  const { c, list, err } = sandbox,
-    l = sandboxLimits(c)
-  const onOff = (id: string, label: string, on: boolean, patch: object): Item => ({
-    id,
-    left: `${label}: ${t(on ? 'tui.on' : 'tui.off')}`,
-    right: '↻',
-    keep: true,
-    run: () => void run(call(host, 'settings.setHost', { patch: { sandbox: patch } }).then(() => reread(host))),
-  })
-  const head = onOff('sandbox', t('sandbox.on'), !!c?.on, { on: c?.on ? null : true })
-  if (!c?.on) return [head]
-  const look = list && engineLook(list, c),
-    op = look?.install ? installOf(installKey(host, 'gvisor')) : undefined
-  const line = (left: string, fg: string): Item => ({ left: `  ${left}`, right: '', fg, keep: true })
-  return [
-    head,
-    ...(err ? [line(err, C.err)] : !look ? [line(t('common.loading'), C.dim)] : []),
-    ...(look
-      ? [
-          line(look.text, look.role === 'ok' ? C.ok : look.role === 'err' ? C.err : C.warn),
-          ...(look.hint ? [line(look.hint, C.dim)] : []),
-        ]
-      : []),
-    ...(look?.install
-      ? [
-          op && op.code === undefined
-            ? line(op.queued ? t('install.queued') : t('install.installing'), C.dim)
-            : {
-                id: 'sandbox/gvisor',
-                left: `  ${t('sandbox.install')}`,
-                right: '⏎',
-                keep: true,
-                run: () => (op?.sudo ? op.term() : run(install(host, 'gvisor'))),
-              },
-        ]
-      : []),
-    onOff('sandbox/network', `  ${t('sandbox.network')}`, l.network, { network: l.network ? false : null }),
-    line(
-      `${t('sandbox.memory')} ${l.memory} ${t('sandbox.gb')} · ${t('sandbox.cpus')} ${l.cpus} · ${t('sandbox.max')} ${l.max}`,
-      C.dim,
-    ),
-    ...(list?.boxes.length ? [line(sandboxCount(list), C.dim)] : []),
-    ...(list?.builds ?? []).map((b) =>
-      line(
-        `${buildName(
-          b,
-          state.hosts.find((x) => x.name === host),
-        )} · ${t('sandbox.building')}`,
-        C.dim,
-      ),
-    ),
-    ...(list?.boxes ?? []).map((b) => ({
-      id: `sandbox/${b.workspace}`,
-      left: `  ${sandboxName(
-        b,
-        state.hosts.find((x) => x.name === host),
-      )} · ${sandboxWord(b.state)}`,
-      right: `⏎ ${t('sandbox.drop')}`,
-      keep: true,
-      run: () => void run(call(host, 'sandbox.drop', { workspace: b.workspace })),
-    })),
-  ]
-}
-// What the host runs for other hosts: on or off, and each project's container (⏎ stops a running one, else deletes it).
-// The app edits the hosts that it lets in and the limits.
-function lendItems(
-  { host, lend }: { host: string } & Partial<Pick<HostInfo, 'lend'>>,
-  { call, run, reread }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread'>,
-): Item[] {
-  if (lend?.host !== host) return []
-  const { s, err } = lend,
-    c = s?.lend
-  const line = (left: string, fg: string): Item => ({ left: `  ${left}`, right: '', fg, keep: true })
-  if (!s) return [err ? line(err, C.err) : line(t('common.loading'), C.dim)]
-  const act = (p: Promise<unknown>) => void run(p.then(() => Promise.all([reread(host), lend.read()])))
-  const l = lendLimits(c)
-  return [
-    {
-      id: 'lend',
-      left: `${t('lend.on')}: ${t(c?.on ? 'tui.on' : 'tui.off')}`,
-      right: '↻',
-      keep: true,
-      run: () => act(call(host, 'settings.setHost', { patch: { lend: { on: c?.on ? null : true } } })),
-    },
-    ...(s.engine && s.engine.state !== 'ready'
-      ? [line(t('sandbox.docker', { error: s.engine.error ?? '' }), C.err)]
-      : []),
-    ...(c?.on
-      ? [
-          line(`${t('lend.sources')}: ${(c.from ?? []).map((x) => x.name).join(', ') || t('borrow.none')}`, C.dim),
-          line(
-            `${t('lend.memory')} ${l.memory} ${t('sandbox.gb')} · ${t('lend.cpus')} ${l.cpus} · ${t('lend.max')} ${l.max}`,
-            C.dim,
-          ),
-        ]
-      : []),
-    ...s.boxes.map((b) => ({
-      id: `lend/${b.machine}/${b.name}`,
-      left: `  ${b.project} · ${b.from} · ${lendLook(b).word}`,
-      right: `⏎ ${t(b.state === 'run' ? 'lend.stop' : 'common.remove')}`,
-      keep: true,
-      run: () => act(call(host, b.state === 'run' ? 'lend.stop' : 'lend.drop', { machine: b.machine, name: b.name })),
-    })),
-  ]
-}
 // The host popup's screen: each row turns to its next value (Settings › Screen in the app).
 function screenItems(
   { host, screen }: { host: string } & Partial<Pick<HostInfo, 'screen'>>,
@@ -641,13 +525,11 @@ export function hostItems(
     update,
     procs,
     terms,
-    sandbox,
-    lend,
     autoUpdate,
     screen,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox' | 'lend' | 'autoUpdate' | 'screen'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen'>>,
   {
     call,
     run,
@@ -768,8 +650,6 @@ export function hostItems(
           : []),
       ],
     ],
-    [t('sandbox.title'), sandboxItems({ host, sandbox }, { call, run, reread, install })],
-    [t('lend.title'), lendItems({ host, lend }, { call, run, reread })],
     [t('settings.page.screen'), screenItems({ host, screen }, { call, run, reread })],
     [
       t('tui.group.updates'),

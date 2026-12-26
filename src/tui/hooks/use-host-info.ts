@@ -31,7 +31,6 @@ import {
   type HostStatus,
   type HostProcs,
   type HostSystem,
-  type LendStatus,
   screenSettings,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
@@ -174,20 +173,6 @@ export function useHostInfo(m: HostInfoModel) {
   // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
-  // its sandboxes, read while its popup is open and they are on
-  const boxE = useHostLoad(sysHost ?? '', 'sandboxes', !!sysHost && !!sv?.host.sandbox?.on)
-  const sandbox =
-    sysHost && sv ? { host: sysHost, c: sv.host.sandbox, list: boxE?.sandboxes, err: boxE?.sandboxesErr } : null
-  // what it runs for other hosts, read as its popup opens and after an act there
-  const lends = !!sysHost && !!sv && (labOn('borrow') || !!sv.host.lend?.on)
-  const [lent, setLent] = useState<{ host: string; s?: LendStatus; err?: string } | null>(null)
-  const readLend = (host: string) =>
-    call(host, 'lend.status', {}).then(
-      (s) => setLent({ host, s }),
-      (e: unknown) => setLent({ host, err: e instanceof Error ? e.message : String(e) }),
-    )
-  useEffect(() => void (lends && readLend(sysHost)), [lends, sysHost, sv?.host.lend])
-  const lend = lends ? { ...(lent?.host === sysHost && lent), host: sysHost, read: () => readLend(sysHost) } : null
   const screen = sysHost && sv && labOn('browser') ? { host: sysHost, c: screenSettings(sv.host.screen) } : null
   // a hub's members, read while its popup is open
   const hubE = useHostLoad(sysHost ?? '', 'hub', !!state.hosts.find((h) => h.name === sysHost)?.hub?.length)
@@ -235,8 +220,6 @@ export function useHostInfo(m: HostInfoModel) {
     missing,
     keep,
     autoUpdate,
-    sandbox,
-    lend,
     screen,
     // a change of the host's settings there: its answer read again
     reread: (h: string) => pv.read(h).then(() => {}),

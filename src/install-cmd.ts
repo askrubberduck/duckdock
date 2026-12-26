@@ -163,7 +163,7 @@ const GRAPHIFY = `${GRAPHIFY_PKG}; exec graphify install`
 const FLOORPLAN =
   'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
 
-// gVisor for the sandboxes (hostd/sandbox-docker.ts): Google's release archive, checked against its sha512, into
+// gVisor for the sandboxes (hostd/box-docker.ts): Google's release archive, checked against its sha512, into
 // /usr/local/bin, and a Docker runtime of duckdock's own name. overlay2=none: with gVisor's default, what a sandbox
 // writes is lost at its stop and is not in `docker commit`. Docker reloads its settings: no container stops. A runsc
 // that is there already is used as it is. All of it but the download needs root.
@@ -182,7 +182,7 @@ const GVISOR = (hidden?: boolean) =>
     '"$r" --version',
   ].join('; ')
 
-// Not a Tool: host.status does not look for it, its state is the sandbox engine's (sandbox.list).
+// Not a Tool: host.status does not look for it, its state is the containers' engine's (box.list).
 export type Installable = Tool | 'gvisor'
 export const INSTALLABLE = [
   'claude',

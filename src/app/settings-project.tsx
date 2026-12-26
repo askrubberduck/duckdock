@@ -70,17 +70,7 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
 export const SUBS = {
   overview: ['trust', 'workspaces', 'danger'],
   git: ['remote', 'baseBranch', 'branchPrefix', 'autoArchive', 'deleteBranch', 'pushUpstream', 'files'],
-  scripts: [
-    'scripts',
-    'teardown',
-    'runMode',
-    'runScripts',
-    'sandbox',
-    'sandboxImage',
-    'sandboxSetup',
-    'borrow',
-    'variables',
-  ],
+  scripts: ['scripts', 'teardown', 'runMode', 'runScripts', 'sandbox', 'sandboxImage', 'sandboxSetup', 'variables'],
   chats: [
     'prompt',
     'plan',
@@ -103,7 +93,7 @@ export const subOf = (sec?: string): Sub =>
 // The keys each tab edits: the copy's local layer setting one opens that tab on "On <host> only".
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream', 'files'],
-  scripts: ['scripts', 'sandbox', 'borrow', 'env'],
+  scripts: ['scripts', 'sandbox', 'env'],
   chats: [...SUBS.chats],
   factory: ['factory'],
 }
@@ -499,7 +489,6 @@ export function ProjectPage({
             off={up ? undefined : t('settings.repo.offline', { host })}
             s={local}
             host={host}
-            call={client.call}
             toEnv={toEnv}
             discard={() => setGen(gen + 1)}
             effective={v.effective}

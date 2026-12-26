@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { modules } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS, agentSwitchCheck, keepWarmCheck, planning, planPicks } from '../agents.ts'
+import { AGENT_TRAITS, agentSwitchCheck, boxCheck, keepWarmCheck, planning, planPicks } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   READ_DENIED_TOOLS,
@@ -54,9 +54,9 @@ type Port = {
   dropLimit: (id: SessionId) => void
 }
 
-// What a chat's instructions say of the project's other host.
-const remoteRules = ({ host, commands }: { host: string; commands: string[] }) =>
-  `The human wants this project's long commands to run on the host ${host}, not here: use duckdock's remote_run tool for them.${commands.length ? ` These always go there: ${commands.map((c) => `\`${c}\``).join(', ')}, with other arguments too.` : ''} If ${host} does not answer, remote_run fails at once: decide then whether to run the command here, and say so.`
+// What the instructions say to a chat whose commands run in a container. Not where: the human may change it mid-turn.
+const BOX_RULES =
+  "The human chose to run this chat's commands in a container, on this host or on another one, and may change where at any time. Run builds, tests and all other commands with duckdock's box_run tool, not with your own shell. Keep your own shell for git, and your own tools to read and edit files. The first line of box_run's answer says where the command ran. If box_run fails, never run a command that was meant for a sandbox with your own shell: tell the human."
 
 // A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
@@ -128,9 +128,6 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // duckdock's MCP server for the chat's agent, with a fresh token, and the project's servers beside it.
   const mcpFor = (s: Session, trusted: boolean, inFeed: boolean) => {
     const labs = settings.nativeOn(s.workspace.projectId) && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
-    // A command there takes minutes: only for an agent whose MCP client waits for it.
-    const sandbox = mods().sandboxOn() && AGENT_TRAITS[s.agent].longMcp
-    const remote = !!mods().borrowed(s.workspace) && AGENT_TRAITS[s.agent].longMcp
     const screen = settings.screenOn() && settings.screen().agents
     const server = mcp?.spec(
       s.id,
@@ -138,9 +135,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       inFeed,
       mods().artifactsFor(s),
       labs,
-      sandbox,
+      !!mods().boxFor(s),
       screen,
-      remote,
       settings.automationsOn(),
     )
     return { server, servers: server && mcp?.servers?.(s.id, server) }
@@ -228,7 +224,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         instructions: [
           start.instructions,
           server && mods().boardRules(s.id),
-          server?.env?.DUCKDOCK_MCP_REMOTE && remoteRules(mods().borrowed(s.workspace)!),
+          server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -443,7 +439,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
             ? 'project trust changed: the agent keeps the old trust until its background tasks end'
             : env
               ? "settings changed: they apply once the agent's background tasks end"
-              : "agent options changed: they apply once the agent's background tasks end",
+              : "agent options changed: they apply once the agent's background tasks end, and till then it works as before",
         })
       l.retrustSaid = true
       setStale(s.id, l, env)
@@ -477,6 +473,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)
+    mods().boxStop(id)
     // Its background tasks die with the agent process.
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
     for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
@@ -601,6 +598,21 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       broadcast('session', must(s.id))
       return must(s.id)
     }
+    if (p.box !== undefined) {
+      if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
+      boxCheck(s.agent, p.box)
+      const opts = db.sessionOpts(s.id),
+        had = !!mods().boxFor(s)
+      if (p.box.host || p.box.sandbox) opts.box = p.box
+      else delete opts.box
+      db.setSessionOpts(s.id, opts)
+      mods().boxPicked(opts.box)
+      // The next command goes there. The tool itself comes and goes with the agent's start: before its next turn.
+      const l = lives.get(s.id)
+      if (l?.adapter && !!mods().boxFor(s) !== had) l.restart = true
+      broadcast('session', must(s.id))
+      return must(s.id)
+    }
     if (p.permission && !p.agent) throw new Error('permission changes only with agent')
     if (p.agent) switchCheck(s, p)
     // A new agent: its own picks from p alone, plan as session.create sets it.
@@ -615,6 +627,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
       Object.assign(opts, plans)
       if (!AGENT_TRAITS[to].keepWarm) delete opts.keepWarm
+      if (!AGENT_TRAITS[to].longMcp) delete opts.box // as boxCheck: the chat shows where its commands run
     }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)

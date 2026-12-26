@@ -23,7 +23,7 @@ import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When
 import { hostsText, itemRef, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
 import { loginName } from '../client/native.ts'
-import { readHost, useViewReads } from '../client/scope.ts'
+import { readHost } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import {
@@ -123,13 +123,12 @@ export function AutomationForm({
     lost = f.repos.filter((o) => !repos.some((r) => sameRepo(o, r.origin))), // on no host known now
     scripts = useScripts(client, picked)
   const place = placeOf(f)
-  // The hosts that have work, each with how many places it runs in; shut: those of them without sandboxes.
+  // The hosts that have work, each with how many places it runs in.
   const doing = machines.flatMap((m) => {
     if (!m.group || !automationOn({ hosts: f.hosts }, m.id, m.group)) return []
     const n = place === 'repo' ? picked.filter((r) => r.at.some((x) => x.host === m.host)).length : 1
     return n ? [{ ...m, n }] : []
   })
-  const shut = useSandboxesOff(client, inSandbox(f) ? doing.map((m) => m.host) : [])
   const chats = state.hosts.flatMap((h) => {
       const m = machines.find((x) => x.host === h.name)
       return m ? h.sessions.filter((s) => s.kind === 'chat' && !s.archivedAt).map((s) => ({ m, s })) : []
@@ -518,7 +517,6 @@ export function AutomationForm({
             {(inSandbox(f) || place !== 'repo') && (
               <p className="xs muted">{t(place === 'repo' ? 'auto.f.sandboxNote' : 'auto.f.sandboxRepo')}</p>
             )}
-            {!!shut.length && <p className="xs warn">{t('auto.f.sandboxOff', { hosts: shut.join(', ') })}</p>}
           </>
         ) : (
           <div className={`dock-comp au-task${plan?.on ? ' plan' : ''}`}>
@@ -745,14 +743,6 @@ function Fits({ items }: { items: (RunItem & { at: string })[] }) {
       {`. ${t('auto.f.fitsNote')}`}
     </>
   )
-}
-// The hosts whose sandboxes are off; one that has not answered is not among them.
-function useSandboxesOff(client: WsClient, hosts: readonly string[]) {
-  const { known, read } = useViewReads(client.call, 'settings', hosts)
-  useEffect(() => {
-    for (const h of hosts) if (state.hosts.some((x) => x.name === h && x.connected)) void read(h).catch(() => {})
-  }, [hosts.join()])
-  return hosts.filter((h) => known[h] && !known[h].host.sandbox?.on)
 }
 // The run scripts that the picked projects have, on the first connected host of each.
 function useScripts(client: WsClient, repos: readonly Repo[]) {

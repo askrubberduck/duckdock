@@ -488,7 +488,6 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   for (const patch of [
     { env: { A: '1' } },
     { mcp: { a: { command: 'sh', repos: [] } } },
-    { lend: { on: true } },
     { agents: { claude: { env: { ANTHROPIC_BASE_URL: x } } } },
     { decision: { typesafe: { url: x } } },
     { decision: { typesafe: { key: 'DUCKDOCK_JIRA_TOKEN' } } },
@@ -498,7 +497,12 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
     { decision: { typesafe: null } },
   ])
     await refused(setHost(patch))
-  await refused({ ...setHost({}), method: 'settings.setLocal', params: { project: 'p1', patch: { borrow: null } } })
+  // nor does it send a chat's commands to another host; a sandbox on the chat's own it may choose
+  const at = { machine: '11111111-1111-4111-8111-111111111111', name: 'x', host: 'x' }
+  for (const box of [{ host: at }, { host: at, sandbox: true }])
+    await refused({ ...setHost({}), method: 'session.configure', params: { session: 's1', box } })
+  for (const method of ['box.grant', 'box.revoke'])
+    await refused({ ...setHost({}), method, params: { from: at, machine: at.machine } })
   await refused({ ...setHost({}), method: 'group.put', params: { env: { A: '1' } } })
   await refused({ op: 'trackers.set', patch: { agents: 'sync' } })
   for (const method of ['kit.put', 'kit.edit', 'workspace.import'])
