@@ -49,6 +49,7 @@ import { createAgentCatalog } from './agent-catalog.ts'
 import { createArchive } from './archive.ts'
 import { authProbe } from './auth-probe.ts'
 import { createAutoUpdate } from './auto-update.ts'
+import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
@@ -309,6 +310,7 @@ export async function startServer(
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
+  let automations: ReturnType<typeof createAutomations> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'output' || method === 'pending' || method === 'live') {
       const id = (params as Notifications['output']).session
@@ -329,7 +331,7 @@ export async function startServer(
       review?.onRemoved(id)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
-    if (method === 'session') line?.onSession(params as Session)
+    if (method === 'session') (line?.onSession(params as Session), automations?.onSession(params as Session))
   }
   const settings = createSettings(db, home, broadcast)
   // What the host keeps: a ONCE row and an idle chat's events, the host's retentionDays after their end (off: for good),
@@ -653,6 +655,10 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
+  const auto = (automations = createAutomations({ home, db, settings, sessions, checkModel, broadcast, held }))
+  if (restored) auto.forget() // another machine's: the library sends this one its own
+  life.add(auto.stop)
+  life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
   // blocks (a *Sync call), and the CPU time this process had meanwhile: far under the block, the machine was busy with
@@ -1057,6 +1063,7 @@ export async function startServer(
       agentLogin,
       agentProviders,
       signins,
+      forgetAutomations: auto.forget,
     }),
     ...workspaceHandlers({ settings, sessions, scripts, line, review, prs, trusted, checkModel }),
     ...sessionHandlers({
@@ -1112,6 +1119,7 @@ export async function startServer(
     ...folders.handlers,
     ...lend.handlers,
     ...folderHost.handlers,
+    ...auto.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
       screens,
@@ -1126,13 +1134,13 @@ export async function startServer(
   }
   hub.start() // it places its kits here through handlers
 
-  // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's
+  // A hub's member takes kits, the vault, the shared settings, its automations and its open folders from its hub alone: another client's
   // would fight it.
   const fromHub = (_: unknown, s: Sock) => {
     if (member.hubbed() && !member.joined(s))
       throw new HostError(
         'hub',
-        "this host's kits, secrets, folders and shared settings come from its hub; refused from another connection",
+        "this host's kits, secrets, folders, automations and shared settings come from its hub; refused from another connection",
       )
   }
   // A method's check before its rid is looked up, so an old hub's retry is refused too. hubPlaced's calls go to
@@ -1150,6 +1158,7 @@ export async function startServer(
     'settings.labs': fromHub,
     'settings.group': fromHub,
     'folders.allow': fromHub,
+    'automation.sync': fromHub,
   }
 
   function handle(s: Sock, line: string) {

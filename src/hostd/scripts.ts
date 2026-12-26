@@ -68,11 +68,12 @@ function free(port: number) {
   return true
 }
 
+type Step = { name: string; command?: string; cwd?: string; secrets: boolean }
 // What runNamed runs: its shell and each step's command and cwd; each step's env is resolved as it starts. A result
 // kept for a run keys on these and the env (factory-cut.ts tested).
 export function namedRun(settings: Settings, project: ProjectId, names: readonly string[], fresh = false) {
   const sc = settings.effective(project).scripts
-  const steps: { name: string; command?: string; cwd?: string; secrets: boolean }[] = [
+  const steps: Step[] = [
     ...(fresh && sc?.setup ? [{ name: 'setup', command: sc.setup, secrets: false }] : []),
     ...names.map((name) => ({ name, ...sc?.run?.[name], secrets: true })),
   ]
@@ -95,8 +96,20 @@ export async function runNamed(
   cap = ms,
   extra?: Record<string, string>,
 ): Promise<{ tail: string; failed?: { name: string; how: string; out: string; code?: number | null } }> {
-  const { shell, steps } = namedRun(settings, project, names, fresh),
-    end = Date.now() + ms,
+  const { shell, steps } = namedRun(settings, project, names, fresh)
+  return runSteps(settings, project, shell, steps, dir, ms, cap, extra)
+}
+export async function runSteps(
+  settings: Settings,
+  project: ProjectId,
+  shell: string,
+  steps: Step[],
+  dir: string,
+  ms: number,
+  cap = ms,
+  extra?: Record<string, string>,
+): ReturnType<typeof runNamed> {
+  const end = Date.now() + ms,
     out: string[] = [],
     used: Record<string, string> = {}
   const tail = () => settings.redact(out.join('').trim(), used).slice(-4000)

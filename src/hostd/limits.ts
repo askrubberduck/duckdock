@@ -17,6 +17,9 @@ export const limits = {
   modelsTimeout: 60_000,
   usageTtl: 60_000,
   autoUpdateMs: 5 * 60_000, // how often hostd asks whether to update its tools now (auto-update.ts); read at start
+  automationTickMs: 10_000, // how often the schedules and the running chats are looked at (automation.ts); read at start
+  automationCheckMs: 10 * 60_000, // an automation's check's cap
+  automationRunMs: 60 * 60_000, // and its command's
   usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,

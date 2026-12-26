@@ -73,6 +73,7 @@ type HostDeps = Pick<
   trusted: <T>(project: ProjectId, r: T) => T
   mcpChanged: <T>(r: T, ...secrets: string[]) => T
   factorySeen: (all?: boolean) => void
+  forgetAutomations: () => void
   channelsChanged: () => void // the agents' channels into their configs (server.ts)
 }
 
@@ -116,6 +117,7 @@ export function hostHandlers(d: HostDeps) {
     agentLogin,
     agentProviders,
     signins,
+    forgetAutomations,
     workspaceList,
   } = d
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
@@ -315,6 +317,7 @@ export function hostHandlers(d: HostDeps) {
       const s = member.forget()
       // as a hub.leave of a removed host, which may be lost: what it had not started is the other members'
       if (hub) line.letGo(hub)
+      forgetAutomations() // no one could turn them off any more
       if (s) queueMicrotask(() => drop(s))
       return {}
     },

@@ -39,6 +39,7 @@ export interface Project {
   // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed
   feed?: false
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
+  auto?: true // an automation's own folder (<home>/auto/<id>): no project of the human's, so the lists leave it out
   rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }
 // How the project file is gated. ask (default): applies once the user approved this exact content

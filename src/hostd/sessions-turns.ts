@@ -651,6 +651,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
+  // A turn that ends on an error (its last reply) failed. One the agent got past (more text after it) did not.
+  // ponytail: read from the log, not a flag of each adapter's. before: its turn_end's seq, once it has one.
+  const turnFailed = (id: SessionId, before?: number) => {
+    const began = db.lastEvent(id, 'turn_start', before)?.seq ?? 0
+    return db.events(id, began, undefined, before).findLast((e) => REPLY.has(e.type))?.type === 'error'
+  }
   async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
     const { costUsd, model, usage: use, proposal, native } = completed ?? {}
     const l = live(id)
@@ -718,10 +724,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       } else append(id, { type: 'assistant_text', text: proposal.text })
     }
     if (!l.limitHit && limits.has(id)) limits.clear(id, false)
-    // A turn that ends on an error (its last reply) failed: the queue waits for the human. One the agent got past
-    // (more text after it) did not. ponytail: read from the log, not a flag of each adapter's.
-    const began = db.lastEvent(id, 'turn_start')?.seq ?? 0
-    if (db.events(id, began).findLast((e) => REPLY.has(e.type))?.type === 'error') msgQueue.pause(id)
+    if (turnFailed(id)) msgQueue.pause(id) // the queue waits for the human
     append(id, {
       type: 'turn_end',
       turn,
@@ -1236,6 +1239,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await retrust(s)
       if (cx.down) throw new Error('hostd is stopping')
       return adapterFor(s, true)
+    },
+    // For an automation's chat, once its turn ended: whether that failed, and whether the human left the chat alone (no
+    // message after the first, sent or queued, and no interrupt).
+    turnFailed,
+    untouched(id: SessionId) {
+      const said = db.lastEvent(id, 'user')
+      return !lives.get(id)?.interrupted && !db.queued(id).length && !(said && db.lastEvent(id, 'user', said.seq))
     },
     unread: (id: SessionId) => missed(id, db.lastEvent(id, 'turn_start')?.seq ?? 0).length > 0,
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),

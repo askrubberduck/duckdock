@@ -1,0 +1,158 @@
+// The automations of this host and their journal, in hostd's database.
+import type { Database } from 'bun:sqlite'
+
+import {
+  type Automation,
+  type AutomationEvent,
+  type AutomationId,
+  type AutomationPlace,
+  type AutomationRun,
+  RUN_ACTIVE,
+  RUN_FAILS,
+  type RunState,
+  type SessionId,
+} from '../protocol.ts'
+import { type Bind, sqlIn, table } from './schema.ts'
+
+type Row = {
+  id: number
+  automation: AutomationId
+  source: AutomationEvent['source']
+  key: string
+  at: number
+  place: string
+  state: RunState
+  skip: AutomationRun['skip'] | null
+  note: string | null
+  session: SessionId | null
+  workspace: AutomationRun['workspace'] | null
+  started: number | null
+  ended: number | null
+}
+export type RunPatch = Partial<Pick<Row, 'state' | 'skip' | 'note' | 'session' | 'workspace' | 'started' | 'ended'>>
+export type Kept = { spec: Automation; since: number }
+
+const ACTIVE = sqlIn(RUN_ACTIVE)
+const KEEP = 300 // a place's ended runs that stay
+
+const toRun = (r: Row): AutomationRun => ({
+  id: r.id,
+  automation: r.automation,
+  source: r.source,
+  key: r.key,
+  at: r.at,
+  place: JSON.parse(r.place) as AutomationPlace,
+  state: r.state,
+  ...(r.skip && { skip: r.skip }),
+  ...(r.note && { note: r.note }),
+  ...(r.session && { session: r.session }),
+  ...(r.workspace && { workspace: r.workspace }),
+  ...(r.started && { startedAt: r.started }),
+  ...(r.ended && { endedAt: r.ended }),
+})
+
+export function createAutomationStore(db: Database) {
+  // since: its schedule's times up to it are done with
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS automations (
+      id TEXT PRIMARY KEY,
+      spec TEXT NOT NULL,
+      since INTEGER NOT NULL
+    )
+  `,
+  )
+  // place: the schema's own JSON of it, so equal places are equal texts
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS automation_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      automation TEXT NOT NULL,
+      source TEXT NOT NULL,
+      key TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      place TEXT NOT NULL,
+      state TEXT NOT NULL,
+      skip TEXT,
+      note TEXT,
+      session TEXT,
+      workspace TEXT,
+      started INTEGER,
+      ended INTEGER,
+      UNIQUE (automation, key, place)
+    )
+  `,
+  )
+  const runs = (where: string, ...bind: Bind) =>
+    db
+      .query<Row, Bind>(`SELECT * FROM automation_runs WHERE ${where}`)
+      .all(...bind)
+      .map(toRun)
+
+  return {
+    transaction: <T>(f: () => T): T => db.transaction(f)(),
+    all: (): Kept[] =>
+      db
+        .query<{ spec: string; since: number }, Bind>('SELECT spec, since FROM automations ORDER BY rowid')
+        .all()
+        .map((r) => ({ spec: JSON.parse(r.spec) as Automation, since: r.since })),
+    put: ({ spec, since }: Kept) =>
+      db
+        .query(`
+          INSERT INTO automations (id, spec, since) VALUES (?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET spec = excluded.spec, since = excluded.since
+        `)
+        .run(spec.id, JSON.stringify(spec), since),
+    passed: (id: AutomationId, now: number) => db.query('UPDATE automations SET since = ? WHERE id = ?').run(now, id),
+    // No time before now is due any more; one passed within the last minute stays, to spare a write each tick.
+    passAll: (now: number) => db.query('UPDATE automations SET since = ? WHERE since < ?').run(now, now - 60_000),
+    // Its journal goes with it, but for a run that still goes.
+    remove(id: AutomationId) {
+      db.query('DELETE FROM automations WHERE id = ?').run(id)
+      db.query(`DELETE FROM automation_runs WHERE automation = ? AND state NOT IN (${ACTIVE})`).run(id)
+    },
+    // A new run; an event that the place already took adds none.
+    add(id: AutomationId, e: AutomationEvent, place: AutomationPlace, x: RunPatch & { state: RunState }) {
+      db.query(`
+        INSERT OR IGNORE INTO automation_runs (automation, source, key, at, place, state, skip, ended)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, e.source, e.key, e.at, JSON.stringify(place), x.state, x.skip ?? null, x.ended ?? null)
+      db.query(`
+        DELETE FROM automation_runs
+        WHERE automation = ?1 AND place = ?2 AND state NOT IN (${ACTIVE}) AND id <= (
+          SELECT id FROM automation_runs WHERE automation = ?1 AND place = ?2 ORDER BY id DESC LIMIT 1 OFFSET ${KEEP}
+        )
+      `).run(id, JSON.stringify(place))
+    },
+    set(id: number, x: RunPatch) {
+      const cols = Object.keys(x) as (keyof RunPatch)[]
+      db.query(`UPDATE automation_runs SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(
+        ...cols.map((c) => x[c] ?? null),
+        id,
+      )
+    },
+    active: () => runs(`state IN (${ACTIVE}) ORDER BY id`),
+    // The place's last runs that ran, for standsStill.
+    ran: (id: AutomationId, place: AutomationPlace) =>
+      runs(
+        `automation = ? AND place = ? AND state IN ('ok', 'error', 'unknown') ORDER BY id DESC LIMIT ${RUN_FAILS}`,
+        id,
+        JSON.stringify(place),
+      ),
+    journal: (id: AutomationId | undefined, before = Number.MAX_SAFE_INTEGER, limit = 100) =>
+      id === undefined
+        ? runs('id < ? ORDER BY id DESC LIMIT ?', before, limit)
+        : runs('automation = ? AND id < ? ORDER BY id DESC LIMIT ?', id, before, limit),
+    // hostd died in the middle of these: a chat goes on under its own row, the others may have run or not.
+    cut: (now: number) =>
+      db
+        .query(`
+          UPDATE automation_runs SET state = 'unknown', ended = ?
+          WHERE state = 'starting' OR (state = 'running' AND session IS NULL)
+        `)
+        .run(now),
+  }
+}
+export type AutomationStore = ReturnType<typeof createAutomationStore>

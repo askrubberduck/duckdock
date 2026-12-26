@@ -346,6 +346,7 @@ export function createSessions({
     ...sandbox,
     ...borrow,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
+    folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
     async stopAll() {

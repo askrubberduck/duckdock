@@ -79,6 +79,7 @@ titling.title = async () => {
 const { limits } = await import('./hostd/limits.ts')
 Object.assign(limits, {
   factoryTickMs: 250,
+  automationTickMs: 100,
   hubLeaveMs: 100,
   hubHandleMs: 500,
   prPollMs: 200,
