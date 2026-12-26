@@ -349,9 +349,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // The worktree's own git config (git worktree config, enabled for the repo): pushUpstream sets
   // push.autoSetupRemote; a project remote other than origin is its remote.pushDefault, so a plain git push goes there.
   // Best effort, as the files copy: the worktree works without it.
-  async function upstream(project: ProjectId, repo: string, dir: string, on: boolean | undefined) {
+  // to: another branch of the remote (a PR's), which a plain git push and pull there are of.
+  async function upstream(project: ProjectId, repo: string, dir: string, on: boolean | undefined, to?: string) {
     const o = settings.remote(project)
-    if (!on && o === DEFAULT_REMOTE) return
+    if (to) await tryGit(dir, ['branch', '-q', `--set-upstream-to=${o}/${to}`])
+    if (!on && !to && o === DEFAULT_REMOTE) return
     // Written once: concurrent creates would race on the shared config's lock. Not with a shared core.worktree, which
     // the extension would need moved.
     if ((await tryGit(repo, ['config', '--get', 'core.worktree'])) !== null) return
@@ -362,15 +364,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       return
     if (on) await tryGit(dir, ['config', '--worktree', 'push.autoSetupRemote', 'true'])
     if (o !== DEFAULT_REMOTE) await tryGit(dir, ['config', '--worktree', 'remote.pushDefault', o])
+    if (to) await tryGit(dir, ['config', '--worktree', 'push.default', 'upstream'])
   }
 
   // fork (workspace.import's copy): the new branch goes to the checkpoint at's parent, its tree put back unstaged
   // (as restore does), with the source's base branch.
   type Fork = { at: string; baseBranch: string | null; avoid?: string } // avoid: a copy's source branch, on another host
-  async function createWorkspace(p: Params<'workspace.create'>, fork?: Fork) {
+  // A PR's head for an automation's worktree, on a branch of its own: the PR's may be checked out in the human's.
+  type PrHead = { sha: string; base: string | null; branch?: string } // branch: the PR's, unless it is a fork's
+  async function createWorkspace(p: Params<'workspace.create'>, fork?: Fork, pr?: PrHead) {
     const held: string[] = []
     try {
-      return await (p.mode === 'task' ? makeTask(p, held) : makeWorkspace(p, held, fork))
+      return await (p.mode === 'task' ? makeTask(p, held) : makeWorkspace(p, held, fork, {}, pr))
     } finally {
       for (const k of held) picking.delete(k)
     }
@@ -443,7 +448,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     if (own || list) writeFileSync(join(dir, 'AGENTS.md'), `${[own, list].filter(Boolean).join('\n\n')}\n`)
   }
   type At = { dir?: string; parent?: WorkspaceId } // a task's dir, or its worktree's
-  async function makeWorkspace(p: Params<'workspace.create'>, held: string[], fork?: Fork, at: At = {}) {
+  async function makeWorkspace(p: Params<'workspace.create'>, held: string[], fork?: Fork, at: At = {}, pr?: PrHead) {
     if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
       throw new Error('pr takes a worktree workspace and no branch')
     const label = p.label === undefined ? undefined : cleanName(redact(p.label), 'label') // redacted first: cleanName joins whitespace
@@ -496,13 +501,14 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           && (await hasRef(proj.path, tipRef(x.id)))
         )
           throw new Error(`branch ${wanted} is archived workspace ${x.name}'s; restore it, or pick another name`)
-      const t = await target(
-        proj.id,
-        proj.path,
-        p.pr !== undefined
-          ? { pr: p.pr }
-          : { branch: p.branch ?? `${eff.branchPrefix}${name}`, cut: !fork, base: eff.baseBranch },
-      )
+      const own = p.branch ?? `${eff.branchPrefix}${name}`
+      const t = pr
+        ? { branch: own, startRef: pr.sha, base: pr.base ?? undefined, prBase: undefined, occupied: undefined }
+        : await target(
+            proj.id,
+            proj.path,
+            p.pr !== undefined ? { pr: p.pr } : { branch: own, cut: !fork, base: eff.baseBranch },
+          )
       const branch = t.branch
       // A worktree in our wt dir that no workspace (archived ones too) has: a hostd killed between its git worktree add
       // and its row. Taken over, else the branch stays blocked for good; its branch is not ours to delete (unknown).
@@ -526,11 +532,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       // Only a branch made here, from HEAD or origin's base, is ours to delete.
       if (!orphan) {
         const had = await hasRef(proj.path, `refs/heads/${branch}`)
-        const made = await worktreeAdd(proj.path, dir, branch, t.startRef, !t.base).catch(async (e) => {
+        const made = await worktreeAdd(proj.path, dir, branch, t.startRef, !t.base && !pr).catch(async (e) => {
           await dropWorktree(proj.path, dir, branch, !had) // a failed post-checkout hook leaves both
           throw e
         })
-        ownsBranch = made && (!t.startRef || !!t.base)
+        ownsBranch = made && (!t.startRef || !!t.base || !!pr)
       }
       // The branch it is cut from: a PR's base, origin's base, else (a new branch from the project's HEAD) the
       // project's branch.
@@ -540,7 +546,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           ?? t.base
           ?? (orphan ? eff.baseBranch : undefined)
           ?? (ownsBranch || orphan ? await checkedOut(proj.path) : null))
-      await upstream(proj.id, proj.path, dir, eff.pushUpstream)
+      await upstream(proj.id, proj.path, dir, eff.pushUpstream, pr?.branch)
       if (fork) {
         try {
           await git(dir, ['reset', '-q', '--hard', `${fork.at}^`]) // a fresh branch: nothing of its own to lose
@@ -936,6 +942,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const api = {
     wsChanged,
     workspaceCreate: (p: Params<'workspace.create'>) => createWorkspace(p),
+    workspaceOfPr: (p: Params<'workspace.create'>, pr: PrHead) => createWorkspace(p, undefined, pr),
+    // That worktree at the PR's head as it is now, unless it holds work that the PR has not. began: where it was put
+    // last, which a forced push may have left behind.
+    async workspaceToPr(id: WorkspaceId, pr: PrHead, began: string | null) {
+      const w = mustWs(id)
+      await upstream(w.projectId, w.repoPath, w.dir, settings.effective(w.projectId).pushUpstream, pr.branch)
+      const at = await refSha(w.dir, 'HEAD'),
+        behind = at === began || (await tryGit(w.dir, ['merge-base', '--is-ancestor', 'HEAD', pr.sha])) !== null
+      if (behind && !(await dirty(w.dir))) await git(w.dir, ['reset', '-q', '--hard', pr.sha])
+    },
     workspaceList: (p: Params<'workspace.list'>) =>
       Promise.all(
         db

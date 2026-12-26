@@ -8,8 +8,10 @@ import {
   type FactoryReview,
   type ForgeCap,
   type ForgeAuth,
+  type ForgeItem,
   type ForgeKind,
   forgeKind,
+  type ItemKind,
   type PrCheck,
   type PrDetail,
   type PullRequest,
@@ -81,6 +83,10 @@ export interface ForgePort {
   merge(cx: ForgeCx, pr: string, o: { squash?: boolean; sha?: string; admin?: boolean; stack?: boolean }): Promise<void>
   // long: the body goes on stdin (a PR's comment from the UI), else as an argument
   comment(cx: ForgeCx, pr: string, body: string, long?: boolean): Promise<void>
+  // On an issue, by its number.
+  issueComment(cx: ForgeCx, n: number, body: string): Promise<void>
+  // The repository's last changed ones, a page (the events cap). ponytail: more than a page between two looks are lost.
+  recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]>
   noteEdit(cx: ForgeCx, id: string, body: string): Promise<void>
   noteDelete(cx: ForgeCx, id: string): Promise<void>
   reply(cx: ForgeCx, thread: string, body: string): Promise<void>

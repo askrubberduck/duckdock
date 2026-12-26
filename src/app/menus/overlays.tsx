@@ -76,6 +76,7 @@ export type BoardsActions = {
   openFactory: OpenFactory
   menuOn: MenuOn
   dots: (items: () => MenuItems) => JSX.Element
+  login: ToolActs['login']
 }
 export type DialogsModel = {
   client: WsClient
@@ -135,6 +136,7 @@ export const boards = (
     openFactory,
     menuOn,
     dots,
+    login,
   }: BoardsActions,
 ) => (
   <>
@@ -247,6 +249,7 @@ export const boards = (
           nav={nav}
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
           confirm={confirm}
+          login={login}
         />
       </Boundary>
     )}

@@ -8,8 +8,10 @@ import {
   shelved,
   type WorkspaceId,
 } from '../protocol.ts'
+import { madeSince } from './automation-forge.ts'
 import { type AutomationStore, NOTE } from './automation-store.ts'
 import type { Db } from './db.ts'
+import { head } from './git.ts'
 import type { Sessions } from './sessions.ts'
 
 // workspace: made for the run; none: a chat of the human's that a message went to.
@@ -21,11 +23,14 @@ const RID = 'automation:'
 export const ridOf = (r: AutomationRun) => `${RID}${r.id}`
 export const isRunRid = (rid: string | undefined) => !!rid?.startsWith(RID)
 
+const errorText = (e: Error) => e.message
+
 export function createRunChats(o: {
   db: Db
   sessions: Sessions
   store: AutomationStore
   stopped: () => boolean
+  answer: (r: AutomationRun, text: string) => Promise<void> // a run's last words, for the human's reply
   ended: () => void // a run did, and its slot is free
 }) {
   const { db, sessions, store } = o
@@ -56,19 +61,25 @@ export function createRunChats(o: {
     if (!away && (Math.max(end, error?.seq ?? 0) <= said || db.queued(id).some((q) => q.rid === ridOf(r)))) return
     ending.add(r.id)
     const failed = !away && (s.status === 'error' || (error?.seq ?? 0) > end || sessions.turnFailed(id, end)),
-      note = failed ? error?.message : db.lastEvent(id, 'assistant_text')?.text
+      text = failed ? error?.message : db.lastEvent(id, 'assistant_text')?.text
+    const began = store.began(r.id),
+      at = s && began ? await head(s.workspace.dir) : null
+    if (at && at !== began && (await madeSince(s!.workspace.dir, began!)).includes(at)) store.set(r.id, { head: at })
+    const unsaid = !away && !failed && text ? await o.answer(r, text).then(() => '', errorText) : ''
     if (!away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
-      await tidy(s).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
+      await tidy(s, !!at && at === began).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
     if (o.stopped()) return
-    store.set(r.id, { state: failed ? 'error' : 'ok', note: note?.slice(0, NOTE), ended: Date.now() })
+    const note = [unsaid, text].filter(Boolean).join('\n\n').slice(0, NOTE)
+    store.set(r.id, { state: failed || unsaid ? 'error' : 'ok', note: note || null, ended: Date.now() })
     chats.delete(r.id)
     ending.delete(r.id)
     o.ended()
   }
-  async function tidy({ id: session, workspace: { id } }: Session) {
+  // same: it is at the commit that it began at, which on a PR is ahead of the base.
+  async function tidy({ id: session, workspace: { id } }: Session, same: boolean) {
     const st = await sessions.workspaceStatus({ id })
     const alone = db.inWorkspace(id).length === 1 && sessions.untouched(session) // read last: the archive clears a queue
-    if (alone && st.dirty === 0 && st.ahead === 0) await sessions.workspaceArchive({ id }) // refused while the human's work runs in it
+    if (alone && st.dirty === 0 && (st.ahead === 0 || same)) await sessions.workspaceArchive({ id }) // refused while the human's work runs in it
   }
 
   return {

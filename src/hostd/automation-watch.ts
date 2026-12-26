@@ -34,7 +34,7 @@ export type WatchDeps = {
   factoryRev: () => string | number // moves with each write of the line
   factoryItems: () => FactoryItem[]
 }
-const TEXT = 4000 // characters of an event's text
+export const TEXT = 4000 // characters of an event's text
 
 export function createWatch(
   o: WatchDeps & {

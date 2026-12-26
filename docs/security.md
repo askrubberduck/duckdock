@@ -248,7 +248,19 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - What happens on a host can start an automation: a chat's end, a failed script, a factory item. The agent gets the text
   of the event in a block that is marked as untrusted. A prompt that starts with `/` gets no such block, and a ticket
   gets no text of the event.
-- A chat, a worktree or a ticket that an automation made starts no automation.
+- What happens on GitHub or GitLab can start an automation on one host. The host asks for it with your own `gh` or
+  `glab` login. It opens no port, and a repository needs no webhook.
+- By default only a PR or an issue of the repository's members counts: on GitHub the owner, members and
+  collaborators, on GitLab Developer and up. You can also choose only yourself, or anyone. With anyone, the text
+  of strangers reaches the agent: the form warns you.
+- A chat for a member's PR works on the code of the PR, in a worktree of its own. The project's setup script and the
+  agent's hooks run there. For the PR of anyone else the worktree is on the base branch: the code of a stranger does not
+  run by itself.
+- A chat can post its last answer as a comment on the PR or the issue, from your account. It is off by default.
+  duckdock hides known secrets in the comment. A line of it that starts with `/` is plain text, not a command to GitLab
+  or to a bot.
+- A chat, a worktree or a ticket that an automation made starts no automation. A commit that its chat pushed does not
+  start one either.
 - An automation can write to one chat of yours on one host. The message is your own text. It never
   answers, declines or dismisses what waits for you: it waits for the chat's turn, or the run is skipped. It does not
   start a queue that you paused.

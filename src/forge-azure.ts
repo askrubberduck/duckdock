@@ -460,6 +460,8 @@ export const azureForge: ForgePort = {
     if (p.status === 'abandoned') throw new Error(`${NAME}: PR ${n} was abandoned; not merged`)
   },
   // A comment of the PR is a thread of its own with no file; no status, so it asks no resolution.
+  issueComment: cannot(NAME, 'comment on an issue'),
+  recent: cannot(NAME, 'tell what happens in a repository'),
   comment: (cx, pr, body) =>
     api(cx, 'POST', `${where(cx).at}/pullrequests/${num(pr)}/threads`, {
       comments: [{ parentCommentId: 0, content: body, commentType: 'text' }],

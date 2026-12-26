@@ -982,18 +982,25 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
   from nine automations. Create is a menu: from scratch, then the templates. With no automations, the page is those same
   choices as buttons.
 - Head: the name, the On switch, Run now, then a menu with Edit and Delete. Under it one muted line says when, in what
-  and on which hosts it runs, and its next time. Run now goes when the notice has it. The task's block says under the
+  and on which hosts it runs, and its next time or when its repositories were last checked. Run now goes when the notice
+  has it. For a GitHub or GitLab event it is the menu "Run for…" with the items that match now. The task's block says under the
   task what does it: the agent, the model, the permission and the check.
 - Notice (`.au-notice`): a 2px rule and a 7% tint of its role: accent for a question or a draft, `--err` for a failure,
   `--warn` for an unknown end. It holds the act that ends it.
-- Runs (`.au-log`): one line an event, with what started it. An event with one run shows its host, project, result and
+- Runs (`.au-log`): one line an event, with what started it: a PR, an issue or a release is a link. An event with one run shows its host, project, result and
   chat at once. More runs open to a line for each host and project. A host without the project shows only if no other
   host has it. Events in a row with the same skip fold into one line with their count.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
   Then the name, which has a default, and More: the time zone of a schedule and the check.
   - When has two selects: the source, then its period or its event. A schedule says its next time under them.
+  - A GitHub or GitLab event has its conditions on a second line: the author, then "+ Branch" and "+ Label", which open a
+    field each. Under them one muted line says when the event counts and which items match now, as links. The author
+    "anyone" adds a `--warn` line. A host without the login, or without `gh` or `glab`, has a `.au-notice.warn`
+    in place of the items, with Sign in.
   - Where has the projects and one host. The host's select also has several hosts, groups and all. If more hosts than one
     do a scheduled task, a line says how many runs that makes.
+  - A GitHub or GitLab event takes projects on one host, and a chat can reply with a comment: a switch under the task box,
+    off by default, with whose account it is from.
   - What to do starts with the action as a `Seg`. The task box is a chat composer's: the glyph or ⇧Tab turns plan mode
     on (off by default), and the model and permission chips are under the text. A command has the switch "In a sandbox":
     its hint says what the command loses, and a `--warn` line names the hosts whose sandboxes are off.

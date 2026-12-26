@@ -1,10 +1,18 @@
 // The automations' reads for both frontends: the library's list on the kits' source, and each connected host's
 // journal, group and machine id, kept by the hosts domain (scope.ts readHost). Their acts are here too.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
-import { type Automation, type AutomationId, type AutomationRun, isKind } from '../protocol.ts'
+import {
+  type Automation,
+  type AutomationId,
+  type AutomationRun,
+  type ForgeSource,
+  isKind,
+  type Params,
+  type Result,
+} from '../protocol.ts'
 import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails } from './automations.ts'
 import { kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
@@ -102,6 +110,37 @@ export function useAutoRuns({ call, on }: Reader, auto: AutomationId | undefined
   return Object.entries(by).flatMap(([h, runs]) => lookRuns(h, runs || [], state.hosts))
 }
 
+// What a forge source would start for now, on its host; v undefined till it answers. ms: how long the human may still
+// type. again: a new value asks once more.
+type PickedItem = NonNullable<Params<'automation.run'>['item']>
+export const pickedOf = (r: Pick<AutomationRun, 'item' | 'place'> | undefined): PickedItem | undefined =>
+  r?.item && r.place.kind === 'repo' ? { origin: r.place.origin, kind: r.item.kind, id: r.item.id } : undefined
+export function useForgeItems(
+  call: Client['call'],
+  host: string | undefined,
+  source: ForgeSource | undefined,
+  repos: readonly string[],
+  { ms = 0, again = 0 } = {},
+) {
+  const [got, setGot] = useState<{ v?: Result<'automation.items'>['items']; err?: unknown }>({}),
+    ask = host && source && repos.length ? JSON.stringify([host, source, repos, again]) : ''
+  useEffect(() => {
+    setGot({})
+    if (!ask || !host || !source) return
+    let on = true
+    const wait = setTimeout(
+      () =>
+        void call(host, 'automation.items', { source, repos: [...repos] }).then(
+          (r) => on && setGot({ v: r.items }),
+          (err: unknown) => on && setGot({ err }),
+        ),
+      ms,
+    )
+    return () => ((on = false), clearTimeout(wait))
+  }, [ask])
+  return got
+}
+
 // A double press is one event.
 const pressed = ttlCache<string>(1000, 100)
 // Each change of the list sends kits, which the hook above reads again.
@@ -116,14 +155,18 @@ export const autoActs = (call: Client['call']) => ({
   remove: (id: AutomationId) => call(src(), 'automation.delete', { id }),
   times: (cron: string, tz: string) => call(src(), 'automation.next', { cron, tz }).then((r) => r.times),
   // On each of its hosts, as one event. A host that has not got it yet has nothing to run.
-  async run({ a, hosts }: Pick<AutoRow, 'a' | 'hosts'>) {
-    const rid = pressed.get(a.id) ?? crypto.randomUUID(),
+  async run({ a, hosts }: Pick<AutoRow, 'a' | 'hosts'>, item?: PickedItem) {
+    const what = `${a.id}/${item ? JSON.stringify(item) : ''}`,
+      rid = pressed.get(what) ?? crypto.randomUUID(),
       up = hosts.filter((h) => state.hosts.some((x) => x.name === h && x.connected))
-    pressed.set(a.id, rid)
-    const all = await Promise.allSettled(up.map((h) => call(h, 'automation.run', { id: a.id, rid })))
+    pressed.set(what, rid)
+    const all = await Promise.allSettled(
+      up.map((h) => call(h, 'automation.run', { id: a.id, rid, ...(item && { item }) })),
+    )
     const bad = all.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []))
     const real = bad.find((e) => !isKind(e, 'absent')) ?? (bad.length === all.length ? bad[0] : undefined)
-    if (real) throw isKind(real, 'absent') ? new Error(t('auto.notYet')) : real
+    if (real)
+      throw isKind(real, 'absent') ? new Error(t(a.sources[0]?.kind === 'forge' ? 'auto.noItem' : 'auto.notYet')) : real
     if (!all.length) throw new Error(t('auto.noHost'))
   },
 })

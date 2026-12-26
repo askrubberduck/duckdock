@@ -1260,7 +1260,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // message after the first, sent or queued, and no interrupt).
     turnFailed,
     untouched(id: SessionId) {
-      const said = db.lastEvent(id, 'user')
+      let said = db.lastEvent(id, 'user')
+      while (said?.automation) said = db.lastEvent(id, 'user', said.seq) // news that the automation sent after the first
       return !lives.get(id)?.interrupted && !db.queued(id).length && !(said && db.lastEvent(id, 'user', said.seq))
     },
     // Whether a message that no human sends now may go to the chat: a direct one would dismiss a plan that waits for

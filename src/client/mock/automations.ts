@@ -8,11 +8,16 @@ import {
   type AutomationId,
   type AutomationPlace,
   type AutomationRun,
+  type ForgeItem,
+  forgeMark,
+  type ForgeSource,
   HostError,
+  kindsOf,
   type MachineId,
   originKey,
   RUN_ACTIVE,
   RUN_RAN,
+  type RunItem,
   samePlace,
   settled,
 } from '../../protocol.ts'
@@ -36,9 +41,9 @@ export const seedAutomations = (local: MachineId): Automation[] => [
     id: id(1),
     name: 'Review of new PRs',
     on: true,
-    sources: daily('0 * * * *'),
-    hosts: { kind: 'all' },
-    places: [DEMO, APP],
+    sources: [{ kind: 'forge', event: 'pr-pushed', author: 'team' }],
+    hosts: { kind: 'machines', ids: [local] },
+    places: [DEMO],
     action: chat('Look at the new pull requests. For each risk, name the file and suggest a test.'),
   },
   {
@@ -88,6 +93,68 @@ export const seedAutomations = (local: MachineId): Automation[] => [
     draft: 'b004' as never,
   },
 ]
+// What the repositories have now, by origin.
+const ITEMS: readonly (Pick<ForgeItem, 'kind' | 'id' | 'title' | 'labels' | 'me' | 'team'> & {
+  origin: string
+  base?: string
+  failed?: boolean
+})[] = [
+  {
+    ...{ origin: DEMO.origin, kind: 'pr', id: '42', title: 'Log every request' },
+    labels: ['duck'],
+    me: true,
+    team: true,
+  },
+  {
+    origin: APP.origin,
+    kind: 'pr',
+    id: '118',
+    title: 'Drop the old queue',
+    labels: [],
+    me: false,
+    team: true,
+    failed: true,
+  },
+  {
+    origin: DEMO.origin,
+    kind: 'pr',
+    id: '41',
+    title: 'Add a logger module',
+    labels: [],
+    me: false,
+    team: false,
+    base: 'next',
+  },
+  {
+    origin: DEMO.origin,
+    kind: 'issue',
+    id: '39',
+    title: 'The log has no time',
+    labels: ['duck'],
+    me: false,
+    team: false,
+  },
+  { origin: APP.origin, kind: 'issue', id: '112', title: 'The queue stops', labels: [], me: false, team: true },
+  { origin: DEMO.origin, kind: 'release', id: 'v1.2.0', title: 'v1.2.0', labels: [], me: true, team: true },
+]
+const itemOf = ({ origin, base = 'main', failed = false, ...x }: (typeof ITEMS)[number]): ForgeItem => ({
+  ...x,
+  url: `https://github.com/${origin.replace(/^.*:|\.git$/g, '')}/${x.kind === 'pr' ? 'pull' : x.kind === 'issue' ? 'issues' : 'releases/tag'}/${x.id}`,
+  body: '',
+  author: 'me',
+  open: true,
+  at: 0,
+  updated: 0,
+  ...(x.kind === 'pr' && {
+    pr: { head: `feat-${x.id}`, base, sha: x.id, crossRepo: false, draft: false, asked: x.team && !x.me, failed },
+  }),
+})
+const textOf = (project = '', x: ForgeItem) => `${project} ${x.kind === 'release' ? x.id : `#${x.id}`} · ${x.title}`
+const briefOf = ({ kind, id, title, url }: ForgeItem): RunItem => ({ kind, id, title, url })
+const fitting = (s: ForgeSource, repos: readonly string[]) =>
+  ITEMS.filter((x) => repos.some((r) => originKey(r) === originKey(x.origin)) && kindsOf(s.event).includes(x.kind))
+    .map((x) => ({ origin: repos.find((r) => originKey(r) === originKey(x.origin))!, x: itemOf(x) }))
+    .filter(({ x }) => forgeMark(s, x))
 type Seed = Pick<AutomationRun, 'state'> & Partial<Pick<AutomationRun, 'skip' | 'note'>>
 const OK: Seed = { state: 'ok', note: 'Done. Nothing blocks the merge.' },
   IDLE: Seed = { state: 'skipped', skip: 'nothing' },
@@ -126,13 +193,22 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
       for (const [i, x] of [...rows.entries()].reverse())
         for (const place of a.places) {
           const at = top - i * HOUR,
-            here = place.kind === 'own' || projectAt(host, place)
+            here = place.kind === 'own' || projectAt(host, place),
+            [s] = a.sources,
+            hit = s?.kind === 'forge' && place.kind === 'repo' ? fitting(s, [place.origin])[0] : undefined
           h.runs.push({
             id: ++last,
             automation: a.id,
-            ...(a.sources[0]?.kind === 'duckdock'
-              ? { source: 'duckdock', key: `script-failed:${at}`, text: 'demo · test: exit 1' }
-              : { source: 'schedule', key: `schedule:${at}` }),
+            ...(hit
+              ? {
+                  source: 'forge',
+                  key: `${hit.x.url}:${at}`,
+                  text: textOf(projectAt(host, place)?.name, hit.x),
+                  item: briefOf(hit.x),
+                }
+              : s?.kind === 'duckdock'
+                ? { source: 'duckdock', key: `script-failed:${at}`, text: 'demo · test: exit 1' }
+                : { source: 'schedule', key: `schedule:${at}` }),
             at,
             place,
             ...(here
@@ -181,12 +257,14 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
         automations: h.specs
           .filter((a) => p.id === undefined || a.id === p.id)
           .map((a): AutomationHere => {
+            const looks = a.on && a.sources[0]?.kind === 'forge'
             const next = Math.min(
               ...(a.on ? a.sources.flatMap((s) => (s.kind === 'schedule' ? (nextDue(s, Date.now()) ?? []) : [])) : []),
             )
             return {
               id: a.id,
               ...(next < Infinity && { next }),
+              ...(looks && { looked: Date.now() - 60_000 }),
               stopped: a.places.filter((x) => standsStill(ran(h, a.id, x))),
             }
           }),
@@ -207,6 +285,12 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
         ),
       }
     },
+    'automation.items': (host, p) => ({
+      items: fitting(
+        p.source,
+        p.repos.filter((origin) => projectAt(host, { kind: 'repo', origin })),
+      ).map(({ origin, x }) => ({ origin, ...briefOf(x) })),
+    }),
     'automation.run': (host, p) => {
       const h = of(host),
         a = h.specs.find((x) => x.id === p.id)
@@ -214,11 +298,29 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
       const at = Date.now(),
         key = `manual:${p.rid ?? crypto.randomUUID()}`
       if (h.runs.some((r) => r.automation === a.id && r.key === key)) return {}
+      const [s] = a.sources,
+        had = h.runs.length
       for (const place of a.places) {
-        const r: AutomationRun = { id: ++last, automation: a.id, source: 'manual', key, at, place, state: 'queued' }
+        const fits = s?.kind === 'forge' && place.kind === 'repo' ? fitting(s, [place.origin]) : [],
+          hit = fits.find(
+            (x) => !p.item || (x.origin === p.item.origin && x.x.kind === p.item.kind && x.x.id === p.item.id),
+          )
+        if (s?.kind === 'forge' && !hit) continue
+        const of = hit && { text: textOf(projectAt(host, place)?.name, hit.x), item: briefOf(hit.x) }
+        const r: AutomationRun = {
+          id: ++last,
+          automation: a.id,
+          source: 'manual',
+          key,
+          at,
+          place,
+          state: 'queued',
+          ...of,
+        }
         h.runs.push(r)
         start(host, a, r)
       }
+      if (h.runs.length === had) throw new HostError('absent', 'nothing matches this automation now')
       changed(host)
       return {}
     },

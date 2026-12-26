@@ -198,6 +198,15 @@ summary.au-event:hover {
 .au-ctl > .input:is([type="time"], .au-min) {
   flex: none;
 }
+/* a condition of a forge's event: its field with the button that takes it off */
+.au-if {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.au-if > .input {
+  width: 140px;
+}
 .au-min {
   width: 72px;
 }

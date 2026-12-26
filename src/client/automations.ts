@@ -13,6 +13,7 @@ import {
   type HostGroups,
   type MachineId,
   originKey,
+  type RunItem,
   type RunState,
   RUN_ACTIVE,
   RUN_RAN,
@@ -21,7 +22,7 @@ import {
 import { atText, inText, scheduleText } from './automation-when.ts'
 import { groupsWord } from './kit-look.ts'
 import { AGENT_NAME, fmtTime } from './look.ts'
-import { waits } from './store.ts'
+import { ago, waits } from './store.ts'
 import { type HostState, key } from './types.ts'
 
 // A run as it shows. wait: its chat waits for the human; limit: for its agent's limit.
@@ -36,6 +37,8 @@ export type AutoRow = {
   why?: HostRun // the run that the state comes from
   runs: HostRun[] // newest first
   next?: number
+  looked?: number // when a forge last answered for its repositories
+  blind?: string // why it does not
 }
 // What each host answered (automation-reads.ts). machine and group: not read yet, or the host never connected.
 export type AutoHost = {
@@ -94,7 +97,8 @@ export function autoRows(
     const at = known.filter((k) => on(k) ?? true),
       mine = runs.filter((r) => r.automation === a.id && at.some((k) => k.name === r.host)),
       here = at.flatMap((k) => k.here.filter((x) => x.id === a.id).map((x) => ({ ...x, host: k.name, up: k.up })))
-    const next = Math.min(...here.flatMap((x) => (x.up ? (x.next ?? []) : [])))
+    const next = Math.min(...here.flatMap((x) => (x.up ? (x.next ?? []) : []))),
+      { looked, blind } = (a.on && here.find((x) => x.up)) || {}
     return {
       a,
       hosts: known.filter(on).map((k) => k.name),
@@ -105,6 +109,8 @@ export function autoRows(
         here.flatMap(({ host, stopped }) => stopped.map((place) => ({ host, place }))),
       ),
       ...(a.on && next < Infinity && { next }),
+      ...(looked && { looked }),
+      ...(blind && { blind }),
     }
   })
 }
@@ -220,6 +226,7 @@ export const placeText = (p: AutomationPlace, repos: readonly Repo[]) =>
           .replace(/\.git$/, '')
           .split(/[/:]/)
           .pop()!)
+export const itemRef = (x: Pick<RunItem, 'kind' | 'id'>) => (x.kind === 'release' ? x.id : `#${x.id}`)
 const execText = (x: AutomationExec) => ('scripts' in x ? x.scripts.join(', ') : x.command)
 export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>
   x.kind === 'chat'
@@ -230,31 +237,48 @@ export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>
         ? execText(x.exec)
         : [x.title, x.body].filter(Boolean).join('\n\n')
 
-// A message goes to a chat: it has no place.
+// A message goes to a chat: it has no place but the repositories of its forge's event.
 export const placesText = (a: Pick<Automation, 'action' | 'places'>, repos: readonly Repo[]) =>
-  a.action.kind === 'send' ? '' : a.places.map((p) => placeText(p, repos)).join(', ')
+  a.action.kind === 'send' && a.places[0]?.kind === 'own' ? '' : a.places.map((p) => placeText(p, repos)).join(', ')
 // Under its name: when it runs, in what and on which hosts.
 export const autoLine = (
   a: Pick<Automation, 'sources' | 'action' | 'places'>,
   repos: readonly Repo[],
   hosts?: string,
 ) => [scheduleText(a), placesText(a, repos), hosts].filter(Boolean).join(' · ')
-export const nextText = ({ state, next }: Pick<AutoRow, 'state' | 'next'>) =>
-  next && state !== 'hold' ? t('auto.next', { at: atText(next) }) : ''
+// Its next time, or when its repositories were last looked at.
+export const nextText = ({ state, next, looked }: Pick<AutoRow, 'state' | 'next' | 'looked'>) =>
+  state === 'hold'
+    ? ''
+    : next
+      ? t('auto.next', { at: atText(next) })
+      : looked
+        ? t('auto.looked', { ago: ago(Math.max(60_000, Date.now() - looked)) })
+        : ''
+export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto.blind', { why: blind }) : '')
 // Under its task: what does it, and the check before.
 export function howText({ action: x, check }: Pick<Automation, 'action' | 'check'>) {
   const does =
     x.kind === 'chat'
-      ? [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`), x.plan && t('chat.planMode')]
+      ? [
+          AGENT_NAME[x.agent],
+          x.model,
+          x.effort,
+          t(`perm.${x.permission}`),
+          x.plan && t('chat.planMode'),
+          x.reply && t('auto.replies'),
+        ]
       : [x.kind === 'run' && x.sandbox && t('auto.f.sandbox')]
   return [...does, check && t('auto.checkBy', { what: execText(check) })].filter(Boolean).join(' · ')
 }
 // What a list's row says at its end: what needs the human or goes on, else its next time or its last one.
-export const rowEnd = ({ a, state, next, runs: [last] }: AutoRow) =>
+export const rowEnd = ({ a, state, next, blind, runs: [last] }: AutoRow) =>
   autoNeeds({ state }) || RUN_ACTIVE.some((x) => x === state) || state === 'limit'
     ? t(`auto.state.${state}`)
-    : !a.on
-      ? ''
+    : !a.on || blind
+      ? a.on
+        ? t('auto.noLink')
+        : ''
       : next
         ? inText(next)
         : last

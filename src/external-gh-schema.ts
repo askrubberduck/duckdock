@@ -68,7 +68,59 @@ const stackNodes = nodes(
     stackEntry: obj({ position: n, stack: obj({ number: n, size: n, baseRefName: s }).nullish() }).nullish(),
   }),
 ).nullish()
+const names = nodes(obj({ name: s })).nullish()
+const counts = list(obj({ state: s, count: n })).nullish()
+const recent = <S extends z.ZodRawShape>(shape: S) =>
+  obj({
+    data: obj({ viewer: obj({ login: s }), repository: obj(shape) }),
+  })
+const written = obj({
+  number: n,
+  title: s,
+  url: s,
+  body: s.nullish(),
+  createdAt: s,
+  updatedAt: s,
+  authorAssociation: s.nullish(),
+  author,
+  state: s,
+  labels: names,
+  timelineItems: nodes(obj({ createdAt: s, label: obj({ name: s }) })).nullish(),
+})
+export type GhWritten = z.infer<typeof written>
 export const gh = {
+  recentPrs: recent({
+    pullRequests: nodes(
+      written.extend({
+        isDraft: b,
+        mergedAt: s.nullish(),
+        headRefName: s,
+        headRefOid: s,
+        baseRefName: s,
+        isCrossRepository: b,
+        reviewRequests: nodes(obj({ requestedReviewer: obj({ login: s.nullish() }).nullish() })).nullish(),
+        statusCheckRollup: obj({
+          contexts: obj({ checkRunCountsByState: counts, statusContextCountsByState: counts }),
+        }).nullish(),
+      }),
+    ),
+  }),
+  recentIssues: recent({ issues: nodes(written) }),
+  recentReleases: recent({
+    releases: nodes(
+      obj({
+        tagName: s,
+        name: s.nullish(),
+        url: s,
+        description: s.nullish(),
+        isDraft: b,
+        createdAt: s,
+        publishedAt: s.nullish(),
+        updatedAt: s,
+        author,
+      }),
+    ),
+  }),
   view: obj({
     title: s.nullish(),
     author,

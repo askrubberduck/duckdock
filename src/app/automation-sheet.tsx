@@ -2,11 +2,12 @@
 // One automation (automations.tsx): when and where it runs, what needs the human, its task and its journal.
 import type { ReactNode } from 'react'
 
-import { autoActs, type Automations, useAutoRuns } from '../client/automation-reads.ts'
+import { autoActs, type Automations, pickedOf, useAutoRuns, useForgeItems } from '../client/automation-reads.ts'
 import {
   type AutoEvent,
   autoLine,
   autoNote,
+  blindText,
   type AutoRow,
   type AutoState,
   eventsOf,
@@ -15,6 +16,7 @@ import {
   type HostRun,
   hostsText,
   howText,
+  itemRef,
   nextText,
   placeText,
   type Repo,
@@ -24,11 +26,12 @@ import {
 } from '../client/automations.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { run } from '../client/notices.ts'
-import { state } from '../client/store.ts'
+import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Session, SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
+import { Link } from './markdown.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -86,7 +89,15 @@ export function AutomationSheet({
   const full = useAutoRuns(client, a.id),
     runs = full.length ? full : row.runs, // the list's own rows until the journal lands
     events = eventsOf(runs)
-  const start = () => run(acts.run(row))
+  const start = (item?: Parameters<typeof acts.run>[1]) => run(acts.run(row, item))
+  const source = a.draft ? undefined : a.sources.find((s) => s.kind === 'forge'),
+    fits = useForgeItems(
+      client.call,
+      row.hosts[0],
+      source,
+      a.places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
+      { again: row.looked },
+    )
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
     next = nextText(row),
     how = howText(a),
@@ -114,15 +125,42 @@ export function AutomationSheet({
             />
           </label>
         )}
-        {!a.draft && !again && (
-          <button
-            type="button"
+        {source ? (
+          <MenuButton
             className="btn"
-            onClick={start}
+            items={() =>
+              fits.v?.length
+                ? fits.v.map((x) => ({
+                    label: `${placeText({ kind: 'repo', origin: x.origin }, repos)} ${itemRef(x)}`,
+                    hint: x.title,
+                    act: () => start({ origin: x.origin, kind: x.kind, id: x.id }),
+                  }))
+                : [
+                    {
+                      label: fits.err
+                        ? t('auto.blind', { why: msg(fits.err) })
+                        : t(fits.v ? 'auto.noItem' : 'common.loading'),
+                      disabled: true,
+                      act: () => {},
+                    },
+                  ]
+            }
           >
             <Icon name="play" />
-            {t('auto.run')}
-          </button>
+            {t('auto.runFor')}
+          </MenuButton>
+        ) : (
+          !a.draft
+          && !again && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => start()}
+            >
+              <Icon name="play" />
+              {t('auto.run')}
+            </button>
+          )
         )}
         {!isRemote && (
           <MenuButton
@@ -146,10 +184,11 @@ export function AutomationSheet({
         )}
       </header>
       <p className="muted au-line">{next ? `${line}. ${next}` : line}</p>
+      {row.blind && <p className="warn au-line">{blindText(row)}</p>}
       <Notice
         row={row}
         repos={repos}
-        again={start}
+        again={() => start(pickedOf(row.why))}
         openChat={openChat}
       />
       <section>
@@ -277,11 +316,21 @@ function Event({
         <Fold>{[r.ticket, r.note].filter(Boolean).join('\n')}</Fold>
       </div>
     )
-  const [one] = e.n === 1 && runs.length === 1 ? runs : []
+  const [one] = e.n === 1 && runs.length === 1 ? runs : [],
+    item = one?.item
   const head = (
     <>
       <span className="mono">{eventTime(e)}</span>
-      <span>{e.by}</span>
+      {item ? (
+        <Link
+          kind="git"
+          href={item.url}
+        >
+          {e.by}
+        </Link>
+      ) : (
+        <span>{e.by}</span>
+      )}
       {one && <span className="muted xs trunc">{at(one)}</span>}
       <span className="grow" />
       {e.n > 1 ? (

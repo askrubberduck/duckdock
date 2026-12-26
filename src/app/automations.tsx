@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Automations page: the list by what needs the human, and one automation with its facts and journal. The list and
 // the journals come from client/automation-reads.ts; the form is automation-form.tsx.
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { type AutoForm, blankForm, formOf, templateForm, TEMPLATES } from '../client/automation-form.ts'
 import type { Automations } from '../client/automation-reads.ts'
@@ -11,7 +11,7 @@ import { kitSource } from '../client/kit-look.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Automation, AutomationId, Session } from '../protocol.ts'
+import type { Automation, AutomationId, ForgeCli, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { AutomationForm } from './automation-form.tsx'
 import { AutomationSheet } from './automation-sheet.tsx'
@@ -23,7 +23,14 @@ import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Empty, Loading } from './ui/ui.tsx'
 
-const TPL_ICON = { prs: 'listChecks', deps: 'refresh', digest: 'layers', night: 'terminal' } as const
+const TPL_ICON = {
+  prs: 'pullRequest',
+  checks: 'listChecks',
+  issues: 'circle',
+  deps: 'refresh',
+  digest: 'layers',
+  night: 'terminal',
+} as const
 const AutoDot = ({ k }: { k: AutoState }) => (
   <span
     className={`dot ${AUTO_LOOK[k].role}${k === 'running' || k === 'starting' ? ' running' : ''}`}
@@ -35,6 +42,7 @@ const AutoDot = ({ k }: { k: AutoState }) => (
 const FIND_FROM = 9 // the rows that a search is worth its place for
 
 type Editing = { form: AutoForm; was?: Automation }
+let left: Editing | null = null // a form that a login's terminal took the page from
 export function AutomationsPage({
   client,
   autos,
@@ -44,6 +52,7 @@ export function AutomationsPage({
   nav,
   openChat,
   confirm,
+  login,
 }: {
   client: WsClient
   autos: Automations
@@ -53,10 +62,12 @@ export function AutomationsPage({
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
   confirm: Confirm
+  login: (host: string, cli: ForgeCli) => void
 }) {
   useSlowTick()
   const [q, setQ] = useState('')
-  const [edit, setEdit] = useState<Editing | null>(null)
+  const [edit, setEdit] = useState(left)
+  useEffect(() => void (left = null), [])
   const { rows, live } = autos
   const groups = autoGroups(rows ?? [], q),
     row = rows?.find((r) => r.a.id === id) ?? (id ? undefined : groups[0]?.rows[0])
@@ -200,6 +211,7 @@ export function AutomationsPage({
           was={edit.was}
           close={() => setEdit(null)}
           saved={setId}
+          login={(host, cli, form) => ((left = { ...edit, form }), login(host, cli))}
         />
       )}
     </section>
