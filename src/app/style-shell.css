@@ -284,6 +284,9 @@ html:not(.phone, .tablet) .side.rail {
   padding-top: 0;
   border-top: none;
 }
+.rail-group > .spread {
+  padding-right: var(--sp-2);
+}
 .rail-lbl {
   padding: var(--sp-1) var(--sp-3);
   font-size: 12px;
@@ -395,6 +398,17 @@ html:not(.phone, .tablet) .nav-it.ws {
   font: 400 11px/18px var(--font-mono);
   color: var(--fg-muted);
   padding-inline: var(--sp-4);
+}
+.side .drop-zone {
+  min-height: 28px;
+  margin: var(--sp-1) var(--sp-3);
+  padding: var(--sp-1) var(--sp-2);
+  gap: var(--sp-1);
+  justify-content: flex-start;
+  border-color: var(--border);
+}
+.side .drop-zone.is-over {
+  border-color: var(--fg);
 }
 .side .rail-search {
   position: relative;
