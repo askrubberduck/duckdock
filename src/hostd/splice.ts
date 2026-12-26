@@ -1,5 +1,7 @@
 // Two ends of a raw byte stream joined both ways: a terminal's connection and its tmux, a synced folder's hops. A
 // reader that does not keep up is waited for, so its writer stops. Either end closing ends the other.
+import type { Socket } from 'node:net'
+
 import { limits } from './limits.ts'
 import { exitOf, pipeWrite } from './proc.ts'
 
@@ -62,5 +64,23 @@ async function* outputOf(p: Program, out: ReadableStreamDefaultReader<Uint8Array
     }
   } finally {
     out.cancel().catch(() => {}) // a read whose end got lost still holds the pipe
+  }
+}
+
+// closed: it is gone, whoever ended it.
+export function socketEnd(x: Socket) {
+  const closed = new Promise<void>((r) => x.once('close', () => r()))
+  return {
+    closed,
+    read: x[Symbol.asyncIterator]() as AsyncIterableIterator<Uint8Array>, // one: what reads its first line leaves the rest
+    write(b: Uint8Array) {
+      if (x.destroyed || x.write(b)) return
+      return new Promise<void>((r) => {
+        const go = () => (x.off('drain', go), x.off('close', go), r())
+        x.on('drain', go).on('close', go)
+      })
+    },
+    end: () => (x.end(), closed),
+    kill: () => x.destroy(),
   }
 }
