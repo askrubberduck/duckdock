@@ -193,7 +193,7 @@ export function createMockClient(
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
-  const automations = createAutomations()
+  const automations = createAutomations(mods)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
   const cx: Ctx = Object.assign(deps, helpers)

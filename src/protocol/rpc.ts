@@ -185,6 +185,8 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'settings.labs',
   'settings.group',
   'automation.sync',
+  'automation.put',
+  'automation.delete',
   'host.here', // the Mac's own; a phone tells serve --remote of its page (serve's op here)
   'pong',
   // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a

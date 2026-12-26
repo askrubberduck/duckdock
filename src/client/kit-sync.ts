@@ -5,9 +5,10 @@
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. Last, the group's
-// env, MCP servers and update rule (settings.group), whole, on each run.
+// env, MCP servers and update rule (settings.group) and the host's automations (automation.sync), whole, on each run.
 import { t as tr } from '../i18n/index.ts'
 import {
+  automationOn,
   type GroupId,
   groupOf,
   HostError,
@@ -67,6 +68,17 @@ export function kitSync(o: {
     await o
       .call(host, 'settings.group', { env, mcp, ...(autoUpdate && { autoUpdate }) })
       .catch(refused(`group settings on ${host}`, host))
+    await automations(host, src, group).catch(refused(`automations on ${host}`, host))
+  }
+  // before 0.14.0 neither side has them
+  async function automations(host: string, src: string, group: GroupId) {
+    try {
+      const all = (await o.call(src, 'automation.list', {})).automations,
+        { id } = await o.call(host, 'library.state', {})
+      await o.call(host, 'automation.sync', { automations: all.filter((a) => automationOn(a, id, group)) })
+    } catch (e) {
+      if (!isKind(e, 'unknown_method')) throw e
+    }
   }
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left

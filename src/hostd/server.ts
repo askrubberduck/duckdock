@@ -1143,6 +1143,11 @@ export async function startServer(
         "this host's kits, secrets, folders, automations and shared settings come from its hub; refused from another connection",
       )
   }
+  // What host.forget erased: a kit-sync pass under way then must not bring it back.
+  const toKept = (p: unknown, s: Sock) => {
+    fromHub(p, s)
+    if (s.data.forgot) throw new HostError('hub', 'this host was removed; connect again')
+  }
   // A method's check before its rid is looked up, so an old hub's retry is refused too. hubPlaced's calls go to
   // member.check (hub-member.ts) first.
   const before: Partial<Record<Method, (p: never, s: Sock) => void>> = {
@@ -1150,15 +1155,12 @@ export async function startServer(
     'kit.drop': fromHub,
     'vault.put': fromHub,
     'vault.drop': fromHub,
-    'vault.secrets': (p: unknown, s: Sock) => {
-      fromHub(p, s)
-      if (s.data.forgot) throw new HostError('hub', 'this host was removed; connect again to send it secrets')
-    },
+    'vault.secrets': toKept,
     'settings.dock': fromHub,
     'settings.labs': fromHub,
     'settings.group': fromHub,
     'folders.allow': fromHub,
-    'automation.sync': fromHub,
+    'automation.sync': toKept,
   }
 
   function handle(s: Sock, line: string) {

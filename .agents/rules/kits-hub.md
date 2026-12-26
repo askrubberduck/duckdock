@@ -93,13 +93,19 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 - hostd uninstalls a plugin only if a kit's run installed it (`kit_plugins`) and no kit on the host names it.
 - `kit.edit` is refused when the kit has a newer version than the one that the editor showed.
 
+## Automations
+
+- Automations live in the library (`automations.json`). kit-sync sends each host its whole list (`automation.sync`), and
+  a host keeps no other. Never change one on a host.
+- `automationOn` (`src/protocol/automation.ts`) says which hosts an automation names.
+
 ## A move of the library
 
 - A library marked `pending` places, drops and takes nothing until its copy lands.
 - The library moves only through `moveLibrary` (`src/client/kit-sync.ts`): freeze the old source, copy, then wipe it.
   hostd exports only a frozen library. It imports only into an empty or wiped one that waits for that very move. Never
   wipe one that is not frozen for that move. Only Start again and the wipe after a landed copy erase.
-- If both sides hold kits, secrets or group folders, refuse with kind `choose`.
+- If both sides hold kits, secrets, group folders or automations, refuse with kind `choose`.
 - Name a library by its id (`src/hostd/library-marks.ts`): `local` is another computer for each client. Never freeze,
   copy or wipe by the alias alone.
 - New content in the library's files raises `LIBRARY_FORMAT`, never adds a flag. A library without that content still

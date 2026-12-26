@@ -25,6 +25,9 @@ import {
   AGENTS,
   type AgentKind,
   ASK_MS,
+  type Automation,
+  type AutomationId,
+  AUTOMATIONS_FORMAT,
   HostError,
   type HostKit,
   firstGroups,
@@ -35,10 +38,12 @@ import {
   type KitTool,
   type LibraryKit,
   logTail,
+  offGroup,
   onGroup,
   type Marketplace,
   type MarketPlugin,
   type Params,
+  putAutomation,
   putGroup,
   reservedSecret,
   VAULT_FILE,
@@ -163,6 +168,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     ready: Map<string, Uint8Array>
     groups: Map<string, GroupId[]>
     hg?: HostGroups // as groups.json
+    autos?: Automation[] // as automations.json
     approved: Map<string, Set<string>>
     marks: Marks
   }
@@ -341,11 +347,12 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     }
   }
   const contents = (host: string): rules.Held => {
-    const { hg, bytes, ready } = libOf(host), // a look makes no groups
-      needs =
-        itemsNeed([...bytes.values(), ...ready.values()].map((b) => readKit(b).manifest)) ?? (hg && groupsNeed(hg))
+    const { hg, autos, bytes, ready } = libOf(host), // a look makes no groups
+      needs = autos?.length
+        ? AUTOMATIONS_FORMAT
+        : (itemsNeed([...bytes.values(), ...ready.values()].map((b) => readKit(b).manifest)) ?? (hg && groupsNeed(hg)))
     return {
-      holds: (!!hg && groupsHold(hg)) || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
+      holds: (!!hg && groupsHold(hg)) || !!autos?.length || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
       needs,
     }
   }
@@ -367,6 +374,19 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     if (library) mods().syncFolders(host)
   }
   const fromHub = (host: string) => mods().fromHub(host)
+  const autosOf = (host: string) => libOf(host).autos ?? []
+  const mustAuto = (host: string, id: AutomationId) => {
+    notPending(host)
+    const a = autosOf(host).find((x) => x.id === id)
+    if (!a) throw new HostError('absent', `no automation ${id}`)
+    return a
+  }
+  const setAutos = (host: string, autos: Automation[]) => {
+    notPending(host)
+    libOf(host).autos = autos
+    changed(host, true)
+    return {}
+  }
 
   const place = (host: string, p: Params<'vault.put'>) => {
     const f = filesOf(host),
@@ -540,8 +560,23 @@ export function createKits(cx: Deps, mods: () => Ctx) {
             gs.filter((x) => x !== p.id),
           )
       for (const x of vaultOf(host).values()) x.e.groups = x.e.groups.filter((y) => y !== p.id)
+      l.autos = offGroup(l.autos ?? [], p.id)
       changed(host, true)
       return {}
+    },
+    'automation.list': (host) => {
+      rules.notWiped(libOf(host).marks)
+      return { automations: autosOf(host) }
+    },
+    'automation.put': (host, p) => setAutos(host, putAutomation(autosOf(host), p.automation)),
+    'automation.toggle': (host, p) =>
+      setAutos(host, putAutomation(autosOf(host), { ...mustAuto(host, p.id), on: p.on })),
+    'automation.delete': (host, p) => {
+      mustAuto(host, p.id)
+      return setAutos(
+        host,
+        autosOf(host).filter((a) => a.id !== p.id),
+      )
     },
     'kit.pending': (host, p) => {
       const l = libOf(host),
@@ -582,6 +617,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         bytes: new Map(from.bytes),
         ready: new Map(from.ready),
         groups: new Map(from.groups),
+        ...(from.autos && { autos: from.autos }),
         ...(from.hg ? { hg: structuredClone(from.hg) } : hg && { hg: withoutFolders(hg) }), // none: its own, as hostd's
         approved: new Map(from.approved),
         marks,
