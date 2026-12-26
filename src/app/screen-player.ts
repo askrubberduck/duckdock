@@ -196,8 +196,9 @@ export function screenPlayer(o: {
     }
     if (f.kind === SCREEN_FRAME.copied) {
       const { n, text } = JSON.parse(new TextDecoder().decode(f.data)) as ScreenCopied
-      copies.get(n)?.(text)
-      return void copies.delete(n)
+      // hostd answers the last one alone if several wait
+      for (const [k, f] of copies) if (k <= n) (f(text), copies.delete(k))
+      return
     }
     if (f.kind === SCREEN_FRAME.dom || f.kind === SCREEN_FRAME.res)
       // hostd sends a font once: it stays for the next page too

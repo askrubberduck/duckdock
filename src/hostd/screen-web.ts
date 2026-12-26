@@ -197,7 +197,7 @@ type Viewer = {
   told?: Ahead // the last one it was told of
   has: Set<string> // told's tiles that it has
   last?: number // the n of its last scroll
-  wheel?: Wheel // it waits for its turn
+  copied?: Uint8Array // the last one it asked for: it waits for room
   rollsAt: number // when it said so last
   rolls: boolean // it scrolls now: no picture till its end
   rolled?: { n: number; at: number } // the end's: a frame after at shows it
@@ -486,6 +486,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (v.untold && state) {
       v.untold = false
       v.out(SCREEN_FRAME.state, json(state))
+    }
+    if (v.copied && v.room()) {
+      v.out(SCREEN_FRAME.copied, v.copied)
+      v.copied = undefined
     }
     const changes = v.dom && v.room() && mirror.changes(v.dom)
     if (changes) v.out(...changes)
@@ -786,8 +790,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
   // All in the order it came: what is done after a scroll lands where that ended.
   let line = Promise.resolve(),
-    waiting = 0
+    waiting = 0,
+    rolling: { v: Viewer; a: Wheel } | undefined // a wheel that waits, with nothing after it
   const inLine = (f: () => unknown) => {
+    rolling = undefined
     waiting++
     line = line
       .then(f)
@@ -810,6 +816,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
   let page = 0 // counts the human's own ways to another page
   const act = (a: ScreenAct) => {
+    rolling = undefined
     if (a.do === 'open' || a.do === 'go') {
       // a page that hangs must not hold its own way out; what still waits was meant for that page
       page++
@@ -1003,16 +1010,17 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         },
         wheel(a) {
           stirred()
-          const was = v.wheel
+          const was = rolling?.v === v ? rolling.a : undefined
           // a page slower than the wheel gets several of one element as one
           if (was?.to!.id === a.to!.id) return void Object.assign(was!, a, { dx: was!.dx + a.dx, dy: was!.dy + a.dy })
-          const w = (v.wheel = { ...a })
+          const w = { ...a }
           inLine(() => {
-            if (v.wheel === w) v.wheel = undefined
+            if (rolling?.a === w) rolling = undefined
             if (!v.dom) return done(w)
             const turn = () => cdp.call('Input.dispatchMouseEvent', wheeled(w), session)
             return within(mirror.scroll(v.dom, w.to!, turn), SHOT_MS, () => undefined)
           })
+          rolling = { v, a: w }
         },
         copy(n) {
           inLine(async () => {
@@ -1025,7 +1033,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
               SHOT_MS,
               () => undefined,
             ).catch(() => undefined)
-            if (views.has(v)) v.out(SCREEN_FRAME.copied, json({ n, text: r?.result.value ?? '' }))
+            v.copied = json({ n, text: r?.result.value ?? '' })
+            pump(v)
           })
         },
         at({ n, do: _, ...a }) {

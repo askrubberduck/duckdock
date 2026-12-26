@@ -27,7 +27,7 @@ type Reader = MirrorView & {
   base: boolean // to be told
   none: boolean // to be told: its content is no longer the page's, pictures come
   rest: string | undefined
-  scrolled: string | undefined
+  scrolled: Map<number, string> // by element: the last word on each
   size: number // of events
   files: (() => Promise<Loaded | undefined>)[]
   loading: boolean
@@ -163,7 +163,7 @@ export function createMirror(o: {
       islands: false,
       events: [],
       rest: undefined,
-      scrolled: undefined,
+      scrolled: new Map(),
       size: 0,
       files: [],
       loaded: undefined,
@@ -283,7 +283,7 @@ export function createMirror(o: {
         base: false,
         none: false,
         rest: undefined,
-        scrolled: undefined,
+        scrolled: new Map(),
         size: 0,
         files: [],
         loading: false,
@@ -311,11 +311,12 @@ export function createMirror(o: {
         doc = r.doc === undefined ? '' : `,"doc":${JSON.stringify(r.doc)}`,
         base = r.base && text && control && mono ? `,"base":${JSON.stringify({ text, control, mono })}` : ''
       r.base = false
-      if (r.events.length || r.rest || r.scrolled || r.focus !== undefined) {
-        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.scrolled ? `,"scrolled":${r.scrolled}` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}${doc}}`
+      if (r.events.length || r.rest || r.scrolled.size || r.focus !== undefined) {
+        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.scrolled.size ? `,"scrolled":[${[...r.scrolled.values()].join(',')}]` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}${doc}}`
         r.doc = undefined
         r.events = []
-        r.rest = r.focus = r.scrolled = undefined
+        r.rest = r.focus = undefined
+        r.scrolled.clear()
         r.size = 0
         return [SCREEN_FRAME.dom, Bun.deflateSync(utf8.encode(said), { level: 1 })]
       }
@@ -346,7 +347,7 @@ export function createMirror(o: {
       wheel?: () => Promise<unknown>,
     ) {
       if (wheel) {
-        await run('hold()')
+        if (!(await run(`hold(${JSON.stringify(e.doc)})`))) return // another page: it was not meant for that
         await wheel().catch(() => undefined) // scroll() below ends the hold in any case
       }
       const at = await run<[x: number, y: number, kept: boolean] | null>(
@@ -355,7 +356,7 @@ export function createMirror(o: {
       const r = view as Reader
       if (!at || !r.live || !readers.has(r)) return
       const [x, y, kept] = at
-      r.scrolled = JSON.stringify({ n: e.n, id: e.id, x, y, ...(kept && { kept }) })
+      r.scrolled.set(e.id, JSON.stringify({ n: e.n, id: e.id, x, y, ...(kept && { kept }) }))
       r.rest = undefined // of before
       o.pump()
     },

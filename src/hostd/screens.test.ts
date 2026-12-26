@@ -47,7 +47,7 @@ const SECRET = `<!doctype html><title>Secret</title><style>body{margin:0}button{
 const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
 <header style="position:sticky;top:0;height:50px;background:red">top</header><div id=map style="height:150px">map</div>
 <div style="height:100px;overflow:auto"><div style="height:900px">list</div></div><div style="height:4000px;background:linear-gradient(red,blue)">text</div>
-<script>map.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});map.addEventListener('wheel',e=>e.preventDefault(),{passive:false});for(const t of['scroll','resize'])addEventListener(t,()=>fetch('/did?'+t+Math.round(scrollY)))</script>`
+<script>map.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});addEventListener('wheel',e=>{fetch('/did?wheel');if(e.target===map)e.preventDefault()},{passive:false});for(const t of['scroll','resize'])addEventListener(t,()=>fetch('/did?'+t+Math.round(scrollY)))</script>`
 
 // Selects its text, a part of its field or its whole password, by the address.
 const COPIED = `<!doctype html><title>Copy</title><p id=p>A pond</p><input id=field value="a duck here"><input id=password type=password value=quack123>
@@ -245,12 +245,18 @@ test.skipIf(!chrome)(
       await until(() => page() !== doc && says(m, '"map"') && rest(m), 10_000, 'a long page')
       const wheel = async (y: number, to: number, n: number) => {
         m.say({ do: 'wheel', x: 390, y, dx: 0, dy: 120, to: { doc: page()!, id: 1, x: 0, y: to, n } })
-        const word = () => content(m).find((x) => x?.scrolled?.n === n)?.scrolled
+        const word = () =>
+          content(m)
+            .flatMap((x) => x?.scrolled ?? [])
+            .find((x) => x.n === n)
         await until(word, 10_000, 'the word on it')
         return word()
       }
+      m.say({ do: 'wheel', x: 390, y: 400, dx: 0, dy: 120, to: { doc: 'another', id: 1, x: 0, y: 120, n: 0 } })
       expect(await wheel(100, 120, 1)).toEqual({ n: 1, id: 1, x: 0, y: 0, kept: true })
       expect(await wheel(400, 120, 2)).toEqual({ n: 2, id: 1, x: 0, y: 120 }) // not 240: the wheel itself scrolls nothing
+      await until(() => did.filter((x) => x === 'wheel').length > 1, 5000, 'the wheel at the page')
+      expect(did.filter((x) => x === 'wheel').length).toBe(2) // none of the one for another page
       // what is selected, for the viewer's clipboard; a password is not
       const copied = async (path: string, n: number) => {
         const was = page()

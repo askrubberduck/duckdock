@@ -177,8 +177,10 @@ const code = (out: string, own: string, names: Record<string, string>) => `
   document.fonts.addEventListener('loadingdone', stirred)
   // A viewer scrolls by itself: its wheel is for the page's own listeners, and must not scroll here once more.
   let holds = false, wheel, taken
-  addEventListener('wheel', (e) => { wheel = e; taken = undefined; stirred() }, { capture: true, passive: true })
-  addEventListener('wheel', (e) => { if (holds) { taken = e.defaultPrevented; e.preventDefault() } }, { passive: false })
+  const last = (e) => { if (holds) { taken = e.defaultPrevented; e.preventDefault() } }
+  const lastly = () => { removeEventListener('wheel', last); addEventListener('wheel', last, { passive: false }) }
+  lastly() // from the start: with no such listener Chrome scrolls before it asks
+  addEventListener('wheel', (e) => { wheel = e; taken = undefined; lastly(); stirred() }, { capture: true, passive: true })
   let stop
   const start = () => { on = fresh = whole = true; stop = record({ emit, collectFonts: true, recordAfter: 'DOMContentLoaded', maskInputOptions: { password: true }, sampling: { mousemove: false, mouseInteraction: false, scroll: 50, media: 1e9 } }) }
   const at = (x, y) => { let e = document.elementFromPoint(x, y); for (let i; (i = e?.shadowRoot?.elementFromPoint(x, y)) && i !== e;) e = i; return e }
@@ -186,7 +188,7 @@ const code = (out: string, own: string, names: Record<string, string>) => `
     css,
     snap() { if (!stop) return start(); whole = true; record.takeFullSnapshot() },
     stop() { stop?.(); stop = undefined; on = false; clearTimeout(resting) },
-    hold() { holds = true; wheel = undefined },
+    hold(of) { wheel = undefined; return holds = of === doc },
     scroll(of, id, left, top) {
       const n = of === doc && mirror.getNode(id), e = n && n.nodeType === 9 ? n.scrollingElement : n
       const kept = holds && !!(taken ?? wheel?.defaultPrevented)

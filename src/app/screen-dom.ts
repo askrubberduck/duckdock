@@ -384,17 +384,17 @@ export function screenDom(o: {
     if (x.events?.some((e) => (e as Event).type === 2)) dress()
     else if (x.events?.length) lining ??= setTimeout(lines, LINES_MS)
     if (said.includes('canvas')) canvases()
-    if (x.scrolled) {
-      const { n, id, x: left, y, kept } = x.scrolled,
-        e = node(id),
+    for (const { n, id, x: left, y, kept } of x.scrolled ?? []) {
+      const e = node(id),
         at = hits.get(n)
       if (kept && at) keeps.add(at)
-      for (const k of hits.keys()) if (k <= n) hits.delete(k)
       if (e && own.has(e) && (kept || own.get(e)!.n === n)) {
         own.delete(e)
         put(e, left, y)
       }
     }
+    const told = Math.max(0, ...(x.scrolled ?? []).map((w) => w.n))
+    for (const n of hits.keys()) if (n <= told) hits.delete(n)
     if (x.focus !== undefined) focus(x.focus)
     if (x.rest) settle(x.rest)
   }

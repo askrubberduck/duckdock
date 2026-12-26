@@ -149,8 +149,8 @@ export interface ScreenDom {
   rest?: ScreenRest // after them: the page rests
   base?: { text: string; control: string; mono: string } // with a full snapshot: the host's fonts for what names none
   doc?: string // with a full snapshot: whose ids they are; a press says it back
-  // after a scroll of the viewer's own, by its n: where the element stands now. kept: the page took the wheel for itself
-  scrolled?: { n: number; id: number; x: number; y: number; kept?: boolean }
+  // after scrolls of the viewer's own, by the n of each: where the element stands now. kept: the page took the wheel for itself
+  scrolled?: { n: number; id: number; x: number; y: number; kept?: boolean }[]
   focus?: number // the element that has it now, by rrweb's id; 0: none
 }
 export interface ScreenCopied {
