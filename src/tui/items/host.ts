@@ -35,6 +35,7 @@ import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { C } from '../views.tsx'
+import { hostBoxItems } from './box.ts'
 import { hostLoadLines } from './host-load.ts'
 import { grouped, type Item, type Run, type SetPop } from './pop.ts'
 
@@ -527,9 +528,10 @@ export function hostItems(
     terms,
     autoUpdate,
     screen,
+    boxes,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'boxes'>>,
   {
     call,
     run,
@@ -651,6 +653,13 @@ export function hostItems(
       ],
     ],
     [t('settings.page.screen'), screenItems({ host, screen }, { call, run, reread })],
+    [
+      t('box.title'),
+      hostBoxItems(
+        { host, boxes, h: state.hosts.find((x) => x.name === host) },
+        { call, run, setPop, reread, install },
+      ),
+    ],
     [
       t('tui.group.updates'),
       [

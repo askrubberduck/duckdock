@@ -1116,6 +1116,11 @@ it also has `selBg`. The PR chip is ` #N ` on its GitHub fill. While checks run,
 cannot spin. The last line shows the keys as `dim` text, the key before its act: `enter open  n new chat  ? keys`. The
 TUI asks before a destructive act.
 
+`/run` (lab `boxes`) is the app's box chip as a menu: a host a row with ✓ on the chosen one, the sandbox as `[x]`, then
+what the choice means. While the choice is not the chat's own host without a sandbox, it leads the status line in
+`accent`, or in `warn` while that host is down. The host popup has the group "Containers": the limits, the containers
+and the hosts whose chats run commands there. Stop, delete and end access ask first.
+
 ## 10. Keyboard
 
 - The rail's search and ⌘K open the palette. Outside a Mac, ⌘ is Ctrl and ⌥ is Alt.

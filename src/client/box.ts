@@ -1,8 +1,10 @@
 // Containers that chats run commands in, as both frontends say them, and the choice of one for a chat.
+import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import { type BoxEngineState, type BoxList, type BoxRow, HostError, isKind } from '../protocol.ts'
+import { type BoxEngineState, type BoxList, type BoxRow, HostError, isKind, type Session } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import type { Role } from './look.ts'
+import { labOn, scope } from './scope.ts'
 import { ago } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
@@ -21,6 +23,13 @@ export const boxName = (b: BoxRow, h?: Pick<HostState, 'workspaces'>) => {
   return [b.project, w && (w.label ?? w.name)].filter(Boolean).join(' / ')
 }
 export const boxKey = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
+// The limits that a host's settings show, each with its unit.
+export const BOX_LIMITS = [
+  ['memory', 'box.gb'],
+  ['cpus', 'box.cores'],
+  ['max', 'box.pcs'],
+  ['keepDays', 'box.days'],
+] as const
 type Call = Client['call']
 // Its command ends; one with no command goes, with its files.
 export const endBox = (call: Call, host: string, b: BoxRow) =>
@@ -51,6 +60,85 @@ export async function boxesNow(
 // Whether to is this client's host: by its machine once that is known, else by the name it was picked under.
 export const isBoxAt = (to: string | PeerHost, host: string, now: BoxesNow) =>
   typeof to === 'string' ? to === host : now[host] ? now[host].machine === to.machine : (to.host ?? 'local') === host
+// Whether the chat takes a choice: its agent has the tool, and the lab is on or a choice is there.
+export const boxesOn = (s: Pick<Session, 'agent' | 'box'>) =>
+  AGENT_TRAITS[s.agent].longMcp && (labOn('boxes') || !!s.box)
+// Whether the host picked is one of this client's and is down.
+export const boxDown = ({ to }: BoxPick, hosts: HostState[], now: BoxesNow) =>
+  !!to && hosts.some((h) => isBoxAt(to, h.name, now) && !h.connected)
+
+const GB = 2 ** 30
+const spec = (host: string) => {
+  const l = scope.read('hosts').by[host]?.load.at(-1)
+  return l && t('box.m.spec', { cpus: l.cpus, free: Math.round(l.memAvailable / GB) })
+}
+// The chooser's rows: the chat's host, the others, and the sandbox. others: the hosts it offers besides source; now:
+// what each said of its containers as the chooser opened. pick: the choice that the row makes.
+export type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
+export function boxOptions({
+  source,
+  others,
+  now,
+  pick: { to, sandbox },
+}: {
+  source: string
+  others: HostState[]
+  now: BoxesNow
+  pick: BoxPick
+}): { hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
+  const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
+  const target = to ? at?.name : source,
+    there = target === undefined ? undefined : now[target],
+    engine = there?.engine.state
+  const noBox =
+    engine === 'docker'
+      ? t('box.m.noDocker', { host: target! })
+      : engine === 'gvisor'
+        ? t('box.m.gvisor', { host: target! })
+        : undefined
+  const net = there && t(there.limits.network ? 'box.m.netOn' : 'box.m.netOff')
+  return {
+    hosts: [
+      { host: source, on: !to, off: false, note: sandbox ? undefined : t('box.m.thisNote'), pick: { sandbox } },
+      ...others.map((h) => {
+        const l = now[h.name],
+          me = now[source],
+          on = h === at,
+          noDocker = l?.engine.state === 'docker'
+        const ended = on && typeof to === 'object' && l && me && !l.from.some((x) => x.machine === me.machine)
+        return {
+          host: h.name,
+          on,
+          off: !h.connected || noDocker,
+          note: !h.connected
+            ? t('box.m.off')
+            : noDocker
+              ? t('box.m.noDocker', { host: h.name })
+              : ended
+                ? t('box.m.ended')
+                : spec(h.name),
+          pick: { to: h.name, sandbox },
+        }
+      }),
+    ],
+    sandbox: {
+      on: !!sandbox,
+      off: !sandbox && !!noBox,
+      note: (!sandbox && noBox) || [t('box.m.sandboxNote'), net].filter(Boolean).join(' '),
+      pick: { to, sandbox: !sandbox },
+    },
+  }
+}
+// What the choice means for the chat, under the rows.
+export function boxFoot({ to, sandbox }: BoxPick, source: string, now: BoxesNow) {
+  if (!to) return t('box.m.foot')
+  const days = Object.entries(now).find(([h]) => isBoxAt(to, h, now))?.[1]?.limits.keepDays
+  return t(sandbox ? 'box.m.footThereSandbox' : 'box.m.footThere', {
+    source,
+    host: boxPickName({ to }, source),
+    keep: days ? t('box.m.keep', { days }) : t('box.m.keepSome'),
+  })
+}
 
 function canRun(e: BoxEngineState, sandbox: boolean | undefined, host: string) {
   if (e.state === 'docker') throw new HostError('refused', t('box.docker', { host, error: e.error ?? '' }))

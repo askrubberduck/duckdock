@@ -2,7 +2,7 @@
 // Settings › a host's Overview, behind its lab: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
-import { boxKey, boxLook, boxName, endBox } from '../client/box.ts'
+import { BOX_LIMITS, boxKey, boxLook, boxName, endBox } from '../client/box.ts'
 import { useHostLoad } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -18,13 +18,6 @@ import { Loading, Switch } from './ui/ui.tsx'
 
 type Props = { client: Pick<Client, 'call'>; h: HostState; install: (t: Installable) => void }
 export const BoxSec = (p: Props) => (lab('boxes') ? <Boxes {...p} /> : null)
-
-const LIMITS = [
-  ['memory', 'box.gb'],
-  ['cpus', 'box.cores'],
-  ['max', 'box.pcs'],
-  ['keepDays', 'box.days'],
-] as const
 
 function Engine({ e, host, install }: { e: BoxList['engine']; host: string; install: Props['install'] }) {
   return (
@@ -88,7 +81,7 @@ function Boxes({ client, h, install }: Props) {
                 host={h.name}
                 install={install}
               />
-              {LIMITS.map(([k, unit]) => (
+              {BOX_LIMITS.map(([k, unit]) => (
                 <Row
                   key={k}
                   id={`box-${k}`}

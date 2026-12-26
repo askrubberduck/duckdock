@@ -116,6 +116,7 @@ export const KEYS: Binding[] = [
   { id: 'tab', ctx: ['chats'], keys: DIGITS.map((d) => `meta+${d}`), label: 'tui.k.tab', show: 'M-1-9' },
   // The chat's commands: / and the palette.
   { id: 'model', ctx: ['chats'], keys: [], label: 'tui.k.model', desc: 'tui.d.model' },
+  { id: 'run', ctx: ['chats'], keys: [], label: 'box.chip' },
   { id: 'usage', ctx: ['chats'], keys: [], label: 'tui.k.usage', desc: 'tui.d.usage' },
   { id: 'todos', ctx: ['chats'], keys: [], label: 'tui.k.todos', desc: 'tui.d.todos' },
   { id: 'tasks', ctx: ['chats'], keys: [], label: 'tui.k.tasks', show: '↓', desc: 'tui.d.tasks' }, // ↓ in an empty composer, while the running strip shows
@@ -200,6 +201,7 @@ export const KEYS: Binding[] = [
 // duckdock's own / commands in the composer (besides /compact), by the binding each runs; its desc (else label) describes it.
 export const SLASH: Record<string, string> = {
   model: 'model',
+  run: 'run',
   usage: 'usage',
   todos: 'todos',
   queue: 'queue',
@@ -565,6 +567,8 @@ export function statusSegs(
     now: number
     bg?: number
     plan?: boolean
+    box?: string // where its commands run, if not on its host as they are (client/box.ts boxPickName)
+    boxDown?: boolean // that host is down: they fail
     newSettings?: boolean // Session.newSettings
     mcp?: string[] // Session.mcp's servers: down or waiting for a sign-in (the palette restarts or signs in)
     todos?: TodoItem[]
@@ -605,6 +609,7 @@ export function statusSegs(
   // the warnings first, whatever the fields
   const segs: Seg[] = [
     ...one(o.plan && t('chat.plan'), 'plan'),
+    ...one(o.box, o.boxDown ? 'warn' : 'accent'),
     ...one(o.newSettings && t('chat.newSettings'), 'warn'),
     ...one(!!o.mcp?.length && `! MCP ${o.mcp!.join(', ')}`, 'warn'),
     ...o.fields.flatMap((f) => by[f]()),

@@ -3480,6 +3480,7 @@ export const en = {
   'prefs.keys': '↑↓ move · enter next value · esc back',
   'statusline.title': 'Status line',
   'statusline.cmd': "the fields of the chat's status line and their order",
+  'tui.boxKeys': 'enter choose · space sandbox · esc back',
   'statusline.keys': 'space on or off · shift+↑↓ move · r reset · esc back',
   'statusline.f.model': 'Model and effort',
   'statusline.f.bg': 'Background tasks',

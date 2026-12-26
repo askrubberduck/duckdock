@@ -3,9 +3,17 @@
 import { useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { boxesNow, boxPickName, isBoxAt, withBox, type BoxesNow, type BoxPick } from '../client/box.ts'
+import {
+  boxDown,
+  boxesNow,
+  boxFoot,
+  boxOptions,
+  boxPickName,
+  withBox,
+  type BoxesNow,
+  type BoxPick,
+} from '../client/box.ts'
 import { AGENT_NAME } from '../client/look.ts'
-import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -15,73 +23,31 @@ import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, type MenuItems } from './ui/menu.tsx'
 
-const GB = 2 ** 30
-const spec = (host: string) => {
-  const l = scope.read('hosts').by[host]?.load.at(-1)
-  return l && t('box.m.spec', { cpus: l.cpus, free: Math.round(l.memAvailable / GB) })
-}
-
 // The menu's rows. all: every host this client has; now: what each said of its containers as the menu opened.
 export function boxItems(
   { source, all, now, pick }: { source: string; all: HostState[]; now: BoxesNow; pick: BoxPick },
   set: (p: BoxPick) => void,
 ): MenuItems {
-  const { to, sandbox } = pick
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
-  const target = to ? at?.name : source,
-    there = target === undefined ? undefined : now[target]
-  const noBox =
-    there?.engine.state === 'docker'
-      ? t('box.m.noDocker', { host: target! })
-      : there?.engine.state === 'gvisor'
-        ? t('box.m.gvisor', { host: target! })
-        : undefined
+  const { hosts, sandbox } = boxOptions({ source, others, now, pick })
   return [
-    {
-      label: source,
+    ...hosts.map((x) => ({
+      label: x.host,
       glyph: <Icon name="server" />,
-      aside: t('box.m.this'),
-      note: sandbox ? undefined : t('box.m.thisNote'),
-      checked: !to,
-      act: () => set({ sandbox }),
-    },
-    ...others.map((h) => {
-      const l = now[h.name],
-        me = now[source],
-        on = h === at
-      const ended = on && typeof to === 'object' && l && me && !l.from.some((x) => x.machine === me.machine)
-      const off = !h.connected || l?.engine.state === 'docker'
-      return {
-        label: h.name,
-        glyph: <Icon name="server" />,
-        note: !h.connected
-          ? t('box.m.off')
-          : off
-            ? t('box.m.noDocker', { host: h.name })
-            : ended
-              ? t('box.m.ended')
-              : spec(h.name),
-        checked: on,
-        disabled: off,
-        act: () => set({ to: h.name, sandbox }),
-      }
-    }),
+      ...(x.host === source && { aside: t('box.m.this') }),
+      note: x.note,
+      checked: x.on,
+      disabled: x.off,
+      act: () => set(x.pick),
+    })),
     null,
     {
       label: t('box.sandbox'),
       glyph: <Icon name="box" />,
-      note: (
-        <span className="mi-wrap">
-          {(!sandbox && noBox)
-            || [t('box.m.sandboxNote'), there && t(there.limits.network ? 'box.m.netOn' : 'box.m.netOff')]
-              .filter(Boolean)
-              .join(' ')}
-        </span>
-      ),
-      checked: !!sandbox,
-      disabled: (!sandbox && !!noBox) || (isRemote && !!to),
-      act: () => set({ to, sandbox: !sandbox }),
+      note: <span className="mi-wrap">{sandbox.note}</span>,
+      checked: sandbox.on,
+      disabled: sandbox.off || (isRemote && !!pick.to),
+      act: () => set(sandbox.pick),
     },
   ]
 }
@@ -107,30 +73,21 @@ export function BoxChip({
     shown = can ? (busy ?? pick) : {}
   const { to, sandbox } = shown,
     name = boxPickName(shown, source)
-  const down = !!to && state.hosts.some((h) => isBoxAt(to, h.name, now) && !h.connected)
-  const host = boxPickName({ to }, source),
-    days = Object.entries(now).find(([h]) => to && isBoxAt(to, h, now))?.[1]?.limits.keepDays,
-    keep = days ? t('box.m.keep', { days }) : t('box.m.keepSome')
+  const down = boxDown(shown, state.hosts, now)
   return (
     <MenuButton
       className={`btn ghost sm perm-chip box-chip${down ? ' warn' : ''}`}
       title={
         can
           ? down
-            ? t('box.chipDown', { host })
+            ? t('box.chipDown', { host: boxPickName({ to }, source) })
             : `${t('box.chip')}: ${name}`
           : t('box.chipNo', { agent: AGENT_NAME[agent] })
       }
       disabled={!can || !!busy}
       onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
       items={() => boxItems({ source, all: state.hosts, now, pick }, set)}
-      foot={
-        !to
-          ? t('box.m.foot')
-          : sandbox
-            ? t('box.m.footThereSandbox', { source, host, keep })
-            : t('box.m.footThere', { source, host, keep })
-      }
+      foot={boxFoot(shown, source, now)}
     >
       {busy ? (
         <span

@@ -174,6 +174,11 @@ export function useHostInfo(m: HostInfoModel) {
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
   const screen = sysHost && sv && labOn('browser') ? { host: sysHost, c: screenSettings(sv.host.screen) } : null
+  const boxE = useHostLoad(sysHost ?? '', 'boxes', !!sysHost && labOn('boxes'))
+  const boxes =
+    sysHost && boxE?.up && labOn('boxes')
+      ? { host: sysHost, l: boxE.boxes, err: boxE.boxesErr, own: sv?.host.box }
+      : null
   // a hub's members, read while its popup is open
   const hubE = useHostLoad(sysHost ?? '', 'hub', !!state.hosts.find((h) => h.name === sysHost)?.hub?.length)
   // a host that is down: conn's own refusal, as a read of it would get
@@ -221,6 +226,7 @@ export function useHostInfo(m: HostInfoModel) {
     keep,
     autoUpdate,
     screen,
+    boxes,
     // a change of the host's settings there: its answer read again
     reread: (h: string) => pv.read(h).then(() => {}),
     group: sysHost && groups && groupId ? { host: sysHost, groups, id: groupId } : null,

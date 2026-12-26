@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
+import { boxesOn } from '../client/box.ts'
 import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
@@ -54,6 +55,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'hubArm'
     | 'setHubArm'
     | 'procs'
+    | 'boxes'
     | 'setProcs'
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
@@ -110,6 +112,7 @@ export function acts(m: ActsModel) {
     setMcpOpen,
     procs,
     setProcs,
+    boxes,
     hubArm,
     setHubArm,
   } = m
@@ -178,6 +181,7 @@ export function acts(m: ActsModel) {
     && (b.id !== 'automations' || labOn('automations'))
     && (b.id !== 'ticketAttach' || (!!at?.h.connected && !!w && !w.archivedAt))
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
+    && (b.id !== 'run' || (!!cur && boxesOn(cur.session)))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
     && (b.id !== 'remote' || (!!cur && AGENT_TRAITS[cur.session.agent].remote))
     && (b.id === 'approvals'
@@ -247,6 +251,7 @@ export function acts(m: ActsModel) {
         hubArm,
         update,
         procs,
+        boxes,
       },
       {
         call,

@@ -3497,6 +3497,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prefs.keys': '↑↓ выбор · enter следующее значение · esc назад',
   'statusline.title': 'Строка статуса',
   'statusline.cmd': 'поля строки статуса чата и их порядок',
+  'tui.boxKeys': 'enter выбрать · space песочница · esc назад',
   'statusline.keys': 'space вкл или выкл · shift+↑↓ сдвинуть · r сбросить · esc назад',
   'statusline.f.model': 'Модель и усилие',
   'statusline.f.bg': 'Фоновые задачи',

@@ -46,6 +46,7 @@ const LETTERS = new Set([
   'env',
   'permissions',
   'statusline',
+  'box',
   'prefs',
   'kitEdit',
   'kitSec',

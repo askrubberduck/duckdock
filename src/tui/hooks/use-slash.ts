@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import { boxesOn } from '../../client/box.ts'
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import {
   askSlash,
@@ -98,9 +99,12 @@ export function useSlash(m: SlashModel) {
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash])
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
   // unlisted (client/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
+  // /run (alike too) with its lab, or a choice made with it on, for an agent that has the tool.
   // /remote (name and binding alike) only on a chat that takes it: hostd refuses it on another agent's.
   const hidden = (name: string, q: string) =>
-    unlisted(name, q) || (name === 'remote' && !!cur && !AGENT_TRAITS[cur.session.agent].remote)
+    unlisted(name, q)
+    || (name === 'remote' && !!cur && !AGENT_TRAITS[cur.session.agent].remote)
+    || (name === 'run' && !(cur && boxesOn(cur.session)))
   const own = () =>
     Object.entries(SLASH).flatMap(([name, id]) => (hidden(name, slashQ ?? '') ? [] : [{ name, description: desc(id) }]))
   const slashOf = (q: string | null, mid: boolean) =>

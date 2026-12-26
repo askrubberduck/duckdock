@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 
 import { readBack, takenBack } from '../client/attach.ts'
+import { boxesOn } from '../client/box.ts'
 import { chatFile, exportChat } from '../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
@@ -340,6 +341,8 @@ export function chatActs(m: ChatActsModel) {
     lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
     turnDiff: () => turnLive() && focusOn('changes'),
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
+    run: () =>
+      cur && boxesOn(cur.session) ? setPop({ k: 'menu', kind: 'box', q: '', idx: 0, title: t('box.chip') }) : false,
     forkTab: () => turnsPick('chat'),
     forkWs: () => turnsPick('workspace'),
     forkHost: () => turnsPick('host'),

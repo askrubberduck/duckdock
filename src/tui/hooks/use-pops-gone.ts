@@ -15,7 +15,8 @@ export function usePopsGone(m: PopsGoneModel) {
     const m = pop?.k === 'menu' ? pop : undefined
     if (
       (m?.kind === 'trust' && !findProject(m.host!, m.project!))
-      || ((m?.kind === 'usage' || m?.kind === 'todos' || m?.kind === 'turns' || pop?.k === 'tasks') && !cur)
+      || ((m?.kind === 'usage' || m?.kind === 'todos' || m?.kind === 'turns' || m?.kind === 'box' || pop?.k === 'tasks')
+        && !cur)
     )
       setPop(null)
     if (pop?.k === 'log' && !installOf(pop.key)) setPop(pop.up ?? null) // a failed install dropped, or retried and done
