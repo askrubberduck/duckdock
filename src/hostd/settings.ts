@@ -7,6 +7,7 @@ import { envOver } from '../env-over.ts'
 import { type ForgeCx, forgeOf } from '../forges.ts'
 import {
   agentOn,
+  defaultPermissionOf,
   spawnBounds,
   taskRows,
   HostError,
@@ -871,7 +872,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The shell a project's commands run in (scripts, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>
-      modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,
+      defaultPermissionOf(app(), host(), a, modeOf(projectId) === 'unsafe'),
     // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.
     keepWarm: (a: AgentKind) => keepWarmDefault(a, host()),
     spawn,

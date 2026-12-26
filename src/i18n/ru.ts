@@ -1974,7 +1974,7 @@ export const ru: Record<keyof typeof en, string> = {
   'perm.allowed': 'разрешило правило',
   'perm.auto': 'auto',
   'perm.fromAgent': 'от агента',
-  'perm.noteDefault': 'Настройка агента на этом хосте. В небезопасном проекте — ask.',
+  'perm.noteDefault': 'Настройка агента: своя у хоста, иначе общая для всех хостов. В небезопасном проекте — ask.',
   'perm.asideBypass': 'без спроса',
   'perm.asideAuto': 'правила + ревьюер',
   'perm.note.bypass': 'Агент правит файлы и запускает команды без вашего подтверждения',
@@ -2218,7 +2218,6 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.noFile': 'нет файла',
   'agents.onTip': 'Выключен: новые чаты и фабрика не используют {agent} на {host}. Открытые чаты работают.',
   'agents.hosts': 'Хосты',
-  'agents.updates': 'Обновления',
   'agents.channel': 'Канал обновлений',
   'agents.channelHint':
     'Стабильный отстаёт примерно на неделю. {agent} ставит обновления из этого канала. Стабильный оставляет текущую версию, пока стабильный канал её не догонит.',

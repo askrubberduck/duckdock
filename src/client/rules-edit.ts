@@ -227,7 +227,6 @@ export const lacking = (env: Record<string, string> | undefined, missing: string
 
 // A root host's agents that would not start in bypass: on, and their CLI's rootBypass var is not "1" (the agent's env,
 // else the host's, else every host's). The factory and review_request start bypass whatever defaultPermission says.
-// The host's own layer: hostd reads defaultPermission from it alone.
 export const rootBlocked = (h: HostSettings, shared?: DockSettings['env']) =>
   AGENTS.filter((a) => {
     const v = AGENT_TRAITS[a].rootBypass

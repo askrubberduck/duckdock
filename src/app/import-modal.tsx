@@ -89,7 +89,7 @@ export function ImportModal({
   const [agent, setAgent] = useState<AgentKind>('claude')
   const [perm, setPerm] = useState<'' | PermissionMode>('')
   const hs = useHostSettingsValue(call, host, null),
-    def = defaultPerm(hs && hs.host, agent, false)
+    def = defaultPerm(hs, agent, false)
   return (
     <FormModal
       title={t('modal.import')}

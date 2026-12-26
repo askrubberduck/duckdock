@@ -1962,7 +1962,7 @@ export const en = {
   'perm.allowed': 'allowed by the rule',
   'perm.auto': 'auto',
   'perm.fromAgent': 'from the agent',
-  'perm.noteDefault': "The agent's setting on this host. An unsafe project uses ask.",
+  'perm.noteDefault': "The agent's setting: this host's own, else the one for all hosts. An unsafe project uses ask.",
   'perm.asideBypass': 'no asking',
   'perm.asideAuto': 'rules + reviewer',
   'perm.note.bypass': 'The agent edits files and runs commands without asking you',
@@ -2206,7 +2206,6 @@ export const en = {
   'agents.noFile': 'no file',
   'agents.onTip': 'Off: new chats and the factory do not use {agent} on {host}. Open chats go on.',
   'agents.hosts': 'Hosts',
-  'agents.updates': 'Updates',
   'agents.channel': 'Update channel',
   'agents.channelHint':
     'Stable runs about a week behind. {agent} installs updates from this channel. Stable keeps the current version until stable catches up.',

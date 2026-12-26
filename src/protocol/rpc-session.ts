@@ -7,8 +7,7 @@ import type { DiffStat, FileRef, ImageMime, ImageRef, MessageHit, Review, Sessio
 import type { SessionStatus } from './turn.ts'
 
 export interface SessionMethods {
-  // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
-  // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (AGENT_TRAITS plan only). Fails naming any missing secret. prompt and images: the first
+  // permission defaults to defaultPermissionOf's. env/model/effort are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (AGENT_TRAITS plan only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
   // from and handed: a plan's hand-off. The first message is the plan (implementPlan), then prompt, the human's comment
   // (a leading / is no command); its user event says so (planFrom). Without title the plan waits in chat from on this

@@ -11,6 +11,7 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import {
   type AdapterFactory,
   type AdapterStart,
+  dockBefore014,
   type DockSettings,
   gateSpec,
   type HostStatus,
@@ -165,6 +166,19 @@ test('adapter gets the env with secrets resolved, agent settings, prompt; missin
   ).rejects.toThrow('missing secret NOPE')
   const s2 = await h.call<Session>('session.create', { workspace: ws.id, agent: 'codex' })
   expect(s2.permission).toBe('bypass')
+  // every host's default permission, the host's own over it, an explicit bypass too
+  const dock = { agents: { claude: { defaultPermission: 'auto' }, codex: { defaultPermission: 'ask' } } } as const
+  await h.call('settings.dock', { dock })
+  const permission = async (agent: 'claude' | 'codex') =>
+    (await h.call<Session>('session.create', { workspace: ws.id, agent })).permission
+  expect([await permission('claude'), await permission('codex')]).toEqual(['ask', 'ask'])
+  await h.call('settings.setHost', { patch: { agents: { codex: { defaultPermission: 'bypass' } } } })
+  expect(await permission('codex')).toBe('bypass')
+  // a hostd before 0.14.0 refuses the key: it gets the rest
+  expect(dockBefore014({ ...dock, limitMode: 'auto' })).toEqual({
+    agents: { claude: {}, codex: {} },
+    limitMode: 'auto',
+  })
   await h.call('secret.delete', { name: 'TOKEN' })
   await expect(h.call('session.send', { session: s2.id, text: 'x' })).rejects.toThrow(
     'missing secret TOKEN (used by env T)',

@@ -698,7 +698,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           db.setAgent(
             s.id,
             to,
-            p.permission ?? settings.defaultPermission(to, s.workspace.projectId) ?? 'bypass',
+            p.permission ?? settings.defaultPermission(to, s.workspace.projectId),
             handoffTitle(n, to),
           )
         else db.setAgent(s.id, to, keptPermission(n, to, v.env), n.title)
