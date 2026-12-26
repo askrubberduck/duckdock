@@ -73,6 +73,13 @@ A chat runs in one of three modes (`src/protocol/session.ts`):
 A project that you marked unsafe starts its chats in `ask`. Else a new chat gets the agent's default mode: the host's own,
 or the one for all hosts. The factory and a review start in `bypass`. The default mode does not change this.
 
+The human can change the mode of a chat that already runs. An agent cannot: its methods do not include this one.
+
+- The new mode holds from the next tool call. An open ask still waits for the human.
+- A Codex chat that leaves `bypass` keeps running unasked until its turn ends. The menu says so.
+- A `/review` right after that still runs in Codex's old sandbox. The next message changes it.
+- A factory or review chat, a read-only chat and a released chat keep their mode.
+
 A chat that goes on with another agent keeps its mode. If the new agent refuses to start in `bypass` as root, the mode
 becomes `ask`.
 

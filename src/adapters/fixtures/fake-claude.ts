@@ -10,7 +10,7 @@
 // Remote Control: it takes the link (a reattached id stays), and "web …" makes it act as a human on claude.ai would
 // have it, in the messages claude 2.1.357 sent for each: "web said" a message with an image; "web allow" and "web
 // deny" an ask answered there (a ticket_edit's call would be under way); "web plan" a plan approved there, the CLI
-// then in a mode of its own; "web mode" a wider permission mode, then a tool call; "web pick" a model and a title;
+// then in a mode of its own; "web mode" ("web bypass") a wider permission mode, then a tool call; "web pick" a model and a title;
 // "web stop" the turn stopped there; "web gone" the login lost.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,9 +61,10 @@ async function web(what: string, m: any) {
     say({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_plan", content: "", is_error: false }] }, tool_result_meta: [{ id: "toolu_plan", permission_decision: { decision: "accept", source: "user_temporary" } }] });
     text("plan");
   }
-  if (what === "mode") {
-    say({ type: "system", subtype: "status", status: null, permissionMode: "acceptEdits" });
-    const r = (await hook("Write", "acceptEdits")).response;
+  if (what === "mode" || what === "bypass") {
+    const mode = what === "mode" ? "acceptEdits" : "bypassPermissions";
+    say({ type: "system", subtype: "status", status: null, permissionMode: mode });
+    const r = (await hook("Write", mode)).response;
     text(`${r.hookSpecificOutput?.permissionDecision}, then ${(await hook("Write", "default")).response.hookSpecificOutput?.permissionDecision ?? "run"}`);
   }
   if (what === "pick") {

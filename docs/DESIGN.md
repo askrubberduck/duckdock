@@ -853,6 +853,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   spinner on the accent.
 - Stop: the plain outlined button with a small filled square. It takes Send's place while the agent works and the text
   is empty.
+- The permission chip (`.perm-chip`) opens the same menu in a new chat and in an open one. In an open chat it has no row
+  for the default. A chat that keeps its permission shows it as a label.
 - `.dock-note` says that a new chat bypasses permissions, or that no reviewer checks its automatic mode.
 - Over the composer: the queue (`.queue`, rows on `--composer-text-x`), the work tray (`.tray`) and a pinned
   decision. A press on the tray opens the tasks (`.tasks-pop`, up to `--composer-max` and 60vh).

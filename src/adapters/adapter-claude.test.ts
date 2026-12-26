@@ -369,6 +369,32 @@ test('claude plan: a plan chat starts in its work mode and enters plan before th
   expect(await sent(true, true)).toEqual(['default', 'exit'])
 })
 
+// Catches: a chat that shows ask and asks nothing, as the CLI refused the model that came with the switch to bypass.
+test('claude: a configure the CLI refuses leaves the permission as it was', async () => {
+  const d = await temp()
+  await Bun.write(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const asked = Promise.withResolvers<string>()
+  const a = await claude({
+    cwd: tmpdir(),
+    permission: 'ask',
+    binary: join(d, 'claude'),
+    env: { FAKE_CLAUDE_REFUSE: 'set_model' },
+    beforeTool: async () => {},
+    emit: (e) => (e.type === 'approval_request' || e.type === 'turn_complete') && asked.resolve(e.type),
+  })
+  try {
+    await expect(a.configure!({ model: 'gone', permission: 'bypass' })).rejects.toThrow('refused')
+    void a.send('ask')
+    expect(await asked.promise).toBe('approval_request')
+  } finally {
+    await a.stop()
+  }
+})
+
 test("claude subagent check: the hook asks with the model a start runs and denies with hostd's reason", async () => {
   const asked: SubagentStart[] = []
   const o: AdapterStart = {
@@ -1586,6 +1612,15 @@ describe('questions', () => {
       expect(asked).toMatchObject({ events: ['approval_request'], r: { behavior: 'allow' } })
     // a plan chat whose plan was approved is back in bypass
     expect((await run({ plan: true }, {}, () => false)).events).toEqual([])
+    // widened from ask as it runs: the CLI's check is refused still, the human's own rule asks still
+    const start: AdapterStart = { cwd: '/x', permission: 'ask', emit: () => {}, beforeTool: async () => {} },
+      pending = new Map<string, (d: ApprovalDecision) => void>()
+    const wide = claudeOptions(start, 'claude', pending, undefined, undefined, undefined, () => false).canUseTool!
+    start.permission = 'bypass'
+    const x = { signal: new AbortController().signal, toolUseID: 't1', requestId: 'r' }
+    expect(await wide('Bash', { command: 'rm -rf "$X"/*' }, { ...x, ...why })).toMatchObject({ behavior: 'deny' })
+    void wide('Bash', { command: 'ls' }, { ...x, matchedAskRule: { source: 'userSettings', toolName: 'Bash' } })
+    expect(pending.has('t1')).toBe(true)
   })
 
   test('claude: an MCP form elicitation is asked and accepted with its content, or declined; a url one is declined', async () => {

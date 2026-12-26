@@ -3,7 +3,7 @@
 // and the missing-agent banner over it.
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
-import { AGENT_TRAITS, canSteerQueued, steersNow } from '../../agents.ts'
+import { AGENT_TRAITS, canSteerQueued, permissionFixed, steersNow } from '../../agents.ts'
 import type { BoxPick } from '../../client/box.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
@@ -30,7 +30,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { ModelMenu, steers, type Slot } from '../models.tsx'
 import type { OpenSettings, Overlay, SetDialog, SetScreen } from '../overlay.ts'
-import { PermChip, PermLabel, planKey, type PlanPick } from '../perm-plan.tsx'
+import { hasReviewer, PermChip, PermLabel, planKey, type PlanPick, useHostSettingsValue } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
 import { Icon } from '../ui/icons.tsx'
@@ -235,6 +235,20 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   ) : null
 }
 
+// The open chat's permission, changed in place.
+function ChatPerm({ call, row: { host, session: s } }: { call: WsClient['call']; row: Row }) {
+  const reviewer = hasReviewer(useHostSettingsValue(call, host.name, null))
+  if (permissionFixed({ ...s, resuming: !!s.limit?.resuming })) return <PermLabel mode={s.permission} />
+  return (
+    <PermChip
+      value={s.permission}
+      set={(permission) => permission && void run(call(host.name, 'session.configure', { session: s.id, permission }))}
+      reviewer={reviewer}
+      nextTurn={AGENT_TRAITS[s.agent].narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}
+    />
+  )
+}
+
 // The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
@@ -369,7 +383,10 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           </span>
         ) : (
           <>
-            <PermLabel mode={cur.session.permission} />
+            <ChatPerm
+              call={call}
+              row={cur}
+            />
             {(!cur.session.readOnly || cur.session.box) && box.chip}
           </>
         )

@@ -33,6 +33,8 @@ export interface AgentTraits {
   steersCommand: boolean
   // Accepts a message injected while a turn is already running (session.queue steer).
   steersMidTurn: boolean
+  // A chat that leaves bypass asks from its next turn: the running one keeps its policy. false: from the next tool call.
+  narrowsNextTurn: boolean
   // It names no chat itself: duckdock asks for a title from the first long message.
   autoTitle: boolean
   // It runs other providers' models: its model id is provider/model, and its sign-in is a key per provider.
@@ -129,6 +131,7 @@ export const AGENT_TRAITS = {
     commands: true,
     steersCommand: false,
     steersMidTurn: true,
+    narrowsNextTurn: false,
     autoTitle: false,
     providers: false,
     usage: 'plan',
@@ -190,6 +193,7 @@ export const AGENT_TRAITS = {
     commands: true,
     steersCommand: true,
     steersMidTurn: true,
+    narrowsNextTurn: true,
     autoTitle: true,
     providers: false,
     usage: 'plan',
@@ -250,6 +254,7 @@ export const AGENT_TRAITS = {
     commands: true,
     steersCommand: false,
     steersMidTurn: true,
+    narrowsNextTurn: false,
     autoTitle: false,
     providers: true,
     usage: 'key',
@@ -304,6 +309,7 @@ export const AGENT_TRAITS = {
     commands: false,
     steersCommand: false,
     steersMidTurn: false,
+    narrowsNextTurn: false,
     autoTitle: false,
     providers: false,
     usage: 'plan',
@@ -354,6 +360,7 @@ export const AGENT_TRAITS = {
     commands: true,
     steersCommand: false,
     steersMidTurn: false,
+    narrowsNextTurn: false,
     autoTitle: false,
     providers: false,
     usage: 'plan',
@@ -437,6 +444,16 @@ const HELD: Record<AgentHeld, string> = {
   released: 'the chat is released; reclaim it first',
   turn: "a chat's agent changes only between turns; finish or interrupt the turn first",
   background: 'the agent has background tasks that would end with it; stop them first',
+}
+// A chat whose permission stays as it is: a factory or review chat's, picked for its role, a released one's, and a
+// read-only one's, which no permission widens. session.configure permission, hostd's and the mock's, and the clients' chip.
+export const permissionFixed = (s: Parameters<typeof agentHeld>[0] & Pick<Session, 'readOnly'>) => {
+  const held = agentHeld(s)
+  return !!s.readOnly || held === 'kind' || held === 'released'
+}
+export const permissionCheck = (s: Parameters<typeof permissionFixed>[0]) => {
+  if (permissionFixed(s))
+    throw new HostError('refused', 'a factory, review, released or read-only chat keeps its permission')
 }
 export const agentSwitchCheck = (s: Parameters<typeof agentHeld>[0], p: { permission?: unknown }) => {
   const held = agentHeld(s)

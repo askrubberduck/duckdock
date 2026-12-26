@@ -3,7 +3,15 @@ import { join } from 'node:path'
 
 import { modules } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS, agentSwitchCheck, boxCheck, keepWarmCheck, planning, planPicks } from '../agents.ts'
+import {
+  AGENT_TRAITS,
+  agentSwitchCheck,
+  boxCheck,
+  keepWarmCheck,
+  permissionCheck,
+  planning,
+  planPicks,
+} from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   READ_DENIED_TOOLS,
@@ -16,6 +24,8 @@ import {
   type Adapter,
   type AdapterEvent,
   type AdapterStart,
+  type AgentPermission,
+  type PermissionMode,
   type NativeMcp,
   type AgentKind,
   type Params,
@@ -168,6 +178,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
   }
 
+  // hostd answers an auto chat's asks first
+  const agentPermission = (p: PermissionMode): AgentPermission => (p === 'auto' ? 'ask' : p)
   // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
   function adapterFor(was: Session, quiet = false): Promise<Adapter> {
     const s = must(was.id) // the row as it is now: a configure may have changed its agent or permission since
@@ -217,7 +229,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(readsOnly(o) && { disallowedTools: READ_DENIED_TOOLS, readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
-        permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
+        permission: agentPermission(s.permission),
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         env: { ...browser, ...start.env },
@@ -613,7 +625,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       broadcast('session', must(s.id))
       return must(s.id)
     }
-    if (p.permission && !p.agent) throw new Error('permission changes only with agent')
+    if (p.permission && !p.agent) permissionCheck(s)
     if (p.agent) switchCheck(s, p)
     // A new agent: its own picks from p alone, plan as session.create sets it.
     const to = p.agent && p.agent !== s.agent ? p.agent : undefined
@@ -677,12 +689,6 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       mods().notDelivering(n)
       return n
     }
-    if (p.agent && !to && p.permission) {
-      open()
-      await stopAdapter(s.id, 'idle') // one session.commands started runs with the old permission
-      const n = open()
-      db.setAgent(s.id, n.agent, p.permission, n.title) // the agent as it is: its permission alone
-    }
     if (to) {
       open()
       await stopAdapter(s.id, 'switched') // an idle one, or one session.commands started: it is the old agent's
@@ -725,7 +731,14 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       started = l?.adapter
     const a = await started?.catch(() => null)
     const r = await a
-      ?.configure?.({ model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) })
+      ?.configure?.({
+        model,
+        effort,
+        ...(fast && { fast }),
+        ...(options && { options }),
+        ...(plan && { plan }),
+        ...(p.permission && { permission: agentPermission(p.permission) }),
+      })
       .catch((e: Error) => {
         throw new Error(redact(e.message, l?.secrets))
       })
@@ -733,11 +746,13 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn. Its
     // read-only switch is the agent's start: it restarts too.
     const flipped = p.readOnly !== undefined && !!p.readOnly !== !!s.readOnly
-    if (after?.adapter && (r === 'restart' || after.adapter !== started || flipped)) after.restart = true
+    const untold = !!p.permission && !a?.configure // an adapter that takes no change live
+    if (after?.adapter && (r === 'restart' || after.adapter !== started || flipped || untold)) after.restart = true
     now = db.sessionOpts(s.id)
     const was = now.model
     change(now)
     db.setSessionOpts(s.id, now)
+    if (p.permission) db.setAgent(s.id, s.agent, p.permission, must(s.id).title) // its permission alone
     modelSwitched(must(s.id), was, now.model)
     broadcast('session', must(s.id))
     return must(s.id)

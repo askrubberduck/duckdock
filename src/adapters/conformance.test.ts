@@ -27,6 +27,8 @@ interface Rig {
   // ask: a turn that asks for a tool in an ask chat. verdict: the answers on the wire, as the agent words them.
   // runs: the fake runs or refuses the tool by the answer; else it replays its recording whatever the answer.
   ask: Turn & { verdicts: (log: Log) => string[]; allow: string; deny: string; runs: boolean }
+  // a bypass chat narrowed to ask reached the agent; absent: the adapter alone answers its asks
+  narrowed?: (log: Log) => boolean
   plan?: Turn & { offer: 'ask' | 'proposal'; modes: (log: Log) => string[]; want: string[] }
   interrupted: (log: Log) => boolean // the interrupt reached the agent
   hangSend: string // what an interrupted turn's send settles as: 'took', or its rejection
@@ -76,6 +78,7 @@ const RIGS: Record<AgentKind, Rig> = {
       deny: 'deny',
       runs: true,
     },
+    narrowed: (log) => log.some((m) => m.request?.subtype === 'set_permission_mode' && m.request.mode === 'default'),
     plan: {
       text: 'plan',
       offer: 'ask', // ExitPlanMode's approval
@@ -111,6 +114,14 @@ const RIGS: Record<AgentKind, Rig> = {
       deny: 'decline',
       runs: false,
     },
+    narrowed: (log) =>
+      log.some(
+        (m) =>
+          m.method === 'turn/start'
+          && m.params.approvalPolicy === 'untrusted'
+          && m.params.sandboxPolicy.type === 'workspaceWrite'
+          && m.params.sandboxPolicy.networkAccess, // as the human's config.toml has it
+      ),
     plan: {
       text: 'make a plan',
       env: { FAKE_CODEX_TURN: 'codex-plan.jsonl' },
@@ -140,6 +151,7 @@ const RIGS: Record<AgentKind, Rig> = {
       deny: 'reject',
       runs: true,
     },
+    narrowed: (log) => log.some((r) => r.method === 'PATCH' && r.body.permissions?.[0].effect === 'ask'),
     interrupted: (log) => log.some((r) => r.path.endsWith('/interrupt')),
     hangSend: 'took',
     resub: { text: 'resub' },
@@ -314,6 +326,33 @@ for (const decision of ['allow', 'deny'] as const)
       // the call's result after its answer: run on allow, refused on deny (where the fake branches on it)
       if (ask.runs)
         expect(es.slice(i).find((e) => e.type === 'tool_result')).toMatchObject({ isError: decision === 'deny' })
+    } finally {
+      await c.stop()
+    }
+  })
+
+// 2b. The human changes a started chat's permission. Catches: a chat shown as ask whose agent still runs unasked, and a
+// chat widened to bypass that still waits for the human.
+for (const permission of ['ask', 'bypass'] as const)
+  test.each(AGENTS)(`%s: a started ${permission} chat takes the other permission`, async (agent) => {
+    const { ask, narrowed } = RIGS[agent]
+    const to = permission === 'ask' ? 'bypass' : 'ask'
+    const c = await chat(agent, { permission, answer: 'deny', env: ask.env })
+    try {
+      await c.a.configure!({ permission: to })
+      const es = await c.turn(ask.text)
+      if (to === 'ask') {
+        if (narrowed) expect(narrowed(await c.log())).toBe(true)
+        // opencode's fake plays the ask turn only to a session made in ask
+        if (agent !== 'opencode') expect(es.some((e) => e.type === 'approval_request')).toBe(true)
+        return
+      }
+      expect(es.some((e) => e.type === 'approval_request')).toBe(false)
+      const verdicts = await until(async () => {
+        const v = ask.verdicts(await c.log())
+        return v.length ? v : null
+      })
+      expect(new Set(verdicts)).toEqual(new Set([ask.allow]))
     } finally {
       await c.stop()
     }

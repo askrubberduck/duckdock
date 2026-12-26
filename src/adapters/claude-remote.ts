@@ -18,7 +18,7 @@ const ANSWER_MS = 2000
 export function claudeRemote(o: {
   q: () => Query // RemoteQuery, as the pinned SDK makes it
   emit: (e: AdapterEvent) => void
-  work: SdkPermissionMode // the chat's own mode outside plan
+  work: () => SdkPermissionMode // the chat's own mode outside plan
   inPlan: () => boolean
   planDone: () => void // a plan approved on claude.ai: the chat is out of plan mode
   idleSaid: () => void // a message from claude.ai, about to open its turn
@@ -27,7 +27,7 @@ export function claudeRemote(o: {
   let on = false,
     final = false, // the CLI's last word on a link that did not come up: not without the human
     model = o.model
-  const granted = new Set<string>(['plan', 'default', o.work]) // default asks for all: never wider than the chat's
+  const granted = new Set<string>(['plan', 'default']) // default asks for all: never wider than the chat's
   const held = new Map<string, { timer: Timer; plan: boolean }>()
   const settle = (id: string, allowed: boolean) => {
     const h = held.get(id)
@@ -46,10 +46,10 @@ export function claudeRemote(o: {
   const restore = () =>
     void o
       .q()
-      .setPermissionMode(o.inPlan() ? 'plan' : o.work)
+      .setPermissionMode(o.inPlan() ? 'plan' : o.work())
       .catch((e: Error) => o.emit({ type: 'error', message: `claude: permission mode: ${e.message}` }))
-  // The human picks a permission when the chat is made: claude.ai may tighten it, never widen it.
-  const foreign = (mode: string | undefined) => on && !!mode && !granted.has(mode)
+  // The human picks a permission in duckdock: claude.ai may tighten it, never widen it.
+  const foreign = (mode: string | undefined) => on && !!mode && mode !== o.work() && !granted.has(mode)
 
   const pickModel = async (id: string) => {
     const rows = await o
