@@ -1,18 +1,16 @@
-// The environments that this host keeps for others, over all sources (lend-docker.ts makes each one): how many run
-// commands at one time, when an idle one stops and when it goes, and what this machine's human sees and ends.
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+// The environments that this host keeps for others, over all sources (lend-docker.ts makes each one): whom each is for,
+// and what this machine's human sees and ends. How many run at one time and when one goes is box-host.ts'.
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
 import { HostError, type LendRow, lendLimits, letsIn, type MachineId } from '../protocol.ts'
 import { type LendSettings, machineId, parse } from '../settings-schema.ts'
-import { turns } from './in-turn.ts'
+import { createBoxHost } from './box-host.ts'
 import { lendDocker } from './lend-docker.ts'
-import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 import { dockerEngine } from './sandbox-docker.ts'
-import { orAbort } from './sessions-box.ts'
 
 const DAY_MS = 24 * 3_600_000
 
@@ -56,88 +54,52 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
     return readdirSync(dir).map((m) => parse(machineId, m, 'source'))
   }
 
-  // Those with a place: a command runs in one, or its files go in or out. why: what ended it here.
-  type Held = { why?: string; room: ReturnType<typeof setInterval> }
-  const held = new Map<string, Held>()
-  const key = (m: MachineId, name: string) => `${m}/${name}`
-  const freed = new Set<() => void>()
-  const known = new Set<string>() // placed by this hostd: in another one a command of the hostd before may run on
-  async function end(m: MachineId, name: string, why: string) {
-    const h = held.get(key(m, name))
-    if (h) h.why ??= why
-    await engineOf(m).down(name)
-  }
-  const full = async (m: MachineId, name: string) => {
-    const room = await engineOf(m).room(name)
-    if (room === null || room >= limits.sandboxRoom) return
-    await end(m, name, 'the disk of the host that runs the command is almost full')
-  }
-
-  // One at a time, in the order they came. An idle one stops for the new one.
-  const placing = turns<'place'>()
-  const place = (m: MachineId, name: string, project: string, cut: AbortSignal) =>
-    placing('place', async () => {
-      cut.throwIfAborted()
+  const host = createBoxHost<MachineId>({
+    engine: engineOf,
+    engines: sources,
+    file,
+    max: () => lim().max,
+    keepMs: () => lim().keepDays * DAY_MS,
+    noRoom: 'the disk of the host that runs the command is almost full',
+    strangers: 'stop',
+    async may() {
       if (!lim().battery && (await onBattery()))
         throw new HostError('refused', 'that host runs on its battery, and takes no command then')
-      const k = key(m, name)
-      while (held.size >= lim().max || held.has(k)) await orAbort(new Promise<void>((r) => freed.add(r)), cut)
-      const e = engineOf(m)
-      const release = () => {
-        clearInterval(held.get(k)?.room)
-        held.delete(k)
-        const now = new Date()
-        if (statSync(file(m, name), { throwIfNoEntry: false })) utimesSync(file(m, name), now, now)
-        for (const f of freed) f()
-        freed.clear()
-      }
-      held.set(k, { room: setInterval(() => void full(m, name).catch(() => {}), limits.sandboxRoomMs) })
-      try {
-        mkdirSync(join(dir, m), { recursive: true, mode: 0o700 })
-        writeFileSync(file(m, name), JSON.stringify({ project }))
-        for (const s of sources())
-          for (const b of await engineOf(s).boxes())
-            if (b.up && !(held.has(key(s, b.name)) && known.has(key(s, b.name)))) await engineOf(s).down(b.name)
-        known.add(k)
-        return { there: (await e.boxes()).some((b) => b.name === name), release }
-      } catch (err) {
-        release()
-        throw err
-      }
-    })
-  // Before and after what runs in one: it has a place, and nothing here ended it.
-  function check(m: MachineId, name: string) {
-    const h = held.get(key(m, name))
-    if (!h) throw new HostError('refused', 'the command has no place on that host')
-    if (h.why) throw new HostError('refused', h.why)
+    },
+    stop: (m, b) => engineOf(m).down(b.name),
+    drop: (m, b) => remove(m, b.name),
+    complain: (e) => o.log((e as Error).message),
+  })
+  async function place(m: MachineId, name: string, project: string, cut: AbortSignal) {
+    const got = await host.place(m, name, cut)
+    try {
+      mkdirSync(join(dir, m), { recursive: true, mode: 0o700 })
+      writeFileSync(file(m, name), JSON.stringify({ project }))
+      return got
+    } catch (e) {
+      got.release()
+      throw e
+    }
   }
 
   async function remove(m: MachineId, name: string) {
     await engineOf(m).remove(name)
     rmSync(file(m, name), { force: true })
   }
-  let swept = false
-  async function sweep() {
-    const first = !swept
-    swept = true
-    for (const m of sources()) {
-      const e = engineOf(m),
-        all = letsIn(o.lend(), m) ? boxesOf(m) : []
-      if (!all.length) {
-        if ([...held.keys()].some((k) => k.startsWith(`${m}/`))) continue // the next one finds it ended
-        await e.clear() // the images too
-        rmSync(join(dir, m), { recursive: true, force: true })
-        continue
-      }
-      const up = new Set((await e.boxes()).flatMap((b) => (b.up ? [b.name] : [])))
-      for (const { name, at } of all) {
-        if (held.has(key(m, name))) continue
-        const idle = Date.now() - at
-        if (idle > lim().keepDays * DAY_MS) await remove(m, name)
-        // first: a hostd that died left what ran in it
-        else if (up.has(name) && (first || idle > limits.sandboxIdleMs)) await e.down(name)
-      }
+  async function sweep(m: MachineId) {
+    const e = engineOf(m),
+      all = letsIn(o.lend(), m) ? boxesOf(m) : []
+    if (!all.length) {
+      if (host.busy(m)) return // the next one finds it ended
+      await e.clear() // the images too
+      rmSync(join(dir, m), { recursive: true, force: true })
+      return
     }
+    const up = new Set((await e.boxes()).flatMap((b) => (b.up ? [b.name] : [])))
+    await host.age(
+      m,
+      all.map(({ name }) => ({ name, up: up.has(name), workspace: null })),
+    )
   }
 
   async function list(): Promise<LendRow[]> {
@@ -146,7 +108,7 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
       const [there, disk] = await Promise.all([engineOf(m).boxes(), engineOf(m).disk()])
       const from = o.lend()?.from?.find((x) => x.machine === m)?.name ?? m
       for (const { name, project, at } of boxesOf(m)) {
-        const state = held.has(key(m, name)) ? 'run' : there.some((b) => b.name === name && b.up) ? 'idle' : 'stopped'
+        const state = host.holds(m, name) ? 'run' : there.some((b) => b.name === name && b.up) ? 'idle' : 'stopped'
         rows.push({ machine: m, name, from, project, state, at, disk: disk.get(name) ?? 0 })
       }
     }
@@ -157,25 +119,25 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
     engineOf,
     allow: () => ({ ...lim(), network: true }),
     place,
-    check,
-    full,
+    check: host.check,
+    started: host.started,
     async status() {
       const engine = await any.state()
       return { engine, boxes: engine.state === 'ready' ? await list() : [] }
     },
     list,
-    stop: (m: MachineId, name: string) => end(m, name, 'the human of that host stopped the command'),
+    stop: (m: MachineId, name: string) =>
+      host.end(
+        m,
+        { name, up: true, workspace: null },
+        new HostError('refused', 'the human of that host stopped the command'),
+      ),
     // The human's: a list may be old, so never one that runs a command.
     async drop(m: MachineId, name: string) {
-      if (held.has(key(m, name))) throw new HostError('busy', 'a command runs there: stop it first')
+      if (host.holds(m, name)) throw new HostError('busy', 'a command runs there: stop it first')
       await remove(m, name)
     },
     remove,
-    sweep: (life: Lifetime) => {
-      life.every(limits.sandboxTickMs, () => void sweep().catch((e: Error) => o.log(e.message)), { name: 'lend' })
-      life.add(() => {
-        for (const h of held.values()) clearInterval(h.room)
-      })
-    },
+    sweep: (life: Lifetime) => host.start(life, 'lend', sources, sweep),
   }
 }
