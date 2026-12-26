@@ -1023,11 +1023,12 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
           rolling = { v, a: w }
         },
         copy(n) {
+          const contextId = world // this page's: none of the next one
           inLine(async () => {
             const r = await within(
               cdp.call<{ result: { value?: string } }>(
                 'Runtime.evaluate',
-                { expression: COPY, contextId: world, returnByValue: true },
+                { expression: COPY, contextId, returnByValue: true },
                 session,
               ),
               SHOT_MS,

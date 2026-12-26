@@ -83,9 +83,9 @@ export function screenInput(o: {
   const now = (x: ScreenInput) => (flush(), send(x))
   const roll = (p: { x: number; y: number }, dx: number, dy: number, mods: number) => {
     const to = mods ? undefined : o.here.wheel(p, dx, dy)
-    if (to && wheel?.to && wheel.to.id !== to.id) flush()
+    if (wheel && (wheel.to?.id !== to?.id || wheel.mods !== mods)) flush()
     const sum = (was: number, d: number) => Math.min(Math.max(was + d, -WHEEL_MAX), WHEEL_MAX)
-    wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods, to: to ?? wheel?.to }
+    wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods, to }
     later()
   }
 
