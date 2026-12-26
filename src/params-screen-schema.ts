@@ -151,6 +151,7 @@ export const screenInput = z.discriminatedUnion(
       list: z.array(P({ id: chars(1, 64), pin: screenPin }), { error: 'a list' }).max(SCREEN_PINS_MAX),
     }),
     P({ do: z.literal('dom'), on: bool }), // the page's content, or pictures: for one that said dom as it came
+    P({ do: z.literal('copy'), n: nonNeg }), // what is selected: a copied frame answers
     P({ do: z.literal('logs'), on: bool }), // the page's log: ScreenLogs with lines answer
     P({ do: z.literal('open'), url: webUrl }),
     P({ do: z.literal('go'), to: oneOf(GO) }),
@@ -165,8 +166,17 @@ export const screenInput = z.discriminatedUnion(
       el: P({ ...inDoc, x: between(0, 1), y: between(0, 1) }).optional(),
       mods,
     }),
-    P({ do: z.literal('wheel'), ...at, dx: between(-10_000, 10_000), dy: between(-10_000, 10_000), mods }),
-    // the viewer's own scroll (ScreenAhead), to y; end: it stops there, and a here frame answers n
+    P({
+      do: z.literal('wheel'),
+      ...at,
+      dx: between(-10_000, 10_000),
+      dy: between(-10_000, 10_000),
+      mods,
+      // where the viewer's drawing scrolled by it, at once; the host's page goes there too, and ScreenDom.scrolled answers n
+      to: P({ ...inDoc, x: between(-1e7, 1e7), y: between(0, 1e7), n: nonNeg }).optional(),
+    }),
+    // the viewer's own scroll (ScreenAhead), to y; end: it stops there, and a here frame answers n. el: in its drawing,
+    // and ScreenDom.scrolled answers each
     P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool, el: P(inDoc).optional() }),
     // a KeyboardEvent's; text: what it types
     P({

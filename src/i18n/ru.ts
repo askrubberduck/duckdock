@@ -249,6 +249,7 @@ export const ru: Record<keyof typeof en, string> = {
   'screen.toChat': 'В чат',
   'screen.toChatNote': 'Найди причину и исправь.',
   'screen.commentPh': 'Комментарий',
+  'screen.unselected': 'На странице ничего не выделено',
   'screen.gone': 'Элемента больше нет',
   'screen.before': 'Как было',
   'screen.install': 'Установить Chrome',

@@ -11,6 +11,7 @@ import {
   SCREEN_SCALE,
   type ScreenAgent,
   type ScreenAt,
+  type ScreenCopied,
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
@@ -193,6 +194,12 @@ export function screenPlayer(o: {
       spots.get(n)?.(found)
       return void spots.delete(n)
     }
+    if (f.kind === SCREEN_FRAME.copied) {
+      const { n, text } = JSON.parse(new TextDecoder().decode(f.data)) as ScreenCopied
+      // hostd answers the last one alone if several wait
+      for (const [k, f] of copies) if (k <= n) (f(text), copies.delete(k))
+      return
+    }
     if (f.kind === SCREEN_FRAME.dom || f.kind === SCREEN_FRAME.res)
       // hostd sends a font once: it stays for the next page too
       return (offAt === undefined || f.kind === SCREEN_FRAME.res) && dom?.take(f)
@@ -208,12 +215,18 @@ export function screenPlayer(o: {
 
   // What is at a place of the picture, or in an area of it; undefined: nothing, or the connection went.
   let spotN = 0
-  const spots = new Map<number, (x: ScreenSpot['found']) => void>()
+  const spots = new Map<number, (x: ScreenSpot['found']) => void>(),
+    copies = new Map<number, (text: string) => void>()
+  const unanswered = () => {
+    for (const f of spots.values()) f(undefined)
+    for (const f of copies.values()) f('')
+    spots.clear()
+    copies.clear()
+  }
 
   const reset = () => {
     screen = undefined
-    for (const f of spots.values()) f(undefined)
-    spots.clear()
+    unanswered()
     drawn = upto = 0
     asked = false
     gap = void clearTimeout(gap)
@@ -267,6 +280,13 @@ export function screenPlayer(o: {
         spots.set(++spotN, r)
         screen.input({ do: 'at', n: spotN, ...p })
       }),
+    // What is selected on the host's page; '': nothing.
+    selected: () =>
+      new Promise<string>((r) => {
+        if (!screen) return r('')
+        copies.set(++spotN, r)
+        screen.input({ do: 'copy', n: spotN })
+      }),
     // a finger's, drawn here at once
     scroll: {
       begins: (x: number, y: number, dy: number) => (rolls = own()).begins(x, y, dy),
@@ -278,8 +298,9 @@ export function screenPlayer(o: {
     hover: (p: { x: number; y: number }) => (dom?.on && dom.hover(p)) || '',
     wheel(p: { x: number; y: number }, dx: number, dy: number) {
       if (!dom?.on) return
-      dom.wheel(p, dx, dy)
+      const to = dom.wheel(p, dx, dy)
       paint()
+      return to
     },
     // The host's picture of the page as it is now, whole.
     async picture() {
@@ -301,7 +322,7 @@ export function screenPlayer(o: {
     },
     close() {
       run++
-      for (const f of spots.values()) f(undefined)
+      unanswered()
       re.stop()
       screen?.close()
       clearTimeout(gap)

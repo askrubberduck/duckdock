@@ -33,7 +33,7 @@ import { barAddress, screenInput, shortAddress, webAddress } from './screen-inpu
 import { marksOf, ScreenPins } from './screen-pins.tsx'
 import { type Player, screenPlayer } from './screen-player.ts'
 import type { QuoteActs } from './sel-pop.tsx'
-import { isRemote } from './tauri.ts'
+import { copy, isRemote } from './tauri.ts'
 import { Threads } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip, MenuButton } from './ui/menu.tsx'
@@ -205,6 +205,9 @@ export function ScreenPane({
         echo.touched(e.clientX - r.left, e.clientY - r.top)
       },
       typed: echo.typed,
+      copy: () => {
+        if (!device) void copy(p.selected().then((s) => s || Promise.reject(new Error(t('screen.unselected')))))
+      },
     })
     // The tab's room: the picture fits it, and a computer's page takes its size once a drag rests.
     let timer: ReturnType<typeof setTimeout> | undefined,

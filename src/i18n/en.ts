@@ -249,6 +249,7 @@ export const en = {
   'screen.toChat': 'Send to chat',
   'screen.toChatNote': 'Find the cause and fix it.',
   'screen.commentPh': 'Comment',
+  'screen.unselected': 'Nothing is selected on the page',
   'screen.gone': 'The element is gone',
   'screen.before': 'As it was',
   'screen.install': 'Install Chrome',

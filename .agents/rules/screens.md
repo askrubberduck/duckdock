@@ -1,18 +1,18 @@
 ---
 paths:
-  - "src/protocol/screen.ts"
-  - "src/protocol/rpc-screen.ts"
-  - "src/params-screen-schema.ts"
-  - "src/hostd/cdp.ts"
-  - "src/hostd/screen*.ts"
-  - "src/hostd/server-screen.ts"
-  - "src/hostd/android-*.ts"
-  - "src/hostd/device-*.ts"
-  - "src/hostd/ios-tree.ts"
-  - "src/hostd/sim-helper.ts"
-  - "src/hostd/scrcpy.ts"
-  - "src/client/screens.ts"
-  - "src/app/screen*"
+  - 'src/protocol/screen.ts'
+  - 'src/protocol/rpc-screen.ts'
+  - 'src/params-screen-schema.ts'
+  - 'src/hostd/cdp.ts'
+  - 'src/hostd/screen*.ts'
+  - 'src/hostd/server-screen.ts'
+  - 'src/hostd/android-*.ts'
+  - 'src/hostd/device-*.ts'
+  - 'src/hostd/ios-tree.ts'
+  - 'src/hostd/sim-helper.ts'
+  - 'src/hostd/scrcpy.ts'
+  - 'src/client/screens.ts'
+  - 'src/app/screen*'
 ---
 
 # Screens
@@ -58,6 +58,10 @@ paths:
 - At rest the viewer compares its boxes with the host's (`ScreenRest`). If they differ, it asks for pictures.
 - A press carries the element it was aimed at (`el`) and its document: each document counts its ids anew. If the element is
   gone or covered, or the page is another one, the press goes nowhere.
+- A viewer scrolls its drawing at once and gives the scroll a number. The host's `scrolled` answers it. Till then the
+  viewer ignores what the host says of that element, else the page would jump back.
+- A viewer's wheel goes to the page's listeners (`hold`), but scrolls nothing itself. If the page takes it (`kept`), the
+  viewer puts its drawing back and leaves that element's wheel to the host.
 - The page can call the recorder's binding with anything. Check the shape of each word, and bound what it queues.
 - A file that still loads waits for its end: Chrome would give the part that is there.
 - A viewer has a raw connection of its own (`screen.attach`). It sends nothing before the answer: hostd cuts a

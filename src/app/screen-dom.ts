@@ -16,7 +16,7 @@ import {
   type ScreenState,
 } from '../protocol.ts'
 
-const OWN_MS = 250, // after a scroll here the host's word on it is of before
+const OWN_MS = 3000, // for the host's word on a scroll of ours; what it says of that element till then is of before
   OFF_MAX = 2, // px between a box here and there
   OFF_PART = 0.03, // of the boxes: a widget that differs a little is no other page
   TRIES = 4,
@@ -29,6 +29,7 @@ const OWN_MS = 250, // after a scroll here the host's word on it is of before
 const RULES = [
   '* { scrollbar-width: none !important }', // the host has none, and one here would take the page's width
   '::-webkit-scrollbar { display: none !important }',
+  '::selection { background: Highlight; color: HighlightText }', // the frame has no focus: it would be a faint grey
   '.\\:focus { outline: 2px auto Highlight !important }',
 ]
 // What the host's browser gives a page that names no font; with no weight, so that any rule of the page wins.
@@ -75,6 +76,7 @@ type Change = {
   family?: string
   fontSource?: string
   buffer?: boolean
+  ranges?: { start: number; startOffset: number; end: number; endOffset: number }[]
   descriptors?: FontFaceDescriptors
 }
 
@@ -126,9 +128,17 @@ export function screenDom(o: {
   const sized = new ResizeObserver(fit)
   sized.observe(root)
 
-  // Scrolls: here at once, on the host after it. at: the last one of ours.
-  const own = new Map<Element, number>()
-  const mine = (e: Element) => performance.now() - (own.get(e) ?? -OWN_MS) < OWN_MS
+  // Scrolls: here at once, on the host after it. n: the last one of ours that it was told of, which its word answers.
+  const own = new Map<Element, { at: number; n?: number }>()
+  const hits = new Map<number, Element>() // by n: what was under the wheel
+  let turn = 0
+  const mine = (e: Element) => performance.now() - (own.get(e)?.at ?? -OWN_MS) < OWN_MS
+  const moves = (e: Element, n?: number) => {
+    own.set(e, { at: performance.now(), n })
+    clearTimeout(checking) // the last rest was of before
+    islands = []
+  }
+  const keeps = new WeakSet<Element>() // where the page takes the wheel for itself: a map
   const put = (e: Element, x: number, y: number) => {
     if (Math.abs(e.scrollLeft - x) >= 1 || Math.abs(e.scrollTop - y) >= 1)
       e.scrollTo({ left: x, top: y, behavior: 'instant' })
@@ -139,6 +149,16 @@ export function screenDom(o: {
     let e = doc()?.elementFromPoint(x * k, y * k) ?? null
     for (let i; (i = e?.shadowRoot?.elementFromPoint(x * k, y * k)) && i !== e;) e = i
     return e && { e, x: x * k, y: y * k }
+  }
+  // An auto cursor is the browser's to choose, and it sees the canvas here, not the text.
+  const overText = (p: { x: number; y: number }) => {
+    const k = toPage(),
+      [x, y] = [p.x * k, p.y * k],
+      n = doc()?.caretRangeFromPoint(x, y)?.startContainer
+    if (n?.nodeType !== 3 || getComputedStyle(n.parentElement!).userSelect === 'none') return false
+    const r = doc()!.createRange()
+    r.selectNodeContents(n)
+    return [...r.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)
   }
   const up = (e: Element) => e.parentElement ?? (e.getRootNode() as Partial<ShadowRoot>).host ?? null
   // The nearest one around e that a scroll by dx, dy moves.
@@ -251,11 +271,11 @@ export function screenDom(o: {
   const settle = (rest: ScreenRest) => {
     let tries = 0
     const check = () => {
-      if ([...own.keys()].some(mine)) return again(OWN_MS)
-      const at = new Map(rest.scrolls.map(([id, x, y]) => [node(id), [x, y] as const]))
-      for (const e of own.keys()) if (!at.has(e)) put(e, 0, 0) // the host has it at its start
-      own.clear()
-      for (const [e, [x, y]] of at) if (e) put(e, x, y)
+      if ([...own.keys()].some(mine)) return // of before; another rest follows the host's word
+      for (const [id, x, y] of rest.scrolls) {
+        const e = node(id)
+        if (e) put(e, x, y)
+      }
       const off = rest.boxes.filter(([id, ...box]) => {
         const b = node(id)?.getBoundingClientRect()
         return !b || [b.x, b.y, b.width, b.height].some((v, i) => Math.abs(v - box[i]!) > OFF_MAX)
@@ -292,6 +312,20 @@ export function screenDom(o: {
         if (e && !mine(e)) put(e, data.x!, data.y!)
         return
       }
+      if (data.source === 14) {
+        // rrweb would keep it for the end of its replay
+        const s = doc()!.getSelection()!
+        s.removeAllRanges()
+        for (const { start, startOffset, end, endOffset } of data.ranges!) {
+          const [from, to] = [start, end].map((id) => player!.getMirror().getNode(id)),
+            r = doc()!.createRange()
+          if (!from || !to) continue
+          r.setStart(from, startOffset)
+          r.setEnd(to, endOffset)
+          s.addRange(r)
+        }
+        return
+      }
       if (data.source === 10) {
         // made in the frame, so that the frame's policy holds for its address: rrweb would make it in the app's window
         const { FontFace: Face } = player!.iframe.contentWindow as unknown as typeof globalThis,
@@ -313,6 +347,7 @@ export function screenDom(o: {
     on = true
     islands = []
     own.clear()
+    hits.clear()
     held = undefined // it was the page's before
     speed = 0
     heights.clear()
@@ -349,6 +384,17 @@ export function screenDom(o: {
     if (x.events?.some((e) => (e as Event).type === 2)) dress()
     else if (x.events?.length) lining ??= setTimeout(lines, LINES_MS)
     if (said.includes('canvas')) canvases()
+    for (const { n, id, x: left, y, kept } of x.scrolled ?? []) {
+      const e = node(id),
+        at = hits.get(n)
+      if (kept && at) keeps.add(at)
+      if (e && own.has(e) && (kept || own.get(e)!.n === n)) {
+        own.delete(e)
+        put(e, left, y)
+      }
+    }
+    const told = Math.max(0, ...(x.scrolled ?? []).map((w) => w.n))
+    for (const n of hits.keys()) if (n <= told) hits.delete(n)
     if (x.focus !== undefined) focus(x.focus)
     if (x.rest) settle(x.rest)
   }
@@ -383,14 +429,14 @@ export function screenDom(o: {
     speed = 0,
     last = 0,
     told = 0,
-    turn = 0,
     frame = 0
   const tell = (e: Element, end: boolean) => {
     told = performance.now()
-    o.send({ do: 'scroll', y: Math.max(0, e.scrollTop), n: ++turn, end, el: { doc: docId, id: idOf(e) } })
+    moves(e, ++turn)
+    o.send({ do: 'scroll', y: Math.max(0, e.scrollTop), n: turn, end, el: { doc: docId, id: idOf(e) } })
   }
   const roll = (e: Element, dy: number) => {
-    own.set(e, performance.now())
+    moves(e)
     e.scrollBy({ top: dy, behavior: 'instant' })
     if (performance.now() - told > TELL_MS) tell(e, false)
   }
@@ -461,13 +507,18 @@ export function screenDom(o: {
       for (const x of hovered) if (!path.includes(x)) x.classList.remove(':hover')
       for (const x of path) x.classList.add(':hover')
       hovered = path
-      return (e && getComputedStyle(e).cursor.split(',').at(-1)!.trim()) || ''
+      const cursor = (e && getComputedStyle(e).cursor.split(',').at(-1)!.trim()) || ''
+      return cursor === 'auto' && overText(p) ? 'text' : cursor
     },
+    // Scrolls here at once. Returns where to, for the host; none: nothing here scrolls by it.
     wheel(p: { x: number; y: number }, dx: number, dy: number) {
-      const e = on && scroller(hit(p.x, p.y)?.e ?? null, dx, dy)
+      const at = on ? (hit(p.x, p.y)?.e ?? null) : null,
+        e = at && !keeps.has(at) && scroller(at, dx, dy)
       if (!e) return
-      own.set(e, performance.now())
       e.scrollBy({ left: dx * toPage(), top: dy * toPage(), behavior: 'instant' })
+      moves(e, ++turn)
+      hits.set(turn, at)
+      return { doc: docId, id: idOf(e), x: e.scrollLeft, y: Math.max(0, e.scrollTop), n: turn }
     },
     begins(x: number, y: number, dy: number) {
       const at = hit(x, y)?.e ?? null

@@ -16,6 +16,7 @@ import {
   SCREEN_FRAME,
   SCREEN_SCALE,
   type ScreenFrameKind,
+  type ScreenInput,
   type ScreenLogs,
   type ScreenPin,
   type ScreenSpot,
@@ -141,6 +142,22 @@ const avc = ({ width, height }: ScreenSize) => {
   return `avc1.42E0${blocks <= 3600 ? '1F' : blocks <= 8192 ? '28' : '33'}`
 }
 
+// What is selected, in the field or the frame that has the focus; a password never.
+const COPY_MAX = 1 << 20
+const COPY = `(() => {
+  let d = document, e
+  for (;;) {
+    e = d.activeElement
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+    const inner = e?.nodeName === 'IFRAME' && e.contentDocument
+    if (!inner) break
+    d = inner
+  }
+  if (e?.matches('input[type=password]')) return ''
+  let s = ''
+  if (e?.matches('input, textarea')) try { s = e.value.slice(e.selectionStart, e.selectionEnd) } catch {}
+  return (s || d.getSelection().toString()).slice(0, ${COPY_MAX})
+})()`
 // In each page, in a world of its own that the page cannot reach. It also tells the field that has the focus (FIELD).
 const FIELD = 'duckdockField'
 const IN_PAGE = `{
@@ -163,6 +180,7 @@ ${PINS_IN_PAGE}`
 type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] }
 type Frame = { data: string; sessionId: number; metadata: { pageScaleFactor: number; timestamp: number } } // sessionId: the frame's own number, for its ack
 type TargetInfo = { targetInfo: { targetId: string; type: string; openerId?: string } }
+type Wheel = Extract<ScreenInput, { do: 'wheel' }>
 type Viewer = {
   id: number // its encoder's, in the helper page that all tabs of a Chrome share
   h264: boolean
@@ -179,6 +197,7 @@ type Viewer = {
   told?: Ahead // the last one it was told of
   has: Set<string> // told's tiles that it has
   last?: number // the n of its last scroll
+  copied?: Uint8Array // the last one it asked for: it waits for room
   rollsAt: number // when it said so last
   rolls: boolean // it scrolls now: no picture till its end
   rolled?: { n: number; at: number } // the end's: a frame after at shows it
@@ -467,6 +486,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (v.untold && state) {
       v.untold = false
       v.out(SCREEN_FRAME.state, json(state))
+    }
+    if (v.copied && v.room()) {
+      v.out(SCREEN_FRAME.copied, v.copied)
+      v.copied = undefined
     }
     const changes = v.dom && v.room() && mirror.changes(v.dom)
     if (changes) v.out(...changes)
@@ -767,8 +790,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
   // All in the order it came: what is done after a scroll lands where that ended.
   let line = Promise.resolve(),
-    waiting = 0
+    waiting = 0,
+    rolling: { v: Viewer; a: Wheel } | undefined // a wheel that waits, with nothing after it
   const inLine = (f: () => unknown) => {
+    rolling = undefined
     waiting++
     line = line
       .then(f)
@@ -791,6 +816,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
   let page = 0 // counts the human's own ways to another page
   const act = (a: ScreenAct) => {
+    rolling = undefined
     if (a.do === 'open' || a.do === 'go') {
       // a page that hangs must not hold its own way out; what still waits was meant for that page
       page++
@@ -810,6 +836,13 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     gapMs = REST_MS
     nextAt = Date.now() + IDLE_MS
   }
+  const wheeled = (a: Pick<Wheel, 'x' | 'y' | 'dx' | 'dy' | 'mods'>) => ({
+    type: 'mouseWheel',
+    ...place(a),
+    deltaX: a.dx,
+    deltaY: a.dy,
+    modifiers: a.mods ?? 0,
+  })
   const done = (a: ScreenAct) => {
     // a mouse that only passes: what it changes comes as a frame
     if (a.do !== 'pointer' || a.type !== 'move' || pressed) stirred()
@@ -831,13 +864,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       case 'pointer':
         return pointer(a)
       case 'wheel':
-        return tell('Input.dispatchMouseEvent', {
-          type: 'mouseWheel',
-          ...place(a),
-          deltaX: a.dx,
-          deltaY: a.dy,
-          modifiers: a.mods ?? 0,
-        })
+        return tell('Input.dispatchMouseEvent', wheeled(a))
       case 'key':
         return tell('Input.dispatchKeyEvent', {
           type: a.type === 'up' ? 'keyUp' : a.text ? 'keyDown' : 'rawKeyDown',
@@ -958,11 +985,13 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
           )
         },
         scroll({ y, n, end, el }) {
-          if (el !== undefined)
-            return void (
-              (v.last = n),
-              inLine(() => n === v.last && within(mirror.scroll(el, y), SHOT_MS, () => undefined))
-            )
+          if (el !== undefined) {
+            v.last = n
+            return inLine(() => {
+              const { dom } = v
+              return dom && n === v.last && within(mirror.scroll(dom, { ...el, y, n }), SHOT_MS, () => undefined)
+            })
+          }
           version++
           gapMs = REST_MS
           nextAt = 0
@@ -977,6 +1006,36 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
             v.rolled = { n, at }
             if (landed(v) || !pictures(v)) return arrived(v)
             setTimeout(() => v.rolled?.n === n && arrived(v), LANDED_MS)
+          })
+        },
+        wheel(a) {
+          stirred()
+          const was = rolling?.v === v ? rolling.a : undefined
+          // a page slower than the wheel gets several of one element as one
+          if (was?.to!.id === a.to!.id) return void Object.assign(was!, a, { dx: was!.dx + a.dx, dy: was!.dy + a.dy })
+          const w = { ...a }
+          inLine(() => {
+            if (rolling?.a === w) rolling = undefined
+            if (!v.dom) return done(w)
+            const turn = () => cdp.call('Input.dispatchMouseEvent', wheeled(w), session)
+            return within(mirror.scroll(v.dom, w.to!, turn), SHOT_MS, () => undefined)
+          })
+          rolling = { v, a: w }
+        },
+        copy(n) {
+          const contextId = world // this page's: none of the next one
+          inLine(async () => {
+            const r = await within(
+              cdp.call<{ result: { value?: string } }>(
+                'Runtime.evaluate',
+                { expression: COPY, contextId, returnByValue: true },
+                session,
+              ),
+              SHOT_MS,
+              () => undefined,
+            ).catch(() => undefined)
+            v.copied = json({ n, text: r?.result.value ?? '' })
+            pump(v)
           })
         },
         at({ n, do: _, ...a }) {
