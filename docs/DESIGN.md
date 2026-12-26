@@ -977,19 +977,28 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 
 - Two panes (`.au-body`): a 322px list and one automation (`.au-sheet`, up to 960px). Below 760px one pane shows at a
   time, with Back.
-- List: Need attention, Active, Off, then the templates. A row has the state's dot, the name in 600, and the schedule
-  with the hosts in muted. Its end says when it runs next, or the state's word when it needs the human.
-- Head: the name, the state in a `.badge.line`, then delete, edit, on or off, and Run now. Facts (`.au-facts`): three
-  columns between hairlines, two when narrow.
+- List: Need attention, Active, Off. A row has the state's dot, the name in 600, and when and in what it runs in muted.
+  Its end says when it runs next or ran last, or the state's word when it needs the human or goes on. The search shows
+  from nine automations. Create is a menu: from scratch, then the templates. With no automations, the page is those same
+  choices as buttons.
+- Head: the name, the On switch, Run now, then a menu with Edit and Delete. Under it one muted line says when, in what
+  and on which hosts it runs, and its next time. Run now goes when the notice has it. The task's block says under the
+  task what does it: the agent, the model, the permission and the check.
 - Notice (`.au-notice`): a 2px rule and a 7% tint of its role: accent for a question or a draft, `--err` for a failure,
   `--warn` for an unknown end. It holds the act that ends it.
-- Runs (`.au-log`): one line an event, with what started it and how many went well. It opens to a line for each host and project. Events in
-  a row with the same skip fold into one line with their count.
-- Form (`.au-form`): a dialog up to 600px. When has two selects: the source, then its period or its event. The time zone
-  shows only for a schedule. The task box is a chat composer's: the glyph
-  or ⇧Tab turns plan mode on (off by default), and the model and permission chips are under the text. Hosts, projects and
-  scripts are `Toggles`. A command has the switch "In a sandbox": its hint says what the command loses, and a `--warn`
-  line names the hosts whose sandboxes are off. The last line says what will happen (`.au-sum`), or which field is empty.
+- Runs (`.au-log`): one line an event, with what started it. An event with one run shows its host, project, result and
+  chat at once. More runs open to a line for each host and project. A host without the project shows only if no other
+  host has it. Events in a row with the same skip fold into one line with their count.
+- Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
+  Then the name, which has a default, and More: the time zone of a schedule and the check.
+  - When has two selects: the source, then its period or its event. A schedule says its next time under them.
+  - Where has the projects and one host. The host's select also has several hosts, groups and all. If more hosts than one
+    do a scheduled task, a line says how many runs that makes.
+  - What to do starts with the action as a `Seg`. The task box is a chat composer's: the glyph or ⇧Tab turns plan mode
+    on (off by default), and the model and permission chips are under the text. A command has the switch "In a sandbox":
+    its hint says what the command loses, and a `--warn` line names the hosts whose sandboxes are off.
+  - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
+    buttons.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none
   does, it is a `.meta` with the time to the next run.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its

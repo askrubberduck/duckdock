@@ -5,8 +5,7 @@ import { type ReactNode, useState } from 'react'
 
 import { type AutoForm, blankForm, formOf, templateForm, TEMPLATES } from '../client/automation-form.ts'
 import type { Automations } from '../client/automation-reads.ts'
-import { inText, scheduleText } from '../client/automation-when.ts'
-import { autoGroups, autoNeeds, type AutoRow, type AutoState, hostsText, reposOf } from '../client/automations.ts'
+import { autoGroups, autoLine, autoNeeds, type AutoState, reposOf, rowEnd } from '../client/automations.ts'
 import { useSlowTick } from '../client/clock.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { AUTO_LOOK } from '../client/look.ts'
@@ -21,6 +20,7 @@ import { loadout, type Slot } from './models.tsx'
 import { UsageBar } from './report.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { Empty, Loading } from './ui/ui.tsx'
 
 const TPL_ICON = { prs: 'listChecks', deps: 'refresh', digest: 'layers', night: 'terminal' } as const
@@ -32,10 +32,9 @@ const AutoDot = ({ k }: { k: AutoState }) => (
     title={t(`auto.state.${k}`)}
   />
 )
-// What a row says at its end: what needs the human, else when it runs next.
-const rowEnd = (r: AutoRow) => (!autoNeeds(r) && r.next ? inText(r.next) : t(`auto.state.${r.state}`))
+const FIND_FROM = 9 // the rows that a search is worth its place for
 
-type Editing = { form: AutoForm; tpl?: string; was?: Automation }
+type Editing = { form: AutoForm; was?: Automation }
 export function AutomationsPage({
   client,
   autos,
@@ -62,11 +61,20 @@ export function AutomationsPage({
   const groups = autoGroups(rows ?? [], q),
     row = rows?.find((r) => r.a.id === id) ?? (id ? undefined : groups[0]?.rows[0])
   const slot = (): Slot => loadout()[0] ?? { agent: 'claude', model: '' }
+  const repos = reposOf(state.hosts),
+    host = autos.machines[0]?.id
   // a paired device makes and changes none (serve refuses it)
-  const tpls = TEMPLATES.filter(
-      (x) => !isRemote && t(`auto.tpl.${x.id}`).toLowerCase().includes(q.trim().toLowerCase()),
-    ),
-    repos = reposOf(state.hosts)
+  const make = isRemote
+    ? []
+    : [
+        { id: 'blank', icon: 'plus', label: t('auto.blank'), form: () => blankForm(slot(), host) } as const,
+        ...TEMPLATES.map((x) => ({
+          id: x.id,
+          icon: TPL_ICON[x.id],
+          label: t(`auto.tpl.${x.id}`),
+          form: () => templateForm(x, slot(), host),
+        })),
+      ]
   return (
     <section
       className={`work autos${id ? ' reading' : ''}`}
@@ -79,15 +87,21 @@ export function AutomationsPage({
         close={close}
       >
         {!isRemote && (
-          <button
-            type="button"
+          <MenuButton
             className="btn solid sm"
             disabled={!live}
-            onClick={() => setEdit({ form: blankForm(slot()) })}
+            first
+            items={() =>
+              make.map((x) => ({
+                label: x.label,
+                glyph: <Icon name={x.icon} />,
+                act: () => setEdit({ form: x.form() }),
+              }))
+            }
           >
             <Icon name="plus" />
             {t('auto.new')}
-          </button>
+          </MenuButton>
         )}
       </UsageBar>
       {rows && !live && <div className="banner warn au-away">{t('auto.away', { host: kitSource() ?? '…' })}</div>}
@@ -97,10 +111,33 @@ export function AutomationsPage({
         ) : (
           <Loading />
         )
+      ) : !rows.length ? (
+        <article className="au-sheet">
+          <h2>{t('auto.first')}</h2>
+          {make.length > 0 && (
+            <>
+              <p className="muted">{t('auto.firstNote')}</p>
+              <div className="au-start">
+                {make.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="btn"
+                    disabled={!live}
+                    onClick={() => setEdit({ form: x.form() })}
+                  >
+                    <Icon name={x.icon} />
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </article>
       ) : (
         <div className="au-body">
           <div className="au-list">
-            {rows.length > 0 && (
+            {(rows.length >= FIND_FROM || q) && (
               <input
                 className="input"
                 type="search"
@@ -128,42 +165,17 @@ export function AutomationsPage({
                     <AutoDot k={r.state} />
                     <span className="au-name">
                       <strong>{r.a.name}</strong>
-                      <small className="muted trunc">
-                        {`${scheduleText(r.a)} · ${hostsText(r.a, autos.machines, autos.groups)}`}
-                      </small>
+                      <small className="muted trunc">{autoLine(r.a, repos)}</small>
                     </span>
                     <span className={`xs ${autoNeeds(r) ? AUTO_LOOK[r.state].role : 'muted'}`}>{rowEnd(r)}</span>
                   </button>
                 ))}
               </div>
             ))}
-            {tpls.length > 0 && (
-              <div
-                role="group"
-                aria-label={t('auto.templates')}
-              >
-                <div className="rail-lbl">{t('auto.templates')}</div>
-                {tpls.map((x) => (
-                  <button
-                    key={x.id}
-                    type="button"
-                    className="nav-it"
-                    disabled={!live}
-                    onClick={() => setEdit({ form: templateForm(x, slot()), tpl: x.id })}
-                  >
-                    <span className="lead">
-                      <Icon name={TPL_ICON[x.id]} />
-                      <span className="trunc">{t(`auto.tpl.${x.id}`)}</span>
-                    </span>
-                    <Icon name="plus" />
-                  </button>
-                ))}
-              </div>
-            )}
-            {!groups.length && !tpls.length && <Empty>{t('auto.none')}</Empty>}
+            {!groups.length && <Empty>{t('auto.none')}</Empty>}
           </div>
           <div className="au-pane">
-            {row ? (
+            {row && (
               <AutomationSheet
                 key={row.a.id}
                 client={client}
@@ -175,13 +187,6 @@ export function AutomationsPage({
                 openChat={openChat}
                 confirm={confirm}
               />
-            ) : (
-              !rows.length && (
-                <article className="au-sheet">
-                  <h2>{t('auto.first')}</h2>
-                  <p className="muted">{t('auto.firstNote')}</p>
-                </article>
-              )
             )}
           </div>
         </div>
@@ -192,9 +197,7 @@ export function AutomationsPage({
           autos={autos}
           repos={repos}
           init={edit.form}
-          from={edit.tpl}
           was={edit.was}
-          slot={slot()}
           close={() => setEdit(null)}
           saved={setId}
         />

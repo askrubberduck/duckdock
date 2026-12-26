@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asAutomationId, asGroupId, asMachineId, asSessionId } from '../ids.ts'
 import { automation as schema } from '../params-automation-schema.ts'
 import type { Automation, AutomationRun, RunState } from '../protocol.ts'
-import { automationOf, formOf } from './automation-form.ts'
+import { automationOf, autoName, formOf } from './automation-form.ts'
 import { autoActs } from './automation-reads.ts'
 import { cronOf, whenOf } from './automation-when.ts'
 import { autoOfNote, autoRows, type AutoState, eventsOf, failNote, lookRuns, newFails } from './automations.ts'
@@ -45,10 +45,16 @@ test('the form gives back every kind of automation whole', () => {
     base({ hosts: one, action: { kind: 'ticket', title: 't', body: '' } }),
     base({ sources: [{ kind: 'schedule', cron: '*/45 * * * *', tz: 'UTC' }] }),
     base({ sources: [{ kind: 'duckdock', event: 'script-failed' }] }),
+    base({ name: autoName(base({})) }),
   ]
   const back = all.map((a) => automationOf(formOf(a, { agent: 'claude', model: '' }), a))
   expect(back).toEqual(all)
   expect(back.every((a) => schema.safeParse(a).success)).toBe(true)
+  // a name that the human gave none follows the edit
+  const own = formOf(all.at(-1)!, { agent: 'claude', model: '' })
+  expect(automationOf({ ...own, repos: ['git@github.com:me/app.git'] })).toMatchObject({
+    name: expect.stringContaining('app'),
+  })
   const crons = ['*/15 * * * *', '5 * * * *', '0 9 * * *', '30 23 * * 0', '* * * * *', '0 9 * * 7', '0 9 1 * *']
   expect(crons.map((c) => cronOf(whenOf(c)))).toEqual(crons)
 })
