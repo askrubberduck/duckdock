@@ -1,17 +1,214 @@
-// The mock's automations on each host, as hostd's: the last list it was sent. No run yet, till their screen.
-import { type Automation, HostError } from '../../protocol.ts'
-import type { Ctx, Handlers } from './index.ts'
+// The mock's automations on each host, as hostd's: the last list it was sent, its journal, and the human's own runs. No
+// clock starts one: a schedule only says its next time.
+import { nextDue, standsStill } from '../../hostd/automation-policy.ts'
+import { asAutomationId } from '../../ids.ts'
+import {
+  type Automation,
+  type AutomationHere,
+  type AutomationId,
+  type AutomationPlace,
+  type AutomationRun,
+  HostError,
+  type MachineId,
+  originKey,
+  RUN_ACTIVE,
+  settled,
+} from '../../protocol.ts'
+import type { Ctx, Deps, Handlers } from './index.ts'
+import { HOUR, mockLimits } from './seed.ts'
 
-export function createAutomations(mods: () => Ctx) {
-  const sent = new Map<string, Automation[]>()
+const DEMO = { kind: 'repo', origin: 'git@github.com:me/demo.git' } as const,
+  APP = { kind: 'repo', origin: 'git@github.com:me/app.git' } as const
+const id = (n: number) => asAutomationId(`00000000-0000-4000-8000-00000000000${n}`)
+const daily = (cron: string) => [{ kind: 'schedule' as const, cron, tz: 'UTC' }]
+const chat = (prompt: string) => ({
+  kind: 'chat' as const,
+  prompt,
+  agent: 'claude' as const,
+  permission: 'auto' as const,
+})
+// One of each state that the screen shows. local: the library's machine.
+export const seedAutomations = (local: MachineId): Automation[] => [
+  {
+    id: id(1),
+    name: 'Review of new PRs',
+    on: true,
+    sources: daily('0 * * * *'),
+    hosts: { kind: 'all' },
+    places: [DEMO, APP],
+    action: chat('Look at the new pull requests. For each risk, name the file and suggest a test.'),
+  },
+  {
+    id: id(2),
+    name: 'Build of the app',
+    on: true,
+    sources: daily('15 * * * *'),
+    hosts: { kind: 'all' },
+    places: [APP],
+    action: { kind: 'run', exec: { scripts: ['test'] } },
+  },
+  {
+    id: id(3),
+    name: 'Morning digest',
+    on: true,
+    sources: daily('0 9 * * 1-5'),
+    hosts: { kind: 'machines', ids: [local] },
+    places: [DEMO],
+    action: chat('Collect the changes of the last day.'),
+  },
+  {
+    id: id(4),
+    name: 'Clean the cache',
+    on: false,
+    sources: daily('0 3 * * 5'),
+    hosts: { kind: 'all' },
+    places: [{ kind: 'own' }],
+    action: { kind: 'run', exec: { command: 'bun pm cache rm' } },
+  },
+  {
+    id: id(5),
+    name: 'Weekly report',
+    on: false,
+    sources: daily('0 17 * * 5'),
+    hosts: { kind: 'machines', ids: [local] },
+    places: [DEMO],
+    action: chat('Write a report of the week from the merged pull requests.'),
+    draft: 'b004' as never,
+  },
+]
+type Seed = Pick<AutomationRun, 'state'> & Partial<Pick<AutomationRun, 'skip' | 'note'>>
+const OK: Seed = { state: 'ok', note: 'Done. Nothing blocks the merge.' },
+  IDLE: Seed = { state: 'skipped', skip: 'nothing' },
+  BAD: Seed = { state: 'error', note: 'test: exit 1\nerror: Cannot find module "vite"' }
+// Newest first, an hour apart.
+const SEEDS = new Map<AutomationId, Seed[]>([
+  [id(1), [OK, IDLE, IDLE, IDLE, IDLE, { state: 'unknown' }, OK, OK]],
+  [id(2), [BAD, BAD, BAD, OK]],
+  [id(3), [OK, OK]],
+  [id(4), [OK]],
+])
+
+export function createAutomations(cx: Deps, mods: () => Ctx) {
+  type Here = { specs: Automation[]; runs: AutomationRun[]; seeded: Set<AutomationId> }
+  const all = new Map<string, Here>()
+  const of = (host: string) =>
+    all.get(host) ?? (all.set(host, { specs: [], runs: [], seeded: new Set() }), all.get(host)!)
+  let last = 0
+  const changed = (host: string) => cx.emit({ type: 'automations', host })
+  const projectAt = (host: string, p: AutomationPlace) =>
+    p.kind === 'repo'
+      ? cx.H(host).projects.find((x) => x.approvedOrigin && originKey(x.approvedOrigin) === originKey(p.origin))
+      : cx.H(host).projects.find((x) => p.kind === 'folder' && x.path === p.path)
+  const same = (a: AutomationPlace, b: AutomationPlace) => JSON.stringify(a) === JSON.stringify(b)
+  const ran = (h: Here, a: AutomationId, p: AutomationPlace) =>
+    h.runs
+      .filter((r) => r.automation === a && same(r.place, p) && ['ok', 'error', 'unknown'].includes(r.state))
+      .toSorted((x, y) => y.id - x.id)
+
+  function seed(host: string, h: Here) {
+    const top = Math.floor(Date.now() / HOUR) * HOUR
+    for (const a of h.specs) {
+      const rows = SEEDS.get(a.id)
+      if (!rows || h.seeded.has(a.id)) continue
+      h.seeded.add(a.id)
+      for (const [i, x] of [...rows.entries()].reverse())
+        for (const place of a.places) {
+          const at = top - i * HOUR,
+            here = place.kind === 'own' || projectAt(host, place)
+          h.runs.push({
+            id: ++last,
+            automation: a.id,
+            source: 'schedule',
+            key: `schedule:${at}`,
+            at,
+            place,
+            ...(here
+              ? { ...x, startedAt: at, endedAt: at + 90_000 }
+              : { state: 'skipped', skip: 'place', endedAt: at }),
+          })
+        }
+    }
+  }
+  // A chat of its own in a new worktree, as hostd makes it; the rest ends by itself.
+  function start(host: string, a: Automation, r: AutomationRun) {
+    const p = projectAt(host, r.place)
+    const end = (x: Partial<AutomationRun>) => (Object.assign(r, x, { endedAt: Date.now() }), changed(host))
+    if (r.place.kind !== 'own' && !p) return Object.assign(r, { state: 'skipped', skip: 'place', endedAt: Date.now() })
+    Object.assign(r, { state: 'running', startedAt: Date.now() })
+    if (a.action.kind !== 'chat' || !p)
+      return void setTimeout(() => end({ state: 'ok', note: 'done' }), 1000 / mockLimits.speed)
+    const { prompt, agent, permission } = a.action,
+      w = cx.call(host, 'workspace.create', { project: p.id, mode: p.git ? 'worktree' : 'folder' }),
+      s = cx.call(host, 'session.create', { workspace: w.id, agent, permission, prompt })
+    Object.assign(r, { session: s.id, workspace: w.id })
+    const look = () => {
+      const x = cx.H(host).sessions.find((y) => y.id === s.id)
+      if (x && !settled(x.status)) return void setTimeout(look, 500)
+      end({ state: x?.status === 'error' ? 'error' : 'ok', note: x?.said })
+    }
+    setTimeout(look, 500)
+  }
+
   return {
-    'automation.sync': (host, p) => (mods().fromHub(host), sent.set(host, p.automations), {}),
-    'automation.runs': (host) => ({
-      automations: (sent.get(host) ?? []).map(({ id }) => ({ id, stopped: [] })),
-      runs: [],
-    }),
-    'automation.run': (_, p) => {
-      throw new HostError('absent', `no automation ${p.id} on this host`)
+    'automation.sync': (host, p) => {
+      mods().fromHub(host)
+      const h = of(host)
+      h.specs = p.automations
+      h.runs = h.runs.filter((r) => h.specs.some((a) => a.id === r.automation))
+      seed(host, h)
+      changed(host)
+      return {}
+    },
+    'automation.next': (_, p) => {
+      const times: number[] = []
+      for (let at = nextDue(p, Date.now()); at !== null && times.length < 3; at = nextDue(p, at)) times.push(at)
+      return { times }
+    },
+    'automation.runs': (host, p) => {
+      const h = of(host),
+        mine = h.runs.filter((r) => p.id === undefined || r.automation === p.id).toSorted((a, b) => b.id - a.id),
+        active: readonly string[] = RUN_ACTIVE
+      return {
+        automations: h.specs
+          .filter((a) => p.id === undefined || a.id === p.id)
+          .map((a): AutomationHere => {
+            const next = Math.min(...(a.on ? a.sources.flatMap((s) => nextDue(s, Date.now()) ?? []) : []))
+            return {
+              id: a.id,
+              ...(next < Infinity && { next }),
+              stopped: a.places.filter((x) => standsStill(ran(h, a.id, x))),
+            }
+          }),
+        runs: structuredClone(
+          p.id !== undefined
+            ? mine.filter((r) => r.id < (p.before ?? Infinity)).slice(0, p.limit ?? 100)
+            : mine.filter(
+                (r, i) =>
+                  active.includes(r.state)
+                  || mine.findIndex(
+                    (x) =>
+                      x.automation === r.automation
+                      && same(x.place, r.place)
+                      && (x.state === 'skipped') === (r.state === 'skipped'),
+                  ) === i,
+              ),
+        ),
+      }
+    },
+    'automation.run': (host, p) => {
+      const h = of(host),
+        a = h.specs.find((x) => x.id === p.id)
+      if (!a) throw new HostError('absent', `no automation ${p.id} on this host`)
+      const at = Date.now(),
+        key = `manual:${p.rid ?? crypto.randomUUID()}`
+      if (h.runs.some((r) => r.automation === a.id && r.key === key)) return {}
+      for (const place of a.places) {
+        const r: AutomationRun = { id: ++last, automation: a.id, source: 'manual', key, at, place, state: 'queued' }
+        h.runs.push(r)
+        start(host, a, r)
+      }
+      changed(host)
+      return {}
     },
   } satisfies Partial<Handlers>
 }

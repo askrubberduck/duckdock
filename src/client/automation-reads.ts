@@ -1,0 +1,106 @@
+// The automations' reads for both frontends: the library's list on the kits' source, and each connected host's
+// journal, group and machine id, kept by the hosts domain (scope.ts readHost). Their acts are here too.
+import { useEffect } from 'react'
+
+import { ttlCache } from '../cache.ts'
+import { t } from '../i18n/index.ts'
+import { type Automation, type AutomationId, isKind } from '../protocol.ts'
+import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns } from './automations.ts'
+import { kitSource } from './kit-look.ts'
+import { useGroups, useHostGroups } from './kit-reads.ts'
+import { readGroups, readHost, readKits, useDomainValue } from './scope.ts'
+import { state } from './store.ts'
+import type { Client } from './types.ts'
+
+type Reader = Pick<Client, 'call' | 'on'>
+const src = () => kitSource() ?? '' // '': not known yet
+const quiet = (p: Promise<unknown>) => void p.catch(() => {}) // the failure stays with the read (Answer.err)
+
+export function useAutomations({ call, on }: Reader, active: boolean) {
+  const s = src(),
+    live = state.hosts.filter((h) => h.connected).map((h) => h.name),
+    up = live.includes(s)
+  const list = () => s && (quiet(readHost(call, s, 'autos')), quiet(readGroups(call, s)))
+  useEffect(() => void (active && up && list()), [active, s, up])
+  useEffect(() => {
+    if (!active) return
+    for (const h of live) {
+      quiet(readHost(call, h, 'autoRuns'))
+      quiet(readHost(call, h, 'library'))
+      quiet(readKits(call, h))
+    }
+  }, [active, live.join()])
+  useEffect(() => {
+    if (!active) return
+    return on((u) => {
+      if (u.type === 'automations') quiet(readHost(call, u.host, 'autoRuns'))
+      else if (u.type === 'kits') u.library ? u.host === src() && list() : quiet(readKits(call, u.host))
+    })
+  }, [active, s])
+  const listed = useDomainValue('hosts', (st) => st.by[s]?.reads.autos)
+  // flat maps: a load tick moves a host's entry, not these
+  const runs = useDomainValue('hosts', (st) =>
+      Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.autoRuns?.v])),
+    ),
+    ids = useDomainValue('hosts', (st) =>
+      Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.library?.v?.id])),
+    )
+  const group = useHostGroups(s)
+  const known = state.hosts.map(({ name }): AutoHost => ({
+    name,
+    up: live.includes(name),
+    machine: ids[name],
+    group: group[name],
+    here: runs[name]?.automations ?? [],
+    runs: runs[name]?.runs ?? [],
+  }))
+  return {
+    rows: listed?.v ? autoRows(listed.v.automations, known, state.hosts) : null,
+    err: listed?.v ? '' : !s ? t('kits.sourceUnknown') : up ? (listed?.err ?? '') : t('chat.hostOffline', { host: s }),
+    // the list of a source that is down is the last one: nothing changes it
+    live: up && !listed?.stale,
+    machines: known.flatMap((k) => (k.machine ? [{ host: k.name, id: k.machine }] : [])),
+    groups: useGroups(s),
+  }
+}
+export type Automations = ReturnType<typeof useAutomations>
+
+// One automation's journal on every host that answered.
+export function useAutoRuns({ call, on }: Reader, auto: AutomationId | undefined): HostRun[] {
+  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  useEffect(() => {
+    if (!auto) return
+    for (const h of live) quiet(readHost(call, h, 'autoRuns', { auto }))
+    return on((u) => void (u.type === 'automations' && quiet(readHost(call, u.host, 'autoRuns', { auto }))))
+  }, [auto, live.join()])
+  const by = useDomainValue('hosts', (st) =>
+    Object.fromEntries(state.hosts.map((h) => [h.name, auto && st.by[h.name]?.reads[`autoRuns/${auto}`]?.v?.runs])),
+  )
+  return Object.entries(by).flatMap(([h, runs]) => lookRuns(h, runs || [], state.hosts))
+}
+
+// A double press is one event.
+const pressed = ttlCache<string>(1000, 100)
+// Each change of the list sends kits, which the hook above reads again.
+export const autoActs = (call: Client['call']) => ({
+  put: (automation: Automation) => call(src(), 'automation.put', { automation }),
+  // On or off; a draft on: the human accepts it.
+  turn({ draft, ...a }: Automation): Promise<unknown> {
+    return draft
+      ? call(src(), 'automation.put', { automation: { ...a, on: true } })
+      : call(src(), 'automation.toggle', { id: a.id, on: !a.on })
+  },
+  remove: (id: AutomationId) => call(src(), 'automation.delete', { id }),
+  times: (cron: string, tz: string) => call(src(), 'automation.next', { cron, tz }).then((r) => r.times),
+  // On each of its hosts, as one event. A host that has not got it yet has nothing to run.
+  async run({ a, hosts }: Pick<AutoRow, 'a' | 'hosts'>) {
+    const rid = pressed.get(a.id) ?? crypto.randomUUID(),
+      up = hosts.filter((h) => state.hosts.some((x) => x.name === h && x.connected))
+    pressed.set(a.id, rid)
+    const all = await Promise.allSettled(up.map((h) => call(h, 'automation.run', { id: a.id, rid })))
+    const bad = all.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []))
+    const real = bad.find((e) => !isKind(e, 'absent')) ?? (bad.length === all.length ? bad[0] : undefined)
+    if (real) throw isKind(real, 'absent') ? new Error(t('auto.notYet')) : real
+    if (!all.length) throw new Error(t('auto.noHost'))
+  },
+})

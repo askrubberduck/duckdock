@@ -56,10 +56,10 @@ export function PermChip({
 }: {
   value: '' | PermissionMode
   set: (v: '' | PermissionMode) => void
-  def: PermissionMode | null
+  def?: PermissionMode | null // undefined: none to fall back to, so no row of it
   reviewer: boolean | null // the host has an approvals' reviewer (auto); null: not known yet
 }) {
-  const mode = value || def,
+  const mode = value || (def ?? null),
     phone = usePhone()
   const blind = mode === 'auto' && reviewer === false
   const defLabel = def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default')
@@ -74,15 +74,19 @@ export function PermChip({
             : t('common.permission')
       }
       items={() => [
-        {
-          label: defLabel,
-          glyph: <Shield mode={def} />,
-          aside: t('perm.fromAgent'),
-          note: t('perm.noteDefault'),
-          checked: !value,
-          act: () => set(''),
-        },
-        null,
+        ...(def === undefined
+          ? []
+          : [
+              {
+                label: defLabel,
+                glyph: <Shield mode={def} />,
+                aside: t('perm.fromAgent'),
+                note: t('perm.noteDefault'),
+                checked: !value,
+                act: () => set(''),
+              },
+              null,
+            ]),
         ...PERMISSIONS.map((p) => ({
           label: t(`perm.${p}`),
           glyph: <Shield mode={p} />,

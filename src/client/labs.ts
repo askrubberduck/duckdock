@@ -17,7 +17,7 @@ export const sharedLabs = (on: Lab[]) => ({
 // A moved panel's copy (prefs.dockCopy) cannot turn a lab that the hosts follow.
 export const labLocked = (id: Lab, copy?: boolean) => !!copy && id in sharedLabs([])
 // What the Labs list shows, in the app and the TUI.
-export const LABS_LISTED = ['factory', 'borrow'] as const satisfies readonly Lab[]
+export const LABS_LISTED = ['factory', 'borrow', 'automations'] as const satisfies readonly Lab[]
 export const toggled = (on: Lab[], id: Lab): Lab[] => (on.includes(id) ? on.filter((x) => x !== id) : [...on, id])
 // The palettes list "Labs" only once its whole name is typed.
 export const labsTyped = (q: string) => q.trim().replace(/^\//, '').toLowerCase() === 'labs'

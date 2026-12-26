@@ -22,7 +22,13 @@ const automation = (x: Partial<Automation>): Automation => ({
   ...x,
 })
 const labs = (c: Client) => c.call('settings.labs', { board: true, artifacts: true, automations: true })
-const journal = (c: Client) => c.call<Result<'automation.runs'>>('automation.runs')
+const journal = async (c: Client) => {
+  const { automations } = await c.call<Result<'automation.runs'>>('automation.runs')
+  const all = await Promise.all(
+    automations.map(({ id }) => c.call<Result<'automation.runs'>>('automation.runs', { id })),
+  )
+  return { automations, runs: all.flatMap((x) => x.runs).toSorted((x, y) => y.id - x.id) }
+}
 // n runs, all ended, newest first
 const ended = (c: Client, n: number) =>
   until(

@@ -4,8 +4,9 @@
 // (hostd/hub.ts), a client on the Mac on the rest (kitSyncClient). No timer: a host's connect, its kits notification
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
-// stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. Last, the group's
-// env, MCP servers and update rule (settings.group) and the host's automations (automation.sync), whole, on each run.
+// stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. First, the
+// host's automations (automation.sync), last its group's env, MCP servers and update rule (settings.group), whole, on
+// each run.
 import { t as tr } from '../i18n/index.ts'
 import {
   automationOn,
@@ -41,7 +42,9 @@ export function kitSync(o: {
     const have = new Map(st.kits.map((k) => [k.name, k]))
     const groups = await o.call(src, 'group.list', {})
     const group = groupOf(groups, st.group)
-    // first: a kit's install.sh runs with its secrets. Its failure keeps no kit off
+    // before the kits, whose installs take long: «Run now» right after a save runs what was saved
+    await automations(host, src, group).catch(refused(`automations on ${host}`, host))
+    // before the kits too: a kit's install.sh runs with its secrets. Its failure keeps no kit off
     await vault(host, src, group).catch(refused(`vault on ${host}`, host))
     for (const k of lib.kits) {
       if (skip.has(host)) return
@@ -68,7 +71,6 @@ export function kitSync(o: {
     await o
       .call(host, 'settings.group', { env, mcp, ...(autoUpdate && { autoUpdate }) })
       .catch(refused(`group settings on ${host}`, host))
-    await automations(host, src, group).catch(refused(`automations on ${host}`, host))
   }
   // before 0.14.0 neither side has them
   async function automations(host: string, src: string, group: GroupId) {

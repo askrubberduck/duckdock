@@ -67,7 +67,8 @@ export type HostEntry = {
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status, kit.list (on the kits' source,
 // kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.talk, factory.ready, workspace.artifacts, script.list,
-// factory.counts, workspace.files, board.remote, secret.list, workspace.status.
+// factory.counts, workspace.files, board.remote, secret.list, workspace.status, automation.list, automation.runs,
+// library.state.
 export type Reads = {
   settings: SettingsView
   kits: Result<'kit.status'> // its kits and the host's group
@@ -87,6 +88,9 @@ export type Reads = {
   remote: BoardChat[] // board.remote
   secrets: Result<'secret.list'>
   wsStatus: WorkspaceStatus
+  autos: Result<'automation.list'> // on the kits' source
+  autoRuns: Result<'automation.runs'>
+  library: Result<'library.state'> // its machine id
 }
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
@@ -94,7 +98,7 @@ export type ReadKind = keyof Reads
 // <key>/<run>: a run's review rounds; talk/<project>/<key>: a key's thread; ready/<project>/<key>: a key's readiness card;
 // line/<project>: its line and its tickets' ways, line/<project>/<key>: one ticket's; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
-// hosts; wsStatus/<workspace>: its git status).
+// hosts; wsStatus/<workspace>: its git status; autoRuns/<id>: an automation's journal).
 type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS) and while its host is down;

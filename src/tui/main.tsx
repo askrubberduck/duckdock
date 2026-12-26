@@ -62,7 +62,7 @@ let client: Client, tickets: Tickets
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import('../client/mock.ts')
   mock.mockLimits.speed = Number(process.env.DUCKDOCK_MOCK_SPEED) || 1
-  ;[client, tickets] = [mock.createMockClient(() => dockToSend()), mock.mockTickets()]
+  ;[client, tickets] = [mock.createMockClient(() => dockToSend(), true), mock.mockTickets()]
 } else {
   client = (await import('../client/conn.ts')).createClient(
     hostNames(),

@@ -314,6 +314,11 @@ export function createAutomations(o: {
         changed()
         return {}
       },
+      'automation.next': (p: Params<'automation.next'>): Result<'automation.next'> => {
+        const times: number[] = []
+        for (let at = nextDue(p, Date.now()); at !== null && times.length < 3; at = nextDue(p, at)) times.push(at)
+        return { times }
+      },
       'automation.runs': (p: Params<'automation.runs'>): Result<'automation.runs'> => {
         const now = Date.now(),
           on = settings.automationsOn()
@@ -332,12 +337,12 @@ export function createAutomations(o: {
           runs: store.journal(p.id, p.before, p.limit),
         }
       },
-      'automation.run': ({ id }: Params<'automation.run'>) => {
+      'automation.run': ({ id, rid = randomUUID() }: Params<'automation.run'>) => {
         const a = specOf(id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         if (!settings.automationsOn()) throw new HostError('refused', 'automations are off in the Labs')
         const now = Date.now()
-        fire(a, { source: 'manual', key: `manual:${randomUUID()}`, at: now })
+        fire(a, { source: 'manual', key: `manual:${rid}`, at: now })
         changed()
         queueMicrotask(pump) // after once.ts's transaction
         return {}

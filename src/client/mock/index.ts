@@ -99,6 +99,7 @@ export type Seed = ReturnType<typeof seedHosts>
 // hub sees, read as its next look.
 export function createMockClient(
   dock?: () => DockSettings | undefined | null,
+  demo = false, // the running app's and TUI's: automations in the library, which a test starts without
 ): Client & { db(): HostState[]; hubLines(hub: string): HubLines } {
   const seed = seedHosts(),
     { hosts } = seed
@@ -193,8 +194,8 @@ export function createMockClient(
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
-  const automations = createAutomations(mods)
-  const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods)
+  const automations = createAutomations(deps, mods)
+  const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods, demo)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits, ...automations }

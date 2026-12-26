@@ -47,6 +47,7 @@ import {
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
+import type { AutoState } from './automations.ts'
 import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
@@ -113,6 +114,23 @@ export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Ro
   yellow: { glyph: '⛉', role: 'warn' },
   red: { glyph: '⊘', role: 'err' },
   grey: { glyph: '○', role: 'muted' },
+}
+
+// An automation's state and a run's (their words: auto.state.*): its glyph and role, the app's icon by AUTO_ICON there.
+export const AUTO_LOOK: Record<AutoState, { glyph: string; role: Role }> = {
+  draft: { glyph: '◇', role: 'warn' },
+  wait: { glyph: '!', role: 'accent' },
+  hold: { glyph: '✕', role: 'err' },
+  error: { glyph: '✕', role: 'err' },
+  unknown: { glyph: '?', role: 'warn' },
+  limit: { glyph: '◔', role: 'warn' },
+  running: { glyph: '●', role: 'ok' },
+  starting: { glyph: '●', role: 'ok' },
+  queued: { glyph: '○', role: 'muted' },
+  ok: { glyph: '✓', role: 'ok' },
+  skipped: { glyph: '–', role: 'muted' },
+  off: { glyph: '○', role: 'muted' },
+  fresh: { glyph: '○', role: 'muted' },
 }
 
 // A factory item's place (its words: factory.at.*): its glyph and role, the app's badge and the TUI's pip alike.

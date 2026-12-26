@@ -383,6 +383,13 @@ export const commandItems = (
       keywords: 'usage cost tokens spend',
     },
     {
+      id: 'automations',
+      label: t('auto.title'),
+      off: !lab('automations'),
+      run: () => setScreen({ k: 'automations' }),
+      keywords: 'automations schedule cron автоматизации расписание',
+    },
+    {
       id: 'accounts',
       label: t('cmd.accounts'),
       run: () => setScreen({ k: 'accounts' }),

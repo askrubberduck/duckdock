@@ -35,7 +35,7 @@ import { type FromServe, ptyFrame, type ToServe } from './wire.ts'
 export function backend(log?: (s: string) => void) {
   const dock = () => dockToSend(console.error)
   const client = process.env.DUCKDOCK_MOCK
-    ? createMockClient(dock)
+    ? createMockClient(dock, true)
     : createClient(
         hostNames(),
         { read: () => readTrackers(undefined, false, console.error), known: trackersKnown, warn: console.error },

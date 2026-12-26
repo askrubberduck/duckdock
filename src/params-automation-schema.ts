@@ -16,16 +16,16 @@ export const automationId = rule<string>(
 export type AutomationId = z.infer<typeof automationId>
 
 // tz: an IANA zone, the human's when they wrote it: hosts in other zones run it at the same moment.
-const schedule = z.strictObject({ kind: z.literal('schedule'), cron: chars(1, 200), tz: chars(1, 100) }, TABLE).refine(
-  ({ cron, tz }) => {
-    try {
-      return !!Bun.cron.parse(cron, Date.now(), { tz })
-    } catch {
-      return false
-    }
-  },
-  { error: 'a cron expression of 5 fields that occurs, and a time zone' },
-)
+const CRON = { cron: chars(1, 200), tz: chars(1, 100) }
+const occurs = ({ cron, tz }: { cron: string; tz: string }) => {
+  try {
+    return !!Bun.cron.parse(cron, Date.now(), { tz })
+  } catch {
+    return false
+  }
+}
+const OCCURS = { error: 'a cron expression of 5 fields that occurs, and a time zone' }
+const schedule = z.strictObject({ kind: z.literal('schedule'), ...CRON }, TABLE).refine(occurs, OCCURS)
 const source = z.discriminatedUnion('kind', [schedule], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 
@@ -155,6 +155,7 @@ export const AUTOMATION_PARAMS = {
   'automation.put': P({ automation }),
   'automation.toggle': P({ id: automationId, on: bool }),
   'automation.delete': P({ id: automationId }),
+  'automation.next': P(CRON).refine(occurs, OCCURS),
   'automation.sync': P({ automations }),
   'automation.runs': P({
     id: automationId.optional(),
