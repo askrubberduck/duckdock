@@ -40,7 +40,7 @@ const PAGE = `<!doctype html><title>Pond</title><style>body{margin:0}button{widt
 // What a viewer that draws the content itself gets: no password, a canvas as an island.
 const SECRET = `<!doctype html><title>Secret</title><style>body{margin:0}button{width:100%;height:50px}canvas{display:block}</style>
 <button onclick="fetch('/did?hatch');this.textContent+='ling'">Hatch</button><canvas width=100 height=50></canvas><input type=password value=quack123><input type=password id=was value=quack123><input type=hidden value=quack123>
-<script>was.value=''</script>`
+<iframe srcdoc="<input type=password value=quack123>"></iframe><script>was.value=''</script>`
 
 // What a phone scrolls by itself: a header that stays, a map that takes the touches, a list with a scroll of its own.
 const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
@@ -57,15 +57,27 @@ test.skipIf(!chrome)(
       port: 0,
       fetch(r) {
         const u = new URL(r.url)
+        if (u.pathname === '/late.svg') {
+          did.push('late') // the first one never ends
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg"><!--late-->'
+          return new Response(
+            did.filter((x) => x === 'late').length > 1
+              ? `${svg}</svg>`
+              : new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(svg)) }),
+            { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' } },
+          )
+        }
         if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
         const page =
           u.pathname === '/secret'
             ? SECRET
-            : u.pathname === '/two'
-              ? '<title>Two</title>'
-              : u.pathname === '/long'
-                ? LONG
-                : PAGE
+            : u.pathname === '/late'
+              ? '<title>Late</title><img src="/late.svg#a">'
+              : u.pathname === '/two'
+                ? '<title>Two</title>'
+                : u.pathname === '/long'
+                  ? LONG
+                  : PAGE
         return new Response(page, { headers: { 'content-type': 'text/html' } })
       },
     })
@@ -219,6 +231,24 @@ test.skipIf(!chrome)(
       press(id, 590) // the button was there as the viewer pressed
       await until(() => drawn.every((v) => says(v, 'Hatchling')) && did.includes('hatch'), 10_000, 'the press at both')
       expect(did.filter((x) => x === 'hatch')).toEqual(['hatch'])
+      // a file that a page left while it loaded comes whole the next time
+      const open = (path: string) => m.say({ do: 'open', url: `http://127.0.0.1:${site.port}${path}` })
+      const files = () =>
+        m.got.flatMap((f) =>
+          f.kind === SCREEN_FRAME.res ? [new TextDecoder().decode(readScreenTile(f.data).data)] : [],
+        )
+      open('/late')
+      await until(
+        () => did.includes('late') && says(m, 'late.svg') === false && says(m, 'Late'),
+        10_000,
+        'a page that loads',
+      )
+      await Bun.sleep(500)
+      expect(files().some((x) => x.includes('late'))).toBe(false) // not the part that is there
+      open('/two')
+      await until(() => says(m, 'Two'), 10_000, 'another page')
+      open('/late')
+      await until(() => files().some((x) => x.endsWith('<!--late--></svg>')), 10_000, 'the file')
       for (const v of drawn) v.end()
       // on a phone this page is shown smaller, whole: a tap lands where the picture shows it
       const size = { do: 'size', width: 400, height: 600 } as const

@@ -13,6 +13,7 @@ const QUEUE_MAX = 32 << 20, // characters
   FILES_MAX = 2000, // that a page may name at once
   URL_MAX = 8192
 const utf8 = new TextEncoder()
+const bare = (url: string) => url.split('#')[0]! // as a request has it
 
 export interface MirrorView {
   live: boolean // it has the content
@@ -84,8 +85,9 @@ export function createMirror(o: {
   }
   const load = async (token: string, url: string, css?: boolean): Promise<Loaded | undefined> => {
     const had = files.has(url)
-    if (!had && files.size < FILES_MAX) files.set(url, { token, ...(css && { css: true as const }) })
-    if ([...asks.values()].includes(url)) return // Chrome would give the part that is there: net() tries again
+    // always anew: a load of the document before may have left its own token
+    if (had || files.size < FILES_MAX) files.set(url, { token, ...(css && { css: true as const }) })
+    if ([...asks.values()].includes(bare(url))) return // Chrome would give the part that is there: net() tries again
     let b: Uint8Array | undefined = await content(url).catch(() => undefined)
     if (!b?.length) return // likewise
     if (!had) files.delete(url)
@@ -228,7 +230,7 @@ export function createMirror(o: {
           }
         if (whole) {
           r.live = r.base = true
-          if (typeof said.doc === 'string' && said.doc.length <= 12) r.doc = said.doc
+          if (typeof said.doc === 'string' && /^\w{1,12}$/.test(said.doc)) r.doc = said.doc
         }
         if (r.size > QUEUE_MAX || r.files.length > 2 * FILES_MAX) {
           drop(r)
@@ -241,10 +243,16 @@ export function createMirror(o: {
     },
     // The browser's other words: a file of the page is there now; another page took its place.
     net(method: string, params: unknown) {
-      const p = params as { requestId: string; request: { url: string }; frame: { id: string } }
-      if (method === 'Network.requestWillBeSent') asks.has(p.requestId) || asks.set(p.requestId, p.request.url) // a redirect: the page names the first
-      else if (method === 'Network.loadingFailed') asks.delete(p.requestId)
-      else if (method === 'Page.frameNavigated' && p.frame.id === o.frame && readers.size) {
+      const p = params as { requestId: string; request: { url: string }; frame: { id: string; loaderId: string } }
+      if (method === 'Network.requestWillBeSent') {
+        const { url } = p.request
+        // a redirect asks again: the page names the first
+        if (!asks.has(p.requestId) && asks.size < FILES_MAX && url.length <= URL_MAX) asks.set(p.requestId, bare(url))
+      } else if (method === 'Network.loadingFailed') asks.delete(p.requestId)
+      else if (method === 'Page.frameNavigated' && p.frame.id === o.frame) {
+        // Chrome tells no end of what the page before still loaded
+        for (const id of asks.keys()) if (id !== p.frame.loaderId) asks.delete(id)
+        if (!readers.size) return
         void o.call('Emulation.setScrollbarsHidden', { hidden: true }).catch(() => {}) // another process has it, that knows nothing
         clearTimeout(late)
         late = setTimeout(() => {
@@ -252,12 +260,14 @@ export function createMirror(o: {
           o.pump()
         }, LATE_MS)
       } else if (method === 'Network.loadingFinished') {
-        const url = asks.get(p.requestId),
-          f = url && files.get(url)
+        const url = asks.get(p.requestId)
         asks.delete(p.requestId)
-        if (!f) return
-        files.delete(url)
-        for (const r of readers) if (r.live) r.files.push(() => load(f.token, url, f.css))
+        const came = [...files].filter(([x]) => bare(x) === url)
+        if (!came.length) return
+        for (const [x, f] of came) {
+          files.delete(x)
+          for (const r of readers) if (r.live) r.files.push(() => load(f.token, x, f.css))
+        }
         o.pump()
       }
     },

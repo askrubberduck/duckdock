@@ -21,7 +21,7 @@ const code = (out: string, own: string, names: Record<string, string>) => `
   const send = window[${JSON.stringify(out)}], NAMES = new Map(Object.entries(${JSON.stringify(names)}))
   const { record } = (() => { const module = { exports: {} }, exports = module.exports; ${RECORD}
     ; return module.exports })()
-  const mirror = record.mirror, doc = Math.random().toString(36).slice(2, 8)
+  const mirror = record.mirror, doc = 'd' + Math.round(performance.timeOrigin).toString(36).slice(-5) + Math.random().toString(36).slice(2, 8)
   const files = new Map(), fonts = new Set(), shown = new WeakMap()
   let newFiles = [], newFonts = [], n = 0, fresh = true, whole = false, resting = 0, on = false
   const say = (head, event) => on && send(JSON.stringify(head) + '\\n' + (event ? JSON.stringify(event) : ''))
@@ -85,6 +85,7 @@ const code = (out: string, own: string, names: Record<string, string>) => `
       }
     }
     if (a._cssText) a._cssText = css(a._cssText)
+    if (tag === 'iframe') delete a.srcdoc // a page of its own, with fields of its own
     // the recorder masks what a field holds now, not what its attribute says; a hidden one often holds a key
     if (tag === 'input' && typeof a.value === 'string') {
       const type = (e?.type ?? a.type ?? '').toLowerCase()

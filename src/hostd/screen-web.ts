@@ -779,8 +779,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   let shift: { x: number; y: number } | null | undefined // what the rest of that press moves by; null: it goes nowhere
   const aimed = async (a: ScreenAct & { do: 'pointer' }) => {
     if (a.type === 'down') {
-      const at = place(a),
+      const was = page,
+        at = place(a),
         to = a.el && (await within(mirror.find(a.el, at), SHOT_MS, () => null).catch(() => null))
+      if (was !== page) return
       shift = a.el ? to && { x: (to.x - at.x) * scale, y: (to.y - at.y) * scale } : undefined
     }
     const by = shift
@@ -797,7 +799,11 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     }
     if (!waiting && !(a.do === 'pointer' && (a.el || shift !== undefined))) return done(a)
     const was = page
-    inLine(() => was === page && (a.do === 'pointer' ? aimed(a) : done(a)))
+    inLine(() => {
+      // a size is the screen's, and a button that is down must come up
+      const stays = a.do === 'size' || (a.do === 'pointer' && pressed && (a.type === 'up' || a.type === 'cancel'))
+      if (was === page || stays) return a.do === 'pointer' ? aimed(a) : done(a)
+    })
   }
   const stirred = () => {
     version++

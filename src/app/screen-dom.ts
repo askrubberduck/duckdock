@@ -72,6 +72,10 @@ type Change = {
   node?: Said
   adds?: { node: Said }[]
   attributes?: { id: number; attributes: Record<string, unknown> }[]
+  family?: string
+  fontSource?: string
+  buffer?: boolean
+  descriptors?: FontFaceDescriptors
 }
 
 // The hosts' fonts that came, kept for the app's life. left: faces of the family still to come.
@@ -288,6 +292,12 @@ export function screenDom(o: {
         if (e && !mine(e)) put(e, data.x!, data.y!)
         return
       }
+      if (data.source === 10) {
+        // made in the frame, so that the frame's policy holds for its address: rrweb would make it in the app's window
+        const { FontFace: Face } = player!.iframe.contentWindow as unknown as typeof globalThis,
+          from = data.buffer ? new Uint8Array(JSON.parse(data.fontSource!) as number[]) : data.fontSource!
+        return void doc()!.fonts.add(new Face(data.family!, from, data.descriptors))
+      }
       for (const a of data.source === 0 ? data.adds! : []) tame(a.node)
       for (const a of data.source === 0 ? data.attributes! : [])
         tameAttrs(node(a.id)?.nodeName.toLowerCase() ?? '', a.attributes)
@@ -303,6 +313,8 @@ export function screenDom(o: {
     on = true
     islands = []
     own.clear()
+    held = undefined // it was the page's before
+    speed = 0
     heights.clear()
     for (const { faces } of fonts.get(o.host)?.values() ?? []) for (const f of faces) doc()!.fonts.add(f)
   }
