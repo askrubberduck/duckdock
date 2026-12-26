@@ -81,19 +81,16 @@
   align-items: center;
   gap: var(--sp-1);
 }
-.au-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-4);
-  padding-block: var(--sp-4);
-  border-block: 1px solid var(--border);
-}
-.au-facts dt {
-  color: var(--fg-muted);
-  font-size: var(--t-xs);
-}
-.au-facts dd {
+.au-line {
   overflow-wrap: anywhere;
+}
+.au-head + .au-line {
+  margin-top: calc(var(--sp-1) - var(--sp-6));
+}
+.au-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 .au-notice {
   display: flex;
@@ -133,6 +130,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.au-sheet .au-how {
+  margin-top: var(--sp-1);
+}
 .au-log {
   margin-top: var(--sp-2);
 }
@@ -170,6 +170,9 @@ summary.au-event:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.au-note .fold-box.shut {
+  max-height: 2lh;
+}
 .au-note {
   flex-basis: 100%;
   white-space: pre-wrap;
@@ -202,11 +205,47 @@ summary.au-event:hover {
   flex-wrap: wrap;
   height: auto;
 }
-.modal label.au-on {
+label.au-on {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   color: var(--fg-muted);
+}
+/* a question of the form: its name beside its first control */
+.au-part {
+  align-items: start;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.au-part > b {
+  padding-top: calc((var(--h-md) - 1lh) / 2);
+  font-weight: 600;
+}
+.au-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--fg);
+}
+.au-stack > :is(p, .input, .au-ctl, .au-task) {
+  width: 100%;
+  margin: 0;
+}
+/* what will happen and the buttons, in sight however long the form is */
+.au-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  z-index: 1;
+  margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4));
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.au-foot > .grow {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* the task's box: a chat composer's (.dock-comp), with its glyph for a chat alone */
 .au-task > .dock-main {
@@ -243,11 +282,6 @@ html.phone .au-under {
 .au-form details > .frow {
   margin-top: var(--sp-2);
 }
-.au-sum {
-  background: var(--surface-1);
-  padding: var(--sp-3);
-  overflow-wrap: anywhere;
-}
 /* one pane at a time: the list, then the one picked with Back */
 @container autos (max-width: 760px) {
   .au-body {
@@ -268,8 +302,5 @@ html.phone .au-under {
   }
   .au-sheet {
     padding: var(--sp-4);
-  }
-  .au-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

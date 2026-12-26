@@ -1,22 +1,26 @@
 /** @jsxImportSource react */
-// One automation (automations.tsx): its facts, what needs the human, its task and its journal.
+// One automation (automations.tsx): when and where it runs, what needs the human, its task and its journal.
 import type { ReactNode } from 'react'
 
 import { autoActs, type Automations, useAutoRuns } from '../client/automation-reads.ts'
 import {
   type AutoEvent,
-  autoFacts,
+  autoLine,
   autoNote,
   type AutoRow,
   type AutoState,
   eventsOf,
   eventTime,
   eventWord,
+  type HostRun,
   hostsText,
+  howText,
+  nextText,
   placeText,
   type Repo,
   runWord,
   taskText,
+  there,
 } from '../client/automations.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -27,7 +31,8 @@ import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
-import { Empty, Fold, IconButton } from './ui/ui.tsx'
+import { MenuButton } from './ui/menu.tsx'
+import { Empty, Fold, Switch } from './ui/ui.tsx'
 
 const AUTO_ICON: Record<AutoState, IconName> = {
   draft: 'pencil',
@@ -82,7 +87,10 @@ export function AutomationSheet({
     runs = full.length ? full : row.runs, // the list's own rows until the journal lands
     events = eventsOf(runs)
   const start = () => run(acts.run(row))
-  const facts = autoFacts(row, events[0], hostsText(a, autos.machines, autos.groups), repos)
+  const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
+    next = nextText(row),
+    how = howText(a),
+    again = row.state === 'hold' || row.state === 'error' || row.state === 'unknown' // the notice runs it
   return (
     <article className="au-sheet">
       <button
@@ -95,78 +103,69 @@ export function AutomationSheet({
       </button>
       <header className="au-head">
         <h2>{a.name}</h2>
-        <span className="badge line">
-          <Word k={row.state} />
-        </span>
         <span className="grow" />
-        {!isRemote && (
-          <>
-            <IconButton
-              icon="trash"
-              label={t('common.remove')}
-              disabled={!live}
-              onClick={() =>
-                confirm(t('auto.removeAsk', { name: a.name }), t('common.remove'), () => acts.remove(a.id).then(back))
-              }
-            />
-            <IconButton
-              icon="pencil"
-              label={t('auto.edit')}
-              disabled={!live}
-              onClick={edit}
-            />
-          </>
-        )}
         {!(isRemote && a.draft) && (
+          <label className="au-on">
+            {t('auto.f.on')}
+            <Switch
+              checked={a.on}
+              disabled={!live}
+              onChange={() => run(acts.turn(a))}
+            />
+          </label>
+        )}
+        {!a.draft && !again && (
           <button
             type="button"
             className="btn"
-            disabled={!live}
-            onClick={() => run(acts.turn(a))}
-          >
-            {t(a.on ? 'auto.turnOff' : 'auto.turnOn')}
-          </button>
-        )}
-        {!a.draft && (
-          <button
-            type="button"
-            className="btn solid"
             onClick={start}
           >
             <Icon name="play" />
             {t('auto.run')}
           </button>
         )}
+        {!isRemote && (
+          <MenuButton
+            className="icon-btn"
+            label={t('menu.more')}
+            disabled={!live}
+            items={() => [
+              { label: t('auto.edit'), act: edit },
+              {
+                label: t('common.remove'),
+                danger: true,
+                act: () =>
+                  confirm(t('auto.removeAsk', { name: a.name }), t('common.remove'), () =>
+                    acts.remove(a.id).then(back),
+                  ),
+              },
+            ]}
+          >
+            <Icon name="more" />
+          </MenuButton>
+        )}
       </header>
-      <dl className="au-facts">
-        {facts.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="muted au-line">{next ? `${line}. ${next}` : line}</p>
       <Notice
         row={row}
         repos={repos}
         again={start}
-        edit={live && !isRemote ? edit : undefined}
         openChat={openChat}
       />
       <section>
         <h3>{t(`auto.task.${a.action.kind}`)}</h3>
         <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>
+        {how && <p className="xs muted au-how">{how}</p>}
       </section>
       {!a.draft && (
         <section>
           <h3>{t('auto.log')}</h3>
           {events.length ? (
             <div className="au-log">
-              {events.map((e, i) => (
+              {events.map((e) => (
                 <Event
                   key={e.key}
                   e={e}
-                  first={i === 0}
                   repos={repos}
                   openChat={openChat}
                 />
@@ -186,13 +185,11 @@ function Notice({
   row: { a, state: k, why: bad },
   repos,
   again,
-  edit,
   openChat,
 }: {
   row: AutoRow
   repos: readonly Repo[]
   again: () => void
-  edit?: () => void
   openChat: (host: string, s: Session) => void
 }) {
   const chatButton = (host: string, s: Session, label: string) => (
@@ -234,15 +231,6 @@ function Notice({
         <strong>{autoNote(k)}</strong>
         {bad?.note && <pre>{bad.note}</pre>}
       </div>
-      {edit && (
-        <button
-          type="button"
-          className="btn"
-          onClick={edit}
-        >
-          {t('auto.edit')}
-        </button>
-      )}
       <button
         type="button"
         className="btn solid"
@@ -255,22 +243,46 @@ function Notice({
   )
 }
 
+// An event with one run shows it whole; with more of them it opens to a line for each host and place.
 function Event({
   e,
-  first,
   repos,
   openChat,
 }: {
   e: AutoEvent
-  first: boolean
   repos: readonly Repo[]
   openChat: (host: string, s: Session) => void
 }) {
-  const { word, look } = eventWord(e)
+  const { word, look } = eventWord(e),
+    runs = there(e.runs)
+  const at = (r: HostRun) => `${r.host} / ${placeText(r.place, repos)}`
+  const chat = (r: HostRun) => {
+    const s = chatOf(r.host, r.session)
+    return (
+      s && (
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => openChat(r.host, s)}
+        >
+          <Icon name="messageSquare" />
+          {t('auto.openChat')}
+        </button>
+      )
+    )
+  }
+  const said = (r: HostRun) =>
+    (r.ticket ?? r.note) && (
+      <div className="au-note muted">
+        <Fold>{[r.ticket, r.note].filter(Boolean).join('\n')}</Fold>
+      </div>
+    )
+  const [one] = e.n === 1 && runs.length === 1 ? runs : []
   const head = (
     <>
       <span className="mono">{eventTime(e)}</span>
-      <span className="muted xs trunc">{e.by}</span>
+      <span>{e.by}</span>
+      {one && <span className="muted xs trunc">{at(one)}</span>}
       <span className="grow" />
       {e.n > 1 ? (
         <span className="muted">{`${word} · ${tn('auto.times', e.n)}`}</span>
@@ -282,39 +294,31 @@ function Event({
     </>
   )
   if (e.n > 1) return <div className="au-event">{head}</div>
+  if (one)
+    return (
+      <div className="au-event">
+        {head}
+        {chat(one)}
+        {said(one)}
+      </div>
+    )
   return (
-    <details open={first}>
+    <details>
       <summary className="au-event">
         <Chev />
         {head}
       </summary>
-      {e.runs.map((r) => {
-        const s = chatOf(r.host, r.session)
-        return (
-          <div
-            key={`${r.host}/${r.id}`}
-            className="au-run"
-          >
-            <span className="grow">{`${r.host} / ${placeText(r.place, repos)}`}</span>
-            <Word k={r.look}>{runWord(r)}</Word>
-            {s && (
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => openChat(r.host, s)}
-              >
-                <Icon name="messageSquare" />
-                {t('auto.openChat')}
-              </button>
-            )}
-            {(r.ticket ?? r.note) && (
-              <div className="au-note muted">
-                <Fold>{[r.ticket, r.note].filter(Boolean).join('\n')}</Fold>
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {runs.map((r) => (
+        <div
+          key={`${r.host}/${r.id}`}
+          className="au-run"
+        >
+          <span className="grow">{at(r)}</span>
+          <Word k={r.look}>{runWord(r)}</Word>
+          {chat(r)}
+          {said(r)}
+        </div>
+      ))}
     </details>
   )
 }

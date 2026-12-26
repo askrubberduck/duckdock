@@ -1,8 +1,7 @@
 import type { Automations } from '../../client/automation-reads.ts'
-import { inText, scheduleText } from '../../client/automation-when.ts'
 import {
-  autoFacts,
   autoGroups,
+  autoLine,
   autoNeeds,
   autoNote,
   type AutoRow,
@@ -11,11 +10,15 @@ import {
   eventWord,
   type HostRun,
   hostsText,
+  howText,
+  nextText,
   placeText,
   type Repo,
   reposOf,
+  rowEnd,
   runWord,
   taskText,
+  there,
 } from '../../client/automations.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import { type Key, key } from '../../client/store.ts'
@@ -89,11 +92,9 @@ function listRow(r: AutoRow, m: AutoModel, a: AutoActions): Item {
       [
         [`${glyph} `, C[role]],
         [r.a.name, C.text],
-        ...(!autoNeeds(r) && r.next
-          ? [[`  ${inText(r.next)}`, C.dim] as Cell]
-          : [[`  ${t(`auto.state.${r.state}`)}`, C[role]] as Cell]),
+        [`  ${rowEnd(r)}`, autoNeeds(r) ? C[role] : C.dim],
       ],
-      [[`  ${scheduleText(r.a)} · ${hostsOf(r, m)}`, C.dim]],
+      [[`  ${autoLine(r.a, reposOf(m.hosts), hostsOf(r, m))}`, C.dim]],
     ],
     keys: keysOf(r, m, a, false),
     run: () => a.setPop({ k: 'menu', kind: 'automations', auto: r.a.id, title: r.a.name, q: '', idx: 0 }),
@@ -119,9 +120,10 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     ...(autoNeeds(r) ? text(autoNote(r.state), C.dim) : []),
     ...(bad?.note ? text(bad.note, C.err) : []),
     ...(drafter ? [{ left: t('auto.draftChat'), right: '', ...opens(drafter) }] : []),
-    ...autoFacts(r, events[0], hostsOf(r, m), repos).flatMap(([k, v]) => text(`${k}: ${v}`)),
+    ...[autoLine(r.a, repos, hostsOf(r, m)), nextText(r)].filter(Boolean).flatMap((x) => text(x)),
     heading(t(`auto.task.${r.a.action.kind}`)),
     ...text(taskText(r.a)),
+    ...(howText(r.a) ? text(howText(r.a), C.dim) : []),
     ...(r.a.draft
       ? []
       : [
@@ -142,7 +144,9 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
                 ],
               ],
             }
-            return e.n > 1 ? [head] : [head, ...e.runs.map((x) => runRow(x, repos, opens(chat(x.host, x.session))))]
+            return e.n > 1
+              ? [head]
+              : [head, ...there(e.runs).map((x) => runRow(x, repos, opens(chat(x.host, x.session))))]
           }),
         ]),
   ]

@@ -8,11 +8,12 @@ import {
   type AutomationPlace,
   type AutomationSource,
   type DuckEvent,
+  type MachineId,
   type PermissionMode,
   type SessionId,
 } from '../protocol.ts'
-import { atText, cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './automation-when.ts'
-import { placeText, type Repo } from './automations.ts'
+import { cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './automation-when.ts'
+import { autoLine, placesText, type Repo } from './automations.ts'
 import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
 
@@ -21,7 +22,7 @@ export const SOURCES = ['schedule', 'duckdock'] as const satisfies readonly Auto
 export type Source = (typeof SOURCES)[number]
 export type AutoForm = {
   id: Automation['id']
-  name: string
+  name: string // '': autoName's
   on: boolean
   source: Source
   when: When // a schedule's, with tz
@@ -44,7 +45,8 @@ export type AutoForm = {
 }
 type ExecForm = { scripts: string[]; command: string }
 const NO_EXEC: ExecForm = { scripts: [], command: '' }
-export const blankForm = (slot: Slot): AutoForm => ({
+// On one host: on each more of them the whole task runs again.
+export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   id: asAutomationId(crypto.randomUUID()),
   name: '',
   on: true,
@@ -52,7 +54,7 @@ export const blankForm = (slot: Slot): AutoForm => ({
   when: WHEN,
   tz: myZone(),
   event: 'chat-ended',
-  hosts: { kind: 'all' },
+  hosts: { kind: 'machines', ids: host ? [host] : [] },
   place: 'repo',
   repos: [],
   folder: '',
@@ -67,6 +69,10 @@ export const blankForm = (slot: Slot): AutoForm => ({
   session: null,
   check: null,
 })
+// The name of one that the human gave none: when it runs, and in what. Its own text alone, so that formOf knows it again.
+const NAME_MAX = 100
+export const autoName = (a: Pick<Automation, 'sources' | 'action' | 'places'>) =>
+  autoLine(a, []).slice(0, NAME_MAX).trim()
 const execForm = (x: AutomationExec): ExecForm => ({ ...NO_EXEC, ...x })
 // A draft opens on: the human who saves it accepts it.
 export function formOf(a: Automation, slot: Slot): AutoForm {
@@ -75,7 +81,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
   return {
     ...blankForm(slot),
     id: a.id,
-    name: a.name,
+    name: a.name === autoName(a) ? '' : a.name,
     on: a.on || !!a.draft,
     ...(s?.kind === 'schedule' && { when: whenOf(s.cron), tz: s.tz }),
     ...(s?.kind === 'duckdock' && { source: s.kind, event: s.event }),
@@ -112,8 +118,7 @@ export const inSandbox = (f: Pick<AutoForm, 'act' | 'place' | 'sandbox'>) =>
   f.sandbox && f.act === 'run' && placeOf(f) === 'repo'
 // was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
 export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
-  const name = f.name.trim(),
-    text = f.text.trim(),
+  const text = f.text.trim(),
     cron = cronOf(f.when),
     source: AutomationSource =
       f.source === 'schedule' ? { kind: 'schedule', cron, tz: f.tz } : { kind: 'duckdock', event: f.event }
@@ -129,21 +134,19 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
   const run = exec(f.exec),
     check = f.check && exec(f.check)
   const lacks: MsgKey | false | undefined =
-    (!name && 'auto.f.name')
-    || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
-    || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
+    (f.source === 'schedule' && !cron && 'auto.f.when')
+    || (((place === 'repo' && !f.repos.length) || (place === 'folder' && !f.folder.trim())) && 'auto.f.place')
     || (f.act === 'send' && !f.session && 'auto.f.chat')
-    || (f.source === 'schedule' && !cron && 'auto.f.when')
     || (oneHost(f.act) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
     || (f.hosts.kind !== 'all' && !f.hosts.ids.length && 'auto.f.hosts')
-    || (((place === 'repo' && !f.repos.length) || (place === 'folder' && !f.folder.trim())) && 'auto.f.place')
+    || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
+    || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
     || (!!f.check && !check && 'auto.f.check')
   if (lacks) return { lacks }
   const { agent, model, effort, fast } = f.slot,
     options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options
-  return {
+  const a = {
     id: f.id,
-    name,
     on: f.on,
     sources: [source],
     hosts: f.hosts,
@@ -170,14 +173,12 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
           : f.act === 'run'
             ? { kind: 'run', exec: run!, ...(inSandbox(f) && { sandbox: true }) }
             : { kind: 'ticket', title: f.title.trim(), body: text },
-  }
+  } satisfies Omit<Automation, 'name'>
+  return { ...a, name: f.name.trim() || autoName(a) }
 }
 
 // One sentence of what will happen, under the form.
-export function sumText(
-  a: Automation,
-  o: { hosts: string; repos: readonly Repo[]; chat?: string; next?: number },
-): string {
+export function sumText(a: Automation, o: { hosts: string; repos: readonly Repo[]; chat?: string }): string {
   if (!a.on) return t('auto.sum.off')
   const { action: x } = a,
     act =
@@ -191,15 +192,9 @@ export function sumText(
               ? tn('auto.sum.scripts', x.exec.scripts.length, { names: x.exec.scripts.join(', ') })
               : t('auto.sum.command'),
     what = x.kind === 'run' && x.sandbox ? t('auto.sum.sandbox', { what: act }) : act
-  return [
-    t('auto.sum.line', {
-      when: scheduleText(a),
-      what,
-      place: x.kind === 'send' ? '' : ` · ${a.places.map((p) => placeText(p, o.repos)).join(', ')}`,
-      hosts: o.hosts,
-    }),
-    ...(o.next ? [t('auto.sum.next', { at: atText(o.next) })] : []),
-  ].join(' ')
+  return [t('auto.sum.line', { when: scheduleText(a), what }), placesText(a, o.repos), o.hosts]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 // The ready ones, by their i18n keys: the human picks the project and the hosts.
@@ -210,8 +205,8 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'digest', when: { k: 'weekdays' } },
   { id: 'night', when: { k: 'daily', time: '02:00' }, script: 'test' },
 ]
-export const templateForm = (x: Template, slot: Slot): AutoForm => ({
-  ...blankForm(slot),
+export const templateForm = (x: Template, slot: Slot, host?: MachineId): AutoForm => ({
+  ...blankForm(slot, host),
   name: t(`auto.tpl.${x.id}`),
   when: { ...WHEN, ...x.when },
   ...(x.script

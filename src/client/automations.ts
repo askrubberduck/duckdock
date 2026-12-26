@@ -14,10 +14,11 @@ import {
   type MachineId,
   originKey,
   type RunState,
+  RUN_ACTIVE,
   RUN_RAN,
   samePlace,
 } from '../protocol.ts'
-import { atText, scheduleText } from './automation-when.ts'
+import { atText, inText, scheduleText } from './automation-when.ts'
 import { groupsWord } from './kit-look.ts'
 import { AGENT_NAME, fmtTime } from './look.ts'
 import { waits } from './store.ts'
@@ -147,7 +148,7 @@ export function autoGroups(rows: readonly AutoRow[], q = '') {
 
 // The journal: one event's runs together; the events in a row that every place skipped for one reason make one (n).
 // A host without the place counts only where no other host has it.
-const there = (runs: readonly HostRun[]) => {
+export const there = (runs: readonly HostRun[]) => {
   const xs = runs.filter((r) => r.skip !== 'place')
   return xs.length ? xs : runs
 }
@@ -229,28 +230,33 @@ export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>
         ? execText(x.exec)
         : [x.title, x.body].filter(Boolean).join('\n\n')
 
-// Its facts, each a label and a value. last: its newest event.
-export function autoFacts(
-  { a, state, next }: AutoRow,
-  last: AutoEvent | undefined,
-  hosts: string,
+// A message goes to a chat: it has no place.
+export const placesText = (a: Pick<Automation, 'action' | 'places'>, repos: readonly Repo[]) =>
+  a.action.kind === 'send' ? '' : a.places.map((p) => placeText(p, repos)).join(', ')
+// Under its name: when it runs, in what and on which hosts.
+export const autoLine = (
+  a: Pick<Automation, 'sources' | 'action' | 'places'>,
   repos: readonly Repo[],
-): [string, string][] {
-  const { action: x } = a
-  return [
-    [t('auto.fact.when'), scheduleText(a)],
-    [t('auto.fact.last'), last ? fmtTime(last.at) : '—'],
-    [t('auto.fact.next'), state === 'hold' ? t('auto.byHand') : next ? atText(next) : '—'],
-    [t('auto.fact.hosts'), hosts],
-    [t('auto.fact.place'), a.places.map((p) => placeText(p, repos)).join(', ')],
+  hosts?: string,
+) => [scheduleText(a), placesText(a, repos), hosts].filter(Boolean).join(' · ')
+export const nextText = ({ state, next }: Pick<AutoRow, 'state' | 'next'>) =>
+  next && state !== 'hold' ? t('auto.next', { at: atText(next) }) : ''
+// Under its task: what does it, and the check before.
+export function howText({ action: x, check }: Pick<Automation, 'action' | 'check'>) {
+  const does =
     x.kind === 'chat'
-      ? [
-          t('auto.fact.model'),
-          [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`), x.plan && t('chat.planMode')]
-            .filter(Boolean)
-            .join(' · '),
-        ]
-      : [t('auto.fact.act'), t(x.kind === 'run' && x.sandbox ? 'auto.act.sandbox' : `auto.act.${x.kind}`)],
-    ...(a.check ? [[t('auto.fact.check'), execText(a.check)] satisfies [string, string]] : []),
-  ]
+      ? [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`), x.plan && t('chat.planMode')]
+      : [x.kind === 'run' && x.sandbox && t('auto.f.sandbox')]
+  return [...does, check && t('auto.checkBy', { what: execText(check) })].filter(Boolean).join(' · ')
 }
+// What a list's row says at its end: what needs the human or goes on, else its next time or its last one.
+export const rowEnd = ({ a, state, next, runs: [last] }: AutoRow) =>
+  autoNeeds({ state }) || RUN_ACTIVE.some((x) => x === state) || state === 'limit'
+    ? t(`auto.state.${state}`)
+    : !a.on
+      ? ''
+      : next
+        ? inText(next)
+        : last
+          ? fmtTime(last.at)
+          : t(`auto.state.${state}`)
