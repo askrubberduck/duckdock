@@ -758,6 +758,8 @@ export const codex: AdapterFactory = async (opts) => {
           ? { ...config, hooks: { ...spawnHooks(sub.hook), state: { [trust.key]: { trusted_hash: trust.hash } } } }
           : config,
       approvalPolicy: opts.permission === 'bypass' || opts.readOnly ? 'never' : 'untrusted',
+      // Without it the thread takes the reviewer of the human's config, and codex may answer in place of duckdock.
+      approvalsReviewer: 'user',
       sandbox: opts.readOnly ? 'read-only' : opts.permission === 'bypass' ? 'danger-full-access' : 'workspace-write',
     } as const
     const r = parse(
