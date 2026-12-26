@@ -1,6 +1,6 @@
 // The mock's automations on each host, as hostd's: the last list it was sent, its journal, and the human's own runs. No
 // clock starts one: a schedule only says its next time.
-import { nextDue, standsStill } from '../../hostd/automation-policy.ts'
+import { nextDue, nextTimes, standsStill } from '../../hostd/automation-policy.ts'
 import { asAutomationId } from '../../ids.ts'
 import {
   type Automation,
@@ -12,6 +12,8 @@ import {
   type MachineId,
   originKey,
   RUN_ACTIVE,
+  RUN_RAN,
+  samePlace,
   settled,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -19,6 +21,7 @@ import { HOUR, mockLimits } from './seed.ts'
 
 const DEMO = { kind: 'repo', origin: 'git@github.com:me/demo.git' } as const,
   APP = { kind: 'repo', origin: 'git@github.com:me/app.git' } as const
+const RAN: readonly string[] = RUN_RAN
 const id = (n: number) => asAutomationId(`00000000-0000-4000-8000-00000000000${n}`)
 const daily = (cron: string) => [{ kind: 'schedule' as const, cron, tz: 'UTC' }]
 const chat = (prompt: string) => ({
@@ -99,10 +102,9 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
     p.kind === 'repo'
       ? cx.H(host).projects.find((x) => x.approvedOrigin && originKey(x.approvedOrigin) === originKey(p.origin))
       : cx.H(host).projects.find((x) => p.kind === 'folder' && x.path === p.path)
-  const same = (a: AutomationPlace, b: AutomationPlace) => JSON.stringify(a) === JSON.stringify(b)
   const ran = (h: Here, a: AutomationId, p: AutomationPlace) =>
     h.runs
-      .filter((r) => r.automation === a && same(r.place, p) && ['ok', 'error', 'unknown'].includes(r.state))
+      .filter((r) => r.automation === a && samePlace(r.place, p) && RAN.includes(r.state))
       .toSorted((x, y) => y.id - x.id)
 
   function seed(host: string, h: Here) {
@@ -159,11 +161,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
       changed(host)
       return {}
     },
-    'automation.next': (_, p) => {
-      const times: number[] = []
-      for (let at = nextDue(p, Date.now()); at !== null && times.length < 3; at = nextDue(p, at)) times.push(at)
-      return { times }
-    },
+    'automation.next': (_, p) => ({ times: nextTimes(p, Date.now(), 3) }),
     'automation.runs': (host, p) => {
       const h = of(host),
         mine = h.runs.filter((r) => p.id === undefined || r.automation === p.id).toSorted((a, b) => b.id - a.id),
@@ -181,14 +179,14 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
           }),
         runs: structuredClone(
           p.id !== undefined
-            ? mine.filter((r) => r.id < (p.before ?? Infinity)).slice(0, p.limit ?? 100)
+            ? mine.slice(0, p.limit ?? 100)
             : mine.filter(
                 (r, i) =>
                   active.includes(r.state)
                   || mine.findIndex(
                     (x) =>
                       x.automation === r.automation
-                      && same(x.place, r.place)
+                      && samePlace(x.place, r.place)
                       && (x.state === 'skipped') === (r.state === 'skipped'),
                   ) === i,
               ),

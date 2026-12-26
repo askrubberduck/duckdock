@@ -1,29 +1,20 @@
 /** @jsxImportSource react */
 // The automation's form (automations.tsx): what to do, when and where, with one sentence of what will happen.
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
-import { type Automations, autoActs } from '../client/automation-reads.ts'
 import {
-  atText,
   type AutoForm,
   automationOf,
   byScripts,
-  cronOf,
-  EVERY,
-  hostsText,
-  myZone,
   oneHost,
-  PERIODS,
-  type Period,
-  placeText,
-  type Repo,
-  sameRepo,
+  placeOf,
   sumText,
-  TEMPLATES,
   templateForm,
-  weekday,
-  type When,
-} from '../client/automations.ts'
+  TEMPLATES,
+} from '../client/automation-form.ts'
+import { autoActs, type Automations } from '../client/automation-reads.ts'
+import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
+import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
 import { readHost } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
@@ -121,7 +112,7 @@ export function AutomationForm({
         (e) => (setErr(msg(e)), setBusy(false)),
       )
   }
-  const place = f.act === 'send' ? 'own' : f.act === 'ticket' ? 'repo' : f.place
+  const place = placeOf(f)
   const exec = (x: AutoForm['exec'], set: (x: AutoForm['exec']) => void, label: string) =>
     byScripts(place, x) ? (
       scripts.length || x.scripts.length ? (

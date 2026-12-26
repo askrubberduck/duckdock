@@ -183,6 +183,28 @@ test("a failed chat fails its run, the human's message keeps the worktree, the L
   expect((await ended(c, 5)).slice(0, 3).map((r) => r.skip)).toEqual(['off', undefined, undefined])
 })
 
+// A run that ends before its first wait frees its slot while the queue is being read.
+test('a queued run whose automation is gone does not make the next one run twice', async () => {
+  const home = await temp(),
+    c = await client((await start(home)).path),
+    out = join(home, 'out.txt'),
+    a = automation({ action: { kind: 'run', exec: { command: `echo x >> ${out}` } } })
+  await labs(c)
+  await c.call('automation.sync', { automations: [a] })
+  const db = openDb(home)
+  db.raw.transaction(() => {
+    for (const id of [crypto.randomUUID(), a.id])
+      db.raw.run(
+        "INSERT INTO automation_runs (automation, source, key, at, place, state) VALUES (?, 'manual', 'k', 1, ?, 'queued')",
+        [id, JSON.stringify({ kind: 'own' })],
+      )
+  })()
+  db.raw.close()
+  await ended(c, 1)
+  await Bun.sleep(300) // a second one would write by now
+  expect(readFileSync(out, 'utf8')).toBe('x\n')
+})
+
 test('a hostd killed at the start of a run makes no chat of it after', async () => {
   const home = await temp(),
     dir = await temp(),

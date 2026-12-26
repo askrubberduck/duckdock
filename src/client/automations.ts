@@ -1,30 +1,28 @@
-import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
-// The automations as the app and the TUI show them: the library's list joined with each host's journal, the schedule
-// in words, and the form's fields. Pure: automation-reads.ts reads the hosts.
-import { asAutomationId } from '../ids.ts'
+// The automations as the app and the TUI show them: the library's list joined with each host's journal, and the words
+// of both. Pure: automation-reads.ts reads the hosts.
+import { type MsgKey, t } from '../i18n/index.ts'
 import {
   type Automation,
-  automationOn,
   type AutomationExec,
   type AutomationHere,
+  automationOn,
   type AutomationPlace,
   type AutomationRun,
   type GroupId,
   type HostGroups,
   type MachineId,
   originKey,
-  type PermissionMode,
   type RunState,
-  type SessionId,
+  samePlace,
 } from '../protocol.ts'
+import { atText, scheduleText } from './automation-when.ts'
 import { groupsWord } from './kit-look.ts'
-import { AGENT_NAME, clock, fmtTime } from './look.ts'
-import { type Slot, slotOf } from './models.ts'
-import { span, waits } from './store.ts'
+import { AGENT_NAME, fmtTime } from './look.ts'
+import { waits } from './store.ts'
 import type { HostState } from './types.ts'
 
 // A run as it shows. wait: its chat waits for the human; limit: for its agent's limit.
-export type RunLook = RunState | 'wait' | 'limit'
+type RunLook = RunState | 'wait' | 'limit'
 export type HostRun = AutomationRun & { host: string; look: RunLook }
 // An automation's one word. hold: a place stands still after failures; fresh: it never ran.
 export type AutoState = RunLook | 'draft' | 'hold' | 'off' | 'fresh'
@@ -92,7 +90,6 @@ export function autoRows(
     }
   })
 }
-const samePlace = (a: AutomationPlace, b: AutomationPlace) => JSON.stringify(a) === JSON.stringify(b)
 function stateOf(a: Automation, runs: readonly HostRun[], stopped: boolean): AutoState {
   if (a.draft) return 'draft'
   if (runs.some((r) => r.look === 'wait')) return 'wait'
@@ -148,70 +145,8 @@ export function eventWord(e: Pick<AutoEvent, 'runs'>): { word: string; look?: Ru
 }
 export const eventTime = (e: AutoEvent) => (e.n > 1 ? `${fmtTime(e.from)} – ${fmtTime(e.at)}` : fmtTime(e.at))
 
-// A schedule as the form shows it; cron: the rest. n divides the hour, or the last step of each hour is short.
-export const EVERY = [5, 10, 15, 20, 30] as const
-export const PERIODS = ['every', 'hourly', 'daily', 'weekdays', 'weekly', 'cron'] as const
-export type Period = (typeof PERIODS)[number]
-export type When = { k: Period; n: number; minute: number; time: string; day: number; cron: string }
-const WHEN: When = { k: 'daily', n: 15, minute: 0, time: '09:00', day: 1, cron: '0 9 * * *' }
-const two = (n: number) => String(n).padStart(2, '0')
-export function whenOf(cron: string): When {
-  const f = cron.trim().split(/\s+/),
-    [m = '', h = '', dom, mon, dow = ''] = f,
-    n = Number(/^\*\/(\d+)$/.exec(m)?.[1])
-  const was = { ...WHEN, cron }
-  if (f.length !== 5 || dom !== '*' || mon !== '*') return { ...was, k: 'cron' }
-  if (h === '*' && dow === '*' && EVERY.some((x) => x === n)) return { ...was, k: 'every', n }
-  if (!/^\d+$/.test(m)) return { ...was, k: 'cron' }
-  if (h === '*' && dow === '*') return { ...was, k: 'hourly', minute: Number(m) }
-  if (!/^\d+$/.test(h)) return { ...was, k: 'cron' }
-  const time = `${two(Number(h))}:${two(Number(m))}`
-  if (dow === '*') return { ...was, k: 'daily', time }
-  if (dow === '1-5') return { ...was, k: 'weekdays', time }
-  return /^[0-6]$/.test(dow) ? { ...was, k: 'weekly', time, day: Number(dow) } : { ...was, k: 'cron' }
-}
-// '' while a field is empty.
-export function cronOf(w: When): string {
-  if (w.k === 'cron') return w.cron.trim()
-  if (w.k === 'every') return `*/${w.n} * * * *`
-  if (w.k === 'hourly') return w.minute >= 0 && w.minute < 60 ? `${w.minute} * * * *` : ''
-  const [h, m] = w.time.split(':').map(Number)
-  if (h === undefined || m === undefined || Number.isNaN(h + m)) return ''
-  return `${m} ${h} * * ${w.k === 'daily' ? '*' : w.k === 'weekdays' ? '1-5' : w.day}`
-}
-export function weekday(day: number) {
-  const d = new Intl.DateTimeFormat(locale(), { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 4 + day)) // the 4th: a Sunday
-  return d[0]!.toUpperCase() + d.slice(1)
-}
-export const whenText = (w: When) =>
-  w.k === 'every'
-    ? t('auto.when.everyN', { n: w.n })
-    : w.k === 'hourly'
-      ? w.minute
-        ? t('auto.when.hourlyAt', { m: two(w.minute) })
-        : t('auto.when.hourly')
-      : w.k === 'daily'
-        ? t('auto.when.dailyAt', { time: w.time })
-        : w.k === 'weekdays'
-          ? t('auto.when.weekdaysAt', { time: w.time })
-          : w.k === 'weekly'
-            ? t('auto.when.weeklyAt', { day: weekday(w.day), time: w.time })
-            : w.cron
-export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
-const zoned = (tz: string) => (tz === myZone() ? '' : ` · ${tz}`)
-export const scheduleText = (a: Pick<Automation, 'sources'>) =>
-  a.sources.map((s) => whenText(whenOf(s.cron)) + zoned(s.tz)).join(', ') || t('auto.when.never')
-export const inText = (at: number, now = Date.now()) => t('auto.in', { time: span(Math.max(60_000, at - now), ' ') })
-// Today's time alone, another day's with its date.
-export function atText(at: number, now = Date.now()) {
-  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
-  if (!days) return clock(at)
-  const day = new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).format(at)
-  return `${day}, ${clock(at)}`
-}
-
 // The words of where it runs and what it does.
-export type Machine = { host: string; id: MachineId }
+type Machine = { host: string; id: MachineId }
 export const hostsText = (a: Pick<Automation, 'hosts'>, machines: readonly Machine[], groups: HostGroups | null) =>
   a.hosts.kind === 'all'
     ? t('auto.hosts.all')
@@ -246,7 +181,7 @@ export const placeText = (p: AutomationPlace, repos: readonly Repo[]) =>
           .replace(/\.git$/, '')
           .split(/[/:]/)
           .pop()!)
-export const execText = (x: AutomationExec) => ('scripts' in x ? x.scripts.join(', ') : x.command)
+const execText = (x: AutomationExec) => ('scripts' in x ? x.scripts.join(', ') : x.command)
 export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>
   x.kind === 'chat'
     ? x.prompt
@@ -279,181 +214,3 @@ export function autoFacts(
     ...(a.check ? [[t('auto.fact.check'), execText(a.check)] satisfies [string, string]] : []),
   ]
 }
-
-// The form: every field of each action, so that a switch between them loses nothing.
-export type AutoForm = {
-  id: Automation['id']
-  name: string
-  on: boolean
-  when: When
-  tz: string
-  hosts: Automation['hosts']
-  place: AutomationPlace['kind']
-  repos: string[] // origins
-  folder: string
-  act: Automation['action']['kind']
-  text: string // the prompt, the message or the ticket's body
-  title: string
-  slot: Slot
-  permission: PermissionMode
-  exec: ExecForm
-  session: SessionId | null
-  check: ExecForm | null
-}
-type ExecForm = { scripts: string[]; command: string }
-const NO_EXEC: ExecForm = { scripts: [], command: '' }
-export const blankForm = (slot: Slot): AutoForm => ({
-  id: asAutomationId(crypto.randomUUID()),
-  name: '',
-  on: true,
-  when: WHEN,
-  tz: myZone(),
-  hosts: { kind: 'all' },
-  place: 'repo',
-  repos: [],
-  folder: '',
-  act: 'chat',
-  text: '',
-  title: '',
-  slot,
-  permission: 'auto',
-  exec: NO_EXEC,
-  session: null,
-  check: null,
-})
-const execForm = (x: AutomationExec): ExecForm => ({ ...NO_EXEC, ...x })
-// A draft opens on: the human who saves it accepts it.
-export function formOf(a: Automation, slot: Slot): AutoForm {
-  const { action: x, places } = a,
-    [s] = a.sources
-  return {
-    ...blankForm(slot),
-    id: a.id,
-    name: a.name,
-    on: a.on || !!a.draft,
-    ...(s && { when: whenOf(s.cron), tz: s.tz }),
-    hosts: a.hosts,
-    place: places[0]!.kind,
-    repos: places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
-    folder: places.find((p) => p.kind === 'folder')?.path ?? '',
-    act: x.kind,
-    ...(x.kind === 'chat' && {
-      text: x.prompt,
-      permission: x.permission,
-      slot: slotOf(x),
-    }),
-    ...(x.kind === 'send' && { text: x.text, session: x.session }),
-    ...(x.kind === 'run' && { exec: execForm(x.exec) }),
-    ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
-    check: a.check ? execForm(a.check) : null,
-  }
-}
-// A message goes to one chat and a ticket to one host's line: the form asks for one host.
-export const oneHost = (act: AutoForm['act']) => act === 'send' || act === 'ticket'
-// Whether the scripts are what runs: a folder can hold a project of its own, so those that it has stay till taken off.
-export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
-  place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
-// was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
-export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
-  const name = f.name.trim(),
-    text = f.text.trim(),
-    cron = cronOf(f.when)
-  const place = f.act === 'send' ? 'own' : f.act === 'ticket' ? 'repo' : f.place
-  const exec = (x: ExecForm): AutomationExec | null =>
-    byScripts(place, x)
-      ? x.scripts.length
-        ? { scripts: x.scripts }
-        : null
-      : x.command.trim()
-        ? { command: x.command.trim() }
-        : null
-  const run = exec(f.exec),
-    check = f.check && exec(f.check)
-  const lacks: MsgKey | false | undefined =
-    (!name && 'auto.f.name')
-    || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
-    || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
-    || (f.act === 'send' && !f.session && 'auto.f.chat')
-    || (!cron && 'auto.f.when')
-    || (oneHost(f.act) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
-    || (f.hosts.kind !== 'all' && !f.hosts.ids.length && 'auto.f.hosts')
-    || (((place === 'repo' && !f.repos.length) || (place === 'folder' && !f.folder.trim())) && 'auto.f.place')
-    || (!!f.check && !check && 'auto.f.check')
-  if (lacks) return { lacks }
-  const { agent, model, effort, fast } = f.slot,
-    options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options
-  return {
-    id: f.id,
-    name,
-    on: f.on,
-    sources: [{ kind: 'schedule', cron, tz: f.tz }, ...(was?.sources.slice(1) ?? [])],
-    hosts: f.hosts,
-    places:
-      place === 'repo'
-        ? f.repos.map((origin) => ({ kind: 'repo', origin }))
-        : [place === 'folder' ? { kind: 'folder', path: f.folder.trim() } : { kind: 'own' }],
-    ...(check && { check }),
-    action:
-      f.act === 'chat'
-        ? {
-            kind: 'chat',
-            prompt: text,
-            agent,
-            permission: f.permission,
-            ...(model && { model }),
-            ...(effort && { effort }),
-            ...(fast && { fast }),
-            ...(options && { options }),
-          }
-        : f.act === 'send'
-          ? { kind: 'send', session: f.session!, text }
-          : f.act === 'run'
-            ? { kind: 'run', exec: run! }
-            : { kind: 'ticket', title: f.title.trim(), body: text },
-  }
-}
-
-// One sentence of what will happen, under the form.
-export function sumText(
-  a: Automation,
-  o: { hosts: string; repos: readonly Repo[]; chat?: string; next?: number },
-): string {
-  if (!a.on) return t('auto.sum.off')
-  const { action: x } = a,
-    what =
-      x.kind === 'chat'
-        ? t('auto.sum.chat', { agent: AGENT_NAME[x.agent] })
-        : x.kind === 'send'
-          ? t('auto.sum.send', { chat: o.chat ?? '—' })
-          : x.kind === 'ticket'
-            ? t('auto.sum.ticket')
-            : 'scripts' in x.exec
-              ? tn('auto.sum.scripts', x.exec.scripts.length, { names: x.exec.scripts.join(', ') })
-              : t('auto.sum.command')
-  return [
-    t('auto.sum.line', {
-      when: scheduleText(a),
-      what,
-      place: x.kind === 'send' ? '' : ` · ${a.places.map((p) => placeText(p, o.repos)).join(', ')}`,
-      hosts: o.hosts,
-    }),
-    ...(o.next ? [t('auto.sum.next', { at: atText(o.next) })] : []),
-  ].join(' ')
-}
-
-// The ready ones, by their i18n keys: the human picks the project and the hosts.
-type Template = { id: 'prs' | 'deps' | 'digest' | 'night'; when: Partial<When>; script?: string }
-export const TEMPLATES: readonly Template[] = [
-  { id: 'prs', when: { k: 'hourly' } },
-  { id: 'deps', when: { k: 'weekly', day: 1 } },
-  { id: 'digest', when: { k: 'weekdays' } },
-  { id: 'night', when: { k: 'daily', time: '02:00' }, script: 'test' },
-]
-export const templateForm = (x: Template, slot: Slot): AutoForm => ({
-  ...blankForm(slot),
-  name: t(`auto.tpl.${x.id}`),
-  when: { ...WHEN, ...x.when },
-  ...(x.script
-    ? { act: 'run', exec: { scripts: [x.script], command: '' } }
-    : { text: t(`auto.tpl.${x.id}.text` as MsgKey) }),
-})

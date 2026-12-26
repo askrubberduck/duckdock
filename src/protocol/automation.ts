@@ -21,6 +21,7 @@ export type AutomationEvent = { source: 'schedule' | 'manual'; key: string; at: 
 // running chat's run ends as its first turn does.
 export type RunState = 'queued' | 'starting' | 'running' | 'ok' | 'error' | 'skipped' | 'unknown'
 export const RUN_ACTIVE = ['queued', 'starting', 'running'] as const satisfies readonly RunState[]
+export const RUN_RAN = ['ok', 'error', 'unknown'] as const satisfies readonly RunState[] // it ended, and was not skipped
 // Why a run was skipped. overlap: the place's last one still runs or waits for the human; nothing: the check found no
 // work; waits: a message now would answer for the human, or give up the wait for its agent's limit; place: this host
 // has no such repository, folder or chat; hold: hostd started with the human's hold; gone, off: the automation left
@@ -51,16 +52,38 @@ export const automationOn = (a: Pick<Automation, 'hosts' | 'draft'>, machine: Ma
   !a.draft
   && (a.hosts.kind === 'all'
     || (a.hosts.kind === 'groups' ? a.hosts.ids.includes(group) : a.hosts.ids.includes(machine)))
-// The library's list after a change (hostd and the mock).
-export function putAutomation(all: readonly Automation[], a: Automation) {
-  if (all.some((x) => x.id === a.id)) return all.map((x) => (x.id === a.id ? a : x))
-  if (all.length >= MAX_AUTOMATIONS) throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
-  return [...all, a]
-}
-// A paired device may switch one: a draft becomes an automation only as the human puts it, whole.
-export function switched(a: Automation, on: boolean): Automation {
-  if (a.draft) throw new HostError('refused', `${a.name} is a draft`)
-  return { ...a, on }
+// Equal places have equal texts: the schema fixes the order of their keys.
+export const samePlace = (a: AutomationPlace, b: AutomationPlace) => JSON.stringify(a) === JSON.stringify(b)
+// The changes of the library's list (hostd and the mock); read refuses while the library may not change.
+export function automationEdits(read: () => Automation[], write: (all: Automation[]) => void) {
+  const must = (id: AutomationId) => {
+    const all = read(),
+      a = all.find((x) => x.id === id)
+    if (!a) throw new HostError('absent', `no automation ${id}`)
+    return { all, a }
+  }
+  return {
+    put({ automation: a }: { automation: Automation }) {
+      const all = read(),
+        had = all.some((x) => x.id === a.id)
+      if (!had && all.length >= MAX_AUTOMATIONS)
+        throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
+      write(had ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])
+      return {}
+    },
+    // A paired device may switch one: a draft becomes an automation only as the human puts it, whole.
+    toggle({ id, on }: { id: AutomationId; on: boolean }) {
+      const { all, a } = must(id)
+      if (a.draft) throw new HostError('refused', `${a.name} is a draft`)
+      write(all.map((x) => (x === a ? { ...a, on } : x)))
+      return {}
+    },
+    delete({ id }: { id: AutomationId }) {
+      const { all, a } = must(id)
+      write(all.filter((x) => x !== a))
+      return {}
+    },
+  }
 }
 export const offGroup = (all: readonly Automation[], group: GroupId): Automation[] =>
   all.map((a) =>

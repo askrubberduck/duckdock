@@ -2,14 +2,14 @@
 // automation domain (params-schema.ts PARAMS). A new source or action is one more member of its union.
 import { z } from 'zod'
 
-import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid, sessionId, token } from './params-base-schema.ts'
+import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
 // A uuid that the client mints: it names a folder too (<home>/auto/<id>).
-export const automationId = rule<string>(
+const automationId = rule<string>(
   'an automation id',
   (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v),
 ).brand<'AutomationId'>()
@@ -159,7 +159,6 @@ export const AUTOMATION_PARAMS = {
   'automation.sync': P({ automations }),
   'automation.runs': P({
     id: automationId.optional(),
-    before: posInt.optional(), // a run's id: those older than it
     limit: intRange(1, 200).optional(),
   }),
   'automation.run': P({ ...rid, id: automationId }),

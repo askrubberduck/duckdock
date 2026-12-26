@@ -9,7 +9,7 @@ export interface AutomationMethods {
   'automation.put': {}
   'automation.toggle': {}
   'automation.delete': {}
-  // The MCP server's automation_draft (hostd/kit-agent.ts), token as kit.agent_save's: one more in the list, off and
+  // The MCP server's automation_draft (hostd/automation-draft.ts), token as kit.agent_save's: one more in the list, off and
   // with draft, on the caller's host. The human puts it without draft, or deletes it. No other method of an agent's.
   'automation.agent_draft': { replaced: boolean }
   // The rest is each host's own (hostd/automation.ts).
