@@ -374,20 +374,20 @@ function LinkCode({
   }, [got])
   return (
     <>
-      {meet && bot && (
+      {meet && bot && got && !(meet.sends && old) && (
         <>
           <p className="xs muted">{t(meet.note)}</p>
           <Link
             kind="git"
             className="btn"
-            href={meet.url(bot)}
+            href={meet.url(bot, got.code)}
             title={t(meet.label)}
           >
             {t(meet.label)}
           </Link>
         </>
       )}
-      <p className="xs muted">{t('bots.sendCode', { bot: bot?.name ?? '' })}</p>
+      <p className="xs muted">{t(meet?.sends ? 'bots.orCode' : 'bots.sendCode', { bot: bot?.name ?? '' })}</p>
       {got && (
         <div className="au-ctl">
           <span className={`bot-code${old ? ' muted' : ''}`}>{got.code}</span>

@@ -279,7 +279,7 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- A message to your bot in Slack or Discord can start a chat on one host, and a reply goes on with that chat
+- A message to your bot in Slack, Discord or Telegram can start a chat on one host, and a reply goes on with that chat
   (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.

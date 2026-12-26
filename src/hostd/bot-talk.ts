@@ -324,7 +324,11 @@ export function createBotTalk(o: {
     if (a?.id !== d.automation) return one(() => reply(kind, e, { text: say(kind, a ? 'bot.gone' : 'bot.off') }))
     if (!d.project) {
       const p = a.places.find((x) => nameIn(x, a.places).toLowerCase() === e.text.toLowerCase())
-      return one(() => (p ? choose(d, a, p) : reply(kind, e, { text: say(kind, 'bot.pick') })))
+      return one(() => {
+        if (p) return choose(d, a, p)
+        db.query('UPDATE bot_dialogs SET text = text || char(10, 10) || ? WHERE id = ?').run(e.text, d.id) // more of the task
+        reply(kind, e, { text: say(kind, 'bot.pick') })
+      })
     }
     if (!d.session) {
       const r = o.run(d.automation, keyOf(d))

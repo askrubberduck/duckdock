@@ -101,7 +101,7 @@ test('a thread is one chat: the project by a button, the answer, what the human 
     await labs(c2) // the harness starts without
     await until(() => /Stopped with an error/.test(cut.text)) // the turn that the stop cut short
     expect(shown(cut)).not.toContain('button')
-    await until(() => inThread(slack, at).some((p) => /Write in the thread to go on/.test(shown(p))))
+    await until(() => inThread(slack, at).some((p) => /Write here to go on/.test(shown(p))))
     const before = slack.posts.length
     slack.say('are you there', { thread: at })
     await slack.posted((p) => p.text === 'echo: are you there')
