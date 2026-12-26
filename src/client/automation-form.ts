@@ -8,6 +8,10 @@ import {
   type AutomationPlace,
   type AutomationSource,
   type DuckEvent,
+  type ForgeAuthor,
+  type ForgeEvent,
+  type ForgeSource,
+  isPrEvent,
   type MachineId,
   type PermissionMode,
   type SessionId,
@@ -18,7 +22,7 @@ import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
 
 // The form: every field of each action, so that a switch between them loses nothing.
-export const SOURCES = ['schedule', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
+export const SOURCES = ['schedule', 'forge', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
 export type Source = (typeof SOURCES)[number]
 export type AutoForm = {
   id: Automation['id']
@@ -28,6 +32,10 @@ export type AutoForm = {
   when: When // a schedule's, with tz
   tz: string
   event: DuckEvent // duckdock's
+  git: ForgeEvent // a forge's, with who, branch and label; null: no such condition
+  who: ForgeAuthor
+  branch: string | null
+  label: string | null
   hosts: Automation['hosts']
   place: AutomationPlace['kind']
   repos: string[] // origins
@@ -38,6 +46,7 @@ export type AutoForm = {
   slot: Slot
   permission: PermissionMode
   plan: boolean
+  reply: boolean
   exec: ExecForm
   sandbox: boolean
   session: SessionId | null
@@ -54,6 +63,10 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   when: WHEN,
   tz: myZone(),
   event: 'chat-ended',
+  git: 'pr-new',
+  who: 'team',
+  branch: null,
+  label: null,
   hosts: { kind: 'machines', ids: host ? [host] : [] },
   place: 'repo',
   repos: [],
@@ -64,6 +77,7 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   slot,
   permission: 'auto',
   plan: false,
+  reply: false,
   exec: NO_EXEC,
   sandbox: false,
   session: null,
@@ -85,6 +99,13 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     on: a.on || !!a.draft,
     ...(s?.kind === 'schedule' && { when: whenOf(s.cron), tz: s.tz }),
     ...(s?.kind === 'duckdock' && { source: s.kind, event: s.event }),
+    ...(s?.kind === 'forge' && {
+      source: s.kind,
+      git: s.event,
+      who: s.author,
+      branch: s.branch ?? null,
+      label: s.label ?? null,
+    }),
     hosts: a.hosts,
     place: places[0]!.kind,
     repos: places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
@@ -94,6 +115,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       text: x.prompt,
       permission: x.permission,
       plan: !!x.plan,
+      reply: !!x.reply,
       slot: slotOf(x),
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
@@ -102,11 +124,28 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     check: a.check ? execForm(a.check) : null,
   }
 }
-// A message goes to one chat and a ticket to one host's line: the form asks for one host.
-export const oneHost = (act: AutoForm['act']) => act === 'send' || act === 'ticket'
-// A message needs no place, and a ticket a repository: the form asks for none.
-export const placeOf = (f: Pick<AutoForm, 'act' | 'place'>) =>
-  f.act === 'send' ? 'own' : f.act === 'ticket' ? 'repo' : f.place
+// A message goes to one chat and a ticket to one host's line, and each host would tell of a forge's event: the form
+// asks for one host.
+export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) =>
+  f.source === 'forge' || f.act === 'send' || f.act === 'ticket'
+// A forge's event is in repositories, a message needs no place, and a ticket a repository: the form asks for none.
+export const placeOf = (f: Pick<AutoForm, 'source' | 'act' | 'place'>) =>
+  f.source === 'forge' || f.act === 'ticket' ? 'repo' : f.act === 'send' ? 'own' : f.place
+// The forge's source as the form has it so far.
+export const gitSource = (f: Pick<AutoForm, 'git' | 'who' | 'branch' | 'label'>): ForgeSource => {
+  const branch = isPrEvent(f.git) && f.branch?.trim(),
+    label = f.git !== 'release-new' && f.label?.trim()
+  return {
+    kind: 'forge',
+    event: f.git,
+    author: f.git === 'release-new' ? 'all' : f.who,
+    ...(branch && { branch }),
+    ...(label && { label }),
+  }
+}
+// A release takes no comment.
+export const canReply = (f: Pick<AutoForm, 'source' | 'act' | 'git'>) =>
+  f.source === 'forge' && f.act === 'chat' && f.git !== 'release-new'
 // The run's agent gets what happened under the task: not under a slash command (hostd's withEvent), nor in a ticket.
 export const tellsEvent = (f: Pick<AutoForm, 'source' | 'act' | 'text'>) =>
   f.source !== 'schedule' && (f.act === 'chat' || f.act === 'send') && !f.text.trimStart().startsWith('/')
@@ -114,14 +153,18 @@ export const tellsEvent = (f: Pick<AutoForm, 'source' | 'act' | 'text'>) =>
 export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
   place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
 // A sandbox gets the files that git sees, so only a repository can run in one. The switch keeps its place meanwhile.
-export const inSandbox = (f: Pick<AutoForm, 'act' | 'place' | 'sandbox'>) =>
+export const inSandbox = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'sandbox'>) =>
   f.sandbox && f.act === 'run' && placeOf(f) === 'repo'
 // was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
 export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
   const text = f.text.trim(),
     cron = cronOf(f.when),
     source: AutomationSource =
-      f.source === 'schedule' ? { kind: 'schedule', cron, tz: f.tz } : { kind: 'duckdock', event: f.event }
+      f.source === 'schedule'
+        ? { kind: 'schedule', cron, tz: f.tz }
+        : f.source === 'forge'
+          ? gitSource(f)
+          : { kind: 'duckdock', event: f.event }
   const place = placeOf(f)
   const exec = (x: ExecForm): AutomationExec | null =>
     byScripts(place, x)
@@ -135,9 +178,10 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     check = f.check && exec(f.check)
   const lacks: MsgKey | false | undefined =
     (f.source === 'schedule' && !cron && 'auto.f.when')
+    || (f.source === 'forge' && f.git === 'label-added' && !f.label?.trim() && 'auto.f.label')
     || (((place === 'repo' && !f.repos.length) || (place === 'folder' && !f.folder.trim())) && 'auto.f.place')
     || (f.act === 'send' && !f.session && 'auto.f.chat')
-    || (oneHost(f.act) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
+    || (oneHost(f) && !(f.hosts.kind === 'machines' && f.hosts.ids.length === 1) && 'auto.f.hosts')
     || (f.hosts.kind !== 'all' && !f.hosts.ids.length && 'auto.f.hosts')
     || (f.act === 'ticket' && !f.title.trim() && 'auto.f.title')
     || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
@@ -162,6 +206,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
             prompt: text,
             agent,
             permission: f.permission,
+            ...(canReply(f) && f.reply && { reply: true }),
             ...(f.plan && AGENT_TRAITS[agent].plan && { plan: true }),
             ...(model && { model }),
             ...(effort && { effort }),
@@ -191,16 +236,30 @@ export function sumText(a: Automation, o: { hosts: string; repos: readonly Repo[
             : 'scripts' in x.exec
               ? tn('auto.sum.scripts', x.exec.scripts.length, { names: x.exec.scripts.join(', ') })
               : t('auto.sum.command'),
-    what = x.kind === 'run' && x.sandbox ? t('auto.sum.sandbox', { what: act }) : act
+    [s] = a.sources,
+    onPr = x.kind === 'chat' && !x.plan && s?.kind === 'forge' && isPrEvent(s.event) && s.event !== 'pr-merged',
+    what =
+      x.kind === 'run' && x.sandbox
+        ? t('auto.sum.sandbox', { what: act })
+        : onPr
+          ? t('auto.sum.onPr', { what: act })
+          : act
   return [t('auto.sum.line', { when: scheduleText(a), what }), placesText(a, o.repos), o.hosts]
     .filter(Boolean)
     .join(' · ')
 }
 
 // The ready ones, by their i18n keys: the human picks the project and the hosts.
-type Template = { id: 'prs' | 'deps' | 'digest' | 'night'; when: Partial<When>; script?: string }
+type Template = {
+  id: 'prs' | 'checks' | 'issues' | 'deps' | 'digest' | 'night'
+  when?: Partial<When>
+  git?: ForgeEvent
+  script?: string
+}
 export const TEMPLATES: readonly Template[] = [
-  { id: 'prs', when: { k: 'hourly' } },
+  { id: 'prs', git: 'pr-pushed' },
+  { id: 'checks', git: 'pr-checks' },
+  { id: 'issues', git: 'issue-new' },
   { id: 'deps', when: { k: 'weekly', day: 1 } },
   { id: 'digest', when: { k: 'weekdays' } },
   { id: 'night', when: { k: 'daily', time: '02:00' }, script: 'test' },
@@ -209,6 +268,7 @@ export const templateForm = (x: Template, slot: Slot, host?: MachineId): AutoFor
   ...blankForm(slot, host),
   name: t(`auto.tpl.${x.id}`),
   when: { ...WHEN, ...x.when },
+  ...(x.git && { source: 'forge', git: x.git }),
   ...(x.script
     ? { act: 'run', exec: { scripts: [x.script], command: '' } }
     : { text: t(`auto.tpl.${x.id}.text` as MsgKey) }),

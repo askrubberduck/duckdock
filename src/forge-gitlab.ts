@@ -1,11 +1,20 @@
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
-import { gitlab as GL, type GitlabJob, type GitlabMr } from './external-gitlab-schema.ts'
+import { gitlab as GL, type GitlabJob, type GitlabMr, type GitlabWritten } from './external-gitlab-schema.ts'
 import { cannot, homeCx, logTail, ownerName, PAGES, prRef, publish, rerunEach, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
-import { FORGES, HostError, type PrCheck, type PrNote, type PrReviewer, type PullRequest } from './protocol.ts'
+import {
+  type ForgeItem,
+  FORGES,
+  HostError,
+  type ItemKind,
+  type PrCheck,
+  type PrNote,
+  type PrReviewer,
+  type PullRequest,
+} from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const LIMIT_MS = 30_000,
@@ -195,6 +204,107 @@ const counts = (diff: string) => {
 const DRAFT = /^\s*(\[draft\]|\(draft\)|draft:)\s*/i
 const SECTION = /section_(start|end):\d+:\S+\r?/g // a job log's folds
 
+// The project's last changed items: one GraphQL query, which has each MR's pipeline, then which of their authors may
+// push (Developer and up).
+const WRITTEN =
+  'iid title webUrl description createdAt updatedAt state author{id username} labels(first:20){nodes{title}}'
+const LAST = 'first:100,sort:UPDATED_DESC'
+const RECENT: Record<ItemKind, string> = {
+  pr: `mergeRequests(${LAST}){nodes{${WRITTEN} draft mergedAt sourceBranch targetBranch diffHeadSha sourceProjectId targetProjectId reviewers(first:20){nodes{username}} headPipeline{status}}}`,
+  issue: `issues(${LAST}){nodes{${WRITTEN}}}`,
+  release:
+    'releases(first:20,sort:RELEASED_AT_DESC){nodes{tagName name description createdAt releasedAt upcomingRelease author{id username} links{selfUrl}}}',
+}
+const DEVELOPER = 30
+const gone = () => new Error('GitLab: this login sees no such project')
+async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
+  const { host } = where(cx),
+    json = ['-H', 'Content-Type: application/json', '--input', '-']
+  const answer: unknown = JSON.parse(
+    await glab(
+      cx,
+      ['api', '--hostname', host, '-X', 'POST', 'graphql', ...json],
+      JSON.stringify({
+        query: `query($p:ID!){currentUser{username} project(fullPath:$p){${RECENT[kind]}}}`,
+        variables: { p: cx.repo!.slice(host.length + 1) },
+      }),
+    ),
+  )
+  if (kind === 'release') {
+    const { currentUser, project } = parse(GL.recentReleases, answer, 'glab api graphql').data
+    if (!project) throw gone()
+    return project.releases.nodes
+      .filter((x) => !x.upcomingRelease)
+      .map((x) => {
+        const at = Date.parse(x.releasedAt ?? x.createdAt),
+          author = x.author?.username ?? ''
+        return {
+          kind,
+          id: x.tagName,
+          title: x.name || x.tagName,
+          url: x.links?.selfUrl ?? '',
+          body: x.description ?? '',
+          author,
+          me: !!author && author === currentUser?.username,
+          team: true,
+          labels: [],
+          open: true,
+          at,
+          updated: at,
+        }
+      })
+  }
+  const base = async (all: GitlabWritten[], me: string | undefined) => {
+    const idOf = (x: GitlabWritten) => Number(x.author?.id.split('/').pop()),
+      ids = [...new Set(all.map(idOf))].filter(Boolean)
+    const members = ids.length
+      ? parse(
+          GL.members,
+          await api(cx, 'GET', `/members/all?${MANY}${ids.map((id) => `&user_ids[]=${id}`).join('')}`),
+          'glab api',
+        )
+      : []
+    const team = new Set(members.filter((x) => x.access_level >= DEVELOPER).map((x) => x.id))
+    return (x: GitlabWritten) => ({
+      id: x.iid,
+      title: x.title,
+      url: x.webUrl,
+      body: x.description ?? '',
+      author: x.author?.username ?? '',
+      me: !!me && x.author?.username === me,
+      team: team.has(idOf(x)),
+      labels: x.labels?.nodes.map((l) => l.title) ?? [],
+      open: x.state === 'opened',
+      at: Date.parse(x.createdAt),
+      updated: Date.parse(x.updatedAt),
+    })
+  }
+  if (kind === 'issue') {
+    const { currentUser, project } = parse(GL.recentIssues, answer, 'glab api graphql').data
+    if (!project) throw gone()
+    const of = await base(project.issues.nodes, currentUser?.username)
+    return project.issues.nodes.map((x) => ({ kind, ...of(x) }))
+  }
+  const { currentUser, project } = parse(GL.recentMrs, answer, 'glab api graphql').data
+  if (!project) throw gone()
+  const me = currentUser?.username,
+    of = await base(project.mergeRequests.nodes, me)
+  return project.mergeRequests.nodes.map((x) => ({
+    kind,
+    ...of(x),
+    pr: {
+      head: x.sourceBranch,
+      base: x.targetBranch,
+      sha: x.diffHeadSha ?? '',
+      crossRepo: x.sourceProjectId !== x.targetProjectId,
+      draft: x.draft,
+      asked: !!me && !!x.reviewers?.nodes.some((r) => r.username === me),
+      failed: x.headPipeline?.status === 'FAILED',
+      ...(x.mergedAt && { merged: Date.parse(x.mergedAt) }),
+    },
+  }))
+}
+
 export const gitlabForge: ForgePort = {
   kind: 'gitlab',
   caps: FORGES.gitlab.caps,
@@ -353,6 +463,8 @@ export const gitlabForge: ForgePort = {
       ...(o.sha && { sha: o.sha }),
     }).then(() => {}),
   comment: (cx, pr, body) => api(cx, 'POST', `/merge_requests/${iid(pr)}/notes`, { body }).then(() => {}),
+  issueComment: (cx, n, body) => api(cx, 'POST', `/issues/${n}/notes`, { body }).then(() => {}),
+  recent,
   noteEdit(cx, id, body) {
     const r = unref(id)
     return api(cx, 'PUT', `/merge_requests/${r.n}/notes/${r.id}`, { body }).then(() => {})

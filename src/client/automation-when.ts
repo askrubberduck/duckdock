@@ -1,6 +1,6 @@
 // An automation's schedule: cron and the fields that the form shows of it, and its words.
 import { locale, t } from '../i18n/index.ts'
-import type { Automation } from '../protocol.ts'
+import type { Automation, ForgeSource } from '../protocol.ts'
 import { clock } from './look.ts'
 import { span } from './store.ts'
 
@@ -57,8 +57,16 @@ export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const zoned = (tz: string) => (tz === myZone() ? '' : ` · ${tz}`)
 export function scheduleText({ sources: [s] }: Pick<Automation, 'sources'>) {
   if (!s) return t('auto.when.never')
-  return s.kind === 'schedule' ? whenText(whenOf(s.cron)) + zoned(s.tz) : t(`auto.event.${s.event}`)
+  return s.kind === 'schedule'
+    ? whenText(whenOf(s.cron)) + zoned(s.tz)
+    : [t(`auto.event.${s.event}`), ...(s.kind === 'forge' ? conditions(s) : [])].filter(Boolean).join(' · ')
 }
+// What a forge's event asks for beyond the default.
+const conditions = ({ event, author, branch, label }: ForgeSource) => [
+  label && t('auto.if.label', { label }),
+  branch && t('auto.if.branch', { branch }),
+  author !== 'team' && event !== 'release-new' && t(`auto.who.${author}`),
+]
 export const inText = (at: number, now = Date.now()) => t('auto.in', { time: span(Math.max(60_000, at - now), ' ') })
 // Today's time alone, another day's with its date.
 export function atText(at: number, now = Date.now()) {

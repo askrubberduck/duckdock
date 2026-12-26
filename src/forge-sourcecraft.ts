@@ -323,6 +323,8 @@ export const sourcecraftForge: ForgePort = {
         `${NAME}: the merge of PR ${n} ${op.status === 'cancel' ? 'was canceled' : 'failed'}: ${op.error?.message ?? ''}`,
       )
   },
+  issueComment: cannot(NAME, 'comment on an issue'),
+  recent: cannot(NAME, 'tell what happens in a repository'),
   comment: (cx, pr, body) =>
     api(cx, 'POST', `${where(cx).pulls}/${slug(pr)}/comments`, { body, publish: true }).then(() => {}),
   noteEdit: (cx, id, body) => api(cx, 'PATCH', `/pull_comments/id:${commentId(id)}`, { body }).then(() => {}),

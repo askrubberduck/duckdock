@@ -2,11 +2,21 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import type { Automation, AutomationExec, AutomationRun, Project, ProjectId, RunSkip } from '../protocol.ts'
+import {
+  type Automation,
+  type AutomationExec,
+  type AutomationRun,
+  type Project,
+  type ProjectId,
+  type RunSkip,
+  settled,
+} from '../protocol.ts'
 import { quote } from '../shell-words.ts'
 import { ridOf, type RunChat } from './automation-chats.ts'
+import { type Forge, forgeOf } from './automation-forge.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts'
 import type { Db } from './db.ts'
+import { head } from './git.ts'
 import { limits } from './limits.ts'
 import { namedRun, runSteps, stepsBy } from './scripts.ts'
 import { eventFramed } from './sessions-frame.ts'
@@ -41,8 +51,8 @@ export type ActionDeps = {
   enqueue: (project: ProjectId, key: string) => Promise<unknown> // the factory line, by the human's go
 }
 // The act returned: how the run ended, or the chat whose turn ends it; null: hostd winds down.
-export function createActions(o: ActionDeps & { store: AutomationStore; stopped: () => boolean }) {
-  const { home, db, settings, sessions, store } = o
+export function createActions(o: ActionDeps & { store: AutomationStore; forge: Forge; stopped: () => boolean }) {
+  const { home, db, settings, sessions, store, forge } = o
   async function projectAt(a: Automation, { place }: AutomationRun) {
     switch (place.kind) {
       case 'repo': {
@@ -65,13 +75,13 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     'scripts' in x
       ? namedRun(settings, p.id, x.scripts)
       : { shell: settings.shell(p.id), steps: [{ name: 'command', command: x.command, secrets: true }] }
-  const eventOf = ({ source, key, at, text }: AutomationRun) => JSON.stringify({ source, key, at, text })
+  const eventOf = ({ source, key, at, text, item }: AutomationRun) => JSON.stringify({ source, key, at, text, item })
   // The words that go to an agent, with what happened under them. Not under a slash command: it would take that as its
   // arguments, which a command may run.
   const withEvent = (text: string, a: Automation, r: AutomationRun) => {
     const [s] = a.sources
-    return r.text && s?.kind === 'duckdock' && !text.trimStart().startsWith('/')
-      ? `${text}\n\n${eventFramed(s.event, r.text)}`
+    return r.text && s && s.kind !== 'schedule' && !text.trimStart().startsWith('/')
+      ? `${text}\n\n${eventFramed(s.event, r.text, r.source === 'manual')}`
       : text
   }
 
@@ -102,24 +112,51 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
         return { code, out: output }
       })
 
-  // A git project's chat gets a worktree of its own; another's goes to the project's folder. The settings' plan mode is
-  // for the chats that the human starts: here only the automation's own word counts.
+  // The commits that a chat makes from here on are its run's (automation-forge.ts).
+  const begins = async (r: AutomationRun, dir: string) => store.set(r.id, { began: await head(dir) })
+
+  // More commits of a PR go to the chat that has it already, while there is one.
+  async function goOn(prompt: string, r: AutomationRun, pr?: Awaited<ReturnType<Forge['head']>>): Promise<End> {
+    const was = store.before(r),
+      s = was && db.get(was.session)
+    if (!s || s.archivedAt || !store.ownsWorkspace(s.workspace)) return null
+    const { id, dir } = s.workspace
+    if (s.workspace.archivedAt) await sessions.workspaceRestore({ id })
+    if (!sessions.free(s.id)) throw new Skip('waits')
+    if (pr && settled(s.status)) await sessions.workspaceToPr(id, pr, was.began)
+    await begins(r, dir)
+    await sessions.send({ session: s.id, text: prompt, rid: ridOf(r) }, { queue: true, calm: true, unasked: true })
+    return { chat: { session: s.id, workspace: id } }
+  }
+
+  // A git project's chat gets a worktree of its own, one for a member's PR at the PR's head; another's goes to the
+  // project's folder. The settings' plan mode is for the chats that the human starts: here only the automation's own
+  // word counts.
   async function chat(
     a: Automation,
-    { kind: _, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
+    { kind: _, reply: __, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
     p: Project,
     r: AutomationRun,
-  ) {
-    const w = p.git
-      ? await sessions.workspaceCreate({ project: p.id, mode: 'worktree', label: a.name })
-      : await sessions.folderWs(p.id)
+  ): Promise<End> {
+    const event = forgeOf(a)?.event,
+      pr = r.item?.pr && event !== 'pr-merged' ? await forge.head(p, r.item.id, r.item.pr, r.id) : undefined,
+      prompt = withEvent(opts.prompt, a, r)
+    const on = r.item && event === 'pr-pushed' ? await goOn(prompt, r, pr) : null
+    if (on) return on
+    const fresh = { project: p.id, mode: 'worktree', label: a.name } as const
+    const w = !p.git
+      ? await sessions.folderWs(p.id)
+      : pr
+        ? await sessions.workspaceOfPr(fresh, pr)
+        : await sessions.workspaceCreate(fresh)
     store.set(r.id, { workspace: w.id }) // now: its setup may fail before the chat is made (ownsWorkspace)
     try {
-      return await sessions.create(
-        { ...opts, prompt: withEvent(opts.prompt, a, r), plan: !!opts.plan, workspace: w.id },
-        o.checkModel,
-        { title: a.name, automation: true },
-      )
+      if (p.git) await begins(r, w.dir)
+      const s = await sessions.create({ ...opts, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
+        title: r.item ? `${a.name} · ${r.item.kind === 'release' ? r.item.id : `#${r.item.id}`}` : a.name,
+        automation: true,
+      })
+      return { chat: { session: s.id, workspace: w.id } }
     } catch (e) {
       if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {}) // the first error is the one to tell
       store.set(r.id, { workspace: null }) // last: the removal runs its teardown
@@ -137,16 +174,15 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     }
     const { action } = a
     switch (action.kind) {
-      case 'chat': {
-        const s = await chat(a, action, await project(), r)
-        return { chat: { session: s.id, workspace: s.workspace.id } }
-      }
+      case 'chat':
+        return chat(a, action, await project(), r)
       case 'send': {
         const { session, text } = action,
           s = db.get(session)
         if (!s) throw new Skip('place')
         if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
         if (!sessions.free(session)) throw new Skip('waits')
+        await begins(r, s.workspace.dir)
         await sessions.send(
           { session, text: withEvent(text, a, r), rid: ridOf(r) },
           { queue: true, calm: true, unasked: true },

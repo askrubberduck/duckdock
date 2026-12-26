@@ -15,11 +15,13 @@ import {
   RUN_QUEUE,
   RUN_SLOTS,
   samePlace,
+  settled,
   type Schedule,
   type Session,
 } from '../protocol.ts'
 import { type ActionDeps, createActions, Skip } from './automation-actions.ts'
 import { createRunChats } from './automation-chats.ts'
+import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
@@ -42,19 +44,39 @@ export function createAutomations(
   store.cut(Date.now())
   if (o.held) {
     store.passAll(Date.now())
+    store.unlook()
     for (const r of store.active())
       if (!r.session) store.set(r.id, { state: 'skipped', skip: 'hold', ended: Date.now() })
   }
-  const act = createActions({ ...o, store, stopped }),
-    chats = createRunChats({ db, sessions, store, stopped, ended: () => (changed(), pump()) })
-
   const specOf = (id: Automation['id']) => store.all().find((k) => k.spec.id === id)?.spec
+  // later: what tells of the event goes out first, and may be in a transaction
+  const fired = (a: Automation, e: AutomationEvent, places: AutomationPlace[]) =>
+    queueMicrotask(() => {
+      if (down) return
+      fire(a, e, places)
+      changed()
+      pump()
+    })
+  const forge = createForge({ db, settings, sessions, store, stopped, changed, fire: fired }),
+    act = createActions({ ...o, store, forge, stopped }),
+    chats = createRunChats({
+      db,
+      sessions,
+      store,
+      stopped,
+      async answer(r, text) {
+        const x = specOf(r.automation)?.action
+        if (x?.kind === 'chat' && x.reply) await forge.answer(r, text)
+      },
+      ended: () => (changed(), pump()),
+    })
+
   const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
   const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
 
   // e's runs of a, one a place. A schedule's next time comes again, so one that finds the last at work is let go; what
   // happened comes once, so it waits its turn.
-  const most = { schedule: 1, duckdock: RUN_QUEUE, manual: Infinity }
+  const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity }
   function fire(a: Automation, e: AutomationEvent, places = a.places) {
     const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
       now = Date.now()
@@ -67,6 +89,20 @@ export function createAutomations(
 
   // The runs at work: those that start, a command, and the chats whose agent works.
   const busy = () => store.active().filter((r) => r.state !== 'queued' && !r.session).length + chats.working()
+  // More commits of a PR wait for the chat that has it: its worktree moves to them between its turns.
+  function waits(r: AutomationRun, active: AutomationRun[]) {
+    const a = r.item && specOf(r.automation)
+    if (!a || forgeOf(a)?.event !== 'pr-pushed') return false
+    if (
+      active.some(
+        (x) => x.id < r.id && x.automation === r.automation && samePlace(x.place, r.place) && x.item?.id === r.item!.id,
+      )
+    )
+      return true
+    const was = store.before(r),
+      s = was && db.get(was.session)
+    return !!s && !s.archivedAt && !settled(s.status)
+  }
   function pump() {
     if (down) return
     const queued = store.active().filter((r) => r.state === 'queued')
@@ -77,7 +113,8 @@ export function createAutomations(
     }
     // read again each time: a run that ends at once has pumped the next one already
     while (busy() < RUN_SLOTS) {
-      const r = store.active().find((x) => x.state === 'queued')
+      const active = store.active(),
+        r = active.find((x) => x.state === 'queued' && !waits(x, active))
       if (!r) return
       store.set(r.id, { state: 'starting', started: Date.now() }) // here: a write that fails ends the loop
       void start(r)
@@ -118,21 +155,14 @@ export function createAutomations(
             .all()
             .map((k) => k.spec)
             .filter(hears(e)),
-    // later: the row or the exit that says it goes out first, and may be in a transaction
-    fire: (a: Automation, e: AutomationEvent, places: AutomationPlace[]) =>
-      queueMicrotask(() => {
-        if (down) return
-        fire(a, e, places)
-        changed()
-        pump()
-      }),
+    fire: fired,
   })
 
   return {
     tick() {
       const now = Date.now()
       watch.tick() // while they are off too: what happens then starts none later
-      if (!settings.automationsOn()) return (store.passAll(now), pump())
+      if (!settings.automationsOn()) return (store.passAll(now), store.unlook(), pump())
       for (const { spec: a, since } of store.all()) {
         const due = Math.max(...(a.on ? times(a, (s) => lastDue(s, since, now)) : []))
         if (due === -Infinity) continue
@@ -142,6 +172,7 @@ export function createAutomations(
         })
         changed()
       }
+      forge.tick()
       chats.look()
       pump()
     },
@@ -165,8 +196,9 @@ export function createAutomations(
           for (const spec of automations) {
             const k = was.get(spec.id)
             was.delete(spec.id)
-            const same = !!k?.spec.on && JSON.stringify(schedules(k.spec)) === JSON.stringify(schedules(spec))
+            const same = !!k?.spec.on && spec.on && JSON.stringify(k.spec.sources) === JSON.stringify(spec.sources)
             store.put({ spec, since: k && same ? k.since : now })
+            if (!same) store.unlook(spec.id)
           }
           for (const id of was.keys()) store.remove(id)
         })
@@ -185,25 +217,40 @@ export function createAutomations(
             .filter(({ spec }) => p.id === undefined || spec.id === p.id)
             .map(({ spec: a }): AutomationHere => {
               const next = Math.min(...(on && a.on ? times(a, (s) => nextDue(s, now)) : []))
+              const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
+                looked = Math.min(...looks.map((x) => x?.at ?? Infinity)),
+                blind = looks.find((x) => x?.error)?.error
               return {
                 id: a.id,
                 ...(next < Infinity && { next }),
                 stopped: a.places.filter((x) => standsStill(store.ran(a.id, x))),
+                ...(looked < Infinity && { looked }),
+                ...(blind && { blind }),
               }
             }),
           runs: store.journal(p.id, p.limit),
         }
       },
-      'automation.run': ({ id, rid = randomUUID() }: Params<'automation.run'>) => {
+      'automation.items': forge.items,
+      'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
         const a = specOf(id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         if (!settings.automationsOn())
           throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
         const now = Date.now()
-        fire(a, { source: 'manual', key: `manual:${rid}`, at: now })
-        changed()
-        queueMicrotask(pump) // after once.ts's transaction
-        return {}
+        const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
+          source = forgeOf(a)
+        const go = () => {
+          changed()
+          queueMicrotask(pump) // after once.ts's transaction
+          return {}
+        }
+        if (!source) return (fire(a, event), go())
+        return forge.picked(a, source, item).then((all) => {
+          if (!all.length) throw new HostError('absent', 'nothing matches this automation now')
+          for (const x of all) fire(a, { ...event, ...x.event }, [x.place])
+          return go()
+        })
       },
     },
   }

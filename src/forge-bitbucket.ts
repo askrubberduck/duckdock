@@ -353,6 +353,8 @@ export const bitbucketForge: ForgePort = {
     }
     await settle(BB.pull.safeParse(r).data, done, () => pullOf(cx, n))
   },
+  issueComment: cannot(NAME, 'comment on an issue'),
+  recent: cannot(NAME, 'tell what happens in a repository'),
   comment: (cx, pr, body) =>
     api(cx, 'POST', `${where(cx).pulls}/${num(pr)}/comments`, { content: { raw: body } }).then(() => {}),
   noteEdit(cx, id, body) {

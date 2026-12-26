@@ -1054,6 +1054,7 @@ function App({ client }: { client: WsClient }) {
     openFactory,
     menuOn,
     dots,
+    login,
   }
   const dialogsModel: DialogsModel = {
     client,

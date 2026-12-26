@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { list, n, obj } from './external-schema.ts'
+import { list, n, nodes, obj } from './external-schema.ts'
 import { bool as b, str as s } from './settings-schema.ts'
 
 // GitLab's REST v4 answers, read through `glab api` (forge-gitlab.ts). Only the fields the port reads.
@@ -54,7 +54,54 @@ const note = obj({
     old_line: n.nullish(),
   }).nullish(),
 })
+// GraphQL's, for the last changed ones: their pipeline is in no REST list.
+const who = obj({ id: s, username: s }).nullish()
+const recent = <S extends z.ZodRawShape>(shape: S) =>
+  obj({ data: obj({ currentUser: obj({ username: s }).nullish(), project: obj(shape).nullish() }) })
+const written = obj({
+  iid: s,
+  title: s,
+  webUrl: s,
+  description: s.nullish(),
+  createdAt: s,
+  updatedAt: s,
+  state: s,
+  author: who,
+  labels: nodes(obj({ title: s })).nullish(),
+})
+export type GitlabWritten = z.infer<typeof written>
 export const gitlab = {
+  recentMrs: recent({
+    mergeRequests: nodes(
+      written.extend({
+        draft: b,
+        mergedAt: s.nullish(),
+        sourceBranch: s,
+        targetBranch: s,
+        diffHeadSha: s.nullish(),
+        sourceProjectId: n.nullish(),
+        targetProjectId: n,
+        reviewers: nodes(obj({ username: s })).nullish(),
+        headPipeline: obj({ status: s }).nullish(),
+      }),
+    ),
+  }),
+  recentIssues: recent({ issues: nodes(written) }),
+  recentReleases: recent({
+    releases: nodes(
+      obj({
+        tagName: s,
+        name: s.nullish(),
+        description: s.nullish(),
+        createdAt: s,
+        releasedAt: s.nullish(),
+        upcomingRelease: b.nullish(),
+        author: who,
+        links: obj({ selfUrl: s.nullish() }).nullish(),
+      }),
+    ),
+  }),
+  members: list(obj({ id: n, access_level: n })),
   mr,
   mrs: list(mr),
   jobs: list(job),

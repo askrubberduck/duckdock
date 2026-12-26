@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The automation's form (automations.tsx): when, where and what to do, with one sentence of what will happen.
-import { type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import {
@@ -8,6 +8,8 @@ import {
   automationOf,
   autoName,
   byScripts,
+  canReply,
+  gitSource,
   inSandbox,
   oneHost,
   placeOf,
@@ -16,22 +18,32 @@ import {
   sumText,
   tellsEvent,
 } from '../client/automation-form.ts'
-import { autoActs, type Automations } from '../client/automation-reads.ts'
+import { autoActs, type Automations, useForgeItems } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
-import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
+import { hostsText, itemRef, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
+import { loginName } from '../client/native.ts'
 import { readHost, useViewReads } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
-import { t, tn } from '../i18n/index.ts'
+import { type MsgKey, t, tn } from '../i18n/index.ts'
 import {
   type Automation,
   type AutomationId,
   automationOn,
   DUCK_EVENTS,
+  FORGE_AUTHORS,
+  FORGE_EVENTS,
+  type ForgeCli,
+  type ForgeEvent,
+  FORGES,
+  isKind,
+  isPrEvent,
   type MachineId,
+  type RunItem,
   type SessionId,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { Link } from './markdown.tsx'
 import { ModelMenu } from './models.tsx'
 import {
   hasReviewer,
@@ -42,7 +54,7 @@ import {
   type PlanToggle,
   useHostSettingsValue,
 } from './perm-plan.tsx'
-import { Chev } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { Seg, Select, Toggles } from './ui/menu.tsx'
 import { Dialog, DialogX, Switch } from './ui/ui.tsx'
 
@@ -50,6 +62,11 @@ const ACTS = ['chat', 'run', 'send', 'ticket'] as const
 const PLACES = ['repo', 'folder', 'own'] as const
 const MANY = ['machines', 'groups', 'all'] as const // more than one host
 type Many = (typeof MANY)[number]
+const GIT_NOTE: Partial<Record<ForgeEvent, MsgKey>> = {
+  'pr-new': 'auto.f.prNew',
+  'pr-pushed': 'auto.f.prPushed',
+  'pr-checks': 'auto.f.prChecks',
+}
 const flip = <T,>(xs: readonly T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
 // One question of the form: when, where, what to do.
 const Part = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -73,6 +90,7 @@ export function AutomationForm({
   was,
   close,
   saved,
+  login,
 }: {
   client: WsClient
   autos: Automations
@@ -81,6 +99,7 @@ export function AutomationForm({
   was?: Automation
   close: () => void
   saved: (id: AutomationId) => void
+  login: (host: string, cli: ForgeCli, f: AutoForm) => void // it leaves the page: the form waits for the way back
 }) {
   const { machines, groups } = autos
   const [f, setF] = useState(init)
@@ -92,6 +111,7 @@ export function AutomationForm({
   const whole = automationOf(f, was),
     lacks = 'lacks' in whole ? whole.lacks : undefined
   const timed = f.source === 'schedule',
+    git = f.source === 'forge',
     times = useTimes(client, cronOf(f.when), f.tz)
   // the host whose models and approvals the task's chips show
   const at =
@@ -115,18 +135,20 @@ export function AutomationForm({
       return m ? h.sessions.filter((s) => s.kind === 'chat' && !s.archivedAt).map((s) => ({ m, s })) : []
     }),
     chat = chats.find((c) => c.s.id === f.session)
-  // A message goes to its chat's host and a ticket to the first picked one; the hosts from before wait for the way back,
-  // unless the human picks another one meanwhile.
+  // A message goes to its chat's host, a ticket and a forge's event to the first picked one; the hosts from before wait
+  // for the way back, unless the human picks another one meanwhile.
   const [spread, setSpread] = useState<AutoForm['hosts']>()
-  const setAct = (act: AutoForm['act']) => {
-    if (!oneHost(act)) return (put({ act, ...(spread && { hosts: spread }) }), setSpread(undefined))
-    if (!oneHost(f.act)) setSpread(f.hosts)
-    const first = f.hosts.kind === 'machines' ? f.hosts.ids[0] : machines[0]?.id,
-      id = act === 'send' ? chat?.m.id : first
-    put({ act, hosts: { kind: 'machines', ids: id ? [id] : [] }, ...(act === 'send' && !chat && { session: null }) })
+  const turnTo = (x: Partial<Pick<AutoForm, 'act' | 'source'>>) => {
+    const to = { ...f, ...x }
+    if (!oneHost(to)) return (put({ ...x, ...(spread && { hosts: spread }) }), setSpread(undefined))
+    if (!oneHost(f)) setSpread(f.hosts)
+    const first = (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
+      sends = to.act === 'send',
+      id = sends ? chat?.m.id : first
+    put({ ...x, hosts: { kind: 'machines', ids: id ? [id] : [] }, ...(sends && !chat && { session: null }) })
   }
   const ids = f.hosts.kind === 'machines' ? f.hosts.ids : [],
-    many = f.hosts.kind !== 'machines' || (several && !oneHost(f.act)),
+    many = f.hosts.kind !== 'machines' || (several && !oneHost(f)),
     hostPick: Many | MachineId | '' = many ? f.hosts.kind : (ids[0] ?? '')
   const setHosts = (v: Many | MachineId | '') => {
     const kind = MANY.find((k) => k === v),
@@ -143,14 +165,63 @@ export function AutomationForm({
             : { kind: 'machines', ids: one ? [one.id] : ids.length ? ids : doing.map((m) => m.id) },
     })
   }
+  const away = picked.filter((r) => !r.at.some((x) => x.host === at)) // projects that the one host has not
   // The one host moves to one that has the first project picked; one that is not connected stays.
   const setRepos = (next: string[]) => {
     const has = repos.find((r) => next[0] && sameRepo(r.origin, next[0]))?.at.map((x) => x.host) ?? [],
       here = machines.find((m) => m.id === ids[0])?.host,
       to = machines.find((m) => has.includes(m.host))
-    const move = !many && to && (here ? !has.includes(here) : !ids.length)
+    const move = f.act !== 'send' && !many && to && (here ? !has.includes(here) : !ids.length)
     if (move) setSpread(undefined)
     put({ repos: next, ...(move && { hosts: { kind: 'machines', ids: [to.id] } }) })
+  }
+  const fits = useForgeItems(
+      client.call,
+      at,
+      git && !(f.git === 'label-added' && !f.label?.trim()) ? gitSource(f) : undefined,
+      picked.map((r) => r.origin),
+      { ms: TYPING_MS },
+    ),
+    noLogin = isKind(fits.err, 'gh') ? 'gh' : isKind(fits.err, 'forge') ? 'glab' : undefined, // the CLI with no login there
+    noCli = useNoCli(client, at, noLogin),
+    forge = FORGES[picked[0]?.at[0]?.project.forge?.kind ?? 'github'].name
+  // its button takes a condition off; asked: the event needs it
+  const condition = (k: 'branch' | 'label', hint: string, asked = false) => {
+    const label = t(`auto.f.${k}`),
+      v = f[k]
+    if (v === null && !asked)
+      return (
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => put({ [k]: '' })}
+        >
+          <Icon name="plus" />
+          {label}
+        </button>
+      )
+    return (
+      <span className="au-if">
+        <input
+          className="input mono"
+          aria-label={label}
+          placeholder={asked ? label : `${label}: ${hint}`}
+          maxLength={250}
+          value={v ?? ''}
+          onChange={(e) => put({ [k]: e.target.value })}
+        />
+        {!asked && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t('auto.f.unset', { what: label })}
+            onClick={() => put({ [k]: null })}
+          >
+            <Icon name="x" />
+          </button>
+        )}
+      </span>
+    )
   }
   const save = () => {
     if ('lacks' in whole || busy) return
@@ -209,7 +280,7 @@ export function AutomationForm({
             label={t('auto.f.when')}
             value={f.source}
             options={SOURCES.map((k) => ({ value: k, label: t(`auto.source.${k}`) }))}
-            onChange={(source: Source) => put({ source })}
+            onChange={(source: Source) => turnTo({ source })}
           />
           {timed ? (
             <>
@@ -224,6 +295,16 @@ export function AutomationForm({
                 set={when}
               />
             </>
+          ) : git ? (
+            <>
+              <Select
+                label={t('auto.f.event')}
+                value={f.git}
+                options={FORGE_EVENTS.map((k) => ({ value: k, label: t(`auto.event.${k}`) }))}
+                onChange={(git) => put({ git })}
+              />
+              {f.git === 'label-added' && condition('label', '', true)}
+            </>
           ) : (
             <Select
               label={t('auto.f.event')}
@@ -233,20 +314,62 @@ export function AutomationForm({
             />
           )}
         </div>
+        {git && f.git !== 'release-new' && (
+          <div className="au-ctl">
+            <Select
+              label={t('auto.f.author')}
+              value={f.who}
+              options={FORGE_AUTHORS.map((k) => ({ value: k, label: t(`auto.who.${k}`) }))}
+              onChange={(who) => put({ who })}
+            />
+            {isPrEvent(f.git) && condition('branch', 'main')}
+            {f.git !== 'label-added' && condition('label', 'bug')}
+          </div>
+        )}
+        {git && f.git !== 'release-new' && f.who === 'all' && (
+          <p className="xs warn">
+            {f.act === 'chat'
+              ? t('auto.f.strangers', { perm: t(`perm.${f.permission}`) })
+              : f.act !== 'ticket' && t('auto.f.strangersRun')}
+          </p>
+        )}
+        {noLogin ? (
+          <div className="au-notice warn">
+            <p className="grow">
+              {t(noCli ? 'auto.f.noCli' : 'auto.f.noLogin', { host: at, cli: noLogin, forge: loginName(noLogin) })}
+            </p>
+            {!noCli && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => login(at, noLogin, f)}
+              >
+                {t('agents.login')}
+              </button>
+            )}
+          </div>
+        ) : fits.err ? (
+          <p className="xs warn">{t('auto.blind', { why: msg(fits.err) })}</p>
+        ) : null}
         <p className={`xs ${timed && !times ? 'err' : 'muted'}`}>
-          {!timed
-            ? t('auto.f.eventNote')
-            : !times
-              ? t('auto.f.cronBad')
-              : f.when.k === 'cron'
-                ? times.map((x) => atText(x)).join('  /  ')
-                : times[0] && t('auto.next', { at: atText(times[0]) })}
+          {git && GIT_NOTE[f.git] && `${t(GIT_NOTE[f.git]!)} `}
+          {git
+            ? fits.v && (
+                <Fits items={fits.v.map((x) => ({ ...x, at: placeText({ kind: 'repo', origin: x.origin }, repos) }))} />
+              )
+            : !timed
+              ? t('auto.f.eventNote')
+              : !times
+                ? t('auto.f.cronBad')
+                : f.when.k === 'cron'
+                  ? times.map((x) => atText(x)).join('  /  ')
+                  : times[0] && t('auto.next', { at: atText(times[0]) })}
         </p>
       </Part>
-      {f.act !== 'send' && (
+      {(f.act !== 'send' || git) && (
         <Part label={t('auto.f.where')}>
           <div className="au-ctl">
-            {f.act !== 'ticket' && (
+            {f.act !== 'ticket' && !git && (
               <Select
                 label={t('auto.f.place')}
                 value={f.place}
@@ -260,11 +383,12 @@ export function AutomationForm({
                   label={t('auto.place.repo')}
                   on={[...picked.map((r) => r.origin), ...lost]}
                   options={[
-                    ...repos.map((r) => ({
-                      value: r.origin,
-                      label: r.name,
-                      title: r.at.map((x) => x.host).join(', '),
-                    })),
+                    ...repos.flatMap((r) => {
+                      const off = git && !r.at.some((x) => x.project.forge?.caps.includes('events'))
+                      return off && !picked.includes(r)
+                        ? []
+                        : { value: r.origin, label: r.name, title: r.at.map((x) => x.host).join(', '), off }
+                    }),
                     ...lost.map((origin) => ({
                       value: origin,
                       label: placeText({ kind: 'repo', origin }, repos),
@@ -290,48 +414,53 @@ export function AutomationForm({
               />
             )}
           </div>
-          <div className="au-ctl">
-            <Select
-              label={t('auto.f.hosts')}
-              value={hostPick}
-              options={[
-                ...machines.map((m) => ({ value: m.id, label: t('auto.f.hostIs', { host: m.host }) })),
-                ...(machines.some((m) => m.id === hostPick) || MANY.some((k) => k === hostPick)
-                  ? []
-                  : [{ value: hostPick, label: t(hostPick ? 'auto.hosts.away' : 'auto.f.pick') }]),
-                ...(oneHost(f.act)
-                  ? []
-                  : MANY.filter((k) => k !== 'groups' || groups).map((k) => ({
-                      value: k,
-                      label: t(`auto.hosts.${k}`),
-                    }))),
-              ]}
-              onChange={setHosts}
-            />
-            {f.hosts.kind === 'groups' && groups && (
-              <Toggles
-                label={t('auto.hosts.groups')}
-                on={f.hosts.ids}
-                options={groupList(groups).map((g) => ({ value: g.id, label: g.name }))}
-                onChange={(id) =>
-                  f.hosts.kind === 'groups' && put({ hosts: { kind: 'groups', ids: toggleGroup(f.hosts.ids, id) } })
-                }
-              />
-            )}
-            {hostPick === 'machines' && (
-              <Toggles
-                label={t('auto.hosts.machines')}
-                on={ids}
+          {f.act !== 'send' && (
+            <div className="au-ctl">
+              <Select
+                label={t('auto.f.hosts')}
+                value={hostPick}
                 options={[
-                  ...machines.map((m) => ({ value: m.id, label: m.host })),
-                  ...ids
-                    .filter((id) => !machines.some((m) => m.id === id))
-                    .map((id) => ({ value: id, label: t('auto.hosts.away'), off: true })),
+                  ...machines.map((m) => ({ value: m.id, label: t('auto.f.hostIs', { host: m.host }) })),
+                  ...(machines.some((m) => m.id === hostPick) || MANY.some((k) => k === hostPick)
+                    ? []
+                    : [{ value: hostPick, label: t(hostPick ? 'auto.hosts.away' : 'auto.f.pick') }]),
+                  ...(oneHost(f)
+                    ? []
+                    : MANY.filter((k) => k !== 'groups' || groups).map((k) => ({
+                        value: k,
+                        label: t(`auto.hosts.${k}`),
+                      }))),
                 ]}
-                onChange={(id) => put({ hosts: { kind: 'machines', ids: flip(ids, id) } })}
+                onChange={setHosts}
               />
-            )}
-          </div>
+              {f.hosts.kind === 'groups' && groups && (
+                <Toggles
+                  label={t('auto.hosts.groups')}
+                  on={f.hosts.ids}
+                  options={groupList(groups).map((g) => ({ value: g.id, label: g.name }))}
+                  onChange={(id) =>
+                    f.hosts.kind === 'groups' && put({ hosts: { kind: 'groups', ids: toggleGroup(f.hosts.ids, id) } })
+                  }
+                />
+              )}
+              {hostPick === 'machines' && (
+                <Toggles
+                  label={t('auto.hosts.machines')}
+                  on={ids}
+                  options={[
+                    ...machines.map((m) => ({ value: m.id, label: m.host })),
+                    ...ids
+                      .filter((id) => !machines.some((m) => m.id === id))
+                      .map((id) => ({ value: id, label: t('auto.hosts.away'), off: true })),
+                  ]}
+                  onChange={(id) => put({ hosts: { kind: 'machines', ids: flip(ids, id) } })}
+                />
+              )}
+            </div>
+          )}
+          {!many && place === 'repo' && !!away.length && (
+            <p className="xs warn">{t('auto.f.notHere', { host: at, names: away.map((r) => r.name).join(', ') })}</p>
+          )}
           {timed && doing.length > 1 && (
             <p className="xs muted">
               {tn(
@@ -348,7 +477,7 @@ export function AutomationForm({
             label={t('auto.f.what')}
             value={f.act}
             options={ACTS.map((k) => ({ value: k, label: t(k === 'chat' ? 'auto.act.chat' : `auto.task.${k}`) }))}
-            onChange={setAct}
+            onChange={(act) => turnTo({ act })}
           />
         </div>
         {f.act === 'send' && (
@@ -423,6 +552,16 @@ export function AutomationForm({
             )}
           </div>
         )}
+        {canReply(f) && (
+          <label className="au-on">
+            <Switch
+              checked={f.reply}
+              onChange={() => put({ reply: !f.reply })}
+            />
+            {t(isPrEvent(f.git) ? 'auto.f.replyPr' : f.git === 'issue-new' ? 'auto.f.replyIssue' : 'auto.f.replyBoth')}
+          </label>
+        )}
+        {canReply(f) && f.reply && <p className="xs muted">{t('auto.f.replyNote', { forge })}</p>}
         {tellsEvent(f) && <p className="xs muted">{t('auto.f.eventText')}</p>}
       </Part>
       <Part label={t('auto.f.name')}>
@@ -569,6 +708,43 @@ function useTimes(client: WsClient, cron: string, tz: string) {
     return () => ((on = false), clearTimeout(wait))
   }, [cron, tz])
   return times
+}
+// Whether the host lacks the forge's CLI: asked once its events did not come.
+function useNoCli(client: WsClient, host: string, cli?: ForgeCli) {
+  const [none, setNone] = useState(false)
+  useEffect(() => {
+    setNone(false)
+    if (!cli) return
+    let on = true
+    void readHost(client.call, host, 'status').then(
+      (st) => on && setNone(!st.tools[cli]),
+      () => {},
+    )
+    return () => void (on = false)
+  }, [host, cli])
+  return none
+}
+// What would start now, the first of them as links.
+const SHOWN = 4
+function Fits({ items }: { items: (RunItem & { at: string })[] }) {
+  if (!items.length) return t('auto.f.fitsNone')
+  const more = items.length - SHOWN
+  return (
+    <>
+      {t('auto.f.fits')}
+      {items.slice(0, SHOWN).map((x, i) => (
+        <Fragment key={x.url}>
+          {i ? ', ' : ' '}
+          <Link
+            kind="git"
+            href={x.url}
+          >{`${x.at} ${itemRef(x)}`}</Link>
+        </Fragment>
+      ))}
+      {more > 0 && ` ${t('auto.f.fitsMore', { n: more })}`}
+      {`. ${t('auto.f.fitsNote')}`}
+    </>
+  )
 }
 // The hosts whose sandboxes are off; one that has not answered is not among them.
 function useSandboxesOff(client: WsClient, hosts: readonly string[]) {

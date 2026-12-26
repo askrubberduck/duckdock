@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { DUCK_EVENTS, MAX_AUTOMATIONS } from './protocol/automation.ts'
+import { DUCK_EVENTS, FORGE_AUTHORS, FORGE_EVENTS, isPrEvent, MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
@@ -31,8 +31,24 @@ const duckdock = z.strictObject(
   { kind: z.literal('duckdock'), event: z.enum(DUCK_EVENTS, { error: 'an event of duckdock' }) },
   TABLE,
 )
-const source = z.discriminatedUnion('kind', [schedule, duckdock], { error: 'a source' })
+// what happens on GitHub or GitLab, in the repositories that are its places. branch: a PR's base; label: one that the
+// PR or the issue has
+const forge = z
+  .strictObject(
+    {
+      kind: z.literal('forge'),
+      event: z.enum(FORGE_EVENTS, { error: 'an event of a forge' }),
+      author: z.enum(FORGE_AUTHORS, { error: 'me, team or all' }),
+      branch: chars(1, 250).optional(),
+      label: chars(1, 250).optional(),
+    },
+    TABLE,
+  )
+  .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
+  .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
+const source = z.discriminatedUnion('kind', [schedule, duckdock, forge], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
+export type ForgeSource = z.infer<typeof forge>
 export type AutomationSource = z.infer<typeof source>
 
 // groups: none left once the last one is deleted, and then no host has it.
@@ -71,6 +87,7 @@ const action = z.discriminatedUnion(
       prompt: chars(1, MAX_SEND),
       agent,
       permission,
+      reply: bool.optional(), // its answer goes to the PR or the issue as a comment
       plan: bool.optional(), // starts in plan mode: it changes nothing till the human approves its plan
       model: str.optional(),
       effort: str.optional(),
@@ -112,17 +129,23 @@ export const automation = z
   )
   .refine(
     (a) => {
-      const place = { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
+      const forge = a.sources[0]?.kind === 'forge',
+        place = forge ? 'repo' : { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
       return (
         !place || (a.hosts.kind === 'machines' && a.hosts.ids.length === 1 && a.places.every((p) => p.kind === place))
       )
     },
-    { error: 'one host for a message or a ticket, and a repository for a ticket' },
+    { error: 'one host for a message, a ticket or a forge, and a repository for a ticket or a forge' },
   )
   .refine((a) => a.action.kind !== 'run' || !a.action.sandbox || a.places.every((p) => p.kind === 'repo'), {
     error: 'a repository for a sandbox: it gets the files that git sees',
   })
 export type Automation = z.infer<typeof automation>
+const itemOf = {
+  origin: chars(1, 2000),
+  kind: z.enum(['pr', 'issue', 'release'], { error: 'pr, issue or release' }),
+  id: chars(1, 250),
+}
 
 const automations = z.array(automation).max(MAX_AUTOMATIONS)
 // The library's automations.json (hostd/kit-library.ts), beside kits.json.
@@ -182,5 +205,6 @@ export const AUTOMATION_PARAMS = {
     id: automationId.optional(),
     limit: intRange(1, 200).optional(),
   }),
-  'automation.run': P({ ...rid, id: automationId }),
+  'automation.items': P({ source: forge, repos: z.array(chars(1, 2000)).max(50) }),
+  'automation.run': P({ ...rid, id: automationId, item: z.strictObject(itemOf, TABLE).optional() }),
 } satisfies Partial<Record<Method, z.ZodType>>

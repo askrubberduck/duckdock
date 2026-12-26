@@ -1,5 +1,5 @@
 // GitHub and GHES through the host's `gh` (src/hostd/gh.ts): its own login, or GH_TOKEN in the host env.
-import { gh as GH } from './external-gh-schema.ts'
+import { gh as GH, type GhWritten } from './external-gh-schema.ts'
 import type { ForgeCx, ForgePort, ForgePr, PrNeed } from './forges.ts'
 import {
   checkList,
@@ -18,7 +18,7 @@ import {
   viewPr,
 } from './hostd/gh.ts'
 import { runFile } from './hostd/proc.ts'
-import { actionsRun, FORGES } from './protocol.ts'
+import { actionsRun, type ForgeItem, FORGES, type ItemKind } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 // gh's --repo: the approved repository, whatever gh's default, for a pinned call.
@@ -45,6 +45,88 @@ const MERGEABLE: Record<string, ForgePr['mergeable']> = {
   UNKNOWN: 'unknown',
 }
 const str = (x: unknown) => (typeof x === 'string' ? x : null)
+
+// The repository's last changed items: one query of a few points of the 5000 an hour.
+const WRITTEN =
+  'number title url body createdAt updatedAt state authorAssociation author{login} labels(first:20){nodes{name}} timelineItems(last:10,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}'
+const LAST = 'first:100,orderBy:{field:UPDATED_AT,direction:DESC}'
+const RECENT: Record<ItemKind, string> = {
+  pr: `pullRequests(${LAST}){nodes{${WRITTEN} isDraft mergedAt headRefName headRefOid baseRefName isCrossRepository reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}} statusCheckRollup{contexts(first:1){checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}`,
+  issue: `issues(${LAST}){nodes{${WRITTEN}}}`,
+  release:
+    'releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{tagName name url description isDraft createdAt publishedAt updatedAt author{login}}}',
+}
+const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+const GOING = new Set(['IN_PROGRESS', 'QUEUED', 'PENDING', 'WAITING', 'REQUESTED', 'EXPECTED'])
+const BROKEN = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'STARTUP_FAILURE']) // a cancelled run did not fail
+async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
+  const query = `query($owner:String!,$name:String!){viewer{login} repository(owner:$owner,name:$name){${RECENT[kind]}}}`
+  const host = cx.repo?.split('/')[0] ?? '',
+    at = host && host !== 'github.com' ? ['--hostname', host] : [] // gh api asks github.com, whatever GH_REPO says
+  const answer: unknown = JSON.parse(
+    await run(cx, ['api', 'graphql', ...at, '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${query}`]),
+  )
+  const base = (x: GhWritten, me: string) => ({
+    id: String(x.number),
+    title: x.title,
+    url: x.url,
+    body: x.body ?? '',
+    author: x.author?.login ?? '',
+    me: x.author?.login === me,
+    team: TEAM.has(x.authorAssociation ?? ''),
+    labels: x.labels?.nodes.map((l) => l.name) ?? [],
+    labeled: Object.fromEntries(
+      x.timelineItems?.nodes.map((e) => [e.label.name.toLowerCase(), Date.parse(e.createdAt)]) ?? [],
+    ),
+    open: x.state === 'OPEN',
+    at: Date.parse(x.createdAt),
+    updated: Date.parse(x.updatedAt),
+  })
+  if (kind === 'issue') {
+    const { viewer, repository } = parse(GH.recentIssues, answer, 'gh api graphql').data
+    return repository.issues.nodes.map((x) => ({ kind, ...base(x, viewer.login) }))
+  }
+  if (kind === 'release') {
+    const { viewer, repository } = parse(GH.recentReleases, answer, 'gh api graphql').data
+    return repository.releases.nodes
+      .filter((x) => !x.isDraft)
+      .map((x) => ({
+        kind,
+        id: x.tagName,
+        title: x.name || x.tagName,
+        url: x.url,
+        body: x.description ?? '',
+        author: x.author?.login ?? '',
+        me: x.author?.login === viewer.login,
+        team: true,
+        labels: [],
+        open: true,
+        at: Date.parse(x.publishedAt ?? x.createdAt),
+        updated: Date.parse(x.updatedAt),
+      }))
+  }
+  const { viewer, repository } = parse(GH.recentPrs, answer, 'gh api graphql').data
+  return repository.pullRequests.nodes.map((x) => {
+    const c = x.statusCheckRollup?.contexts,
+      states = [...(c?.checkRunCountsByState ?? []), ...(c?.statusContextCountsByState ?? [])]
+        .filter((y) => y.count)
+        .map((y) => y.state)
+    return {
+      kind,
+      ...base(x, viewer.login),
+      pr: {
+        head: x.headRefName,
+        base: x.baseRefName,
+        sha: x.headRefOid,
+        crossRepo: x.isCrossRepository,
+        draft: x.isDraft,
+        asked: !!x.reviewRequests?.nodes.some((r) => r.requestedReviewer?.login === viewer.login),
+        failed: states.some((y) => BROKEN.has(y)) && !states.some((y) => GOING.has(y)),
+        ...(x.mergedAt && { merged: Date.parse(x.mergedAt) }),
+      },
+    }
+  })
+}
 
 export const githubForge: ForgePort = {
   kind: 'github',
@@ -157,6 +239,8 @@ export const githubForge: ForgePort = {
       ? run(cx, ['pr', 'comment', pr, '--body-file', '-'], body)
       : run(cx, ['pr', 'comment', pr, '--body', body])
     ).then(() => {}),
+  issueComment: (cx, n, body) => run(cx, ['issue', 'comment', String(n), '--body-file', '-'], body).then(() => {}),
+  recent,
   noteEdit: (cx, id, body) =>
     gql(cx, 'mutation($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id}}}', {
       id,

@@ -46,8 +46,9 @@ export interface ForgeAuth extends AgentAuth {
 
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
 // resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head; draft:
-// draft PRs; stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack).
-const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'stack'] as const
+// draft PRs; stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack); events: what happens in a repository
+// can start an automation.
+const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'stack', 'events'] as const
 export type ForgeCap = (typeof FORGE_CAPS)[number]
 
 // The cap each PR call needs: hostd (prs.ts) and the mock refuse the call without it, kind forge.
@@ -90,7 +91,7 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   gitlab: {
     name: 'GitLab',
-    caps: ['threads', 'resolve', 'rerun', 'log', 'draft'],
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'events'],
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },

@@ -1,4 +1,4 @@
-import type { Automation, AutomationHere, AutomationRun } from './automation.ts'
+import type { Automation, AutomationHere, AutomationRun, RunItem } from './automation.ts'
 
 // JSON-RPC methods of automations: name -> result (rpc.ts Methods).
 export interface AutomationMethods {
@@ -21,7 +21,11 @@ export interface AutomationMethods {
   // How each automation stands here, and with id its journal, newest first; without it, for each one in each place
   // the newest that ran, the newest skipped, and those under way. A change sends automations.
   'automation.runs': { automations: AutomationHere[]; runs: AutomationRun[] }
+  // What a forge source would start for now, in these repositories of this host, newest first. kind gh or forge: the
+  // CLI is not there or has no login.
+  'automation.items': { items: (RunItem & { origin: string })[] }
   // The human's «Run now», in each of its places, turned off or not. kind absent: this host does not have it. The same
-  // rid on several hosts makes their runs one event.
+  // rid on several hosts makes their runs one event. item: the one of automation.items to run for; without it a forge's
+  // takes the newest one in each place, kind absent if none has any.
   'automation.run': {}
 }
