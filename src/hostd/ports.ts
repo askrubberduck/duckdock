@@ -60,6 +60,14 @@ async function listeners(): Promise<Listener[]> {
     .filter((r) => reached(r.n))
     .map((r) => ({ pid: r.pid, name: r.name, port: port(r.n), v6: v6(r.n) || (r.t === 'IPv6' && r.n[0] === '*') }))
 }
+// The ports that something listens on at this machine's localhost, whoever runs it.
+export async function loopbackPorts() {
+  const at =
+    process.platform === 'linux'
+      ? (await run(['ss', '-Htln'])).split('\n').map((l) => l.trim().split(/\s+/)[3] ?? '')
+      : parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpctn'])).map((r) => r.n)
+  return [...new Set(at.filter(reached).map(port))].slice(0, 1000)
+}
 async function cwds(pids: number[]): Promise<Map<number, string>> {
   if (process.platform === 'linux')
     return new Map(

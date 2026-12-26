@@ -33,6 +33,17 @@ export async function splice(a: End, b: End, stallMs?: number) {
   b.kill()
 }
 
+// The same with each way on its own: one that ends leaves the other open. A cut of either ends both.
+export async function through(a: End, b: End) {
+  const one = async (from: End, to: End) => {
+    for await (const x of from.read) await to.write(x)
+    await to.end()
+  }
+  await Promise.all([one(a, b), one(b, a)]).catch(() => {})
+  a.kill()
+  b.kill()
+}
+
 export type Program = Pick<Bun.Subprocess<'pipe', 'pipe'>, 'pid' | 'exited' | 'stdin' | 'stdout' | 'kill'>
 
 const END_MS = 2000 // what a program gets to finish once its stdin ends
@@ -67,12 +78,34 @@ async function* outputOf(p: Program, out: ReadableStreamDefaultReader<Uint8Array
   }
 }
 
+// The socket's own iterator would close it at the other side's end, with what is still to be written.
+async function* bytesOf(x: Socket) {
+  const q: Uint8Array[] = []
+  let over = x.destroyed,
+    wake = () => {}
+  const end = () => ((over = true), wake())
+  x.on('data', (b: Uint8Array) => (q.push(b), x.pause(), wake()))
+    .on('end', end)
+    .on('close', end)
+  for (;;) {
+    const b = q.shift()
+    if (b) yield b
+    else if (over) break
+    else {
+      x.resume()
+      await new Promise<void>((r) => (wake = r))
+    }
+  }
+  if (x.errored) throw x.errored
+}
+
 // closed: it is gone, whoever ended it.
 export function socketEnd(x: Socket) {
   const closed = new Promise<void>((r) => x.once('close', () => r()))
+  x.on('error', () => {}) // the reader throws it: a write to a cut socket must not end hostd
   return {
     closed,
-    read: x[Symbol.asyncIterator]() as AsyncIterableIterator<Uint8Array>, // one: what reads its first line leaves the rest
+    read: bytesOf(x), // one: what reads its first line leaves the rest
     write(b: Uint8Array) {
       if (x.destroyed || x.write(b)) return
       return new Promise<void>((r) => {

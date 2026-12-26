@@ -43,7 +43,8 @@ export type SandboxEngine = {
   labels(image: string): Promise<Record<string, string> | null>
   // A sandbox from image (pulled where it is not there), running with no way out until up; workspace: null for one that
   // builds a layer.
-  create(name: string, image: string, workspace: WorkspaceId | null, l: SandboxLimits): Promise<void>
+  // dir: where the files lie in it, SANDBOX_DIR without it.
+  create(name: string, image: string, workspace: WorkspaceId | null, l: SandboxLimits, dir?: string): Promise<void>
   // It runs, with the way out that network says. Its processes' env.
   up(name: string, l: SandboxLimits): Promise<Record<string, string>>
   down(name: string): Promise<void>
@@ -56,21 +57,22 @@ export type SandboxEngine = {
   // All of this hostd's on the engine goes: containers, networks, images.
   clear(): Promise<void>
   // argv in it, as its user. Past ms all in it is killed: the sandbox stops, its files stay. keep: bytes of the output,
-  // the last ones.
+  // the last ones. dir: create's.
   exec(
     name: string,
     argv: string[],
-    o: { env?: Record<string, string>; stdin?: Blob; ms: number; signal?: AbortSignal; keep?: number },
+    o: { env?: Record<string, string>; stdin?: Blob; ms: number; signal?: AbortSignal; keep?: number; dir?: string },
   ): Promise<SandboxExec>
 }
 
 export const sha = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 24)
-const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
+export const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
 
 // id: this hostd's own; engine: '' this host's Docker, else HostSettings.sandbox.engine. home: its ssh socket's place.
-// trusted: the code is as good as the host's own (lend-service.ts): Docker's own runtime, with no gVisor.
-type EngineOf = { id: string; engine: string; home: string; trusted?: true }
-export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEngine {
+// beside: a sandbox of a host's own code (lend-docker.ts): Docker's own runtime with no gVisor, images that are there
+// already, and for its network the one of the container that beside names.
+type EngineOf = { id: string; engine: string; home: string; beside?: (name: string) => string }
+export function dockerEngine({ id, engine, home, beside }: EngineOf): SandboxEngine {
   const url = engine ? new URL(engine) : null
   const dir = join(home, 'sandbox')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -100,7 +102,7 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
   }
   const mine = `duckdock.host=${id}`
   const EGRESS = `duckdock-egress-${id}`
-  const GONE = /no such|not found|is not connected/i
+  const GONE = /no such|not found|is not connected|already in progress/i
   const USED = /no such|not found|conflict|is being used/i // a sandbox took the image meanwhile
 
   type Facts = SandboxEngineState & { cpus: number; vm: boolean }
@@ -117,7 +119,7 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
     if (r.code !== 0 || !version) return none(r.code === null ? 'docker does not answer' : words(r.stderr))
     if (Number.parseInt(version) < MIN_DOCKER) return none(`Docker ${version} is too old: ${MIN_DOCKER} or newer`)
     const vm = os === 'Docker Desktop' || (!ssh && process.platform === 'darwin') // each Docker of a Mac runs in a VM
-    const ready = trusted || vm || runtimes.split(' ').includes(SANDBOX_RUNTIME)
+    const ready = !!beside || vm || runtimes.split(' ').includes(SANDBOX_RUNTIME)
     return { state: ready ? 'ready' : 'gvisor', version, cpus: Number(cpus) || 1, vm }
   }
   const known = async () => {
@@ -131,7 +133,7 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
         : `no sandbox engine: ${f.error}`,
     )
   }
-  const runtime = (f: Facts) => (trusted || f.vm ? [] : ['--runtime', SANDBOX_RUNTIME])
+  const runtime = (f: Facts) => (beside || f.vm ? [] : ['--runtime', SANDBOX_RUNTIME])
   const caps = (l: SandboxLimits, f: Facts) => [
     ...['--memory', `${l.memory}g`, '--memory-swap', `${l.memory}g`],
     ...['--cpus', String(Math.min(l.cpus, f.cpus))],
@@ -264,22 +266,31 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
           .map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]),
       )
     },
-    async create(name, image, workspace, l) {
+    async create(name, image, workspace, l, dir = SANDBOX_DIR) {
       const f = await known()
-      await pull(image)
+      if (!beside) await pull(image)
       await self.remove(name)
-      await net(name)
+      if (!beside) await net(name)
       try {
         await docker([
           ...['create', '--name', name, '--label', mine, '--label', `duckdock.image=${image}`],
           ...(workspace ? ['--label', `duckdock.workspace=${workspace}`] : []),
-          ...[...runtime(f), '--init', '--network', name, ...shut(USER), ...caps(l, f), '--pids-limit', '4096'],
+          ...[
+            ...runtime(f),
+            '--init',
+            '--network',
+            beside ? `container:${beside(name)}` : name,
+            ...shut(USER),
+            ...caps(l, f),
+            '--pids-limit',
+            '4096',
+          ],
           ...PROXIES.flatMap((k) => ['-e', `${k}=`, '-e', `${k.toLowerCase()}=`]),
           ...['-w', '/', '-e', `HOME=${HOME}`, '--entrypoint', 'tail', image, '-f', '/dev/null'],
         ])
         await docker(['start', name])
         // Root of the sandbox, with no capability: it owns / there and no more.
-        const mk = `mkdir -p ${SANDBOX_DIR} ${HOME} && chmod 777 ${SANDBOX_DIR} ${HOME}`
+        const mk = `mkdir -p ${quote(dir)} ${HOME} && chmod 777 ${quote(dir)} ${HOME}`
         await docker(['exec', '-u', '0', name, 'sh', '-c', mk])
       } catch (e) {
         await self.remove(name).catch(() => {})
@@ -288,6 +299,11 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
     },
     async up(name, l) {
       const f = await known()
+      if (beside) {
+        await docker(['update', ...caps(l, f), name])
+        await docker(['start', name])
+        return {}
+      }
       let now = await look(name)
       if (!now.box) throw new Error(`the sandbox ${name} is gone`)
       if (!now.box.up) {
@@ -362,10 +378,10 @@ export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEn
       for (const n of await all(['network', 'ls', '-q'])) await quietly(['network', 'rm', n], GONE)
       for (const i of await all(['image', 'ls', '-q'])) await quietly(['image', 'rm', '-f', i], USED)
     },
-    async exec(name, argv, { env = {}, stdin, ms, signal, keep: most = TAIL }) {
+    async exec(name, argv, { env = {}, stdin, ms, signal, keep: most = TAIL, dir = SANDBOX_DIR }) {
       const p = Bun.spawn(
         on([
-          ...['docker', 'exec', ...(stdin ? ['-i'] : []), '-w', SANDBOX_DIR],
+          ...['docker', 'exec', ...(stdin ? ['-i'] : []), '-w', dir],
           ...[...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), name, ...argv],
         ]),
         { stdin: stdin ?? 'ignore', stdout: 'pipe', stderr: 'pipe', detached: true },

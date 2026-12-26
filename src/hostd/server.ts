@@ -43,6 +43,7 @@ import {
   type ProjectId,
   type Tool,
 } from '../protocol.ts'
+import { lendLimits } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
@@ -72,7 +73,7 @@ import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { createLendLink } from './lend-link.ts'
-import { askLend, createLendService } from './lend-service.ts'
+import { createLendService, lendState } from './lend-service.ts'
 import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
@@ -762,7 +763,11 @@ export async function startServer(
     lend: () => settings.host().lend,
     way: wayTo,
     raw,
-    serve: createLendService({ home, redact }),
+    serve: createLendService({
+      home,
+      redact,
+      allow: () => ({ ...lendLimits(settings.host().lend), network: true }),
+    }),
     log: folderLog,
   })
   life.add(lend.stop)
@@ -1111,7 +1116,7 @@ export async function startServer(
     }),
     ...folders.handlers,
     ...lend.handlers,
-    'lend.check': async ({ executor }) => askLend(await lend.open(executor), { op: 'state' }),
+    'lend.check': async ({ executor }) => lendState(await lend.open(executor)),
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
