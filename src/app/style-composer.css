@@ -290,6 +290,10 @@ a.inline-att {
   min-width: 0;
   overflow: hidden;
 }
+/* its first word goes before the host's name does */
+.box-pre {
+  flex: 0 99 auto;
+}
 /* the permission in the foot (perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
 .btn.perm-chip,
 .perm-chip {

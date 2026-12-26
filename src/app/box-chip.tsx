@@ -25,7 +25,7 @@ import { MenuButton, type MenuItems } from './ui/menu.tsx'
 
 // The menu's rows. all: every host this client has; now: what each said of its containers as the menu opened.
 export function boxItems(
-  { source, all, now, pick }: { source: string; all: HostState[]; now: BoxesNow; pick: BoxPick },
+  { source, all, now, pick, busy }: { source: string; all: HostState[]; now: BoxesNow; pick: BoxPick; busy?: boolean },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
@@ -37,7 +37,7 @@ export function boxItems(
       ...(x.host === source && { aside: t('box.m.this') }),
       note: x.note,
       checked: x.on,
-      disabled: x.off,
+      disabled: x.off || busy,
       act: () => set(x.pick),
     })),
     null,
@@ -45,8 +45,8 @@ export function boxItems(
       label: t('box.sandbox'),
       glyph: <Icon name="box" />,
       note: <span className="mi-wrap">{sandbox.note}</span>,
-      checked: sandbox.on,
-      disabled: sandbox.off || (isRemote && !!pick.to),
+      toggle: sandbox.on,
+      disabled: sandbox.off || busy || (isRemote && !!pick.to),
       act: () => set(sandbox.pick),
     },
   ]
@@ -59,6 +59,7 @@ export function BoxChip({
   pick,
   set,
   busy,
+  err,
 }: {
   call: Client['call']
   source: string // the chat's host
@@ -66,6 +67,7 @@ export function BoxChip({
   pick: BoxPick
   set: (p: BoxPick) => void
   busy?: BoxPick // being chosen
+  err?: string // why the last choice failed: the open menu may cover the strip
 }) {
   const [now, setNow] = useState<BoxesNow>({})
   if (!lab('boxes') && !pick.to && !pick.sandbox) return null
@@ -84,10 +86,11 @@ export function BoxChip({
             : `${t('box.chip')}: ${name}`
           : t('box.chipNo', { agent: AGENT_NAME[agent] })
       }
-      disabled={!can || !!busy}
+      disabled={!can}
       onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
-      items={() => boxItems({ source, all: state.hosts, now, pick }, set)}
-      foot={boxFoot(shown, source, now)}
+      items={() => boxItems({ source, all: state.hosts, now, pick: shown, busy: !!busy }, set)}
+      head={{ title: t('box.chip'), note: t('box.m.head', { source }) }}
+      foot={err ?? boxFoot(shown, source, now)}
     >
       {busy ? (
         <span
@@ -96,10 +99,11 @@ export function BoxChip({
         />
       ) : (
         <Icon
-          name={sandbox ? 'box' : 'server'}
+          name={sandbox ? 'box' : 'cpu'}
           size={12}
         />
       )}
+      <span className="box-pre trunc">{t('box.on')}</span>
       <span className="box-name trunc">{name}</span>
       {' ▾'}
     </MenuButton>
@@ -119,6 +123,13 @@ export function useChatBox(call: Client['call'], host: string, s: Session) {
       (e) => put({ pick: next, err: msg(e) }),
     )
   }
+  const failed =
+    mine?.err
+    && t('box.failed', {
+      host: boxPickName(mine.pick, host),
+      error: mine.err,
+      now: boxPickName(pick, host),
+    })
   return {
     chip: (
       <BoxChip
@@ -128,18 +139,15 @@ export function useChatBox(call: Client['call'], host: string, s: Session) {
         pick={pick}
         set={set}
         busy={mine && !mine.err ? mine.pick : undefined}
+        err={failed}
       />
     ),
-    strip: mine?.err && (
+    strip: failed && mine && (
       <div
         className="strip-note warn wrap"
         role="alert"
       >
-        {t('box.failed', {
-          host: boxPickName(mine.pick, host),
-          error: mine.err,
-          now: boxPickName(pick, host),
-        })}{' '}
+        {failed}{' '}
         <button
           className="link"
           onClick={() => set(mine.pick)}
