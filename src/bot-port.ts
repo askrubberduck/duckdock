@@ -1,12 +1,14 @@
 // A messenger's port: what duckdock needs of one, the same of each. Implemented in bot-<messenger>.ts, listed in bots.ts,
 // used by hostd/bot-mail.ts alone.
 
-// thread: the message that a dialog hangs on. by: how the human goes on there: writes, or writes and mentions the bot.
-export type Place = { channel: string; thread: string; by: 'write' | 'mention' }
-// What came in. id: the same each time the messenger delivers it again. dm: in the bot's own channel with user. root: a
-// message in no thread yet, which begins one. A port drops what bots wrote, edits, and what the bot was not told.
+// thread: the message that a dialog hangs on. by: how the human goes on there: writes in its thread, mentions the bot in
+// it, or replies to a message of the dialog, where the messenger has no threads.
+export type Place = { channel: string; thread: string; by: 'write' | 'mention' | 'reply' }
+// What came in. id: the same each time the messenger delivers it again. dm: in the bot's own channel with user. to: the
+// message that it goes on from, where the messenger does not tell the dialog's place: the mail finds it by that id. A
+// port drops what bots wrote, edits, and what the bot was not told.
 export type Inbound = { id: string; user: string; at: number; place: Place; dm: boolean } & (
-  | { kind: 'message'; text: string; root: boolean; files?: true }
+  | { kind: 'message'; text: string; to?: string; files?: true }
   | { kind: 'press'; message: string; button: string } // message: the id that send gave
 )
 export type Button = { id: string; label: string; look?: 'yes' | 'no' }

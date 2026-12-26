@@ -174,7 +174,14 @@ export function createBotTalk(o: {
     some.forEach((x, i) =>
       mail.put(d.kind, `said:${d.id}:${turn}:${i}`, d.place, {
         text: x,
-        ...(i === PIECES - 1 && all.length > PIECES && { note: say(d.kind, 'bot.rest', { title }) }),
+        ...(i === some.length - 1 && {
+          note: [
+            all.length > PIECES && say(d.kind, 'bot.rest', { title }),
+            d.place.by === 'reply' && say(d.kind, 'bot.goOn.reply'), // nothing there looks like a thread
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        }),
       }),
     )
   }
@@ -229,7 +236,7 @@ export function createBotTalk(o: {
       })
       if ((cut || x.error) && !stopped)
         mail.put(d.kind, `said:${d.id}:${x.seq}:0`, d.place, {
-          ...(x.error && { text: x.error }),
+          ...(x.error && { text: pieces(x.error, mail.max(d.kind).maxText)[0] }),
           note: w(`bot.goOn.${d.place.by}`),
         })
       else if (x.text) answer(d, x.seq, x.text, s.title)

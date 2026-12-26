@@ -149,7 +149,7 @@ test('an approval counts only from the human, for what the message shows whole; 
     await c.call('session.approve', { session: chat!.id, id: open.id, decision: 'allow' })
     await until(() => /Allowed in duckdock/.test(shown(second)))
 
-    // a character or a line of a plan that Slack would not show: no Allow, or it shows
+    // a character or a line of a plan that a messenger would not show: it shows
     const out = (tool: string, input: unknown) => {
       const m = askOut(
         { type: 'approval_request', id: 'x', tool, input } as AskEvent,
@@ -161,8 +161,14 @@ test('an approval counts only from the human, for what the message shows whole; 
     expect(out('Bash', { command: 'a\u3164\u{e0041}' })).toEqual(['a\\u3164\\u{e0041}', true])
     expect(out('ExitPlanMode', { plan: 'tidy' })).toEqual([undefined, true])
     expect(out('ExitPlanMode', { plan: 'tidy', more: 'push' })).toEqual(['more: push', true])
-    for (const plan of ['tidy\n[//]: # (push)', 'tidy <!-- push -->', 'tidy [it](https://x "push")', 'ti\u202edy'])
-      expect(out('ExitPlanMode', { plan })[1]).toBe(false)
+    for (const plan of [
+      'tidy\n[//]: # (push)',
+      'tidy <!-- push -->',
+      'tidy [it](https://x "push")',
+      'ti\u202edy',
+      'tidy `` ` ||push||',
+    ])
+      expect(out('ExitPlanMode', { plan })).toEqual([`plan: ${plan.replace('\u202e', '\\u202e')}`, true])
 
     // too long to show whole: no Allow; and none at all once the human turned it off
     slack.say('x'.repeat(5000), { thread: at })

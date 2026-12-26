@@ -125,7 +125,6 @@ export function slackBot(bot: string, app: string): BotPort {
       at: Number(m.ts) * 1000,
       place: placeOf(channel, m.thread_ts ?? m.ts),
       dm,
-      root: !m.thread_ts || m.thread_ts === m.ts,
       text: plain(m.text ?? '', me),
       ...(m.files?.length && { files: true as const }),
     }

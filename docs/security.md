@@ -279,18 +279,18 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- A message to your bot in Slack can start a chat on one host, and a reply in its thread goes on with that chat
-  (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to Slack: it opens no port.
+- A message to your bot in Slack or Discord can start a chat on one host, and a reply goes on with that chat
+  (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
   - Only you connect, link or remove a bot. An agent and a paired device cannot.
   - The tokens are in a file of the host with mode 0600. Agents, kits, the archive and other hosts do not get them.
-  - The bot sends to Slack the agent's answers, its questions and what it asks to do, with known secrets hidden. It
-    sends no files. Slack makes no preview of a link in them, and their text notifies nobody else. In a
-    channel, everyone there reads them.
-  - Slack can carry your answer to an approval. A button is for that one request, and there is no "always". The message
-    shows the whole act, with hidden characters as codes, or it has no Allow button. An automation can turn this off:
-    then you approve in duckdock alone.
+  - The bot sends to the messenger the agent's answers, its questions and what it asks to do, with known secrets
+    hidden. It sends no files. The messenger makes no preview of a link in them, and their text notifies nobody else. In
+    a channel, everyone there reads them.
+  - The messenger can carry your answer to an approval. A button is for that one request, and there is no "always". The
+    message shows the whole act, with hidden characters as codes, or it has no Allow button. An automation can turn this
+    off: then you approve in duckdock alone.
 - After three failures in a row in one place, the automation stops there until you run it. A bot's automation goes on:
   you start each of its runs.
 - If you remove a host from duckdock, the host deletes its automations.
@@ -298,8 +298,8 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 **Known limits:**
 
 - A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
-- Whoever gets into your linked Slack account can start chats and approve commands on that host. To stop that, turn off
-  the approvals from the messenger, or disconnect the bot.
+- Whoever gets into your linked messenger account can start chats and approve commands on that host. To stop that,
+  turn off the approvals from the messenger, or disconnect the bot.
 
 ## Input at the boundaries
 

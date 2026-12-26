@@ -11,7 +11,8 @@ import { type Bind, table } from './schema.ts'
 import type { secretStore } from './secrets.ts'
 
 const DAY = 86_400_000
-export const BOT_KEEP = 7 * DAY // how far back a bot reads what it missed, and what it wrote stays its to change
+export const BOT_KEEP = 7 * DAY // how far back a bot reads what it missed
+const FIND = 90 * DAY // how long a reply finds the dialog of the message that it is to
 const LINK_MS = 10 * 60_000
 const LINK_TRIES = 5
 const THREADS = 20 // the newest dialogs that a bot reads again after a lost connection
@@ -136,12 +137,24 @@ export function createBotMail(o: {
     db
       .query('INSERT OR IGNORE INTO bot_in (kind, id, at, event) VALUES (?, ?, ?, ?)')
       .run(kind, e.id, e.at, JSON.stringify(e)).changes > 0
+  // The dialog of the message that this one goes on from, or that the button is on.
+  const placeFor = (kind: BotKind, to: string) => {
+    const r = db
+      .query<{ place: string }, Bind>(
+        `SELECT place FROM bot_out WHERE kind = ?1 AND message = ?2
+         UNION ALL SELECT event -> 'place' FROM bot_in WHERE kind = ?1 AND id = ?2 LIMIT 1`,
+      )
+      .get(kind, to)
+    return r && (JSON.parse(r.place) as Place)
+  }
   // The one way in. Anybody can write to a bot: only the linked account is heard, by its id, and before that only the code.
   function accept(kind: BotKind, l: Line, e: Inbound) {
     if (lines.get(kind) !== l || down) throw new Error('this bot is gone')
     if (l.code && e.kind === 'message' && e.dm && tryCode(kind, l, e)) return
     if (e.user !== rowOf(kind)?.account) return
-    const kept = e.kind === 'message' ? { ...e, text: o.redact(e.text) } : e
+    const to = e.kind === 'press' ? e.message : e.to,
+      place = (to && placeFor(kind, to)) || e.place,
+      kept = e.kind === 'message' ? { ...e, place, text: o.redact(e.text) } : { ...e, place }
     if (keep(kind, kept)) queueMicrotask(() => !down && o.got(kind))
   }
   function tryCode(kind: BotKind, l: Line, e: Extract<Inbound, { kind: 'message' }>) {
@@ -324,6 +337,7 @@ export function createBotMail(o: {
     const l = lines.get(r.kind)
     return {
       kind: r.kind,
+      id: r.me,
       name: r.name,
       ...(r.space && { space: r.space }),
       ...(r.account && { account: r.account }),
@@ -381,8 +395,8 @@ export function createBotMail(o: {
       down = true
     },
     sweep(now = Date.now()) {
-      db.query('DELETE FROM bot_in WHERE done AND at < ?').run(now - BOT_KEEP - DAY)
-      db.query('DELETE FROM bot_out WHERE dirty = 0 AND at < ?').run(now - BOT_KEEP - DAY)
+      db.query('DELETE FROM bot_in WHERE done AND at < ?').run(now - FIND)
+      db.query('DELETE FROM bot_out WHERE dirty = 0 AND at < ?').run(now - FIND)
     },
     // Another machine's database: its bot stays there.
     forget: () => BOT_KINDS.forEach(drop),

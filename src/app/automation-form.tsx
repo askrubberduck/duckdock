@@ -23,7 +23,7 @@ import {
 import { autoActs, type Automations, useForgeItems } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
 import { hostsText, itemRef, placeText, type Repo, sameRepo } from '../client/automations.ts'
-import { botLack } from '../client/bots.ts'
+import { botLack, hasBot } from '../client/bots.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
 import { loginName } from '../client/native.ts'
@@ -313,7 +313,12 @@ export function AutomationForm({
             label={t('auto.f.when')}
             value={f.source}
             options={SOURCES.map((k) => ({ value: k, label: t(`auto.source.${k}`) }))}
-            onChange={(source: Source) => turnTo({ source, ...(source === 'bot' && { act: 'chat', check: null }) })}
+            onChange={(source: Source) =>
+              turnTo({
+                source,
+                ...(source === 'bot' && { act: 'chat', check: null, bot: hasBot(autos.bots) ?? f.bot }),
+              })
+            }
           />
           {timed ? (
             <>

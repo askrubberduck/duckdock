@@ -4,9 +4,9 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import {
-  BOT_SETUP,
   type BotLack,
   botLack,
+  botSetup,
   healthText,
   type HostBots,
   lackAct,
@@ -14,7 +14,7 @@ import {
   useBots,
 } from '../client/bots.ts'
 import { state } from '../client/store.ts'
-import { locale, t } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import { type Bot, BOT_KINDS, BOTS, type BotKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { CopyBtn } from './chat-rows.tsx'
@@ -215,7 +215,7 @@ export function BotDialog({
     lack = botLack(bot)
   const [renew] = useState(lack === 'refused') // it came for new tokens alone
   const { name, tokens: names } = BOTS[kind],
-    setup = BOT_SETUP[kind],
+    setup = botSetup(kind),
     asks = lack === 'none' || lack === 'refused',
     ready = names.every((n) => tokens[n]?.trim())
   const connect = () =>
@@ -275,20 +275,20 @@ export function BotDialog({
         <StepRow
           n={renew ? 1 : 2}
           at={asks ? 'now' : 'done'}
-          title={t('bots.tokens')}
+          title={tn('bots.tokens', names.length)}
         >
           {names.map((n) => (
             <label
               key={n}
               className="bot-token"
             >
-              <span className="xs muted">{t(setup.tokens[n].label)}</span>
+              <span className="xs muted">{t(setup.tokens[n]!.label)}</span>
               <input
                 className="input mono"
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={setup.tokens[n].hint}
+                placeholder={setup.tokens[n]!.hint}
                 maxLength={500}
                 value={tokens[n] ?? ''}
                 onChange={(e) => setTokens((x) => ({ ...x, [n]: e.target.value }))}
@@ -306,7 +306,7 @@ export function BotDialog({
               client={client}
               host={host}
               kind={kind}
-              bot={bot?.name ?? ''}
+              bot={bot}
             />
           </StepRow>
         )}
@@ -316,7 +316,7 @@ export function BotDialog({
           className={`xs grow ${save.err ? 'err' : 'muted'}`}
           aria-live="polite"
         >
-          {save.err || (asks ? t('bots.tokensStay') : account ? '' : t('bots.waiting', { name }))}
+          {save.err || (asks ? tn('bots.tokensStay', names.length) : account ? '' : t('bots.waiting', { name }))}
         </span>
         {!account || asks ? (
           <button
@@ -351,10 +351,21 @@ export function BotDialog({
   )
 }
 
-function LinkCode({ client, host, kind, bot }: { client: WsClient; host: string; kind: BotKind; bot: string }) {
+function LinkCode({
+  client,
+  host,
+  kind,
+  bot,
+}: {
+  client: WsClient
+  host: string
+  kind: BotKind
+  bot: Bot | undefined
+}) {
   const [n, setN] = useState(0),
     [got, err] = useLoad(() => client.call(host, 'bot.link', { kind }), [host, kind, n])
-  const [old, setOld] = useState(false)
+  const [old, setOld] = useState(false),
+    { meet } = botSetup(kind)
   useEffect(() => {
     setOld(false)
     if (!got) return
@@ -363,7 +374,20 @@ function LinkCode({ client, host, kind, bot }: { client: WsClient; host: string;
   }, [got])
   return (
     <>
-      <p className="xs muted">{t('bots.sendCode', { bot })}</p>
+      {meet && bot && (
+        <>
+          <p className="xs muted">{t(meet.note)}</p>
+          <Link
+            kind="git"
+            className="btn"
+            href={meet.url(bot)}
+            title={t(meet.label)}
+          >
+            {t(meet.label)}
+          </Link>
+        </>
+      )}
+      <p className="xs muted">{t('bots.sendCode', { bot: bot?.name ?? '' })}</p>
       {got && (
         <div className="au-ctl">
           <span className={`bot-code${old ? ' muted' : ''}`}>{got.code}</span>
