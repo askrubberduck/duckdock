@@ -146,7 +146,16 @@ const itemOf = ({ origin, base = 'main', failed = false, ...x }: (typeof ITEMS)[
   at: 0,
   updated: 0,
   ...(x.kind === 'pr' && {
-    pr: { head: `feat-${x.id}`, base, sha: x.id, crossRepo: false, draft: false, asked: x.team && !x.me, failed },
+    pr: {
+      head: `feat-${x.id}`,
+      base,
+      sha: x.id,
+      crossRepo: false,
+      own: true,
+      draft: false,
+      asked: x.team && !x.me,
+      failed,
+    },
   }),
 })
 const textOf = (project = '', x: ForgeItem) => `${project} ${x.kind === 'release' ? x.id : `#${x.id}`} · ${x.title}`

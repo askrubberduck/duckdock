@@ -256,7 +256,8 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   agent: the form warns you.
 - A chat for a member's PR works on the code of the PR, in a worktree of its own. The project's setup script and the
   agent's hooks run there. For the PR of anyone else the worktree is on the base branch: the code of a stranger does not
-  run by itself.
+  run by itself. The same holds for a member's PR from a fork that is not the member's own, or that
+  the host's login cannot see.
 - A chat can post its last answer as a comment on the PR or the issue, from your account. It is off by default.
   duckdock hides known secrets in the comment. A line of it that starts with `/` is plain text, not a command to GitLab
   or to a bot.

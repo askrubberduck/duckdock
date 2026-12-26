@@ -81,6 +81,7 @@ export const gitlab = {
         diffHeadSha: s.nullish(),
         sourceProjectId: n.nullish(),
         targetProjectId: n,
+        sourceProject: obj({ fullPath: s }).nullish(),
         reviewers: nodes(obj({ username: s })).nullish(),
         headPipeline: obj({ status: s }).nullish(),
       }),

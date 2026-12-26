@@ -60,6 +60,7 @@ export type ForgeItem = {
     base: string
     sha: string
     crossRepo: boolean
+    own: boolean // its branch is in the repository or in the author's own fork: nobody else pushes to it
     draft: boolean
     asked: boolean // the login's review is requested
     failed: boolean // its checks ended on sha, and some failed
@@ -67,7 +68,8 @@ export type ForgeItem = {
   }
 }
 // The item that a run is for, and the menu of those that one could start for. pr: only one of the login's own or of the
-// team: a chat works on its code, whose hooks, agent settings and scripts run by themselves. Never a stranger's.
+// team: a chat works on its code, whose hooks, agent settings and scripts run by themselves. Never a stranger's, nor one
+// from another's fork (own).
 export type RunItem = Pick<ForgeItem, 'kind' | 'id' | 'title' | 'url'> & {
   pr?: Pick<NonNullable<ForgeItem['pr']>, 'head' | 'base' | 'crossRepo'>
 }

@@ -131,6 +131,12 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
     await c.call('automation.sync', { automations: [{ ...a, sources: [{ ...source, author: 'all' }] }] })
     await c.call('automation.run', { id: a.id, item: { origin: bare, kind: 'pr', id: '3' } })
     const [alien] = (await ended(4)) as [AutomationRun]
+    // nor does the code in a stranger's fork, whoever opened the PR of it
+    prsAre(pr(2, own, { isCrossRepository: true, headRepositoryOwner: { login: 'bob' } }))
+    await looked()
+    await looked()
+    const forked = await c.call<Result<'automation.items'>>('automation.items', { source, repos: [bare] })
+    expect(forked.items.map((x) => [x.id, x.pr])).toEqual([['2', undefined]])
     const at = openDb(home).raw
     const row = at.query<{ began: string }, []>('SELECT began FROM automation_runs ORDER BY id DESC').get()!
     at.close()

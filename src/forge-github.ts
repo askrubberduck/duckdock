@@ -51,7 +51,7 @@ const WRITTEN =
   'number title url body createdAt updatedAt state author{login} labels(first:20){nodes{name}} timelineItems(last:10,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt label{name}}}}'
 const LAST = 'first:100,orderBy:{field:UPDATED_AT,direction:DESC}'
 const RECENT: Record<ItemKind, string> = {
-  pr: `pullRequests(${LAST}){nodes{${WRITTEN} isDraft mergedAt headRefName headRefOid baseRefName isCrossRepository reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}} statusCheckRollup{contexts(first:1){checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}`,
+  pr: `pullRequests(${LAST}){nodes{${WRITTEN} isDraft mergedAt headRefName headRefOid baseRefName isCrossRepository headRepositoryOwner{login} reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}} statusCheckRollup{contexts(first:1){checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}`,
   issue: `issues(${LAST}){nodes{${WRITTEN}}}`,
   release:
     'releases(first:20,orderBy:{field:CREATED_AT,direction:DESC}){nodes{tagName name url description isDraft createdAt publishedAt updatedAt author{login}}}',
@@ -146,6 +146,7 @@ async function recent(cx: ForgeCx, kind: ItemKind): Promise<ForgeItem[]> {
         base: x.baseRefName,
         sha: x.headRefOid,
         crossRepo: x.isCrossRepository,
+        own: !x.isCrossRepository || (!!x.author?.login && x.headRepositoryOwner?.login === x.author.login),
         draft: x.isDraft,
         asked: !!x.reviewRequests?.nodes.some((r) => r.requestedReviewer?.login === viewer.login),
         failed: states.some((y) => BROKEN.has(y)) && !states.some((y) => GOING.has(y)),
