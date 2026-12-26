@@ -15,7 +15,7 @@ const KEY_PROVIDER = {
 // codex: AGENT_TRAITS key) goes through a provider of duckdock's own: app-server reads no key from env for its built-in
 // one, and ~/.codex/auth.json keeps its ChatGPT login.
 export const codexConfig = (
-  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers' | 'env'>,
+  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers' | 'env' | 'readOnly'>,
   off: string[] = [],
 ): Record<string, unknown> | null =>
   opts.effort || opts.mcp || off.length || opts.env?.CODEX_API_KEY
@@ -29,6 +29,8 @@ export const codexConfig = (
             args: opts.mcp.args,
             env: opts.mcp.env,
             tool_timeout_sec: MCP_CALL_SEC, // session_wait waits up to MAX_WAIT_SEC; codex's default is 60
+            // nobody is asked in a read-only chat, and codex refuses what it would ask for: a reviewer's answer among it
+            ...(opts.readOnly && { tools: { factory_verdict: { approval_mode: 'approve' } } }),
           },
         }),
         ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),

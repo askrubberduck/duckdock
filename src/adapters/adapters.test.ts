@@ -240,8 +240,12 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
       wire_api: 'responses',
     },
   })
-  expect(codexConfig({ mcp }, ['user_writer'])).toEqual({
-    'mcp_servers.duckdock': { ...mcp, tool_timeout_sec: 660 },
+  expect(codexConfig({ mcp, readOnly: true }, ['user_writer'])).toEqual({
+    'mcp_servers.duckdock': {
+      ...mcp,
+      tool_timeout_sec: 660,
+      tools: { factory_verdict: { approval_mode: 'approve' } }, // no other tool that writes
+    },
     'mcp_servers.user_writer.enabled': false,
   }) // a read-only chat: the user's servers off
   expect(codexConfig({ mcp, servers: { far } })).toEqual({
