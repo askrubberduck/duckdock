@@ -20,28 +20,15 @@ import {
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
-import { quote } from '../shell-words.ts'
 import { readsOnly } from './db.ts'
 import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
 import { dockerEngine, type SandboxBox, type SandboxEngine, sha } from './sandbox-docker.ts'
-import { hasTree, locksOf, type Part, send, take, treeOf } from './sandbox-files.ts'
+import { hasTree, locksOf, send, take } from './sandbox-files.ts'
+import { boxStates, createCalls, fill, orAbort, partsNow, setupIn, shell, stillGood } from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
-
-const CALL_MS = 630_000 // one call in all: inside what an agent's MCP client waits (MCP_CALL_SEC)
-const PREP_MS = 45_000 // a call waits this long at least for the sandbox, whatever its command's timeout
-const TIMEOUT_SEC = 120
-const SETUP_MS = 20 * 60_000
-
-// One stream, so the output keeps its order.
-const shell = (cmd: string) => ['sh', '-c', 'exec sh -c "$1" 2>&1', 'sh', cmd]
-
-// A sandbox's state, a file on this host: the git tree each repository in it has, by its folder ('' the workspace's
-// own), and the lock files its setup ran for. key: the image and setups it was made with. No trees: a send was cut.
-type State = { key: string; trees?: Record<string, string>; locks: Record<string, string> }
-type SetPart = Part & { setup?: string }
 
 export function createSandbox(cx: Deps, mods: () => Ctx) {
   const { db, home, must, settings, redact } = cx
@@ -70,54 +57,18 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   const setUsed = (l: string[]) =>
     l.length ? writeFileSync(usedFile, l.map((x) => `${x}\n`).join('')) : rmSync(usedFile, { force: true })
 
-  const stateFile = (name: string) => join(dir, `${name}.json`)
-  const readState = (name: string): State | null => {
-    try {
-      return JSON.parse(readFileSync(stateFile(name), 'utf8')) as State
-    } catch {
-      return null
-    }
-  }
-  const saveState = (name: string, s: State) => writeFileSync(stateFile(name), JSON.stringify(s))
+  const states = boxStates(dir)
 
   const complain = (err: unknown) => console.error(`duckdock hostd: sandboxes: ${errorHead(err, (x) => redact(x))}`)
 
-  // One thing at a time in each workspace's sandbox.
-  const tails = new Map<WorkspaceId, Promise<unknown>>()
-  function inTurn<T>(id: WorkspaceId, f: () => Promise<T>): Promise<T> {
-    const next = (tails.get(id) ?? Promise.resolve()).then(f)
-    const tail: Promise<unknown> = next.catch(() => {}).finally(() => void (tails.get(id) === tail && tails.delete(id)))
-    tails.set(id, tail)
-    return next
-  }
-
-  // A call under way in a workspace: whose, on which engine, how far it is, and what ends it. busy: those past
-  // their turn, one a workspace.
-  type Run = {
-    by: SessionId
-    ws: WorkspaceId
-    url: string
-    ctl: AbortController
-    at: 'queue' | 'prepare' | 'run'
-    late: boolean
-  }
-  const runs = new Set<Run>()
-  // Of a workspace's calls, the one past its turn.
-  const phase = (id: WorkspaceId) => [...runs].flatMap((r) => (r.ws === id && r.at !== 'queue' ? [r.at] : []))[0]
+  const { runs, inTurn, phase, call } = createCalls()
+  // The workspaces whose call is past its turn.
   const busy = new Set<WorkspaceId>()
   const freed = new Set<() => void>()
   const boot = Date.now()
   // Its state file's time, which leave sets: a restart of hostd forgets no idle sandbox.
-  const usedAt = (id: WorkspaceId) => statSync(stateFile(nameOf(id)), { throwIfNoEntry: false })?.mtimeMs ?? boot
+  const usedAt = (id: WorkspaceId) => statSync(states.file(nameOf(id)), { throwIfNoEntry: false })?.mtimeMs ?? boot
 
-  // p, or signal's abort before it: what p does goes on.
-  const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
-    new Promise<T>((done, fail) => {
-      const end = () => fail(signal.reason as Error)
-      if (signal.aborted) end()
-      signal.addEventListener('abort', end, { once: true })
-      p.then(done, fail).finally(() => signal.removeEventListener('abort', end))
-    })
   // A place among the max that run: an idle sandbox stops for it, else it waits for a busy one's end.
   // One at a time: a sandbox that place stops is not one that another call has just taken.
   let placing: Promise<unknown> = Promise.resolve()
@@ -141,21 +92,12 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   }
   const leave = (id: WorkspaceId) => {
     busy.delete(id)
-    const f = stateFile(nameOf(id)),
+    const f = states.file(nameOf(id)),
       now = new Date()
     if (existsSync(f)) utimesSync(f, now, now)
     for (const f of freed) f()
     freed.clear()
   }
-
-  const setupIn = (
-    e: SandboxEngine,
-    name: string,
-    at: string,
-    cmd: string,
-    env: Record<string, string>,
-    signal: AbortSignal,
-  ) => e.exec(name, shell(at ? `cd ${quote(at)} && ${cmd}` : cmd), { env, ms: SETUP_MS, signal })
 
   // The project's shared layer: its image with the default branch's files and setup run. From the default branch alone:
   // what a chat writes on its branch gets into no other workspace's sandbox. No call waits for it: docker takes minutes
@@ -231,19 +173,10 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     awake.add(e.url)
     const name = nameOf(w.id)
     const image = settings.effective(w.projectId).sandbox?.image ?? SANDBOX_IMAGE
-    const parts: SetPart[] = [],
-      held: string[] = []
-    for (const x of mods().partsOf(w)) {
-      const now = await treeOf(x.w.dir, tmp)
-      if (!now) throw new HostError('busy', `a merge or a rebase is under way${x.at && ` in ${x.at}`}: finish it first`)
-      const setup = settings.effective(x.w.projectId).sandbox?.setup
-      parts.push({ dir: x.w.dir, at: x.at, tree: now.tree, ...(setup && { setup }) })
-      held.push(...now.held.map((f) => `${x.at}${f}`))
-    }
+    const { parts, held } = await partsNow(w, mods(), settings, tmp)
     const key = sha(e.url, image, ...parts.map((p) => [p.at, p.setup]))
-    let st = fresh ? null : readState(name)
-    if (st && (st.key !== key || !st.trees || !boxes.some((b) => b.name === name))) st = null
-    for (const p of parts) if (st?.trees?.[p.at] && !(await hasTree(p.dir, st.trees[p.at]!))) st = null // git's gc took it
+    const there = boxes.some((b) => b.name === name)
+    let st = await stillGood(fresh ? null : states.read(name), key, there, parts)
     signal.throwIfAborted()
     let build: (() => void) | undefined
     if (!st) {
@@ -252,10 +185,10 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         { layer } = x
       build = x.build
       signal.throwIfAborted()
-      rmSync(stateFile(name), { force: true })
+      states.drop(name)
       await e.create(name, layer?.image ?? image, w.id, l)
       st = { key, trees: layer ? { '': layer.tree } : {}, locks: layer ? { '': layer.locks } : {} }
-      saveState(name, st)
+      states.save(name, st)
     }
     const env = await e.up(name, l)
     if (full.has(e.url)) {
@@ -265,25 +198,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       }
       full.delete(e.url)
     }
-    const { trees = {}, ...rest } = st
-    if (parts.some((p) => trees[p.at] !== p.tree)) {
-      saveState(name, rest) // cut from here on: the next call makes a new one
-      for (const p of parts) await send(e, name, p, trees[p.at] ?? null, tmp, signal)
-      st = { ...rest, trees: Object.fromEntries(parts.map((p) => [p.at, p.tree])) }
-      saveState(name, st)
-    }
-    for (const p of parts) {
-      if (!p.setup) continue
-      const locks = await locksOf(p.dir, p.tree)
-      if (st.locks[p.at] === locks) continue
-      const r = await setupIn(e, name, p.at, p.setup, env, signal)
-      if (r.code !== 0)
-        throw new Error(
-          `the project's sandbox setup failed (${r.timedOut ? 'timed out' : `exit ${r.code}`}): ${p.setup}\n${r.output}`,
-        )
-      st.locks[p.at] = locks
-      saveState(name, st)
-    }
+    await fill(e, name, st, parts, { env, save: (x) => states.save(name, x), tmp, signal })
     build?.()
     return { name, env, held }
   }
@@ -302,11 +217,9 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     for (const r of runs) if (r.ws === id) r.ctl.abort()
     await inTurn(id, async () => {
       await e.remove(nameOf(id))
-      rmSync(stateFile(nameOf(id)), { force: true })
+      states.drop(nameOf(id))
     })
   }
-
-  const why = new Map<WorkspaceId, string>() // a preparation that failed after its call was answered: the next one says it
 
   const api = {
     async sandboxRun(p: Params<'sandbox.run'>): Promise<Result<'sandbox.run'>> {
@@ -322,79 +235,44 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       if (no) throw new HostError('refused', no)
       const bad = names.find((x) => !treePath(x))
       if (bad) throw new HostError('refused', `take: ${bad} is no path inside the workspace, outside .git`)
-      const told = why.get(w.id)
-      if (told) {
-        why.delete(w.id)
-        if (!p.fresh) throw new Error(told) // fresh may be what it asked for
-      }
 
       const e = engine(),
         l = sandboxLimits(c)
-      const began = Date.now(),
-        ms = (p.timeoutSec ?? TIMEOUT_SEC) * 1000
-      const run: Run = { by: s.id, ws: w.id, url: e.url, ctl: new AbortController(), at: 'queue', late: false }
-      runs.add(run)
-      const { signal } = run.ctl
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
-      const work = inTurn(w.id, async (): Promise<Result<'sandbox.run'> | null> => {
-        if (run.late || signal.aborted) return null
-        try {
-          const boxes = await place(w.id, l.max, e, signal)
-          run.at = 'prepare'
-          const { name, env, held } = await prepare(e, boxes, w, l, !!p.fresh, signal)
-          if (run.late || signal.aborted) return null
-          run.at = 'run'
-          const left = Math.min(ms, began + CALL_MS - Date.now())
-          const r = await e.exec(name, shell(p.command), { env, ms: left, signal })
-          if (signal.reason instanceof HostError) throw signal.reason // no room
-          const taken: string[] = [],
-            refused: string[] = []
-          if (r.code !== null)
-            for (const x of names)
-              await Promise.try(() => take(e, name, mods().dirOf(w), x)).then(
-                () => taken.push(x),
-                (err: Error) => refused.push(err.message),
-              )
-          return {
-            state: signal.aborted ? 'stopped' : r.timedOut ? 'timeout' : 'done',
-            code: r.code,
-            output: clean(r.output),
-            ...(taken.length && { taken }),
-            ...(refused.length && { refused: refused.map(clean) }),
-            ...(held.length && { held: held.slice(0, 20) }),
+      return call(
+        { by: s.id, ws: w.id, url: e.url },
+        { ...p, clean },
+        async (run, left): Promise<Result<'sandbox.run'> | null> => {
+          const { signal } = run.ctl
+          try {
+            const boxes = await place(w.id, l.max, e, signal)
+            run.at = 'prepare'
+            const { name, env, held } = await prepare(e, boxes, w, l, !!p.fresh, signal)
+            if (run.late || signal.aborted) return null
+            run.at = 'run'
+            const r = await e.exec(name, shell(p.command), { env, ms: left(), signal })
+            if (signal.reason instanceof HostError) throw signal.reason // no room
+            const taken: string[] = [],
+              refused: string[] = []
+            if (r.code !== null)
+              for (const x of names)
+                await Promise.try(() => take(e, name, mods().dirOf(w), x)).then(
+                  () => taken.push(x),
+                  (err: Error) => refused.push(err.message),
+                )
+            return {
+              state: signal.aborted ? 'stopped' : r.timedOut ? 'timeout' : 'done',
+              code: r.code,
+              output: clean(r.output),
+              ...(taken.length && { taken }),
+              ...(refused.length && { refused: refused.map(clean) }),
+              ...(held.length && { held: held.slice(0, 20) }),
+            }
+          } finally {
+            leave(w.id)
           }
-        } finally {
-          leave(w.id)
-        }
-      }).finally(() => runs.delete(run))
-      const none = (state: 'preparing' | 'waiting' | 'stopped') => ({ state, code: null, output: '' })
-      // Behind a call that prepares the sandbox, this one waits for the same preparation.
-      const waits = () => run.at === 'queue' && phase(w.id) !== 'prepare'
-      const stopped = () => {
-        if (signal.reason instanceof HostError) throw signal.reason
-        return none(signal.aborted ? 'stopped' : waits() ? 'waiting' : 'preparing')
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<null>((done) => {
-        const end = () => {
-          if (run.at === 'run') return
-          run.late = true
-          done(null)
-        }
-        timer = setTimeout(end, Math.max(PREP_MS, CALL_MS - ms))
-        signal.addEventListener('abort', end, { once: true })
-      })
-      try {
-        const r = await Promise.race([work, late])
-        if (r) return r
-        work.catch((err: Error) => void (signal.aborted || why.set(w.id, clean(err.message))))
-        return stopped()
-      } catch (err) {
-        if (signal.aborted) return stopped()
-        throw err instanceof HostError ? err : new Error(clean((err as Error).message))
-      } finally {
-        clearTimeout(timer)
-      }
+        },
+      )
     },
 
     async sandboxList(p: Params<'sandbox.list'>): Promise<Result<'sandbox.list'>> {
