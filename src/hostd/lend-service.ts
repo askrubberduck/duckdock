@@ -37,7 +37,7 @@ export function createLendService(o: {
   redact: (s: string) => string
   boxes: ReturnType<typeof createLendBoxes>
 }) {
-  const { allow, check, full } = o.boxes
+  const { allow, check, started } = o.boxes
   type Cx = {
     source: MachineId
     e: ReturnType<typeof o.boxes.engineOf>
@@ -82,7 +82,7 @@ export function createLendService(o: {
     async up({ name }, { source, e }) {
       check(source, name)
       await e.up(name, allow())
-      await full(source, name)
+      await started(source, name)
       check(source, name)
       return {}
     },

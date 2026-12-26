@@ -95,15 +95,6 @@ export async function fill(
   return st
 }
 
-// p, or signal's abort before it: what p does goes on.
-export const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
-  new Promise<T>((done, fail) => {
-    const end = () => fail(signal.reason as Error)
-    if (signal.aborted) end()
-    signal.addEventListener('abort', end, { once: true })
-    p.then(done, fail).finally(() => signal.removeEventListener('abort', end))
-  })
-
 // A call under way in a workspace: whose, on which engine, how far it is, and what ends it.
 export type Run = {
   by?: SessionId // none: an automation's

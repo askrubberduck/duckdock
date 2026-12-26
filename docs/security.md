@@ -172,7 +172,8 @@ disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts
   ignores stays there, but for the paths that the project's setting names. A file that changed on the source meanwhile
   stays as it is.
 - The executor's human sets the memory and the cores of an environment. The source cannot. So for how many commands
-  run at one time, on battery power or not, and how long an idle environment stays (`src/hostd/lend-boxes.ts`).
+  run at one time, on battery power or not, and how long an idle environment stays (`src/hostd/lend-boxes.ts`,
+  `src/hostd/box-host.ts`).
 - The executor's human sees each environment and can stop or delete it. An environment of a source that is let in no
   more goes.
 - Only the human's own settings choose a project's executor. A repository's file cannot. A chat that only reads runs

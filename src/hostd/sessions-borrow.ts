@@ -1,7 +1,7 @@
 // The commands that a workspace's chats run on another host (remote_run): one environment there for each workspace, one
 // command at a time in it. Its files go there before the command and what changed comes back after it (lend-files.ts); its
 // network is this host's (lend-engine.ts). The other host decides how many run at one time and how long an idle
-// environment stays (lend-boxes.ts).
+// environment stays (box-host.ts).
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
