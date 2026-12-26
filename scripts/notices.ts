@@ -139,6 +139,7 @@ const BUN = [
 // The licence of a package or crate that brings no file with it, from its repository.
 const MISSING: [RegExp, string][] = [
   [/^react-devtools-core /, 'facebook/react/main/LICENSE'],
+  [/^(@rrweb\/|rrweb|rrdom)/, 'rrweb-io/rrweb/main/LICENSE'],
   [/^standardwebhooks /, 'standard-webhooks/standard-webhooks/main/libraries/javascript/LICENSE'],
   [/^werift /, 'shinyoshiaki/werift-webrtc/master/LICENSE'],
   [/^(objc2|block2|dispatch2)\b/, 'madsmtm/objc2/main/LICENSE-MIT.txt'],

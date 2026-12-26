@@ -43,6 +43,7 @@ test('video plays in order: a late frame is waited for, a lost one brings one as
     },
     host: 'local',
     canvas: { getContext: () => ({}) } as unknown as HTMLCanvasElement,
+    page: null,
     look: () => ({ workspace: asWorkspaceId('w'), width: 400, height: 600, touch: true }),
     finger: false,
     state: () => {},

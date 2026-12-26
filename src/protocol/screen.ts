@@ -25,7 +25,9 @@ export const screenSettings = (s: HostSettings['screen']) => ({ agents: 'act' as
 // JSON, or null: none now. tile: one of its tiles. here: a scroll input's n as JSON; the pictures after it show that place.
 // agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it. at: a ScreenSpot as JSON, an
 // at input's answer. pins: a ScreenPins as JSON, of the last pins input, again as they move. logs: a
-// ScreenLogs as JSON.
+// ScreenLogs as JSON. dom: a ScreenDom as JSON, deflated (raw): the page's content, that the viewer draws by itself; while
+// it stands, pictures show its islands alone. null: it stands no more, till a full snapshot. res: a file of that content, or a font, packed as a tile is (screenTile), its
+// name a ScreenRes.
 export const SCREEN_FRAME = {
   state: 0,
   key: 1,
@@ -39,6 +41,8 @@ export const SCREEN_FRAME = {
   at: 9,
   pins: 10,
   logs: 11,
+  dom: 12,
+  res: 13,
 } as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
@@ -136,6 +140,26 @@ export const readScreenTile = (b: Uint8Array) => ({
   name: new TextDecoder().decode(b.subarray(1, 1 + b[0]!)),
   data: b.slice(1 + b[0]!),
 })
+
+// The page's content since the last dom frame, in order. events: rrweb's. A full snapshot begins the content anew.
+export interface ScreenDom {
+  events?: unknown[]
+  rest?: ScreenRest // after them: the page rests
+  base?: { text: string; control: string; mono: string } // with a full snapshot: the host's fonts for what names none
+  doc?: string // with a full snapshot: whose ids they are; a press says it back
+  focus?: number // the element that has it now, by rrweb's id; 0: none
+}
+// How the page stands at rest: the viewer's drawing must agree, else it asks for pictures.
+export interface ScreenRest {
+  boxes: [id: number, x: number, y: number, width: number, height: number][] // of the picture, by rrweb's ids
+  scrolls: [id: number, x: number, y: number][] // all that is not at its start, and the page itself
+  islands: ScreenRect[] // of the picture: what the content does not say (a canvas, a video, an embedded frame)
+}
+// A file by its token, which stands in the content in place of its address; css: a sheet that the page's scripts cannot
+// read. font: a face of the host's own fonts, deflated; left: more faces of it to come.
+export type ScreenRes =
+  | { token: string; type?: string; css?: true }
+  | { font: string; weight: string; style: 'normal' | 'italic'; left: number }
 
 export interface ScreenFrame {
   kind: ScreenFrameKind

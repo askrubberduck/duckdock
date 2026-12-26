@@ -13,3 +13,8 @@ declare module '*.py' {
   const text: string
   export default text
 }
+// rrweb's recorder, which hostd gives to a page (hostd/screen-mirror.ts).
+declare module '*/record.min.js' {
+  const text: string
+  export default text
+}

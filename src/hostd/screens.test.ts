@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inflateRawSync } from 'node:zlib'
 
 import { installedBrowsers } from '../client/browser.ts'
 import { afterAnswer, rpcLine } from '../lines.ts'
@@ -8,6 +9,7 @@ import {
   type ArtifactThread,
   type Project,
   readScreenTile,
+  type ScreenDom,
   type ScreenAhead,
   SCREEN_FRAME,
   type ScreenFrame,
@@ -35,6 +37,11 @@ const PAGE = `<!doctype html><title>Pond</title><style>body{margin:0}button{widt
 <a href="/two" target=_blank style="display:block;height:100px">two</a>
 <script>let n=0;onkeydown=e=>{if(e.key==='F2')setInterval(()=>{b.style.background='#'+(n++%4096).toString(16).padStart(3,'0')},16)}</script>`
 
+// What a viewer that draws the content itself gets: no password, a canvas as an island.
+const SECRET = `<!doctype html><title>Secret</title><style>body{margin:0}button{width:100%;height:50px}canvas{display:block}</style>
+<button onclick="fetch('/did?hatch');this.textContent+='ling'">Hatch</button><canvas width=100 height=50></canvas><input type=password value=quack123><input type=password id=was value=quack123><input type=hidden value=quack123>
+<iframe srcdoc="<input type=password value=quack123>"></iframe><script>was.value=''</script>`
+
 // What a phone scrolls by itself: a header that stays, a map that takes the touches, a list with a scroll of its own.
 const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
 <header style="position:sticky;top:0;height:50px;background:red">top</header><div id=map style="height:150px">map</div>
@@ -50,8 +57,27 @@ test.skipIf(!chrome)(
       port: 0,
       fetch(r) {
         const u = new URL(r.url)
+        if (u.pathname === '/late.svg') {
+          did.push('late') // the first one never ends
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg"><!--late-->'
+          return new Response(
+            did.filter((x) => x === 'late').length > 1
+              ? `${svg}</svg>`
+              : new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(svg)) }),
+            { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' } },
+          )
+        }
         if (u.pathname === '/did') return (did.push(decodeURIComponent(u.search.slice(1))), new Response(''))
-        const page = u.pathname === '/two' ? '<title>Two</title>' : u.pathname === '/long' ? LONG : PAGE
+        const page =
+          u.pathname === '/secret'
+            ? SECRET
+            : u.pathname === '/late'
+              ? '<title>Late</title><img src="/late.svg#a">'
+              : u.pathname === '/two'
+                ? '<title>Two</title>'
+                : u.pathname === '/long'
+                  ? LONG
+                  : PAGE
         return new Response(page, { headers: { 'content-type': 'text/html' } })
       },
     })
@@ -62,7 +88,7 @@ test.skipIf(!chrome)(
     const p = await call<Project>('project.add', { path: dir }),
       ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
 
-    async function look(acks = true, workspace = ws.id, ahead = false) {
+    async function look(acks = true, workspace = ws.id, ahead = false, dom?: string[]) {
       const got: ScreenFrame[] = [],
         v = { got, acks, state: undefined as ScreenState | undefined, over: false, error: undefined as unknown }
       const read = new TransformStream<Uint8Array, Uint8Array>(),
@@ -73,7 +99,7 @@ test.skipIf(!chrome)(
       })
       const say = (x: ScreenInput) => void s.write(rpcLine(x))
       const size = { width: 400, height: 600, touch: false }
-      s.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace, codecs: ['h264'], ahead, ...size } }))
+      s.write(rpcLine({ id: 1, method: 'screen.attach', params: { workspace, codecs: ['h264'], ahead, dom, ...size } }))
       const take = screenFrames()
       let open = false
       void (async () => {
@@ -179,6 +205,51 @@ test.skipIf(!chrome)(
       await until(() => a.over, 5000, 'dropped')
       const c = await look()
       await until(() => c.state?.title === 'Pond' && c.pictures().length > 0, 10_000, 'the same page')
+      // the page's content in place of its pictures, the same for two viewers; a press goes to its element or nowhere
+      const content = (v: { got: ScreenFrame[] }) =>
+        v.got.flatMap((f) =>
+          f.kind === SCREEN_FRAME.dom ? [JSON.parse(inflateRawSync(f.data).toString()) as ScreenDom | null] : [],
+        )
+      const rest = (v: { got: ScreenFrame[] }) => content(v).findLast((x) => x?.rest)?.rest
+      const drawn = [await look(true, ws2.id, false, []), await look(true, ws2.id, false, [])]
+      const [m, m2] = drawn as [(typeof drawn)[0], (typeof drawn)[0]]
+      m.say({ do: 'open', url: `http://127.0.0.1:${site.port}/secret` })
+      const says = (v: typeof m, x: string) => JSON.stringify(content(v)).includes(x)
+      await until(() => drawn.every((v) => says(v, 'Hatch') && rest(v)?.islands.length), 20_000, 'the content')
+      expect(drawn.some((v) => says(v, 'quack123'))).toBe(false)
+      expect(rest(m)).toEqual(rest(m2)!)
+      const id = +/"tagName":"button","attributes":\{[^}]*\},"childNodes":\[[^\]]*\],"id":(\d+)/.exec(
+        JSON.stringify(content(m)),
+      )![1]!
+      const doc = content(m).findLast((x) => x?.doc)!.doc!
+      const press = (el: number, y: number, of = doc) => {
+        m.say({ do: 'pointer', type: 'down', x: 390, y, el: { doc: of, id: el, x: 0.5, y: 0.5 } })
+        m.say({ do: 'pointer', type: 'up', x: 390, y })
+      }
+      press(99_999, 25) // over the button, but aimed at what is gone
+      press(id, 25, 'another') // the same id in the page before
+      press(id, 590) // the button was there as the viewer pressed
+      await until(() => drawn.every((v) => says(v, 'Hatchling')) && did.includes('hatch'), 10_000, 'the press at both')
+      expect(did.filter((x) => x === 'hatch')).toEqual(['hatch'])
+      // a file that a page left while it loaded comes whole the next time
+      const open = (path: string) => m.say({ do: 'open', url: `http://127.0.0.1:${site.port}${path}` })
+      const files = () =>
+        m.got.flatMap((f) =>
+          f.kind === SCREEN_FRAME.res ? [new TextDecoder().decode(readScreenTile(f.data).data)] : [],
+        )
+      open('/late')
+      await until(
+        () => did.includes('late') && says(m, 'late.svg') === false && says(m, 'Late'),
+        10_000,
+        'a page that loads',
+      )
+      await Bun.sleep(500)
+      expect(files().some((x) => x.includes('late'))).toBe(false) // not the part that is there
+      open('/two')
+      await until(() => says(m, 'Two'), 10_000, 'another page')
+      open('/late')
+      await until(() => files().some((x) => x.endsWith('<!--late--></svg>')), 10_000, 'the file')
+      for (const v of drawn) v.end()
       // on a phone this page is shown smaller, whole: a tap lands where the picture shows it
       const size = { do: 'size', width: 400, height: 600 } as const
       n = c.got.length

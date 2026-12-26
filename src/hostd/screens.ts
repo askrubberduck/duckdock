@@ -29,12 +29,16 @@ import { limits } from './limits.ts'
 import type { End } from './splice.ts'
 
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>
-export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' | 'logs' }>
+export type ScreenAct = Exclude<
+  ScreenInput,
+  { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' | 'logs' | 'dom' }
+>
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
-  scroll(to: { y: number; n: number; end: boolean }): void // this viewer's own: it takes no picture till its end
+  scroll(to: { y: number; n: number; end: boolean; el?: { doc: string; id: number } }): void // this viewer's own: it takes no picture till its end
   at(a: ScreenAt): void // what is there: an at frame
+  dom?(on: boolean): void // a page's: its content, or pictures
   logs(on: boolean): void // the page's log too: logs frames; the count of errors goes without it
   pins(list: Extract<ScreenInput, { do: 'pins' }>['list']): void // to follow: pins frames
   end(): void
@@ -43,7 +47,7 @@ export type Clean = <T>(v: T) => T
 export interface Screen {
   // room: whether out may be called with a picture now. A state waits for it too.
   view(
-    takes: Pick<Params<'screen.attach'>, 'codecs' | 'ahead'>,
+    takes: Pick<Params<'screen.attach'>, 'codecs' | 'ahead' | 'dom'>,
     room: () => boolean,
     out: (kind: ScreenFrameKind, data: Uint8Array) => void,
   ): View
@@ -249,6 +253,10 @@ export function createScreens(o: {
             view.logs(x.on)
             continue
           }
+          if (x.do === 'dom') {
+            view.dom?.(x.on)
+            continue
+          }
           if (x.do === 'pins') {
             view.pins(x.list)
             continue
@@ -271,7 +279,7 @@ export function createScreens(o: {
 
   return {
     // The screen, open: what then runs its stream on the viewer's connection.
-    async attach({ workspace, codecs, ahead, device = '', ...size }: Params<'screen.attach'>) {
+    async attach({ workspace, codecs, ahead, dom, device = '', ...size }: Params<'screen.attach'>) {
       const w = o.workspace(workspace)
       if (device) given.set(w.id, device)
       const e = entry(w, size, device),
@@ -279,7 +287,7 @@ export function createScreens(o: {
       try {
         const screen = await e.screen
         if (first && !e.agent) screen.act({ do: 'size', ...size }) // an agent's page keeps the size it works at
-        return (end: End) => void run(e, screen, { codecs, ahead }, end)
+        return (end: End) => void run(e, screen, { codecs, ahead, dom }, end)
       } catch (err) {
         e.views--
         throw err

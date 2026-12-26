@@ -46,6 +46,20 @@ paths:
 - Chrome runs on the host, with a profile for each project (`<home>/screens/<project>`), never the human's own. hostd
   never turns its sandbox off and opens no port: CDP goes over a pipe, and hostd itself answers the helper page's
   request. A host with no Chrome is kind `browser`. A host whose sandbox cannot start is kind `sandbox`.
+- There is one page, the host's. The human and the agent always see the same one. Never open a second browser for a
+  viewer.
+- A viewer that says `dom` draws the page from its content: rrweb's events, not pictures. `src/hostd/screen-mirror-page.ts`
+  runs in the page, `src/hostd/screen-mirror.ts` has a queue for each viewer, `src/app/screen-dom.ts` draws. The protocol
+  of it names no CDP: another engine can speak it.
+- Never lose or reorder an event of the content. A queue that is too long is dropped whole, and a new snapshot follows.
+- Chrome draws pictures only while a viewer needs one (`pictures`): no content yet, islands, or a drawing that differs.
+- An address in the content is a token (`duckdock-res:`), and its file follows. The host's fonts follow too, as `dd <family>`:
+  with other fonts the lines break elsewhere.
+- At rest the viewer compares its boxes with the host's (`ScreenRest`). If they differ, it asks for pictures.
+- A press carries the element it was aimed at (`el`) and its document: each document counts its ids anew. If the element is
+  gone or covered, or the page is another one, the press goes nowhere.
+- The page can call the recorder's binding with anything. Check the shape of each word, and bound what it queues.
+- A file that still loads waits for its end: Chrome would give the part that is there.
 - A viewer has a raw connection of its own (`screen.attach`). It sends nothing before the answer: hostd cuts a
   connection that does. It acks each frame. Past the limit on the way, only the newest picture waits.
 - Each viewer has its own encoder, so a slow viewer never breaks another one's chain of delta frames.
