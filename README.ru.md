@@ -323,6 +323,7 @@ brew upgrade askrubberduck/tap/duckdock          # Linux
 
 Эти страницы на английском:
 
+- [docs/architecture.md](docs/architecture.md): как устроен duckdock, в диаграммах.
 - [docs/hosts.md](docs/hosts.md): хосты, инструменты, логины через хост, доступ к GitHub и почему не `ssh -A`.
 - [docs/factory.md](docs/factory.md): шаги, которые проект добавляет к линии фабрики.
 - [docs/remote.md](docs/remote.md): удалённая панель для телефона и Remote Control на claude.ai. Страница говорит, что

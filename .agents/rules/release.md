@@ -11,9 +11,11 @@ paths:
 
 ## Run it
 
-1. Run one `bun run test:all` on `main`.
-2. Install every platform's packages: `bun install --os='*' --cpu='*'`.
-3. Run `scripts/release.sh X.Y.Z <notes>`. Put `--dry-run` first, before the version, to print the commands only.
+1. Read the changes since the last tag. Compare them with the diagrams of `docs/architecture.md`. If a diagram is out of
+   date, fix it on `main` first, with a `docs` PR.
+2. Run one `bun run test:all` on `main`.
+3. Install every platform's packages: `bun install --os='*' --cpu='*'`.
+4. Run `scripts/release.sh X.Y.Z <notes>`. Put `--dry-run` first, before the version, to print the commands only.
 
 `release.sh` refuses in these conditions:
 - outside the main checkout (the first entry of `git worktree list`);

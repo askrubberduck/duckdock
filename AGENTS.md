@@ -49,6 +49,10 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   open. Read its "Rules for code" before you touch secrets, paths, commands, the agent's methods or a project's own
   settings. A PR that moves a boundary changes it too. Write there only a limit that the human accepted. Tell the
   human about a new gap. Do not publish it.
+- [docs/architecture.md](docs/architecture.md) shows the processes, the data and the main flows in diagrams. A PR that
+  changes a process, a link between hosts, a chat state, the factory line or the order of a flow changes its diagram too.
+  Draw only what changes rarely: no file names, limits, counts or full lists. `src/protocol/architecture.test.ts`
+  compares the states, the line and the methods with the code. It cannot check the rest.
 
 ## Code rules
 

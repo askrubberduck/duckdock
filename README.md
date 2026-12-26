@@ -324,6 +324,7 @@ push is lost. An uninstall keeps this folder.
 
 ## Read next
 
+- [docs/architecture.md](docs/architecture.md): how duckdock is built, in diagrams.
 - [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
 - [docs/factory.md](docs/factory.md): the steps that a project adds to the factory line.
 - [docs/remote.md](docs/remote.md): the remote panel for a phone and Remote Control on claude.ai. It tells what a paired
