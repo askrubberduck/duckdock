@@ -127,7 +127,7 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 
 ## Sandboxes
 
-A sandbox runs a chat's commands, not the agent. It is off by default. The README's "Sandboxes" section tells how to
+A sandbox runs a chat's commands or an automation's command, not the agent. It is off by default. The README's "Sandboxes" section tells how to
 use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbox-files.ts`, `src/hostd/egress.ts`):
 
 - The container runs under gVisor on Linux. On a Mac and in Docker Desktop, it runs in Docker's VM. It has no root, no
@@ -143,7 +143,8 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 - The agent stays on the host, with your files and logins.
 - While the internet is on, the code can send the repository's content out.
 - A file with a secret's name that the repository already has goes in.
-- The chats of one workspace share one sandbox.
+- The chats of one workspace share one sandbox. Each run of an automation has its own, and duckdock deletes it after the
+  run.
 
 ## Commands on another host
 
@@ -234,6 +235,9 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   you, and the next scheduled run is skipped meanwhile.
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
   folder that you named, or in a folder that hostd keeps for the automation.
+- You can put a command of an automation in a sandbox, with its check. It then gets a copy of the project's files and none
+  of the project's secrets. Its changes are dropped. If the host has no sandboxes, the run fails: it never goes to the
+  host instead.
 - A command gets the event as a file. No part of the event goes into the text of a command.
 - An automation can write to one chat of yours on one host. The message is your own text. It never
   answers, declines or dismisses what waits for you: it waits for the chat's turn, or the run is skipped. It does not

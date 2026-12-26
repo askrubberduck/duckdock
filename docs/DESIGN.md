@@ -983,7 +983,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - Runs (`.au-log`): one line an event, with how many went well. It opens to a line for each host and project. Events in
   a row with the same skip fold into one line with their count.
 - Form (`.au-form`): a dialog up to 600px. The task box holds the model and permission chips. Hosts, projects and
-  scripts are `Toggles`. The last line says what will happen (`.au-sum`), or which field is empty.
+  scripts are `Toggles`. A command has the switch "In a sandbox": its hint says what the command loses, and a `--warn`
+  line names the hosts whose sandboxes are off. The last line says what will happen (`.au-sum`), or which field is empty.
 - Rail: its own group after Work, Factory and Feed: the page's row with how many need the human, then the next four.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
   runs, where enter opens a run's chat. `r` runs it, `o` turns it on or off, `d` deletes it after a question. A draft

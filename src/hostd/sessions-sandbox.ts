@@ -6,10 +6,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writ
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
+import { asWorkspaceId } from '../ids.ts'
 import type { Lifetime } from '../lifetime.ts'
 import {
   HostError,
   type Params,
+  type Project,
   type ProjectId,
   type Result,
   SANDBOX_IMAGE,
@@ -26,7 +28,7 @@ import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
-import { dockerEngine, type SandboxBox, type SandboxEngine, sha } from './sandbox-docker.ts'
+import { dockerEngine, type SandboxBox, type SandboxEngine, type SandboxExec, sha } from './sandbox-docker.ts'
 import { hasTree, locksOf, send, take } from './sandbox-files.ts'
 import {
   boxStates,
@@ -34,12 +36,16 @@ import {
   fill,
   orAbort,
   partsNow,
+  type Run,
   setupIn,
   shell,
   type State,
   stillGood,
 } from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
+
+// A command in an automation's sandbox: with env, within ms.
+export type InSandbox = (command: string, ms: number, env: Record<string, string>) => Promise<SandboxExec>
 
 export function createSandbox(cx: Deps, mods: () => Ctx) {
   const { db, home, must, settings, redact } = cx
@@ -315,6 +321,50 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       await drop(mods().mustWs(p.workspace).id)
       return {}
     },
+
+    // An automation's run (automation-actions.ts): f in a new sandbox with the project's files as git sees them now. It
+    // goes as f ends, with all that f changed.
+    async sandboxOnce<T>(p: Project, f: (box: InSandbox) => Promise<T>): Promise<T> {
+      const c = conf()
+      if (!c?.on) throw new HostError('refused', 'sandboxes are off on this host: turn them on in its settings')
+      const w: Workspace = {
+        id: asWorkspaceId(`auto${randomBytes(8).toString('hex')}`),
+        projectId: p.id,
+        name: p.name,
+        repoPath: p.path,
+        dir: p.path,
+        mode: 'worktree',
+        branch: null,
+        baseBranch: null,
+      }
+      mods().holdsHome(w)
+      const e = engine(),
+        l = sandboxLimits(c),
+        name = nameOf(w.id)
+      const run: Run = { ws: w.id, url: e.url, ctl: new AbortController(), at: 'queue', late: false },
+        { signal } = run.ctl
+      runs.add(run)
+      try {
+        const boxes = await place(w.id, l.max, e, signal)
+        run.at = 'prepare'
+        const { env } = await prepare(e, boxes, w, l, true, signal)
+        run.at = 'run'
+        return await f(async (command, ms, extra) => {
+          const r = await e.exec(name, shell(command), { env: { ...env, ...extra }, ms, signal })
+          signal.throwIfAborted()
+          return r
+        })
+      } catch (err) {
+        if (!signal.aborted) throw err
+        if (signal.reason instanceof HostError) throw signal.reason // no room: err blames what it cut
+        throw new HostError('refused', 'the sandbox stopped: sandboxes were turned off or moved')
+      } finally {
+        await e.remove(name).catch(complain) // the sweep takes it then
+        states.drop(name)
+        leave(w.id)
+        runs.delete(run)
+      }
+    },
   }
 
   // Each minute: what is idle stops, what lost its workspace goes, and so does all once the human turned it off or
@@ -337,7 +387,8 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         idle = w && !busy.has(w.id) ? Date.now() - usedAt(w.id) : 0
       if (!b.workspace) {
         if (!building.size) await e.remove(b.name) // a layer that a stop of hostd cut
-      } else if (!w || w.archivedAt || idle > limits.sandboxKeepMs) await drop(b.workspace, e)
+      } else if ([...runs].some((r) => !r.by && r.ws === b.workspace)) continue // an automation's: its run ends it
+      else if (!w || w.archivedAt || idle > limits.sandboxKeepMs) await drop(b.workspace, e)
       else if (b.up && idle > limits.sandboxIdleMs) await inTurn(w.id, () => e.down(b.name))
     }
   }
@@ -350,7 +401,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   const noRoom = () =>
     new HostError(
       'refused',
-      "the disk under the sandboxes is almost full: pass fresh to drop this sandbox's files, or ask the human to free space",
+      "the disk under the sandboxes is almost full: the human frees space, or a chat passes fresh to drop its sandbox's files",
     )
   async function guardOne(url: string) {
     const e = engineOf(url)

@@ -1,14 +1,16 @@
 // What an automation's run does in its place: the check, then a chat, a message, a ticket or a command.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
 import type { Automation, AutomationExec, AutomationRun, Project, ProjectId, RunSkip } from '../protocol.ts'
+import { quote } from '../shell-words.ts'
 import { ridOf, type RunChat } from './automation-chats.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts'
 import type { Db } from './db.ts'
 import { limits } from './limits.ts'
-import { namedRun, runSteps } from './scripts.ts'
+import { namedRun, runSteps, stepsBy } from './scripts.ts'
 import { expandHome } from './sessions-projects.ts'
+import type { InSandbox } from './sessions-sandbox.ts'
 import type { Check, Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
@@ -58,20 +60,38 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     }
   }
 
+  const stepsOf = (x: AutomationExec, p: Project) =>
+    'scripts' in x
+      ? namedRun(settings, p.id, x.scripts)
+      : { shell: settings.shell(p.id), steps: [{ name: 'command', command: x.command, secrets: true }] }
+  const eventOf = (r: AutomationRun) => JSON.stringify({ source: r.source, key: r.key, at: r.at })
+
+  type Exec = (x: AutomationExec, p: Project, r: AutomationRun, ms: number) => ReturnType<typeof runSteps>
   // The event goes as a file, never into the command's text.
-  async function exec(x: AutomationExec, p: Project, r: AutomationRun, ms: number) {
+  const onHost: Exec = async (x, p, r, ms) => {
     const file = join(home, 'tmp', `event-${r.id}.json`)
-    writeFileSync(file, JSON.stringify({ source: r.source, key: r.key, at: r.at }), { mode: 0o600 })
+    writeFileSync(file, eventOf(r), { mode: 0o600 })
     try {
-      const { shell, steps } =
-        'scripts' in x
-          ? namedRun(settings, p.id, x.scripts)
-          : { shell: settings.shell(p.id), steps: [{ name: 'command', command: x.command, secrets: true }] }
+      const { shell, steps } = stepsOf(x, p)
       return await runSteps(settings, p.id, shell, steps, p.path, ms, ms, { DUCKDOCK_EVENT: file })
     } finally {
       rmSync(file, { force: true })
     }
   }
+  // The same in a sandbox: it has none of the project's secrets. A shell there writes the event's file.
+  const EVENT = '/tmp/duckdock-event.json'
+  const inBox =
+    (box: InSandbox): Exec =>
+    (x, p, r, ms) =>
+      stepsBy(stepsOf(x, p).steps, p.path, ms, ms, settings.redact, async (s, cwd, left) => {
+        const at = `cd ./${quote(relative(p.path, cwd))}`
+        const { code, output } = await box(
+          `printf %s "$EVENT_JSON" >"$DUCKDOCK_EVENT"; unset EVENT_JSON; ${at} && exec sh -c ${quote(s.command)}`,
+          left,
+          { DUCKDOCK_EVENT: EVENT, EVENT_JSON: eventOf(r) },
+        )
+        return { code, out: output }
+      })
 
   // A git project's chat gets a worktree of its own; another's goes to the project's folder.
   async function chat(
@@ -90,9 +110,8 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
     }
   }
 
-  return async function act(a: Automation, r: AutomationRun): Promise<RunPatch | { chat: RunChat } | null> {
-    let at: Promise<Project> | undefined // a message needs none: no folder is made for it
-    const project = () => (at ??= projectAt(a, r))
+  type End = RunPatch | { chat: RunChat } | null
+  async function work(a: Automation, r: AutomationRun, project: () => Promise<Project>, exec: Exec): Promise<End> {
     if (a.check) {
       const { tail, failed } = await exec(a.check, await project(), r, limits.automationCheckMs)
       if (failed?.code === NO_WORK) throw new Skip('nothing')
@@ -128,5 +147,14 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
         return failed ? broke(failed, tail) : { state: 'ok', note: tail }
       }
     }
+  }
+
+  return async function act(a: Automation, r: AutomationRun): Promise<End> {
+    if (a.action.kind === 'run' && a.action.sandbox) {
+      const p = await projectAt(a, r)
+      return sessions.sandboxOnce(p, (box) => work(a, r, async () => p, inBox(box))) // the check goes there too
+    }
+    let at: Promise<Project> | undefined // a message needs none: no folder is made for it
+    return work(a, r, () => (at ??= projectAt(a, r)), onHost)
   }
 }

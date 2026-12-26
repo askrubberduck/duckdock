@@ -59,7 +59,7 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
     err: listed?.v ? '' : !s ? t('kits.sourceUnknown') : up ? (listed?.err ?? '') : t('chat.hostOffline', { host: s }),
     // the list of a source that is down is the last one: nothing changes it
     live: up && !listed?.stale,
-    machines: known.flatMap((k) => (k.machine ? [{ host: k.name, id: k.machine }] : [])),
+    machines: known.flatMap((k) => (k.machine ? [{ host: k.name, id: k.machine, group: k.group }] : [])),
     groups: useGroups(s),
   }
 }

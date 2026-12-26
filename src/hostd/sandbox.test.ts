@@ -2,14 +2,14 @@
 // with SANDBOX_TESTS (CI) it fails instead.
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { asWorkspaceId } from '../ids.ts'
-import type { Result, Session, Workspace } from '../protocol.ts'
+import { asAutomationId, asWorkspaceId } from '../ids.ts'
+import type { Automation, Result, Session, Workspace } from '../protocol.ts'
 import { egress } from './egress.ts'
 import { git, gitDirs } from './git.ts'
 import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
@@ -228,6 +228,72 @@ test.skipIf(!ready)(
       await until(async () => !(await mine.boxes()).length && !(await layers(id)), 20_000, 'all gone')
     } finally {
       Object.assign(limits, keep)
+      await dockerEngine({ id: readFileSync(join(dir, 'sandbox/id'), 'utf8'), engine: '', home }).clear()
+    }
+  },
+  180_000,
+)
+
+// The break: a command that the human put in a sandbox runs on the host, sees its secrets or files, or leaves changes.
+test.skipIf(!ready)(
+  'an automation’s command in a sandbox never reaches the host',
+  async () => {
+    const src = await repo({ 'a.txt': '1\n', 'sub/b.txt': 'b\n' }),
+      dir = await temp()
+    await git(src, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
+    writeFileSync(join(src, 'a.txt'), '2\n')
+    writeFileSync(join(src, '.env'), 'KEY=1\n')
+    const c = await client((await start(dir)).path)
+    const p = await c.call('project.add', { path: src })
+    await c.call('settings.labs', { board: true, artifacts: true, automations: true })
+    const command = `echo x >made; cat ../a.txt; ls ../.env ${src} 2>&1 | grep -c "No such"; grep -c manual "$DUCKDOCK_EVENT"; test "$PASS" || echo bare`
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: {
+        env: { PASS: 'shown' },
+        sandbox: { image: 'alpine:3.23' },
+        scripts: {
+          run: { look: { command, cwd: 'sub' }, slow: { command: 'sleep 60' }, idle: { command: 'exit 75' } },
+        },
+      },
+    })
+    const id = asAutomationId(crypto.randomUUID())
+    const run = async (script: string, check?: string) => {
+      const n = (await runs()).length
+      const a: Automation = {
+        id,
+        name: 'n',
+        on: true,
+        sources: [],
+        hosts: { kind: 'all' },
+        places: [{ kind: 'repo', origin: 'git@example.com:team/app.git' }],
+        ...(check && { check: { scripts: [check] } }),
+        action: { kind: 'run', exec: { scripts: [script] }, sandbox: true },
+      }
+      await c.call('automation.sync', { automations: [a] })
+      await c.call('automation.run', { id })
+      return () => until(async () => (await runs()).slice(0, -n || undefined).find((r) => r.endedAt), 60_000, script)
+    }
+    const runs = async () => (await c.call<Result<'automation.runs'>>('automation.runs', { id })).runs
+    const off = await (await run('look'))()
+    expect([off.state, off.note]).toEqual(['error', 'sandboxes are off on this host: turn them on in its settings'])
+    const sandbox = (on: boolean) => c.call('settings.setHost', { patch: { sandbox: { on, memory: 1, cpus: 1 } } })
+    await sandbox(true)
+    try {
+      expect(await (await run('look'))()).toMatchObject({ state: 'ok', note: '2\n2\n1\nbare' })
+      expect(existsSync(join(src, 'sub/made'))).toBe(false)
+      expect(await (await run('look', 'idle'))()).toMatchObject({ state: 'skipped', skip: 'nothing' })
+      const mine = dockerEngine({ id: readFileSync(join(dir, 'sandbox/id'), 'utf8'), engine: '', home })
+      expect(await mine.boxes()).toEqual([])
+      // it lives through the sweep, though no workspace has it, and ends as the human turns the sandboxes off
+      const end = await run('slow')
+      await until(async () => (await mine.boxes()).some((b) => b.up), 30_000, 'its sandbox')
+      await Bun.sleep(limits.sandboxTickMs * 3)
+      expect((await runs())[0]!.state).toBe('running')
+      await sandbox(false)
+      expect(await end()).toMatchObject({ state: 'error', note: expect.stringContaining('the sandbox stopped') })
+      await until(async () => !(await mine.boxes()).length, 20_000, 'all gone')
+    } finally {
       await dockerEngine({ id: readFileSync(join(dir, 'sandbox/id'), 'utf8'), engine: '', home }).clear()
     }
   },
