@@ -71,9 +71,7 @@ import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
-import { createLendBoxes } from './lend-boxes.ts'
-import { createLendLink } from './lend-link.ts'
-import { createLendService, lendState } from './lend-service.ts'
+import { createLend } from './lend.ts'
 import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
@@ -759,18 +757,16 @@ export async function startServer(
     log: folderLog,
   })
   life.add(folders.stop)
-  const lendBoxes = createLendBoxes({ home, lend: () => settings.host().lend, log: folderLog })
-  lendBoxes.sweep(life)
-  const lend = createLendLink<Sock>({
+  const lend = createLend<Sock>({
+    home,
+    life,
     machine: () => library.state().id,
     lend: () => settings.host().lend,
     way: wayTo,
     raw,
-    serve: createLendService({ home, redact, boxes: lendBoxes }),
+    redact,
     log: folderLog,
   })
-  life.add(lend.stop)
-  lend.sync()
   const folderEngine = createMutagen({
     home,
     files: mutagenFiles,
@@ -1115,18 +1111,6 @@ export async function startServer(
     }),
     ...folders.handlers,
     ...lend.handlers,
-    'lend.check': async ({ executor }) => lendState(await lend.open(executor)),
-    'lend.status': async () => {
-      const { lend: l } = settings.host()
-      return {
-        machine: library.state().id,
-        hostname: hostname().replace(/\.(local|lan)$/, ''),
-        ...(l && { lend: l }),
-        ...(l?.on ? await lendBoxes.status() : { boxes: [] }),
-      }
-    },
-    'lend.stop': async ({ machine, name }) => (await lendBoxes.stop(machine, name), {}),
-    'lend.drop': async ({ machine, name }) => (await lendBoxes.drop(machine, name), {}),
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({

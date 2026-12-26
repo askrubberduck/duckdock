@@ -5,8 +5,8 @@ import type { LendSettings, MachineId } from '../settings-schema.ts'
 import type { SandboxEngineState } from './sandbox.ts'
 
 // HostSettings.lend's values where the human set none. memory: GB.
-export const LEND_DEFAULTS = { memory: 8, cpus: 4, max: 1, battery: false, keepDays: 7 } as const
-export type LendLimits = { memory: number; cpus: number; max: number; battery: boolean; keepDays: number }
+const LEND_DEFAULTS = { memory: 8, cpus: 4, max: 1, battery: false, keepDays: 7 } as const
+type LendLimits = { memory: number; cpus: number; max: number; battery: boolean; keepDays: number }
 export const lendLimits = (s: LendSettings | undefined): LendLimits => ({
   memory: s?.memory ?? LEND_DEFAULTS.memory,
   cpus: s?.cpus ?? LEND_DEFAULTS.cpus,

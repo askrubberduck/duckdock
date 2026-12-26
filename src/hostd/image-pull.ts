@@ -2,6 +2,7 @@
 // downloads nothing itself. With no login: a private image is refused by its registry, and the error says so.
 import { z } from 'zod'
 
+import type { ImageParts } from '../params-lend-schema.ts'
 import { parse } from '../settings-schema.ts'
 
 const LIST = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json',
@@ -16,9 +17,7 @@ const index = z.object({
   ),
 })
 const manifest = z.object({ mediaType: z.string().optional(), config: blob, layers: z.array(blob).max(200) })
-type Part = { digest: string; size: number }
-// What an image is made of, as it crosses to an executor (params-lend-schema.ts).
-export type ImageParts = { mediaType: string; manifest: Part; config: Part; layers: Part[] }
+type Part = ImageParts['config']
 
 // node:26, ghcr.io/owner/name@sha256:… → where it lies, as docker reads a name.
 function refOf(image: string) {

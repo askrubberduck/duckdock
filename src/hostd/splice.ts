@@ -33,7 +33,47 @@ export async function splice(a: End, b: End, stallMs?: number) {
   b.kill()
 }
 
-// The same with each way on its own: one that ends leaves the other open. A cut of either ends both.
+const MAX_LINE = 1 << 20
+// A stream's bytes, taken a line or a count at a time. rest: those that are left.
+export function taker(read: AsyncIterable<Uint8Array>) {
+  const it = read[Symbol.asyncIterator]()
+  let left: Uint8Array = new Uint8Array(0)
+  const more = async () => {
+    const b = await it.next()
+    if (b.done) throw new Error('the stream ended early')
+    return b.value
+  }
+  async function* take(n: number) {
+    while (n > 0) {
+      if (!left.length) left = await more()
+      const b = left.subarray(0, n)
+      left = left.subarray(b.length)
+      n -= b.length
+      yield b
+    }
+  }
+  return {
+    take,
+    async line() {
+      const parts: Uint8Array[] = []
+      for (let size = 0; size <= MAX_LINE;) {
+        if (!left.length) left = await more()
+        const i = left.indexOf(10)
+        parts.push(i < 0 ? left : left.subarray(0, i))
+        size += left.length
+        left = i < 0 ? left.subarray(left.length) : left.subarray(i + 1)
+        if (i >= 0) return Buffer.concat(parts).toString()
+      }
+      throw new Error('a line too long')
+    },
+    rest: async function* () {
+      if (left.length) yield left
+      yield* { [Symbol.asyncIterator]: () => it }
+    },
+  }
+}
+
+// As splice, but with each way on its own: one that ends leaves the other open. A cut of either ends both.
 export async function through(a: End, b: End) {
   const one = async (from: End, to: End) => {
     for await (const x of from.read) await to.write(x)

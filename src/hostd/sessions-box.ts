@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { HostError, type SessionId, type Workspace, type WorkspaceId } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
+import { turns } from './in-turn.ts'
 import type { SandboxEngine } from './sandbox-docker.ts'
 import { hasTree, locksOf, type Part, send, treeOf } from './sandbox-files.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -115,14 +116,7 @@ export type Run = {
 type None = { state: 'preparing' | 'waiting' | 'stopped'; code: null; output: '' }
 export function createCalls() {
   const runs = new Set<Run>()
-  // One thing at a time in each workspace's box.
-  const tails = new Map<WorkspaceId, Promise<unknown>>()
-  function inTurn<T>(id: WorkspaceId, f: () => Promise<T>): Promise<T> {
-    const next = (tails.get(id) ?? Promise.resolve()).then(f)
-    const tail: Promise<unknown> = next.catch(() => {}).finally(() => void (tails.get(id) === tail && tails.delete(id)))
-    tails.set(id, tail)
-    return next
-  }
+  const inTurn = turns<WorkspaceId>() // a workspace's box
   // Of a workspace's calls, the one past its turn.
   const phase = (id: WorkspaceId) => [...runs].flatMap((r) => (r.ws === id && r.at !== 'queue' ? [r.at] : []))[0]
   const why = new Map<WorkspaceId, string>() // a preparation that failed after its call was answered: the next one says it

@@ -165,10 +165,11 @@ disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts
   of the executor's own.
 - The project goes there as git sees it, without the files that hold a secret by their name. The `.env` files go only if
   the project's setting says so. They then lie on the executor's disk until the environment goes
-  (`src/hostd/lend-files.ts`).
-- What a command changed comes back into the workspace. The source checks each path. Nothing goes into `.git`, through a
-  link or out of the workspace. No link that leads out or into `.git` comes back. What git ignores stays there, but for
-  the paths that the project's setting names. A file that changed on the source meanwhile stays as it is.
+  (`src/hostd/lend-scan.ts`).
+- What a command changed comes back into the workspace. The source checks each path (`src/hostd/lend-files.ts`). Nothing
+  goes into `.git`, through a link or out of the workspace. No link that leads out or into `.git` comes back. What git
+  ignores stays there, but for the paths that the project's setting names. A file that changed on the source meanwhile
+  stays as it is.
 - The executor's human sets the memory and the cores of an environment. The source cannot. So for how many commands
   run at one time, on battery power or not, and how long an idle environment stays (`src/hostd/lend-boxes.ts`).
 - The executor's human sees each environment and can stop or delete it. An environment of a source that is let in no

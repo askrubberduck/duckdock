@@ -54,11 +54,11 @@ type Port = {
   dropLimit: (id: SessionId) => void
 }
 
-// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 // What a chat's instructions say of the project's other host.
 const remoteRules = ({ host, commands }: { host: string; commands: string[] }) =>
   `The human wants this project's long commands to run on the host ${host}, not here: use duckdock's remote_run tool for them.${commands.length ? ` These always go there: ${commands.map((c) => `\`${c}\``).join(', ')}, with other arguments too.` : ''} If ${host} does not answer, remote_run fails at once: decide then whether to run the command here, and say so.`
 
+// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, must, redact, broadcast } = cx
   const {

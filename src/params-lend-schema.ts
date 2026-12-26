@@ -31,6 +31,8 @@ const image = chars(1, 300),
   ),
   size = z.number().int().min(0),
   part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size })
+const imageParts = P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) })
+export type ImageParts = z.infer<typeof imageParts> // what an image is made of
 export const lendAsk = z.discriminatedUnion(
   'op',
   [
@@ -38,10 +40,7 @@ export const lendAsk = z.discriminatedUnion(
     // held until the stream ends: a place among the commands that run there. project: what its human sees of it
     op('place', { name, project: chars(1, 300) }),
     // then the image's bytes (hostd/image-pull.ts)
-    op('load', {
-      image,
-      parts: P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) }),
-    }),
+    op('load', { image, parts: imageParts }),
     op('create', { name, image, dir }),
     op('up', { name }),
     op('remove', { name }),
@@ -52,7 +51,6 @@ export const lendAsk = z.discriminatedUnion(
       argv: z.array(z.string()).min(1).max(1000),
       env: z.record(z.string().regex(/^[A-Za-z_]\w*$/), z.string()),
       ms: size.max(24 * 3_600_000),
-      keep: size.max(7 << 20).optional(),
       stdin: size.optional(),
     }),
     // then stdin's bytes; after the answer, what argv writes

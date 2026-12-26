@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { Lifetime } from '../lifetime.ts'
 import { HostError, type LendRow, lendLimits, letsIn, type MachineId } from '../protocol.ts'
 import { type LendSettings, machineId, parse } from '../settings-schema.ts'
+import { turns } from './in-turn.ts'
 import { lendDocker } from './lend-docker.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
@@ -73,9 +74,9 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
   }
 
   // One at a time, in the order they came. An idle one stops for the new one.
-  let placing: Promise<unknown> = Promise.resolve()
-  function place(m: MachineId, name: string, project: string, cut: AbortSignal) {
-    const next = placing.then(async () => {
+  const placing = turns<'place'>()
+  const place = (m: MachineId, name: string, project: string, cut: AbortSignal) =>
+    placing('place', async () => {
       cut.throwIfAborted()
       if (!lim().battery && (await onBattery()))
         throw new HostError('refused', 'that host runs on its battery, and takes no command then')
@@ -104,9 +105,6 @@ export function createLendBoxes(o: { home: string; lend: () => LendSettings | un
         throw err
       }
     })
-    placing = next.catch(() => {})
-    return next
-  }
   // Before and after what runs in one: it has a place, and nothing here ended it.
   function check(m: MachineId, name: string) {
     const h = held.get(key(m, name))
