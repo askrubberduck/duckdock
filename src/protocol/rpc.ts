@@ -19,6 +19,7 @@ import type { FolderMethods } from './rpc-folders.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
+import type { LendMethods } from './rpc-lend.ts'
 import type { ScreenMethods } from './rpc-screen.ts'
 import type { SessionMethods } from './rpc-session.ts'
 import type { WorkspaceMethods } from './rpc-workspace.ts'
@@ -38,6 +39,7 @@ interface Methods
     HubMethods,
     KitMethods,
     FolderMethods,
+    LendMethods,
     ScreenMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
@@ -192,6 +194,10 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'term.kill',
   'tool.terminal',
   'tool.terminalDone',
+  // Commands on another host: the connection between the two hostds, and a call to any alias of this host's.
+  'lend.join',
+  'lend.use',
+  'lend.check',
   // A folder's stream, the hub that gets it from this machine, and the folders open here: between hostds, and the human's
   // own client.
   'folders.pipe',

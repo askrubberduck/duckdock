@@ -274,6 +274,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     return boxes.get(host) ?? boxes.set(host, seeded()).get(host)!
   }
 
+  const noLink = (): never => {
+    throw new Error('no other hosts in mock mode')
+  }
   const api = {
     'sandbox.list': (host) => {
       const c = hostSettings.get(host)?.sandbox
@@ -294,6 +297,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'sandbox.run': () => {
       throw new Error('no agents in mock mode')
     },
+    'lend.join': noLink,
+    'lend.use': noLink,
+    'lend.check': () => ({ state: 'ready' as const, version: '29.1.3' }),
     'host.bootstrap': (host, p) => ({
       ...cx.call(host, 'host.info', {}),
       projects: p.chatsOnly ? [] : cx.call(host, 'project.list', {}),

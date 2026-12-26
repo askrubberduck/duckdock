@@ -36,6 +36,8 @@ export const limits = {
   folderCheckMs: 2000, // how often a folder with an open stream is checked to be still there; read at start
   folderProbeMs: 5000, // how long a synced folder's disk has to answer (folder-place.ts)
   mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
+  lendIdleMs: 10 * 60_000, // a source's connection to an executor without a stream so long ends (lend-link.ts)
+  lendRetryMs: 1000, // an executor's first wait to call a source again (lend-link.ts); it doubles up to 30 s
   sandboxTickMs: 60_000, // how often the sandboxes are looked at (sessions-sandbox.ts); read at start
   sandboxIdleMs: 15 * 60_000, // one without a command so long stops
   sandboxKeepMs: 7 * 24 * 3_600_000, // and one without a command so long goes

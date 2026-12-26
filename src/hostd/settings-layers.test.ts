@@ -509,6 +509,12 @@ test('layers: each value from its highest layer, and from names that layer; a re
     expect(effective({ sandbox: { on: true, memory: 8 } }, { sandbox: { image: 'node:26' } }).sandbox).toEqual({
       image: 'node:26',
     })
+    // nor does it send a command to another host
+    const borrow = { executor: { machine: '11111111-1111-4111-8111-111111111111', name: 'box' }, commands: ['make'] }
+    const dropped: string[] = []
+    expect(checkProject({ borrow }, 'project', dropped).borrow).toBeUndefined()
+    expect(dropped).toHaveLength(1)
+    expect(checkProject({ borrow }, 'local').borrow?.commands).toEqual(['make'])
     for (const k of ['on', 'engine', 'memory', 'network'])
       expect(() => checkProject({ sandbox: { [k]: 1 } })).toThrow(`unknown setting project.sandbox.${k}`)
     const file = { branchPrefix: 'file/', factory: { proposals: 3, heldDays: 3 } },
