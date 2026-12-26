@@ -317,15 +317,6 @@
 .prep-main .grp + .grp {
   margin-top: var(--sp-2);
 }
-.prep-main .grp-h .chev {
-  display: inline-block;
-  width: 12px;
-  color: var(--fg-muted);
-  transition: transform var(--dur) var(--ease);
-}
-.prep-main .grp-h[aria-expanded="true"] .chev {
-  transform: rotate(90deg);
-}
 .prep-main .alias.na .nm {
   color: var(--fg-faint);
 }

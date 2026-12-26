@@ -921,10 +921,6 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 .decision details > summary .chev {
   display: inline-flex;
   color: var(--fg-muted);
-  transition: transform 120ms ease;
-}
-.decision details[open] > summary .chev {
-  transform: rotate(90deg);
 }
 /* a plan (PlanBlock): its title and outcome, then its facts */
 .decision details > summary:has(> .plan-head) {
@@ -1415,8 +1411,15 @@ html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
   transition: transform var(--dur) var(--ease);
 }
 [aria-expanded="true"] > .chev,
+[aria-expanded="true"] > .lead > .chev,
 [open] > summary > .chev {
   transform: rotate(90deg);
+}
+.fold-box + button > .chev {
+  transform: rotate(90deg);
+}
+.fold-box + button[aria-expanded="true"] > .chev {
+  transform: rotate(-90deg);
 }
 summary {
   list-style: none;

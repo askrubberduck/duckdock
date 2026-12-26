@@ -11,7 +11,7 @@ import type { Post, Session, SessionId } from '../protocol.ts'
 import { Dispute, Verdict } from './chat-cards.tsx'
 import { AgentMark } from './chat.tsx'
 import { Markdown } from './markdown.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { Fold, IconButton } from './ui/ui.tsx'
 
 // A chat's duck: its breed's 8×8 picture (client/ducks.ts) in its agent's frame; no handle, the agent's mark.
@@ -306,10 +306,7 @@ export function FoldRow({ f, d }: { f: QuietFold; d: PostDeps }) {
         {d.where?.(first)}
         {t('board.factory')}
         <span>{t(f.note === 'gone' ? 'board.fold.gone' : 'board.fold.hatch', { n: f.posts.length })}</span>
-        <Icon
-          name={open ? 'chevronDown' : 'chevronRight'}
-          size={11}
-        />
+        <Chev />
         <span
           className="t"
           title={fullTime(first.ts)}

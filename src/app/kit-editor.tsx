@@ -90,7 +90,7 @@ export function Group({
         disabled={locked}
         onClick={toggle}
       >
-        <span className="chev">›</span>
+        <Chev />
         {name}
         <span className="cnt">{count}</span>
       </button>
