@@ -106,11 +106,13 @@ function cell(rs: HostRow[], c: Exclude<Col, 'key'>): number {
 export const UsageBar = ({
   nav,
   title,
+  all = true,
   close,
   children,
 }: {
   nav?: ReactNode
   title: string
+  all?: boolean // the page adds up every host's
   close: () => void
   children?: ReactNode
 }) => (
@@ -122,7 +124,7 @@ export const UsageBar = ({
       {nav}
       <div className="hrow gap-3 items-baseline usage-title">
         <h1 className="title">{title}</h1>
-        <span className="xs muted">{t('report.allHosts')}</span>
+        {all && <span className="xs muted">{t('report.allHosts')}</span>}
       </div>
       {children && <div className="hrow gap-2 usage-acts">{children}</div>}
     </div>

@@ -55,6 +55,7 @@ import {
 } from '../../protocol.ts'
 import { parse } from '../../settings-schema.ts'
 import { itemsNeed, kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
+import { seedAutomations } from './automations.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
 
@@ -163,7 +164,7 @@ const marketOf = (agent: AgentKind, n: string | undefined, source?: string): Mar
   return { name, source: src, connected: false, plugins }
 }
 
-export function createKits(cx: Deps, mods: () => Ctx) {
+export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
   type Lib = {
     bytes: Map<string, Uint8Array>
     ready: Map<string, Uint8Array>
@@ -174,16 +175,21 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     marks: Marks
   }
   const libs = new Map<string, Lib>()
-  const libOf = (host: string) =>
-    libs.get(host)
-    ?? (libs.set(host, {
-      bytes: new Map(),
-      ready: new Map(),
-      groups: new Map(),
-      approved: new Map(),
-      marks: { id: asMachineId(crypto.randomUUID()) },
-    }),
-    libs.get(host)!)
+  const libOf = (host: string) => {
+    const was = libs.get(host)
+    if (was) return was
+    const id = asMachineId(crypto.randomUUID()),
+      lib: Lib = {
+        bytes: new Map(),
+        ready: new Map(),
+        groups: new Map(),
+        ...(demo && host === 'local' && { autos: seedAutomations(id) }),
+        approved: new Map(),
+        marks: { id },
+      }
+    libs.set(host, lib)
+    return lib
+  }
   // As hostd's groups.json: made with its main on the first read.
   const groupsOf = (l: Lib) => {
     if (l.hg) return l.hg

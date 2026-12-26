@@ -770,8 +770,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a
   workspace or a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
-- Work, Factory and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`, 600. Factory and
-  Feed show only when they are on.
+- Work, Factory, Feed and Automations entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`, 600. Factory,
+  Feed and Automations show only when they are on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
@@ -970,6 +970,22 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
   table. While new data loads, the old report has opacity 0.5.
 - Accounts: a page up to 46rem. One framed card an account (`.acc`), with its limits as meters (§7.1).
 
+### 7.14 Automations
+
+- Two panes (`.au-body`): a 322px list and one automation (`.au-sheet`, up to 960px). Below 760px one pane shows at a
+  time, with Back.
+- List: Need attention, Active, Off, then the templates. A row has the state's dot, the name in 600, and the schedule
+  with the hosts in muted. Its end says when it runs next, or the state's word when it needs the human.
+- Head: the name, the state in a `.badge.line`, then delete, edit, on or off, and Run now. Facts (`.au-facts`): three
+  columns between hairlines, two when narrow.
+- Notice (`.au-notice`): a 2px rule and a 7% tint of its role: accent for a question or a draft, `--err` for a failure,
+  `--warn` for an unknown end. It holds the act that ends it.
+- Runs (`.au-log`): one line an event, with how many went well. It opens to a line for each host and project. Events in
+  a row with the same skip fold into one line with their count.
+- Form (`.au-form`): a dialog up to 600px. The task box holds the model and permission chips. Hosts, projects and
+  scripts are `Toggles`. The last line says what will happen (`.au-sum`), or which field is empty.
+- Rail: its own group after Work, Factory and Feed: the page's row with how many need the human, then the next four.
+
 ## 8. Status language
 
 A state is a colour with a glyph or a word. `look.ts` owns each glyph, role and word. The app and the TUI both read it.
@@ -1020,6 +1036,10 @@ Running checks come before a required review: they can still fail. Checks: ✓ `
 check ◔ ok · review ◐ ok · hold ! warn · accept ▣ warn · accepted, applied, already ✓ ok · pr, merge ⎇ gh-neutral ·
 window, kept ✓ gh-done · escaped ↩ gh-danger · closed ✕ gh-danger · dropped – muted. A project's own step looks like
 the built-in place that it shares (`placeLook`).
+
+**Automations and their runs** (`AUTO_LOOK`): draft ◇ warn · waits for you ! accent · stopped, error ✕ err ·
+unknown ? warn · waits for the limit ◔ warn · running, starting ● ok · queued ○ muted · done ✓ ok · skipped – muted ·
+off, no runs ○ muted.
 
 **Other marks:** criterion ✓ ok, ✕ err, ○ muted. Trust ⛊ ok, ⛉ warn, ⊘ err, ○ muted. Dispute ⚖. Wait ⏸.
 Blocked ⛔. A finished background task ◑.

@@ -14,6 +14,7 @@ import {
   type AgentKind,
   type AgentOption,
   type AgentUsage,
+  type AutomationId,
   type ModelInfo,
   type ProjectId,
   type WorkspaceId,
@@ -260,7 +261,14 @@ let readN = 0 // a read's number: a read's answer lands unless a later read's an
 
 // Each read's call; refresh: hostd looks again (host.status: its login PATH); project, key, run: its sub key (a
 // project's factory.list or settings.get, a key's factory.ready, a run's factory.reviews).
-type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number; ws?: WorkspaceId }
+type ReadOpts = {
+  refresh?: boolean
+  project?: ProjectId
+  key?: string
+  run?: number
+  ws?: WorkspaceId
+  auto?: AutomationId
+}
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
   kits: (call, host) => call(host, 'kit.status', {}),
@@ -280,10 +288,13 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   remote: (call, host, o) => call(host, 'board.remote', { project: o.project! }),
   secrets: (call, host) => call(host, 'secret.list', {}),
   wsStatus: (call, host, o) => call(host, 'workspace.status', { id: o.ws! }),
+  autos: (call, host) => call(host, 'automation.list', {}),
+  autoRuns: (call, host, o) => call(host, 'automation.runs', o.auto ? { id: o.auto, limit: 200 } : {}),
+  library: (call, host) => call(host, 'library.state', {}),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
-  const sub = [o.project, o.key, o.run, o.ws].filter((x) => x !== undefined).join('/')
+  const sub = [o.project, o.key, o.run, o.ws, o.auto].filter((x) => x !== undefined).join('/')
   return sub ? `${kind}/${sub}` : kind
 }
 // A read of a host, its answer kept in the hosts domain for every reader by kind, or kind/project; a failure shows

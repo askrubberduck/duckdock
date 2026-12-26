@@ -146,9 +146,14 @@ export function createAutomationStore(db: Database) {
         id,
         JSON.stringify(place),
       ),
+    // Without id, for each one in each place: its newest run, the newest that was not skipped, and those under way.
     journal: (id: AutomationId | undefined, before = Number.MAX_SAFE_INTEGER, limit = 100) =>
       id === undefined
-        ? runs('id < ? ORDER BY id DESC LIMIT ?', before, limit)
+        ? runs(
+            `state IN (${ACTIVE}) OR id IN (
+              SELECT MAX(id) FROM automation_runs GROUP BY automation, place, state = 'skipped'
+            ) ORDER BY id DESC`,
+          )
         : runs('automation = ? AND id < ? ORDER BY id DESC LIMIT ?', id, before, limit),
     // hostd died in the middle of these: a chat goes on under its own row, the others may have run or not.
     cut: (now: number) =>

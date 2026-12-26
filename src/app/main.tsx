@@ -6,6 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
+import { useAutomations } from '../client/automation-reads.ts'
 import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
@@ -342,10 +343,12 @@ function App({ client }: { client: WsClient }) {
   const wsPorts = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote || screens()),
     ports = isRemote ? [] : wsPorts
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
-  const facLab = lab('factory')
+  const facLab = lab('factory'),
+    autoLab = lab('automations')
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
     { wsRow, facN, setScreen, setDialog, setHostOpen },
   )
+  const autos = useAutomations(client, autoLab)
   useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
@@ -667,6 +670,14 @@ function App({ client }: { client: WsClient }) {
     work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
     report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
     accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
+    automations: autoLab
+      ? {
+          rows: autos.rows,
+          on: screen?.k === 'automations',
+          id: screen?.k === 'automations' ? screen.id : undefined,
+          open: (id) => setScreen({ k: 'automations', ...(id && { id }) }),
+        }
+      : null,
     board: {
       on: screen?.k === 'board' && !screen.all ? key(screen.host, screen.project) : null,
       all: screen?.k === 'board' && !!screen.all,
@@ -1029,7 +1040,7 @@ function App({ client }: { client: WsClient }) {
     foldDock: (on) => panes.foldDock(on),
   }
   const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
-  const boardsModel: BoardsModel = { client, screen, nav: drawers.drawer ? sideToggle : undefined }
+  const boardsModel: BoardsModel = { client, autos, screen, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
     setScreen,
     setFacN,
@@ -1092,7 +1103,8 @@ function App({ client }: { client: WsClient }) {
     { setScreen, setDialog, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
     () => (focused() || chat).keys,
   )
-  const page = !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
+  const page =
+    !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) && (screen.k !== 'automations' || autoLab) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

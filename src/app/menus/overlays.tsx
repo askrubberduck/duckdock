@@ -3,6 +3,7 @@
 // over them.
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
+import type { Automations } from '../../client/automation-reads.ts'
 import { localUrl } from '../../client/loopback.ts'
 import { movingName } from '../../client/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
@@ -18,6 +19,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { AddHost } from '../add-host.tsx'
 import { AddProject } from '../add-project.tsx'
 import type { WsClient } from '../app-types.ts'
+import { AutomationsPage } from '../automations.tsx'
 import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import type { Confirm } from '../changes.tsx'
@@ -56,6 +58,7 @@ import { Work } from '../work.tsx'
 import { WorkspaceTicketDialog } from '../workspace-ticket.tsx'
 export type BoardsModel = {
   client: WsClient
+  autos: Automations
   screen: Screen | null
   nav?: ReactNode
 }
@@ -117,7 +120,7 @@ export type DialogsActions = {
 }
 
 export const boards = (
-  { client, screen, nav }: BoardsModel,
+  { client, autos, screen, nav }: BoardsModel,
   {
     setScreen,
     setFacN,
@@ -226,6 +229,24 @@ export const boards = (
           client={client}
           close={() => setScreen(null)}
           nav={nav}
+        />
+      </Boundary>
+    )}
+    {screen?.k === 'automations' && lab('automations') && (
+      <Boundary
+        key="automations"
+        className="work"
+        close={() => setScreen(null)}
+      >
+        <AutomationsPage
+          client={client}
+          autos={autos}
+          id={screen.id}
+          setId={(id) => setScreen({ k: 'automations', ...(id && { id }) })}
+          close={() => setScreen(null)}
+          nav={nav}
+          openChat={(h, s) => (setScreen(null), pickChat(h, s))}
+          confirm={confirm}
         />
       </Boundary>
     )}

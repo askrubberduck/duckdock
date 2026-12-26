@@ -181,7 +181,7 @@ const OPTIONS: Record<AgentKind, AgentOption[] | null> = {
 }
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
-const HOUR = 3600_000
+export const HOUR = 3600_000
 // opencode's catalog, a few of its 332: via is the first env name the agent's env sets (a key from duckdock or the
 // host), saved a login of opencode's own (GitHub Copilot on local).
 const CATALOG: Omit<AgentProvider, 'via' | 'saved'>[] = [

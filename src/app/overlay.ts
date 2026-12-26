@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 import type { BoardFilter } from '../client/board.ts'
 import type { Moving } from '../client/move-project.ts'
 // What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
-import type { AgentKind, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
+import type { AgentKind, AutomationId, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -27,6 +27,7 @@ export type Screen =
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
   | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
+  | { k: 'automations'; id?: AutomationId } // the Automations page (automations.tsx); id: the one shown
   | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
 
 // Over the screen or the chat, never instead of it: closed, what was under it is there again.
