@@ -7,6 +7,7 @@ const POLLED: readonly Method[] = [
   'factory.counts',
   'factory.line',
   'factory.list',
+  'box.list',
   'factory.metrics',
   'factory.reviews',
   'factory.route',
@@ -19,7 +20,6 @@ const POLLED: readonly Method[] = [
   'host.system',
   'host.terms',
   'pr.list',
-  'sandbox.list',
   'workspace.diff',
   'workspace.status',
 ]

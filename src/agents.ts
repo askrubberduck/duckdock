@@ -401,6 +401,11 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
   if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
+// Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
+export const boxCheck = (a: AgentKind, box: { host?: unknown; sandbox?: boolean } | undefined) => {
+  if ((box?.host || box?.sandbox) && !AGENT_TRAITS[a].longMcp)
+    throw new HostError('refused', `${a} runs its commands on the chat's host alone`)
+}
 
 // session.compact's note (hostd and the mock): only for an agent whose compaction takes one.
 export const compactCheck = (a: AgentKind, p: { note?: string }) => {

@@ -25,7 +25,7 @@ separate OS user or a sandbox limits that.
 | A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project.                     | What you approve runs as you.                                                                  |
 | Chat → chat                          | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data.  | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
 | Sandbox → host                       | A container with no mount, no capability and no address of the host.                                   | The internet, while you leave it on.                                                           |
-| Source host → executor host          | The executor's human turns it on and lists the hosts. A source can only ask for what hostd's list has. | See [Commands on another host](#commands-on-another-host).                                     |
+| Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.                | See [Commands in containers](#commands-in-containers).                                         |
 | Paired device → panel                | A token for each device, stored as a hash.                                                             | See [remote.md](remote.md).                                                                    |
 | Hub → member host                    | The hub's key can run the bridge only.                                                                 | The bridge reaches the member's hostd.                                                         |
 
@@ -125,70 +125,68 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 - Trust does not cover git. The filters and hooks of the repository's git setup run in each project. See
   [hosts.md](hosts.md#what-git-runs-from-the-repository).
 
-## Sandboxes
+## Commands in containers
 
-A sandbox runs a chat's commands or an automation's command, not the agent. It is off by default. The README's "Sandboxes" section tells how to
-use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbox-files.ts`, `src/hostd/egress.ts`):
+A chat can run its commands in a container, on its own host or on another one. An automation can run its command in a
+sandbox on its host. The agent itself stays on the chat's host. The human chooses the host and the sandbox for each chat.
+The README's "Commands in a container" section tells how to use it. The **source** is the chat's host. The **executor** is
+the host that runs the container.
 
-- The container runs under gVisor on Linux. On a Mac and in Docker Desktop, it runs in Docker's VM. It has no root, no
-  capability, no mount, no Docker socket and no variable of the host.
-- duckdock copies files in and never mounts them. It copies the workspace as git sees it, without `.git`. A new file
-  with a secret's name stays out.
-- A file that comes out is untrusted. duckdock applies a size limit and accepts no links.
-- The only way out of the network is duckdock's proxy. It resolves each name itself. It connects to public addresses
-  only. Private, link-local, metadata and tailnet ranges are closed.
+Each container (`src/hostd/box-docker.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
+
+- It has no root, no capability, no mount, no Docker socket and no variable of either host.
+- It has no network of the executor's. A relay in a container beside it passes each connection and each name to the
+  source, which connects by itself. When the connection between the hosts ends, there is no network, and the command
+  stops.
+- duckdock copies files in and never mounts them. It copies the workspace as git sees it, without `.git`. A new file with
+  a secret's name stays out.
+- Nothing comes back by itself. A file comes out only if the agent names it, and only in a chat whose edits need no
+  approval. The source checks each path: nothing goes into `.git`, through a link or out of the workspace. It accepts no
+  links and applies a size limit.
+
+A sandbox, for code that you do not trust:
+
+- It runs under gVisor on Linux. On a Mac and in Docker Desktop, it runs in Docker's VM.
+- The source connects it to public addresses only. Private, link-local, metadata and tailnet ranges are closed, and so
+  are the source's own addresses and its IPv6 network. The source decides this, not the executor.
+- Each sandbox has a network of its own with the relay. It reaches no other container.
+- It gets no `.env` file.
+
+A container outside a sandbox:
+
+- A command in it reaches what the source reaches: the private network and the servers on `localhost`.
+- The `.env` files of the project go in. They lie on the executor's disk until the container goes.
+- `box_run` asks in an `ask` chat, as a command on the host does. A chat that only reads cannot run it.
+
+Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
+
+- An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat. An
+  agent, a paired device and the source cannot do it. The list is in the executor's database, not in its settings.
+- The source gives its access up when no chat of its uses the executor. The executor's human can end it at any time. Then
+  the connection closes at once.
+- The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
+  it, only the source asks.
+- The source never gets the executor's Docker socket. It can ask only for the operations in `boxAsk`
+  (`src/params-box-schema.ts`).
+- The executor downloads nothing for another host. An image that it lacks comes from the source.
+- The name of each container and image has its owner's id in it. A source cannot reach another one's, nor the
+  executor's own.
+- The executor's human sets the limits: memory, cores, commands at one time, work on battery, how long an idle container
+  stays, and the internet of sandboxes (`src/hostd/box-host.ts`). The source cannot. The human sees each container and can
+  stop or delete it.
+- The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
+  as with every other method.
 
 **Known limits:**
 
 - The agent stays on the host, with your files and logins.
-- While the internet is on, the code can send the repository's content out.
+- While the internet is on, the code in a sandbox can send the repository's content out.
 - A file with a secret's name that the repository already has goes in.
-- The chats of one workspace share one sandbox. Each run of an automation has its own, and duckdock deletes it after the
-  run.
-
-## Commands on another host
-
-A host can run commands for another one. The **source** is the chat's host. The **executor** gives processor, memory and
-disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts`, `src/hostd/mux.ts`):
-
-- The executor's own settings turn it on and list the sources. Nothing that a source sends changes them.
-- A source that you remove from the list loses its connection at once.
-- The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it.
-- Whoever opened the connection, only the source asks. The executor opens no stream to the source.
-- A source never gets the executor's Docker socket. It can ask only for the operations in `lendAsk`
-  (`src/params-lend-schema.ts`).
-- The containers of an environment have no network of the executor's (`src/hostd/lend-docker.ts`). A relay in them
-  passes each connection and each name to the source, which connects by itself (`src/hostd/lend-net.ts`). When the
-  connection between the hosts ends, the environment has no network, and its command stops.
-- The commands run as a user with no capability. They cannot change the rules of their network.
-- The executor downloads nothing. An image that it lacks comes from the source.
-- The name of each container and image has the source's id in it. A source cannot reach another source's, nor an image
-  of the executor's own.
-- The project goes there as git sees it, without the files that hold a secret by their name. The `.env` files go only if
-  the project's setting says so. They then lie on the executor's disk until the environment goes
-  (`src/hostd/lend-scan.ts`).
-- What a command changed comes back into the workspace. The source checks each path (`src/hostd/lend-files.ts`). Nothing
-  goes into `.git`, through a link or out of the workspace. No link that leads out or into `.git` comes back. What git
-  ignores stays there, but for the paths that the project's setting names. A file that changed on the source meanwhile
-  stays as it is.
-- The executor's human sets the memory and the cores of an environment. The source cannot. So for how many commands
-  run at one time, on battery power or not, and how long an idle environment stays (`src/hostd/lend-boxes.ts`,
-  `src/hostd/box-host.ts`).
-- The executor's human sees each environment and can stop or delete it. An environment of a source that is let in no
-  more goes.
-- Only the human's own settings choose a project's executor. A repository's file cannot. A chat that only reads runs
-  nothing there. In an `ask` chat, `remote_run` asks as a command on the host does.
-- The names of the hosts in the settings are labels. The machine's id decides. Whoever can SSH into a host as you can
-  claim any id there, as with every other method.
-
-**Known limits:**
-
-- Root of the executor reads what is in an environment: the project's files and the commands' memory. Use only an
-  executor that you trust.
-- On Linux an environment has Docker's own isolation, without gVisor. A source runs code of its choice there. Let in only
-  a source that you trust.
-- A command in an environment reaches what its source reaches: the private network and the servers on `localhost`. It
-  runs with the same reach as a command on the source.
+- The chats of one workspace with the same choice share one container. Each run of an automation has its own, and
+  duckdock deletes it after the run.
+- Root of the executor reads what is in a container: the project's files and the commands' memory. Use only an executor
+  that you trust.
+- On Linux a container outside a sandbox has Docker's own isolation, without gVisor. Let in only a source that you trust.
 - A connection to a shut port of another host opens first and then breaks. A shut port of `localhost` refuses at once.
 
 ## Screens
@@ -242,7 +240,7 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
   folder that you named, or in a folder that hostd keeps for the automation.
 - You can put a command of an automation in a sandbox, with its check. It then gets a copy of the project's files and none
-  of the project's secrets. Its changes are dropped. If the host has no sandboxes, the run fails: it never goes to the
+  of the project's secrets. Its changes are dropped. If the host cannot run sandboxes, the run fails: it never goes to the
   host instead.
 - A command gets the event as a file. No part of the event goes into the text of a command.
 - What happens on a host can start an automation: a chat's end, a failed script, a factory item. The agent gets the text

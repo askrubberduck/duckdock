@@ -28,7 +28,6 @@ import {
   sessionId,
   sessionOpts,
   taskMeta,
-  timeoutSec,
   ticketKey,
   workspaceTicket,
   token,
@@ -237,19 +236,6 @@ export const WORKSPACE_PARAMS = {
     note: chars(1, 2000).describe('What the human sees there, in a sentence').optional(),
     by: oneOf(['agent', 'cli']).optional(),
   }),
-  'sandbox.run': P({
-    ...token,
-    command: chars(1, 100_000).describe('A shell command (sh -c), run in the root of the workspace'),
-    timeoutSec,
-    take: z
-      .array(chars(1, 4096))
-      .max(20)
-      .describe('Files that the command made, to copy into the workspace: paths relative to its root, up to 5 MB each')
-      .optional(),
-    fresh: bool.describe('true: begin with a new sandbox, without what earlier commands left there').optional(),
-  }),
-  'sandbox.list': P(refresh),
-  'sandbox.drop': P({ workspace: workspaceId }),
   'artifact.threads_of': P({
     ...token,
     path: str

@@ -109,7 +109,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
     const envDropped = new Set<string>()
     const chats: MovedChat[] = list.map((s) => {
-      const { env, limit: _, ...opts } = db.sessionOpts(s.id)
+      const { env, limit: _, box: _box, ...opts } = db.sessionOpts(s.id) // box: a host of this machine's
       const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
         ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
       )
@@ -414,7 +414,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         // back as it is there: its agent and its picks may have changed. Its permission here, or a stricter one.
         const was = must(id)
         db.setAgent(id, c.agent, was.permission === 'bypass' ? c.permission : was.permission, was.title)
-        const { model: _m, effort: _e, fast: _f, options: _o, plan: _p, keepWarm, ...own } = db.sessionOpts(id)
+        const { model: _m, effort: _e, fast: _f, options: _o, plan: _p, box: _b, keepWarm, ...own } = db.sessionOpts(id)
         const { env: _env, ...picks } = sessionOptsOf(c.opts)
         db.setSessionOpts(id, { ...own, ...picks, ...(keepWarm && AGENT_TRAITS[c.agent].keepWarm && { keepWarm }) })
         mods().resetAgent(id)
@@ -729,6 +729,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
       if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
       const { handoffFrom: _, limit: _limit, ...opts } = db.sessionOpts(src.id)
+      if (p.sub && !opts.box?.sandbox) delete opts.box // it only reads: a sandbox alone runs its commands
       // A subchat: untitled, so its first message names it; read-only, out of plan mode (read-only covers it).
       const make = (workspace: WorkspaceId) =>
         mods().api.create(

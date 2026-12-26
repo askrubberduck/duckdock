@@ -4,7 +4,6 @@ import { z } from 'zod'
 
 import { AGENT_TRAITS } from './agents.ts'
 import { validAlias } from './client/sshconfig.ts'
-import { treePath } from './hostd/path.ts'
 import {
   AGENTS,
   BROWSER_IDS,
@@ -498,22 +497,20 @@ export const autoUpdate = rule<'off' | 'quiet' | `${string}-${string}`>(
   },
 )
 export type AutoUpdate = z.infer<typeof autoUpdate>
-// Where a chat's sandbox_run runs code (hostd/sessions-sandbox.ts), the human's alone: a repo's file sets no limit, no
-// network and no engine. engine: the Docker of another host over ssh; unset, this host's. memory: GB of one sandbox; cpus:
-// its cores; max: how many run at one time. network: the internet through duckdock's proxy, never a private address.
-const sandbox = table({
-  on: bool,
-  engine: rule<string>(
-    'ssh://host or ssh://user@host:port',
-    (v) => isStr(v) && /^ssh:\/\/(?:[A-Za-z0-9_][\w.-]*@)?[A-Za-z0-9_][\w.-]*(?::\d{1,5})?$/.test(v),
-  ),
+// The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets
+// one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
+// power too. keepDays: one without a command so long goes. network: the public internet for sandboxes.
+const box = table({
   memory: intRange(1, 1024),
   cpus: intRange(1, 512),
   max: intRange(1, 30),
+  battery: bool,
+  keepDays: intRange(1, 365),
   network: bool,
 })
-// A project's sandbox: its image, and the command that installs its dependencies there (never on the host).
-const projectSandbox = table({
+export type BoxSettings = z.infer<typeof box>
+// A project's containers: their image, and the command that installs its dependencies there (never on the host).
+const projectBox = table({
   image: rule<string>(
     'an image name such as node:26 or ghcr.io/owner/name:tag',
     (v) => isStr(v) && v.length <= 300 && /^[a-z0-9][\w./:@-]*$/i.test(v),
@@ -526,7 +523,7 @@ export type GroupId = z.infer<typeof groupId>
 // A hostd's lasting id, a uuid (library.json's own id).
 export const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
 export type MachineId = z.infer<typeof machineId>
-// Another host for one half of a pair (protocol/lend.ts): name: what the human calls it. host: the ssh alias, here, by
+// Another host for one half of a pair (protocol/box.ts): name: what the human calls it. host: the ssh alias, here, by
 // which this hostd calls it; none: that one calls this one.
 export const peerHost = z.strictObject(
   {
@@ -537,32 +534,10 @@ export const peerHost = z.strictObject(
   TABLE,
 )
 export type PeerHost = z.infer<typeof peerHost>
-// The commands of other hosts that this one runs (hostd/lend-link.ts): from: those that may send any. memory (GB) and
-// cpus: of one environment; max: how many run at one time. battery: on battery power too. keepDays: an environment
-// without a command so long goes.
-const lend = table({
-  on: bool,
-  from: z.array(peerHost, { error: 'a list of hosts' }).max(100),
-  memory: intRange(1, 1024),
-  cpus: intRange(1, 512),
-  max: intRange(1, 30),
-  battery: bool,
-  keepDays: intRange(1, 365),
-})
-export type LendSettings = z.infer<typeof lend>
-// A project's commands that run on another host, the human's alone (checkProject). commands: what the chats are told to
-// run there. back: paths that come back though git ignores them. env: its .env files go there too.
-const borrow = table({
-  executor: peerHost,
-  commands: z.array(upTo(500), { error: 'a list of commands' }).max(50),
-  back: z
-    .array(
-      rule<string>('a path inside the project', (v) => isStr(v) && !!treePath(v)),
-      { error: 'a list of paths' },
-    )
-    .max(50),
-  env: bool,
-})
+// Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
+// trusts, on either.
+export const boxChoice = z.strictObject({ host: peerHost.optional(), sandbox: z.literal(true).optional() }, TABLE)
+export type BoxChoice = z.infer<typeof boxChoice>
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)
   group: groupId,
@@ -608,8 +583,7 @@ export const hostSettings = table({
   checkpoints,
   retentionDays,
   autoUpdate, // over its group's, over every host's (hostd/settings.ts autoUpdate)
-  sandbox,
-  lend,
+  box,
   // A workspace's screen here (protocol/screen.ts screenSettings)
   screen: table({ agents: oneOf(SCREEN_AGENTS), browser: oneOf(BROWSER_IDS), idle: intRange(1, 1440) }),
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
@@ -746,8 +720,7 @@ export const projectSettings = table({
   factory: factorySettings,
   permissions, // rules over the host's: a repo's file may only ask or deny
   tasks, // over the host's
-  sandbox: projectSandbox,
-  borrow,
+  sandbox: projectBox,
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
 })
 export type ProjectSettings = z.infer<typeof projectSettings>

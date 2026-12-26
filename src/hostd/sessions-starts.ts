@@ -1,4 +1,4 @@
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, boxCheck } from '../agents.ts'
 import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -125,6 +125,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
+      boxCheck(p.agent, p.box)
       const w = mods().liveWs(p.workspace)
       // a plan's hand-off; its chat on another host (title) is not here to check or link
       const { handed } = p,
@@ -164,7 +165,9 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.history && { history: true }),
         ...(link?.as && { as: link.as }),
         ...(link?.alone && { alone: true }),
+        ...((p.box?.host || p.box?.sandbox) && { box: p.box }),
       }) // send titles it
+      mods().boxPicked(p.box)
       if (link?.alone) db.setFeedOff(id, true)
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).

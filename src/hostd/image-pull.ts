@@ -1,8 +1,8 @@
-// An image out of its registry without a Docker, and into one: for an executor (lend-service.ts), which
+// An image out of its registry without a Docker, and into one: for another host's containers (box-serve.ts), which
 // downloads nothing itself. With no login: a private image is refused by its registry, and the error says so.
 import { z } from 'zod'
 
-import type { ImageParts } from '../params-lend-schema.ts'
+import type { ImageParts } from '../params-box-schema.ts'
 import { parse } from '../settings-schema.ts'
 
 const LIST = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json',

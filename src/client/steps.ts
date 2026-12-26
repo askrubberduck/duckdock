@@ -10,8 +10,8 @@ import {
   type SessionEvent,
   type StepKind,
   type TodoItem,
-  bareToolName,
-  readRemoteHead,
+  BOX_TOOL,
+  readBoxHead,
 } from '../protocol.ts'
 import { BG_DONE_GLYPH } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
@@ -135,15 +135,12 @@ export function stepOf(
   const act = duckActOf(name),
     duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
   // a command as the shell's, its row says where it ran
-  const remote = bareToolName(name) === 'remote_run',
-    ran = remote ? readRemoteHead(r?.output ?? '') : null,
-    sandbox = remote || bareToolName(name) === 'sandbox_run'
+  const box = BOX_TOOL.test(name),
+    ran = box ? readBoxHead(r?.output ?? '') : null
   const title = duck
     ? duck.verb
-    : sandbox
-      ? remote
-        ? (ran?.host ?? t('step.remote'))
-        : t('step.sandbox')
+    : box
+      ? [ran?.host, ran?.sandbox && t('step.sandbox')].filter(Boolean).join(' · ') || t('step.box')
       : oneLine(
           str(o.description)
             ?? skill
@@ -184,7 +181,7 @@ export function stepOf(
         ? (str(o.args) ?? '')
         : instruction
           ? instruction
-          : sandbox
+          : box
             ? (str(o.command) ?? '')
             : kind === 'shell' && str(o.description)
               ? '' // its name says it; the open row shows the command

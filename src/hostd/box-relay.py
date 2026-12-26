@@ -1,10 +1,14 @@
-# The relay. argv: 'all', or 'bare' without iptables yet: only the ports 80 and 443 then; the seconds between two pings.
+# The relay. argv: the mode, the seconds between two pings, a sandbox's network. Modes: 'all': it shares the network of
+# the commands; 'bare': as all, without iptables yet: only the ports 80 and 443; 'guest': the commands are in a container
+# of their own, next to it on a network that leads nowhere else (198.18.4 for 198.18.4.0/22, where it is .2).
 # A name gets an address of 198.18.0.0/15, a range that is nobody's, once the source finds the name. Each address is
-# local, so a connection to any reaches the relay. The commands share its network but not its rights: no root there.
-# The source sends the ports that listen on its own localhost. The environment's own server on one goes first; the
+# local to it, so a connection to any reaches it. The commands have none of its rights: no root there.
+# The source sends the ports that listen on its own localhost. The container's own server on one goes first; the
 # relay looks for it from 127.0.0.2, which its rules leave alone.
 import asyncio, ipaddress, json, os, socket, struct, subprocess, sys
-BARE, PING = sys.argv[1] == 'bare', float(sys.argv[2])
+BARE, PING, GUEST = sys.argv[1] == 'bare', float(sys.argv[2]), sys.argv[1] == 'guest' and sys.argv[3]
+def sub(n, end): a, b, c = GUEST.split('.'); return f'{a}.{b}.{int(c) + n}.{end}'
+ME = sub(0, 2) if GUEST else '127.0.0.1'
 OPEN, DATA, FIN, RESET, ACK, PINGS = 1, 2, 3, 4, 5, 6
 CHUNK, WINDOW, PORT = 32 << 10, 4 << 20, 12345
 loop = out = None
@@ -54,21 +58,24 @@ async def beat():
     while loop.time() - heard < 3 * PING: frame(0, PINGS); await asyncio.sleep(PING)
 
 def rules(text, *a): subprocess.run(['iptables-restore', *a], input=text.encode(), check=True, stdout=2)
-TO = f'-j DNAT --to-destination 127.0.0.1:{PORT}'
+TO = f'-j DNAT --to-destination {ME}:{PORT}'
 async def ports(s):
     l = [int(p) for p in json.loads(await s.r.read(-1))]; frame(s.id, FIN); streams.pop(s.id, None)
-    if not BARE: rules('*nat\n:DUCKDOCK - [0:0]\n' + ''.join(f'-A DUCKDOCK -p tcp --dport {p} {TO}\n' for p in l) + 'COMMIT\n', '--noflush')
+    if not BARE and not GUEST: rules('*nat\n:DUCKDOCK - [0:0]\n' + ''.join(f'-A DUCKDOCK -p tcp --dport {p} {TO}\n' for p in l) + 'COMMIT\n', '--noflush')
 
-names, ips, BASE = {}, {}, int(ipaddress.ip_address('198.18.0.1'))
+names, ips, made = {}, {}, 0
+BASE, SIZE = int(ipaddress.ip_address(sub(1, 1) if GUEST else '198.18.0.1')), 766 if GUEST else 131000
 asked = {}
 async def known(n):
     s = await asyncio.wait_for(ask(n, 0), 20); kill(s)
 async def address(n):
+    global made
     if n not in ips: # A and AAAA come at once: one ask, one address
         if n not in asked: asked[n] = asyncio.ensure_future(known(n)); asked[n].add_done_callback(lambda _: asked.pop(n, None))
         await asyncio.shield(asked[n])
     if n not in ips:
-        a = str(ipaddress.ip_address(BASE + len(ips) % 131000)); ips[n] = a; names[a] = n
+        a = str(ipaddress.ip_address(BASE + made % SIZE)); made += 1
+        ips.pop(names.get(a), None); ips[n] = a; names[a] = n # past the last one, the oldest name gives its own
     return ips[n]
 class Dns(asyncio.DatagramProtocol):
     def connection_made(s, t): s.t = t
@@ -125,6 +132,9 @@ async def bound(f):
         except OSError:
             if i == 49: raise
             await asyncio.sleep(.1)
+def hosts(): # IPv4 alone goes to the source: localhost is no ::1
+    with open('/etc/hosts', 'r+') as f:
+        l = [x for x in f if not x.startswith(('::', 'f'))]; f.seek(0); f.writelines(l); f.truncate()
 async def main():
     global loop, out, heard, turn
     loop, turn = asyncio.get_running_loop(), asyncio.Lock(); heard = loop.time()
@@ -132,16 +142,17 @@ async def main():
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(r), sys.stdin.buffer)
     t, p = await loop.connect_write_pipe(asyncio.streams.FlowControlMixin, sys.stdout.buffer)
     out = asyncio.StreamWriter(t, p, None, loop)
-    subprocess.run(['ip', 'route', 'replace', 'local', 'default', 'dev', 'lo'], check=True, stdout=2)
-    with open('/etc/hosts', 'r+') as f: # IPv4 alone goes to the source: localhost is no ::1
-        l = [x for x in f if not x.startswith(('::', 'f'))]; f.seek(0); f.writelines(l); f.truncate()
-    await bound(lambda: loop.create_datagram_endpoint(Dns, ('127.0.0.1', 53)))
+    for x in ([sub(1, '0/24'), sub(2, '0/23')] if GUEST else ['default']):
+        subprocess.run(['ip', 'route', 'replace', 'local', x, 'dev', 'lo'], check=True, stdout=2)
+    if not GUEST: hosts()
+    await bound(lambda: loop.create_datagram_endpoint(Dns, (ME, 53)))
     if BARE:
         for p in 80, 443: await bound(lambda: asyncio.start_server(conn, '0.0.0.0', p))
     else:
-        await bound(lambda: asyncio.start_server(conn, '127.0.0.1', PORT, backlog=1024))
-        rules('*nat\n:DUCKDOCK - [0:0]\n-A OUTPUT -s 127.0.0.2 -j RETURN\n-A OUTPUT -p tcp -d 127.0.0.1 -j DUCKDOCK\n'
-              f'-A OUTPUT -p tcp ! -d 127.0.0.0/8 {TO}\nCOMMIT\n')
+        await bound(lambda: asyncio.start_server(conn, ME, PORT, backlog=1024))
+        if GUEST: rules(f'*nat\n:PREROUTING ACCEPT [0:0]\n-A PREROUTING -p tcp ! -d {ME} {TO}\nCOMMIT\n')
+        else: rules('*nat\n:DUCKDOCK - [0:0]\n-A OUTPUT -s 127.0.0.2 -j RETURN\n-A OUTPUT -p tcp -d 127.0.0.1 -j DUCKDOCK\n'
+                    f'-A OUTPUT -p tcp ! -d 127.0.0.0/8 {TO}\nCOMMIT\n')
     out.write(b'ok\n')
     await asyncio.wait([asyncio.ensure_future(main_in(r)), asyncio.ensure_future(beat())], return_when=asyncio.FIRST_COMPLETED)
     os._exit(0)

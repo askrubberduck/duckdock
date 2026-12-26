@@ -40,13 +40,12 @@ export const limits = {
   folderCheckMs: 2000, // how often a folder with an open stream is checked to be still there; read at start
   folderProbeMs: 5000, // how long a synced folder's disk has to answer (folder-place.ts)
   mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
-  lendIdleMs: 10 * 60_000, // a source's connection to an executor without a stream so long ends (lend-link.ts)
-  lendRetryMs: 1000, // an executor's first wait to call a source again (lend-link.ts); it doubles up to 30 s
-  sandboxTickMs: 60_000, // how often the containers are looked at (box-host.ts); read at start
-  sandboxIdleMs: 15 * 60_000, // one without a command so long stops
-  sandboxKeepMs: 7 * 24 * 3_600_000, // and one without a command so long goes
-  sandboxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
-  sandboxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
+  boxLinkMs: 10 * 60_000, // a connection to the host that runs commands, without a stream so long, ends (box-link.ts)
+  boxRetryMs: 1000, // a host's first wait to call again one that it runs commands for (box-link.ts); it doubles up to 30 s
+  boxTickMs: 60_000, // how often the containers are looked at (box-host.ts); read at start
+  boxIdleMs: 15 * 60_000, // one without a command so long stops
+  boxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
+  boxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
   screenHumanMs: 30_000, // after the human's last input an agent may not act on a screen so long
   screenAgentMs: 10_000, // and the screen says so long after an agent's last act that it has it

@@ -1,6 +1,14 @@
 // A chat's life: created, forked, rewound, imported, renamed, archived, released and removed.
 
-import { AGENT_TRAITS, agentSwitchCheck, keepWarmCheck, keepWarmDefault, planning, planPicks } from '../../agents.ts'
+import {
+  AGENT_TRAITS,
+  agentSwitchCheck,
+  boxCheck,
+  keepWarmCheck,
+  keepWarmDefault,
+  planning,
+  planPicks,
+} from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
 import { writerAt } from '../../hostd/handoff.ts'
 import { asSessionId } from '../../ids.ts'
@@ -74,6 +82,7 @@ export function createLifecycle(
   const api = {
     'session.create': (host, p) => {
       if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
+      boxCheck(p.agent, p.box)
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       notArchived(w)
@@ -101,6 +110,7 @@ export function createLifecycle(
       if (p.model) s.model = p.model
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
+      if (p.box?.host || p.box?.sandbox) s.box = p.box
       if (
         AGENT_TRAITS[p.agent].plan
         && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
@@ -165,6 +175,7 @@ export function createLifecycle(
         model: src.model,
         effort: src.effort,
         fast: src.fast,
+        ...(src.box && (!p.sub || src.box.sandbox) && { box: src.box }),
         ...(p.sub && { plan: false }),
       })
       if (p.sub) Object.assign(s, { parent: src.id, readOnly: true, ...(p.ask && { aside: true }) })
@@ -247,6 +258,14 @@ export function createLifecycle(
         emit(row(host, s))
         return s
       }
+      if (p.box !== undefined) {
+        if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
+        boxCheck(s.agent, p.box)
+        if (p.box.host || p.box.sandbox) s.box = p.box
+        else delete s.box
+        emit(row(host, s))
+        return s
+      }
       if (p.permission && !p.agent) throw new Error('permission changes only with agent')
       if (p.agent) agentSwitchCheck({ ...s, resuming: s.limit?.resuming }, p)
       const was = { agent: s.agent, model: modelNow(host, s.id) },
@@ -262,6 +281,7 @@ export function createLifecycle(
         for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
         Object.assign(s, plans)
         if (!AGENT_TRAITS[p.agent].keepWarm) delete s.keepWarm
+        if (!AGENT_TRAITS[p.agent].longMcp) delete s.box
         // a started chat keeps its title and its permission, never a wider one
         if (s.agentOpen) {
           s.title = handoffTitle(s, p.agent)

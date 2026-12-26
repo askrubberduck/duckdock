@@ -40,6 +40,7 @@ import {
   liveEvents,
   agentSwitch,
   branchLine,
+  BOX_TOOL,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
@@ -502,6 +503,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const why = `denied by the human's rule "${rule}"${v.rule.why ? `: ${v.rule.why}` : ''}`
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? why : undefined))
       }
+      // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions-box.ts).
+      if (ours && !v && BOX_TOOL.test(e.tool) && mods().boxFor(must(id))?.sandbox)
+        return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       // An auto chat's reviewer answers what no rule matched (approval-review.ts): a rule's ask is the human's. The ask
       // stays out of the log till it does, then its allow or deny goes there with the call, its ask (or none in time)
       // on to the human.

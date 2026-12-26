@@ -27,19 +27,18 @@ import type {
   WorkspaceId,
   ScreenAgents,
 } from '../protocol.ts'
-import type { PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow, QueuedRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
-import { createBorrow } from './sessions-borrow.ts'
+import { createSessionBox } from './sessions-box.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createFiles } from './sessions-files.ts'
 import { createPeers } from './sessions-peers.ts'
 import { createProjects } from './sessions-projects.ts'
 import { createReferences } from './sessions-refs.ts'
-import { createSandbox } from './sessions-sandbox.ts'
 import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
 import { createWorkspaces } from './sessions-workspaces.ts'
@@ -56,11 +55,10 @@ type Mcp = {
     feed?: boolean,
     artifacts?: false | { copy?: string },
     subagents?: false | 'start' | 'wait',
-    sandbox?: boolean,
+    box?: boolean,
     screen?: false | ScreenAgents,
-    remote?: boolean,
     automations?: boolean,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools; remote: remote_run; automations: automation_draft
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -89,7 +87,7 @@ export type Deps = {
   done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
   // Remote Control's owner (remote.ts): an agent started, a link lost.
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
-  lender?: (to: PeerHost) => Promise<End> // a stream to a host that lends its power (lend-link.ts)
+  boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -222,11 +220,10 @@ export type Ctx = Deps & {
   turnEnded(id: SessionId): void
   turnStatOf(id: SessionId): { turn: number; stat: DiffStat[] } | undefined
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
-  // sessions-sandbox.ts: the workspaces' sandboxes.
-  sandboxOn(): boolean // sessions-agent.ts: the host has them on
-  borrowed(w: Workspace): { host: string; commands: string[] } | undefined // sessions-agent.ts: the host for its commands
-  borrowStop(id: SessionId): void // as sandboxStop, on that host
-  sandboxStop(id: SessionId): void // sessions-peers.ts: the human stopped the chat's turn, its command there ends
+  // sessions-box.ts: where the chats' commands run.
+  boxFor(s: Session): BoxChoice | undefined // sessions-agent.ts: its agent has box_run
+  boxPicked(c: BoxChoice | undefined): void // sessions-agent.ts, sessions-starts.ts: a chat's choice
+  boxStop(id: SessionId): void // sessions-peers.ts: the human stopped the chat's turn, its command there ends
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
   replayRelay(id: SessionId, relay: string): Relay | undefined
@@ -260,7 +257,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'lender'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -278,7 +275,7 @@ export function createSessions({
   remote,
   done = () => {},
   held = false,
-  lender,
+  boxes,
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
@@ -292,7 +289,7 @@ export function createSessions({
     usage,
     mcp,
     remote,
-    lender,
+    boxes,
     done,
     down: false,
     broadcast: (m, p, clients) => {
@@ -334,8 +331,7 @@ export function createSessions({
   const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
-  const { api: sandbox, sandboxSweep, ...sb } = createSandbox(deps, mods)
-  const { api: borrow, borrowSweep, ...bo } = createBorrow(deps, mods)
+  const { api: box, boxSweep, ...bx } = createSessionBox(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -346,8 +342,7 @@ export function createSessions({
     ...files,
     ...diff,
     ...artifacts,
-    ...sandbox,
-    ...borrow,
+    ...box,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
@@ -360,7 +355,7 @@ export function createSessions({
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...sb, ...bo }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...bx }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).
@@ -377,8 +372,7 @@ export function createSessions({
   sweep(life)
   sweepLimits(life, held)
   diffSweep(life)
-  sandboxSweep(life)
-  borrowSweep(life)
+  boxSweep(life)
   return api
 }
 

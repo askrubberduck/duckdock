@@ -1,6 +1,6 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
+import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
@@ -182,9 +182,11 @@ export type StepKind =
   | 'mcp'
   | 'todo'
   | 'tool'
+// box_run, by any agent's spelling.
+export const BOX_TOOL = /^(mcp__duckdock__|duckdock[._])box_run$/
 // Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
 const KINDS: [RegExp, StepKind][] = [
-  [/^(mcp__duckdock__|duckdock[._])(sandbox|remote)_run$/, 'shell'],
+  [BOX_TOOL, 'shell'],
   [/^(mcp__duckdock__|duckdock[._])screen_\w+$/, 'web'],
   [/^(bash|shell|local_shell|exec_command|command_execution|run_command)$/, 'shell'],
   [/^(read|view_file|read_file)$/, 'read'],
@@ -759,6 +761,9 @@ export interface Session {
   // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can
   // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
   readOnly?: true
+  // Where the human runs this chat's commands (hostd/sessions-box.ts); absent: on its host, as ever. It holds until the
+  // human changes it.
+  box?: BoxChoice
   // A subchat made by /btw (session.fork ask): its answer shows in its parent as an aside card, out of the parent's
   // chat. session.configure aside false keeps it as a plain subchat. reply: derived by hostd, the aside's last own
   // assistant text (redacted as its log), its first ASIDE_REPLY characters, and its seq (session.return's); absent:

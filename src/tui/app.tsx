@@ -521,8 +521,6 @@ export function App({ deps }: { deps: AppDeps }) {
     reread: host.reread,
     keep: host.keep,
     autoUpdate: host.autoUpdate,
-    sandbox: host.sandbox,
-    lend: host.lend,
     screen: host.screen,
     group: host.group,
     setGroup: host.setGroup,

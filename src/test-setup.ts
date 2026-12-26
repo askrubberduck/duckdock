@@ -89,8 +89,8 @@ Object.assign(limits, {
   folderCheckMs: 100,
   folderProbeMs: 1000,
   eofMs: 500,
-  sandboxTickMs: 500,
-  sandboxRoomMs: 500,
+  boxTickMs: 500,
+  boxRoomMs: 500,
 })
 
 // Nor Mutagen's release: a test that installs it has its own (folder-host.test.ts).

@@ -3,7 +3,6 @@ import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../params-
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
 import type { AgentKind } from './base.ts'
 import type { PrDetail, PullRequest } from './pr.ts'
-import type { SandboxBuild, SandboxEngineState, SandboxRow } from './sandbox.ts'
 import type { ChatKind, DiffCommit, DiffSides, DiffStat, Review, Session } from './session.ts'
 import type { Project, ScriptState, Workspace, WorkspaceStatus } from './workspace.ts'
 
@@ -240,23 +239,5 @@ export interface WorkspaceMethods {
   'script.stop': {} // SIGTERM to the group, SIGKILL after 5s
   'script.list': { run: ScriptState[] }
   // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
-  // The MCP server's sandbox_run (Params take, fresh): a command in the sandbox of the caller's workspace. preparing: the
-  // sandbox is not ready yet and goes on being made, the command did not run. timeout, stopped: it was ended, code null.
-  // output: its last 64 KB, stdout and stderr. taken: the files now in the workspace; refused: why one is not.
-  'sandbox.run': {
-    // preparing, waiting: the command did not run. waiting: another one holds the sandbox, or max of them run
-    state: 'done' | 'timeout' | 'stopped' | 'preparing' | 'waiting'
-    code: number | null
-    output: string
-    taken?: string[]
-    refused?: string[]
-    // files that are not in there as they are here, for their names say a secret: up to 20 paths
-    held?: string[]
-  }
-  // The host's sandboxes: its engine (none while they are off), how many may run at one time, each one that is there.
-  // refresh: ask the engine again, not the minute's cache.
-  // builds: the projects whose shared image is made now, each in a container of its own on top of max.
-  'sandbox.list': { engine?: SandboxEngineState; max: number; boxes: SandboxRow[]; builds: SandboxBuild[] }
-  'sandbox.drop': {} // a workspace's: its command ends, its files go; the next sandbox_run makes a new one
   'script.log': { text: string; truncated: boolean }
 }

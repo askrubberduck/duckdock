@@ -1,4 +1,4 @@
-// Commands on another host: the connection (lend-link.ts, mux.ts) over real hostds, their bridges and sockets.
+// Commands on another host: the connection (box-link.ts, mux.ts) over real hostds, their bridges and sockets.
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,18 +9,20 @@ import { fake } from '../adapters/fake.ts'
 import {
   ALIVE,
   HostError,
-  type LendStatus,
+  type BoxEngineState,
+  type BoxList,
+  type BoxRun,
   type LibraryState,
   type MachineId,
-  type RemoteRun,
-  type SandboxEngineState,
+  type Session,
   type Workspace,
 } from '../protocol.ts'
+import type { BoxChoice } from '../settings-schema.ts'
 import { setEnv, sh } from '../test-hostd.ts'
+import { boxDocker } from './box-docker.ts'
 import { agent, cleanup, client, repo, servers, temp, until } from './hostd-harness.ts'
-import { createLendBoxes } from './lend-boxes.ts'
+import { limits } from './limits.ts'
 import { createMux } from './mux.ts'
-import { dockerEngine } from './sandbox-docker.ts'
 import { startServer } from './server.ts'
 import { type End, socketEnd, splice } from './splice.ts'
 
@@ -72,10 +74,12 @@ async function hostd(alias: string, factory = fake) {
   return { home, c, id: (await c.call<LibraryState>('library.state')).id }
 }
 type Hostd = Awaited<ReturnType<typeof hostd>>
-const lend = (h: Hostd, l: object) => h.c.call('settings.setHost', { patch: { lend: l } })
+const other = (machine: MachineId, host?: string) => ({ machine, name: 'other', ...(host && { host }) })
+const grant = (h: Hostd, machine: MachineId, host?: string) =>
+  h.c.call<{ fresh: boolean }>('box.grant', { from: other(machine, host) })
 const check = (h: Hostd, machine: MachineId, host?: string) =>
   h.c
-    .call<SandboxEngineState>('lend.check', { executor: { machine, name: 'other', ...(host && { host }) } })
+    .call<BoxEngineState>('box.check', { to: other(machine, host) })
     .then(({ state }) => state)
     .catch((e: HostError) => `${e.kind}: ${e.message}`)
 const pids = (alias: string) =>
@@ -84,131 +88,176 @@ const pids = (alias: string) =>
         .trim()
         .split('\n')
     : []
-const ENGINE = /^(ready|docker)$/ // as this machine's Docker is
+const ENGINE = /^(ready|gvisor|docker)$/ // as this machine's Docker is
 
-test('an executor serves only the hosts its human let in, whichever side calls, and drops one at once', async () => {
+test('a host serves only those that its human let in, whichever side calls, and drops one at once', async () => {
   const server = await hostd('server'),
     mac = await hostd('mac')
   // the server's commands go to the Mac, which calls it
   expect(await check(server, mac.id)).toBe('disconnected: other is not connected')
-  const from = [{ machine: server.id, name: 'server', host: 'server' }]
   // the alias goes into ssh's argv
-  const bad = lend(mac, { from: [{ ...from[0], host: '-oProxyCommand=x' }] }).catch((e: Error) => e.message)
-  expect(await bad).toContain('must be an ssh alias')
-  await lend(mac, { from })
-  expect(pids('server')).toEqual([]) // off: it calls nobody
-  await lend(mac, { on: true })
+  expect(await grant(mac, server.id, '-oProxyCommand=x').catch((e: Error) => e.message)).toContain('an ssh alias')
+  expect(pids('server')).toEqual([])
+  expect([await grant(mac, server.id, 'server'), await grant(mac, server.id, 'server')]).toEqual([
+    { fresh: true },
+    { fresh: false },
+  ])
   await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
   // a cut: at once no way, then the Mac calls again
   process.kill(Number(pids('server').at(-1)), 'SIGKILL')
   await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'the cut')
   await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way back')
-  await lend(mac, { from: [] })
+  await mac.c.call('box.revoke', { machine: server.id })
   await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'the server let go')
 
   // the Mac's commands go to the server, which it calls
   expect(await check(mac, server.id, 'server')).toBe('refused: this host does not run commands for that one')
-  const mine = [{ machine: mac.id, name: 'mac' }]
-  await lend(server, { from: mine })
-  expect(await check(mac, server.id, 'server')).toStartWith('refused')
-  await lend(server, { on: true })
+  await grant(server, mac.id)
   expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
   // both ways at once: neither closes the other
-  await lend(mac, { from })
+  await grant(mac, server.id, 'server')
   await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the Mac here')
   const calls = pids('server').length
   expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
   expect(pids('server')).toHaveLength(calls)
-  await lend(server, { on: false })
+  await server.c.call('box.revoke', { machine: mac.id })
   await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the Mac let go')
   // the alias leads to another machine now
   expect(await check(mac, mac.id, 'server')).toStartWith('stale')
   expect(await check(mac, server.id, 'gone')).toBe('disconnected: ssh: no route to gone')
 }, 60_000)
 
-// On this machine's Docker, else skipped; with SANDBOX_TESTS (CI) it fails instead.
-const docker =
-  !!process.env.SANDBOX_TESTS
-  || (await dockerEngine({ id: '', engine: '', home: await temp(), beside: (n) => n }).state()).state === 'ready'
-test.skipIf(!docker)(
-  'remote_run: a command works on the chat’s files on the other host; a lost one is not run again and leaves nothing',
-  async () => {
-    const a = agent('held'),
-      server = await hostd('server', a.factory),
-      mac = await hostd('mac')
-    const p = await server.c.call('project.add', {
-      path: await repo({ 'a.txt': '1\n', '.gitignore': 'dist\nsetups\n' }),
+// A project of server's, and chats of one workspace there.
+async function chats(files: Record<string, string>, setting: object = {}) {
+  const a = agent('held'),
+    server = await hostd('server', a.factory),
+    mac = await hostd('mac')
+  const p = await server.c.call('project.add', { path: await repo(files) })
+  await server.c.call('settings.setLocal', { project: p.id, patch: { sandbox: setting } })
+  const w = await server.c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  const chat = async (more: object = {}) => {
+    const n = a.tokens.length
+    const s = await server.c.call<Session>('session.create', {
+      ...{ workspace: w.id, agent: 'claude', permission: 'bypass', plan: false, prompt: 'x' },
+      ...more,
     })
-    const w = await server.c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
-    const run = async (command: string, plan = false) => {
-      const n = a.tokens.length
-      await server.c.call('session.create', {
-        workspace: w.id,
-        agent: 'claude',
-        permission: 'bypass',
-        plan,
-        prompt: 'x',
-      })
-      const token = await until(() => a.tokens[n], 10_000, 'the agent')
-      return server.c
-        .call<RemoteRun>('remote.run', { token, command, timeoutSec: 60 })
-        .catch((e: HostError) => `${e.kind}: ${e.message}`)
+    const token = await until(() => a.tokens[n], 10_000, 'the agent')
+    return {
+      id: s.id,
+      emit: a.emits.at(-1)!,
+      box: (box: BoxChoice) => server.c.call<Session>('session.configure', { session: s.id, box }),
+      run: (command: string, x: object = {}) =>
+        server.c
+          .call<BoxRun>('box.run', { token, command, timeoutSec: 60, ...x })
+          .catch((e: HostError) => `${e.kind}: ${e.message}`),
     }
-    const put = (f: string, x: string) => writeFileSync(join(w.dir, f), x)
+  }
+  return { server, mac, w, chat }
+}
+const lets = async (h: Hostd) => (await h.c.call<BoxList>('box.list', {})).from.map((x) => x.machine)
+
+// The break: one chat's return to its own host cuts another one's commands, or a grant that nobody uses stays.
+test('a host is let go once no chat picks it', async () => {
+  const { server, mac, chat } = await chats({ 'a.txt': '1\n' })
+  await grant(mac, server.id, 'server')
+  await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way')
+  const host = { machine: mac.id, name: 'mac' }
+  const [one, two] = [await chat(), await chat({ box: { host } })]
+  expect((await one.box({ host, sandbox: true })).box).toEqual({ host, sandbox: true })
+  expect((await one.box({})).box).toBeUndefined()
+  await Bun.sleep(limits.boxTickMs * 3)
+  expect(await lets(mac)).toEqual([server.id])
+  await server.c.call('session.configure', { session: two.id, box: { sandbox: true } })
+  await until(async () => !(await lets(mac)).length, 10_000, 'the server gave it up')
+}, 60_000)
+
+// The break: a chat that asks runs a command on this host's network unasked, or a chat that only reads runs one.
+test('only a sandbox runs unasked, or for a chat that reads', async () => {
+  const { server, mac, chat } = await chats({ 'a.txt': '1\n' })
+  const host = { machine: mac.id, name: 'mac' }
+  const get = async (id: string) => (await server.c.call<Session[]>('session.list')).find((x) => x.id === id)!
+  const asks = async (box: BoxChoice) => {
+    const x = await chat({ box, permission: 'ask' })
+    await until(() => x.emit, 10_000, 'its turn')
+    x.emit({ type: 'approval_request', id: 'a1', tool: 'mcp__duckdock__box_run', input: { command: 'ls' } })
+    return (await get(x.id)).status
+  }
+  expect([await asks({ host }), await asks({ host, sandbox: true })]).toEqual(['needs-approval', 'working'])
+
+  const open = await chat({ box: { host }, plan: true })
+  expect(await open.run('ls')).toStartWith('refused: this chat only reads')
+  const fork = async (id: string, sub: boolean) => {
+    const { lastSeq } = await get(id)
+    const x = await server.c.call<Session>('session.fork', { session: id, seq: lastSeq, ...(sub && { sub }) })
+    return x.box
+  }
+  expect([await fork(open.id, false), await fork(open.id, true)]).toEqual([{ host }, undefined])
+  await open.box({ sandbox: true })
+  expect(await fork(open.id, true)).toEqual({ sandbox: true })
+  const other = { ...{ workspace: (await get(open.id)).workspace.id, agent: 'grok' }, box: { sandbox: true } }
+  await expect(server.c.call('session.create', other)).rejects.toThrow('alone')
+}, 60_000)
+
+// On this machine's Docker, else skipped; with SANDBOX_TESTS (CI) it fails instead.
+const docker = !!process.env.SANDBOX_TESTS || (await boxDocker({ id: 'none', pulls: true }).state()).state === 'ready'
+test.skipIf(!docker)(
+  'box_run on another host: the chat’s files and .env go there, and a lost command is not run again',
+  async () => {
+    const setup = { image: 'alpine:3.23', setup: 'echo ran >>setups' }
+    const { server, mac, w, chat } = await chats({ 'a.txt': '1\n', '.gitignore': 'setups\n.env\n' }, setup)
     const file = (f: string) => readFileSync(join(w.dir, f), 'utf8')
-    expect(await run('true')).toStartWith('refused: the human chose no other host')
-    const borrow = { executor: { machine: mac.id, name: 'mac' }, back: ['dist'] }
-    const sandbox = { image: 'alpine:3.23', setup: 'echo ran >>setups' }
-    await server.c.call('settings.setLocal', { project: p.id, patch: { borrow, sandbox } })
-    expect(await run('true')).toBe('disconnected: mac is not connected')
-    await lend(mac, {
-      on: true,
-      from: [{ machine: server.id, name: 'server', host: 'server' }],
-      memory: 1,
-      battery: true,
-    })
+    writeFileSync(join(w.dir, 'a.txt'), '2\n')
+    writeFileSync(join(w.dir, '.env'), 'KEY=1\n')
+    const host = { machine: mac.id, name: 'mac' }
+    const open = await chat()
+    expect(await open.run('true')).toStartWith("refused: this chat's commands run on its own host")
+    await open.box({ host })
+    expect(await open.run('true')).toStartWith('disconnected: no connection to mac: the command did not run')
+    await mac.c.call('settings.setHost', { patch: { box: { memory: 1, max: 2, battery: true } } })
+    await grant(mac, server.id, 'server')
     await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
     try {
-      put('a.txt', '2\n')
-      const one = await run('pwd; cat a.txt setups; echo 3 >a.txt; mkdir dist; echo x >dist/x; echo i >setups; exit 3')
-      expect(one).toMatchObject({
-        state: 'done',
-        host: 'mac',
-        code: 3,
-        output: `${w.dir}\n2\nran\n`,
-        back: { count: 2 },
+      const cmd = 'pwd; cat a.txt .env setups; echo 3 >a.txt; mkdir dist; echo x >dist/x; exit 3'
+      expect(await open.run(cmd)).toMatchObject({
+        ...{ state: 'done', host: 'mac', sandbox: false, code: 3 },
+        output: `${w.dir}\n2\nKEY=1\nran\n`,
       })
-      expect([file('a.txt'), file('dist/x'), existsSync(join(w.dir, 'setups'))]).toEqual(['3\n', 'x\n', false])
-      expect(await run('true', true)).toStartWith('refused: this chat only reads')
+      // nothing comes back unasked
+      expect([file('a.txt'), existsSync(join(w.dir, 'dist'))]).toEqual(['2\n', false])
+      expect(await open.run('true', { take: ['dist', 'a.txt'] })).toMatchObject({ taken: ['dist/x', 'a.txt'] })
+      expect([file('a.txt'), file('dist/x')]).toEqual(['3\n', 'x\n'])
+      // another chat of the workspace has chosen a sandbox there: a container of its own, without .env and that path
+      const boxed = await chat({ box: { host, sandbox: true } })
+      expect(await boxed.run('pwd; cat a.txt; ls .env; touch mine')).toMatchObject({
+        ...{ host: 'mac', sandbox: true },
+        output: '/work\n3\nls: .env: No such file or directory\n',
+      })
+      expect(await open.run('ls mine')).toMatchObject({ output: 'ls: mine: No such file or directory\n' })
+      const rows = (await mac.c.call<BoxList>('box.list', {})).boxes
+      expect(
+        rows
+          .filter((x) => x.state !== 'build')
+          .map((x) => [x.machine, x.from, x.sandbox, x.state])
+          .sort(),
+      ).toEqual([
+        [server.id, 'other', false, 'idle'],
+        [server.id, 'other', true, 'idle'],
+      ])
 
-      // changed on both sides
-      const both = run('sleep 3; echo there >a.txt')
+      // the way goes while a command runs
+      const lost = open.run('echo cut >new; sleep 60')
       await until(
-        async () => (await mac.c.call<LendStatus>('lend.status')).boxes[0]?.state === 'run',
+        async () => (await mac.c.call<BoxList>('box.list', {})).boxes.some((b) => b.state === 'run'),
         20_000,
         'the command',
       )
-      await Bun.sleep(1500)
-      put('a.txt', 'here\n')
-      const { conflicts } = (await both) as RemoteRun
-      expect([file('a.txt'), readFileSync(join(conflicts!.aside, 'a.txt'), 'utf8')]).toEqual(['here\n', 'there\n'])
-
-      // the way goes while a command runs
-      const lost = run('echo cut >a.txt; echo cut >new; sleep 60')
-      await Bun.sleep(3000)
+      await Bun.sleep(1000)
       process.kill(Number(pids('server').at(-1)), 'SIGKILL')
-      expect(await lost).toStartWith('disconnected: the connection to mac was lost: the command stopped there')
+      expect(await lost).toStartWith('disconnected: no connection to mac')
       await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way back')
-      expect(await run('cat a.txt; ls')).toMatchObject({
-        output: 'here\nREADME.md\na.txt\ndist\nsetups\n',
-        back: { count: 0 },
-      })
-      expect(file('a.txt')).toBe('here\n')
+      expect(await open.run('cat a.txt')).toMatchObject({ output: '3\n' })
     } finally {
-      await lend(mac, { from: [] })
-      await createLendBoxes({ home: mac.home, lend: () => undefined, log: () => {} })
-        .engineOf(server.id)
-        .clear()
+      await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()
     }
   },
   180_000,

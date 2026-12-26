@@ -1,16 +1,25 @@
-// The containers that commands run in on this host, whoever asks for them: how many run at one time, which idle one
-// stops for a new one, when an idle one goes, and what ends as the disk fills up. The chats' sandboxes
-// (sessions-sandbox.ts) and what this host keeps for others (lend-boxes.ts) each have one, with limits of their own.
-// on: the engine that a container is on, a sandbox's by its address, another host's by that host.
-import { statSync, utimesSync } from 'node:fs'
+// The containers that commands run in on this host, whoever asks for them: its own chats, or another host's
+// (box-serve.ts). How many run at one time, which idle one stops for a new one, when an idle one goes, what ends as the
+// disk fills up, and what this machine's human sees and ends. box-docker.ts makes each one.
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
-import { HostError } from '../protocol.ts'
+import type { BoxAsk } from '../params-box-schema.ts'
+import { boxLimits, type BoxList, type BoxRow, HostError, type MachineId, type WorkspaceId } from '../protocol.ts'
+import { type BoxSettings, machineId, parse } from '../settings-schema.ts'
+import { type BoxEngine, boxDocker } from './box-docker.ts'
 import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
-import type { SandboxBox, SandboxEngine } from './sandbox-docker.ts'
+import { runFile } from './proc.ts'
 
-type Box = Pick<SandboxBox, 'name' | 'up' | 'workspace'>
+const DAY_MS = 24 * 3_600_000
+
+// Whose a container is: this host's own chats', or another host's.
+export const OWN = 'own'
+export type Owner = typeof OWN | MachineId
 
 // p, or signal's abort before it: what p does goes on.
 const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
@@ -21,66 +30,111 @@ const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
     p.then(done, fail).finally(() => signal.removeEventListener('abort', end))
   })
 
-export function createBoxHost<K extends string>(o: {
-  engine: (on: K) => Pick<SandboxEngine, 'boxes' | 'down' | 'room'>
-  engines?: () => K[] // the others whose idle ones stop for a new one
-  file: (on: K, name: string) => string // a container's record: its time is the last use
-  max: () => number
-  keepMs: () => number // one without a command so long goes
-  noRoom: string
-  // One that is up though this hostd gave it no place may still run a command of the hostd before: it stops.
-  strangers: 'stop' | 'keep'
-  builds?: (b: Box) => boolean // it makes an image: it takes no place and nothing stops it but its maker
-  under?: (on: K) => { ctl: AbortController }[] // what else a full disk ends
-  may?: () => Promise<void> // throws if the host takes no command now
-  stop: (on: K, b: Box) => Promise<void> // out of place's own turn, so it can wait for the container's
-  drop: (on: K, b: Box) => Promise<void> // with its record
+async function onBattery() {
+  if (process.platform === 'darwin')
+    return (await runFile(['pmset', '-g', 'batt'], { timeoutMs: 5000 })).stdout.includes("'Battery Power'")
+  const dir = '/sys/class/power_supply'
+  const all = await readdir(dir).catch(() => [])
+  const read = (n: string, f: string) =>
+    readFile(join(dir, n, f), 'utf8').then(
+      (x) => x.trim(),
+      () => '',
+    )
+  // scope Device: a mouse's own battery
+  for (const n of all)
+    if ((await read(n, 'status')) === 'Discharging' && (await read(n, 'scope')) !== 'Device') return true
+  return false
+}
+
+export function createBoxHost(o: {
+  home: string
+  settings: () => BoxSettings | undefined
+  // Whether the workspace of a container of this host's own is still there.
+  alive: (w: WorkspaceId) => boolean
+  nameOf: (m: MachineId) => string | undefined // a host that may run commands here
   complain: (e: unknown) => void
 }) {
-  const boot = Date.now()
-  const key = (on: K, name: string) => `${on} ${name}`
-  const fileTime = (on: K, name: string) => statSync(o.file(on, name), { throwIfNoEntry: false })?.mtimeMs
-  const usedAt = (on: K, name: string) => fileTime(on, name) ?? boot
+  const dir = join(o.home, 'boxes')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  // This hostd's id on its own containers: another hostd on the same Docker has another.
+  const idFile = join(o.home, 'box-id')
+  if (!existsSync(idFile)) writeFileSync(idFile, randomBytes(6).toString('hex'), { mode: 0o600 })
+  const id = readFileSync(idFile, 'utf8').trim()
+
+  const engines = new Map<Owner, BoxEngine>()
+  const engineOf = (w: Owner) =>
+    engines.get(w)
+    ?? engines.set(w, boxDocker(w === OWN ? { id, pulls: true } : { id: `for-${w}`, pulls: false })).get(w)!
+  const state = (refresh?: boolean) => engineOf(OWN).state(refresh)
+  const allow = async () => boxLimits(o.settings(), await state())
+
+  // A file for each container: what it is for, and by its time the last use. Without one no docker runs here.
+  type Kept = { project: string; sandbox: boolean; workspace?: WorkspaceId }
+  const file = (w: Owner, name: string) => join(dir, w, `${name}.json`)
+  const timeOf = (w: Owner, name: string) => statSync(file(w, name), { throwIfNoEntry: false })?.mtimeMs
+  const kept = (w: Owner): (Kept & { name: string; at: number })[] =>
+    existsSync(join(dir, w))
+      ? readdirSync(join(dir, w)).flatMap((f) => {
+          const name = f.replace(/\.json$/, ''),
+            at = timeOf(w, name)
+          return at === undefined ? [] : [{ ...(JSON.parse(readFileSync(file(w, name), 'utf8')) as Kept), name, at }]
+        })
+      : []
+  const owners = () => readdirSync(dir).map((x): Owner => (x === OWN ? OWN : parse(machineId, x, 'owner')))
 
   // Those with a place: a command runs in one, or its files go in or out. why: what ended it here.
-  const held = new Map<string, { on: K; why?: HostError }>()
+  type Held = Kept & { owner: Owner; name: string; build: boolean; why?: HostError }
+  const held = new Map<string, Held>()
+  const key = (w: Owner, name: string) => `${w} ${name}`
+  // One that is up though this hostd gave it no place may still run a command of the hostd before: it stops.
   const known = new Set<string>()
-  const stranger = (k: string) => o.strangers === 'stop' && !known.has(k)
   const freed = new Set<() => void>()
+  const awake = new Set<Owner>() // those that may have one up
 
-  // One at a time, in the order they came: one that place stops is not one that another call has just taken.
-  const placing = turns<'place'>()
-  async function placeNow(on: K, name: string, signal: AbortSignal) {
+  // One at a time, in the order they came: one that place stops is not one that another call has just taken. A build
+  // comes past max, one at a time.
+  const placing = turns<'place' | 'build'>()
+  async function placeNow(w: Owner, a: Omit<Extract<BoxAsk, { op: 'place' }>, 'op'>, signal: AbortSignal) {
+    const { name, project, sandbox, build = false } = a
     signal.throwIfAborted()
-    await o.may?.()
-    const k = key(on, name)
-    while (held.size >= o.max() || held.has(k)) await orAbort(new Promise<void>((r) => freed.add(r)), signal)
+    if (w !== OWN && !o.settings()?.battery && (await onBattery()))
+      throw new HostError('refused', 'that host runs on its battery, and takes no command then')
+    const k = key(w, name),
+      { max } = await allow()
+    const same = () => [...held.values()].filter((h) => h.build === build).length
+    while (same() >= (build ? 1 : max) || held.has(k)) await orAbort(new Promise<void>((r) => freed.add(r)), signal)
     signal.throwIfAborted()
-    const mine = { on }
+    const workspace = w === OWN ? (a.workspace as WorkspaceId | undefined) : undefined
+    const it: Kept = { project, sandbox, ...(workspace && { workspace }) }
+    const mine: Held = { ...it, owner: w, name, build }
     held.set(k, mine)
-    awake.add(on)
+    awake.add(w)
     const release = () => {
       if (held.get(k) !== mine) return
       held.delete(k)
       const now = new Date()
-      if (fileTime(on, name) !== undefined) utimesSync(o.file(on, name), now, now)
+      if (timeOf(w, name) !== undefined) utimesSync(file(w, name), now, now)
       for (const f of freed) f()
       freed.clear()
     }
     try {
+      mkdirSync(join(dir, w), { recursive: true, mode: 0o700 })
       let there = false
-      const idle: { on: K; name: string; at: number }[] = []
-      for (const x of new Set([on, ...(o.engines?.() ?? [])]))
-        for (const b of await o.engine(x).boxes()) {
+      const idle: { owner: Owner; name: string; at: number }[] = []
+      for (const x of owners())
+        for (const b of await engineOf(x).boxes()) {
           const own = key(x, b.name)
           if (own === k) there = true
-          if (!b.up || o.builds?.(b)) continue
-          if (stranger(own)) await o.engine(x).down(b.name)
-          else if (!held.has(own)) idle.push({ on: x, name: b.name, at: usedAt(x, b.name) })
+          if (!b.up) continue
+          if (!known.has(own)) await engineOf(x).down(b.name)
+          else if (!held.has(own)) idle.push({ owner: x, name: b.name, at: timeOf(x, b.name) ?? 0 })
         }
-      idle.sort((a, b) => a.at - b.at)
-      for (const b of idle.slice(0, Math.max(0, idle.length + held.size - o.max()))) await o.engine(b.on).down(b.name)
+      idle.sort((x, y) => x.at - y.at)
+      if (!build)
+        for (const b of idle.slice(0, Math.max(0, idle.length + same() - max))) await engineOf(b.owner).down(b.name)
       known.add(k)
+      // a build has none: whatever cuts it, the sweep finds a container that is for nothing
+      if (!build) writeFileSync(file(w, name), JSON.stringify(it))
       return { there, release }
     } catch (e) {
       release()
@@ -88,8 +142,8 @@ export function createBoxHost<K extends string>(o: {
     }
   }
   // there: the container is there already. The caller calls release, once it has it.
-  async function place(on: K, name: string, signal: AbortSignal) {
-    const got = placing('place', () => placeNow(on, name, signal))
+  async function place(w: Owner, a: Parameters<typeof placeNow>[1], signal: AbortSignal) {
+    const got = placing(a.build ? 'build' : 'place', () => placeNow(w, a, signal))
     try {
       return await orAbort(got, signal)
     } catch (e) {
@@ -102,71 +156,106 @@ export function createBoxHost<K extends string>(o: {
   }
 
   // Before and after what runs in one: it has a place, and nothing here ended it.
-  function check(on: K, name: string) {
-    const h = held.get(key(on, name))
+  function check(w: Owner, name: string) {
+    const h = held.get(key(w, name))
     if (!h) throw new HostError('refused', 'the command has no place on that host')
     if (h.why) throw h.why
+    return h
   }
-  async function end(on: K, b: Box, why: HostError) {
-    const h = held.get(key(on, b.name))
+  async function end(w: Owner, name: string, why: HostError) {
+    const h = held.get(key(w, name))
     if (h) h.why ??= why
-    await o.stop(on, b)
+    await engineOf(w).down(name)
+  }
+  async function remove(w: Owner, name: string) {
+    await engineOf(w).remove(name)
+    rmSync(file(w, name), { force: true })
   }
 
   // The disk under them. No limit of Docker's holds what a container writes on each filesystem, so this looks as one
   // starts and while one is up, and stops them all in time. An idle one counts: what a command left in the background
   // still writes.
-  const awake = new Set<K>() // the engines that may have one up
-  const low = async (on: K, name: string) => ((await o.engine(on).room(name)) ?? Infinity) < limits.sandboxRoom
-  const noRoom = () => new HostError('refused', o.noRoom)
-  // One that is just up: it stops again if the disk is almost full.
-  async function started(on: K, name: string) {
-    if (!(await low(on, name))) return
-    await o.engine(on).down(name)
+  const noRoom = () =>
+    new HostError(
+      'refused',
+      "the disk under the containers is almost full: the human frees space, or a chat passes fresh to drop its container's files",
+    )
+  async function room(w: Owner, name: string) {
+    if (((await engineOf(w).room(name)) ?? Infinity) >= limits.boxRoom) return
+    await engineOf(w).down(name)
     throw noRoom()
   }
-  const under = (on: K) => o.under?.(on) ?? []
-  const busy = (on: K) => under(on).length > 0 || [...held.values()].some((h) => h.on === on)
-  async function guardOne(on: K) {
-    const e = o.engine(on)
-    const up = (await e.boxes()).filter((b) => b.up)
-    if (!up.length && !busy(on)) return void awake.delete(on)
+  async function guard(w: Owner) {
+    const up = (await engineOf(w).boxes()).filter((b) => b.up)
+    if (!up.length && ![...held.values()].some((h) => h.owner === w)) return void awake.delete(w)
     // One disk under all: the first that answers tells it.
-    let room: number | null = null
-    for (const b of up) if ((room ??= await e.room(b.name)) !== null) break
-    if ((room ?? Infinity) >= limits.sandboxRoom) return
-    for (const x of under(on)) x.ctl.abort(noRoom())
-    // Not awaited: a turn may hold an image's pull for minutes, and the next look must not wait for it.
-    for (const b of up) if (!o.builds?.(b)) end(on, b, noRoom()).catch(o.complain)
+    let free: number | null = null
+    for (const b of up) if ((free ??= await engineOf(w).room(b.name)) !== null) break
+    if ((free ?? Infinity) >= limits.boxRoom) return
+    // Not awaited: one that starts holds its turn, and the next look must not wait for it.
+    for (const b of up) end(w, b.name, noRoom()).catch(o.complain)
   }
 
-  // What is idle stops, then goes. fate, asked at its turn: what it was for is gone, or its maker ends it itself.
-  async function age(on: K, boxes: Box[], fate: (b: Box) => 'gone' | 'leave' | undefined = () => undefined) {
-    for (const b of boxes) {
-      if (b.up) awake.add(on)
-      const k = key(on, b.name),
-        f = fate(b)
-      if (f === 'leave' || (f !== 'gone' && held.has(k))) continue
-      const idle = Date.now() - usedAt(on, b.name)
-      if (f === 'gone' || idle > o.keepMs()) await o.drop(on, b)
-      else if (b.up && (stranger(k) || idle > limits.sandboxIdleMs)) await o.stop(on, b)
+  // What is idle stops, then goes. What is for nothing goes: a workspace that is no more, a build that was cut.
+  async function sweep(w: Owner) {
+    const e = engineOf(w)
+    const there = new Map((await e.boxes()).map((b) => [b.name, b.up]))
+    if ([...there.values()].some(Boolean)) awake.add(w)
+    const { keepDays } = await allow()
+    for (const b of kept(w)) {
+      const up = there.get(b.name)
+      there.delete(b.name)
+      const busy = held.has(key(w, b.name)),
+        gone = !!b.workspace && !o.alive(b.workspace),
+        idle = Date.now() - b.at
+      if (gone || (!busy && idle > keepDays * DAY_MS)) await remove(w, b.name)
+      else if (up && !busy && (idle > limits.boxIdleMs || !known.has(key(w, b.name)))) await e.down(b.name)
     }
+    for (const name of there.keys()) if (!held.has(key(w, name))) await remove(w, name)
+    if (kept(w).length || [...held.values()].some((h) => h.owner === w)) return
+    // The images too, once the last container is gone as long: the next one starts from them.
+    if (Date.now() - statSync(join(dir, w)).mtimeMs < keepDays * DAY_MS) return
+    await e.clear()
+    if (!kept(w).length && ![...held.values()].some((h) => h.owner === w))
+      rmSync(join(dir, w), { recursive: true, force: true })
   }
 
-  // Each engine on its own: one that does not answer holds no other up.
-  const each = (all: () => Iterable<K>, f: (on: K) => Promise<void>, failed?: (on: K) => unknown) => {
-    const looking = new Set<K>()
+  async function rows(): Promise<BoxRow[]> {
+    const out: BoxRow[] = []
+    for (const w of owners()) {
+      const e = engineOf(w),
+        there = await e.boxes(),
+        up = new Set(there.flatMap((b) => (b.up ? [b.name] : [])))
+      const [disk, stats] = await Promise.all([e.disk(), e.stats([...up])])
+      const more = (name: string) => ({
+        ...(w !== OWN && { machine: w }),
+        name,
+        from: w === OWN ? '' : (o.nameOf(w) ?? w),
+        disk: disk.get(name) ?? 0,
+        ...(stats.get(name) ?? { cpu: 0, rss: 0 }),
+      })
+      for (const { name, project, workspace, sandbox, at } of kept(w)) {
+        const state = held.has(key(w, name)) ? 'run' : up.has(name) ? 'idle' : 'stopped'
+        out.push({ ...more(name), project, ...(workspace && { workspace }), sandbox, state, at })
+      }
+      for (const h of held.values())
+        if (h.build && h.owner === w)
+          out.push({ ...more(h.name), project: h.project, sandbox: true, state: 'build', at: Date.now() })
+    }
+    return out
+  }
+
+  // Each owner on its own: one that fails holds no other up.
+  const each = (all: () => Iterable<Owner>, f: (w: Owner) => Promise<void>) => {
+    const looking = new Set<Owner>()
     return () => {
       try {
-        for (const on of all()) {
-          if (looking.has(on)) continue
-          looking.add(on)
-          void f(on)
-            .catch((e) => {
-              failed?.(on)
-              o.complain(e)
-            })
-            .finally(() => looking.delete(on))
+        for (const w of all()) {
+          if (looking.has(w)) continue
+          looking.add(w)
+          void f(w)
+            .catch(o.complain)
+            .finally(() => looking.delete(w))
         }
       } catch (e) {
         o.complain(e)
@@ -174,24 +263,36 @@ export function createBoxHost<K extends string>(o: {
     }
   }
   return {
+    engineOf,
+    allow,
     place,
     check,
-    end,
-    age,
-    started,
-    low,
-    noRoom,
-    busy,
-    holds: (on: K, name: string) => held.has(key(on, name)),
-    // sweep: one engine's look at what is idle, by age.
-    start(life: Lifetime, name: string, all: () => K[], sweep: (on: K) => Promise<void>) {
-      life.every(limits.sandboxTickMs, each(all, sweep), { name })
-      const guard = each(
-        () => awake,
-        guardOne,
-        (on) => busy(on) || awake.delete(on), // no answer: the sweep brings it back
+    room,
+    remove,
+    state,
+    async list(refresh?: boolean): Promise<Pick<BoxList, 'engine' | 'limits' | 'boxes'>> {
+      const { cpus, memory, ...engine } = await state(refresh)
+      return {
+        engine,
+        limits: boxLimits(o.settings(), { cpus, memory }),
+        boxes: engine.state === 'docker' ? [] : await rows(),
+      }
+    },
+    stop: (w: Owner, name: string) =>
+      end(w, name, new HostError('refused', 'the human of the host that runs it stopped the command')),
+    // The human's: a list may be old, so never one that runs a command.
+    async drop(w: Owner, name: string) {
+      if (held.has(key(w, name))) throw new HostError('busy', 'a command runs there: stop it first')
+      await remove(w, name)
+    },
+    start(life: Lifetime) {
+      life.every(limits.boxTickMs, each(owners, sweep), { name: 'boxes' })
+      life.every(
+        limits.boxRoomMs,
+        each(() => awake, guard),
+        { name: 'boxes disk' },
       )
-      life.every(limits.sandboxRoomMs, guard, { name: `${name} disk` })
     },
   }
 }
+export type BoxHost = ReturnType<typeof createBoxHost>
