@@ -25,7 +25,21 @@ import { MenuButton, type MenuItems } from './ui/menu.tsx'
 
 // The menu's rows. all: every host this client has; now: what each said of its containers as the menu opened.
 export function boxItems(
-  { source, all, now, pick, busy }: { source: string; all: HostState[]; now: BoxesNow; pick: BoxPick; busy?: boolean },
+  {
+    source,
+    all,
+    now,
+    pick,
+    busy,
+    auto,
+  }: {
+    source: string
+    all: HostState[]
+    now: BoxesNow
+    pick: BoxPick
+    busy?: boolean
+    auto?: boolean
+  },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
@@ -34,7 +48,7 @@ export function boxItems(
     ...hosts.map((x) => ({
       label: x.host,
       glyph: <Icon name="server" />,
-      ...(x.host === source && { aside: t('box.m.this') }),
+      ...(x.host === source && !auto && { aside: t('box.m.this') }),
       note: x.note,
       checked: x.on,
       disabled: x.off || busy,
@@ -60,6 +74,7 @@ export function BoxChip({
   set,
   busy,
   err,
+  auto,
 }: {
   call: Client['call']
   source: string // the chat's host
@@ -68,9 +83,11 @@ export function BoxChip({
   set: (p: BoxPick) => void
   busy?: BoxPick // being chosen
   err?: string // why the last choice failed: the open menu may cover the strip
+  // an automation's: its own words, and hosts, the others that it offers: none without the lab, then a sandbox alone
+  auto?: { hosts: HostState[] }
 }) {
   const [now, setNow] = useState<BoxesNow>({})
-  if (!lab('boxes') && !pick.to && !pick.sandbox) return null
+  if (!auto && !lab('boxes') && !pick.to && !pick.sandbox) return null
   const can = AGENT_TRAITS[agent].longMcp,
     shown = can ? (busy ?? pick) : {}
   const { to, sandbox } = shown,
@@ -88,9 +105,11 @@ export function BoxChip({
       }
       disabled={!can}
       onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
-      items={() => boxItems({ source, all: state.hosts, now, pick: shown, busy: !!busy }, set)}
-      head={{ title: t('box.chip'), note: t('box.m.head', { source }) }}
-      foot={err ?? boxFoot(shown, source, now)}
+      items={() =>
+        boxItems({ source, all: auto?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, auto: !!auto }, set)
+      }
+      head={{ title: t('box.chip'), note: auto ? t('auto.f.boxHead') : t('box.m.head', { source }) }}
+      foot={err ?? (auto ? undefined : boxFoot(shown, source, now))}
     >
       {busy ? (
         <span

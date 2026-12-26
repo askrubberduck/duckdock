@@ -6,11 +6,13 @@ import {
   type Automation,
   type AutomationExec,
   type AutomationRun,
+  type MachineId,
   type Project,
   type ProjectId,
   type RunSkip,
   settled,
 } from '../protocol.ts'
+import type { BoxChoice } from '../settings-schema.ts'
 import { quote } from '../shell-words.ts'
 import { ridOf, type RunChat } from './automation-chats.ts'
 import { type Forge, forgeOf } from './automation-forge.ts'
@@ -19,7 +21,7 @@ import type { Db } from './db.ts'
 import { head } from './git.ts'
 import { limits } from './limits.ts'
 import { namedRun, runSteps, stepsBy } from './scripts.ts'
-import type { InSandbox } from './sessions-box.ts'
+import type { InBox } from './sessions-box.ts'
 import { eventFramed } from './sessions-frame.ts'
 import { expandHome } from './sessions-projects.ts'
 import type { Check, Sessions } from './sessions.ts'
@@ -41,12 +43,18 @@ export class Skip extends Error {
   }
 }
 
+// Where the action's commands run. me: an automation of several hosts may name one of them, which runs them itself.
+export function boxOf(x: Automation['action'], me: MachineId): BoxChoice {
+  if (x.kind !== 'chat' && x.kind !== 'run') return {}
+  return { ...(x.host && x.host.machine !== me && { host: x.host }), ...(x.sandbox && { sandbox: true }) }
+}
 export type ActionDeps = {
   home: string
   db: Db
   settings: Settings
   sessions: Sessions
   checkModel: Check
+  machine: () => MachineId // this host's
   fileTicket: (project: ProjectId, title: string, body: string) => Promise<string> // its key
   enqueue: (project: ProjectId, key: string) => Promise<unknown> // the factory line, by the human's go
 }
@@ -97,10 +105,10 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
       rmSync(file, { force: true })
     }
   }
-  // The same in a sandbox: it has none of the project's secrets. A shell there writes the event's file.
+  // The same in a container: the project's env and secrets stay here. A shell there writes the event's file.
   const EVENT = '/tmp/duckdock-event.json'
   const inBox =
-    (box: InSandbox): Exec =>
+    (box: InBox): Exec =>
     (x, p, r, ms) =>
       stepsBy(stepsOf(x, p).steps, p.path, ms, ms, settings.redact, async (s, cwd, left) => {
         const at = `cd ./${quote(relative(p.path, cwd))}`
@@ -134,10 +142,12 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // word counts.
   async function chat(
     a: Automation,
-    { kind: _, reply: __, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
+    { kind: _, reply: __, host: _h, sandbox: _s, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
     p: Project,
     r: AutomationRun,
   ): Promise<End> {
+    const box = boxOf(a.action, o.machine())
+    await sessions.boxReach(box)
     const event = forgeOf(a)?.event,
       pr = r.item?.pr && event !== 'pr-merged' ? await forge.head(p, r.item.id, r.item.pr, r.id) : undefined,
       prompt = withEvent(opts.prompt, a, r)
@@ -152,7 +162,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     store.set(r.id, { workspace: w.id }) // now: its setup may fail before the chat is made (ownsWorkspace)
     try {
       if (p.git) await begins(r, w.dir)
-      const s = await sessions.create({ ...opts, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
+      const s = await sessions.create({ ...opts, box, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
         title: r.item ? `${a.name} · ${r.item.kind === 'release' ? r.item.id : `#${r.item.id}`}` : a.name,
         automation: true,
       })
@@ -206,9 +216,10 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   }
 
   return async function act(a: Automation, r: AutomationRun): Promise<End> {
-    if (a.action.kind === 'run' && a.action.sandbox) {
+    const c = boxOf(a.action, o.machine())
+    if (a.action.kind === 'run' && (c.host || c.sandbox)) {
       const p = await projectAt(a, r)
-      return sessions.sandboxOnce(p, (box) => work(a, r, async () => p, inBox(box))) // the check goes there too
+      return sessions.boxOnce(p, c, (box) => work(a, r, async () => p, inBox(box))) // the check goes there too
     }
     let at: Promise<Project> | undefined // a message needs none: no folder is made for it
     return work(a, r, () => (at ??= projectAt(a, r)), onHost)

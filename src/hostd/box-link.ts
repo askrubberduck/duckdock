@@ -101,7 +101,7 @@ export function createBoxLink<S>(o: {
         if (!allowed(machine))
           throw new HostError(
             'refused',
-            'this host does not run commands for that one: the human chooses it in the chat again',
+            'this host does not run commands for that one: the human chooses it again, in the chat or in the automation',
           )
         serve(machine, o.raw(s), '')
         return {}

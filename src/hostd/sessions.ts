@@ -88,6 +88,7 @@ export type Deps = {
   // Remote Control's owner (remote.ts): an agent started, a link lost.
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
+  boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -257,7 +258,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -276,6 +277,7 @@ export function createSessions({
   done = () => {},
   held = false,
   boxes,
+  boxPicks = () => [],
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
@@ -290,6 +292,7 @@ export function createSessions({
     mcp,
     remote,
     boxes,
+    boxPicks,
     done,
     down: false,
     broadcast: (m, p, clients) => {
@@ -345,6 +348,7 @@ export function createSessions({
     ...box,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
+    boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
     async stopAll() {

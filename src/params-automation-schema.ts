@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { DUCK_EVENTS, FORGE_AUTHORS, FORGE_EVENTS, isPrEvent, MAX_AUTOMATIONS } from './protocol/automation.ts'
-import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
+import { bool, groupId, intRange, isStr, machineId, peerHost, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
 // A uuid that the client mints: it names a folder too (<home>/auto/<id>).
@@ -79,6 +79,9 @@ const exec = z.union(
   { error: 'scripts or a command' },
 )
 export type AutomationExec = z.infer<typeof exec>
+// Where the commands run, as a chat's box (settings-schema.ts boxChoice): in a container on another host, in a sandbox, or
+// both. The human who saves it lets the automation's hosts in there. A run's: with its check, in a container of its own.
+const box = { host: peerHost.optional(), sandbox: bool.optional() }
 const action = z.discriminatedUnion(
   'kind',
   [
@@ -93,9 +96,9 @@ const action = z.discriminatedUnion(
       effort: str.optional(),
       fast: bool.optional(),
       options: z.record(z.string(), str, TABLE).optional(),
+      ...box,
     }),
-    // sandbox: the check and the command, in a container of the run's own (sessions-box.ts)
-    z.strictObject({ kind: z.literal('run'), exec, sandbox: bool.optional() }),
+    z.strictObject({ kind: z.literal('run'), exec, ...box }),
     // to one chat of the one host it names
     z.strictObject({ kind: z.literal('send'), session: sessionId, text: chars(1, MAX_SEND) }),
     // a ticket in the project's tracker, then on its factory line
@@ -137,9 +140,11 @@ export const automation = z
     },
     { error: 'one host for a message, a ticket or a forge, and a repository for a ticket or a forge' },
   )
-  .refine((a) => a.action.kind !== 'run' || !a.action.sandbox || a.places.every((p) => p.kind === 'repo'), {
-    error: 'a repository for a sandbox: it gets the files that git sees',
-  })
+  .refine(
+    ({ action: x, places }) =>
+      (x.kind !== 'run' && x.kind !== 'chat') || (!x.host && !x.sandbox) || places.every((p) => p.kind === 'repo'),
+    { error: 'a repository for another host or a sandbox: they get the files that git sees' },
+  )
 export type Automation = z.infer<typeof automation>
 const itemOf = {
   origin: chars(1, 2000),

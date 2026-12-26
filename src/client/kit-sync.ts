@@ -9,6 +9,7 @@
 // each run.
 import { t as tr } from '../i18n/index.ts'
 import {
+  type Automation,
   automationOn,
   type GroupId,
   groupOf,
@@ -77,7 +78,14 @@ export function kitSync(o: {
     try {
       const all = (await o.call(src, 'automation.list', {})).automations,
         { id } = await o.call(host, 'library.state', {})
-      await o.call(host, 'automation.sync', { automations: all.filter((a) => automationOn(a, id, group)) })
+      const mine = all.filter((a) => automationOn(a, id, group)),
+        old = mine.filter(({ action: x }) => !('host' in x) && !(x.kind === 'chat' && x.sandbox))
+      const send = (automations: Automation[]) => o.call(host, 'automation.sync', { automations })
+      // before 0.15.0 a host knows no other host for them, nor a chat's sandbox: it gets the rest, and the log says why
+      await send(mine).catch(async (e) => {
+        if (old.length < mine.length) await send(old)
+        throw e
+      })
     } catch (e) {
       if (!isKind(e, 'unknown_method')) throw e
     }

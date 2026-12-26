@@ -134,8 +134,9 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 
 ## Commands in containers
 
-A chat can run its commands in a container, on its own host or on another one. An automation can run its command in a
-sandbox on its host. The agent itself stays on the chat's host. The human chooses the host and the sandbox for each chat.
+A chat can run its commands in a container, on its own host or on another one. An automation can run
+its command, or the commands of its chat, in the same ways. The agent itself stays on the chat's host. The human chooses
+the host and the sandbox for each chat and each automation.
 The README's "Commands in a container" section tells how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
@@ -167,9 +168,9 @@ A container outside a sandbox:
 
 Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
 
-- An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat. An
-  agent, a paired device and the source cannot do it. The list is in the executor's database, not in its settings.
-- The source gives its access up when no chat of its uses the executor. The executor's human can end it at any time. Then
+- An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, or
+  as they save an automation. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
+- The source gives its access up when no chat and no automation of its uses the executor. The executor's human can end it at any time. Then
   the connection closes at once.
 - The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
   it, only the source asks.
@@ -248,9 +249,11 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   you, and the next scheduled run is skipped meanwhile.
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
   folder that you named, or in a folder that hostd keeps for the automation.
-- You can put a command of an automation in a sandbox, with its check. It then gets a copy of the project's files and none
-  of the project's secrets. Its changes are dropped. If the host cannot run sandboxes, the run fails: it never goes to the
-  host instead.
+- You can put a command of an automation in a container, with its check: on another host, in a sandbox, or both. It gets a
+  copy of the project's files, and outside a sandbox the `.env` files too. The variables of the project's settings stay
+  out. Its changes are dropped. If the container cannot run, the run fails: the command never goes to the automation's
+  host instead. The check of an automation that starts a chat runs on the automation's host.
+- When you save such an automation, each of its connected hosts gets access to the host that you picked.
 - A command gets the event as a file. No part of the event goes into the text of a command.
 - What happens on a host can start an automation: a chat's end, a failed script, a factory item. The agent gets the text
   of the event in a block that is marked as untrusted. A prompt that starts with `/` gets no such block, and a ticket

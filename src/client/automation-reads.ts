@@ -14,6 +14,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails } from './automations.ts'
+import { withBoxOn } from './box.ts'
 import { kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
 import { readGroups, readHost, readKits, useDomainValue } from './scope.ts'
@@ -145,7 +146,14 @@ export function useForgeItems(
 const pressed = ttlCache<string>(1000, 100)
 // Each change of the list sends kits, which the hook above reads again.
 export const autoActs = (call: Client['call']) => ({
-  put: (automation: Automation) => call(src(), 'automation.put', { automation }),
+  // box: a new choice of where its commands run, for the hosts of on. The human's save lets each of them in there.
+  put(a: Automation, box?: { pick: Parameters<typeof withBoxOn>[2]; on: string[] }): Promise<unknown> {
+    const { action: x } = a,
+      send = (automation: Automation) => call(src(), 'automation.put', { automation })
+    if (!box || (x.kind !== 'chat' && x.kind !== 'run')) return send(a)
+    const { host: _, sandbox: __, ...rest } = x
+    return withBoxOn(call, box.on, box.pick, (more) => send({ ...a, action: { ...rest, ...more } }))
+  },
   // On or off; a draft on: the human accepts it.
   turn({ draft, ...a }: Automation): Promise<unknown> {
     return draft
