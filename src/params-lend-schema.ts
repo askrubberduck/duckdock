@@ -1,9 +1,9 @@
 // hostd's RPC params of commands on another host (params-schema.ts PARAMS), and what crosses a stream of theirs.
 import { z } from 'zod'
 
-import { P } from './params-base-schema.ts'
+import { chars, P, workspaceId } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { machineId, peerHost } from './settings-schema.ts'
+import { isStr, machineId, peerHost, rule } from './settings-schema.ts'
 
 export const LEND_PARAMS = {
   'lend.join': P({ machine: machineId }),
@@ -11,6 +11,53 @@ export const LEND_PARAMS = {
   'lend.check': P({ executor: peerHost }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
-// The first line of a stream to the executor (hostd/lend-service.ts): what the source asks.
-export const lendAsk = z.discriminatedUnion('op', [P({ op: z.literal('state') })], { error: 'an op of an executor' })
+// The first line of a stream to the executor (hostd/lend-service.ts): what the source asks. The names are the source's
+// own: the executor gives each container and image a name that no other one has (hostd/lend-docker.ts).
+const op = <O extends string, S extends z.ZodRawShape>(o: O, s: S) => P({ op: z.literal(o), ...s })
+const name = rule<string>('a name', (v) => isStr(v) && /^[\w][\w.-]{0,199}$/.test(v)),
+  image = chars(1, 300),
+  dir = rule<string>(
+    'an absolute path',
+    (v) => isStr(v) && /^\/[^\0]{1,4095}$/.test(v) && !v.split('/').includes('..'),
+  ),
+  size = z.number().int().min(0),
+  part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size }),
+  key = z.string().regex(/^[\w.-]{1,100}$/),
+  value = chars(0, 1000)
+export const lendAsk = z.discriminatedUnion(
+  'op',
+  [
+    op('state', {}),
+    op('boxes', {}),
+    op('stats', { names: z.array(name).max(1000) }),
+    op('labels', { image }),
+    // then the image's bytes (hostd/image-pull.ts)
+    op('load', {
+      image,
+      parts: P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) }),
+    }),
+    op('create', { name, image, workspace: workspaceId.nullable(), dir }),
+    op('up', { name }),
+    op('down', { name }),
+    op('remove', { name }),
+    op('room', { name }),
+    op('commit', { name, image, labels: z.record(key, value) }),
+    op('prune', { label: z.tuple([key, value]), keep: image }),
+    op('clear', {}),
+    // then stdin's bytes
+    op('exec', {
+      name,
+      dir,
+      argv: z.array(z.string()).min(1).max(1000),
+      env: z.record(z.string().regex(/^[A-Za-z_]\w*$/), z.string()),
+      ms: size.max(24 * 3_600_000),
+      keep: size.max(7 << 20).optional(),
+      stdin: size.optional(),
+    }),
+    // then the bytes of the environment's network (hostd/lend-net.ts): of a box, or of the making of its image
+    op('net', { name }),
+    op('netImage', {}),
+  ],
+  { error: 'an op of an executor' },
+)
 export type LendAsk = z.infer<typeof lendAsk>

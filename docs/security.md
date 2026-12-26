@@ -156,8 +156,26 @@ disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts
 - Whoever opened the connection, only the source asks. The executor opens no stream to the source.
 - A source never gets the executor's Docker socket. It can ask only for the operations in `lendAsk`
   (`src/params-lend-schema.ts`).
+- The containers of an environment have no network of the executor's (`src/hostd/lend-docker.ts`). A relay in them
+  passes each connection and each name to the source, which connects by itself (`src/hostd/lend-net.ts`). When the
+  connection between the hosts ends, the environment has no network, and its command stops.
+- The commands run as a user with no capability. They cannot change the rules of their network.
+- The executor downloads nothing. An image that it lacks comes from the source.
+- The name of each container and image has the source's id in it. A source cannot reach another source's, nor an image
+  of the executor's own.
+- The executor's human sets the memory and the cores of an environment. The source cannot.
 - The names of the hosts in the settings are labels. The machine's id decides. Whoever can SSH into a host as you can
   claim any id there, as with every other method.
+
+**Known limits:**
+
+- Root of the executor reads what is in an environment: the project's files and the commands' memory. Use only an
+  executor that you trust.
+- On Linux an environment has Docker's own isolation, without gVisor. A source runs code of its choice there. Let in only
+  a source that you trust.
+- A command in an environment reaches what its source reaches: the private network and the servers on `localhost`. It
+  runs with the same reach as a command on the source.
+- A connection to a shut port of another host opens first and then breaks. A shut port of `localhost` refuses at once.
 
 ## Screens
 

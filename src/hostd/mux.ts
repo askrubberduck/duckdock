@@ -4,7 +4,7 @@
 // rules ends the connection.
 //
 // A frame: the stream's id (u32), its kind (u8), its length (u32), its bytes.
-import { ALIVE } from '../protocol.ts'
+import { ALIVE, HostError } from '../protocol.ts'
 import type { End } from './splice.ts'
 
 const OPEN = 1,
@@ -141,7 +141,7 @@ export function createMux(c: End, first: boolean, accept: (s: End) => void, idle
             const n = new Uint8Array(4)
             new DataView(n.buffer).setUint32(0, b.length)
             if (!x.cut && !x.ended) tell(x.id, ACK, n)
-          } else if (x.cut) throw new Error('the stream was cut')
+          } else if (x.cut) throw new HostError('disconnected', 'the stream was cut')
           else if (x.ended) return
           else await new Promise<void>((r) => (x.wake = r))
         }
