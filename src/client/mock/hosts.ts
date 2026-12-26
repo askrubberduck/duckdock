@@ -290,7 +290,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const api = {
     'box.join': noLink,
     'box.use': noLink,
-    'box.check': () => ({ state: 'ready', version: '29.1.3' }),
+    'box.check': (host, { to }) => {
+      const machine = (h: string) => cx.call(h, 'library.state', {}).id
+      const there = cx.hosts.find((h) => machine(h.name) === to.machine)?.name
+      if (!there) throw new HostError('disconnected', `${to.name} is not connected`)
+      if (!grants.get(there)?.some((x) => x.machine === machine(host)))
+        throw new HostError(
+          'refused',
+          'this host does not run commands for that one: the human chooses it in the chat again',
+        )
+      return cx.call(there, 'box.list', {}).engine
+    },
     'box.grant': (host, { from }) => {
       const had = grants.get(host) ?? []
       grants.set(host, [...had.filter((x) => x.machine !== from.machine), from])

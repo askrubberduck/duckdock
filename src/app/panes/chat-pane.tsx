@@ -4,6 +4,7 @@
 // shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
+import type { BoxPick } from '../../client/box.ts'
 import { asidesOf } from '../../client/children.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { notify } from '../../client/notices.ts'
@@ -43,9 +44,10 @@ type ChatArgs = Parameters<typeof useChat>[0]
 // place, preset: the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket.
 type ChatForm = Pick<
   ChatArgs,
-  'compose' | 'setCompose' | 'setPerm' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
+  'compose' | 'setCompose' | 'setPerm' | 'setBox' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
 > & {
   perm: '' | PermissionMode
+  box: BoxPick
   place: Placed
   preset: Ticket | null
 }
@@ -63,6 +65,7 @@ export type ChatStateDeps = {
     | 'hist'
     | 'input'
     | 'perm'
+    | 'box'
     | 'plan'
     | 'place'
     | 'setPlace'
@@ -74,6 +77,7 @@ const NO_FORM: ChatForm = {
   compose: false,
   setCompose: none,
   setPerm: none,
+  setBox: none,
   plan: '',
   setPlan: none,
   sel: null,
@@ -81,6 +85,7 @@ const NO_FORM: ChatForm = {
   setPlace: none,
   setPreset: none,
   perm: '',
+  box: {},
   place: FOLDER,
   preset: null,
 }
@@ -109,6 +114,7 @@ export function useChatPane(
     hist,
     input,
     perm: f.perm,
+    box: f.box,
     plan: f.plan,
     place: f.place,
     setPlace: f.setPlace,
@@ -170,6 +176,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       ...m,
       ...s,
       perm: f.perm,
+      box: f.box,
       cur,
       composer: {
         warn: agentMissing({ ...s, host: s.at?.host }, a),
@@ -191,6 +198,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       ...s,
       ...acts,
       setPerm: f.setPerm,
+      setBox: f.setBox,
       setPlan: f.setPlan,
       setSel: f.setSel,
       ...(!child

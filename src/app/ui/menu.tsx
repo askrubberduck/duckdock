@@ -193,6 +193,7 @@ export function Menu({
   back,
   right,
   first,
+  foot,
 }: {
   anchor: Anchor
   items: MenuItems
@@ -200,6 +201,7 @@ export function Menu({
   back?: () => void
   right?: boolean // opens beside its anchor, as a submenu (a sidebar row's)
   first?: boolean // its first item highlighted: Enter picks it
+  foot?: string // a line under its items
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
   const ids = useId() // an item's id: the menu, which keeps the focus, names the highlighted one (aria-activedescendant)
@@ -331,6 +333,12 @@ export function Menu({
           />
         ),
       )}
+      {foot && (
+        <>
+          <div className="mi-sep" />
+          <p className="mi-foot">{foot}</p>
+        </>
+      )}
       {open && submenu?.sub && !submenu.disabled && (
         <Menu
           anchor={open.at}
@@ -355,6 +363,7 @@ export function MenuButton({
   first,
   onOpen,
   right,
+  foot,
 }: {
   items: () => MenuItems
   children: ReactNode
@@ -365,6 +374,7 @@ export function MenuButton({
   first?: boolean // opened by a key (a click without a pointer, e.detail 0): its first item highlighted
   onOpen?: () => void
   right?: boolean
+  foot?: string
 }) {
   const [at, setAt] = useState<DOMRect | null>(null),
     [byKey, setByKey] = useState(false)
@@ -393,6 +403,7 @@ export function MenuButton({
           close={() => setAt(null)}
           first={first && byKey}
           right={right}
+          foot={foot}
         />
       )}
     </>

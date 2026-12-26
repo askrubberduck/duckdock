@@ -6,6 +6,7 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
+import { t } from '../i18n/index.ts'
 import type {
   AgentKind,
   Artifact,
@@ -517,7 +518,8 @@ export const hosts = defineDomain('hosts', [], {
                             ? { f: await readFolders(call, host) }
                             : { b: await call(host, 'box.list', {}) }
             } catch (e) {
-              x = kind === 'boxes' && isKind(e, 'unknown_method') ? {} : { err: msg(e) } // a hostd before 0.14.0 has none
+              // a hostd before 0.14.0 has no box.list
+              x = { err: kind === 'boxes' && isKind(e, 'unknown_method') ? t('box.old') : msg(e) }
             }
             // a reply to a pair's earlier timer lands nowhere
             if (timers.get(k) !== id) return

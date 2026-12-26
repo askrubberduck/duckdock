@@ -111,7 +111,7 @@ test('a host serves only those that its human let in, whichever side calls, and 
   await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'the server let go')
 
   // the Mac's commands go to the server, which it calls
-  expect(await check(mac, server.id, 'server')).toBe('refused: this host does not run commands for that one')
+  expect(await check(mac, server.id, 'server')).toStartWith('refused: this host does not run commands for that one')
   await grant(server, mac.id)
   expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
   // both ways at once: neither closes the other

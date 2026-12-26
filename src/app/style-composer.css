@@ -285,7 +285,7 @@ a.inline-att {
 .dock-foot .grp > * {
   flex: none;
 }
-.dock-foot .grp > :is(.model-chip, .trunc) {
+.dock-foot .grp > :is(.model-chip, .box-chip, .trunc) {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;

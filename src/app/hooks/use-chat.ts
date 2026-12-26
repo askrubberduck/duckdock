@@ -1,6 +1,7 @@
 import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import type { BoxPick } from '../../client/box.ts'
 import { chatAt } from '../../client/complete.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
@@ -40,6 +41,7 @@ export function useChat({
   compose,
   setCompose,
   setPerm,
+  setBox,
   plan,
   setPlan,
   sel,
@@ -61,6 +63,7 @@ export function useChat({
   compose: boolean
   setCompose: Dispatch<SetStateAction<boolean>>
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
+  setBox: (p: BoxPick) => void
   plan: PlanPick
   setPlan: Dispatch<SetStateAction<PlanPick>>
   sel: Slot | null
@@ -161,6 +164,7 @@ export function useChat({
   function resetComposer() {
     setCompose(false)
     setPerm('')
+    setBox({})
     setPlan('')
     setSel(null)
     setPlace(FOLDER)
