@@ -187,6 +187,10 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'automation.sync',
   'automation.put',
   'automation.delete',
+  // A bot speaks as the human: a device neither makes one nor sees the code that links it.
+  'bot.connect',
+  'bot.link',
+  'bot.remove',
   'host.here', // the Mac's own; a phone tells serve --remote of its page (serve's op here)
   'pong',
   // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a
@@ -296,6 +300,7 @@ export interface Notifications {
   // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
   kits: { library: boolean }
   automations: {} // the journal or an automation of this host changed: read automation.runs again
+  bots: {} // a messenger bot of this host changed: read bot.list again
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   load: { load: HostLoad } // each LOAD_EVERY_MS, to the connections that asked (host.load)
   here: { here: boolean } // the human is at some connection's computer (host.here), or no more

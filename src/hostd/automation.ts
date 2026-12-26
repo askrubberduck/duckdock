@@ -8,6 +8,8 @@ import {
   type AutomationHere,
   type AutomationPlace,
   type AutomationRun,
+  botOf,
+  byHuman,
   type DuckEvent,
   HostError,
   type Params,
@@ -25,6 +27,8 @@ import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
+import type { BotMail } from './bot-mail.ts'
+import { type BotTalk, createBotTalk } from './bot-talk.ts'
 import { errorHead } from './redact.ts'
 import type { Broadcast } from './settings.ts'
 
@@ -32,14 +36,16 @@ export function createAutomations(
   o: ActionDeps
     & WatchDeps & {
       broadcast: Broadcast
+      mail: BotMail
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
     },
 ) {
-  const { db, settings, sessions, broadcast } = o
+  const { db, settings, sessions, broadcast, mail } = o
+  let talk: BotTalk | undefined // made last: it starts runs
   const store = createAutomationStore(db.raw)
   let down = false // hostd winds down: its database closes, and the next start reads what was under way
   const stopped = () => down
-  const changed = () => broadcast('automations', {})
+  const changed = () => (broadcast('automations', {}), talk?.look())
 
   store.cut(Date.now())
   if (o.held) {
@@ -76,12 +82,12 @@ export function createAutomations(
 
   // e's runs of a, one a place. A schedule's next time comes again, so one that finds the last at work is let go; what
   // happened comes once, so it waits its turn.
-  const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity }
+  const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity, bot: Infinity }
   function fire(a: Automation, e: AutomationEvent, places = a.places) {
     const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
       now = Date.now()
     for (const place of places) {
-      if (e.source !== 'manual' && standsStill(store.ran(a.id, place))) continue
+      if (!byHuman(e.source) && standsStill(store.ran(a.id, place))) continue
       const overlap = active.filter((r) => samePlace(r.place, place)).length >= most[e.source]
       store.add(a.id, e, place, overlap ? { state: 'skipped', skip: 'overlap', ended: now } : { state: 'queued' })
     }
@@ -129,8 +135,10 @@ export function createAutomations(
       if (!a) throw new Skip('gone')
       if (!a.on && r.source !== 'manual') throw new Skip('off')
       const did = await act(a, r)
-      if (did && 'chat' in did) chats.follow(r, did.chat)
-      else end = did
+      if (did && 'chat' in did) {
+        chats.follow(r, did.chat)
+        if (r.source === 'bot') talk?.chat(r, did.chat.session)
+      } else end = did
     } catch (e) {
       end =
         e instanceof Skip
@@ -158,7 +166,28 @@ export function createAutomations(
     fire: fired,
   })
 
+  const theirs = createBotTalk({
+    db,
+    mail,
+    sessions,
+    redact: (s) => settings.redact(s),
+    automation: (kind) =>
+      settings.automationsOn()
+        ? store
+            .all()
+            .map((k) => k.spec)
+            .find((a) => a.on && botOf(a)?.bot === kind)
+        : undefined,
+    begin(a, e, place) {
+      fire(a, e, [place])
+      queueMicrotask(() => !down && (changed(), pump()))
+    },
+    run: store.ofKey,
+  })
+  talk = theirs
+
   return {
+    talk: theirs,
     tick() {
       const now = Date.now()
       watch.tick() // while they are off too: what happens then starts none later
@@ -231,7 +260,7 @@ export function createAutomations(
                 ...(blind && { blind }),
               }
             }),
-          runs: store.journal(p.id, p.limit),
+          runs: store.journal(p.id, p.limit).map((r) => (theirs.unsent(r) ? { ...r, unsent: true as const } : r)),
         }
       },
       'automation.items': forge.items,
@@ -240,6 +269,7 @@ export function createAutomations(
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         if (!settings.automationsOn())
           throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
+        if (botOf(a)) throw new HostError('refused', `${a.name} waits for a message to its bot`)
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
           source = forgeOf(a)

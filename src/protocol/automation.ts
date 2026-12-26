@@ -11,6 +11,7 @@ export type {
   AutomationId,
   AutomationPlace,
   AutomationSource,
+  BotSource,
   ForgeSource,
   Schedule,
 } from '../params-automation-schema.ts'
@@ -98,9 +99,9 @@ export function forgeMark(s: ForgeSource, x: ForgeItem): string {
 
 // What started a run. key: the event's own id, one run of a place for each; at: when it happened (a schedule's: when
 // it was due). text: what happened, its first line for the journal; others wrote parts of it, so it is untrusted, and
-// redacted.
+// redacted. A bot's is the human's own task.
 export type AutomationEvent = {
-  source: 'schedule' | 'manual' | 'duckdock' | 'forge'
+  source: 'schedule' | 'manual' | 'duckdock' | 'forge' | 'bot'
   key: string
   at: number
   text?: string
@@ -124,6 +125,7 @@ export type AutomationRun = AutomationEvent & {
   place: AutomationPlace
   state: RunState
   skip?: RunSkip
+  unsent?: true // a bot's: something of its dialog did not reach the messenger
   note?: string // the agent's last answer or the output's end; an error's text; redacted
   session?: SessionId
   workspace?: WorkspaceId
@@ -142,6 +144,9 @@ export type AutomationHere = {
   blind?: string
 }
 export const RUN_FAILS = 3
+// The human started it themselves: no count of failures and no queue's end holds it.
+export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
+export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
 export const RUN_QUEUE = 20 // the runs of a place that events may have under way; past it an event is skipped
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
 
@@ -165,6 +170,10 @@ export function automationEdits(read: () => Automation[], write: (all: Automatio
     put({ automation: a }: { automation: Automation }) {
       const all = read(),
         had = all.some((x) => x.id === a.id)
+      const bot = botOf(a),
+        host = JSON.stringify(a.hosts),
+        rival = bot && all.find((x) => x.id !== a.id && botOf(x)?.bot === bot.bot && JSON.stringify(x.hosts) === host)
+      if (rival) throw new HostError('refused', `${rival.name} already takes the messages of this bot`)
       if (!had && all.length >= MAX_AUTOMATIONS)
         throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
       write(had ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])

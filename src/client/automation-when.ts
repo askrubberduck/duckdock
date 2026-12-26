@@ -1,6 +1,6 @@
 // An automation's schedule: cron and the fields that the form shows of it, and its words.
 import { locale, t } from '../i18n/index.ts'
-import type { Automation, ForgeSource } from '../protocol.ts'
+import { type Automation, BOTS, type ForgeSource } from '../protocol.ts'
 import { clock } from './look.ts'
 import { span } from './store.ts'
 
@@ -57,6 +57,7 @@ export const myZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const zoned = (tz: string) => (tz === myZone() ? '' : ` · ${tz}`)
 export function scheduleText({ sources: [s] }: Pick<Automation, 'sources'>) {
   if (!s) return t('auto.when.never')
+  if (s.kind === 'bot') return t('auto.when.bot', { name: BOTS[s.bot].name })
   return s.kind === 'schedule'
     ? whenText(whenOf(s.cron)) + zoned(s.tz)
     : [t(`auto.event.${s.event}`), ...(s.kind === 'forge' ? conditions(s) : [])].filter(Boolean).join(' · ')

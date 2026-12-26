@@ -141,7 +141,8 @@ export function createBotMail(o: {
     if (lines.get(kind) !== l || down) throw new Error('this bot is gone')
     if (l.code && e.kind === 'message' && e.dm && tryCode(kind, l, e)) return
     if (e.user !== rowOf(kind)?.account) return
-    if (keep(kind, e)) queueMicrotask(() => !down && o.got(kind))
+    const kept = e.kind === 'message' ? { ...e, text: o.redact(e.text) } : e
+    if (keep(kind, kept)) queueMicrotask(() => !down && o.got(kind))
   }
   function tryCode(kind: BotKind, l: Line, e: Extract<Inbound, { kind: 'message' }>) {
     const c = l.code!,
@@ -356,7 +357,25 @@ export function createBotMail(o: {
       const r = db.query<OutRow, Bind>('SELECT * FROM bot_out WHERE kind = ? AND message = ?').get(kind, message)
       return r && { key: r.key, place: JSON.parse(r.place) as Place, message }
     },
-    has: (kind: BotKind, key: string) => !!db.query('SELECT 1 FROM bot_out WHERE kind = ? AND key = ?').get(kind, key),
+    // When the human pressed this button on the message of this key.
+    pressed: (kind: BotKind, key: string, button: string) =>
+      db
+        .query<{ at: number }, Bind>(
+          `SELECT i.at FROM bot_in i JOIN bot_out o ON o.kind = i.kind AND o.message = i.event ->> 'message'
+           WHERE i.kind = ? AND o.key = ? AND i.event ->> 'button' = ? ORDER BY i.at LIMIT 1`,
+        )
+        .get(kind, key, button)?.at,
+    // What a message said; '' once it is swept.
+    textOf: (kind: BotKind, id: string) =>
+      db
+        .query<{ text: string }, Bind>("SELECT event ->> 'text' AS text FROM bot_in WHERE kind = ? AND id = ?")
+        .get(kind, id)?.text ?? '',
+    // Something of a dialog did not get there: refused, or still tried again.
+    unsent: (kind: BotKind, place: Place) =>
+      !!db
+        .query('SELECT 1 FROM bot_out WHERE kind = ? AND place = ? AND error NOT NULL LIMIT 1')
+        .get(kind, JSON.stringify(place)),
+    on: (kind: BotKind) => lines.has(kind),
 
     start() {
       for (const kind of BOT_KINDS) start(kind)

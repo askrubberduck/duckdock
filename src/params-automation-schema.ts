@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { DUCK_EVENTS, FORGE_AUTHORS, FORGE_EVENTS, isPrEvent, MAX_AUTOMATIONS } from './protocol/automation.ts'
+import { BOT_KINDS } from './protocol/bot.ts'
 import { bool, groupId, intRange, isStr, machineId, peerHost, rule, str } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
@@ -46,9 +47,14 @@ const forge = z
   )
   .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
   .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
-const source = z.discriminatedUnion('kind', [schedule, duckdock, forge], { error: 'a source' })
+// what the human writes to the messenger bot of the automation's one host. approve: they may also answer the agent's asks
+// there
+const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
+const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool }, TABLE)
+const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 export type ForgeSource = z.infer<typeof forge>
+export type BotSource = z.infer<typeof bot>
 export type AutomationSource = z.infer<typeof source>
 
 // groups: none left once the last one is deleted, and then no host has it.
@@ -87,7 +93,7 @@ const action = z.discriminatedUnion(
   [
     z.strictObject({
       kind: z.literal('chat'),
-      prompt: chars(1, MAX_SEND),
+      prompt: chars(0, MAX_SEND), // none: a bot's, whose task is the human's message
       agent,
       permission,
       reply: bool.optional(), // its answer goes to the PR or the issue as a comment
@@ -132,13 +138,23 @@ export const automation = z
   )
   .refine(
     (a) => {
-      const forge = a.sources[0]?.kind === 'forge',
-        place = forge ? 'repo' : { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
+      const from = a.sources[0]?.kind,
+        place =
+          from === 'forge' || from === 'bot'
+            ? 'repo'
+            : { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
       return (
         !place || (a.hosts.kind === 'machines' && a.hosts.ids.length === 1 && a.places.every((p) => p.kind === place))
       )
     },
-    { error: 'one host for a message, a ticket or a forge, and a repository for a ticket or a forge' },
+    { error: 'one host for a message, a ticket, a forge or a bot, and a repository for the last three' },
+  )
+  .refine(
+    ({ sources: [s], action, check }) =>
+      s?.kind === 'bot'
+        ? action.kind === 'chat' && !action.reply && !check
+        : action.kind !== 'chat' || !!action.prompt.trim(),
+    { error: 'a task; a bot starts a chat, with no check and no comment' },
   )
   .refine(
     ({ action: x, places }) =>
@@ -184,6 +200,14 @@ const drafted = z.discriminatedUnion(
 )
 
 export const AUTOMATION_PARAMS = {
+  'bot.list': P({}),
+  'bot.connect': P({
+    kind: botKind,
+    tokens: z.record(z.string(), chars(1, 500), TABLE),
+    lang: chars(1, 20),
+  }),
+  'bot.link': P({ kind: botKind }),
+  'bot.remove': P({ kind: botKind }),
   'automation.agent_draft': P({
     ...token,
     name: chars(1, 100).describe('Short, in the words of the human. A draft of the same name is replaced'),
