@@ -1,7 +1,7 @@
 # Mirrors a published release to the Homebrew tap (scripts/brew-release.sh).
 # GITHUB_TOKEN can't reach another repo: a short-lived token from the org's release GitHub App
-# (vars.RELEASE_APP_ID, secrets.RELEASE_APP_PRIVATE_KEY), installed on duckdock and homebrew-tap
-# with contents read/write.
+# (vars.RELEASE_APP_ID, secrets.RELEASE_APP_PRIVATE_KEY) for homebrew-tap alone. The job's own token reads this
+# repository's release.
 name: brew
 
 on:
@@ -31,12 +31,11 @@ jobs:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: |
-            duckdock
-            homebrew-tap
+          repositories: homebrew-tap
       - name: Publish to the tap
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SRC_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           SITE_DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
         run: |
