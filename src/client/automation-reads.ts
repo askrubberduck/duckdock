@@ -14,6 +14,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails } from './automations.ts'
+import { useBots } from './bots.ts'
 import { withBoxOn } from './box.ts'
 import { kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
@@ -54,6 +55,7 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
   }, [active, s])
   const listed = useDomainValue('hosts', (st) => st.by[s]?.reads.autos)
   const runs = useJournals(),
+    bots = useBots({ call, on }, active),
     ids = useDomainValue('hosts', (st) =>
       Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.library?.v?.id])),
     )
@@ -73,6 +75,7 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
     live: up && !listed?.stale,
     machines: known.flatMap((k) => (k.machine ? [{ host: k.name, id: k.machine, group: k.group }] : [])),
     groups: useGroups(s),
+    bots,
   }
 }
 export type Automations = ReturnType<typeof useAutomations>

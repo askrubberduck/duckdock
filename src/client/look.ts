@@ -128,6 +128,7 @@ export const AUTO_LOOK: Record<AutoState, { glyph: string; role: Role }> = {
   starting: { glyph: '●', role: 'ok' },
   queued: { glyph: '○', role: 'muted' },
   ok: { glyph: '✓', role: 'ok' },
+  unsent: { glyph: '!', role: 'warn' },
   skipped: { glyph: '–', role: 'muted' },
   off: { glyph: '○', role: 'muted' },
   fresh: { glyph: '○', role: 'muted' },

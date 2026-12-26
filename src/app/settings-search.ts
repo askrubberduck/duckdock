@@ -76,7 +76,11 @@ export const TERMS: Record<PageK, () => string[]> = {
       : []),
     lab('artifacts') ? t('settings.overrides') : '',
   ],
-  automations: () => ['automation automations schedule cron timer расписание', t('labs.automations.note')],
+  automations: () => [
+    'automation automations schedule cron timer расписание',
+    t('labs.automations.note'),
+    ...(lab('automations') && !isRemote ? [t('bots.title'), t('bots.note'), 'bot bots slack messenger'] : []),
+  ],
   screen: () => [
     'screen browser chrome chromium edge brave adb android device profile cookies idle agent look act',
     t('labs.browser.note'),

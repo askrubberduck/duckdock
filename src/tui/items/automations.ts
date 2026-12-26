@@ -18,14 +18,16 @@ import {
   reposOf,
   rowEnd,
   runWord,
+  taskHead,
   taskText,
   there,
 } from '../../client/automations.ts'
+import { autoBot, healthText, lackText } from '../../client/bots.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import { type Key, key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { Automation, AutomationId, SessionId } from '../../protocol.ts'
+import { type Automation, type AutomationId, botOf, type SessionId } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { type Cell, grouped, heading, type Item, note, type Run, type SetPop } from './pop.ts'
 import { line } from './usage.ts'
@@ -67,7 +69,7 @@ export function automationsItems(m: AutoModel, a: AutoActions): Item[] {
 // The cursor stays on the row that a key changed: it may move to another group.
 const pin = (r: AutoRow, a: AutoActions) => a.setPop((p) => (p?.k === 'menu' ? { ...p, sel: r.a.id } : p))
 const keysOf = (r: AutoRow, { autos: { live } }: AutoModel, a: AutoActions, shown: boolean): Item['keys'] => ({
-  ...(!r.a.draft && { r: () => (pin(r, a), a.run(a.start(r))) }),
+  ...(!r.a.draft && !botOf(r.a) && { r: () => (pin(r, a), a.run(a.start(r))) }),
   ...(live && {
     ...((shown || !r.a.draft) && { o: () => (pin(r, a), a.run(a.turn(r.a))) }),
     d: () =>
@@ -106,7 +108,8 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
   const repos = reposOf(m.hosts),
     runs = m.runs.length ? m.runs : r.runs, // the list's own until the journal lands
     events = eventsOf(runs),
-    { glyph, role } = AUTO_LOOK[r.state]
+    { glyph, role } = AUTO_LOOK[r.state],
+    bot = autoBot(r.a, r.hosts[0], m.autos.bots)
   const text = (s: string, fg?: string) =>
     Bun.wrapAnsi(s, m.wide, { hard: true, trim: false })
       .split('\n')
@@ -122,9 +125,10 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     ...(bad?.note ? text(bad.note, C.err) : []),
     ...(drafter ? [{ left: t('auto.draftChat'), right: '', ...opens(drafter) }] : []),
     ...[autoLine(r.a, repos, hostsOf(r, m)), nextText(r)].filter(Boolean).flatMap((x) => text(x)),
+    ...(bot?.lack ? text(lackText(bot.lack, bot.kind), C.warn) : bot?.bot ? text(healthText(bot.bot)) : []),
     ...(r.blind ? text(blindText(r), C.warn) : []),
-    heading(t(`auto.task.${r.a.action.kind}`)),
-    ...text(taskText(r.a)),
+    heading(taskHead(r.a)),
+    ...(taskText(r.a) ? text(taskText(r.a)) : []),
     ...(howText(r.a) ? text(howText(r.a), C.dim) : []),
     ...(r.a.draft
       ? []
@@ -166,6 +170,7 @@ const runRow = (x: HostRun, repos: readonly Repo[], open: Pick<Item, 'run'> | un
       ...(x.ticket ? [[`  ${x.ticket}`, C.dim] as Cell] : []),
       ...(open ? [[`  ${t('auto.openChat')}`, C.link] as Cell] : []),
     ],
+    ...(x.unsent ? [[[`    ${t('auto.unsent')}`, C.warn] as Cell]] : []),
     ...(x.note ? [[[`    ${x.note.trim().split('\n').at(-1)!}`, C.dim] as Cell]] : []),
   ],
   ...open,

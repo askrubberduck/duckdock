@@ -54,17 +54,20 @@ flowchart LR
   member["hostd of a member"]
   forge["GitHub, GitLab<br/>and other forges"]
   tracker["Issue tracker"]
+  messenger["Messenger"]
   client -- "SSH" --> hub
   client -- "SSH" --> member
   hub -- "SSH with the hub's own key" --> member
   member -- "PRs" --> forge
   member -- "issues, with a token on the host" --> tracker
   client -- "issues, with no token on the host" --> tracker
+  member -- "a bot's chats" --> messenger
 ```
 
 - The hub gives each factory ticket to one member, so two hosts never build the same one.
 - The hub sends feed posts between the members of one project.
 - An agent on a host without the tracker's token asks through your client.
+- A host calls the messenger of its bot itself. The messenger never opens a connection to the host.
 
 ## What is copied where
 

@@ -92,6 +92,7 @@ export type Reads = {
   autos: Result<'automation.list'> // on the kits' source
   autoRuns: Result<'automation.runs'>
   library: Result<'library.state'> // its machine id
+  bots: Result<'bot.list'>
 }
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:

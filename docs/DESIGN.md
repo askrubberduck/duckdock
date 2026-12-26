@@ -1008,6 +1008,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
     field each. Under them one muted line says when the event counts and which items match now, as links. The author
     "anyone" adds a `--warn` line. A host without the login, or without `gh` or `glab`, has a `.au-notice.warn`
     in place of the items, with Sign in.
+  - A message to a bot has the messenger as its second select. A line names the bot. A host without a bot that works has
+    a `.au-notice.warn` with the act that ends it: Connect, Continue or New token.
   - Where has the projects and one host. The host's select also has several hosts, groups and all. If more hosts than one
     do a scheduled task, a line says how many runs that makes.
   - A GitHub or GitLab event takes projects on one host, and a chat can reply with a comment: a switch under the task box,
@@ -1017,8 +1019,16 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
     commands run is the box chip (`BoxChip`), for a project only: a new chat has it beside them, a command under its
     scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
     the choice costs. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
+  - A bot's automation has no `Seg` and no More: it starts a chat. The task box takes instructions and can stay empty.
+    Under it is the switch "Approvals from the messenger", on by default, with what it means.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
+- Bots (`bots.tsx`): a section in Settings › Automations, one row a bot: whose it is and where, its `.dot` with the
+  word of its health, and Disconnect. Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its
+  tokens, your account. A step that is done has a check, and a later one is muted. The code is in `--t-lg` mono. The
+  dialog that takes new tokens has only that step.
+- A bot's automation has no Run now. Its line says the health of the bot. What the bot lacks is a `.au-notice.err`. A run
+  whose messages the messenger did not take is Not delivered, in `--warn`.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none
   does, it is a `.meta` with the time to the next run.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its

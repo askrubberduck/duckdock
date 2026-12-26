@@ -17,17 +17,18 @@ separate OS user or a sandbox limits that.
 
 ## Who trusts whom
 
-| Boundary                             | What closes it                                                                                         | What stays open                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Another OS user → hostd              | duckdock's home is mode 0700. The socket, the database and the secrets are in it.                      | Root, and a copy of the disk.                                                                  |
-| Client → hostd on a remote host      | SSH. duckdock adds no login of its own.                                                                | Anyone who can SSH in as you is you.                                                           |
-| Agent → hostd                        | hostd finds the processes that it started and gives them the agent's methods only.                     | A process that detaches from hostd looks like you.                                             |
-| A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project.                     | What you approve runs as you.                                                                  |
-| Chat → chat                          | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data.  | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
-| Sandbox → host                       | A container with no mount, no capability and no address of the host.                                   | The internet, while you leave it on.                                                           |
-| Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.                | See [Commands in containers](#commands-in-containers).                                         |
-| Paired device → panel                | A token for each device, stored as a hash.                                                             | See [remote.md](remote.md).                                                                    |
-| Hub → member host                    | The hub's key can run the bridge only.                                                                 | The bridge reaches the member's hostd.                                                         |
+| Boundary                             | What closes it                                                                                        | What stays open                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Another OS user → hostd              | duckdock's home is mode 0700. The socket, the database and the secrets are in it.                     | Root, and a copy of the disk.                                                                  |
+| Client → hostd on a remote host      | SSH. duckdock adds no login of its own.                                                               | Anyone who can SSH in as you is you.                                                           |
+| Agent → hostd                        | hostd finds the processes that it started and gives them the agent's methods only.                    | A process that detaches from hostd looks like you.                                             |
+| A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project.                    | What you approve runs as you.                                                                  |
+| Chat → chat                          | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data. | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
+| Sandbox → host                       | A container with no mount, no capability and no address of the host.                                  | The internet, while you leave it on.                                                           |
+| Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.               | See [Commands in containers](#commands-in-containers).                                         |
+| Paired device → panel                | A token for each device, stored as a hash.                                                            | See [remote.md](remote.md).                                                                    |
+| Messenger → host                     | A bot hears the id of one linked account. You link it with a code that you read in duckdock.          | Whoever gets into that account is you to the bot.                                              |
+| Hub → member host                    | The hub's key can run the bridge only.                                                                | The bridge reaches the member's hostd.                                                         |
 
 ## Transport
 
@@ -278,11 +279,27 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- After three failures in a row in one place, the automation stops there until you run it.
+- A message to your bot in Slack can start a chat on one host, and a reply in its thread goes on with that chat
+  (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to Slack: it opens no port.
+  - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
+    code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
+  - Only you connect, link or remove a bot. An agent and a paired device cannot.
+  - The tokens are in a file of the host with mode 0600. Agents, kits, the archive and other hosts do not get them.
+  - The bot sends to Slack the agent's answers, its questions and what it asks to do, with known secrets hidden. It
+    sends no files. Slack makes no preview of a link in them, and their text notifies nobody else. In a
+    channel, everyone there reads them.
+  - Slack can carry your answer to an approval. A button is for that one request, and there is no "always". The message
+    shows the whole act, with hidden characters as codes, or it has no Allow button. An automation can turn this off:
+    then you approve in duckdock alone.
+- After three failures in a row in one place, the automation stops there until you run it. A bot's automation goes on:
+  you start each of its runs.
 - If you remove a host from duckdock, the host deletes its automations.
 
-**Known limit:** a host without a connection goes on with the last automations that it got. A change reaches it when it
-connects again.
+**Known limits:**
+
+- A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
+- Whoever gets into your linked Slack account can start chats and approve commands on that host. To stop that, turn off
+  the approvals from the messenger, or disconnect the bot.
 
 ## Input at the boundaries
 
