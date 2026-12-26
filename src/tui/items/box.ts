@@ -11,11 +11,10 @@ import { C } from '../views.tsx'
 import { type Item, type Run, type SetPop } from './pop.ts'
 
 const WRAP = 66 // a menu's width less its frame and marks
+const lines = (s: string, less = 0) => Bun.wrapAnsi(s, WRAP - less, { hard: true }).split('\n')
 // Text under a row, each line a row of its own that runs nothing. Of a menu that filters, so not sticky (note).
 const wrapped = (id: string, s: string, pre = '', more: Partial<Item> = {}): Item[] =>
-  Bun.wrapAnsi(s, WRAP - pre.length, { hard: true })
-    .split('\n')
-    .map((x, i) => ({ id: `${id}/${i}`, left: pre + x, right: '', fg: C.dim, keep: true, ...more }))
+  lines(s, pre.length).map((x, i) => ({ id: `${id}/${i}`, left: pre + x, right: '', fg: C.dim, keep: true, ...more }))
 
 // /run: enter picks a host, space turns the sandbox on or off from any row. Its text and what the choice means under it.
 export function boxItems(
@@ -25,7 +24,9 @@ export function boxItems(
   const { hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
   const flip = () => !sandbox.off && set(sandbox.pick)
   const going = (h: string) => busy && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
+  const head = t('box.m.head', { source })
   return [
+    { left: head, right: '', head: true, lines: lines(head).map((x) => [[x, C.dim]]) },
     ...hosts.map((x): Item => ({
       id: `host/${x.host}`,
       left: `${x.on ? '✓' : ' '} ${x.host}${x.host === source ? ` (${t('box.m.this')})` : ''}`,

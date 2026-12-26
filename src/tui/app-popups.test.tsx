@@ -506,13 +506,13 @@ test('/run: the chat runs its commands on the host picked, its line says so, and
     await h.keys('Enter')
     await h.until(row, (s) => s.includes(row) && s.includes('[ ] Sandbox'))
   }
-  const away = (s: string) => s.includes('─ server-1 · ') && !s.includes('[ ] Sandbox')
+  const away = (s: string) => s.includes('─ Commands: server-1 · ') && !s.includes('[ ] Sandbox')
   await open('│› ✓ local (this host)')
   await h.keys('Down', 'Enter')
   await h.until('the line led by the host', away)
   await open('│› ✓ server-1')
   await h.keys('Up', 'Enter')
-  await h.until('its own host again', (s) => !s.includes('─ server-1 · ') && !s.includes('[ ] Sandbox'))
+  await h.until('its own host again', (s) => !s.includes('─ Commands: server-1 · ') && !s.includes('[ ] Sandbox'))
 })
 
 // /prefs: the app's Settings › General. The feed and the language go to the prefs file that both share, a value for

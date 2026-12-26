@@ -18,9 +18,9 @@ import { t } from '../../i18n/index.ts'
 import { imeKey } from '../keys.ts'
 import { reduced } from '../prefs.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { Empty, InBody } from './ui.tsx'
+import { Empty, InBody, Switch } from './ui.tsx'
 
-// checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
+// checked set: a radio item. toggle set: a switch at the row's end, which leaves the menu open. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks
 // stay its own; a button's closes the menu after its act). bare: the glyph alone shows,
 // the label is its name (a colour swatch). alt: what a ⌘-click (ctrl elsewhere) does in place of act. keep: its pick leaves
@@ -34,6 +34,7 @@ interface MenuItem {
   danger?: boolean
   disabled?: boolean
   checked?: boolean
+  toggle?: boolean
   sub?: MenuItems
   act?: () => void
   alt?: () => void
@@ -43,6 +44,7 @@ interface MenuItem {
   aside?: string
   end?: ReactNode
 }
+type Head = { title: string; note: string } // what the menu chooses
 export type MenuItems = (MenuItem | null)[]
 export type Anchor = { x: number; y: number } | DOMRect
 
@@ -194,6 +196,7 @@ export function Menu({
   right,
   first,
   foot,
+  head,
 }: {
   anchor: Anchor
   items: MenuItems
@@ -202,6 +205,7 @@ export function Menu({
   right?: boolean // opens beside its anchor, as a submenu (a sidebar row's)
   first?: boolean // its first item highlighted: Enter picks it
   foot?: string // a line under its items
+  head?: Head // over them
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
   const ids = useId() // an item's id: the menu, which keeps the focus, names the highlighted one (aria-activedescendant)
@@ -247,7 +251,7 @@ export function Menu({
       setIdx(i)
       return openSub(i)
     }
-    if (!it.keep) close()
+    if (!it.keep && it.toggle === undefined) close()
     it.act?.()
   }
   // in body: an ancestor's mask (.chat's fade) or transform clips even a fixed popover; no document: a server render (tests).
@@ -262,6 +266,8 @@ export function Menu({
       nested={!!back}
       role="menu"
       className="menu"
+      aria-labelledby={head && `${ids}-title`}
+      aria-describedby={head && `${ids}-note`}
       aria-activedescendant={items[idx] ? `${ids}-${idx}` : undefined}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
@@ -280,14 +286,22 @@ export function Menu({
         e.preventDefault()
       }}
     >
+      {head && (
+        <p className="mi-head">
+          <b id={`${ids}-title`}>{head.title}</b>
+          <span id={`${ids}-note`}>{head.note}</span>
+        </p>
+      )}
       {items.map((it, i) =>
         it ? (
           <div
             key={i}
             id={`${ids}-${i}`}
             ref={(el) => void (rows.current[i] = el)}
-            role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
-            aria-checked={it.checked}
+            role={
+              it.toggle !== undefined ? 'menuitemcheckbox' : it.checked === undefined ? 'menuitem' : 'menuitemradio'
+            }
+            aria-checked={it.toggle ?? it.checked}
             aria-haspopup={it.sub ? 'menu' : undefined}
             aria-expanded={it.sub ? open?.i === i : undefined}
             aria-disabled={it.disabled}
@@ -318,6 +332,14 @@ export function Menu({
               <span onClick={(e) => (e.stopPropagation(), (e.target as Element).closest?.('button') && close())}>
                 {it.end}
               </span>
+            )}
+            {it.toggle !== undefined && (
+              <Switch
+                checked={it.toggle}
+                readOnly
+                tabIndex={-1}
+                aria-hidden
+              />
             )}
             {it.sub && (
               <span className="muted">
@@ -364,6 +386,7 @@ export function MenuButton({
   onOpen,
   right,
   foot,
+  head,
 }: {
   items: () => MenuItems
   children: ReactNode
@@ -375,6 +398,7 @@ export function MenuButton({
   onOpen?: () => void
   right?: boolean
   foot?: string
+  head?: Head
 }) {
   const [at, setAt] = useState<DOMRect | null>(null),
     [byKey, setByKey] = useState(false)
@@ -404,6 +428,7 @@ export function MenuButton({
           first={first && byKey}
           right={right}
           foot={foot}
+          head={head}
         />
       )}
     </>

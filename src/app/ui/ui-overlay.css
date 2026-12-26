@@ -340,7 +340,8 @@
 .mi-wrap {
   white-space: normal;
 }
-/* a line under a menu's items, as wide as they are */
+/* a line over a menu's items and one under them, as wide as they are */
+.mi-head,
 .mi-foot {
   width: 0;
   min-width: 100%;
@@ -349,6 +350,14 @@
   box-sizing: border-box;
   color: var(--fg-muted);
   font: var(--t-xs) / var(--lh-sm) var(--font-sans);
+}
+.mi-head b {
+  display: block;
+  color: var(--fg);
+}
+/* the row takes the click */
+.mi > .switch {
+  pointer-events: none;
 }
 .mi-aside {
   font: var(--t-sm) / var(--lh-sm) var(--font-sans);
