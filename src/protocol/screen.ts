@@ -26,7 +26,8 @@ export const screenSettings = (s: HostSettings['screen']) => ({ agents: 'act' as
 // agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it. at: a ScreenSpot as JSON, an
 // at input's answer. pins: a ScreenPins as JSON, of the last pins input, again as they move. logs: a
 // ScreenLogs as JSON. dom: a ScreenDom as JSON, deflated (raw): the page's content, that the viewer draws by itself; while
-// it stands, pictures show its islands alone. null: it stands no more, till a full snapshot. res: a file of that content, or a font, packed as a tile is (screenTile), its
+// it stands, pictures show its islands alone. null: it stands no more, till a full snapshot. copied: a ScreenCopied as
+// JSON, a copy input's answer. res: a file of that content, or a font, packed as a tile is (screenTile), its
 // name a ScreenRes.
 export const SCREEN_FRAME = {
   state: 0,
@@ -43,6 +44,7 @@ export const SCREEN_FRAME = {
   logs: 11,
   dom: 12,
   res: 13,
+  copied: 14,
 } as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
@@ -147,7 +149,13 @@ export interface ScreenDom {
   rest?: ScreenRest // after them: the page rests
   base?: { text: string; control: string; mono: string } // with a full snapshot: the host's fonts for what names none
   doc?: string // with a full snapshot: whose ids they are; a press says it back
+  // after a scroll of the viewer's own, by its n: where the element stands now. kept: the page took the wheel for itself
+  scrolled?: { n: number; id: number; x: number; y: number; kept?: boolean }
   focus?: number // the element that has it now, by rrweb's id; 0: none
+}
+export interface ScreenCopied {
+  n: number
+  text: string
 }
 // How the page stands at rest: the viewer's drawing must agree, else it asks for pictures.
 export interface ScreenRest {

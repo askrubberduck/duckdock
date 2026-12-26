@@ -45,6 +45,7 @@ export function screenInput(o: {
   here: Pick<Player, 'aim' | 'hover' | 'wheel'>
   touched: (e: PointerEvent) => void
   typed: (text: string) => void
+  copy: () => void // what is selected, to this machine's clipboard
   holds: () => boolean // a finger at rest is held's; else the page keeps it
   held: (p: { x: number; y: number }) => void // it rested there: the page is told that it left
 }) {
@@ -81,9 +82,10 @@ export function screenInput(o: {
   const later = () => (frame ||= requestAnimationFrame(flush))
   const now = (x: ScreenInput) => (flush(), send(x))
   const roll = (p: { x: number; y: number }, dx: number, dy: number, mods: number) => {
-    if (!mods) o.here.wheel(p, dx, dy)
+    const to = mods ? undefined : o.here.wheel(p, dx, dy)
+    if (to && wheel?.to && wheel.to.id !== to.id) flush()
     const sum = (was: number, d: number) => Math.min(Math.max(was + d, -WHEEL_MAX), WHEEL_MAX)
-    wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods }
+    wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods, to: to ?? wheel?.to }
     later()
   }
 
@@ -233,6 +235,7 @@ export function screenInput(o: {
     (e) => {
       if (imeKey(e) || e.key === 'Dead' || e.key === 'Unidentified') return // the field takes it: input below
       if ((MAC ? e.metaKey : e.ctrlKey) && !e.altKey && keyChar(e) === 'v') return // paste below: the clipboard is this machine's
+      if ((MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && /^[cx]$/.test(keyChar(e)) && !e.repeat) o.copy() // before the page cuts it
       if (e.key === MAIN) return // a modifier alone: it goes with its key
       e.preventDefault()
       e.stopPropagation()

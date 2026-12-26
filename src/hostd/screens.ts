@@ -31,12 +31,14 @@ import type { End } from './splice.ts'
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>
 export type ScreenAct = Exclude<
   ScreenInput,
-  { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' | 'logs' | 'dom' }
+  { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' | 'logs' | 'dom' | 'copy' }
 >
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
   scroll(to: { y: number; n: number; end: boolean; el?: { doc: string; id: number } }): void // this viewer's own: it takes no picture till its end
+  wheel?(a: Extract<ScreenInput, { do: 'wheel' }>): void // likewise, in a drawn page
+  copy?(n: number): void // a page's: a copied frame
   at(a: ScreenAt): void // what is there: an at frame
   dom?(on: boolean): void // a page's: its content, or pictures
   logs(on: boolean): void // the page's log too: logs frames; the count of errors goes without it
@@ -261,9 +263,14 @@ export function createScreens(o: {
             view.pins(x.list)
             continue
           }
+          if (x.do === 'copy') {
+            view.copy?.(x.n)
+            continue
+          }
           // a mouse that only passes over the page, and the tab's size, take nothing from an agent
           if (x.do !== 'size' && !(x.do === 'pointer' && x.type === 'move')) human(e)
           if (x.do === 'scroll') view.scroll(x)
+          else if (x.do === 'wheel' && x.to && view.wheel) view.wheel(x)
           else if (x.do !== 'take') screen.act(x)
         }
     } catch {

@@ -27,6 +27,7 @@ type Reader = MirrorView & {
   base: boolean // to be told
   none: boolean // to be told: its content is no longer the page's, pictures come
   rest: string | undefined
+  scrolled: string | undefined
   size: number // of events
   files: (() => Promise<Loaded | undefined>)[]
   loading: boolean
@@ -162,6 +163,7 @@ export function createMirror(o: {
       islands: false,
       events: [],
       rest: undefined,
+      scrolled: undefined,
       size: 0,
       files: [],
       loaded: undefined,
@@ -281,6 +283,7 @@ export function createMirror(o: {
         base: false,
         none: false,
         rest: undefined,
+        scrolled: undefined,
         size: 0,
         files: [],
         loading: false,
@@ -308,11 +311,11 @@ export function createMirror(o: {
         doc = r.doc === undefined ? '' : `,"doc":${JSON.stringify(r.doc)}`,
         base = r.base && text && control && mono ? `,"base":${JSON.stringify({ text, control, mono })}` : ''
       r.base = false
-      if (r.events.length || r.rest || r.focus !== undefined) {
-        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}${doc}}`
+      if (r.events.length || r.rest || r.scrolled || r.focus !== undefined) {
+        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.scrolled ? `,"scrolled":${r.scrolled}` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}${doc}}`
         r.doc = undefined
         r.events = []
-        r.rest = r.focus = undefined
+        r.rest = r.focus = r.scrolled = undefined
         r.size = 0
         return [SCREEN_FRAME.dom, Bun.deflateSync(utf8.encode(said), { level: 1 })]
       }
@@ -335,7 +338,27 @@ export function createMirror(o: {
       if (b?.font) r.fonts.add(b.font)
       return b && [SCREEN_FRAME.res, b.data]
     },
-    scroll: (e: { doc: string; id: number }, y: number) => run(`scroll(${JSON.stringify(e.doc)}, ${e.id}, ${y})`),
+    // A scroll that the viewer did already: the same place here, then the word on where that is. wheel: gives the page
+    // the event first; one that takes it for itself (a map) does not scroll.
+    async scroll(
+      view: MirrorView,
+      e: { doc: string; id: number; n: number; x?: number; y: number },
+      wheel?: () => Promise<unknown>,
+    ) {
+      if (wheel) {
+        await run('hold()')
+        await wheel().catch(() => undefined) // scroll() below ends the hold in any case
+      }
+      const at = await run<[x: number, y: number, kept: boolean] | null>(
+        `scroll(${JSON.stringify(e.doc)}, ${e.id}, ${e.x ?? null}, ${e.y})`,
+      )
+      const r = view as Reader
+      if (!at || !r.live || !readers.has(r)) return
+      const [x, y, kept] = at
+      r.scrolled = JSON.stringify({ n: e.n, id: e.id, x, y, ...(kept && { kept }) })
+      r.rest = undefined // of before
+      o.pump()
+    },
     // Where a place in an element is now. null: the element is gone, or its document.
     find: async (e: { doc: string; id: number; x: number; y: number }, at: { x: number; y: number }) =>
       (await run<{ x: number; y: number } | null>(

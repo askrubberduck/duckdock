@@ -99,6 +99,9 @@ const code = (out: string, own: string, names: Record<string, string>) => `
     else if (tag === 'image') { for (const k of ['href', 'xlink:href']) if (a[k]) a[k] = file(a[k]) }
     else if (tag === 'link') {
       if (a.href && !a._cssText) a.href = /\\bstylesheet\\b/i.test(a.rel ?? e?.rel ?? '') ? file(a.href, undefined, true) : ''
+    } else if (tag === 'a' || tag === 'area') {
+      // without an address it is no link: another colour, another cursor. The viewer goes nowhere, so any will do
+      for (const k of ['href', 'xlink:href']) if (typeof a[k] === 'string') a[k] = 'duckdock-res:link'
     } else for (const k of ['src', 'poster', 'data', 'background']) if (typeof a[k] === 'string') a[k] = tag === 'input' || k === 'poster' || k === 'background' ? file(a[k]) : ''
   }
   const walk = (x, inStyle) => {
@@ -172,7 +175,10 @@ const code = (out: string, own: string, names: Record<string, string>) => `
   // what moves the page with no change of its content
   const grows = new ResizeObserver(stirred)
   document.fonts.addEventListener('loadingdone', stirred)
-  addEventListener('wheel', stirred, { capture: true, passive: true })
+  // A viewer scrolls by itself: its wheel is for the page's own listeners, and must not scroll here once more.
+  let holds = false, wheel, taken
+  addEventListener('wheel', (e) => { wheel = e; taken = undefined; stirred() }, { capture: true, passive: true })
+  addEventListener('wheel', (e) => { if (holds) { taken = e.defaultPrevented; e.preventDefault() } }, { passive: false })
   let stop
   const start = () => { on = fresh = whole = true; stop = record({ emit, collectFonts: true, recordAfter: 'DOMContentLoaded', maskInputOptions: { password: true }, sampling: { mousemove: false, mouseInteraction: false, scroll: 50, media: 1e9 } }) }
   const at = (x, y) => { let e = document.elementFromPoint(x, y); for (let i; (i = e?.shadowRoot?.elementFromPoint(x, y)) && i !== e;) e = i; return e }
@@ -180,7 +186,16 @@ const code = (out: string, own: string, names: Record<string, string>) => `
     css,
     snap() { if (!stop) return start(); whole = true; record.takeFullSnapshot() },
     stop() { stop?.(); stop = undefined; on = false; clearTimeout(resting) },
-    scroll(of, id, top) { if (of === doc) mirror.getNode(id)?.scrollTo?.({ top, behavior: 'instant' }) },
+    hold() { holds = true; wheel = undefined },
+    scroll(of, id, left, top) {
+      const n = of === doc && mirror.getNode(id), e = n && n.nodeType === 9 ? n.scrollingElement : n
+      const kept = holds && !!(taken ?? wheel?.defaultPrevented)
+      holds = false; wheel = taken = undefined
+      if (!e || !e.scrollTo) return null
+      if (!kept) e.scrollTo({ left: left ?? e.scrollLeft, top, behavior: 'instant' })
+      stirred()
+      return [e.scrollLeft, e.scrollTop, kept]
+    },
     // Where a place in an element is now; null: it is gone, or of another document.
     find(of, id, fx, fy, x, y) {
       const e = of === doc && mirror.getNode(id)

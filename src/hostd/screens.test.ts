@@ -9,6 +9,7 @@ import {
   type ArtifactThread,
   type Project,
   readScreenTile,
+  type ScreenCopied,
   type ScreenDom,
   type ScreenAhead,
   SCREEN_FRAME,
@@ -46,7 +47,12 @@ const SECRET = `<!doctype html><title>Secret</title><style>body{margin:0}button{
 const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
 <header style="position:sticky;top:0;height:50px;background:red">top</header><div id=map style="height:150px">map</div>
 <div style="height:100px;overflow:auto"><div style="height:900px">list</div></div><div style="height:4000px;background:linear-gradient(red,blue)">text</div>
-<script>map.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});for(const t of['scroll','resize'])addEventListener(t,()=>fetch('/did?'+t+Math.round(scrollY)))</script>`
+<script>map.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});map.addEventListener('wheel',e=>e.preventDefault(),{passive:false});for(const t of['scroll','resize'])addEventListener(t,()=>fetch('/did?'+t+Math.round(scrollY)))</script>`
+
+// Selects its text, a part of its field or its whole password, by the address.
+const COPIED = `<!doctype html><title>Copy</title><p id=p>A pond</p><input id=field value="a duck here"><input id=password type=password value=quack123>
+<script>const f=document.getElementById(location.search.slice(1));if(f){f.focus();f.id==='field'?f.setSelectionRange(2,6):f.select()}else getSelection().selectAllChildren(p)
+fetch('/did?'+location.pathname+location.search)</script>`
 
 test.skipIf(!chrome)(
   'screen.attach: a page in Chrome as H.264 and sharp stills; a second viewer, a slow one, a dropped one; one Chrome for all',
@@ -77,7 +83,9 @@ test.skipIf(!chrome)(
                 ? '<title>Two</title>'
                 : u.pathname === '/long'
                   ? LONG
-                  : PAGE
+                  : u.pathname === '/copy'
+                    ? COPIED
+                    : PAGE
         return new Response(page, { headers: { 'content-type': 'text/html' } })
       },
     })
@@ -138,7 +146,7 @@ test.skipIf(!chrome)(
       await a.sharp(0, 'its still')
       expect(a.pictures()[0]!.kind).toBe(SCREEN_FRAME.key)
       expect(a.pictures()[0]!.data.slice(0, 4)).toEqual(new Uint8Array([0, 0, 0, 1])) // annex B
-      const jpeg = Buffer.from(a.got.at(-1)!.data)
+      const jpeg = Buffer.from(a.pictures().at(-1)!.data)
       expect(jpeg.subarray(0, 2).toString('hex')).toBe('ffd8')
       expect(await new Bun.Image(jpeg).metadata()).toMatchObject({ width: 800, height: 1200 }) // twice as sharp
 
@@ -231,6 +239,35 @@ test.skipIf(!chrome)(
       press(id, 590) // the button was there as the viewer pressed
       await until(() => drawn.every((v) => says(v, 'Hatchling')) && did.includes('hatch'), 10_000, 'the press at both')
       expect(did.filter((x) => x === 'hatch')).toEqual(['hatch'])
+      // a scroll that the viewer did already: the page goes to the same place, unless it takes the wheel for itself
+      m.say({ do: 'open', url: `http://127.0.0.1:${site.port}/long` })
+      const page = () => content(m).findLast((x) => x?.doc)?.doc
+      await until(() => page() !== doc && says(m, '"map"') && rest(m), 10_000, 'a long page')
+      const wheel = async (y: number, to: number, n: number) => {
+        m.say({ do: 'wheel', x: 390, y, dx: 0, dy: 120, to: { doc: page()!, id: 1, x: 0, y: to, n } })
+        const word = () => content(m).find((x) => x?.scrolled?.n === n)?.scrolled
+        await until(word, 10_000, 'the word on it')
+        return word()
+      }
+      expect(await wheel(100, 120, 1)).toEqual({ n: 1, id: 1, x: 0, y: 0, kept: true })
+      expect(await wheel(400, 120, 2)).toEqual({ n: 2, id: 1, x: 0, y: 120 }) // not 240: the wheel itself scrolls nothing
+      // what is selected, for the viewer's clipboard; a password is not
+      const copied = async (path: string, n: number) => {
+        const was = page()
+        m.say({ do: 'open', url: `http://127.0.0.1:${site.port}${path}` })
+        await until(() => did.includes(path) && page() !== was, 10_000, path)
+        m.say({ do: 'copy', n })
+        const word = () => {
+          const f = m.got.findLast((x) => x.kind === SCREEN_FRAME.copied)
+          const x = f && (JSON.parse(new TextDecoder().decode(f.data)) as ScreenCopied)
+          return x?.n === n ? x : undefined
+        }
+        await until(word, 10_000, 'the text')
+        return word()!.text
+      }
+      expect(await copied('/copy', 1)).toBe('A pond')
+      expect(await copied('/copy?field', 2)).toBe('duck')
+      expect(await copied('/copy?password', 3)).toBe('')
       // a file that a page left while it loaded comes whole the next time
       const open = (path: string) => m.say({ do: 'open', url: `http://127.0.0.1:${site.port}${path}` })
       const files = () =>
@@ -262,6 +299,7 @@ test.skipIf(!chrome)(
       }
       expect(did.at(-1)).toMatch(/^click4[89]/)
       // a viewer that scrolls by itself gets the content around, and the page notices nothing of that
+      const before = did.length
       const e = await look(true, ws.id, true)
       e.say({ do: 'open', url: `http://127.0.0.1:${site.port}/long` })
       const told = () => {
@@ -279,7 +317,7 @@ test.skipIf(!chrome)(
       expect(holes).toContainEqual([50, 150]) // the map
       const tile = readScreenTile(e.got.find((f) => f.kind === SCREEN_FRAME.tile)!.data).data
       expect(await new Bun.Image(Buffer.from(tile)).metadata()).toMatchObject({ width: 400, height: 512 })
-      expect(did.filter((x) => x.startsWith('scroll'))).toEqual([])
+      expect(did.slice(before).filter((x) => x.startsWith('scroll'))).toEqual([])
       // its own scroll: no picture on the way, then a word that the pictures show the place
       n = e.got.length
       for (const y of [200, 700, 1500]) e.say({ do: 'scroll', y, n: y, end: y === 1500 })
