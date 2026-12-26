@@ -338,7 +338,7 @@ function PushSec({ api }: { api: WsClient['push'] }) {
   )
 }
 
-// The feed's or the artifacts' switch, on its page: prefs.json's, which the TUI's /prefs shares.
+// A beta's switch, on its page: prefs.json's, which the TUI's /prefs shares.
 export function LabRow({ lab }: { lab: (typeof SHARED_LABS)[number] }) {
   const on = hostBrowsing().labs
   return (
@@ -371,6 +371,9 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
           ['error', t('settings.app.notify')],
           ['script', t('settings.app.notifyScript')],
           ['board', t('settings.app.notifyBoard')],
+          ...(!push && hostBrowsing().labs.includes('automations')
+            ? [['auto', t('settings.app.notifyAuto')] as const]
+            : []),
         ] as const
       ).map(([k, label]) => (
         <Row

@@ -1114,6 +1114,7 @@ export const en = {
   'settings.app.notifyTurn': 'Turn done',
   'settings.app.notify': 'Agent errors',
   'settings.app.notifyBoard': 'Feed mentions',
+  'settings.app.notifyAuto': 'Failed automations',
   'settings.app.notifyScript': 'Run script done',
   'settings.app.language': 'Language',
   'settings.app.langAuto': 'auto (system)',
@@ -4416,6 +4417,7 @@ export const en = {
   'settings.overrides.own': 'own',
   'settings.overrides.open': 'Open project',
   'settings.page.artifacts': 'Artifacts',
+  'settings.page.automations': 'Automations',
   'settings.page.screen': 'Screen',
   'settings.page.board': 'Feed',
   'settings.page.mcp': 'MCP Relay',
@@ -5408,5 +5410,6 @@ export const en = {
     'Collect the changes of the last day. List separately the pull requests that wait for my decision.',
   'auto.tpl.night': 'Night tests',
   'labs.automations': 'Automations',
-  'labs.automations.note': 'Chats, commands and tickets on a schedule, on the hosts that you select.',
+  'labs.automations.note':
+    'Chats, commands and tickets on a schedule, on the hosts that you select. Off: nothing starts on a schedule.',
 } as const

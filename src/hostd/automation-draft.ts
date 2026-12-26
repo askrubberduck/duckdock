@@ -18,7 +18,7 @@ export function createAutomationDraft(o: {
   // On this host alone, a chat of its in auto: the human widens it as they turn it on.
   return (p: Params<'automation.agent_draft'>): Result<'automation.agent_draft'> => {
     const s = o.caller(p.token)
-    if (!o.on()) throw new HostError('refused', 'automations are off in the Labs')
+    if (!o.on()) throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
     if (o.readOnly(s)) throw new Error('a read-only chat drafts no automation')
     const { list, put } = o.library.automations,
       old = list().automations.find((a) => a.draft && a.name === p.name),

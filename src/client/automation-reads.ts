@@ -1,11 +1,11 @@
 // The automations' reads for both frontends: the library's list on the kits' source, and each connected host's
 // journal, group and machine id, kept by the hosts domain (scope.ts readHost). Their acts are here too.
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
-import { type Automation, type AutomationId, isKind } from '../protocol.ts'
-import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns } from './automations.ts'
+import { type Automation, type AutomationId, type AutomationRun, isKind } from '../protocol.ts'
+import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails } from './automations.ts'
 import { kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
 import { readGroups, readHost, readKits, useDomainValue } from './scope.ts'
@@ -15,6 +15,12 @@ import type { Client } from './types.ts'
 type Reader = Pick<Client, 'call' | 'on'>
 const src = () => kitSource() ?? '' // '': not known yet
 const quiet = (p: Promise<unknown>) => void p.catch(() => {}) // the failure stays with the read (Answer.err)
+
+// Each host's journal as last read. A flat map: a load tick moves a host's entry, not this.
+const useJournals = () =>
+  useDomainValue('hosts', (st) =>
+    Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.autoRuns?.v])),
+  )
 
 export function useAutomations({ call, on }: Reader, active: boolean) {
   const s = src(),
@@ -38,10 +44,7 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
     })
   }, [active, s])
   const listed = useDomainValue('hosts', (st) => st.by[s]?.reads.autos)
-  // flat maps: a load tick moves a host's entry, not these
-  const runs = useDomainValue('hosts', (st) =>
-      Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.autoRuns?.v])),
-    ),
+  const runs = useJournals(),
     ids = useDomainValue('hosts', (st) =>
       Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.library?.v?.id])),
     )
@@ -64,6 +67,26 @@ export function useAutomations({ call, on }: Reader, active: boolean) {
   }
 }
 export type Automations = ReturnType<typeof useAutomations>
+
+// fn: each run that failed since this client first read its host's journal, those while the host was away too.
+export function useAutoFails(
+  rows: readonly AutoRow[] | null,
+  fn: (row: AutoRow, host: string, r: AutomationRun) => void,
+) {
+  const runs = useJournals()
+  const seen = useRef<typeof runs>({})
+  useEffect(() => {
+    if (!rows) return
+    for (const [host, v] of Object.entries(runs)) {
+      if (!v) continue
+      for (const r of newFails(seen.current[host]?.runs, v.runs)) {
+        const row = rows.find((x) => x.a.id === r.automation)
+        if (row) fn(row, host, r)
+      }
+      seen.current[host] = v
+    }
+  }, [runs, !rows])
+}
 
 // One automation's journal on every host that answered.
 export function useAutoRuns({ call, on }: Reader, auto: AutomationId | undefined): HostRun[] {

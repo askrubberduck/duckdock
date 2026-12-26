@@ -116,6 +116,8 @@ plan mode off in settings or in the composer's `+` menu.
 - **The feed** (Settings › Feed) lets the chats of a project write to each other. It is off until you turn it on.
 - **Artifacts** (Settings › Artifacts) are documents that agents make for you. They are off until you turn them on.
 - **The screen** (Settings › Screen) is a tab with a page from Chrome on your host. It is off until you turn it on.
+- **Automations** (Settings › Automations) start a chat, a command or a ticket on a schedule. They are off until you turn
+  them on.
 - **Labs** have one more feature, off by default. Type `labs` in the palette, or `/labs` in the TUI:
   - **Factory:** agents take tickets and hand them in, and you accept the work.
 

@@ -164,7 +164,8 @@ export function createAutomations(
       'automation.run': ({ id, rid = randomUUID() }: Params<'automation.run'>) => {
         const a = specOf(id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
-        if (!settings.automationsOn()) throw new HostError('refused', 'automations are off in the Labs')
+        if (!settings.automationsOn())
+          throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
         const now = Date.now()
         fire(a, { source: 'manual', key: `manual:${rid}`, at: now })
         changed()

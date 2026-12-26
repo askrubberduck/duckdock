@@ -770,8 +770,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a
   workspace or a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
-- Work, Factory, Feed and Automations entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`, 600. Factory,
-  Feed and Automations show only when they are on.
+- Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
+  600. Factory, Automations and Feed show only when they are on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
@@ -985,7 +985,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - Form (`.au-form`): a dialog up to 600px. The task box holds the model and permission chips. Hosts, projects and
   scripts are `Toggles`. A command has the switch "In a sandbox": its hint says what the command loses, and a `--warn`
   line names the hosts whose sandboxes are off. The last line says what will happen (`.au-sum`), or which field is empty.
-- Rail: its own group after Work, Factory and Feed: the page's row with how many need the human, then the next four.
+- Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none
+  does, it is a `.meta` with the time to the next run.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
   runs, where enter opens a run's chat. `r` runs it, `o` turns it on or off, `d` deletes it after a question. A draft
   turns on only where its task shows. The TUI has no form.

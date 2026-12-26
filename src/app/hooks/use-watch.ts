@@ -1,17 +1,20 @@
 // The Factory's sidebar counts while it is closed, by every host's line as it changes; a board post tagging the human
-// while its board is closed; a push tapped on a paired device opens its chat or Needs you.
+// while its board is closed; an automation that failed; a push tapped on a paired device opens its chat or Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
+import { useAutoFails } from '../../client/automation-reads.ts'
+import { type AutoRow, failNote } from '../../client/automations.ts'
 import { onTagged } from '../../client/board.ts'
 import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
-import { type Key, state } from '../../client/store.ts'
+import { key, type Key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import type { LeaveScreen, Screen, SetScreen } from '../overlay.ts'
 import { prefs, prefsMarks } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
+import { toldErrors } from './use-ws-events.ts'
 
 export function useWatch({
   client,
@@ -21,6 +24,7 @@ export function useWatch({
   setFacN,
   connected,
   facLab,
+  autos,
 }: {
   client: WsClient
   screen: Screen | null
@@ -29,6 +33,7 @@ export function useWatch({
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
   connected: string[]
   facLab: boolean
+  autos: readonly AutoRow[] | null
 }) {
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
@@ -50,6 +55,10 @@ export function useWatch({
       }),
     [],
   )
+  useAutoFails(autos, (row, host, r) => {
+    if (!prefs().notify.auto || document.hasFocus() || (r.session && toldErrors.get(key(host, r.session)))) return
+    invoke('notify', failNote(row, host, r))
+  })
   useEffect(() => void (!facLab && leaveScreen((s) => s.k === 'factory')), [facLab])
   // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, read by the factory reads
   // per host); one that fails counts 0.

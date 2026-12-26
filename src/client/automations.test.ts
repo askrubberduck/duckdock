@@ -7,7 +7,7 @@ import type { Automation, AutomationRun, RunState } from '../protocol.ts'
 import { automationOf, formOf } from './automation-form.ts'
 import { autoActs } from './automation-reads.ts'
 import { cronOf, whenOf } from './automation-when.ts'
-import { autoRows, type AutoState, eventsOf, lookRuns } from './automations.ts'
+import { autoOfNote, autoRows, type AutoState, eventsOf, failNote, lookRuns, newFails } from './automations.ts'
 import { createMockClient } from './mock.ts'
 import { state } from './store.ts'
 import type { HostState } from './types.ts'
@@ -113,6 +113,20 @@ test('an automation that needs the human says so, whatever its other hosts and l
     [4, 2, 3],
     [1, 1, 1],
   ])
+})
+
+test('a failure calls the human one time, not on the first read, and its click finds the automation', () => {
+  const a = base({})
+  const r = (id: number, state: RunState): AutomationRun => ({
+    ...{ id, automation: a.id, source: 'schedule', key: `k${id}`, at: id, place: repo, state },
+  })
+  const ids = (was: AutomationRun[] | undefined, now: AutomationRun[]) => newFails(was, now).map((x) => x.id)
+  expect(ids(undefined, [r(1, 'error')])).toEqual([])
+  expect(ids([], [r(1, 'error')])).toEqual([1]) // it began and failed between two reads
+  expect(ids([r(1, 'error'), r(2, 'running')], [r(1, 'error'), r(2, 'error')])).toEqual([2])
+  expect(ids([r(2, 'error')], [r(2, 'error'), r(3, 'ok')])).toEqual([])
+  const click = (x: Partial<AutomationRun>) => autoOfNote(failNote({ a }, 'h', { ...r(1, 'error'), ...x }).key)
+  expect([click({}), click({ session: chat })]).toEqual([a.id, undefined])
 })
 
 test('«Run now» is one event on all the hosts, and a host that lacks the automation does not fail it', async () => {

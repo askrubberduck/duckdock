@@ -1120,6 +1120,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.notifyTurn': 'Ход: готово',
   'settings.app.notify': 'Ошибки агента',
   'settings.app.notifyBoard': 'Упоминания в ленте',
+  'settings.app.notifyAuto': 'Ошибка автоматизации',
   'settings.app.notifyScript': 'Скрипт запуска: готово',
   'settings.app.language': 'Язык',
   'settings.app.langAuto': 'авто (системный)',
@@ -4433,6 +4434,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.overrides.own': 'своё',
   'settings.overrides.open': 'Открыть проект',
   'settings.page.artifacts': 'Артефакты',
+  'settings.page.automations': 'Автоматизации',
   'settings.page.screen': 'Экран',
   'settings.page.board': 'Лента',
   'settings.page.mcp': 'MCP Relay',
@@ -5423,5 +5425,6 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.tpl.digest.text': 'Собери изменения за сутки. Отдельно укажи PR, которые ждут моего решения.',
   'auto.tpl.night': 'Ночные тесты',
   'labs.automations': 'Автоматизации',
-  'labs.automations.note': 'Чаты, команды и билеты по расписанию на выбранных хостах.',
+  'labs.automations.note':
+    'Чаты, команды и билеты по расписанию на выбранных хостах. Выключено: по расписанию ничего не запускается.',
 }

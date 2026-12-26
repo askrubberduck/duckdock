@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useAutomations } from '../client/automation-reads.ts'
+import { autoOfNote } from '../client/automations.ts'
 import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
@@ -111,7 +112,7 @@ if (tauri && /Mac/.test(navigator.userAgent)) {
   ;(globalThis as { ddFull?: (full: boolean) => void }).ddFull = (full) => el.toggleAttribute('data-tauri', !full)
 }
 
-let clicked: Key | null = null // the chat of a clicked notification, until App opens it
+let clicked: Key | null = null // what a clicked notification opens (a chat, failNote's key), until App does
 ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => void (clicked = k) // until App's own
 
 function App({ client }: { client: WsClient }) {
@@ -349,7 +350,7 @@ function App({ client }: { client: WsClient }) {
     { wsRow, facN, setScreen, setDialog, setHostOpen },
   )
   const autos = useAutomations(client, autoLab)
-  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab })
+  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, autos: autos.rows })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -459,10 +460,12 @@ function App({ client }: { client: WsClient }) {
     setPreset,
     setRepo,
   })
-  // A click on a chat's notification (desktop notes.rs): that chat, once its row is here (a click that launched the
-  // app comes before the hosts' sync).
+  // A click on a notification (desktop notes.rs): its automation, or its chat once the row is here (a click that
+  // launched the app comes before the hosts' sync).
   useEffect(() => {
     const go = () => {
+      const auto = clicked && autoOfNote(clicked)
+      if (auto) return ((clicked = null), setScreen({ k: 'automations', id: auto }))
       const r = clicked && rows().find((x) => x.key === clicked)
       if (r) ((clicked = null), pickChat(r.host.name, r.session))
     }
@@ -674,8 +677,7 @@ function App({ client }: { client: WsClient }) {
       ? {
           rows: autos.rows,
           on: screen?.k === 'automations',
-          id: screen?.k === 'automations' ? screen.id : undefined,
-          open: (id) => setScreen({ k: 'automations', ...(id && { id }) }),
+          open: () => setScreen({ k: 'automations' }),
         }
       : null,
     board: {

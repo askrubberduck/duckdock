@@ -5,6 +5,8 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { inText } from '../client/automation-when.ts'
+import type { AutoRow } from '../client/automations.ts'
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -195,6 +197,19 @@ test("New chat: a git project opens its New workspace screen; outside git the fo
     ['projSel', null],
     ['compose', true],
   ])
+})
+
+test('the rail keeps one Automations row, whatever their number: how many need the human, else the next run', () => {
+  const at = Date.now() + 34 * 60_000 + 30_000
+  const row = (...rows: Pick<AutoRow, 'state' | 'next'>[]) =>
+    render(h, { automations: { rows: rows as AutoRow[], on: false, open() {} } })
+      .split('class="nav-it')
+      .filter((b) => b.includes(`>${t('auto.title')}</span>`))
+  const quiet = row({ state: 'ok', next: at + 60_000 }, { state: 'ok', next: at }),
+    needs = row({ state: 'error', next: at }, { state: 'hold' }, { state: 'ok', next: at })
+  expect([quiet.length, needs.length]).toEqual([1, 1])
+  expect(quiet[0]).toContain(inText(at))
+  expect(needs[0]).toContain('<span class="badge-need">2</span>')
 })
 
 test('DD-165: the Factory row shows its Needs you count, the Factory screen open or closed', () => {
