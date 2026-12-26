@@ -131,10 +131,25 @@ export const usePlanDefault = (
   )[0]
 export type PlanPick = '' | 'on' | 'off'
 export type PlanToggle = { on: boolean; set: (on: boolean) => void }
+// The glyph before the text: a click flips plan mode. plan: none for an agent without one.
+export const PlanGlyph = ({ plan, shell }: { plan?: PlanToggle; shell?: boolean }) => (
+  <button
+    type="button"
+    className="prompt-glyph"
+    tabIndex={-1}
+    disabled={!plan || shell}
+    title={shell ? t('shell.mode') : plan ? t(plan.on ? 'chat.planOff' : 'chat.planMode') : t('chat.noPlanMode')}
+    onMouseDown={(e) => e.preventDefault()}
+    onClick={() => plan?.set(!plan.on)}
+  >
+    {shell ? '!' : plan?.on ? 'P' : '›'}
+  </button>
+)
 // The dock's "Plan" while plan mode is on (the + menu, the glyph or ⇧Tab turns it on); a click turns it off.
 export const PlanBadge = ({ on, set }: PlanToggle) =>
   !on ? null : (
     <button
+      type="button"
       className="link mono ink-plan"
       title={t('chat.planOff')}
       onMouseDown={(e) => e.preventDefault()}

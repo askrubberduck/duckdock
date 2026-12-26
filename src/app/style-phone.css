@@ -410,7 +410,7 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(:is(.chat, .composer, .nav-it .lead) *, .screen-pin),
+  ):not(:is(.chat, .composer, .nav-it .lead) *, .screen-pin, .prompt-glyph),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
   :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
@@ -536,11 +536,11 @@ html.phone .composer {
   padding: var(--sp-1) 0 0;
 }
 /* the chat's composer pads the home bar in its own colour (its focus and mode tints too), not the app */
-html.phone .dock-comp {
+html.phone .composer .dock-comp {
   padding-bottom: var(--inset-b);
 }
-html.phone .app:not(.pane-side, .on-work):has(.dock-comp),
-html.phone .subpane:has(.dock-comp) {
+html.phone .app:not(.pane-side, .on-work):has(.composer .dock-comp),
+html.phone .subpane:has(.composer .dock-comp) {
   padding-bottom: 0;
 }
 /* a child pane over the chat runs to the screen's bottom as the chat does; one with no composer pads the home bar itself */

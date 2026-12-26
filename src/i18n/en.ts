@@ -5394,6 +5394,7 @@ export const en = {
   'auto.sum.line': '{when}: {what}{place}. {hosts}.',
   'auto.sum.next': 'Next run: {at}.',
   'auto.sum.chat': 'a new {agent} chat',
+  'auto.sum.plan': 'a new {agent} chat that plans first and waits for your approval',
   'auto.sum.send': 'a message to the chat «{chat}»',
   'auto.sum.ticket': 'a ticket on the factory line',
   'auto.sum.scripts': 'the script {names}|the scripts {names}',

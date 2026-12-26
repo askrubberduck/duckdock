@@ -93,7 +93,8 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
         return { code, out: output }
       })
 
-  // A git project's chat gets a worktree of its own; another's goes to the project's folder.
+  // A git project's chat gets a worktree of its own; another's goes to the project's folder. The settings' plan mode is
+  // for the chats that the human starts: here only the automation's own word counts.
   async function chat(
     a: Automation,
     { kind: _, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
@@ -103,7 +104,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; stopped:
       ? await sessions.workspaceCreate({ project: p.id, mode: 'worktree', label: a.name })
       : await sessions.folderWs(p.id)
     try {
-      return await sessions.create({ ...opts, workspace: w.id }, o.checkModel, { title: a.name })
+      return await sessions.create({ ...opts, plan: !!opts.plan, workspace: w.id }, o.checkModel, { title: a.name })
     } catch (e) {
       if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {}) // the first error is the one to tell
       throw e

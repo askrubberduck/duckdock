@@ -65,6 +65,7 @@ const action = z.discriminatedUnion(
       prompt: chars(1, MAX_SEND),
       agent,
       permission,
+      plan: bool.optional(), // starts in plan mode: it changes nothing till the human approves its plan
       model: str.optional(),
       effort: str.optional(),
       fast: bool.optional(),

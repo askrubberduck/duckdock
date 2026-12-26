@@ -208,12 +208,20 @@ summary.au-event:hover {
   gap: var(--sp-2);
   color: var(--fg-muted);
 }
-.au-task {
-  background: var(--surface-1);
+/* the task's box: a chat composer's (.dock-comp), with its glyph for a chat alone */
+.au-task > .dock-main {
   padding: var(--sp-2);
 }
-.au-task > .textarea {
+.au-task > .dock-main:not(:has(.prompt-glyph)) {
+  display: block;
+}
+.au-task > .au-chips {
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+.au-task .textarea {
   width: 100%;
+  min-height: 0;
+  padding: 2px 0;
   border: none;
   background: transparent;
   resize: vertical;

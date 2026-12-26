@@ -119,8 +119,10 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
       return {}
     }
     // The follow-up opens its own turn and holds board wakes until it settles.
+    // before the send: an agent it starts starts out of plan mode. Before the idle: its broadcast must not say that the
+    // chat rests, or an automation's run ends there.
+    if (allow) setPlan(p.session, false)
     db.setStatus(p.session, 'idle')
-    if (allow) setPlan(p.session, false) // before the send: an agent it starts starts out of plan mode
     try {
       return await turns.send(
         { session: p.session, text: '', ...attached(atts) },
