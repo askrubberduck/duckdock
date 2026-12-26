@@ -50,10 +50,7 @@ export function SideTerms({ m }: { m: HostTerms }) {
   )
   return (
     <div className="rail-group">
-      <div
-        className="spread"
-        style={{ paddingRight: 'var(--sp-2)' }}
-      >
+      <div className="spread">
         <span className="rail-lbl">{t('dock.terms')}</span>
         <IconButton
           icon="plus"

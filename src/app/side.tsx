@@ -740,7 +740,16 @@ export function Sidebar({
         )}
         {(ugs.length > 0 || over !== null) && (
           <div className="rail-group">
-            {ugs.length > 0 && <div className="rail-lbl">{t('side.groups')}</div>}
+            <div className="spread">
+              <span className="rail-lbl">{t('side.groups')}</span>
+              {ugs.length > 0 && (
+                <IconButton
+                  icon="plus"
+                  label={t('menu.newGroup')}
+                  onClick={() => newGroup()}
+                />
+              )}
+            </div>
             {ugs.map((g) => {
               const { here, elsewhere } = membersOn(g, curHost, isLive),
                 mine = here.flatMap(wsAt),
@@ -799,39 +808,30 @@ export function Sidebar({
                 </div>
               )
             })}
-            <button
-              type="button"
-              className={`btn ghost sm${over === 'new' ? ' on' : ''}`}
-              onClick={() => newGroup()}
-              onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
-              onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
-            >
-              <Icon
-                name="plus"
-                size={12}
-              />{' '}
-              {t('side.groupName')}
-            </button>
+            {over !== null && (
+              <div
+                className={`drop-zone${over === 'new' ? ' is-over' : ''}`}
+                onDragOver={(e) => (e.preventDefault(), over !== 'new' && setOver('new'))}
+                onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
+              >
+                <Icon
+                  name="plus"
+                  size={12}
+                />
+                {t('side.groupName')}
+              </div>
+            )}
           </div>
         )}
         <SideTerms m={terms} />
         <div className="rail-group">
-          <div
-            className="spread"
-            style={{ paddingRight: 'var(--sp-2)' }}
-          >
+          <div className="spread">
             <span className="rail-lbl">{t('side.workspaces')}</span>
-            <span className="icon-row">
-              {dots(() => [
-                { label: t('side.addProjectTip'), kbd: kbd('O'), act: () => addProject() },
-                { label: t('menu.newGroup'), act: () => newGroup() },
-              ])}
-              <IconButton
-                icon="plus"
-                label={`${t('side.addProjectTip')} (${kbd('O')})`}
-                onClick={() => addProject()}
-              />
-            </span>
+            <IconButton
+              icon="plus"
+              label={`${t('side.addProjectTip')} (${kbd('O')})`}
+              onClick={() => addProject()}
+            />
           </div>
           {side.map((g) => {
             const live = projWss(g),
