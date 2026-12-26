@@ -108,7 +108,9 @@ export function createMirror(o: {
       })
     ).result.value
 
+  let stopped: Promise<unknown> = Promise.resolve() // else a stop under way would end the next one's recorder
   const start = async () => {
+    await stopped
     fonts ??= await o.fonts()
     const source = mirrorCode(out, own, fonts.names)
     // a viewer has no scrollbars, or other ones: they would take the page's width
@@ -124,8 +126,8 @@ export function createMirror(o: {
     files.clear()
     asks.clear()
     clearTimeout(late)
-    void was
-      ?.then((identifier) =>
+    stopped = Promise.resolve(was)
+      .then((identifier) =>
         Promise.all([
           o.call('Page.removeScriptToEvaluateOnNewDocument', { identifier }),
           o.call('Emulation.setScrollbarsHidden', { hidden: false }),
@@ -138,8 +140,8 @@ export function createMirror(o: {
   const snap = () => {
     if (script) void script.then(() => run('snap()')).catch(() => {})
     else {
-      script = start()
-      script.catch(() => (script = undefined)) // it stays with the pictures
+      const mine = (script = start())
+      mine.catch(() => script === mine && (script = undefined)) // it stays with the pictures
     }
   }
   const drop = (r: Reader) =>
