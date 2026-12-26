@@ -56,7 +56,7 @@ import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
 import { redactWith, secretLines } from './redact.ts'
-import { secretLayers } from './secrets.ts'
+import { BOT_SECRETS, secretLayers, secretStore } from './secrets.ts'
 import { fileKey, readProjectFile, type ProjectFile } from './settings-file.ts'
 import {
   checkHost,
@@ -88,7 +88,8 @@ const isTrusted = (l: { mode: TrustMode; trust: Trust }) => l.mode !== 'unsafe' 
 // AgentSettings.compactAt in tokens; full: above any window, and the agent caps it at the model's.
 const COMPACT_TOKENS = { '200k': 200_000, '400k': 400_000, full: 1_000_000 }
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
-  const secrets = secretLayers(home)
+  const secrets = secretLayers(home),
+    botTokens = secretStore(home, BOT_SECRETS)
   const autoDir = join(realpathSync(home), 'auto') // automation.ts makes a folder there for each of its own places
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
@@ -447,7 +448,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // since have been rotated or deleted from the store).
   const known = () => {
     const [vv, vs] = vault.redaction()
-    return [...secrets.redaction(), vs, vv]
+    return [...secrets.redaction(), ...botTokens.redaction(), vs, vv]
   }
   // known()'s lines, built again only when a store read its file anew: each keeps its objects till then (secrets.ts).
   let sets: object[] = [],
@@ -584,8 +585,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // a kit's key scan (kit-library.ts); never sent
     secretAll: () => [
       ...secrets.layers().flatMap((l) => Object.values(l)),
-      ...[...secrets.strays(), ...vault.strays()].map(([, v]) => v),
+      ...Object.values(botTokens.values()),
+      ...[...secrets.strays(), ...botTokens.strays(), ...vault.strays()].map(([, v]) => v),
     ],
+    botTokens, // the bots' alone; never sent
     redact: redactAll,
     errorText,
     redactStored: redactStoredAll,

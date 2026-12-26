@@ -1141,14 +1141,15 @@ test("the vault takes no secret by a name of duckdock's; its files and the secre
     writeFileSync(join(user, '.duckdock', d, 'x'), 'x')
   }
   writeFileSync(join(user, '.duckdock/secrets.json.ab.tmp'), '{}')
-  writeFileSync(join(user, '.duckdock/secrets-shared.json.ab.tmp'), '{}')
+  for (const f of ['secrets-shared.json.ab.tmp', 'bots.json', 'bots.json.ab.tmp'])
+    writeFileSync(join(user, '.duckdock', f), '{}', { mode: 0o600 })
   const { files, list } = await c.call<{ files: { path: string }[]; list: string }>('archive.list', {
     paths: ['~/notes', '~/.duckdock'],
   })
   const paths = files.map((f) => f.path)
   expect(paths).toContain('notes/plain')
   expect(paths).not.toContain('notes/key')
-  expect(paths.some((p) => /secrets(-shared)?\.json|\.duckdock\/(vault|replaced|hub)\//.test(p))).toBe(false)
+  expect(paths.some((p) => /(secrets(-shared)?|bots)\.json|\.duckdock\/(vault|replaced|hub)\//.test(p))).toBe(false)
   await expect(c.call('archive.read', { path: 'notes/key', offset: 0, length: 10, list })).rejects.toThrow(
     'not in the archive set',
   )

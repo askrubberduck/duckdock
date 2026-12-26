@@ -5265,6 +5265,9 @@ export const ru: Record<keyof typeof en, string> = {
   'usageLimit.schedule': 'Продолжить после сброса',
   'usageLimit.cancel': 'Отменить автопродолжение',
   'usageLimit.details': 'Подробности',
+  // what a messenger bot says (hostd/bot-mail.ts, bot-talk.ts)
+  'bot.linked': 'Аккаунт привязан. Напишите сюда задание.',
+  'bot.again': 'Возможно, повтор: в первый раз мессенджер не ответил.',
   'auto.title': 'Автоматизации',
   'auto.next': 'Следующий запуск: {at}',
   'auto.looked': 'Проверено {ago} назад',

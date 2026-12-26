@@ -1,0 +1,42 @@
+// A messenger's port: what duckdock needs of one, the same of each. Implemented in bot-<messenger>.ts, listed in bots.ts,
+// used by hostd/bot-mail.ts alone.
+
+// thread: the message that a dialog hangs on. by: how the human goes on there: writes, or writes and mentions the bot.
+export type Place = { channel: string; thread: string; by: 'write' | 'mention' }
+// What came in. id: the same each time the messenger delivers it again. dm: in the bot's own channel with user. root: a
+// message in no thread yet, which begins one. A port drops what bots wrote, edits, and what the bot was not told.
+export type Inbound = { id: string; user: string; at: number; place: Place; dm: boolean } & (
+  | { kind: 'message'; text: string; root: boolean; files?: true }
+  | { kind: 'press'; message: string; button: string } // message: the id that send gave
+)
+export type Button = { id: string; label: string; look?: 'yes' | 'no' }
+// From the top down. text: Markdown. code: shown to the letter, whatever it holds. note: small and plain.
+export type Outbound = { text?: string; code?: string; note?: string; buttons?: Button[] }
+
+// token: the messenger refuses the tokens. message: it refuses this message, and would again. later: a limit (afterMs)
+// or no answer; unsure: the message may be there all the same.
+export class BotError extends Error {
+  readonly kind: 'token' | 'message' | 'later'
+  readonly afterMs?: number
+  readonly unsure: boolean
+  constructor(kind: BotError['kind'], message: string, o: { afterMs?: number; unsure?: boolean } = {}) {
+    super(message)
+    this.kind = kind
+    this.afterMs = o.afterMs
+    this.unsure = o.unsure ?? false
+  }
+}
+
+export interface BotPort {
+  readonly maxText: number // characters of a message's text
+  readonly maxCode: number // and of its code
+  // Whose the tokens are. Refuses if any of them does not work.
+  who(): Promise<{ id: string; name: string; space?: string }>
+  // Listens till signal, or throws when the connection is lost: its caller runs it again. accept returns once the event
+  // is on the disk, and only then the messenger is told that it came. live: connected, each time anew.
+  run(o: { signal: AbortSignal; accept(e: Inbound): void; live(): void }): Promise<void>
+  // What came in the bot's channel with the human and in these threads since then, as far as the messenger tells.
+  missed(o: { dm: string; threads: string[]; since: number }): Promise<Inbound[]>
+  send(place: Place, m: Outbound): Promise<string> // its id
+  edit(place: Place, id: string, m: Outbound): Promise<void>
+}
