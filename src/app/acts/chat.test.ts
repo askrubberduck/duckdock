@@ -422,6 +422,7 @@ test("a plan's hand-off: the form opens with the plan and the comment; a failed 
         at: { host: { name: 'far' }, project: { id: 'p2' } },
         pickSel: { agent: 'codex', model: '' },
         perm: '',
+        box: {},
         plan: 'on',
       }),
     ).send()
@@ -467,6 +468,7 @@ test('the New workspace screen: a failed start keeps its workspace for the retry
       at: { host: { name: 'far' }, project: { id: 'p2' } },
       pickSel: { agent: 'claude', model: '' },
       perm: '',
+      box: {},
       plan: '',
       place,
       setPlace: (f: (now: Placed) => Placed) => (place = f(place)),

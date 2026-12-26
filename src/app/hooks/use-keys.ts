@@ -3,6 +3,7 @@
 // Esc, ⌥↑/↓ and the approval keys.
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
+import type { BoxPick } from '../../client/box.ts'
 import { run } from '../../client/notices.ts'
 import { rows, state } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
@@ -28,6 +29,7 @@ type KeysActions = {
   setScreen: SetScreen
   setDialog: SetDialog
   setCompose: Dispatch<SetStateAction<boolean>>
+  setBox: (p: BoxPick) => void
   call: WsClient['call']
   toChat: () => void
   pickWs: WorkspaceActs['pickWs']
@@ -59,7 +61,7 @@ export type ChatKeys = {
 // answer what waits in the chat whose composer has the focus.
 export function useKeys(
   { onChanges, screen, dialog, wsOrder, cmds, ...m }: KeysModel,
-  { setScreen, setDialog, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
+  { setScreen, setDialog, setCompose, setBox, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
   chat: () => ChatKeys | undefined,
 ) {
   useEffect(() => {
@@ -145,7 +147,7 @@ export function useKeys(
       const own =
         (onChanges && editable) || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
       if (e.key === 'Escape' && view !== 'chat') return own ? undefined : toChat()
-      if (e.key === 'Escape' && compose && cur) return setCompose(false)
+      if (e.key === 'Escape' && compose && cur) return (setCompose(false), setBox({}))
       if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)

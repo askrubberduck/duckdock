@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useAutomations } from '../client/automation-reads.ts'
 import { autoOfNote } from '../client/automations.ts'
+import type { BoxPick } from '../client/box.ts'
 import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
@@ -156,6 +157,7 @@ function App({ client }: { client: WsClient }) {
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
   const [perm, setPerm] = useState<'' | PermissionMode>('')
+  const [box, setBox] = useState<BoxPick>({})
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
@@ -227,7 +229,22 @@ function App({ client }: { client: WsClient }) {
     },
   }
   const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
-  const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel, place, setPlace, preset, setPreset }
+  const form = {
+    compose,
+    setCompose,
+    perm,
+    setPerm,
+    box,
+    setBox,
+    plan,
+    setPlan,
+    sel,
+    setSel,
+    place,
+    setPlace,
+    preset,
+    setPreset,
+  }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
     chat.s
@@ -1100,7 +1117,7 @@ function App({ client }: { client: WsClient }) {
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
   useKeys(
     { view, onChanges, screen, dialog, wsOrder, cmds },
-    { setScreen, setDialog, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
+    { setScreen, setDialog, setCompose, setBox, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
     () => (focused() || chat).keys,
   )
   const page =

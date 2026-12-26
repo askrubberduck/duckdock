@@ -4,6 +4,7 @@
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued, steersNow } from '../../agents.ts'
+import type { BoxPick } from '../../client/box.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
@@ -19,6 +20,7 @@ import { midTurn, type AgentKind, type PermissionMode, type Project } from '../.
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
+import { BoxChip, useChatBox } from '../box-chip.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
 import { PlanBlock } from '../chat-rows.tsx'
 import { ChildrenChip, type ChildActs } from '../children.tsx'
@@ -48,6 +50,7 @@ export type ComposerPaneModel = {
   overlay: Overlay | null
   phone: boolean
   perm: '' | PermissionMode
+  box: BoxPick // a new chat's
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
@@ -83,6 +86,7 @@ export type ComposerPaneActions = {
   setScreen: SetScreen
   setDialog: SetDialog
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
+  setBox: (p: BoxPick) => void
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
   call: WsClient['call']
@@ -184,12 +188,21 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
         )
       }
       chips={
-        <PermChip
-          value={perm}
-          set={setPerm}
-          def={defPerm}
-          reviewer={reviewer}
-        />
+        <>
+          <PermChip
+            value={perm}
+            set={setPerm}
+            def={defPerm}
+            reviewer={reviewer}
+          />
+          <BoxChip
+            call={call}
+            source={at.host.name}
+            agent={pickSel.agent}
+            pick={m.box}
+            set={a.setBox}
+          />
+        </>
       }
       model={
         <ModelMenu
@@ -243,6 +256,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
+  const box = useChatBox(call, cur.host.name, cur.session)
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status)
   // hostd's queue: Enter steers into the running turn, else it queues behind the turn (or the queue)
@@ -272,6 +286,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       strip={
         <>
           {cur.session.newSettings && <div className="strip-note trunc">{t('chat.newSettings')}</div>}
+          {box.strip}
           {!!cur.session.mcp?.length && (
             <div className="strip-note warn wrap">
               {'MCP: '}
@@ -353,7 +368,10 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             {m.wsRow ? `${cur.host.name} · ${m.wsRow.ws.dir}` : cur.host.name}
           </span>
         ) : (
-          <PermLabel mode={cur.session.permission} />
+          <>
+            <PermLabel mode={cur.session.permission} />
+            {(!cur.session.readOnly || cur.session.box) && box.chip}
+          </>
         )
       }
       model={

@@ -2,7 +2,7 @@
 import { useState, type CSSProperties } from 'react'
 
 import { byteParts } from '../client/archive-rule.ts'
-import { boxCount, boxLook, boxName } from '../client/box.ts'
+import { boxCount, boxKey, boxLook, boxName, endBox } from '../client/box.ts'
 import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
@@ -181,13 +181,12 @@ function Boxes({ h, call }: { h: HostState; call: Client['call'] }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()) // asked to go, till the answer
   const [err, setErr] = useState('')
   if (!l?.boxes.length) return null
-  const key = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
   const end = (b: BoxRow) => {
     setErr('')
-    setGone((x) => new Set([...x, key(b)]))
-    call(h.name, b.state === 'run' ? 'box.stop' : 'box.drop', { machine: b.machine, name: b.name })
+    setGone((x) => new Set([...x, boxKey(b)]))
+    endBox(call, h.name, b)
       .catch((x) => setErr(msg(x)))
-      .finally(() => setGone((x) => new Set([...x].filter((y) => y !== key(b)))))
+      .finally(() => setGone((x) => new Set([...x].filter((y) => y !== boxKey(b)))))
   }
   return (
     <>
@@ -206,12 +205,12 @@ function Boxes({ h, call }: { h: HostState; call: Client['call'] }) {
         </colgroup>
         <tbody>
           {l.boxes.map((b) => {
-            const name = boxName(b, h),
+            const name = [b.from, boxName(b, h)].filter(Boolean).join(' / '),
               { role, word } = boxLook(b),
               up = b.state !== 'stopped',
               act = t(b.state === 'run' ? 'box.stop' : 'box.drop')
             return (
-              <tr key={key(b)}>
+              <tr key={boxKey(b)}>
                 <td className="trunc">
                   <span
                     className="procs-name"
@@ -229,7 +228,7 @@ function Boxes({ h, call }: { h: HostState; call: Client['call'] }) {
                       icon={b.state === 'run' ? 'stop' : 'trash'}
                       label={act}
                       aria-label={`${act}: ${name}`}
-                      disabled={gone.has(key(b))}
+                      disabled={gone.has(boxKey(b))}
                       onClick={() => end(b)}
                     />
                   )}

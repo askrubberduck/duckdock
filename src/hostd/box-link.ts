@@ -80,7 +80,8 @@ export function createBoxLink<S>(o: {
     const want = new Map(o.from().flatMap((x) => (x.host ? [[`${x.machine} ${x.host}`, x]] : [])))
     for (const [k, ctl] of calling) if (!want.has(k)) (ctl.abort(), calling.delete(k))
     for (const [k, x] of want) {
-      if (calling.has(k)) continue
+      if (sources.has(k)) continue
+      calling.get(k)?.abort() // it may sleep long after a failure
       const ctl = new AbortController()
       calling.set(k, ctl)
       void attend(x, ctl.signal)
@@ -97,7 +98,11 @@ export function createBoxLink<S>(o: {
       },
       'box.use': ({ machine, to }: Params<'box.use'>, s: S) => {
         if (to !== o.machine()) throw new HostError('stale', 'this host is another machine than the one asked for')
-        if (!allowed(machine)) throw new HostError('refused', 'this host does not run commands for that one')
+        if (!allowed(machine))
+          throw new HostError(
+            'refused',
+            'this host does not run commands for that one: the human chooses it in the chat again',
+          )
         serve(machine, o.raw(s), '')
         return {}
       },

@@ -219,6 +219,9 @@ export const HOST_TERMS: Record<HostTab, () => string[]> = {
     'browser tunnel socks',
     t('settings.adv.tools'),
     'git gh tmux version tools',
+    ...(lab('boxes')
+      ? [t('box.title'), t('box.f.network'), t('box.f.battery'), 'container sandbox docker gvisor cpu memory']
+      : []),
     t('settings.page.groups'),
     t('autoUpdate.title'),
     t('archive.keepHost'),
