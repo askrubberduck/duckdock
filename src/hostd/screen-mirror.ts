@@ -10,24 +10,28 @@ import { mirrorCode, type Said } from './screen-mirror-page.ts'
 const QUEUE_MAX = 32 << 20, // characters
   LATE_MS = 1500, // a new page with no content by then shows as pictures meanwhile
   FILE_MAX = 10 << 20,
-  FILES_MAX = 2000 // that a page may name
+  FILES_MAX = 2000, // that a page may name at once
+  URL_MAX = 8192
 const utf8 = new TextEncoder()
 
 export interface MirrorView {
   live: boolean // it has the content
   islands: boolean // its content has places that only a picture shows
 }
+type Loaded = { data: Uint8Array; font?: string } // font: this is the family's last face
 type Reader = MirrorView & {
+  doc: string | undefined // to be told, with base
   events: string[]
   focus: number | undefined
   base: boolean // to be told
   none: boolean // to be told: its content is no longer the page's, pictures come
   rest: string | undefined
   size: number // of events
-  files: (() => Promise<Uint8Array | undefined>)[]
+  files: (() => Promise<Loaded | undefined>)[]
   loading: boolean
-  loaded: Uint8Array | undefined
-  fonts: Set<string>
+  loaded: Loaded | undefined
+  fonts: Set<string> // that it got, whole
+  asked: Set<string> // fonts on their way
 }
 
 export function createMirror(o: {
@@ -78,9 +82,13 @@ export function createMirror(o: {
     void o.call('IO.close', { handle }).catch(() => {})
     return new Uint8Array(Buffer.concat(parts))
   }
-  const load = async (token: string, url: string, css?: boolean) => {
+  const load = async (token: string, url: string, css?: boolean): Promise<Loaded | undefined> => {
+    const had = files.has(url)
+    if (!had && files.size < FILES_MAX) files.set(url, { token, ...(css && { css: true as const }) })
+    if ([...asks.values()].includes(url)) return // Chrome would give the part that is there: net() tries again
     let b: Uint8Array | undefined = await content(url).catch(() => undefined)
-    if (!b?.length) return void files.set(url, { token, ...(css && { css: true as const }) }) // it still loads: net() tries again
+    if (!b?.length) return // likewise
+    if (!had) files.delete(url)
     if (b.length > FILE_MAX) return
     if (css) {
       const text = JSON.stringify(new TextDecoder().decode(b))
@@ -93,12 +101,14 @@ export function createMirror(o: {
       ...(css && { css }),
       ...(new TextDecoder().decode(b.subarray(0, 200)).trimStart().startsWith('<') && { type: 'image/svg+xml' }),
     }
-    return screenTile(JSON.stringify(name), b)
+    return { data: screenTile(JSON.stringify(name), b) }
   }
-  const face = async (family: string, f: Face, left: number) => {
+  const face = async (family: string, f: Face, left: number): Promise<Loaded | undefined> => {
     const b = await fontFile(f),
       name: ScreenRes = { font: `dd ${family}`, weight: f.weight, style: f.style, left }
-    return b && screenTile(JSON.stringify(name), Bun.deflateSync(b, { level: 1 }))
+    return (
+      b && { data: screenTile(JSON.stringify(name), Bun.deflateSync(b, { level: 1 })), ...(!left && { font: family }) }
+    )
   }
   const run = async <R>(what: string) =>
     (
@@ -124,7 +134,6 @@ export function createMirror(o: {
     const was = script
     script = undefined
     files.clear()
-    asks.clear()
     clearTimeout(late)
     stopped = Promise.resolve(was)
       .then((identifier) =>
@@ -154,6 +163,7 @@ export function createMirror(o: {
       size: 0,
       files: [],
       loaded: undefined,
+      asked: new Set<string>(),
     })
 
   return {
@@ -167,10 +177,16 @@ export function createMirror(o: {
       } catch {
         return true
       }
+      if (!said || typeof said !== 'object') return true
       const event = payload.slice(cut + 1)
       if (said.fresh && event.startsWith('{"type":4')) files.clear()
       const named = (Array.isArray(said.files) ? said.files.slice(0, FILES_MAX) : []).filter(
-          (f) => Array.isArray(f) && typeof f[0] === 'string' && f[0].length < 40 && typeof f[1] === 'string',
+          (f) =>
+            Array.isArray(f)
+            && typeof f[0] === 'string'
+            && f[0].length < 40
+            && typeof f[1] === 'string'
+            && f[1].length <= URL_MAX,
         ),
         known = new Set(Object.values(fonts?.names ?? {})),
         used = (Array.isArray(said.fonts) ? said.fonts : []).filter((f) => known.has(f))
@@ -191,7 +207,7 @@ export function createMirror(o: {
         }
         if (said.fresh) ((r.islands = false), (r.rest = undefined))
         r.events.push(event)
-        r.size += event.length
+        r.size += payload.length
         r.rest = undefined // of what was before
         r.files.push(
           ...named.map(
@@ -201,15 +217,20 @@ export function createMirror(o: {
           ),
         )
         for (const f of used)
-          if (!r.fonts.has(f)) {
-            r.fonts.add(f)
+          if (!r.fonts.has(f) && !r.asked.has(f)) {
+            const { asked } = r
+            asked.add(f)
             void fonts?.faces(f).then((all) => {
+              if (r.asked !== asked) return // dropped meanwhile: the next content names it again
               r.files.unshift(...all.map((x, i) => () => face(f, x, all.length - 1 - i))) // the lines break by them: first
               o.pump()
             })
           }
-        if (whole) r.live = r.base = true
-        if (r.size > QUEUE_MAX) {
+        if (whole) {
+          r.live = r.base = true
+          if (typeof said.doc === 'string' && said.doc.length <= 12) r.doc = said.doc
+        }
+        if (r.size > QUEUE_MAX || r.files.length > 2 * FILES_MAX) {
           drop(r)
           if (event.length < QUEUE_MAX) snap() // else the page is too large: pictures
         }
@@ -220,11 +241,10 @@ export function createMirror(o: {
     },
     // The browser's other words: a file of the page is there now; another page took its place.
     net(method: string, params: unknown) {
-      if (!readers.size) return
       const p = params as { requestId: string; request: { url: string }; frame: { id: string } }
-      if (method === 'Network.requestWillBeSent') asks.set(p.requestId, p.request.url)
+      if (method === 'Network.requestWillBeSent') asks.has(p.requestId) || asks.set(p.requestId, p.request.url) // a redirect: the page names the first
       else if (method === 'Network.loadingFailed') asks.delete(p.requestId)
-      else if (method === 'Page.frameNavigated' && p.frame.id === o.frame) {
+      else if (method === 'Page.frameNavigated' && p.frame.id === o.frame && readers.size) {
         void o.call('Emulation.setScrollbarsHidden', { hidden: true }).catch(() => {}) // another process has it, that knows nothing
         clearTimeout(late)
         late = setTimeout(() => {
@@ -256,6 +276,8 @@ export function createMirror(o: {
         loading: false,
         loaded: undefined,
         fonts,
+        asked: new Set(),
+        doc: undefined,
       }
       readers.add(r)
       snap()
@@ -273,10 +295,12 @@ export function createMirror(o: {
         return [SCREEN_FRAME.dom, Bun.deflateSync(utf8.encode('null'))]
       }
       const { serif: text, arial: control, monospace: mono } = fonts?.names ?? {},
+        doc = r.doc === undefined ? '' : `,"doc":${JSON.stringify(r.doc)}`,
         base = r.base && text && control && mono ? `,"base":${JSON.stringify({ text, control, mono })}` : ''
       r.base = false
       if (r.events.length || r.rest || r.focus !== undefined) {
-        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}}`
+        const said = `{"events":[${r.events.join(',')}]${r.rest ? `,"rest":${r.rest}` : ''}${r.focus === undefined ? '' : `,"focus":${r.focus}`}${base}${doc}}`
+        r.doc = undefined
         r.events = []
         r.rest = r.focus = undefined
         r.size = 0
@@ -298,11 +322,14 @@ export function createMirror(o: {
             o.pump()
           })
       }
-      return b && [SCREEN_FRAME.res, b]
+      if (b?.font) r.fonts.add(b.font)
+      return b && [SCREEN_FRAME.res, b.data]
     },
-    scroll: (id: number, y: number) => run(`scroll(${id}, ${y})`),
-    // Where a place in an element is now. null: the element is gone.
-    find: (e: { id: number; x: number; y: number }, at: { x: number; y: number }) =>
-      run<{ x: number; y: number } | null>(`find(${e.id}, ${e.x}, ${e.y}, ${at.x}, ${at.y})`),
+    scroll: (e: { doc: string; id: number }, y: number) => run(`scroll(${JSON.stringify(e.doc)}, ${e.id}, ${y})`),
+    // Where a place in an element is now. null: the element is gone, or its document.
+    find: async (e: { doc: string; id: number; x: number; y: number }, at: { x: number; y: number }) =>
+      (await run<{ x: number; y: number } | null>(
+        `find(${JSON.stringify(e.doc)}, ${e.id}, ${e.x}, ${e.y}, ${at.x}, ${at.y})`,
+      )) ?? null,
   }
 }

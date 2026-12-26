@@ -9,6 +9,7 @@ const REST_MS = 300, // no change for so long: the page rests
 export interface Said {
   fresh?: true // a new document
   snap?: true // a full snapshot
+  doc?: string // ScreenDom's, with a full snapshot
   files?: [token: string, url: string, css?: true][] // new ones; with snap: all
   fonts?: string[] // families of the host that the content names, likewise
   rest?: unknown // ScreenRest
@@ -84,6 +85,12 @@ const code = (out: string, own: string, names: Record<string, string>) => `
       }
     }
     if (a._cssText) a._cssText = css(a._cssText)
+    // the recorder masks what a field holds now, not what its attribute says; a hidden one often holds a key
+    if (tag === 'input' && typeof a.value === 'string') {
+      const type = (e?.type ?? a.type ?? '').toLowerCase()
+      if (type === 'hidden') a.value = ''
+      else if (type === 'password' || e?.hasAttribute('data-rr-is-password')) a.value = '*'.repeat(a.value.length)
+    }
     if (tag === 'img') {
       if (a.src || a.srcset) { const u = e?.currentSrc || a.src; a.src = file(u); if (e) shown.set(e, u) }
       delete a.srcset; delete a.sizes; delete a.loading
@@ -106,7 +113,8 @@ const code = (out: string, own: string, names: Record<string, string>) => `
       for (const a of data.adds) walk(a.node, mirror.getNode(a.parentId)?.nodeName === 'STYLE')
       for (const a of data.attributes) attrs(a.id, mirror.getNode(a.id)?.nodeName.toLowerCase(), a.attributes)
       for (const t of data.texts) if (mirror.getNode(t.id)?.parentNode?.nodeName === 'STYLE') t.value = css(t.value)
-    } else if (data.source === 8) { rules(data.adds); for (const k of ['replace', 'replaceSync']) if (data[k]) data[k] = css(data[k]) }
+    } else if (data.source === 5) { if (mirror.getNode(data.id)?.type === 'hidden') data.text = '' }
+    else if (data.source === 8) { rules(data.adds); for (const k of ['replace', 'replaceSync']) if (data[k]) data[k] = css(data[k]) }
     else if (data.source === 13 && data.set) data.set.value = value(data.set.property, css(data.set.value), own())
     else if (data.source === 15) for (const s of data.styles ?? []) rules(s.rules)
     else if (data.source === 10 && !data.buffer) data.fontSource = css(data.fontSource)
@@ -123,9 +131,7 @@ const code = (out: string, own: string, names: Record<string, string>) => `
         const b = box(e)
         if (b[2] && b[3] && b[0] < w && b[1] < h && b[0] + b[2] > 0 && b[1] + b[3] > 0) {
           boxes.push([id, ...b])
-          let other = /^(CANVAS|VIDEO|OBJECT|EMBED)$/.test(e.nodeName)
-          if (e.nodeName === 'IFRAME') try { other = !e.contentDocument } catch { other = true }
-          if (other) islands.push({ x: b[0], y: b[1], width: b[2], height: b[3] })
+          if (/^(CANVAS|VIDEO|OBJECT|EMBED|IFRAME)$/.test(e.nodeName)) islands.push({ x: b[0], y: b[1], width: b[2], height: b[3] })
         }
         if (e.shadowRoot) look(e.shadowRoot)
       }
@@ -140,7 +146,7 @@ const code = (out: string, own: string, names: Record<string, string>) => `
     clean(event)
     const head = {}
     if (event.type === 4 || event.type === 2) { head.snap = true; if (fresh) head.fresh = true }
-    if (event.type === 2) { family('serif,arial,monospace', new Set()); newFiles = whole ? [...files.values()] : newFiles; newFonts = whole ? [...fonts] : newFonts; fresh = whole = false }
+    if (event.type === 2) { head.doc = doc; family('serif,arial,monospace', new Set()); newFiles = whole ? [...files.values()] : newFiles; newFonts = whole ? [...fonts] : newFonts; fresh = whole = false }
     if (newFiles.length) head.files = newFiles
     if (newFonts.length) head.fonts = newFonts
     newFiles = []; newFonts = []
@@ -173,11 +179,11 @@ const code = (out: string, own: string, names: Record<string, string>) => `
     css,
     snap() { if (!stop) return start(); whole = true; record.takeFullSnapshot() },
     stop() { stop?.(); stop = undefined; on = false; clearTimeout(resting) },
-    scroll(id, top) { mirror.getNode(id)?.scrollTo?.({ top, behavior: 'instant' }) },
-    // Where a place in an element is now; null: it is gone.
-    find(id, fx, fy, x, y) {
-      const e = mirror.getNode(id)
-      if (!e?.isConnected) return null
+    scroll(of, id, top) { if (of === doc) mirror.getNode(id)?.scrollTo?.({ top, behavior: 'instant' }) },
+    // Where a place in an element is now; null: it is gone, or of another document.
+    find(of, id, fx, fy, x, y) {
+      const e = of === doc && mirror.getNode(id)
+      if (!e || !e.isConnected) return null
       const near = at(x, y)
       if (near && e.contains(near)) return { x, y }
       const b = e.getBoundingClientRect(), to = { x: b.x + b.width * fx, y: b.y + b.height * fy }, there = at(to.x, to.y)

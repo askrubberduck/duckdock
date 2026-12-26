@@ -56,7 +56,10 @@ paths:
 - An address in the content is a token (`duckdock-res:`), and its file follows. The host's fonts follow too, as `dd <family>`:
   with other fonts the lines break elsewhere.
 - At rest the viewer compares its boxes with the host's (`ScreenRest`). If they differ, it asks for pictures.
-- A press carries the element it was aimed at (`el`). If that element is gone or covered, the press goes nowhere.
+- A press carries the element it was aimed at (`el`) and its document: each document counts its ids anew. If the element is
+  gone or covered, or the page is another one, the press goes nowhere.
+- The page can call the recorder's binding with anything. Check the shape of each word, and bound what it queues.
+- A file that still loads waits for its end: Chrome would give the part that is there.
 - A viewer has a raw connection of its own (`screen.attach`). It sends nothing before the answer: hostd cuts a
   connection that does. It acks each frame. Past the limit on the way, only the newest picture waits.
 - Each viewer has its own encoder, so a slow viewer never breaks another one's chain of delta frames.

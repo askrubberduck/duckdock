@@ -561,7 +561,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     fonts: b.fonts,
     pump() {
       for (const v of views) if (pictures(v) && !v.wants) v.late = true
-      for (const v of views) v.wants = pictures(v)
+      for (const v of views) if (!(v.wants = pictures(v))) v.rolls = false // no picture waits for its scroll
       casted()
       for (const v of views) pump(v)
     },
@@ -787,9 +787,17 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (a.type === 'up' || a.type === 'cancel') shift = undefined
     if (by !== null) done(by ? { ...a, x: a.x + by.x, y: a.y + by.y } : a)
   }
+  let page = 0 // counts the human's own ways to another page
   const act = (a: ScreenAct) => {
-    if (a.do === 'pointer' && (a.el || shift !== undefined)) return inLine(() => aimed(a))
-    return waiting ? inLine(() => (a.do === 'pointer' ? aimed(a) : done(a))) : done(a)
+    if (a.do === 'open' || a.do === 'go') {
+      // a page that hangs must not hold its own way out; what still waits was meant for that page
+      page++
+      shift = undefined
+      return done(a)
+    }
+    if (!waiting && !(a.do === 'pointer' && (a.el || shift !== undefined))) return done(a)
+    const was = page
+    inLine(() => was === page && (a.do === 'pointer' ? aimed(a) : done(a)))
   }
   const stirred = () => {
     version++
@@ -944,7 +952,11 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
           )
         },
         scroll({ y, n, end, el }) {
-          if (el !== undefined) return void ((v.last = n), inLine(() => n === v.last && mirror.scroll(el, y)))
+          if (el !== undefined)
+            return void (
+              (v.last = n),
+              inLine(() => n === v.last && within(mirror.scroll(el, y), SHOT_MS, () => undefined))
+            )
           version++
           gapMs = REST_MS
           nextAt = 0

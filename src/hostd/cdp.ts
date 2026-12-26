@@ -36,7 +36,12 @@ export function createCdp(to: Writable, from: Readable) {
     for (let i; (i = b.indexOf(0)) >= 0; b = b.subarray(i + 1)) {
       const line = Buffer.concat([...parts, b.subarray(0, i)]).toString()
       parts = []
-      take(JSON.parse(line) as Message)
+      const m = JSON.parse(line) as Message
+      try {
+        take(m)
+      } catch (e) {
+        console.error(`cdp: ${m.method ?? 'an answer'}:`, e) // one bad word of a page never ends the pipe
+      }
     }
     if (b.length) parts.push(b)
   })

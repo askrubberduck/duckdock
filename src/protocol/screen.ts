@@ -146,13 +146,14 @@ export interface ScreenDom {
   events?: unknown[]
   rest?: ScreenRest // after them: the page rests
   base?: { text: string; control: string; mono: string } // with a full snapshot: the host's fonts for what names none
+  doc?: string // with a full snapshot: whose ids they are; a press says it back
   focus?: number // the element that has it now, by rrweb's id; 0: none
 }
 // How the page stands at rest: the viewer's drawing must agree, else it asks for pictures.
 export interface ScreenRest {
   boxes: [id: number, x: number, y: number, width: number, height: number][] // of the picture, by rrweb's ids
   scrolls: [id: number, x: number, y: number][] // all that is not at its start, and the page itself
-  islands: ScreenRect[] // of the picture: what the content does not say (a canvas, a video, another site's frame)
+  islands: ScreenRect[] // of the picture: what the content does not say (a canvas, a video, an embedded frame)
 }
 // A file by its token, which stands in the content in place of its address; css: a sheet that the page's scripts cannot
 // read. font: a face of the host's own fonts, deflated; left: more faces of it to come.

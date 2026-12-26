@@ -39,7 +39,8 @@ const PAGE = `<!doctype html><title>Pond</title><style>body{margin:0}button{widt
 
 // What a viewer that draws the content itself gets: no password, a canvas as an island.
 const SECRET = `<!doctype html><title>Secret</title><style>body{margin:0}button{width:100%;height:50px}canvas{display:block}</style>
-<button onclick="fetch('/did?hatch');this.textContent+='ling'">Hatch</button><canvas width=100 height=50></canvas><input type=password value=quack123>`
+<button onclick="fetch('/did?hatch');this.textContent+='ling'">Hatch</button><canvas width=100 height=50></canvas><input type=password value=quack123><input type=password id=was value=quack123><input type=hidden value=quack123>
+<script>was.value=''</script>`
 
 // What a phone scrolls by itself: a header that stays, a map that takes the touches, a list with a scroll of its own.
 const LONG = `<!doctype html><title>Long</title><meta name=viewport content="width=device-width"><style>body{margin:0}</style>
@@ -208,11 +209,13 @@ test.skipIf(!chrome)(
       const id = +/"tagName":"button","attributes":\{[^}]*\},"childNodes":\[[^\]]*\],"id":(\d+)/.exec(
         JSON.stringify(content(m)),
       )![1]!
-      const press = (el: number, y: number) => {
-        m.say({ do: 'pointer', type: 'down', x: 390, y, el: { id: el, x: 0.5, y: 0.5 } })
+      const doc = content(m).findLast((x) => x?.doc)!.doc!
+      const press = (el: number, y: number, of = doc) => {
+        m.say({ do: 'pointer', type: 'down', x: 390, y, el: { doc: of, id: el, x: 0.5, y: 0.5 } })
         m.say({ do: 'pointer', type: 'up', x: 390, y })
       }
       press(99_999, 25) // over the button, but aimed at what is gone
+      press(id, 25, 'another') // the same id in the page before
       press(id, 590) // the button was there as the viewer pressed
       await until(() => drawn.every((v) => says(v, 'Hatchling')) && did.includes('hatch'), 10_000, 'the press at both')
       expect(did.filter((x) => x === 'hatch')).toEqual(['hatch'])

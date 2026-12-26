@@ -868,7 +868,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and
-  shows the host's picture where the content says nothing: a canvas, a video, another site's frame. If the drawing
+  shows the host's picture where the content says nothing: a canvas, a video, an embedded frame. If the drawing
   differs from the host's page, the canvas shows the whole picture.
 - Screen comments (`.screen-pins`): the comment mode outlines the element under the pointer in `--accent`, with its name
   and size. A click or a dragged area opens the reply field. On a phone, a finger at rest does it, and the field is at

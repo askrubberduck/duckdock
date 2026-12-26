@@ -43,8 +43,11 @@ const RES = 'duckdock-res:'
 // Elements that would load or go somewhere, and attributes that name an address; the CSP stops most of it too.
 const DEAD = new Set(['script', 'meta', 'base', 'object', 'embed', 'frame', 'frameset', 'portal'])
 const ADDRESS =
-  /^(src|srcset|imagesrcset|srcdoc|href|xlink:href|data|poster|background|action|formaction|ping|manifest)$/i
+  /^(rr_dataURL|rr_src|src|srcset|imagesrcset|srcdoc|href|xlink:href|data|poster|background|action|formaction|ping|manifest)$/i
 const FINE = /^(blob:|data:image\/|duckdock-res:|#)/i
+
+// The frame's own, stricter than the app's: whatever a page forges, only what hostd sent loads there.
+const CSP = "default-src 'none'; img-src blob: data:; style-src blob: 'unsafe-inline'; font-src blob: data:"
 
 type Said = { type?: number; tagName?: unknown; attributes?: Record<string, unknown>; childNodes?: Said[] }
 const tameAttrs = (tag: string, a: Record<string, unknown> | undefined) => {
@@ -53,6 +56,7 @@ const tameAttrs = (tag: string, a: Record<string, unknown> | undefined) => {
       delete a![k]
 }
 export const tame = (x: Said) => {
+  if (x.type === 2 && typeof x.tagName !== 'string') throw new Error('no element') // rrweb would still make one of it
   if (typeof x.tagName === 'string') tameAttrs(x.tagName.toLowerCase(), x.attributes)
   x.childNodes?.forEach(tame)
 }
@@ -97,6 +101,7 @@ export function screenDom(o: {
     n = 0,
     filesAt = 0,
     base: ScreenDom['base'],
+    docId = '', // whose ids the content has
     sheet: CSSStyleSheet | undefined, // of the lines' heights
     lining: ReturnType<typeof setTimeout> | undefined,
     patching: ReturnType<typeof setTimeout> | undefined,
@@ -315,6 +320,11 @@ export function screenDom(o: {
         showWarning: false,
       })
       player.iframe.tabIndex = -1
+      const own = player.iframe.contentDocument!,
+        meta = own.createElement('meta')
+      meta.httpEquiv = 'Content-Security-Policy'
+      meta.content = CSP
+      own.head.append(meta) // the document keeps it when rrweb writes the page anew
       player.startLive(1e15)
       fit()
     }
@@ -322,6 +332,7 @@ export function screenDom(o: {
     clearTimeout(checking)
     if (!x) return void (on = false)
     base = x.base ?? base
+    docId = x.doc ?? docId
     x.events?.forEach((e) => apply(e as Event))
     if (x.events?.some((e) => (e as Event).type === 2)) dress()
     else if (x.events?.length) lining ??= setTimeout(lines, LINES_MS)
@@ -364,7 +375,7 @@ export function screenDom(o: {
     frame = 0
   const tell = (e: Element, end: boolean) => {
     told = performance.now()
-    o.send({ do: 'scroll', y: Math.max(0, e.scrollTop), n: ++turn, end, el: idOf(e) })
+    o.send({ do: 'scroll', y: Math.max(0, e.scrollTop), n: ++turn, end, el: { doc: docId, id: idOf(e) } })
   }
   const roll = (e: Element, dy: number) => {
     own.set(e, performance.now())
@@ -428,7 +439,7 @@ export function screenDom(o: {
         b = at?.e.getBoundingClientRect()
       if (!at || !b?.width || !b.height || id <= 0) return
       const part = (v: number) => Math.min(Math.max(v, 0), 1)
-      return { id, x: part((at.x - b.x) / b.width), y: part((at.y - b.y) / b.height) }
+      return { doc: docId, id, x: part((at.x - b.x) / b.width), y: part((at.y - b.y) / b.height) }
     },
     // The pointer is there: what a style shows for it. Returns the cursor.
     hover(p: { x: number; y: number }) {

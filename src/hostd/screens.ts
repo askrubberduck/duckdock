@@ -36,7 +36,7 @@ export type ScreenAct = Exclude<
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
-  scroll(to: { y: number; n: number; end: boolean; el?: number }): void // this viewer's own: it takes no picture till its end
+  scroll(to: { y: number; n: number; end: boolean; el?: { doc: string; id: number } }): void // this viewer's own: it takes no picture till its end
   at(a: ScreenAt): void // what is there: an at frame
   dom?(on: boolean): void // a page's: its content, or pictures
   logs(on: boolean): void // the page's log too: logs frames; the count of errors goes without it

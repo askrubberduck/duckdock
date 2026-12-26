@@ -11,6 +11,8 @@ const MAX_SIDE = 2560
 const side = int.refine((n) => n >= 200 && n <= MAX_SIDE, { error: `200 to ${MAX_SIDE}` }),
   size = { width: side, height: side, touch: bool },
   at = { x: between(0, MAX_SIDE), y: between(0, MAX_SIDE) },
+  // an element of the viewer's content: the document's own word (ScreenDom.doc), as each document counts anew; rrweb's id
+  inDoc = { doc: rule<string>('a document', (v) => isStr(v) && /^\w{1,12}$/.test(v)), id: nonNeg },
   mods = int.refine((n) => n >= 0 && n <= 15, { error: '0 to 15' }).optional() // 1 Alt, 2 Ctrl, 4 Meta, 8 Shift
 // As typed: a space or an Enter alone is text too.
 const typing = (hi: number) => rule<string>(`1 to ${hi} characters`, (v) => isStr(v) && v.length > 0 && v.length <= hi)
@@ -159,13 +161,13 @@ export const screenInput = z.discriminatedUnion(
       ...at,
       button: oneOf(['left', 'middle', 'right']).optional(),
       clicks: between(1, 3).optional(),
-      // what stands there in the viewer's content, by rrweb's id, and the place in it: the host's page may have moved
-      el: P({ id: nonNeg, x: between(0, 1), y: between(0, 1) }).optional(),
+      // what stands there in the viewer's content, and the place in it: the host's page may have moved
+      el: P({ ...inDoc, x: between(0, 1), y: between(0, 1) }).optional(),
       mods,
     }),
     P({ do: z.literal('wheel'), ...at, dx: between(-10_000, 10_000), dy: between(-10_000, 10_000), mods }),
     // the viewer's own scroll (ScreenAhead), to y; end: it stops there, and a here frame answers n
-    P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool, el: nonNeg.optional() }),
+    P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool, el: P(inDoc).optional() }),
     // a KeyboardEvent's; text: what it types
     P({
       do: z.literal('key'),

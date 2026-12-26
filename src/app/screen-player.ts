@@ -193,7 +193,9 @@ export function screenPlayer(o: {
       spots.get(n)?.(found)
       return void spots.delete(n)
     }
-    if (f.kind === SCREEN_FRAME.dom || f.kind === SCREEN_FRAME.res) return offAt === undefined && dom?.take(f)
+    if (f.kind === SCREEN_FRAME.dom || f.kind === SCREEN_FRAME.res)
+      // hostd sends a font once: it stays for the next page too
+      return (offAt === undefined || f.kind === SCREEN_FRAME.res) && dom?.take(f)
     if (f.kind >= SCREEN_FRAME.ahead) return scroll.take(f)
     void createImageBitmap(new Blob([new Uint8Array(f.data)], { type: 'image/jpeg' })).then(
       (img) => {
@@ -256,6 +258,7 @@ export function screenPlayer(o: {
   const restart = () => (run++, screen?.close(), go())
   go()
   const own = () => (dom?.on ? dom : scroll)
+  let rolls: ReturnType<typeof own> = scroll // whose scroll the finger began: it ends there too
   return {
     input: (x: ScreenInput) => screen?.input(x),
     at: (p: Omit<ScreenAt, 'do' | 'n'>) =>
@@ -266,10 +269,10 @@ export function screenPlayer(o: {
       }),
     // a finger's, drawn here at once
     scroll: {
-      begins: (x: number, y: number, dy: number) => own().begins(x, y, dy),
-      stops: () => own().stops(),
-      by: (dy: number) => own().by(dy),
-      end: (v: number) => own().end(v),
+      begins: (x: number, y: number, dy: number) => (rolls = own()).begins(x, y, dy),
+      stops: () => rolls.stops(),
+      by: (dy: number) => rolls.by(dy),
+      end: (v: number) => rolls.end(v),
     },
     aim: (p: { x: number; y: number }) => dom?.aim(p) ?? undefined,
     hover: (p: { x: number; y: number }) => (dom?.on && dom.hover(p)) || '',
