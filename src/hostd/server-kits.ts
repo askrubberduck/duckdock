@@ -1,4 +1,5 @@
 import { groupOf } from '../protocol.ts'
+import type { createAutomationDraft } from './automation-draft.ts'
 import type { Db } from './db.ts'
 import type { createHub } from './hub.ts'
 import type { createKitAgent } from './kit-agent.ts'
@@ -17,6 +18,7 @@ type KitsDeps = {
   kits: ReturnType<typeof createKits>
   capture: ReturnType<typeof createKitCapture>
   kitAgent: ReturnType<typeof createKitAgent>
+  draft: ReturnType<typeof createAutomationDraft>
   library: ReturnType<typeof createKitLibrary>
   vault: ReturnType<typeof createVault>
   markets: Marketplaces
@@ -33,6 +35,7 @@ export function kitsHandlers({
   kits,
   capture,
   kitAgent,
+  draft,
   library,
   vault,
   markets,
@@ -44,7 +47,7 @@ export function kitsHandlers({
     'kit.agent_list': kitAgent.list,
     'kit.agent_read': kitAgent.read,
     'kit.agent_save': kitAgent.save,
-    'automation.agent_draft': kitAgent.draft,
+    'automation.agent_draft': draft,
     'kit.list': library.list,
     'kit.get': library.get,
     'kit.put': library.put,

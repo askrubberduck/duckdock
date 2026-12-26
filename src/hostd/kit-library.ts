@@ -52,8 +52,8 @@ import {
 import { automationsJson } from '../params-automation-schema.ts'
 import {
   type Automation,
+  automationEdits,
   AUTOMATIONS_FORMAT,
-  type AutomationId,
   type BlobInfo,
   firstGroups,
   type GroupId,
@@ -66,9 +66,7 @@ import {
   type KitShow,
   type LibraryKit,
   offGroup,
-  switched,
   type Params,
-  putAutomation,
   putGroup,
   withoutFolders,
 } from '../protocol.ts'
@@ -157,11 +155,6 @@ export function createKitLibrary(o: {
   }
   const writeAutos = (automations: Automation[]) =>
     writeAtomic(autoFile(), Buffer.from(JSON.stringify({ automations }, null, 2) + '\n'))
-  const mustAuto = (all: Automation[], id: AutomationId) => {
-    const a = all.find((x) => x.id === id)
-    if (!a) throw new HostError('absent', `no automation ${id}`)
-    return a
-  }
   // kit.assign's, kit.put's: [] none.
   const setGroups = (a: KitsJson, name: string, groups: GroupId[]) => {
     if (groups.length) a.groups[name] = groups
@@ -691,27 +684,10 @@ export function createKitLibrary(o: {
     },
     automations: {
       list: () => (rules.notWiped(readMarks()), { automations: readAutos() }),
-      put: ({ automation }: Params<'automation.put'>) => {
-        notPending()
-        writeAutos(putAutomation(readAutos(), automation))
-        o.changed()
-        return {}
-      },
-      toggle: ({ id, on }: Params<'automation.toggle'>) => {
-        notPending()
-        const all = readAutos()
-        writeAutos(putAutomation(all, switched(mustAuto(all, id), on)))
-        o.changed()
-        return {}
-      },
-      delete: ({ id }: Params<'automation.delete'>) => {
-        notPending()
-        const all = readAutos()
-        mustAuto(all, id)
-        writeAutos(all.filter((x) => x.id !== id))
-        o.changed()
-        return {}
-      },
+      ...automationEdits(
+        () => (notPending(), readAutos()),
+        (all) => (writeAutos(all), o.changed()),
+      ),
     },
     remove: (p: Params<'kit.remove'>) => {
       notPending()

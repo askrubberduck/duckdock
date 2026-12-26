@@ -1,4 +1,5 @@
 import type { Automations } from '../../client/automation-reads.ts'
+import { inText, scheduleText } from '../../client/automation-when.ts'
 import {
   autoFacts,
   autoGroups,
@@ -8,14 +9,12 @@ import {
   eventsOf,
   eventTime,
   eventWord,
-  hostsText,
   type HostRun,
-  inText,
+  hostsText,
   placeText,
   type Repo,
   reposOf,
   runWord,
-  scheduleText,
   taskText,
 } from '../../client/automations.ts'
 import { AUTO_LOOK } from '../../client/look.ts'

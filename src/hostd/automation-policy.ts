@@ -5,6 +5,13 @@ import { RUN_FAILS, type AutomationRun, type Schedule } from '../protocol.ts'
 export const nextDue = ({ cron, tz }: Pick<Schedule, 'cron' | 'tz'>, t: number) =>
   Bun.cron.parse(cron, t, { tz })?.getTime() ?? null
 
+// The next n times after t.
+export function nextTimes(s: Pick<Schedule, 'cron' | 'tz'>, t: number, n: number) {
+  const times: number[] = []
+  for (let at = nextDue(s, t); at !== null && times.length < n; at = nextDue(s, at)) times.push(at)
+  return times
+}
+
 // The last time in (since, now], or null: a host that slept runs once, for the newest time that it missed. It looks
 // back in growing steps, so a long sleep walks no minute of it twice.
 export function lastDue(s: Pick<Schedule, 'cron' | 'tz'>, since: number, now: number): number | null {

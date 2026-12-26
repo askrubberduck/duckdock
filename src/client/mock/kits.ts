@@ -26,7 +26,7 @@ import {
   type AgentKind,
   ASK_MS,
   type Automation,
-  type AutomationId,
+  automationEdits,
   AUTOMATIONS_FORMAT,
   HostError,
   type HostKit,
@@ -39,12 +39,10 @@ import {
   type LibraryKit,
   logTail,
   offGroup,
-  switched,
   onGroup,
   type Marketplace,
   type MarketPlugin,
   type Params,
-  putAutomation,
   putGroup,
   reservedSecret,
   VAULT_FILE,
@@ -382,18 +380,11 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
   }
   const fromHub = (host: string) => mods().fromHub(host)
   const autosOf = (host: string) => libOf(host).autos ?? []
-  const mustAuto = (host: string, id: AutomationId) => {
-    notPending(host)
-    const a = autosOf(host).find((x) => x.id === id)
-    if (!a) throw new HostError('absent', `no automation ${id}`)
-    return a
-  }
-  const setAutos = (host: string, autos: Automation[]) => {
-    notPending(host)
-    libOf(host).autos = autos
-    changed(host, true)
-    return {}
-  }
+  const autoEdits = (host: string) =>
+    automationEdits(
+      () => (notPending(host), autosOf(host)),
+      (all) => ((libOf(host).autos = all), changed(host, true)),
+    )
 
   const place = (host: string, p: Params<'vault.put'>) => {
     const f = filesOf(host),
@@ -578,16 +569,9 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
       rules.notWiped(libOf(host).marks)
       return { automations: autosOf(host) }
     },
-    'automation.put': (host, p) => setAutos(host, putAutomation(autosOf(host), p.automation)),
-    'automation.toggle': (host, p) =>
-      setAutos(host, putAutomation(autosOf(host), switched(mustAuto(host, p.id), p.on))),
-    'automation.delete': (host, p) => {
-      mustAuto(host, p.id)
-      return setAutos(
-        host,
-        autosOf(host).filter((a) => a.id !== p.id),
-      )
-    },
+    'automation.put': (host, p) => autoEdits(host).put(p),
+    'automation.toggle': (host, p) => autoEdits(host).toggle(p),
+    'automation.delete': (host, p) => autoEdits(host).delete(p),
     'kit.pending': (host, p) => {
       const l = libOf(host),
         now = rules.marked(l.marks, p, contents(host))

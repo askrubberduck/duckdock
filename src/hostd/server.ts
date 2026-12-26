@@ -49,6 +49,7 @@ import { createAgentCatalog } from './agent-catalog.ts'
 import { createArchive } from './archive.ts'
 import { authProbe } from './auth-probe.ts'
 import { createAutoUpdate } from './auto-update.ts'
+import { createAutomationDraft } from './automation-draft.ts'
 import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
@@ -859,13 +860,18 @@ export async function startServer(
     chat: (t) => db.get(sessions.chatCaller(t))!,
     opts: (s) => db.sessionOpts(s.id),
     at: (s, path) => sessions.fileIn(s.workspace, path).real,
+    hubbed: () => member.hubbed(),
+  })
+  const draft = createAutomationDraft({
+    library,
+    caller: kitAgent.caller,
+    readOnly: (s) => !!db.sessionOpts(s.id).readOnly,
     place: (s) => {
       const p = db.project(s.workspace.projectId)!,
         origin = settings.approvedOrigin(p)
       return origin ? { kind: 'repo', origin } : { kind: 'folder', path: p.path }
     },
-    automationsOn: settings.automationsOn,
-    hubbed: () => member.hubbed(),
+    on: settings.automationsOn,
   })
   // This host's feed posts: to its members if it is a hub, else to its hub (hub-member.ts outbox), else nowhere.
   sessions.boardRelayTo((p) => void (hub.post(p) || member.post(p)))
@@ -1131,6 +1137,7 @@ export async function startServer(
       kits,
       capture,
       kitAgent,
+      draft,
       library,
       vault,
       markets,
