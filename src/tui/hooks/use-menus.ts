@@ -22,6 +22,7 @@ import { accountsItems } from '../items/accounts.ts'
 import { archiveItems } from '../items/archive.ts'
 import { automationsItems } from '../items/automations.ts'
 import { boardFeedW, boardItems, filterOf, sessionsOf } from '../items/board.ts'
+import { boxItems } from '../items/box.ts'
 import { findingItems, todoItems, turnItems } from '../items/chat.ts'
 import { checkItems } from '../items/checks.ts'
 import { cloneItems } from '../items/clone.ts'
@@ -57,6 +58,7 @@ import { type useArchiveHub } from './use-archive-hub.ts'
 import { type useAutomations } from './use-automations.ts'
 import { type useAway } from './use-away.ts'
 import { type useBoard } from './use-board.ts'
+import { type Box } from './use-box.ts'
 import { type useChanges } from './use-changes.ts'
 import { type useChat } from './use-chat.ts'
 import { type useDevices } from './use-devices.ts'
@@ -83,6 +85,7 @@ export function useMenus(d: {
   archiveHub: ReturnType<typeof useArchiveHub>
   automations: ReturnType<typeof useAutomations>
   board: ReturnType<typeof useBoard>
+  box: Box
   changes: ReturnType<typeof useChanges>
   chat: ReturnType<typeof useChat>
   devices: ReturnType<typeof useDevices>
@@ -121,6 +124,7 @@ export function useMenus(d: {
     archiveHub,
     automations,
     board,
+    box,
     changes,
     chat,
     devices,
@@ -282,6 +286,7 @@ export function useMenus(d: {
           setModel: loadout.setModel,
         },
       ),
+    box: () => (cur ? boxItems({ source: cur.host.name, all: state.hosts, ...box }, { set: box.set }) : []),
     checks: () => checkItems({ prView: wsOps.prView }, { openLink: links.openLink }),
     host: (m) => hostRows(m.host!),
     usage: () => usageItems({ cur, usage: host.usage, uKey: host.uKey, now: Date.now() }, { setPop, call, run }),

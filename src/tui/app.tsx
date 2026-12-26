@@ -27,6 +27,7 @@ import { useArtView } from './hooks/use-art-view.ts'
 import { useAutomations } from './hooks/use-automations.ts'
 import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
+import { useBox } from './hooks/use-box.ts'
 import { useChanges } from './hooks/use-changes.ts'
 import { useChat } from './hooks/use-chat.ts'
 import { useComposer } from './hooks/use-composer.ts'
@@ -221,6 +222,7 @@ export function App({ deps }: { deps: AppDeps }) {
     view: nav.view,
   })
   const scripts = useScripts({ call, client, at: nav.at, view: nav.view })
+  const box = useBox({ call, cur: nav.cur, pop: nav.pop, setPop: nav.setPop })
   const trust = useTrust({ call, at: nav.at, pop: nav.pop, view: nav.view })
   usePopsGone({
     cur: nav.cur,
@@ -533,6 +535,7 @@ export function App({ deps }: { deps: AppDeps }) {
     setMcpOpen: host.setMcpOpen,
     procs: host.procs,
     setProcs: host.setProcs,
+    boxes: host.boxes,
     hubArm: host.hubArm,
     setHubArm: host.setHubArm,
     install: away.install,
@@ -562,6 +565,7 @@ export function App({ deps }: { deps: AppDeps }) {
     archiveHub,
     automations,
     board,
+    box,
     changes,
     chat,
     devices,

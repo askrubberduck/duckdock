@@ -1,0 +1,152 @@
+// Containers that chats run commands in: /run's chooser and the host popup's section.
+import { bytes } from '../../client/archive-rule.ts'
+import { BOX_LIMITS, boxFoot, boxKey, boxLook, boxName, boxOptions, endBox, isBoxAt } from '../../client/box.ts'
+import { installKey, installOf } from '../../client/installs.ts'
+import type { Client, HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import type { Installable } from '../../install-cmd.ts'
+import type { Box } from '../hooks/use-box.ts'
+import type { HostInfo } from '../hooks/use-host-info.ts'
+import { C } from '../views.tsx'
+import { type Item, type Run, type SetPop } from './pop.ts'
+
+const WRAP = 66 // a menu's width less its frame and marks
+// Text under a row, each line a row of its own that runs nothing. Of a menu that filters, so not sticky (note).
+const wrapped = (id: string, s: string, pre = '', more: Partial<Item> = {}): Item[] =>
+  Bun.wrapAnsi(s, WRAP - pre.length, { hard: true })
+    .split('\n')
+    .map((x, i) => ({ id: `${id}/${i}`, left: pre + x, right: '', fg: C.dim, keep: true, ...more }))
+
+// /run: enter picks a host, space turns the sandbox on or off from any row. Its text and what the choice means under it.
+export function boxItems(
+  { source, all, now, busy, pick }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'>,
+  { set }: Pick<Box, 'set'>,
+): Item[] {
+  const { hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
+  const flip = () => !sandbox.off && set(sandbox.pick)
+  const going = (h: string) => busy && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
+  return [
+    ...hosts.map((x): Item => ({
+      id: `host/${x.host}`,
+      left: `${x.on ? '✓' : ' '} ${x.host}${x.host === source ? ` (${t('box.m.this')})` : ''}`,
+      right: going(x.host) ? t('common.loading') : (x.note ?? ''),
+      cur: x.on,
+      keep: true,
+      ...(x.off ? { fg: C.dim } : { run: () => set(x.pick, true) }),
+      keys: { space: flip },
+    })),
+    {
+      id: 'sandbox',
+      left: `${sandbox.on ? '[x]' : '[ ]'} ${t('box.sandbox')}`,
+      right: '',
+      keep: true,
+      ...(sandbox.off ? { fg: C.dim } : { run: flip }),
+      keys: { space: flip },
+    },
+    ...wrapped('sandbox', sandbox.note ?? '', '    ', { keys: { space: flip } }),
+    ...wrapped('foot', `\n${boxFoot(pick, source, now)}`, '', { keys: { space: flip } }),
+  ]
+}
+
+// The host popup's: the engine, the limits, the containers and the hosts whose chats run commands here.
+export function hostBoxItems(
+  { host, boxes, h }: { host: string; boxes?: HostInfo['boxes']; h?: Pick<HostState, 'workspaces'> },
+  {
+    call,
+    run,
+    setPop,
+    reread,
+    install,
+  }: {
+    call: Client['call']
+    run: Run
+    setPop: SetPop
+    install: (host: string, tool: Installable) => Promise<unknown>
+  } & Pick<HostInfo, 'reread'>,
+): Item[] {
+  if (boxes?.host !== host) return []
+  const { l, err, own } = boxes
+  if (!l) return wrapped('box/none', err || t('common.loading'), '', { fg: err ? C.err : C.dim })
+  const put = (box: object) => call(host, 'settings.setHost', { patch: { box } }).then(() => reread(host))
+  const ask = (text: string, act: () => Promise<unknown>) =>
+    setPop((m) => ({ k: 'choose', at: Date.now(), text, up: m ?? undefined, opts: { y: act } }))
+  const flag = (k: 'battery' | 'network', def: boolean): Item[] => {
+    const on = own?.[k] ?? def
+    return [
+      {
+        id: `box/${k}`,
+        left: `${t(`box.f.${k}`)}: ${t(on ? 'tui.on' : 'tui.off')}`,
+        right: '↻',
+        keep: true,
+        run: () => run(put({ [k]: !on === def ? null : !on })),
+      },
+      ...wrapped(`box/${k}`, t(`box.f.${k}Hint`), '  '),
+    ]
+  }
+  // Its install, through its whole run: a failed one opens its log (retry, terminal).
+  const gvisor = (): Item => {
+    const x = installOf(installKey(host, 'gvisor')),
+      going = x && x.code === undefined
+    return {
+      id: 'box/gvisor',
+      left: t('box.gvisor'),
+      right: going ? t('install.installing') : x ? t('install.showLog') : t('box.install'),
+      fg: C.warn,
+      ...(going
+        ? { keep: true }
+        : {
+            run: x ? x.show : () => ask(`${t('box.install')}?\n${t('box.gvisorHint')}`, () => install(host, 'gvisor')),
+          }),
+    }
+  }
+  const e = l.engine
+  return [
+    ...(e.state === 'ready'
+      ? wrapped('box/engine', [t('box.ready'), e.version && `Docker ${e.version}`].filter(Boolean).join(' · '))
+      : e.state === 'docker'
+        ? [
+            ...wrapped('box/engine', t('box.docker', { host, error: e.error ?? '' }), '', { fg: C.err }),
+            ...wrapped('box/docker', t('box.dockerHint')),
+          ]
+        : [gvisor()]),
+    ...BOX_LIMITS.map(([k, unit]): Item => {
+      const v = String(own?.[k] ?? l.limits[k])
+      return {
+        id: `box/${k}`,
+        left: `${t(`box.f.${k}`)}: ${v} ${t(unit)}`,
+        right: '⏎',
+        run: () =>
+          setPop((m) => ({
+            k: 'rename',
+            text: `${t(`box.f.${k}`)}, ${t(unit)}`,
+            q: v,
+            note: t(`box.f.${k}Hint`),
+            up: m ?? undefined,
+            // empty: the default again; no number goes as typed, for the schema to refuse
+            save: (q) => put({ [k]: q.trim() ? Number(q) || q : null }),
+          })),
+      }
+    }),
+    ...flag('battery', false),
+    ...flag('network', true),
+    ...l.boxes.map((b): Item => {
+      const name = [b.from, boxName(b, h)].filter(Boolean).join(' / '),
+        act = t(b.state === 'run' ? 'box.stop' : 'box.drop')
+      return {
+        id: `box/at/${boxKey(b)}`,
+        left: name,
+        right: [boxLook(b).word, b.sandbox && t('step.sandbox'), bytes(b.disk)].filter(Boolean).join(' · '),
+        ...(b.state === 'build' ? { keep: true } : { run: () => ask(`${act}: ${name}?`, () => endBox(call, host, b)) }),
+      }
+    }),
+    ...l.from.map((x): Item => ({
+      id: `box/from/${x.machine}`,
+      left: t('box.from', { host: x.name }),
+      right: t('box.revoke'),
+      run: () =>
+        ask(`${t('box.revoke')}: ${x.name}?\n${t('box.fromHint')}`, () =>
+          call(host, 'box.revoke', { machine: x.machine }),
+        ),
+    })),
+  ]
+}

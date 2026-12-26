@@ -497,6 +497,24 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   expect(saved()).toEqual(DEFAULT)
 })
 
+// The break: a choice in /run does not reach the chat, or the chat does not show that its commands leave its host.
+test('/run: the chat runs its commands on the host picked, its line says so, and goes back', async () => {
+  const h = await fresh({ prefs: { labs: ['boxes'] } })
+  const open = async (row: string) => {
+    await h.keys('C-k')
+    await h.type('/run')
+    await h.keys('Enter')
+    await h.until(row, (s) => s.includes(row) && s.includes('[ ] Sandbox'))
+  }
+  const away = (s: string) => s.includes('─ server-1 · ') && !s.includes('[ ] Sandbox')
+  await open('│› ✓ local (this host)')
+  await h.keys('Down', 'Enter')
+  await h.until('the line led by the host', away)
+  await open('│› ✓ server-1')
+  await h.keys('Up', 'Enter')
+  await h.until('its own host again', (s) => !s.includes('─ server-1 · ') && !s.includes('[ ] Sandbox'))
+})
+
 // /prefs: the app's Settings › General. The feed and the language go to the prefs file that both share, a value for
 // every host to dock.json (its default as none); the open chat and the TUI's language follow at once.
 test('/prefs: the feed and the language write prefs.json, step groups and an artifact value dock.json; the open chat follows', async () => {

@@ -3,6 +3,7 @@ import { useRef, useState, useEffect } from 'react'
 
 import { uploaded } from '../../client/attach.ts'
 import type { takenBack } from '../../client/attach.ts'
+import { boxesOn } from '../../client/box.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf, type Att } from '../../client/composer-domain.ts'
@@ -324,9 +325,9 @@ export function useComposer(m: ComposerModel) {
     }
     // A typed path to a file: attached (its placeholder replacing the path), not sent; one too big stays as typed.
     if (filePaths(value)) return void attachPath(value, () => (drafts.current.delete(k), inputRef.current?.setText('')))
-    // duckdock's own: a binding's action, the draft gone (first: the action may open another chat).
+    // duckdock's own (/run without its chooser is the agent's): a binding's action, the draft gone (first: the action may open another chat).
     const name = value.trim().slice(1)
-    if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name)) {
+    if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name) && (name !== 'run' || boxesOn(cur.session))) {
       drafts.current.delete(k)
       inputRef.current?.setText('')
       // refused: the text stays

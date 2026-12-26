@@ -102,6 +102,7 @@ export type Pop = { up?: Pop } & (
         | 'help'
         | 'log'
         | 'models'
+        | 'box' // /run: where the chat runs its commands
         | 'add'
         | 'checks'
         | 'host'
