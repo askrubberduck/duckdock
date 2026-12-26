@@ -8,6 +8,7 @@ import { key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
+import { setLinks } from '../models.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, rankMenu, type LineMenuActions } from './factory.ts'
@@ -89,6 +90,7 @@ function sidebarDeps(did: unknown[][]): SidebarMenuDeps {
     archiveWs: run('archiveWs'),
     restoreWs: run('restoreWs'),
     editorItems: () => [],
+    showScreen: rec('showScreen'),
     removeWs: run('removeWs'),
     curHost: h.name,
     newChatIn: rec('newChatIn'),
@@ -350,4 +352,12 @@ test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mo
     ],
   ]
   for (const [name, w, want] of cases) expect([name, menu(w).map((x) => x && x.label)]).toEqual([name, want])
+  // the screen on: its row, for one that is not archived
+  setLinks({ labs: ['browser'] })
+  try {
+    const has = (w: typeof live) => labels(menu(w)).includes(t('cmd.screen'))
+    expect(cases.map(([, w]) => has(w))).toEqual([true, true, false])
+  } finally {
+    setLinks({ labs: [] })
+  }
 })

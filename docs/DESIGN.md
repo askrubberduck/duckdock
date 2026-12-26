@@ -888,6 +888,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   errors in `--err`. An error or a failed request has «Send to chat», then «Thread» while that thread is open.
 - The screen's chip holds the page's sizes, then the devices connected to the host. A device has Back, Home and Recent apps
   in place of Back, Forward and Reload. Its pins hide while it moves.
+- «Open screen» is in the workspace's ⋯ menu and in ⌘K. It shows the workspace's one screen tab.
 - A phone has the screen's sizes, the devices and its console in ⋯. For a device it has the comment mode there too: a
   finger at rest is the device's own.
 - A thread with more chats than its own names each answer's author. An `@` in a reply lists the project's chats.

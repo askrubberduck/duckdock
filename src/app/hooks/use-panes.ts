@@ -41,7 +41,7 @@ import type { PanelTab } from '../panes/registry.tsx'
 import { areaOf, childOf, DEFAULT, fitted, nearOf, paneGone, panelOf, refocused, reveal } from './panes-area.ts'
 import type { useLayout } from './use-layout.ts'
 import { usePaneDrag } from './use-pane-drag.ts'
-import { useStoredPanes } from './use-stored-panes.ts'
+import { restorable, useStoredPanes } from './use-stored-panes.ts'
 import type { WsRow } from './use-workspace.ts'
 
 const shownOf = (l: WsLayout) => groupOf(l.tree, l.focus)?.active ?? ''
@@ -143,6 +143,7 @@ export function usePanes({
     view: asView(pane), // the focused group's shown pane, "chat" for a workspace's own chat
     pane, // the focused group's shown pane as it is ('': none)
     tops, // the panes of the workspace's own chats
+    restored: !panesOf(mine.tree).some(restorable), // its stored tabs are open again: a new one is no second of theirs
     // each open group's shown pane, the right column's while it shows
     shown: [
       ...(phone ? [isSide(pane) ? (early.chat ?? '') : pane] : groups(area.main).map((g) => g.active)),
