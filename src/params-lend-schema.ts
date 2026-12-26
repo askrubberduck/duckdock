@@ -54,6 +54,8 @@ export const lendAsk = z.discriminatedUnion(
       keep: size.max(7 << 20).optional(),
       stdin: size.optional(),
     }),
+    // then stdin's bytes; after the answer, what argv writes
+    op('out', { name, dir, argv: z.array(z.string()).min(1).max(1000), stdin: size }),
     // then the bytes of the environment's network (hostd/lend-net.ts): of a box, or of the making of its image
     op('net', { name }),
     op('netImage', {}),

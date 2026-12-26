@@ -3,16 +3,28 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdirSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { asMachineId, asWorkspaceId } from '../ids.ts'
+import { git } from './git.ts'
 import { cleanup, temp } from './hostd-harness.ts'
 import { lendDocker } from './lend-docker.ts'
+import { bring, forget, mark, sendEnv } from './lend-files.ts'
 import { createLendService, lendEngine } from './lend-service.ts'
 import { createMux } from './mux.ts'
 import { dockerEngine } from './sandbox-docker.ts'
+import { send, treeOf } from './sandbox-files.ts'
 import { socketEnd } from './splice.ts'
 
 const ready =
@@ -43,7 +55,7 @@ async function pair() {
   }
   let mux = await way()
   const e = lendEngine({ url: '', open: async () => mux.open(), dir: (n) => `/srv/of ${n}` })
-  return { e, cut: () => cut(), again: async () => void (mux = await way()) }
+  return { e, tmp: join(home, 'tmp'), cut: () => cut(), again: async () => void (mux = await way()) }
 }
 
 test.skipIf(!ready)(
@@ -127,4 +139,136 @@ test.skipIf(!ready)(
     expect(await one.e.labels('alpine:3.23')).toBeNull()
   },
   180_000,
+)
+
+// The break: a change made here while the command ran is lost, or a command there writes past the project.
+test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
+  'what a command changed comes back, and nothing changed here is lost (%s)',
+  async (image) => {
+    const { e, tmp } = await pair()
+    const dir = await temp(),
+      aside = join(await temp(), 'aside')
+    const w = (f: string, x: string) => (
+      mkdirSync(dirname(join(dir, f)), { recursive: true }),
+      writeFileSync(join(dir, f), x)
+    )
+    const r = (f: string, at = dir) => (existsSync(join(at, f)) ? readFileSync(join(at, f), 'utf8') : null)
+    const { signal } = new AbortController(),
+      l = { memory: 1, cpus: 1, max: 1, network: true }
+    const sh = async (cmd: string) => {
+      const x = await e.exec('a', ['sh', '-c', `${cmd} 2>&1`], { ms: 30_000 })
+      expect(x, x.output).toMatchObject({ code: 0 })
+      return x.output
+    }
+    const same = [
+      'fix',
+      'both',
+      'agreed',
+      'mine-gone',
+      'gone',
+      'gone-mine',
+      'touched',
+      'run',
+      'mine',
+      'deep/er/a',
+      'sp ace é',
+    ]
+    for (const f of [...same, 'readme.md', 'old', 'real', 'pack/a', 'pack/b', 'Case', 'dir/a', 'turn', 'Kept/a'])
+      w(f, `was ${f}\n`)
+    w('.gitignore', 'dist\n*.log\n.env\n')
+    w('.env.shared', 'shared\n')
+    await git(dir, ['init', '-q'])
+    await git(dir, ['add', '-A'])
+    await git(dir, ['commit', '-qm', 'x'])
+    w('dirty', 'not committed\n')
+    w('.env.shared', 'edited here\n')
+    w('.env', 'ignored\n')
+    w('Kept/x.log', 'ignored\n')
+    w('pkg/.env.local', 'untracked\n')
+    const o = { also: ['dist'], but: [], aside, tmp, signal }
+    let had: string | null = null,
+      env = true
+    const go = async () => {
+      const p = { dir, at: '', tree: (await treeOf(dir, tmp))!.tree }
+      await sendEnv(e, 'a', [p], { on: env, tmp, signal })
+      await send(e, 'a', p, had, tmp, signal)
+      await mark(e, 'a', signal)
+      return p
+    }
+    await e.create('a', image, asWorkspaceId('w1'), l)
+    await e.up('a', l)
+    try {
+      const p = await go()
+      expect(await sh('cat .env .env.shared pkg/.env.local')).toBe('ignored\nshared\nuntracked\n')
+      await sh(`echo there >.env.shared; echo fixed >fix; echo there >both; echo same >agreed; echo there >mine-gone; rm gone gone-mine; touch touched
+        chmod +x run; echo new >new; mkdir -p gen dist; head -c 3000000 /dev/zero >gen/big; echo made >dist/a.js; echo l >x.log
+        echo case >README.md; ln -s fix link; ln -s /etc/passwd out; ln -s ../../up out2; mkdir -p sub/.git; echo h >sub/.git/config
+        echo z >'sp ace é'; rm -r deep; echo f >deep; echo there >dirty; echo past >old; touch -d '2001-01-01 00:00:00' old
+        rm real; ln -s /etc real; mv pack lib; mv Case case; rm turn; mkdir turn; echo in >turn/x; mv Kept kept
+        mkdir -p d/e; ln -s ../.. d/e/x; ln -s x/../home d/e/y; ln -s .git/config cfg`)
+      // meanwhile, here
+      w('both', 'here\n')
+      w('agreed', 'same\n')
+      unlinkSync(join(dir, 'mine-gone'))
+      w('gone-mine', 'here\n')
+      w('mine', 'here\n')
+      w('dist/a.js', 'older\n')
+      const got = await bring(e, 'a', p, o)
+      expect(got.back.sort()).toEqual(
+        [
+          ...['pack/a', 'pack/b', 'lib/a', 'lib/b', 'Case', 'case', 'deep', 'd/e/x', 'turn', 'turn/x'],
+          ...['deep/er/a', 'dirty', 'dist/a.js', 'fix', 'gen/big', 'gone', 'link', 'new', 'old', 'run', 'sp ace é'],
+        ].sort(),
+      )
+      expect(got.conflicts.sort()).toEqual([
+        ...['.env.shared', 'Kept/a', 'README.md', 'both', 'gone-mine', 'kept/a', 'mine-gone'],
+      ])
+      expect([r('Kept/a'), r('turn/x')]).toEqual(['was Kept/a\n', 'in\n'])
+      expect(got.refused.sort()).toEqual(['cfg', 'd/e/y', 'out', 'out2', 'real'])
+      expect([r('fix'), r('new'), r('old'), r('dirty'), r('dist/a.js'), r('gone')]).toEqual([
+        ...['fixed\n', 'new\n', 'past\n', 'there\n', 'made\n', null],
+      ])
+      expect([r('both'), r('mine'), r('gone-mine'), r('mine-gone'), r('readme.md'), r('real')]).toEqual([
+        ...['here\n', 'here\n', 'here\n', null, 'was readme.md\n', 'was real\n'],
+      ])
+      expect([r('both', aside), r('mine-gone', aside), r('x.log'), r('sub')]).toEqual([
+        'there\n',
+        'there\n',
+        null,
+        null,
+      ])
+      expect(statSync(join(dir, 'gen/big')).size).toBe(3_000_000)
+      expect(statSync(join(dir, 'run')).mode & 0o111).toBeGreaterThan(0)
+
+      // the next command finds the files as they are here, whatever the last one left there
+      expect(r('.env.shared')).toBe('edited here\n')
+      had = got.tree
+      env = false
+      const q = await go()
+      expect(
+        await sh(
+          'cat both gone-mine mine real fix turn/x Kept/a; ls mine-gone .env pkg/.env.local 2>/dev/null || true',
+        ),
+      ).toBe('here\nhere\nhere\nwas real\nfixed\nin\nwas Kept/a\n')
+      // one that was cut brings nothing, and what it changed is put right
+      await sh('echo cut >fix; rm mine; echo cut >unknown; rm -r dir; echo f >dir; mv lib moved')
+      had = await forget(e, 'a', q, o)
+      expect(r('fix')).toBe('fixed\n')
+      await go()
+      expect(await sh('cat fix mine dir/a lib/a; ls unknown moved/* 2>/dev/null || true')).toBe(
+        'fixed\nhere\nwas dir/a\nwas pack/a\n',
+      )
+      // a link here that leads out: nothing is written through it
+      const far = await temp()
+      const z = await go()
+      await sh('mkdir -p way; echo in >way/file')
+      symlinkSync(far, join(dir, 'way'))
+      expect((await bring(e, 'a', z, o)).conflicts).toEqual(['way/file'])
+      expect(existsSync(join(far, 'file'))).toBe(false)
+      expect(readdirSync(tmp)).toEqual([])
+    } finally {
+      await e.clear()
+    }
+  },
+  120_000,
 )

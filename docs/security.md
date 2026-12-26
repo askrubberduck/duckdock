@@ -163,6 +163,12 @@ disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts
 - The executor downloads nothing. An image that it lacks comes from the source.
 - The name of each container and image has the source's id in it. A source cannot reach another source's, nor an image
   of the executor's own.
+- The project goes there as git sees it, without the files that hold a secret by their name. The `.env` files go only if
+  the project's setting says so. They then lie on the executor's disk until the environment goes
+  (`src/hostd/lend-files.ts`).
+- What a command changed comes back into the workspace. The source checks each path. Nothing goes into `.git`, through a
+  link or out of the workspace. No link that leads out or into `.git` comes back. What git ignores stays there, but for
+  the paths that the project's setting names. A file that changed on the source meanwhile stays as it is.
 - The executor's human sets the memory and the cores of an environment. The source cannot.
 - The names of the hosts in the settings are labels. The machine's id decides. Whoever can SSH into a host as you can
   claim any id there, as with every other method.
