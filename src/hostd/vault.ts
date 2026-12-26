@@ -38,7 +38,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import { userHome } from './proc.ts'
 import { table } from './schema.ts'
-import { type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
+import { BOT_SECRETS, type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 
@@ -167,7 +167,7 @@ export function createVault(o: {
   // A cut write's leftovers (secretStore's write).
   const tmps = () =>
     readdirSync(o.home)
-      .filter((f) => /^secrets(-shared)?\.json\..*\.tmp$/.test(f))
+      .filter((f) => /^(secrets(-shared)?|bots)\.json\..*\.tmp$/.test(f))
       .map((f) => join(o.home, f))
 
   return {
@@ -176,7 +176,7 @@ export function createVault(o: {
     hidden: () => {
       const ids = new Set<string>()
       for (const f of [
-        ...['secrets.json', SHARED_SECRETS].flatMap((f) => [join(o.home, f), join(o.home, `${f}.lock`)]),
+        ...['secrets.json', SHARED_SECRETS, BOT_SECRETS].flatMap((f) => [join(o.home, f), join(o.home, `${f}.lock`)]),
         join(o.home, 'replaced'),
         join(o.home, 'hub'),
         ...tmps(),

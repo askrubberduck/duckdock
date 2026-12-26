@@ -5249,6 +5249,9 @@ export const en = {
   'usageLimit.schedule': 'Resume after reset',
   'usageLimit.cancel': 'Cancel automatic resume',
   'usageLimit.details': 'Details',
+  // what a messenger bot says (hostd/bot-mail.ts, bot-talk.ts)
+  'bot.linked': 'Your account is linked. Write your task here.',
+  'bot.again': 'Possibly a repeat: the messenger did not answer the first time.',
   'auto.title': 'Automations',
   'auto.next': 'Next run: {at}',
   'auto.looked': 'Checked {ago} ago',
