@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -107,10 +106,10 @@ test('remote: what the human does on claude.ai reaches the chat once; a wider pe
   expect(await h.errors(s.id)).toEqual(['Remote Control: Remote Control requires a claude.ai subscription.'])
 }, 30_000)
 
-test("remote: Claude chats alone, one its agent has read: another agent's and a fresh fork's are refused, a row of an older hostd goes at the start", async () => {
-  const home = await temp(),
-    m = manual(),
-    h = await host(home, m.factory)
+test("remote: Claude chats alone, one its agent has read: another agent's and a fresh fork's are refused, a switch to another agent turns it off", async () => {
+  Object.assign(limits, { remoteTickMs: 20 })
+  const m = manual(),
+    h = await host(await temp(), m.factory)
   const s = await chat(h.c, await temp(), 'folder')
   await h.c.call('session.send', { session: s.id, text: 'hi' })
   m.emit({ type: 'turn_complete' })
@@ -121,14 +120,13 @@ test("remote: Claude chats alone, one its agent has read: another agent's and a 
   await h.c.call('session.configure', { session: f.id, agent: 'codex' })
   expect(await on()).toContain('only a Claude chat can use it')
 
-  await h.stop()
-  const db = new Database(join(home, 'state.db'))
-  db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(JSON.stringify({ id: 'cse_old', seq: 3 }), f.id)
-  db.close()
-  const g = await host(home, m.factory)
-  await until(async () => (await g.row(f.id)).remote === undefined)
-  expect(await g.errors(f.id)).toHaveLength(1)
-  expect(m.seen.remote).toEqual([])
+  const said = [expect.stringContaining('only a Claude chat can use it')]
+  await h.c.call('session.remote', { session: s.id, on: true })
+  await h.c.call('session.configure', { session: s.id, agent: 'codex' })
+  await until(async () => (await h.row(s.id)).remote === undefined)
+  expect(await h.errors(s.id)).toEqual(said)
+  await Bun.sleep(100) // off in the DB too: the next looks find no chat to turn off
+  expect(await h.errors(s.id)).toEqual(said)
 })
 
 test('remote: an idle chat keeps its agent; a lost link is said once and made again; a refused one turns Remote off', async () => {

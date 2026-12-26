@@ -196,10 +196,7 @@ export const askOpt = (
   })
 // A criterion's new words in a line that has the old ones: the one that the foreman would change with its draft, else
 // the only one, else picked by its number first.
-export function amendOpt(
-  i: FactoryItem,
-  { host, setPop, call, after }: Pick<OptCx, 'host' | 'setPop' | 'call' | 'after'>,
-) {
+function amendOpt(i: FactoryItem, { host, setPop, call, after }: Pick<OptCx, 'host' | 'setPop' | 'call' | 'after'>) {
   const xs = waitOf(i, 'hold')?.criteria ?? [],
     draft = foremanOf(i)?.amend
   // picked: the pick closes too, it shows the old words

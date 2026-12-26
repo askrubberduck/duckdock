@@ -160,13 +160,7 @@ export interface Pin {
   blockers: string[]
   need: Shown | null
 }
-function pinOf(
-  key: string,
-  title: string,
-  i: FactoryItem | undefined,
-  log: FactoryLog[],
-  live: (k: string) => boolean = () => true,
-): Pin {
+function pinOf(key: string, title: string, i: FactoryItem | undefined, live: (k: string) => boolean = () => true): Pin {
   const v = i?.verdict && i.verdict.run === i.run ? i.verdict : undefined
   return {
     key,
@@ -210,7 +204,7 @@ export function chatLane(
   }
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {
-    pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(key, name, item, log, live)),
+    pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(key, name, item, live)),
     task: taskOf(key, ticket, item, log, mine || judges || !ticket),
     cards: item && mine ? cardsOf(item, log, reviews) : [],
     item,

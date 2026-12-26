@@ -62,7 +62,7 @@ export interface Screen {
   close(): void
   closed: Promise<void> // by close, by itself, or with its browser
 }
-export interface ScreenPort {
+interface ScreenPort {
   open(project: ProjectId, size: ScreenSize, url: string, device?: string): Promise<Screen>
   clear(project: ProjectId): Promise<void> // ends its screens and drops its profile
   sweep(): void // drops what a removed project left

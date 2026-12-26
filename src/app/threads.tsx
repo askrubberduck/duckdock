@@ -14,7 +14,7 @@ import { Markdown } from './markdown.tsx'
 import type { Mark } from './screen-pins.tsx'
 import { ReplyBox } from './sel-pop.tsx'
 
-export type ThreadActs = {
+type ThreadActs = {
   note: (thread: string, text: string) => Promise<boolean> // true once its chat took it
   resolve: (thread: string, open: boolean) => unknown
 }
@@ -133,7 +133,7 @@ export function LineThreadCard({
 
 // A page's thread has a pin on the screen (screen-pins.tsx): its mark on the card too, and the picture taken then. focus:
 // its pin was clicked (n: each click's own).
-export type PageThreads = {
+type PageThreads = {
   marks: Map<string, Mark>
   shot: (th: ArtifactThread) => ReactNode
   focus?: { id: string; n: number }

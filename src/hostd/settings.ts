@@ -155,7 +155,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The git remote the copy works with (project.setRemote): its URL is the copy's origin.
   const remoteOf = (projectId: string) => db.gitRemote(projectId)
   const trustOf = (projectId: string, file: ProjectFile, mode = modeOf(projectId)): Trust => ({
-    state: trustState(mode, file.source, file.hash, db.settings(`trust:${projectId}`).hash),
+    state: trustState(mode, file.hash, db.settings(`trust:${projectId}`).hash),
     hash: file.hash ?? null,
     source: file.source,
   })

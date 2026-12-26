@@ -28,7 +28,7 @@ import { review, reviewState } from './approval-review.ts'
 import { askerOf, gateEnv } from './decide.ts'
 import { maskAnswers } from './redact.ts'
 import type { Ask, Live, Queued } from './sessions-live.ts'
-import type { Ctx, Deps, Via } from './sessions.ts'
+import type { Deps, Via } from './sessions.ts'
 
 const AWAY = 'answered on claude.ai already'
 type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
@@ -55,7 +55,7 @@ type Port = {
 }
 
 // The live chats' asks: approvals and questions, the dead ones a restart left, plans, the auto reviewer.
-export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
+export function createAsks(cx: Deps, t: Port) {
   const { db, settings, mcp, must, redact, broadcast } = cx
   const { lives, live, append, setStatus, track, endTurn, setPlan, handle, cutShort, liveSession } = t
   const { removingSessions, stopShells, msgQueue, turns } = t

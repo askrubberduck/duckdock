@@ -3,13 +3,13 @@
 import { AGENT_TRAITS, compactCheck, compactText, remoteCheck } from '../../agents.ts'
 import { midTurn, runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { BgTask, MessageHit, Session } from '../../protocol.ts'
-import type { Ctx, Deps, Handlers } from './index.ts'
+import type { Deps, Handlers } from './index.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
 
-export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Turns, s: Send, later: Later) {
+export function createTools(cx: Deps, c: Core, q: Queue, t: Turns, s: Send, later: Later) {
   const { hosts, emit } = cx
   const { log, turns, timers, find, row } = c
   const { pauseQueue } = q

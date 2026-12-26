@@ -41,7 +41,7 @@ export const slashList = (
   ) ?? []
 
 // Prefix matches first, then substring ones, each in list order (first of a name wins). null: not a name being typed.
-export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[] | null {
+function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[] | null {
   const q = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase()
   if (q === undefined) return null
   const all = cmds.filter((c, i) => cmds.findIndex((x) => x.name === c.name) === i)

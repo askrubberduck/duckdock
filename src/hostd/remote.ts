@@ -93,7 +93,7 @@ export function createRemote(db: Db, chats: Chats) {
       const s = db.get(id)
       if (!s) continue
       if (!AGENT_TRAITS[s.agent].remote) {
-        off(id, REMOTE_CLAUDE_ONLY) // mirrored before 0.13.0
+        off(id, REMOTE_CLAUDE_ONLY) // the chat went on with another agent
         continue
       }
       if (s.status === 'released' || chats.unread(id)) continue

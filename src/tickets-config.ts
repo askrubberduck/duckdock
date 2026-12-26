@@ -4,7 +4,6 @@ import { originKey, type SyncedTrackers, type TrackerArgs } from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
 import { repoOn } from './tickets-issues.ts'
 import {
-  isIssueTracker,
   ISSUE_SITE,
   ISSUE_TRACKERS,
   issueTracker,
@@ -51,13 +50,6 @@ export const syncedOf = (c: Trackers, name: string): SyncedTrackers => ({
   ...(c.gitlab && { gitlab: loginAt(c.gitlab, name) }),
   ...(c.repos && Object.keys(c.repos).length && { repos: c.repos }),
 })
-// before 0.13.0: c for a hostd without the issue trackers; undefined: it has none.
-export const withoutIssues = (c: Trackers): Trackers | undefined => {
-  const { github, gitlab, repos, ...rest } = c,
-    own = Object.entries(repos ?? {}),
-    kept = own.filter(([, m]) => !isIssueTracker(m.tracker))
-  return github || gitlab || kept.length < own.length ? { ...rest, repos: Object.fromEntries(kept) } : undefined
-}
 export const tokenOf = (c: Trackers): Record<Tracker, string | undefined> => ({
   linear: c.linear?.apiKey,
   jira: c.jira?.token,

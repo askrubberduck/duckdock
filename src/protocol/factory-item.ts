@@ -95,7 +95,7 @@ export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | nul
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, lessons and
 // projects cut to the fields that lane.ts factoryCounts and serve's needsOf read. A factory.list result
 // is one too.
-export type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
+type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
 export interface FactoryCounted {
   items: CountedItem[]

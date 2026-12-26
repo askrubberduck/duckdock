@@ -57,14 +57,10 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     ['remove', r],
     ['pinChat', r.key],
   ])
-  // Remote Control is Claude's; another agent's chat keeps the switch only while an older host has it on
+  // Remote Control is Claude's
   const has = (x: object) =>
     labels(chatMenu({ remoteBusy: new Set() }, acts, { ...r, session: { ...s, ...x } })).includes(t('remote.title'))
-  expect([has({ agent: 'claude' }), has({ agent: 'codex' }), has({ agent: 'codex', remote: 'https://x' })]).toEqual([
-    true,
-    false,
-    true,
-  ])
+  expect([has({ agent: 'claude' }), has({ agent: 'codex' })]).toEqual([true, false])
 })
 
 // The sidebar menus' acts, each recorded in did.

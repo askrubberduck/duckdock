@@ -285,9 +285,10 @@ const request = z.discriminatedUnion(
     // This page has the human: the desktop's, input in its window (client/here.ts); a device's, visible (push.ts). {}.
     req('here', { on: bool }),
     // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
-    // PushSubscription's endpoint and keys, base64url; lang: its phrase's; notify: what it wants, absent before 0.13.0: all), replacing an earlier one, {}; none, {}.
+    // PushSubscription's endpoint and keys, base64url; lang: its phrase's; notify: what it wants), replacing an earlier
+    // one, {}; none, {}.
     req('push.key', {}),
-    req('push.subscribe', { endpoint: str, p256dh: str, auth: str, lang: str, notify: notify.optional() }),
+    req('push.subscribe', { endpoint: str, p256dh: str, auth: str, lang: str, notify }),
     req('push.unsubscribe', {}),
   ],
   { error: 'a serve op' },

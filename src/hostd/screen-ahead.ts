@@ -125,7 +125,6 @@ export interface Ahead {
   tiles: Map<string, Uint8Array> // by their names in told, the first to send first
 }
 
-export type AheadOf = ReturnType<typeof createAhead>
 // cut: the content as tiles, those at these numbers from the top; no content: the last one's.
 export function createAhead(o: {
   call: <R>(method: string, params?: object) => Promise<R>

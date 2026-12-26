@@ -450,8 +450,6 @@ export const remoteCheck = (a: AgentKind, p: { on: boolean }, open: boolean) => 
       "Remote Control: send a message here first: the agent has not read this chat's history yet",
     )
 }
-// Whether a client shows the Remote Control switch; on for another agent's chat (a hostd before 0.13.0): to turn it off.
-export const canRemote = (s: Pick<Session, 'agent' | 'remote'>) => AGENT_TRAITS[s.agent].remote || !!s.remote
 
 // The chat's agent plans and changes nothing: duckdock's plan mode, or the agent's own pick for it.
 export const planning = (s: Pick<Session, 'agent' | 'plan' | 'options'>) => {

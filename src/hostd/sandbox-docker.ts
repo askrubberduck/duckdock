@@ -20,7 +20,7 @@ import { quote } from '../shell-words.ts'
 import { EGRESS_DENY, EGRESS_PORT, EGRESS_SCRIPT } from './egress.ts'
 import { exitOf, killGroup, runFile } from './proc.ts'
 
-export const SANDBOX_DIR = '/work' // the workspace's files in a sandbox
+const SANDBOX_DIR = '/work' // the workspace's files in a sandbox
 const HOME = '/home/sandbox'
 const USER = '1000:1000'
 const EGRESS_IMAGE = 'node:26.13.0-alpine'

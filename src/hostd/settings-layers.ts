@@ -153,7 +153,6 @@ export const checkSessionOpts = (p: unknown) => sessionOptsOf(parse(sessionOpts,
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
 export const trustState = (
   mode: TrustMode,
-  source: SettingsSource,
   hash: string | null | undefined,
   approved: string | undefined,
 ): Trust['state'] =>

@@ -75,7 +75,7 @@ export const normalize = (l: Slot[]): Slot[] =>
   }))
 
 // Picking s in a chat, as session.configure's params.
-export const switchBy = (c: Pick<Session, 'id' | 'agent'>, s: Slot): Params<'session.configure'> => ({
+const switchBy = (c: Pick<Session, 'id' | 'agent'>, s: Slot): Params<'session.configure'> => ({
   session: c.id,
   ...(s.agent !== c.agent && { agent: s.agent }),
   model: s.model || null,

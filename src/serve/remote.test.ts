@@ -121,14 +121,17 @@ test('pair a device: who may, its admission and push; revoke closes its pages an
 
   // Push: a device subscribes to a push service only, and unsubscribes.
   expect((await a.rpc({ op: 'push.key' })).result.key).toMatch(/^[\w-]{87}$/) // 65 bytes
-  const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), lang: 'ru' }
-  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://127.0.0.1/x', ...keys })).error).toBe(
+  const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), lang: 'ru' },
+    notify = { approval: true, turn: false, error: true }
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://127.0.0.1/x', ...keys, notify })).error).toBe(
     "not a push service's endpoint",
   )
-  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'http://web.push.apple.com/x', ...keys })).error).toBe(
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'http://web.push.apple.com/x', ...keys, notify })).error).toBe(
     "not a push service's endpoint",
   )
-  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys })).result).toEqual({})
+  expect(
+    (await a.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys, notify })).result,
+  ).toEqual({})
   expect(devices.subs().find((s) => s.device === device)).toMatchObject({
     endpoint: 'https://web.push.apple.com/x',
     lang: 'ru',
@@ -139,7 +142,6 @@ test('pair a device: who may, its admission and push; revoke closes its pages an
   }) // no endpoint or key journaled
   await a.rpc({ op: 'push.unsubscribe' })
   expect(devices.subs().some((s) => s.device === device)).toBe(false)
-  const notify = { approval: true, turn: false, error: true }
   await a.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys, notify })
   expect(devices.subs().find((s) => s.device === device)).toMatchObject({ approval: 1, turn: 0, error: 1 })
   expect((await a.rpc({ op: 'here', on: true })).result).toEqual({})

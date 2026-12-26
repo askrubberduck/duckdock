@@ -14,7 +14,7 @@ const LONG = 1400
 const whole = (s: string) => (s.length < LONG ? s : s.replace(/\S*$/, '…'))
 
 // The line as a thread's quote, as an element's is (hostd screen-pins.ts): a label, then the page's words under the mark.
-export function logQuote({ kind, text }: ScreenLog) {
+function logQuote({ kind, text }: ScreenLog) {
   const first = text.split('\n')[0]!
   const label = first.length > LABEL_MAX ? `${first.slice(0, first.lastIndexOf(' ', LABEL_MAX) + 1).trim()}…` : first
   for (let s = whole(text); ; s = s.slice(0, Math.floor(s.length * 0.8)).replace(/\S*$/, '…')) {
