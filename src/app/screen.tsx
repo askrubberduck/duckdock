@@ -74,6 +74,7 @@ export function ScreenPane({
 }) {
   const box = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
+    drawn = useRef<HTMLDivElement>(null),
     keys = useRef<HTMLTextAreaElement>(null),
     player = useRef<Player>(null),
     up = useRef(false), // the stream takes input
@@ -150,6 +151,7 @@ export function ScreenPane({
       client,
       host,
       canvas: canvas.current!,
+      page: device ? null : drawn.current,
       look: () => ({ workspace: workspace.id, ...(asked = look()), ...(device && { device }) }),
       finger: own !== 'computer' && !device,
       state: (s) => {
@@ -197,6 +199,7 @@ export function ScreenPane({
       scroll: { ...p.scroll, by: (dy) => (setRolling(true), p.scroll.by(dy)) },
       holds: () => cur.current.holds, // a device has a long press of its own
       held: setHeld,
+      here: p,
       touched: (e) => {
         const r = box.current!.getBoundingClientRect()
         echo.touched(e.clientX - r.left, e.clientY - r.top)
@@ -465,6 +468,13 @@ export function ScreenPane({
           className={`screen-room${rolling ? ' rolling' : ''}`}
           onKeyDown={(e) => commenting && e.key === 'Escape' && setCommenting(false)}
         >
+          <div
+            ref={drawn}
+            className="screen-dom"
+            aria-hidden="true"
+            hidden={!url || !!error || !!device}
+            style={state && fit ? { width: state.width * fit, height: state.height * fit } : undefined}
+          />
           <canvas
             ref={canvas}
             hidden={!url || !!error}

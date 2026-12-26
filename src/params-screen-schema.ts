@@ -71,6 +71,8 @@ export const SCREEN_PARAMS = {
     ...size,
     codecs: z.array(oneOf(['h264']), { error: 'a list' }),
     ahead: bool.optional(),
+    // it draws the page's content (SCREEN_FRAME.dom); the host's font families that it has already
+    dom: z.array(chars(1, 200), { error: 'a list' }).max(1000).optional(),
     device: chars(1, 200).optional(),
   }),
   'screen.clear': P({ project: projectId }),
@@ -146,6 +148,7 @@ export const screenInput = z.discriminatedUnion(
       do: z.literal('pins'),
       list: z.array(P({ id: chars(1, 64), pin: screenPin }), { error: 'a list' }).max(SCREEN_PINS_MAX),
     }),
+    P({ do: z.literal('dom'), on: bool }), // the page's content, or pictures: for one that said dom as it came
     P({ do: z.literal('logs'), on: bool }), // the page's log: ScreenLogs with lines answer
     P({ do: z.literal('open'), url: webUrl }),
     P({ do: z.literal('go'), to: oneOf(GO) }),
@@ -156,11 +159,13 @@ export const screenInput = z.discriminatedUnion(
       ...at,
       button: oneOf(['left', 'middle', 'right']).optional(),
       clicks: between(1, 3).optional(),
+      // what stands there in the viewer's content, by rrweb's id, and the place in it: the host's page may have moved
+      el: P({ id: nonNeg, x: between(0, 1), y: between(0, 1) }).optional(),
       mods,
     }),
     P({ do: z.literal('wheel'), ...at, dx: between(-10_000, 10_000), dy: between(-10_000, 10_000), mods }),
     // the viewer's own scroll (ScreenAhead), to y; end: it stops there, and a here frame answers n
-    P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool }),
+    P({ do: z.literal('scroll'), y: between(0, 1e7), n: nonNeg, end: bool, el: nonNeg.optional() }),
     // a KeyboardEvent's; text: what it types
     P({
       do: z.literal('key'),

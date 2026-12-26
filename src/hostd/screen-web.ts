@@ -27,6 +27,8 @@ import { type Cdp, createCdp } from './cdp.ts'
 import { killGroup, quiet, within } from './proc.ts'
 import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
+import { type HostFonts, hostFonts } from './screen-fonts.ts'
+import { createMirror, type MirrorView } from './screen-mirror.ts'
 import { createPins, PINS_IN_PAGE } from './screen-pins.ts'
 import type { Screen, PagePort, ScreenAct, ScreenSize } from './screens.ts'
 import { toolPath } from './tool-path.ts'
@@ -36,6 +38,7 @@ const RETELL_MS = 100,
   START_MS = 30_000, // a cold Chrome on a loaded host
   CLOSE_MS = 3000,
   REST_MS = 150, // a picture unchanged for so long rests
+  IDLE_MS = 600, // and no input came for so long: a still between two typed keys would hold up the next picture
   GAP_MAX_MS = 5000,
   LANDED_MS = 1000, // a scroll that no frame shows
   ROLL_MAX_MS = 5000, // of a viewer that went without a word
@@ -169,6 +172,9 @@ type Viewer = {
   late: boolean // the shown picture did not go to it yet
   busy: boolean // its encoder works
   sharp: boolean // it has the still
+  wants: boolean // pictures, when last asked
+  fonts: Set<string> // the host's, that it has
+  dom?: MirrorView // it draws the page's content by itself
   ahead: boolean // it scrolls by itself
   told?: Ahead // the last one it was told of
   has: Set<string> // told's tiles that it has
@@ -186,6 +192,7 @@ type Viewer = {
 interface Browser {
   cdp: Cdp
   helper: <R>(call: string, ...args: (string | number)[]) => Promise<R>
+  fonts: () => Promise<HostFonts>
   h264: boolean
   tabs: Map<string, Tab>
   held: number // tabs, those that open too
@@ -234,7 +241,7 @@ export function createWebScreens(o: {
       browsers.delete(project)
       for (const t of tabs.values()) t.lost()
     })
-    const b: Omit<Browser, 'helper' | 'h264'> = {
+    const b: Omit<Browser, 'helper' | 'fonts' | 'h264'> = {
       cdp,
       tabs,
       held: 0,
@@ -319,7 +326,8 @@ export function createWebScreens(o: {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
       return r.result.value
     }
-    return { helper, h264: await helper<boolean>('can', 'avc1.42E01F') }
+    const fonts = () => hostFonts((method, params = {}) => cdp.call(method, params, session))
+    return { helper, fonts, h264: await helper<boolean>('can', 'avc1.42E01F') }
   }
 
   async function page(cdp: Cdp) {
@@ -435,7 +443,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     shownAt = 0, // when Chrome drew the newest frame
     version = 0, // a frame or an input: a screenshot begun before it is old
     gapMs = REST_MS, // between two stills of a page that moves by itself (a ticker): longer each time, till an input
-    nextAt = 0,
+    nextAt = 0, // no still before
     resting: Timer | undefined
   let taking = false // a screenshot
 
@@ -445,6 +453,9 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     unacked = undefined
   }
   const json = (x: unknown) => new TextEncoder().encode(JSON.stringify(x))
+  // Whether a viewer needs pictures: always, unless it has the page's content and that says it all.
+  const pictures = (v: Viewer) => !v.dom?.live || v.dom.islands
+  const tiled = (v: Viewer) => v.ahead && !v.dom?.live
   const pump = (v: Viewer) => {
     if (over || !views.has(v) || !v.room()) return
     if (v.unsaid) logged()
@@ -456,6 +467,12 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (v.untold && state) {
       v.untold = false
       v.out(SCREEN_FRAME.state, json(state))
+    }
+    const changes = v.dom && v.room() && mirror.changes(v.dom)
+    if (changes) v.out(...changes)
+    if (!pictures(v)) {
+      const file = v.room() && mirror.file(v.dom!)
+      return void (file && v.out(...file))
     }
     if (v.busy || v.rolls || !v.room()) return
     if (v.late && shown) {
@@ -485,6 +502,9 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     } else if (!v.late && still && !v.sharp) {
       v.sharp = true
       v.out(SCREEN_FRAME.still, still)
+    } else if (v.dom?.live) {
+      const file = mirror.file(v.dom)
+      if (file) v.out(...file)
     } else if (v.ahead) further(v)
   }
   // The content around, after all that shows now: one frame at a time, so that a click's picture waits for one at most.
@@ -514,7 +534,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     call: (method, params) => cdp.call(method, params, session),
     async cut(tiles, content) {
       const cut = await b.helper<string[]>('cut', target, content ? JSON.stringify(content) : '', ...tiles)
-      if (over || ![...views].some((v) => v.ahead)) uncut()
+      if (over || ![...views].some(tiled)) uncut()
       return cut
     },
   })
@@ -522,7 +542,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     looking = false
   const look = async () => {
     clearTimeout(looks)
-    const wants = [...views].filter((v) => v.ahead)
+    const wants = [...views].filter(tiled)
     if (looking || over || !wants.length || wants.some((v) => v.rolls && Date.now() - v.rollsAt < ROLL_MAX_MS)) return
     if (!size.touch || scale !== 1) ahead.forget()
     else {
@@ -535,6 +555,18 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   }
   // Where the pins stand, for those who follow some: again after each new picture. While a page loads, one that is not
   // there yet is not gone.
+  const mirror = createMirror({
+    call: (method, params = {}) => cdp.call(method, params, session),
+    frame: target,
+    fonts: b.fonts,
+    pump() {
+      for (const v of views) if (pictures(v) && !v.wants) v.late = true
+      for (const v of views) v.wants = pictures(v)
+      casted()
+      for (const v of views) pump(v)
+    },
+    stirred: () => follow(),
+  })
   let world: number | undefined, // the page's isolated one
     following: Timer | undefined,
     followed = true // no look is under way
@@ -608,8 +640,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     resting = setTimeout(() => void sharpen(), Math.max(REST_MS, nextAt - Date.now()))
   }
   const sharpen = async () => {
-    if (over || !views.size) return
-    if (taking) return rest()
+    if (over || !casting) return
+    if (taking || Date.now() < nextAt) return rest()
     taking = true
     const at = version
     gapMs = Math.min(gapMs * 2, GAP_MAX_MS)
@@ -624,14 +656,31 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     void look()
   }
 
-  let casts = 0
+  let casts = 0,
+    casting = false
+  // Chrome draws pictures only while a viewer needs some.
+  const casted = () => {
+    const want = [...views].some(pictures)
+    if (want === casting || over) return
+    casting = want
+    if (want) {
+      // nobody saw what came since: the first frame of a new screencast is the page as it is
+      shown = still = undefined
+      version++
+      return cast()
+    }
+    casts++
+    clearTimeout(resting)
+    took()
+    tell('Page.stopScreencast')
+  }
   const cast = () => {
     const n = ++casts
     tell('Page.stopScreencast') // Chrome refuses a second one, and the first keeps the size it began with
     const start = { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height }
     // refused while a page takes another's place: without a new try no frame would come any more
     cdp.call('Page.startScreencast', start, session).catch(() => {
-      setTimeout(() => void (!over && views.size && n === casts && cast()), RETELL_MS)
+      setTimeout(() => void (!over && casting && n === casts && cast()), RETELL_MS)
     })
   }
   let sizings = 0
@@ -648,7 +697,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     })
     tell('Emulation.setTouchEmulationEnabled', { enabled: s.touch, maxTouchPoints: s.touch ? 5 : 1 })
     tell('Emulation.resetPageScaleFactor') // else a page with no layout for a phone may stay cut, not shown smaller
-    if (views.size) cast()
+    if (casting) cast()
     void told()
   }
 
@@ -726,11 +775,30 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       .catch(() => {})
       .then(() => void waiting--)
   }
-  const act = (a: ScreenAct) => (waiting ? inLine(() => done(a)) : done(a))
-  const done = (a: ScreenAct) => {
+  // A press on a viewer's own drawing goes to the element it was aimed at, wherever that is by now, or nowhere.
+  let shift: { x: number; y: number } | null | undefined // what the rest of that press moves by; null: it goes nowhere
+  const aimed = async (a: ScreenAct & { do: 'pointer' }) => {
+    if (a.type === 'down') {
+      const at = place(a),
+        to = a.el && (await within(mirror.find(a.el, at), SHOT_MS, () => null).catch(() => null))
+      shift = a.el ? to && { x: (to.x - at.x) * scale, y: (to.y - at.y) * scale } : undefined
+    }
+    const by = shift
+    if (a.type === 'up' || a.type === 'cancel') shift = undefined
+    if (by !== null) done(by ? { ...a, x: a.x + by.x, y: a.y + by.y } : a)
+  }
+  const act = (a: ScreenAct) => {
+    if (a.do === 'pointer' && (a.el || shift !== undefined)) return inLine(() => aimed(a))
+    return waiting ? inLine(() => (a.do === 'pointer' ? aimed(a) : done(a))) : done(a)
+  }
+  const stirred = () => {
     version++
     gapMs = REST_MS
-    nextAt = 0
+    nextAt = Date.now() + IDLE_MS
+  }
+  const done = (a: ScreenAct) => {
+    // a mouse that only passes: what it changes comes as a frame
+    if (a.do !== 'pointer' || a.type !== 'move' || pressed) stirred()
     switch (a.do) {
       case 'open':
         return open(a.url)
@@ -787,6 +855,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (method === 'Page.screencastFrame') return came(params as Frame)
     ahead.hear(method, params, target)
     hands.hear(method, params)
+    mirror.net(method, params)
     if (method === 'Runtime.executionContextCreated') {
       const { context: c } = params as { context: { id: number; name: string; auxData?: { frameId?: string } } }
       if (c.name === 'duckdock' && c.auxData?.frameId === target) world = c.id
@@ -804,7 +873,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       hands.dialog(type, message, accept)
     } else if (method === 'Runtime.bindingCalled') {
       const { name, payload } = params as { name: string; payload: string }
-      if (name !== FIELD) return
+      if (name !== FIELD) return void mirror.hear(name, payload)
       if (payload === 'moved') return void (ahead.moved(), [...views].forEach(pump))
       field = payload === 'text' || payload === 'secret' ? payload : ''
       void told()
@@ -838,7 +907,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     ended.resolve()
   }
   return {
-    view({ codecs, ahead: own = false }, room, out) {
+    view({ codecs, ahead: own = false, dom }, room, out) {
       const v: Viewer = {
         id: ++lastId,
         h264: b.h264 && codecs.includes('h264'),
@@ -848,6 +917,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         late: true,
         busy: false,
         sharp: false,
+        wants: true,
+        fonts: new Set(dom),
         ahead: own,
         has: new Set(),
         rolls: false,
@@ -859,12 +930,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       }
       views.add(v)
       logged(0)
-      if (views.size === 1) {
-        // nobody saw what came since: the first frame of a new screencast is the page as it is
-        shown = still = undefined
-        version++
-        cast()
-      }
+      if (dom) v.dom = mirror.read(v.fonts)
+      casted()
       pump(v)
       if (own && still) void look() // the page rests: no new still will ask for it
       return {
@@ -876,7 +943,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
             () => {},
           )
         },
-        scroll({ y, n, end }) {
+        scroll({ y, n, end, el }) {
+          if (el !== undefined) return void ((v.last = n), inLine(() => n === v.last && mirror.scroll(el, y)))
           version++
           gapMs = REST_MS
           nextAt = 0
@@ -889,13 +957,22 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
             const at = await ahead.roll(y)
             if (!end || n !== v.last) return
             v.rolled = { n, at }
-            if (landed(v)) return arrived(v)
+            if (landed(v) || !pictures(v)) return arrived(v)
             setTimeout(() => v.rolled?.n === n && arrived(v), LANDED_MS)
           })
         },
         at({ n, do: _, ...a }) {
           const tell = (found?: ScreenSpot['found']) => views.has(v) && v.out(SCREEN_FRAME.at, json({ n, found }))
           within(pins.at(a, { ...size, scale }), SHOT_MS, () => undefined).then(tell, () => tell())
+        },
+        dom(on) {
+          if (on === !!v.dom) return
+          if (v.dom) mirror.leave(v.dom)
+          v.dom = on ? mirror.read(v.fonts) : undefined
+          v.late = true
+          casted()
+          pump(v)
+          void look()
         },
         logs(on) {
           v.line = on ? 0 : undefined
@@ -910,11 +987,9 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
           views.delete(v)
           if (!v.busy) forget(v)
           if (v.ahead && ![...views].some((x) => x.ahead)) (ahead.stop(), uncut())
-          if (views.size || over) return
-          clearTimeout(resting)
-          clearTimeout(looks)
-          took()
-          tell('Page.stopScreencast')
+          if (v.dom) mirror.leave(v.dom)
+          casted()
+          if (!views.size) clearTimeout(looks)
         },
       }
     },

@@ -105,9 +105,10 @@ export function ScreenPins({
   const choose = async (r: { x: number; y: number; width?: number; height?: number }) => {
     const spot = await player.current?.at(r)
     setArea(undefined)
-    if (!spot || !canvas.current) return
+    if (!spot) return
     setOver(undefined)
-    setAt({ spot, shot: shotOf(canvas.current, spot.rect) })
+    const picture = await player.current?.picture()
+    setAt({ spot, shot: picture && shotOf(picture, spot.rect) })
   }
   useEffect(() => {
     if (held) (took(), void choose(held))

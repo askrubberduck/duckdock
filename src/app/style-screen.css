@@ -19,10 +19,31 @@
   background: var(--surface-1);
 }
 .screen-room > canvas,
+.screen-dom,
 .screen-pins {
   grid-area: 1 / 1;
 }
+/* the page as its content draws it, under the canvas that takes the input (screen-dom.ts) */
+.screen-dom {
+  overflow: hidden;
+  pointer-events: none;
+}
+.screen-dom[hidden] {
+  display: none;
+}
+.screen-dom > .replayer-wrapper {
+  transform-origin: 0 0;
+}
+.screen-dom iframe {
+  display: block;
+  border: 0;
+  background: #fff;
+}
+.screen-dom .replayer-mouse {
+  display: none;
+}
 .screen-room > canvas {
+  position: relative;
   touch-action: none;
   cursor: default;
 }

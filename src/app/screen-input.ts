@@ -2,6 +2,7 @@
 import type { ScreenInput, ScreenState } from '../protocol.ts'
 import { imeKey, keyChar, MAC } from './keys.ts'
 import { touch } from './phone.tsx'
+import type { Player } from './screen-player.ts'
 import type { ScreenScroll } from './screen-scroll.ts'
 
 const BUTTONS = ['left', 'middle', 'right'] as const
@@ -41,6 +42,7 @@ export function screenInput(o: {
   state: () => ScreenState | undefined
   send: (x: ScreenInput) => void
   scroll: Pick<ScreenScroll, 'begins' | 'stops' | 'by' | 'end'>
+  here: Pick<Player, 'aim' | 'hover' | 'wheel'>
   touched: (e: PointerEvent) => void
   typed: (text: string) => void
   holds: () => boolean // a finger at rest is held's; else the page keeps it
@@ -79,6 +81,7 @@ export function screenInput(o: {
   const later = () => (frame ||= requestAnimationFrame(flush))
   const now = (x: ScreenInput) => (flush(), send(x))
   const roll = (p: { x: number; y: number }, dx: number, dy: number, mods: number) => {
+    if (!mods) o.here.wheel(p, dx, dy)
     const sum = (was: number, d: number) => Math.min(Math.max(was + d, -WHEEL_MAX), WHEEL_MAX)
     wheel = { do: 'wheel', ...p, dx: sum(wheel?.dx ?? 0, dx), dy: sum(wheel?.dy ?? 0, dy), mods }
     later()
@@ -90,7 +93,8 @@ export function screenInput(o: {
       button = BUTTONS[e.button]
     if (!p || !button || (type === 'up' && pressed !== button)) return
     pressed = type === 'down' ? button : undefined
-    now({ do: 'pointer', type, ...p, button, clicks: Math.min(Math.max(e.detail, 1), 3), mods: mods(e) })
+    const el = type === 'down' ? o.here.aim(p) : undefined
+    now({ do: 'pointer', type, ...p, el, button, clicks: Math.min(Math.max(e.detail, 1), 3), mods: mods(e) })
   }
   // One finger. A touch page gets it as it is; a mouse's page a click, or a wheel once it moves.
   // Where the page can scroll here (screen-scroll.ts), the page is told that the finger no longer touches it.
@@ -107,7 +111,7 @@ export function screenInput(o: {
       finger = { id: e.pointerId, x: e.clientX, y: e.clientY, scrolls: false }
       if (o.scroll.stops()) return void (finger.own = [{ t: e.timeStamp, y: e.clientY }])
       o.touched(e)
-      if (o.state()!.touch) now({ do: 'pointer', type: 'down', ...p })
+      if (o.state()!.touch) now({ do: 'pointer', type: 'down', ...p, el: o.here.aim(p) })
       clearTimeout(rests)
       if (o.holds())
         rests = setTimeout(() => {
@@ -170,8 +174,9 @@ export function screenInput(o: {
     if (!p) return
     if (o.state()!.touch) return now({ do: 'pointer', type: 'up', ...p })
     if (f.scrolls || e.type === 'pointercancel') return
+    const el = o.here.aim(p)
     now({ do: 'pointer', type: 'move', ...p })
-    for (const type of ['down', 'up'] as const) now({ do: 'pointer', type, ...p, button: 'left', clicks: 1 })
+    for (const type of ['down', 'up'] as const) now({ do: 'pointer', type, ...p, el, button: 'left', clicks: 1 })
   }
   box.addEventListener('pointerup', lift, { signal })
   box.addEventListener('pointercancel', lift, { signal })
@@ -189,7 +194,10 @@ export function screenInput(o: {
     'mousemove',
     (e) => {
       const p = at(e)
-      if (p) ((move = { do: 'pointer', type: 'move', ...p, mods: mods(e) }), later())
+      if (!p) return
+      if (!e.buttons) box.style.cursor = o.here.hover(p)
+      move = { do: 'pointer', type: 'move', ...p, mods: mods(e) }
+      later()
     },
     { signal },
   )

@@ -11,7 +11,7 @@ export function csp(origin: string | undefined, html = '') {
   )
   const ws = origin ? ` ${origin.replace(/^https:/, 'wss:')}` : ''
   return (
-    `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join('')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; `
+    `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join('')}; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; `
     + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
   )
 }

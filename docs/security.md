@@ -204,6 +204,11 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   checks it at each call. No project sets it. It does not limit `adb` or a browser in the agent's own terminal.
 - A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
+- A viewer draws the page from its content (`src/hostd/screen-mirror.ts`, `src/app/screen-dom.ts`). The content is
+  untrusted. Its frame has `sandbox="allow-same-origin"` and runs no script. The viewer drops each address that hostd did
+  not make, so the frame loads only the files that hostd sent. hostd sends only files that the page itself loaded.
+- A password field's value leaves the page as asterisks in that content.
+- The recorder runs in the page's own world. A page can find it and forge its own content, and nothing else.
 - What the agent reads is marked as data, and known secrets are replaced. The value of a password field stays hidden.
 - «Clear profile» in the screen's menu and in Settings › Screen ends the project's Chrome and deletes its logins,
   cookies and site data.
