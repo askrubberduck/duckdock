@@ -117,7 +117,7 @@ plan mode off in settings or in the composer's `+` menu.
 - **Artifacts** (Settings › Artifacts) are documents that agents make for you. They are off until you turn them on.
 - **The screen** (Settings › Screen) is a tab with a page from Chrome on your host. It is off until you turn it on.
 - **Automations** (Settings › Automations) start a chat, a command or a ticket. They start on a
-  schedule, when something happens in duckdock, GitHub or GitLab, or when you write to your bot in Slack or Discord. They are off until you turn them on.
+  schedule, when something happens in duckdock, GitHub or GitLab, or when you write to your bot in Slack, Discord or Telegram. They are off until you turn them on.
 - **Labs** have two more features, off by default. Type `labs` in the palette, or `/labs` in the TUI:
   - **Factory:** agents take tickets and hand them in, and you accept the work.
   - **Commands in a container:** a chat runs its commands in a sandbox or on another host. See

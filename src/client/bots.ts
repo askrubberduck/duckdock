@@ -30,8 +30,8 @@ type Setup<T extends string> = {
   makeNote: MsgKey
   open: MsgKey
   tokens: Record<T, TokenField>
-  // What the human does before they can write to the bot, with its tokens given.
-  meet?: { label: MsgKey; note: MsgKey; url: (b: Bot) => string }
+  // What the human does before they can write to the bot, with its tokens given. sends: that gives the bot the code too.
+  meet?: { label: MsgKey; note: MsgKey; sends?: true; url: (b: Bot, code: string) => string }
 }
 // To see channels, write and read there, open threads and write in them.
 const DISCORD_CAN = 2n ** 10n + 2n ** 11n + 2n ** 16n + 2n ** 35n + 2n ** 38n
@@ -56,6 +56,19 @@ const BOT_SETUP: { [K in BotKind]: Setup<Token<K>> } = {
       label: 'bots.discord.meet',
       note: 'bots.discord.meetNote',
       url: ({ id }) => `https://discord.com/oauth2/authorize?client_id=${id}&scope=bot&permissions=${DISCORD_CAN}`,
+    },
+  },
+  telegram: {
+    url: 'https://t.me/BotFather?text=%2Fnewbot',
+    make: 'bots.telegram.make',
+    makeNote: 'bots.telegram.makeNote',
+    open: 'bots.telegram.open',
+    tokens: { TELEGRAM_BOT_TOKEN: { label: 'bots.telegram.botToken' } },
+    meet: {
+      label: 'bots.telegram.meet',
+      note: 'bots.telegram.meetNote',
+      sends: true,
+      url: ({ name }, code) => `https://t.me/${name}?start=${code}`,
     },
   },
 }

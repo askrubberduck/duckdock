@@ -151,6 +151,7 @@ export function createBotMail(o: {
   function accept(kind: BotKind, l: Line, e: Inbound) {
     if (lines.get(kind) !== l || down) throw new Error('this bot is gone')
     if (l.code && e.kind === 'message' && e.dm && tryCode(kind, l, e)) return
+    if (e.kind === 'message' && e.code) return
     if (e.user !== rowOf(kind)?.account) return
     const to = e.kind === 'press' ? e.message : e.to,
       place = (to && placeFor(kind, to)) || e.place,
@@ -361,7 +362,7 @@ export function createBotMail(o: {
     // The messages of the linked account that nobody dealt with yet, oldest first. done: in the transaction of what it did.
     undone: (kind: BotKind) =>
       db
-        .query<{ event: string }, Bind>('SELECT event FROM bot_in WHERE kind = ? AND NOT done ORDER BY at')
+        .query<{ event: string }, Bind>('SELECT event FROM bot_in WHERE kind = ? AND NOT done ORDER BY at, rowid')
         .all(kind)
         .map((r) => JSON.parse(r.event) as Inbound),
     done: (kind: BotKind, id: string) =>

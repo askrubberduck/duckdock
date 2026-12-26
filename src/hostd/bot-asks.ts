@@ -27,10 +27,10 @@ function actOf(input: unknown) {
   )
 }
 // A plan goes as Markdown if nothing in it can hide from the human in one of the messengers: a link's target, a comment, a
-// tag, a spoiler, the words after a fence, a fence with no end. Else it goes as code.
+// tag, an entity, a spoiler, the words after a fence, a fence with no end. Else it goes as code.
 const openly = (s: string) =>
   visible(s) === s
-  && !/\]\(|^[ >]*\[[^\]]*\]:|<[a-z/!:@#]|\|\||^[ >]*(?:```+|~~~+)[ \t]*\S+[ \t]+\S/im.test(s)
+  && !/\]\(|^[ >]*\[[^\]]*\]:|<[a-z/!:@#]|\|\||&#?\w+;|^[ >]*(?:```+|~~~+)[ \t]*\S+[ \t]+\S/im.test(s)
   && s.split(/```+|~~~+/).length % 2 === 1
 // In code: a name such as mcp__x__y is Markdown too.
 const toolOf = (s: string) => `\`${s.replace(/[^\w.:/ -]/g, '').slice(0, 100)}\``
