@@ -13,7 +13,7 @@ import { AskForeman } from './factory-foreman.tsx'
 import { Icon } from './ui/icons.tsx'
 
 // title: what it is; q: what it asks, in the foreman's words where it has them; open: its whole card, where it has one.
-export type FeedCard = {
+type FeedCard = {
   k: string
   key: string
   pc?: string

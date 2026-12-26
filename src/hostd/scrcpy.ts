@@ -221,4 +221,3 @@ export async function startScrcpy(o: {
     throw e
   }
 }
-export type Scrcpy = Awaited<ReturnType<typeof startScrcpy>>

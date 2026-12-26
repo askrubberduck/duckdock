@@ -179,7 +179,7 @@ const limitMode = oneOf(['manual', 'auto'])
 export type LimitMode = z.infer<typeof limitMode>
 // The release channel that duckdock writes into the agent's config (AGENT_TRAITS.channel, protocol.ts channelOf)
 const channel = oneOf(CHANNEL_PICKS)
-export const COMPACT_AT = ['200k', '400k', 'full'] as const
+const COMPACT_AT = ['200k', '400k', 'full'] as const
 const agentSettings = table({
   limitMode,
   channel,

@@ -6,9 +6,9 @@ import type { HostState } from './types.ts'
 
 type List = Result<'sandbox.list'>
 // Where the sandboxes run when it is another host.
-export const engineHost = (c: HostSettings['sandbox']) => (c?.engine ? new URL(c.engine).hostname : undefined)
+const engineHost = (c: HostSettings['sandbox']) => (c?.engine ? new URL(c.engine).hostname : undefined)
 // install: gVisor is missing on this host itself, and duckdock can install it here.
-export type EngineLook = { role: Role; text: string; hint?: string; install?: true }
+type EngineLook = { role: Role; text: string; hint?: string; install?: true }
 export function engineLook(l: List, c: HostSettings['sandbox']): EngineLook | undefined {
   const e = l.engine,
     host = engineHost(c)

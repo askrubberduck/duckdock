@@ -3,14 +3,14 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { HostError, midTurn, canDrain, QUEUE_PREVIEW, sendStatusOf, shelved } from '../../protocol.ts'
 import type { FileRef, ImageRef, Session, SessionId } from '../../protocol.ts'
-import type { Ctx, Deps, Handlers } from './index.ts'
+import type { Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'
 import type { Turns } from './sessions-turns.ts'
 
 export type MockQueued = { id: string; text: string; refs: ImageRef[]; docs: FileRef[]; at: number; rid?: string }
 
-export function createQueue(cx: Deps, mods: () => Ctx, c: Core, t: Turns, later: Later) {
+export function createQueue(cx: Deps, c: Core, t: Turns, later: Later) {
   const { emit } = cx
   const { find, row, timers, turns } = c
   const { push, play, start } = later

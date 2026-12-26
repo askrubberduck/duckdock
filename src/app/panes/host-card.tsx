@@ -17,7 +17,7 @@ import { type Anchor, Popover } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { HostUpdate } from '../ui/version.tsx'
 
-export type HostCardActions = Pick<HostActions, 'client' | 'setDialog' | 'settings'> & {
+type HostCardActions = Pick<HostActions, 'client' | 'setDialog' | 'settings'> & {
   pickChat: (host: string, s: Session) => void
 }
 

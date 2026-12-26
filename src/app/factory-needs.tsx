@@ -40,7 +40,7 @@ import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, type FactoryProject } from './factory-parts.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
-export type NeedEntry = {
+type NeedEntry = {
   k: string
   item?: FactoryItem
   key: string

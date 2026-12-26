@@ -4,7 +4,7 @@ import type { ProjectId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
 
 // HostSettings.sandbox's values where the human set none. memory: GB; max: sandboxes that run at one time.
-export const SANDBOX_DEFAULTS = { memory: 4, cpus: 4, max: 3, network: true } as const
+const SANDBOX_DEFAULTS = { memory: 4, cpus: 4, max: 3, network: true } as const
 export type SandboxLimits = { memory: number; cpus: number; max: number; network: boolean }
 export const sandboxLimits = (s: HostSettings['sandbox']): SandboxLimits => ({
   memory: s?.memory ?? SANDBOX_DEFAULTS.memory,

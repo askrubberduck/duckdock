@@ -230,7 +230,7 @@ const PART_KEY: Record<ContextPart, MsgKey> = {
 }
 // What fills a chat's context, each part with its size; none: its agent does not say.
 export const ctxParts = (c: ContextUsage) => c.parts?.map((p) => [t(PART_KEY[p.id]), tokens(p.tokens)] as const) ?? []
-export type CompactAt = NonNullable<AgentSettings['compactAt']> | ''
+type CompactAt = NonNullable<AgentSettings['compactAt']> | ''
 export const COMPACT_PICKS: CompactAt[] = ['', '200k', '400k', 'full'] // '': the agent's own
 export const compactAtLabel = (v: CompactAt) =>
   v === '' ? t('agents.compactAt.auto') : v === 'full' ? t('agents.compactAt.full') : v.toUpperCase()

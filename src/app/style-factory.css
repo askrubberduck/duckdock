@@ -88,12 +88,6 @@
   background: var(--ok-soft);
 }
 
-@keyframes fac-stamp {
-  from {
-    opacity: 0;
-    transform: scale(1.8) rotate(-6deg);
-  }
-}
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
 /* a release's inspector: a panel at the top right */
 .fac-insp {

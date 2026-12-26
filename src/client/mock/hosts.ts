@@ -111,7 +111,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const trustOf = (p: Project): Trust => {
     const source = files.get(p.id)?.source ?? null
     const hash = hashOf(p.id)
-    return { state: trustState(p.trustMode, source, hash, approved.get(p.id)), hash, source }
+    return { state: trustState(p.trustMode, hash, approved.get(p.id)), hash, source }
   }
   // Project.layout as hostd's view derives it, again after a layer changed: the gated layers' layout, else by git.
   const relayout = (host: string) => {

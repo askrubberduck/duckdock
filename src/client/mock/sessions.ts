@@ -37,7 +37,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
   const b = createBoard(cx, mods, c)
   const t = createTurns(cx, c)
   const l = createLimits(cx, mods, c, t, later)
-  const q = createQueue(cx, mods, c, t, later)
+  const q = createQueue(cx, c, t, later)
   const s = createSend(cx, mods, c, q, l, t, later)
   const { start } = s
   const { hitLimit, updateLimit } = l
@@ -116,7 +116,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
     ...s.api,
     ...q.api,
     ...l.api,
-    ...createTools(cx, mods, c, q, t, s, later).api,
+    ...createTools(cx, c, q, t, s, later).api,
     ...createAsks(cx, mods, c, q, t, s, later).api,
   }
   return {

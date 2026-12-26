@@ -279,7 +279,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     closedEarly,
     reviewAgain,
     dropAsks,
-  } = createAsks(cx, mods, {
+  } = createAsks(cx, {
     lives,
     live,
     append,

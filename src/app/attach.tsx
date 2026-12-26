@@ -619,7 +619,7 @@ export function AttChip({
 }
 
 // The newest max entries by key; a get makes one the newest, and the oldest go through evict.
-export function lru<V>(max: number, evict: (v: V) => void) {
+function lru<V>(max: number, evict: (v: V) => void) {
   const m = new Map<string, V>()
   return {
     get(k: string) {

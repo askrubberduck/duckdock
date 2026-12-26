@@ -8,7 +8,7 @@ import { AUTO_UPDATE_FORMAT, FOLDERS_FORMAT } from './hub.ts'
 
 // A group: its name (not its key: a rename moves nothing), its env and MCP servers for its hosts (settings.group), the
 // folders its hosts share (protocol/folders.ts) by their names.
-export type HostGroup = {
+type HostGroup = {
   name: string
   env: NonNullable<DockSettings['env']>
   mcp: NonNullable<HostSettings['mcp']>

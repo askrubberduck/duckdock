@@ -3,12 +3,12 @@
 // elsewhere the input in duckdock's own window does.
 import type { Client } from './types.ts'
 
-export const HERE = { lookMs: 15_000, idleMs: 5 * 60_000 }
+const HERE = { lookMs: 15_000, idleMs: 5 * 60_000 }
 
 const ioreg = (...args: string[]) =>
   new Response(Bun.spawn(['/usr/sbin/ioreg', ...args], { stdout: 'pipe', stderr: 'ignore' }).stdout).text()
 // ms since the last input on this Mac; Infinity: locked, or not told (a push too many beats one lost).
-export async function macIdle(read = ioreg) {
+async function macIdle(read = ioreg) {
   try {
     const [root, hid] = await Promise.all([read('-n', 'Root', '-d1'), read('-c', 'IOHIDSystem', '-rd1')])
     if (/"(?:IOConsoleLocked|CGSSessionScreenIsLocked)"\s*=\s*Yes/.test(root)) return Infinity

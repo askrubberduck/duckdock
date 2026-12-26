@@ -34,7 +34,7 @@ export interface Packet {
   data: Uint8Array // annex B; a key's with its parameter sets before it
 }
 type Place = { x: number; y: number } // of the picture
-export interface DeviceDriver {
+interface DeviceDriver {
   units: number // an element's pixels in one of the picture's
   tellsFocus: boolean // its elements say which one takes the keys
   again(): void // a new key frame
@@ -55,7 +55,7 @@ export interface DeviceDriver {
   lost?(): void // it ended, by itself or not
 }
 // What a driver tells. size: before the first packet, and as it changes. moved: false if the picture is the same.
-export interface DeviceEvents {
+interface DeviceEvents {
   size(width: number, height: number, codec: string): void // the picture's pixels
   packet(p: Packet, moved?: boolean): void
   stirred(): void // something acts on the device
