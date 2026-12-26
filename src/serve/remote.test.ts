@@ -486,6 +486,7 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   for (const patch of [
     { env: { A: '1' } },
     { mcp: { a: { command: 'sh', repos: [] } } },
+    { lend: { on: true } },
     { agents: { claude: { env: { ANTHROPIC_BASE_URL: x } } } },
     { decision: { typesafe: { url: x } } },
     { decision: { typesafe: { key: 'DUCKDOCK_JIRA_TOKEN' } } },
@@ -495,6 +496,7 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
     { decision: { typesafe: null } },
   ])
     await refused(setHost(patch))
+  await refused({ ...setHost({}), method: 'settings.setLocal', params: { project: 'p1', patch: { borrow: null } } })
   await refused({ ...setHost({}), method: 'group.put', params: { env: { A: '1' } } })
   await refused({ op: 'trackers.set', patch: { agents: 'sync' } })
   for (const method of ['kit.put', 'kit.edit', 'workspace.import'])

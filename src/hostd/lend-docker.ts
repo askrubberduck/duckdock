@@ -7,7 +7,7 @@ import { ALIVE, type MachineId } from '../protocol.ts'
 import { type ImageParts, imageTar } from './image-pull.ts'
 import { NET_ADD, NET_BASE, NET_SCRIPT } from './lend-net.ts'
 import { exitOf, pipeWrite, runFile } from './proc.ts'
-import { dockerEngine, type SandboxEngine, sha, words } from './sandbox-docker.ts'
+import { bytesOf, dockerEngine, type SandboxEngine, sha, words } from './sandbox-docker.ts'
 import { type End, programEnd, through } from './splice.ts'
 
 // What a create waits for from the source: the image, or the base of the network's image, or its making.
@@ -81,6 +81,7 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
     // What argv writes goes to the source; a failure cuts the stream.
     out(name: string, argv: string[], dir: string, stdin: string, source: End): Promise<void>
     need(image: string): Promise<LendNeed | undefined>
+    disk(): Promise<Map<string, number>> // bytes that each box takes past its image
   } = {
     state: engine.state,
     arch: () => docker(['version', '--format', '{{.Server.Arch}}']),
@@ -88,6 +89,11 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
       why()
       if (!(await has(NET))) return (await has(tag(NET_BASE))) ? 'net' : 'base'
       return (await has(tag(image))) ? undefined : 'image'
+    },
+    async disk() {
+      const args = ['ps', '-as', '--filter', `label=duckdock.host=${id}`, '--format', '{{.Names}}\t{{.Size}}']
+      const all = (await docker(args)).split('\n').filter(Boolean)
+      return new Map(all.map((l) => [mine(l.split('\t')[0]!), bytesOf(l.split('\t')[1] ?? '')]))
     },
     async load(image, parts, take) {
       const p = Bun.spawn(['docker', 'load', '-q'], { stdin: 'pipe', stdout: 'ignore', stderr: 'pipe' })
@@ -143,10 +149,8 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
       for (const x of all.split('\n').filter(Boolean)) await docker(['image', 'rm', '-f', x])
     },
   }
-  const boxes: Omit<SandboxEngine, 'url' | 'state' | 'clear'> = {
+  const boxes: Pick<SandboxEngine, 'boxes' | 'create' | 'up' | 'down' | 'remove' | 'room' | 'exec'> = {
     boxes: async () => (await engine.boxes()).map((b) => ({ ...b, name: mine(b.name) })),
-    stats: async (names) => new Map([...(await engine.stats(names.map(box)))].map(([n, x]) => [mine(n), x])),
-    labels: (image) => engine.labels(tag(image)),
     async create(name, image, workspace, l, dir) {
       await boxes.remove(name)
       try {
@@ -184,8 +188,6 @@ export function lendDocker({ source, home }: { source: MachineId; home: string }
         await engine.remove(beside(box(name)))
       }),
     room: (name) => engine.room(box(name)),
-    commit: (name, image, labels) => engine.commit(box(name), tag(image), labels),
-    prune: (label, keep) => engine.prune(label, tag(keep)),
     exec(name, argv, x) {
       const r = engine.exec(box(name), argv, x)
       const done = r.catch(() => {}).finally(() => running.get(name) === done && running.delete(name))

@@ -28,6 +28,7 @@ import {
   sessionId,
   sessionOpts,
   taskMeta,
+  timeoutSec,
   ticketKey,
   workspaceTicket,
   token,
@@ -36,7 +37,7 @@ import {
   ws,
 } from './params-base-schema.ts'
 import { screenPin } from './params-screen-schema.ts'
-import { FORGE_KINDS, MAX_ASK, MAX_WAIT_SEC, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
+import { FORGE_KINDS, MAX_ASK, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
 import { bool, HIDDEN, httpsUrl, isObj, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 const MAX_SHOT = 3 << 20 // base64, of a commented element
@@ -239,9 +240,7 @@ export const WORKSPACE_PARAMS = {
   'sandbox.run': P({
     ...token,
     command: chars(1, 100_000).describe('A shell command (sh -c), run in the root of the workspace'),
-    timeoutSec: typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
-      .describe(`Seconds until it is stopped, at most ${MAX_WAIT_SEC}; 120 if unset`)
-      .optional(),
+    timeoutSec,
     take: z
       .array(chars(1, 4096))
       .max(20)

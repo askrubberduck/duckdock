@@ -16,10 +16,10 @@ import {
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
 
-import { asMachineId, asWorkspaceId } from '../ids.ts'
+import { asMachineId } from '../ids.ts'
 import { git } from './git.ts'
 import { cleanup, temp } from './hostd-harness.ts'
-import { lendDocker } from './lend-docker.ts'
+import { createLendBoxes } from './lend-boxes.ts'
 import { bring, forget, mark, sendEnv } from './lend-files.ts'
 import { createLendService, lendEngine } from './lend-service.ts'
 import { createMux } from './mux.ts'
@@ -30,17 +30,18 @@ import { socketEnd } from './splice.ts'
 const ready =
   !!process.env.SANDBOX_TESTS
   || (await dockerEngine({ id: '', engine: '', home: await temp(), beside: (n) => n }).state()).state === 'ready'
-const made: ReturnType<typeof lendDocker>[] = []
+const made: (() => Promise<void>)[] = []
 afterEach(cleanup)
-afterAll(() => Promise.all(made.map((e) => e.clear())))
+afterAll(() => Promise.all(made.map((clear) => clear())))
 
 async function pair() {
   const home = await temp(),
     machine = asMachineId(randomUUID())
   mkdirSync(join(home, 'tmp'), { recursive: true })
-  made.push(lendDocker({ source: machine, home }))
-  const allow = () => ({ memory: 1, cpus: 1, max: 1, network: true })
-  const service = createLendService({ home, redact: (x) => x, allow })
+  const lend = () => ({ on: true, from: [{ machine, name: 'server' }], memory: 1, cpus: 1, battery: true })
+  const boxes = createLendBoxes({ home, lend, log: () => {} })
+  made.push(boxes.engineOf(machine).clear)
+  const service = createLendService({ home, redact: (x) => x, boxes })
   let cut = () => {}
   const way = async () => {
     const l = createServer().listen(0, '127.0.0.1')
@@ -54,15 +55,15 @@ async function pair() {
     return m
   }
   let mux = await way()
-  const e = lendEngine({ url: '', open: async () => mux.open(), dir: (n) => `/srv/of ${n}` })
-  return { e, tmp: join(home, 'tmp'), cut: () => cut(), again: async () => void (mux = await way()) }
+  const e = lendEngine({ open: async () => mux.open(), dir: (n) => `/srv/of ${n}` })
+  return { e, boxes, machine, tmp: join(home, 'tmp'), cut: () => cut(), again: async () => void (mux = await way()) }
 }
 
 test.skipIf(!ready)(
   'an environment has its source’s network alone, and nothing of it outlives the connection',
   async () => {
     const [one, two] = await Promise.all([pair(), pair()])
-    const l = { memory: 1, cpus: 1, max: 1, network: true }
+    const { signal } = new AbortController()
     const sh = (cmd: string, ms = 30_000, signal?: AbortSignal) =>
       one.e.exec('a', ['sh', '-c', `${cmd} 2>&1`], { ms, signal })
     const here = Bun.serve({
@@ -72,8 +73,9 @@ test.skipIf(!ready)(
     })
     const at = `http://localhost:${here.port}`
     try {
-      await one.e.create('a', 'alpine:3.23', asWorkspaceId('w1'), l)
-      await one.e.up('a', l)
+      await one.e.place('a', 'app', signal)
+      await one.e.create('a', 'alpine:3.23')
+      await one.e.up('a')
       // its folder, its user, no right over the network
       const inside = await sh('pwd; id -u; grep CapEff /proc/self/status; ip route del local default dev lo')
       expect(inside.output).toMatch(/^\/srv\/of a\n1000\nCapEff:\s+0+\n.*not permitted/s)
@@ -102,14 +104,21 @@ test.skipIf(!ready)(
         (x) => (x.write('HTTP/1.0 200 OK\r\n\r\npart'), setTimeout(() => x.resetAndDestroy(), 300)),
       )
       await once(half.listen(0, '127.0.0.1'), 'listening')
-      await one.e.up('a', l) // a port that listens since then
+      await one.e.up('a') // a port that listens since then
       expect((await sh(`wget -qO- http://127.0.0.1:${(half.address() as AddressInfo).port}`)).code).not.toBe(0)
       half.close()
 
       // another source finds neither the box nor its image
-      expect(await two.e.boxes()).toEqual([])
-      expect(await two.e.labels('alpine:3.23')).toBeNull()
-      expect(await two.e.room('a')).toBeNull()
+      const theirs = two.boxes.engineOf(two.machine)
+      expect([await theirs.boxes(), await theirs.need('alpine:3.23'), await theirs.room('a')]).toEqual([
+        [],
+        'base',
+        null,
+      ])
+      // nor does anything run without a place, and max of them have one
+      await expect(two.e.up('a')).rejects.toThrow('has no place')
+      const second = one.e.place('b', 'app', signal)
+      expect(await Promise.race([second, Bun.sleep(300).then(() => 'waits')])).toBe('waits')
 
       // stopped by the source: all of the command ends, and the box works again
       const stop = new AbortController()
@@ -117,7 +126,7 @@ test.skipIf(!ready)(
       await Bun.sleep(500)
       stop.abort()
       expect(await long).toMatchObject({ code: null, timedOut: false })
-      await one.e.up('a', l)
+      await one.e.up('a')
       expect((await sh('wc -c <f; ps -o args | grep -c "[s]leep 777"')).output).toBe('3000000\n0\n')
 
       // the connection lost: the command fails at once and all in its box stops; then no network until the source is back
@@ -126,17 +135,23 @@ test.skipIf(!ready)(
       one.cut()
       expect(await lost).toBe('disconnected')
       await one.again()
-      const up = async () => (await one.e.boxes()).map((b) => b.up)
-      for (let i = 0; i < 50 && (await up())[0]; i++) await Bun.sleep(100)
-      expect(await up()).toEqual([false])
-      await one.e.up('a', l)
+      const rows = async () => (await one.boxes.list()).map((b) => `${b.from} ${b.project} ${b.name} ${b.state}`)
+      for (let i = 0; i < 50 && (await rows()).some((x) => !x.endsWith('stopped')); i++) await Bun.sleep(100)
+      expect(await rows()).toEqual(['server app a stopped'])
+      expect(await one.e.place('a', 'app', signal)).toMatchObject({ there: true })
+      await one.e.up('a')
       expect((await sh(`wget -qO- ${at}`)).output).toBe('source 0\n')
+      // the executor's human ends it: the command says so
+      const ended = sh('sleep 60').catch((e: Error) => e.message)
+      await Bun.sleep(500)
+      await expect(one.boxes.drop(one.machine, 'a')).rejects.toThrow('stop it first')
+      await one.boxes.stop(one.machine, 'a')
+      expect(await ended).toContain('stopped the command')
+      await one.e.remove('a')
+      expect(await one.boxes.list()).toEqual([])
     } finally {
       void here.stop(true)
-      await one.e.clear()
     }
-    expect(await one.e.boxes()).toEqual([])
-    expect(await one.e.labels('alpine:3.23')).toBeNull()
   },
   180_000,
 )
@@ -145,7 +160,7 @@ test.skipIf(!ready)(
 test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
   'what a command changed comes back, and nothing changed here is lost (%s)',
   async (image) => {
-    const { e, tmp } = await pair()
+    const { e, tmp, boxes, machine } = await pair()
     const dir = await temp(),
       aside = join(await temp(), 'aside')
     const w = (f: string, x: string) => (
@@ -153,8 +168,7 @@ test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
       writeFileSync(join(dir, f), x)
     )
     const r = (f: string, at = dir) => (existsSync(join(at, f)) ? readFileSync(join(at, f), 'utf8') : null)
-    const { signal } = new AbortController(),
-      l = { memory: 1, cpus: 1, max: 1, network: true }
+    const { signal } = new AbortController()
     const sh = async (cmd: string) => {
       const x = await e.exec('a', ['sh', '-c', `${cmd} 2>&1`], { ms: 30_000 })
       expect(x, x.output).toMatchObject({ code: 0 })
@@ -195,8 +209,9 @@ test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
       await mark(e, 'a', signal)
       return p
     }
-    await e.create('a', image, asWorkspaceId('w1'), l)
-    await e.up('a', l)
+    await e.place('a', 'app', signal)
+    await e.create('a', image)
+    await e.up('a')
     try {
       const p = await go()
       expect(await sh('cat .env .env.shared pkg/.env.local')).toBe('ignored\nshared\nuntracked\n')
@@ -267,7 +282,7 @@ test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
       expect(existsSync(join(far, 'file'))).toBe(false)
       expect(readdirSync(tmp)).toEqual([])
     } finally {
-      await e.clear()
+      await boxes.engineOf(machine).clear()
     }
   },
   120_000,

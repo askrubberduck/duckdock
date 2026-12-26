@@ -92,6 +92,7 @@ The panel refuses five kinds of calls (`REMOTE_DENIED` in `src/protocol/rpc.ts`,
   - the archive's pulls and restores;
   - the keepalive.
 - **Where a secret goes.** A device cannot set variables, MCP servers, or the address and key of a decision provider.
+  Nor can it choose the hosts that run commands for each other.
   It cannot add or edit a kit, or import a workspace. It cannot say how agents reach the trackers.
 - **The security line.** A device never reads a secret's value (`vault.get`, a host's archived `state.db`). It runs no
   command of its own choice (`session.shell`, `pty.*` with another argv). It still can send a message to an agent, and

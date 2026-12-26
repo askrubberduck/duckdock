@@ -73,6 +73,7 @@ export function workspaceHandlers({
     'artifact.reply': sessions.artifactReply,
     'url.ask': sessions.urlAsk,
     'sandbox.run': sessions.sandboxRun,
+    'remote.run': sessions.remoteRun,
     'sandbox.list': sessions.sandboxList,
     'sandbox.drop': sessions.sandboxDrop,
     'workspace.status': sessions.workspaceStatus,

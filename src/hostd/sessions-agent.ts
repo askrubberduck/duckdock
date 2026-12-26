@@ -55,6 +55,10 @@ type Port = {
 }
 
 // A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
+// What a chat's instructions say of the project's other host.
+const remoteRules = ({ host, commands }: { host: string; commands: string[] }) =>
+  `The human wants this project's long commands to run on the host ${host}, not here: use duckdock's remote_run tool for them.${commands.length ? ` These always go there: ${commands.map((c) => `\`${c}\``).join(', ')}, with other arguments too.` : ''} If ${host} does not answer, remote_run fails at once: decide then whether to run the command here, and say so.`
+
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, must, redact, broadcast } = cx
   const {
@@ -126,8 +130,9 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const labs = settings.nativeOn(s.workspace.projectId) && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
     // A command there takes minutes: only for an agent whose MCP client waits for it.
     const sandbox = mods().sandboxOn() && AGENT_TRAITS[s.agent].longMcp
+    const remote = !!mods().borrowed(s.workspace) && AGENT_TRAITS[s.agent].longMcp
     const screen = settings.screenOn() && settings.screen().agents
-    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox, screen)
+    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox, screen, remote)
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
 
@@ -210,7 +215,13 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         env: { ...browser, ...start.env },
-        instructions: [start.instructions, server && mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
+        instructions: [
+          start.instructions,
+          server && mods().boardRules(s.id),
+          server?.env?.DUCKDOCK_MCP_REMOTE && remoteRules(mods().borrowed(s.workspace)!),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
       })
       return factory(s.agent)({
         ...plain,

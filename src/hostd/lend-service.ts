@@ -6,16 +6,17 @@ import { join } from 'node:path'
 
 import { afterAnswer, rpcLine } from '../lines.ts'
 import { type LendAsk, lendAsk } from '../params-lend-schema.ts'
-import { HostError, type MachineId, type SandboxEngineState, type SandboxLimits } from '../protocol.ts'
+import { HostError, type MachineId, type SandboxEngineState } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { imageBytes, pullImage } from './image-pull.ts'
-import { type LendNeed, lendDocker } from './lend-docker.ts'
+import type { createLendBoxes } from './lend-boxes.ts'
+import type { LendNeed } from './lend-docker.ts'
 import type { LendFiles } from './lend-files.ts'
 import { NET_BASE, serveNet } from './lend-net.ts'
 import { limits } from './limits.ts'
 import { loopbackPorts } from './ports.ts'
 import { within } from './proc.ts'
-import type { SandboxBox, SandboxEngine, SandboxExec } from './sandbox-docker.ts'
+import type { SandboxExec } from './sandbox-docker.ts'
 import type { End } from './splice.ts'
 
 const MAX_LINE = 1 << 20
@@ -25,18 +26,11 @@ const text = new TextEncoder()
 // The answers of each op.
 type Answers = {
   state: SandboxEngineState
-  boxes: SandboxBox[]
-  stats: [string, { cpu: number; rss: number }][]
-  labels: Record<string, string> | null
+  place: { there: boolean }
   load: {}
   create: { need?: LendNeed; arch?: string }
   up: {}
-  down: {}
   remove: {}
-  room: number | null
-  commit: {}
-  prune: {}
-  clear: {}
   exec: SandboxExec
   out: {}
   net: {}
@@ -84,14 +78,16 @@ function taker(s: End) {
   }
 }
 
-// The executor's half. allow: what this machine's human gives one environment now.
-export function createLendService(o: { home: string; redact: (s: string) => string; allow: () => SandboxLimits }) {
-  // Docker's own isolation is enough here: this machine's human chose the sources.
-  const engines = new Map<MachineId, ReturnType<typeof lendDocker>>()
-  const engineOf = (source: MachineId) =>
-    engines.get(source) ?? engines.set(source, lendDocker({ source, home: o.home })).get(source)!
+// The executor's half.
+export function createLendService(o: {
+  home: string
+  redact: (s: string) => string
+  boxes: ReturnType<typeof createLendBoxes>
+}) {
+  const { allow, check, full } = o.boxes
   type Cx = {
-    e: ReturnType<typeof lendDocker>
+    source: MachineId
+    e: ReturnType<typeof o.boxes.engineOf>
     take: ReturnType<typeof taker>['take']
     cut: AbortSignal // the source went, or stopped this ask
     raw: (f: (s: End) => Promise<void>) => {} // after the answer the stream is f's
@@ -114,26 +110,36 @@ export function createLendService(o: { home: string; redact: (s: string) => stri
       const { error, ...s } = await e.state(true)
       return { ...s, ...(error && { error: o.redact(error) }) }
     },
-    boxes: (_, { e }) => e.boxes(),
-    stats: async ({ names }, { e }) => [...(await e.stats(names))],
-    labels: ({ image }, { e }) => e.labels(image),
+    async place({ name, project }, { source, cut, raw }) {
+      const { there, release } = await o.boxes.place(source, name, project, cut)
+      raw(async () => {
+        if (!cut.aborted) await new Promise((gone) => cut.addEventListener('abort', gone, { once: true }))
+        release()
+      })
+      return { there }
+    },
     load: ({ image, parts }, { e, take }) => ok(e.load(image, parts, take)),
-    async create({ name, image, workspace, dir }, { e }) {
+    async create({ name, image, dir }, { source, e }) {
+      check(source, name)
       const need = await e.need(image)
       if (need) return { need, arch: await e.arch() }
-      await e.create(name, image, workspace, o.allow(), dir)
+      await e.create(name, image, null, allow(), dir)
       return {}
     },
-    up: ({ name }, { e }) => e.up(name, o.allow()),
-    down: ({ name }, { e }) => ok(e.down(name)),
-    remove: ({ name }, { e }) => ok(e.remove(name)),
-    room: ({ name }, { e }) => e.room(name),
-    commit: ({ name, image, labels }, { e }) => ok(e.commit(name, image, labels)),
-    prune: ({ label, keep }, { e }) => ok(e.prune(label, keep)),
-    clear: (_, { e }) => ok(e.clear()),
-    async exec({ name, argv, stdin, op: _, ...x }, { e, take, cut }) {
-      if (stdin === undefined) return e.exec(name, argv, { ...x, signal: cut })
-      return spooled(take(stdin), (f) => e.exec(name, argv, { ...x, signal: cut, stdin: Bun.file(f) }))
+    async up({ name }, { source, e }) {
+      check(source, name)
+      await e.up(name, allow())
+      await full(source, name)
+      check(source, name)
+      return {}
+    },
+    remove: ({ name }, { source }) => ok(o.boxes.remove(source, name)),
+    async exec({ name, argv, stdin, op: _, ...x }, { source, e, take, cut }) {
+      check(source, name)
+      const run = (f?: string) => e.exec(name, argv, { ...x, signal: cut, ...(f && { stdin: Bun.file(f) }) })
+      const r = await (stdin === undefined ? run() : spooled(take(stdin), run))
+      if (!cut.aborted) check(source, name)
+      return r
     },
     out: ({ name, argv, dir, stdin }, { e, take, raw }) =>
       new Promise((answer, fail) => {
@@ -165,7 +171,8 @@ export function createLendService(o: { home: string; redact: (s: string) => stri
         }
         if (!left && a.op !== 'out' && a.op !== 'net' && a.op !== 'netImage') watch()
         const cx: Cx = {
-          e: engineOf(source),
+          source,
+          e: o.boxes.engineOf(source),
           async *take(n) {
             yield* take(n)
             if (a.op === 'exec') watch()
@@ -215,12 +222,16 @@ async function ask<O extends Op>(
 }
 export const lendState = (s: End) => ask(s, { op: 'state' }, { ms: limits.folderDialMs })
 
-// An executor's environments, as the source's engine: open gives a stream to it, dir is where a box's files lie.
-export function lendEngine(o: {
-  url: string
-  open: () => Promise<End>
-  dir: (box: string) => string
-}): SandboxEngine & LendFiles {
+// An executor's environments, for the source.
+export type LendEngine = LendFiles & {
+  // Waits for a place there, which the other calls need, until release or signal. there: the box is there already.
+  place(name: string, project: string, signal: AbortSignal): Promise<{ there: boolean; release: () => void }>
+  create(name: string, image: string): Promise<void>
+  up(name: string): Promise<void>
+  remove(name: string): Promise<void>
+}
+// open gives a stream to it, dir is where a box's files lie.
+export function lendEngine(o: { open: () => Promise<End>; dir: (box: string) => string }): LendEngine {
   const call = async <O extends Op>(a: Ask<O>, x?: Parameters<typeof ask>[2]) => ask(await o.open(), a, x)
   // The bytes after the answer.
   const raw = async (a: Ask<'net' | 'netImage'>) => {
@@ -239,16 +250,27 @@ export function lendEngine(o: {
     }
   }
   let making: Promise<unknown> = Promise.resolve() // one create at a time: two may need the same image
-  const self: SandboxEngine & LendFiles = {
-    url: o.url,
-    state: async () => lendState(await o.open()),
-    boxes: () => call({ op: 'boxes' }),
-    stats: async (names) => new Map(names.length ? await call({ op: 'stats', names }) : []),
-    labels: (image) => call({ op: 'labels', image }),
-    create(name, image, workspace) {
+  return {
+    async place(name, project, signal) {
+      const s = await o.open()
+      signal.addEventListener('abort', s.kill, { once: true })
+      if (signal.aborted) s.kill()
+      const a: Ask<'place'> = { op: 'place', name, project }
+      void s.write(text.encode(JSON.stringify(a) + '\n'))
+      const { there } = await new Promise<Answers['place']>((answered, fail) => {
+        const gone = () => fail(new HostError('disconnected', 'the host gave no answer'))
+        const read = afterAnswer(s.read, (r) => answered(r as Answers['place']))
+        read.next().then((x) => x.done && gone(), fail)
+      }).catch((e: unknown) => {
+        s.kill()
+        throw e
+      })
+      return { there, release: s.kill }
+    },
+    create(name, image) {
       const next = making.then(async () => {
         for (let was = ''; ;) {
-          const { need, arch = '' } = await call({ op: 'create', name, image, workspace, dir: o.dir(name) })
+          const { need, arch = '' } = await call({ op: 'create', name, image, dir: o.dir(name) })
           if (!need) return
           if (need === was) throw new Error(`the ${need === 'net' ? "network's image" : `image ${image}`} was not made`)
           was = need
@@ -275,20 +297,11 @@ export function lendEngine(o: {
         void made.closed.then(() => nets.get(name) === made && nets.delete(name))
       }
       await net.ports(await loopbackPorts())
-      return {}
-    },
-    async down(name) {
-      nets.get(name)?.kill()
-      await call({ op: 'down', name })
     },
     async remove(name) {
       nets.get(name)?.kill()
       await call({ op: 'remove', name })
     },
-    room: (name) => call({ op: 'room', name }),
-    commit: async (name, image, labels) => void (await call({ op: 'commit', name, image, labels })),
-    prune: async (label, keep) => void (await call({ op: 'prune', label, keep })),
-    clear: async () => void (await call({ op: 'clear' })),
     async out(name, argv, stdin, signal) {
       const s = await o.open()
       const late = AbortSignal.any([signal, AbortSignal.timeout(OUT_MS)])
@@ -316,5 +329,4 @@ export function lendEngine(o: {
       })
     },
   }
-  return self
 }

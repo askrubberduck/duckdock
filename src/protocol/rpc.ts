@@ -70,6 +70,7 @@ export const AGENT_METHODS = [
   'artifact.reply',
   'url.ask',
   'sandbox.run',
+  'remote.run',
   'screen.look',
   'screen.logs',
   'screen.open',

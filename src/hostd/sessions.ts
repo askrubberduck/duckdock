@@ -27,11 +27,13 @@ import type {
   WorkspaceId,
   ScreenAgents,
 } from '../protocol.ts'
+import type { PeerHost } from '../settings-schema.ts'
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow, QueuedRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
+import { createBorrow } from './sessions-borrow.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createFiles } from './sessions-files.ts'
 import { createPeers } from './sessions-peers.ts'
@@ -42,6 +44,7 @@ import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
 import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
+import type { End } from './splice.ts'
 import type { openTerms } from './terms.ts'
 import type { createTrackers } from './trackers.ts'
 import { mark } from './watchdog.ts'
@@ -55,7 +58,8 @@ type Mcp = {
     subagents?: false | 'start' | 'wait',
     sandbox?: boolean,
     screen?: false | ScreenAgents,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools
+    remote?: boolean,
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; sandbox: sandbox_run; screen: the screen_* tools; remote: remote_run
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -84,6 +88,7 @@ export type Deps = {
   done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
   // Remote Control's owner (remote.ts): an agent started, a link lost.
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
+  lender?: (to: PeerHost) => Promise<End> // a stream to a host that lends its power (lend-link.ts)
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -216,6 +221,8 @@ export type Ctx = Deps & {
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-sandbox.ts: the workspaces' sandboxes.
   sandboxOn(): boolean // sessions-agent.ts: the host has them on
+  borrowed(w: Workspace): { host: string; commands: string[] } | undefined // sessions-agent.ts: the host for its commands
+  borrowStop(id: SessionId): void // as sandboxStop, on that host
   sandboxStop(id: SessionId): void // sessions-peers.ts: the human stopped the chat's turn, its command there ends
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
@@ -250,7 +257,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'lender'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -268,6 +275,7 @@ export function createSessions({
   remote,
   done = () => {},
   held = false,
+  lender,
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
@@ -281,6 +289,7 @@ export function createSessions({
     usage,
     mcp,
     remote,
+    lender,
     done,
     down: false,
     broadcast: (m, p, clients) => {
@@ -323,6 +332,7 @@ export function createSessions({
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
   const { api: sandbox, sandboxSweep, ...sb } = createSandbox(deps, mods)
+  const { api: borrow, borrowSweep, ...bo } = createBorrow(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -334,6 +344,7 @@ export function createSessions({
     ...diff,
     ...artifacts,
     ...sandbox,
+    ...borrow,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
@@ -345,7 +356,7 @@ export function createSessions({
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...sb }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...sb, ...bo }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).
@@ -363,6 +374,7 @@ export function createSessions({
   sweepLimits(life, held)
   diffSweep(life)
   sandboxSweep(life)
+  borrowSweep(life)
   return api
 }
 

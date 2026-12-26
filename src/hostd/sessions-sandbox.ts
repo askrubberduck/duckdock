@@ -27,7 +27,17 @@ import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
 import { dockerEngine, type SandboxBox, type SandboxEngine, sha } from './sandbox-docker.ts'
 import { hasTree, locksOf, send, take } from './sandbox-files.ts'
-import { boxStates, createCalls, fill, orAbort, partsNow, setupIn, shell, stillGood } from './sessions-box.ts'
+import {
+  boxStates,
+  createCalls,
+  fill,
+  orAbort,
+  partsNow,
+  setupIn,
+  shell,
+  type State,
+  stillGood,
+} from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 export function createSandbox(cx: Deps, mods: () => Ctx) {
@@ -57,7 +67,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   const setUsed = (l: string[]) =>
     l.length ? writeFileSync(usedFile, l.map((x) => `${x}\n`).join('')) : rmSync(usedFile, { force: true })
 
-  const states = boxStates(dir)
+  const states = boxStates<State>(dir)
 
   const complain = (err: unknown) => console.error(`duckdock hostd: sandboxes: ${errorHead(err, (x) => redact(x))}`)
 
