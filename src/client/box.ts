@@ -156,6 +156,11 @@ async function reach(call: Call, source: string, to: PeerHost) {
       await new Promise((r) => setTimeout(r, AGAIN_MS))
     }
 }
+// This machine calls the other hosts by the names it has for them, and none calls it. Of two others the chat's calls.
+async function peerOf(call: Call, h: string): Promise<PeerHost> {
+  const l = await call(h, 'box.list', {})
+  return { machine: l.machine, name: h === 'local' ? l.hostname : h, ...(h !== 'local' && { host: h }) }
+}
 // f with the choice that pick means for a chat of source, once it can work: the other host lets source in (the human's
 // pick is the grant), answers it, and has the engine. If any of it or f fails, a grant made here is taken back.
 export async function withBox<T>(
@@ -173,13 +178,9 @@ export async function withBox<T>(
     undo = async () => {}
   if (typeof to === 'object') host = to
   else {
-    const peer = async (h: string) => {
-      const l = await call(h, 'box.list', {})
-      return { machine: l.machine, name: h === 'local' ? l.hostname : h }
-    }
-    const [me, there] = await Promise.all([peer(source), peer(to)])
-    // This machine calls the other hosts by the names it has for them, and none calls it. Of two others the chat's calls.
-    host = { ...there, ...(to !== 'local' && { host: to }) }
+    const [{ machine, name }, there] = await Promise.all([peerOf(call, source), peerOf(call, to)]),
+      me = { machine, name }
+    host = there
     const { fresh } = await call(to, 'box.grant', { from: { ...me, ...(to === 'local' && { host: source }) } })
     if (fresh) undo = async () => void (await call(to, 'box.revoke', { machine: me.machine }))
   }
@@ -190,4 +191,20 @@ export async function withBox<T>(
     await undo().catch(() => {}) // that host sweeps nothing here: the chat's error matters more
     throw e
   }
+}
+// The same for an automation, which runs on each of sources: all of them get through to the host, or the pick fails. The
+// choice names it even if it is one of them: the automation's other hosts, those away too, need it (hostd's boxOf).
+export async function withBoxOn<T>(
+  call: Call,
+  sources: string[],
+  pick: BoxPick & { to: string | PeerHost },
+  f: (box: BoxChoice) => Promise<T>,
+): Promise<T> {
+  if (!sources.length) throw new HostError('disconnected', t('auto.noHost'))
+  const host = typeof pick.to === 'string' ? await peerOf(call, pick.to) : pick.to
+  const all = sources.reduceRight(
+    (next, source) => () => withBox(call, source, pick, next),
+    () => f({ host, ...(pick.sandbox && { sandbox: true }) }),
+  )
+  return all()
 }

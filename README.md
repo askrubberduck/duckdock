@@ -194,7 +194,10 @@ gives its processor, memory and disk. A command never uses the network of that h
 - The code in a sandbox can use the internet, so it can send the repository's content out. If you do not want that, turn
   the internet off in the settings of the host that runs it.
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
-- Your choice of another host lets the chat's host run commands there. This ends when no chat uses that host.
+- Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
+  host.
+- An automation has the same choice for its command and for its new chat. A command runs in a new container, which goes
+  when the run ends.
 - A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
   not `[scripts.setup]`:
 

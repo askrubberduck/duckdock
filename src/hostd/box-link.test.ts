@@ -6,20 +6,25 @@ import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { asAutomationId } from '../ids.ts'
 import {
   ALIVE,
+  type Automation,
   HostError,
   type BoxEngineState,
   type BoxList,
   type BoxRun,
   type LibraryState,
   type MachineId,
+  type Project,
+  type Result,
   type Session,
   type Workspace,
 } from '../protocol.ts'
-import type { BoxChoice } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { setEnv, sh } from '../test-hostd.ts'
 import { boxDocker } from './box-docker.ts'
+import { git } from './git.ts'
 import { agent, cleanup, client, repo, servers, temp, until } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { createMux } from './mux.ts'
@@ -132,7 +137,7 @@ async function chats(files: Record<string, string>, setting: object = {}) {
   const a = agent('held'),
     server = await hostd('server', a.factory),
     mac = await hostd('mac')
-  const p = await server.c.call('project.add', { path: await repo(files) })
+  const p = await server.c.call<Project>('project.add', { path: await repo(files) })
   await server.c.call('settings.setLocal', { project: p.id, patch: { sandbox: setting } })
   const w = await server.c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
   const chat = async (more: object = {}) => {
@@ -152,12 +157,18 @@ async function chats(files: Record<string, string>, setting: object = {}) {
           .catch((e: HostError) => `${e.kind}: ${e.message}`),
     }
   }
-  return { server, mac, w, chat }
+  return { server, mac, p, w, chat }
 }
+const ORIGIN = 'https://example.com/team/app.git'
+const automation = (host: PeerHost, script: string): Automation => ({
+  ...{ id: asAutomationId(crypto.randomUUID()), name: 'n', on: true, sources: [], hosts: { kind: 'all' } },
+  places: [{ kind: 'repo', origin: ORIGIN }],
+  action: { kind: 'run', exec: { scripts: [script] }, host },
+})
 const lets = async (h: Hostd) => (await h.c.call<BoxList>('box.list', {})).from.map((x) => x.machine)
 
 // The break: one chat's return to its own host cuts another one's commands, or a grant that nobody uses stays.
-test('a host is let go once no chat picks it', async () => {
+test('a host is let go once no chat and no automation picks it', async () => {
   const { server, mac, chat } = await chats({ 'a.txt': '1\n' })
   await grant(mac, server.id, 'server')
   await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way')
@@ -167,7 +178,11 @@ test('a host is let go once no chat picks it', async () => {
   expect((await one.box({})).box).toBeUndefined()
   await Bun.sleep(limits.boxTickMs * 3)
   expect(await lets(mac)).toEqual([server.id])
+  await server.c.call('automation.sync', { automations: [automation(host, 'true')] })
   await server.c.call('session.configure', { session: two.id, box: { sandbox: true } })
+  await Bun.sleep(limits.boxTickMs * 3)
+  expect(await lets(mac)).toEqual([server.id])
+  await server.c.call('automation.sync', { automations: [] })
   await until(async () => !(await lets(mac)).length, 10_000, 'the server gave it up')
 }, 60_000)
 
@@ -204,7 +219,7 @@ test.skipIf(!docker)(
   'box_run on another host: the chat’s files and .env go there, and a lost command is not run again',
   async () => {
     const setup = { image: 'alpine:3.23', setup: 'echo ran >>setups' }
-    const { server, mac, w, chat } = await chats({ 'a.txt': '1\n', '.gitignore': 'setups\n.env\n' }, setup)
+    const { server, mac, p, w, chat } = await chats({ 'a.txt': '1\n', '.gitignore': 'setups\n.env\n' }, setup)
     const file = (f: string) => readFileSync(join(w.dir, f), 'utf8')
     writeFileSync(join(w.dir, 'a.txt'), '2\n')
     writeFileSync(join(w.dir, '.env'), 'KEY=1\n')
@@ -212,11 +227,39 @@ test.skipIf(!docker)(
     const open = await chat()
     expect(await open.run('true')).toStartWith("refused: this chat's commands run on its own host")
     await open.box({ host })
+    // an automation's command goes there too, and never to its own host instead
+    await git(p.path, ['remote', 'add', 'origin', ORIGIN])
+    writeFileSync(join(p.path, '.env'), 'KEY=2\n')
+    const look = { command: 'pwd; cat .env setups; grep -c manual "$DUCKDOCK_EVENT"; touch made' }
+    await server.c.call('settings.labs', { board: true, artifacts: true, automations: true })
+    await server.c.call('settings.setLocal', {
+      project: p.id,
+      patch: { sandbox: setup, scripts: { run: { look } } },
+    })
+    const a = automation(host, 'look')
+    await server.c.call('automation.sync', { automations: [a] })
+    const ran = async (n: number) => {
+      await server.c.call('automation.run', { id: a.id })
+      const runs = async () => (await server.c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })).runs
+      return until(async () => (await runs()).filter((r) => r.endedAt)[n - 1] && (await runs())[0], 60_000, 'the run')
+    }
+    const cut = { state: 'error', note: 'no connection to mac: the command did not run' }
+    expect(await ran(1)).toMatchObject(cut)
+    const talk: Automation = {
+      ...a,
+      action: { kind: 'chat', prompt: 'p', agent: 'claude', permission: 'bypass', host },
+    }
+    await server.c.call('automation.sync', { automations: [talk] })
+    const { state, session } = await ran(2)
+    expect([state, session]).toEqual(['error', undefined])
+    await server.c.call('automation.sync', { automations: [a] })
     expect(await open.run('true')).toStartWith('disconnected: no connection to mac: the command did not run')
     await mac.c.call('settings.setHost', { patch: { box: { memory: 1, max: 2, battery: true } } })
     await grant(mac, server.id, 'server')
     await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
     try {
+      expect(await ran(3)).toMatchObject({ state: 'ok', note: `${p.path}\nKEY=2\nran\n1` })
+      expect([existsSync(join(p.path, 'made')), (await mac.c.call<BoxList>('box.list', {})).boxes]).toEqual([false, []])
       const cmd = 'pwd; cat a.txt .env setups; echo 3 >a.txt; mkdir dist; echo x >dist/x; exit 3'
       expect(await open.run(cmd)).toMatchObject({
         ...{ state: 'done', host: 'mac', sandbox: false, code: 3 },

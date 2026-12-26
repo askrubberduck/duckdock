@@ -1012,8 +1012,10 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
   - A GitHub or GitLab event takes projects on one host, and a chat can reply with a comment: a switch under the task box,
     off by default, with whose account it is from.
   - What to do starts with the action as a `Seg`. The task box is a chat composer's: the glyph or ⇧Tab turns plan mode
-    on (off by default), and the model and permission chips are under the text. A command has the switch "In a sandbox":
-    its hint says what the command loses.
+    on (off by default), and the model and permission chips are under the text. Where the
+    commands run is the box chip (`BoxChip`), for a project only: a new chat has it beside them, a command under its
+    scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
+    the choice costs. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none

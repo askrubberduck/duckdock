@@ -27,7 +27,7 @@ import {
 } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { quote } from '../shell-words.ts'
-import { type BoxAt, type BoxPort, boxPort } from './box-ask.ts'
+import { type BoxAt, type BoxPort, boxPort, boxState } from './box-ask.ts'
 import { type BoxExec, sha } from './box-docker.ts'
 import { hasTree, locksOf, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
 import { readsOnly } from './db.ts'
@@ -172,8 +172,8 @@ function createCalls() {
   return { runs, call }
 }
 
-// A command in an automation's sandbox: with env, within ms.
-export type InSandbox = (command: string, ms: number, env: Record<string, string>) => Promise<BoxExec>
+// A command in an automation's container: with env, within ms.
+export type InBox = (command: string, ms: number, env: Record<string, string>) => Promise<BoxExec>
 
 export function createSessionBox(cx: Deps, mods: () => Ctx) {
   const { db, home, must, settings, redact } = cx
@@ -195,13 +195,21 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
 
   const { runs, call } = createCalls()
   const ports = new Map<string, BoxPort>()
+  const streamTo = async (to?: PeerHost) => {
+    if (!cx.boxes) throw new HostError('disconnected', 'this host runs no containers')
+    return cx.boxes(to)
+  }
   const portOf = (to?: PeerHost) => {
     const k = to ? `${to.machine} ${to.host ?? ''}` : ''
-    const open = async () => {
-      if (!cx.boxes) throw new HostError('disconnected', 'this host runs no containers')
-      return cx.boxes(to)
-    }
-    return ports.get(k) ?? ports.set(k, boxPort(open)).get(k)!
+    return (
+      ports.get(k)
+      ?? ports
+        .set(
+          k,
+          boxPort(() => streamTo(to)),
+        )
+        .get(k)!
+    )
   }
   const choiceOf = (s: Session): BoxChoice | undefined => db.sessionOpts(s.id).box
   // Its command reaches this host's network, with no ask of the agent's: never for a chat that only reads.
@@ -307,16 +315,22 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       return "this chat's edits are asked for: print the file with the command and write it with your own edit tool"
     return null
   }
-  const lost = (to: PeerHost, sandbox: boolean, ran: boolean) => {
+  // alone: no command goes to this host instead
+  const lost = (to: PeerHost, alone: boolean, ran: boolean) => {
     const why = ran
       ? 'the command stopped there, and duckdock does not run it again'
-      : sandbox
+      : alone
         ? 'the command did not run. Do not run it with your own shell: tell the human'
         : 'the command did not run. Decide yourself whether to run it with your own shell on this host, and say so'
     return new HostError('disconnected', `no connection to ${to.name}: ${why}`)
   }
 
+  const left = new Set<BoxAt>() // the containers of runs that ended with no way to their host
   const api = {
+    // Whether the other host answers, before an automation makes a chat for it.
+    async boxReach(c: BoxChoice) {
+      if (c.host) await boxState(await streamTo(c.host))
+    },
     async boxRun(p: Params<'box.run'>): Promise<Result<'box.run'>> {
       const s = must(mods().caller(p.token))
       const c = choiceOf(s)
@@ -379,7 +393,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
             ...(held.length && { held: some(held) }),
           }
         } catch (err) {
-          if (to && isKind(err, 'disconnected') && !signal.aborted) throw lost(to, sandbox, run.at === 'run')
+          if (to && isKind(err, 'disconnected') && !signal.aborted)
+            throw lost(to, sandbox || !!db.sessionOpts(s.id).automation, run.at === 'run')
           throw err
         } finally {
           release()
@@ -387,9 +402,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       })
     },
 
-    // An automation's run (automation-actions.ts): f in a new sandbox here with the project's files as git sees them now.
-    // It goes as f ends, with all that f changed.
-    async sandboxOnce<T>(p: Project, f: (box: InSandbox) => Promise<T>): Promise<T> {
+    // An automation's run (automation-actions.ts): f in a new container where c says, with the project's files as git sees
+    // them now. It goes as f ends, with all that f changed.
+    async boxOnce<T>(p: Project, c: BoxChoice, f: (box: InBox) => Promise<T>): Promise<T> {
       const name = `auto${randomBytes(8).toString('hex')}`
       const w: Workspace = {
         id: asWorkspaceId(name),
@@ -402,25 +417,31 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         baseBranch: null,
       }
       mods().holdsHome(w)
-      const port = portOf(),
-        b = port.at(name, { dir: WORK, sandbox: true })
-      const run: Run = { box: name, ctl: new AbortController(), at: 'queue', late: false },
+      const to = c.host,
+        sandbox = !!c.sandbox,
+        port = portOf(to),
+        b = port.at(name, { dir: sandbox ? WORK : p.path, sandbox })
+      const run: Run = { box: name, to, ctl: new AbortController(), at: 'queue', late: false },
         { signal } = run.ctl
       runs.add(run)
       let release = () => {}
       try {
-        const got = await port.place({ name, project: p.name || p.id, sandbox: true }, signal)
+        const got = await port.place({ name, project: p.name || p.id, sandbox }, signal)
         release = got.release
         run.at = 'prepare'
-        await prepare(port, b, name, w, { there: false, signal })
+        await prepare(port, b, name, w, { there: false, to, signal })
         run.at = 'run'
         return await f(async (command, ms, env) => {
           const r = await b.exec(shell(command), { env, ms, signal })
           signal.throwIfAborted()
           return r
         })
+      } catch (err) {
+        if (!to || !isKind(err, 'disconnected') || signal.aborted) throw err
+        const what = run.at === 'run' ? 'the command stopped there' : 'the command did not run'
+        throw new HostError('disconnected', `no connection to ${to.name}: ${what}`)
       } finally {
-        await b.remove().catch(complain) // this host's sweep takes it then
+        await b.remove().catch(() => left.add(b)) // the sweep tries again
         drop(name)
         release()
         runs.delete(run)
@@ -428,7 +449,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     },
   }
 
-  // What a workspace that is gone left here, and the hosts that no chat picks any more: each lets this one go.
+  // What a workspace that is gone left here, and the hosts that no chat and no automation picks any more: each lets this
+  // one go.
+  const picked = () => [...db.boxHosts(), ...cx.boxPicks()]
   const use = (to: PeerHost) => {
     const { used = [] } = db.settings('boxHosts')
     if (used.some((x) => x.machine === to.machine && x.host === to.host)) return
@@ -442,8 +465,13 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         w = ws && db.workspace(ws)
       if ((!w || w.archivedAt) && ![...runs].some((r) => r.box === k)) drop(k)
     }
-    const picks = (m: MachineId) => db.boxHosts().some((x) => x.machine === m)
-    db.boxHosts().forEach(use) // a chat that came back from the archive too
+    for (const b of left)
+      await b.remove().then(
+        () => left.delete(b),
+        () => {},
+      )
+    const picks = (m: MachineId) => picked().some((x) => x.machine === m)
+    picked().forEach(use) // a chat that came back from the archive too
     for (const to of db.settings('boxHosts').used ?? []) {
       const { machine } = to
       if (picks(machine) || asked.get(machine) || [...runs].some((r) => r.to?.machine === machine)) continue

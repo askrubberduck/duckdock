@@ -18,6 +18,7 @@ import {
 } from '../protocol.ts'
 import { cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './automation-when.ts'
 import { autoLine, placesText, type Repo } from './automations.ts'
+import { type BoxPick, boxPickName } from './box.ts'
 import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
 
@@ -48,7 +49,7 @@ export type AutoForm = {
   plan: boolean
   reply: boolean
   exec: ExecForm
-  sandbox: boolean
+  box: BoxPick // where its commands run
   session: SessionId | null
   check: ExecForm | null
 }
@@ -79,7 +80,7 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   plan: false,
   reply: false,
   exec: NO_EXEC,
-  sandbox: false,
+  box: {},
   session: null,
   check: null,
 })
@@ -119,7 +120,8 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       slot: slotOf(x),
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
-    ...(x.kind === 'run' && { exec: execForm(x.exec), sandbox: !!x.sandbox }),
+    ...(x.kind === 'run' && { exec: execForm(x.exec) }),
+    ...((x.kind === 'run' || x.kind === 'chat') && { box: { to: x.host, sandbox: x.sandbox } }),
     ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
     check: a.check ? execForm(a.check) : null,
   }
@@ -152,9 +154,18 @@ export const tellsEvent = (f: Pick<AutoForm, 'source' | 'act' | 'text'>) =>
 // Whether the scripts are what runs: a folder can hold a project of its own, so those that it has stay till taken off.
 export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
   place === 'repo' || (place === 'folder' && !x.command.trim() && x.scripts.length > 0)
-// A sandbox gets the files that git sees, so only a repository can run in one. The switch keeps its place meanwhile.
-export const inSandbox = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'sandbox'>) =>
-  f.sandbox && f.act === 'run' && placeOf(f) === 'repo'
+// A container gets the files that git sees, so only a repository's commands go into one, and a chat's need an agent that
+// can call it. The form keeps the pick meanwhile.
+export const canBox = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot'>) =>
+  placeOf(f) === 'repo' && (f.act === 'run' || (f.act === 'chat' && AGENT_TRAITS[f.slot.agent].longMcp))
+export const boxOf = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot' | 'box'>): BoxPick =>
+  canBox(f) ? f.box : {}
+// Whether an edit leaves alone where the commands run, and for which hosts and places.
+export const sameBox = (a: Automation, b: Automation) => {
+  const of = ({ action: x, hosts, places }: Automation) =>
+    JSON.stringify([hosts, places, (x.kind === 'run' || x.kind === 'chat') && [x.host, !!x.sandbox]])
+  return of(a) === of(b)
+}
 // was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
 export function automationOf(f: AutoForm, was?: Automation): Automation | { lacks: MsgKey } {
   const text = f.text.trim(),
@@ -187,6 +198,9 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     || (f.act === 'run' ? !run && 'auto.f.exec' : f.act !== 'ticket' && !text && 'auto.f.task')
     || (!!f.check && !check && 'auto.f.check')
   if (lacks) return { lacks }
+  // a host that the human has just picked has no address yet: its save finds that (automation-reads.ts)
+  const { to, sandbox } = boxOf(f),
+    box = { ...(typeof to === 'object' && { host: to }), ...(sandbox && { sandbox }) }
   const { agent, model, effort, fast } = f.slot,
     options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options
   const a = {
@@ -212,18 +226,22 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
             ...(effort && { effort }),
             ...(fast && { fast }),
             ...(options && { options }),
+            ...box,
           }
         : f.act === 'send'
           ? { kind: 'send', session: f.session!, text }
           : f.act === 'run'
-            ? { kind: 'run', exec: run!, ...(inSandbox(f) && { sandbox: true }) }
+            ? { kind: 'run', exec: run!, ...box }
             : { kind: 'ticket', title: f.title.trim(), body: text },
   } satisfies Omit<Automation, 'name'>
   return { ...a, name: f.name.trim() || autoName(a) }
 }
 
 // One sentence of what will happen, under the form.
-export function sumText(a: Automation, o: { hosts: string; repos: readonly Repo[]; chat?: string }): string {
+export function sumText(
+  a: Automation,
+  o: { hosts: string; repos: readonly Repo[]; chat?: string; box: BoxPick },
+): string {
   if (!a.on) return t('auto.sum.off')
   const { action: x } = a,
     act =
@@ -238,13 +256,14 @@ export function sumText(a: Automation, o: { hosts: string; repos: readonly Repo[
               : t('auto.sum.command'),
     [s] = a.sources,
     onPr = x.kind === 'chat' && !x.plan && s?.kind === 'forge' && isPrEvent(s.event) && s.event !== 'pr-merged',
-    what =
-      x.kind === 'run' && x.sandbox
-        ? t('auto.sum.sandbox', { what: act })
-        : onPr
-          ? t('auto.sum.onPr', { what: act })
-          : act
-  return [t('auto.sum.line', { when: scheduleText(a), what }), placesText(a, o.repos), o.hosts]
+    what = onPr ? t('auto.sum.onPr', { what: act }) : act,
+    box = boxPickName(o.box, '')
+  return [
+    t('auto.sum.line', { when: scheduleText(a), what }),
+    box && `${t('box.on')} ${box}`,
+    placesText(a, o.repos),
+    o.hosts,
+  ]
     .filter(Boolean)
     .join(' · ')
 }

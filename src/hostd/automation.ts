@@ -19,7 +19,7 @@ import {
   type Schedule,
   type Session,
 } from '../protocol.ts'
-import { type ActionDeps, createActions, Skip } from './automation-actions.ts'
+import { type ActionDeps, boxOf, createActions, Skip } from './automation-actions.ts'
 import { createRunChats } from './automation-chats.ts'
 import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
@@ -182,6 +182,8 @@ export function createAutomations(
     // ponytail: a command under way goes on without hostd, as a factory check does (one in a sandbox stops); its run
     // reads unknown after.
     stop: () => void (down = true),
+    // Off or on: the human's word for the host holds as long as the automation is here.
+    boxHosts: () => store.all().flatMap(({ spec }) => boxOf(spec.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.
     forget() {
       for (const { spec } of store.all()) store.remove(spec.id)
@@ -198,6 +200,7 @@ export function createAutomations(
             was.delete(spec.id)
             const same = !!k?.spec.on && spec.on && JSON.stringify(k.spec.sources) === JSON.stringify(spec.sources)
             store.put({ spec, since: k && same ? k.since : now })
+            sessions.boxPicked(boxOf(spec.action, o.machine()))
             if (!same) store.unlook(spec.id)
           }
           for (const id of was.keys()) store.remove(id)

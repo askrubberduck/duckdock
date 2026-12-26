@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asMachineId } from '../ids.ts'
 import { HostError } from '../protocol.ts'
-import { withBox } from './box.ts'
+import { withBox, withBoxOn } from './box.ts'
 import type { Client } from './types.ts'
 
 // Two hosts of this client, local and devbox; check: what the chat's host hears from the other one.
@@ -55,6 +55,16 @@ test('a choice that fails takes back the access it gave, and no other', async ()
   const three = hosts(ready)
   await expect(pick(three, async () => bad())).rejects.toThrow('no')
   expect(three.revoked()).toHaveLength(1)
+  // an automation's hosts get in together or not at all; the picked one among them needs no way to itself
+  const four = hosts(ready)
+  const on = (h: typeof four, f: (x: unknown) => Promise<unknown>) =>
+    withBoxOn(h.call, ['local', 'devbox', 'web'], { to: 'devbox' }, f)
+  expect(await on(four, async (x) => x)).toMatchObject({ host: { host: 'devbox' } })
+  expect(four.did.filter(([, m]) => m === 'box.grant')).toHaveLength(2)
+  const alone = await withBoxOn(four.call, ['devbox'], { to: 'devbox' }, async (x) => x) // its others are away
+  expect(alone.host?.host).toBe('devbox')
+  await expect(on(four, async () => bad())).rejects.toThrow('no')
+  expect(four.revoked()).toEqual(['web', 'local'].map((h) => ['devbox', { machine: asMachineId(`${h}-id`) }]))
   const gvisor = hosts(() => ({ state: 'gvisor' }))
   await expect(withBox(gvisor.call, 'local', { to: 'devbox', sandbox: true }, async () => {})).rejects.toThrow('gVisor')
   expect(gvisor.revoked()).toHaveLength(1)

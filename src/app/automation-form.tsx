@@ -7,12 +7,14 @@ import {
   type AutoForm,
   automationOf,
   autoName,
+  boxOf,
   byScripts,
+  canBox,
   canReply,
   gitSource,
-  inSandbox,
   oneHost,
   placeOf,
+  sameBox,
   type Source,
   SOURCES,
   sumText,
@@ -21,6 +23,7 @@ import {
 import { autoActs, type Automations, useForgeItems } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
 import { hostsText, itemRef, placeText, type Repo, sameRepo } from '../client/automations.ts'
+import { type BoxPick, boxPickName } from '../client/box.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
 import { loginName } from '../client/native.ts'
 import { readHost } from '../client/scope.ts'
@@ -43,8 +46,9 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { BoxChip } from './box-chip.tsx'
 import { Link } from './markdown.tsx'
-import { ModelMenu } from './models.tsx'
+import { lab, ModelMenu } from './models.tsx'
 import {
   hasReviewer,
   PermChip,
@@ -108,8 +112,6 @@ export function AutomationForm({
   const [err, setErr] = useState('')
   const put = (x: Partial<AutoForm>) => setF((y) => ({ ...y, ...x }))
   const when = (x: Partial<When>) => put({ when: { ...f.when, ...x } })
-  const whole = automationOf(f, was),
-    lacks = 'lacks' in whole ? whole.lacks : undefined
   const timed = f.source === 'schedule',
     git = f.source === 'forge',
     times = useTimes(client, cronOf(f.when), f.tz)
@@ -149,6 +151,13 @@ export function AutomationForm({
   const ids = f.hosts.kind === 'machines' ? f.hosts.ids : [],
     many = f.hosts.kind !== 'machines' || (several && !oneHost(f)),
     hostPick: Many | MachineId | '' = many ? f.hosts.kind : (ids[0] ?? '')
+  // Where its commands run: a host by its name here, if this client has it, and none if it is the automation's one.
+  const { to: had, sandbox } = boxOf(f),
+    to = typeof had === 'object' ? (machines.find((m) => m.id === had.machine)?.host ?? had) : had,
+    own = !many && machines.find((m) => m.id === ids[0])?.host === to,
+    box: BoxPick = { to: own ? undefined : to, sandbox }
+  const whole = automationOf({ ...f, box }, was),
+    lacks = 'lacks' in whole ? whole.lacks : undefined
   const setHosts = (v: Many | MachineId | '') => {
     const kind = MANY.find((k) => k === v),
       one = machines.find((m) => m.id === v) // none: the one not connected, picked already
@@ -222,12 +231,18 @@ export function AutomationForm({
       </span>
     )
   }
+  const up = (host: string) => state.hosts.some((h) => h.name === host && h.connected)
   const save = () => {
     if ('lacks' in whole || busy) return
     setBusy(true)
     setErr('')
+    // Each save lets in the hosts that work now. While the other host is away, an edit of the rest keeps the choice.
+    const kept = automationOf(f, was),
+      same = was && !was.draft && !('lacks' in kept) && sameBox(kept, was),
+      on = doing.map((m) => m.host).filter(up),
+      skip = same && !(on.length && typeof box.to === 'string' && up(box.to))
     autoActs(client.call)
-      .put(whole)
+      .put(skip && box.to ? kept : whole, box.to && !skip ? { pick: { to: box.to, sandbox }, on } : undefined)
       .then(
         () => (close(), saved(whole.id)),
         (e) => (setErr(msg(e)), setBusy(false)),
@@ -260,6 +275,16 @@ export function AutomationForm({
         onChange={(e) => set({ ...x, command: e.target.value })}
       />
     )
+  const boxChip = (
+    <BoxChip
+      call={client.call}
+      source={many ? t('auto.f.boxOwn') : at}
+      agent={f.act === 'run' ? 'claude' : f.slot.agent}
+      pick={box}
+      set={(box) => put({ box })}
+      auto={{ hosts: lab('boxes') || box.to ? state.hosts : [] }}
+    />
+  )
   return (
     <Dialog
       className="au-form"
@@ -506,17 +531,7 @@ export function AutomationForm({
         {f.act === 'run' ? (
           <>
             <div className="au-ctl">{exec(f.exec, (exec) => put({ exec }), t('auto.f.exec'))}</div>
-            <label className="au-on">
-              <Switch
-                checked={inSandbox(f)}
-                disabled={place !== 'repo'}
-                onChange={() => put({ sandbox: !f.sandbox })}
-              />
-              {t('auto.f.sandbox')}
-            </label>
-            {(inSandbox(f) || place !== 'repo') && (
-              <p className="xs muted">{t(place === 'repo' ? 'auto.f.sandboxNote' : 'auto.f.sandboxRepo')}</p>
-            )}
+            {canBox(f) ? boxChip : <p className="xs muted">{t('auto.f.boxRepo')}</p>}
           </>
         ) : (
           <div className={`dock-comp au-task${plan?.on ? ' plan' : ''}`}>
@@ -546,9 +561,21 @@ export function AutomationForm({
                   set={(v) => v && put({ permission: v })}
                   reviewer={reviewer}
                 />
+                {place === 'repo' && (lab('boxes') || box.to || box.sandbox) && boxChip}
               </div>
             )}
           </div>
+        )}
+        {(box.to || box.sandbox) && (
+          <p className="xs muted">
+            {[
+              f.act === 'run' && t('auto.f.boxCopy'),
+              t(box.sandbox ? 'auto.f.boxClosed' : 'auto.f.boxOpen', { host: boxPickName({ to: box.to }, at) }),
+              many && box.to && state.hosts.some((h) => !h.connected) && t('auto.f.boxAway'),
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          </p>
         )}
         {canReply(f) && (
           <label className="au-on">
@@ -612,6 +639,7 @@ export function AutomationForm({
                   hosts: hostsText(whole, machines, groups),
                   repos,
                   chat: chat?.s.title,
+                  box,
                 }))}
         </span>
         <button

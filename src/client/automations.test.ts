@@ -29,9 +29,11 @@ const base = (x: Partial<Automation>): Automation => ({
 // An edit that changes nothing must save what was there: a part that the form lost would change what runs, or where.
 test('the form gives back every kind of automation whole', () => {
   const prompt = { kind: 'chat', prompt: 'p', agent: 'codex', permission: 'ask', plan: true } as const
+  const host = { machine: asMachineId(crypto.randomUUID()), name: 'devbox', host: 'devbox' }
   const all = [
     base({}),
-    base({ action: { kind: 'run', exec: { scripts: ['test'] }, sandbox: true } }),
+    base({ action: { kind: 'run', exec: { scripts: ['test'] }, sandbox: true, host } }),
+    base({ action: { ...prompt, sandbox: true } }),
     base({ check: { scripts: ['new-pr'] }, action: { ...prompt, model: 'm', effort: 'high', fast: true } }),
     base({
       action: { ...prompt, options: { variant: 'x' } },

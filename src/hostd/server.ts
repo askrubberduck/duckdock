@@ -588,6 +588,7 @@ export async function startServer(
     },
     done: once.done,
     boxes: (to) => boxes.open(to),
+    boxPicks: () => automations?.boxHosts() ?? [],
     held,
   })
   remote = createRemote(db, sessions)
@@ -664,6 +665,7 @@ export async function startServer(
     settings,
     sessions,
     checkModel,
+    machine: () => library.state().id,
     broadcast,
     async fileTicket(project, title, body) {
       if (!settings.effective(project).factory) throw new Error('this project has no factory line')

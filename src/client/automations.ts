@@ -20,6 +20,7 @@ import {
   samePlace,
 } from '../protocol.ts'
 import { atText, inText, scheduleText } from './automation-when.ts'
+import { boxPickName } from './box.ts'
 import { groupsWord } from './kit-look.ts'
 import { AGENT_NAME, fmtTime } from './look.ts'
 import { ago, waits } from './store.ts'
@@ -258,6 +259,7 @@ export const nextText = ({ state, next, looked }: Pick<AutoRow, 'state' | 'next'
 export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto.blind', { why: blind }) : '')
 // Under its task: what does it, and the check before.
 export function howText({ action: x, check }: Pick<Automation, 'action' | 'check'>) {
+  const box = (x.kind === 'chat' || x.kind === 'run') && boxPickName({ to: x.host, sandbox: x.sandbox }, '')
   const does =
     x.kind === 'chat'
       ? [
@@ -268,8 +270,10 @@ export function howText({ action: x, check }: Pick<Automation, 'action' | 'check
           x.plan && t('chat.planMode'),
           x.reply && t('auto.replies'),
         ]
-      : [x.kind === 'run' && x.sandbox && t('auto.f.sandbox')]
-  return [...does, check && t('auto.checkBy', { what: execText(check) })].filter(Boolean).join(' · ')
+      : []
+  return [...does, box && `${t('box.on')} ${box}`, check && t('auto.checkBy', { what: execText(check) })]
+    .filter(Boolean)
+    .join(' · ')
 }
 // What a list's row says at its end: what needs the human or goes on, else its next time or its last one.
 export const rowEnd = ({ a, state, next, blind, runs: [last] }: AutoRow) =>
