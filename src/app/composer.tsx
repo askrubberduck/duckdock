@@ -4,7 +4,7 @@ import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { useDraft } from './drafts.ts'
 import { imeKey } from './keys.ts'
-import { PlanBadge, type PlanToggle } from './perm-plan.tsx'
+import { PlanBadge, PlanGlyph, type PlanToggle } from './perm-plan.tsx'
 import { ChipView, type useQuotes } from './quote.tsx'
 import { type SlashOf, useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -71,7 +71,6 @@ export function Composer({
   ring?: React.ReactNode // the context ring, right in the foot
 }) {
   const empty = !text.trim() && !att.atts.length
-  const glyph = mode === 'plan' ? 'P' : mode === 'shell' ? '!' : '›'
   return (
     <div className="composer">
       {warn}
@@ -93,23 +92,10 @@ export function Composer({
         )}
         {slash.popup}
         <div className="dock-main">
-          <button
-            type="button"
-            className="prompt-glyph"
-            tabIndex={-1}
-            disabled={!plan || mode === 'shell'}
-            title={
-              mode === 'shell'
-                ? t('shell.mode')
-                : plan
-                  ? t(plan.on ? 'chat.planOff' : 'chat.planMode')
-                  : t('chat.noPlanMode')
-            }
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => plan && mode !== 'shell' && plan.set(!plan.on)}
-          >
-            {glyph}
-          </button>
+          <PlanGlyph
+            plan={plan}
+            shell={mode === 'shell'}
+          />
           <ChipText
             className="dock-text"
             input={input}

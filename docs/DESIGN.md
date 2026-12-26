@@ -982,7 +982,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
   `--warn` for an unknown end. It holds the act that ends it.
 - Runs (`.au-log`): one line an event, with how many went well. It opens to a line for each host and project. Events in
   a row with the same skip fold into one line with their count.
-- Form (`.au-form`): a dialog up to 600px. The task box holds the model and permission chips. Hosts, projects and
+- Form (`.au-form`): a dialog up to 600px. The task box is a chat composer's: the glyph
+  or ⇧Tab turns plan mode on (off by default), and the model and permission chips are under the text. Hosts, projects and
   scripts are `Toggles`. A command has the switch "In a sandbox": its hint says what the command loses, and a `--warn`
   line names the hosts whose sandboxes are off. The last line says what will happen (`.au-sum`), or which field is empty.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none

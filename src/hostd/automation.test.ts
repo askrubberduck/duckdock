@@ -6,7 +6,7 @@ import { asAutomationId } from '../ids.ts'
 import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, killable, line, repo, start, temp, until } from './hostd-harness.ts'
+import { agent, cleanup, client, killable, line, repo, start, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -119,6 +119,7 @@ test('a check decides, a command gets the event, a waiting chat holds the next o
   const ask: Automation['action'] = { kind: 'chat', agent: 'claude', permission: 'ask', prompt: 'write it' }
   await due({ action: ask })
   const chat = await until(async () => (await c.call<Session[]>('session.list')).find((x) => x.approval))
+  expect(chat.plan).toBeFalsy() // the settings' plan mode, on by default, is not for it
   await due({ action: ask })
   const [skipped, waits] = await until(async () => {
     const { runs } = await journal(c)
@@ -181,6 +182,27 @@ test("a failed chat fails its run, the human's message keeps the worktree, the L
   await until(async () => (await journal(c)).runs.filter((r) => r.state === 'running').length === 2)
   await c.call('settings.labs', { board: true, artifacts: true, automations: false })
   expect((await ended(c, 5)).slice(0, 3).map((r) => r.skip)).toEqual(['off', undefined, undefined])
+})
+
+// Codex's plan comes at its turn's end: the human's yes starts another turn, and that one is the run's work.
+test('a run that plans first goes on after its plan is approved', async () => {
+  const a = agent('held'),
+    c = await client((await start(await temp(), a.factory)).path)
+  await labs(c)
+  const x = automation({
+    action: { kind: 'chat', agent: 'codex', permission: 'bypass', prompt: 'look around', plan: true },
+  })
+  await c.call('automation.sync', { automations: [x] })
+  await c.call('automation.run', { id: x.id })
+  await until(() => a.emits[0], 10_000, 'the first turn')
+  a.emits[0]!({ type: 'turn_complete', proposal: { id: 'p', text: '1. look' } })
+  const chat = await until(async () => (await c.call<Session[]>('session.list')).find((s) => s.approval))
+  await c.call('session.approve', { session: chat.id, id: chat.approval!.id, decision: 'allow' })
+  await until(() => a.emits[1], 10_000, 'the work')
+  await Bun.sleep(300) // it would end by now
+  expect((await journal(c)).runs).toMatchObject([{ state: 'running' }])
+  a.emits[1]!({ type: 'turn_complete' })
+  expect(await ended(c, 1)).toMatchObject([{ state: 'ok' }])
 })
 
 // A run that ends before its first wait frees its slot while the queue is being read.

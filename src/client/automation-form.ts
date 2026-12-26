@@ -1,7 +1,14 @@
 // The automation's form: its fields, the automation that they make, the sentence under them, and the templates.
+import { AGENT_TRAITS } from '../agents.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import { asAutomationId } from '../ids.ts'
-import type { Automation, AutomationExec, AutomationPlace, PermissionMode, SessionId } from '../protocol.ts'
+import {
+  type Automation,
+  type AutomationExec,
+  type AutomationPlace,
+  type PermissionMode,
+  type SessionId,
+} from '../protocol.ts'
 import { atText, cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './automation-when.ts'
 import { placeText, type Repo } from './automations.ts'
 import { AGENT_NAME } from './look.ts'
@@ -23,6 +30,7 @@ export type AutoForm = {
   title: string
   slot: Slot
   permission: PermissionMode
+  plan: boolean
   exec: ExecForm
   sandbox: boolean
   session: SessionId | null
@@ -45,6 +53,7 @@ export const blankForm = (slot: Slot): AutoForm => ({
   title: '',
   slot,
   permission: 'auto',
+  plan: false,
   exec: NO_EXEC,
   sandbox: false,
   session: null,
@@ -69,6 +78,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     ...(x.kind === 'chat' && {
       text: x.prompt,
       permission: x.permission,
+      plan: !!x.plan,
       slot: slotOf(x),
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
@@ -135,6 +145,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
             prompt: text,
             agent,
             permission: f.permission,
+            ...(f.plan && AGENT_TRAITS[agent].plan && { plan: true }),
             ...(model && { model }),
             ...(effort && { effort }),
             ...(fast && { fast }),
@@ -157,7 +168,7 @@ export function sumText(
   const { action: x } = a,
     act =
       x.kind === 'chat'
-        ? t('auto.sum.chat', { agent: AGENT_NAME[x.agent] })
+        ? t(x.plan ? 'auto.sum.plan' : 'auto.sum.chat', { agent: AGENT_NAME[x.agent] })
         : x.kind === 'send'
           ? t('auto.sum.send', { chat: o.chat ?? '—' })
           : x.kind === 'ticket'

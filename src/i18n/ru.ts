@@ -5410,6 +5410,7 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.sum.line': '{when}: {what}{place}. {hosts}.',
   'auto.sum.next': 'Следующий запуск: {at}.',
   'auto.sum.chat': 'новый чат {agent}',
+  'auto.sum.plan': 'новый чат {agent}, который сначала составит план и подождёт вашего одобрения',
   'auto.sum.send': 'сообщение в чат «{chat}»',
   'auto.sum.ticket': 'билет на линии фабрики',
   'auto.sum.scripts': 'скрипт {names}|скрипты {names}|скрипты {names}',

@@ -2,6 +2,7 @@
 // The automation's form (automations.tsx): what to do, when and where, with one sentence of what will happen.
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   type AutoForm,
   automationOf,
@@ -23,7 +24,15 @@ import { t } from '../i18n/index.ts'
 import { type Automation, type AutomationId, automationOn, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ModelMenu, type Slot } from './models.tsx'
-import { hasReviewer, PermChip, useHostSettingsValue } from './perm-plan.tsx'
+import {
+  hasReviewer,
+  PermChip,
+  PlanBadge,
+  PlanGlyph,
+  planKey,
+  type PlanToggle,
+  useHostSettingsValue,
+} from './perm-plan.tsx'
 import { Chev } from './ui/icons.tsx'
 import { Select, Toggles } from './ui/menu.tsx'
 import { Dialog, DialogX, Switch } from './ui/ui.tsx'
@@ -123,6 +132,9 @@ export function AutomationForm({
         (e) => (setErr(msg(e)), setBusy(false)),
       )
   }
+  // as a chat's composer has it: the glyph, ⇧Tab and the word beside the model
+  const plan: PlanToggle | undefined =
+    f.act === 'chat' && AGENT_TRAITS[f.slot.agent].plan ? { on: f.plan, set: (on) => put({ plan: on }) } : undefined
   const place = placeOf(f)
   const exec = (x: AutoForm['exec'], set: (x: AutoForm['exec']) => void, label: string) =>
     byScripts(place, x) ? (
@@ -225,15 +237,19 @@ export function AutomationForm({
         </Row>
       )}
       {f.act !== 'run' && (
-        <div className="au-task">
-          <textarea
-            className="textarea"
-            rows={4}
-            aria-label={t('auto.f.task')}
-            placeholder={t('auto.f.taskHint')}
-            value={f.text}
-            onChange={(e) => put({ text: e.target.value })}
-          />
+        <div className={`dock-comp au-task${plan?.on ? ' plan' : ''}`}>
+          <div className="dock-main">
+            {f.act === 'chat' && <PlanGlyph plan={plan} />}
+            <textarea
+              className="textarea"
+              rows={4}
+              aria-label={t('auto.f.task')}
+              placeholder={t('auto.f.taskHint')}
+              value={f.text}
+              onChange={(e) => put({ text: e.target.value })}
+              onKeyDown={(e) => plan && planKey(e, () => plan.set(!plan.on))}
+            />
+          </div>
           {f.act === 'chat' && (
             <div className="au-chips">
               <ModelMenu
@@ -242,6 +258,7 @@ export function AutomationForm({
                 value={f.slot}
                 set={(slot) => put({ slot })}
               />
+              {plan && <PlanBadge {...plan} />}
               <PermChip
                 value={f.permission}
                 set={(v) => v && put({ permission: v })}
