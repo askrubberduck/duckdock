@@ -316,7 +316,8 @@ To restart an outdated hostd, use the host's menu in the app. Or use the TUI:
 **Caution:** `~/.duckdock` on each host holds its chats, secrets and worktrees. If you delete it, work that you did not
 push is lost. An uninstall keeps this folder.
 
-1. If you turned on remote access, run `duckdock remote disable` on the machine that runs the panel.
+1. If you turned on remote access, turn it off in Settings › Remote access. This also stops a panel that you moved to a
+   host. `duckdock remote disable` stops only the panel of the machine where you run it.
 2. If you have a hub, run `duckdock host unhub <alias>`.
 3. Run `duckdock host rm <alias>` for each remote host. This erases the shared secrets there, if the host answers.
    hostd stays on the host.
