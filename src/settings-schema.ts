@@ -3,6 +3,8 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
 import { AGENT_TRAITS } from './agents.ts'
+import { validAlias } from './client/sshconfig.ts'
+import { treePath } from './hostd/path.ts'
 import {
   AGENTS,
   BROWSER_IDS,
@@ -521,6 +523,46 @@ const projectSandbox = table({
 // A host group's id (protocol/groups.ts): a uuid the source mints (group.put), a brand of its own.
 export const groupId = rule<string>('a group id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'GroupId'>()
 export type GroupId = z.infer<typeof groupId>
+// A hostd's lasting id, a uuid (library.json's own id).
+export const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
+export type MachineId = z.infer<typeof machineId>
+// Another host for one half of a pair (protocol/lend.ts): name: what the human calls it. host: the ssh alias, here, by
+// which this hostd calls it; none: that one calls this one.
+export const peerHost = z.strictObject(
+  {
+    machine: machineId,
+    name: upTo(255),
+    host: rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v)).optional(),
+  },
+  TABLE,
+)
+export type PeerHost = z.infer<typeof peerHost>
+// The commands of other hosts that this one runs (hostd/lend-link.ts): from: those that may send any. memory (GB) and
+// cpus: of one environment; max: how many run at one time. battery: on battery power too. keepDays: an environment
+// without a command so long goes.
+const lend = table({
+  on: bool,
+  from: z.array(peerHost, { error: 'a list of hosts' }).max(100),
+  memory: intRange(1, 1024),
+  cpus: intRange(1, 512),
+  max: intRange(1, 30),
+  battery: bool,
+  keepDays: intRange(1, 365),
+})
+export type LendSettings = z.infer<typeof lend>
+// A project's commands that run on another host, the human's alone (checkProject). commands: what the chats are told to
+// run there. back: paths that come back though git ignores them. env: its .env files go there too.
+const borrow = table({
+  executor: peerHost,
+  commands: z.array(upTo(500), { error: 'a list of commands' }).max(50),
+  back: z
+    .array(
+      rule<string>('a path inside the project', (v) => isStr(v) && !!treePath(v)),
+      { error: 'a list of paths' },
+    )
+    .max(50),
+  env: bool,
+})
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)
   group: groupId,
@@ -567,6 +609,7 @@ export const hostSettings = table({
   retentionDays,
   autoUpdate, // over its group's, over every host's (hostd/settings.ts autoUpdate)
   sandbox,
+  lend,
   // A workspace's screen here (protocol/screen.ts screenSettings)
   screen: table({ agents: oneOf(SCREEN_AGENTS), browser: oneOf(BROWSER_IDS), idle: intRange(1, 1440) }),
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
@@ -704,6 +747,7 @@ export const projectSettings = table({
   permissions, // rules over the host's: a repo's file may only ask or deny
   tasks, // over the host's
   sandbox: projectSandbox,
+  borrow,
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
 })
 export type ProjectSettings = z.infer<typeof projectSettings>

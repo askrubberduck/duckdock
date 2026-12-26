@@ -68,7 +68,9 @@ export const sha = (...x: unknown[]) => createHash('sha256').update(JSON.stringi
 const words = (e: string) => e.trim().split('\n').at(-1) || 'no answer'
 
 // id: this hostd's own; engine: '' this host's Docker, else HostSettings.sandbox.engine. home: its ssh socket's place.
-export function dockerEngine({ id, engine, home }: { id: string; engine: string; home: string }): SandboxEngine {
+// trusted: the code is as good as the host's own (lend-service.ts): Docker's own runtime, with no gVisor.
+type EngineOf = { id: string; engine: string; home: string; trusted?: true }
+export function dockerEngine({ id, engine, home, trusted }: EngineOf): SandboxEngine {
   const url = engine ? new URL(engine) : null
   const dir = join(home, 'sandbox')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -115,7 +117,7 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
     if (r.code !== 0 || !version) return none(r.code === null ? 'docker does not answer' : words(r.stderr))
     if (Number.parseInt(version) < MIN_DOCKER) return none(`Docker ${version} is too old: ${MIN_DOCKER} or newer`)
     const vm = os === 'Docker Desktop' || (!ssh && process.platform === 'darwin') // each Docker of a Mac runs in a VM
-    const ready = vm || runtimes.split(' ').includes(SANDBOX_RUNTIME)
+    const ready = trusted || vm || runtimes.split(' ').includes(SANDBOX_RUNTIME)
     return { state: ready ? 'ready' : 'gvisor', version, cpus: Number(cpus) || 1, vm }
   }
   const known = async () => {
@@ -129,7 +131,7 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
         : `no sandbox engine: ${f.error}`,
     )
   }
-  const runtime = (f: Facts) => (f.vm ? [] : ['--runtime', SANDBOX_RUNTIME])
+  const runtime = (f: Facts) => (trusted || f.vm ? [] : ['--runtime', SANDBOX_RUNTIME])
   const caps = (l: SandboxLimits, f: Facts) => [
     ...['--memory', `${l.memory}g`, '--memory-swap', `${l.memory}g`],
     ...['--cpus', String(Math.min(l.cpus, f.cpus))],

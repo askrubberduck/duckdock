@@ -2,10 +2,10 @@
 import { z } from 'zod'
 
 import { validAlias } from './client/sshconfig.ts'
-import { folderName, folderPath, machineId } from './kit-schema.ts'
+import { folderName, folderPath } from './kit-schema.ts'
 import { P, chars } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { groupId, isStr, rule, str } from './settings-schema.ts'
+import { groupId, isStr, machineId, rule, str } from './settings-schema.ts'
 
 const folder = { group: groupId, folder: folderName },
   n = chars(1, 100),

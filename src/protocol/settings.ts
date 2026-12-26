@@ -11,8 +11,8 @@ export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
 // lineError: a layer's factory line does not parse (settings-schema.ts parse): lineOf says it, and none of its tables
 // counts.
-// sandbox: the project's; the host's and its screen are the human's alone, no project layer
-export type EffectiveSettings = Omit<HostSettings, 'factory' | 'sandbox' | 'screen'>
+// sandbox: the project's; the host's, its lend and its screen are the human's alone, no project layer
+export type EffectiveSettings = Omit<HostSettings, 'factory' | 'sandbox' | 'lend' | 'screen'>
   & ProjectSettings & { branchPrefix: string; lineError?: string }
 // The project settings whose inherited value a client shows (SettingsView.under), each with its default filled in.
 export type Inherited = Required<
@@ -34,6 +34,7 @@ export type InheritedText = Pick<EffectiveSettings, 'branchPrefix' | 'baseBranch
   artifactDir: string
   scripts: Pick<NonNullable<ProjectSettings['scripts']>, 'setup' | 'teardown'> & { runMode: string }
   sandbox?: ProjectSettings['sandbox'] // absent: not set, or a hostd before 0.14.0
+  borrow?: ProjectSettings['borrow']
 }
 export const RUN_MODE_DEFAULT = 'concurrent' // scripts.runMode unset; the other value is 'nonconcurrent'
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null

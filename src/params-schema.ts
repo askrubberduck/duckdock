@@ -8,6 +8,7 @@ import { FOLDER_PARAMS } from './params-folders-schema.ts'
 import { HOST_PARAMS } from './params-host-schema.ts'
 import { HUB_PARAMS } from './params-hub-schema.ts'
 import { KIT_PARAMS } from './params-kits-schema.ts'
+import { LEND_PARAMS } from './params-lend-schema.ts'
 import { SCREEN_PARAMS } from './params-screen-schema.ts'
 import { SESSION_PARAMS } from './params-session-schema.ts'
 import { WORKSPACE_PARAMS } from './params-workspace-schema.ts'
@@ -58,6 +59,7 @@ export const PARAMS = {
   ...HUB_PARAMS,
   ...KIT_PARAMS,
   ...FOLDER_PARAMS,
+  ...LEND_PARAMS,
   ...SCREEN_PARAMS,
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

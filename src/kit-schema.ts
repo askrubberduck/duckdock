@@ -13,6 +13,7 @@ import {
   autoUpdate,
   groupId,
   httpsUrl,
+  machineId,
   mcpServer,
   mcpName,
   rule,
@@ -136,9 +137,6 @@ const host = rule<string>('a host name', isStr)
 const id = rule<string>('a library id', isStr)
 const move = rule<string>('a move id', isStr)
 const wipes = z.array(z.strictObject({ host, id, move }, TABLE), { error: 'a list of libraries' })
-// A hostd's lasting id, a uuid (library.json's own id).
-export const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
-export type MachineId = z.infer<typeof machineId>
 // <home>/library.json: the library's own id, made once, and its marks (hostd/library-marks.ts).
 export const libraryJson = z.strictObject(
   {

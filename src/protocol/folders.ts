@@ -1,7 +1,8 @@
 // A host group's folders (groups.json, HostGroup.folders): each is the same on every machine that takes part. Free of
 // zod and node imports: the app bundles it.
 import { asMachineId } from '../ids.ts'
-import type { GroupFolder, MachineId } from '../kit-schema.ts'
+import type { GroupFolder } from '../kit-schema.ts'
+import type { MachineId } from '../settings-schema.ts'
 import type { GroupId } from '../settings-schema.ts'
 import type { HostGroups } from './groups.ts'
 

@@ -49,7 +49,7 @@ export type Obj = Record<PropertyKey, unknown>
 // with an object of its own keys is a T. An AgentConfig (a gate's model) is one value: it replaces whole, so
 // a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a view, its prompt merging):
 // a layer that sets any part of its pick sets all of it.
-const ATOMIC = new Set(['model']),
+const ATOMIC = new Set(['model', 'executor']),
   PICK = ['model', 'effort', 'fast']
 export function merge<T extends object>(a: T, b: object): T
 export function merge(a: unknown, b: unknown): unknown
@@ -99,6 +99,7 @@ export const checkHost = (v: unknown, line?: string[]): HostSettings => {
   }
   return s
 }
+const FILE_BORROW = "project.borrow: only the human's own settings send commands to another host"
 const FILE_FOREMAN = "project.factory.foreman: only the human's own settings set the foreman"
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 // dropped: collects the project file's unknown keys, removed from v, instead of throwing; line: what is wrong with its
@@ -122,6 +123,11 @@ export const checkProject = (
     dropped.push(FILE_FOREMAN)
     delete p.factory.foreman
     if (!Object.keys(p.factory).length) delete p.factory // it alone turns no line on
+  }
+  if (at === 'project' && p.borrow) {
+    if (!dropped) throw new Error(FILE_BORROW)
+    dropped.push(FILE_BORROW)
+    delete p.borrow
   }
   const rules = p.permissions?.rules ?? {}
   const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
@@ -217,7 +223,7 @@ export const effective = (
   app: DockSettings = {},
   repo?: ProjectSettings,
 ): EffectiveSettings & { pushUpstream: boolean } => {
-  const { factory: _, spawn: _s, sandbox: _b, screen: _c, ...h } = host // sandbox: the project's own is another table
+  const { factory: _, spawn: _s, sandbox: _b, lend: _l, screen: _c, ...h } = host // sandbox: the project's own is another table
   // the app's mcp: the host's servers (createSettings mcp); its agents: hostd's alone (channelOf)
   const { factory: _f, mcp: _m, repos: _r, spawn: _a, agents: _g, ...a } = app
   const {
@@ -277,6 +283,7 @@ export const underOf = (
       runMode: e.scripts?.runMode ?? RUN_MODE_DEFAULT,
     },
     sandbox: e.sandbox,
+    borrow: e.borrow,
   })
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
@@ -304,6 +311,7 @@ const SOURCED = [
   'env',
   'scripts',
   'sandbox',
+  'borrow',
   'files',
   'prompt',
   'plan',

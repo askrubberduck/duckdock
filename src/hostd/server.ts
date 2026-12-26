@@ -71,6 +71,8 @@ import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
+import { createLendLink } from './lend-link.ts'
+import { askLend, createLendService } from './lend-service.ts'
 import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
@@ -125,7 +127,7 @@ interface Conn {
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
-  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, screen.attach): its bytes are no RPC
+  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, lend.join, screen.attach): its bytes are no RPC
   wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
 }
 const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
@@ -301,6 +303,8 @@ export async function startServer(
     // another machine's: its human let that one join and open its folders, not this; and what it knew of its sync
     for (const k of ['folderHub', 'folders', 'folderHosts', 'folderSync'] as const) db.deleteSettings(k)
     forgetPairs(home)
+    const { lend: _, ...host } = db.settings('host') // nor did its human let anybody run commands here
+    db.setSettings('host', host)
   }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
@@ -753,6 +757,16 @@ export async function startServer(
     log: folderLog,
   })
   life.add(folders.stop)
+  const lend = createLendLink<Sock>({
+    machine: () => library.state().id,
+    lend: () => settings.host().lend,
+    way: wayTo,
+    raw,
+    serve: createLendService({ home, redact }),
+    log: folderLog,
+  })
+  life.add(lend.stop)
+  lend.sync()
   const folderEngine = createMutagen({
     home,
     files: mutagenFiles,
@@ -1005,6 +1019,7 @@ export async function startServer(
     })
   const handlers: Handlers = {
     ...hostHandlers({
+      lend,
       home,
       workspaceList: () => handlers['workspace.list'],
       db,
@@ -1095,6 +1110,8 @@ export async function startServer(
       factorySeen,
     }),
     ...folders.handlers,
+    ...lend.handlers,
+    'lend.check': async ({ executor }) => askLend(await lend.open(executor), { op: 'state' }),
     ...folderHost.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({

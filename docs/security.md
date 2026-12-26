@@ -17,16 +17,17 @@ separate OS user or a sandbox limits that.
 
 ## Who trusts whom
 
-| Boundary | What closes it | What stays open |
-| --- | --- | --- |
-| Another OS user → hostd | duckdock's home is mode 0700. The socket, the database and the secrets are in it. | Root, and a copy of the disk. |
-| Client → hostd on a remote host | SSH. duckdock adds no login of its own. | Anyone who can SSH in as you is you. |
-| Agent → hostd | hostd finds the processes that it started and gives them the agent's methods only. | A process that detaches from hostd looks like you. |
-| A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project. | What you approve runs as you. |
-| Chat → chat | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data. | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
-| Sandbox → host | A container with no mount, no capability and no address of the host. | The internet, while you leave it on. |
-| Paired device → panel | A token for each device, stored as a hash. | See [remote.md](remote.md). |
-| Hub → member host | The hub's key can run the bridge only. | The bridge reaches the member's hostd. |
+| Boundary                             | What closes it                                                                                         | What stays open                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Another OS user → hostd              | duckdock's home is mode 0700. The socket, the database and the secrets are in it.                      | Root, and a copy of the disk.                                                                  |
+| Client → hostd on a remote host      | SSH. duckdock adds no login of its own.                                                                | Anyone who can SSH in as you is you.                                                           |
+| Agent → hostd                        | hostd finds the processes that it started and gives them the agent's methods only.                     | A process that detaches from hostd looks like you.                                             |
+| A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project.                     | What you approve runs as you.                                                                  |
+| Chat → chat                          | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data.  | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
+| Sandbox → host                       | A container with no mount, no capability and no address of the host.                                   | The internet, while you leave it on.                                                           |
+| Source host → executor host          | The executor's human turns it on and lists the hosts. A source can only ask for what hostd's list has. | See [Commands on another host](#commands-on-another-host).                                     |
+| Paired device → panel                | A token for each device, stored as a hash.                                                             | See [remote.md](remote.md).                                                                    |
+| Hub → member host                    | The hub's key can run the bridge only.                                                                 | The bridge reaches the member's hostd.                                                         |
 
 ## Transport
 
@@ -115,6 +116,7 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
   `GIT_*`. `EXEC_ENV` in `src/settings-schema.ts` has the others.
 - It cannot set a provider's env.
 - It cannot say what the factory's foreman may do.
+- It cannot send commands to another host.
 - Setup and teardown scripts run unasked, so they run without secrets.
 - A run script gets the secrets when you start it and when the factory runs it. See [factory.md](factory.md).
 - duckdock lists a project's own MCP servers only when you trust the project.
@@ -142,6 +144,20 @@ use it. These rules isolate it (`src/hostd/sandbox-docker.ts`, `src/hostd/sandbo
 - While the internet is on, the code can send the repository's content out.
 - A file with a secret's name that the repository already has goes in.
 - The chats of one workspace share one sandbox.
+
+## Commands on another host
+
+A host can run commands for another one. The **source** is the chat's host. The **executor** gives processor, memory and
+disk. It is off by default (`src/hostd/lend-link.ts`, `src/hostd/lend-service.ts`, `src/hostd/mux.ts`):
+
+- The executor's own settings turn it on and list the sources. Nothing that a source sends changes them.
+- A source that you remove from the list loses its connection at once.
+- The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it.
+- Whoever opened the connection, only the source asks. The executor opens no stream to the source.
+- A source never gets the executor's Docker socket. It can ask only for the operations in `lendAsk`
+  (`src/params-lend-schema.ts`).
+- The names of the hosts in the settings are labels. The machine's id decides. Whoever can SSH into a host as you can
+  claim any id there, as with every other method.
 
 ## Screens
 
