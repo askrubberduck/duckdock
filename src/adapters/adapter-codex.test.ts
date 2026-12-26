@@ -900,6 +900,7 @@ test("codex thread/resume keeps the chat's approval policy and sandbox", async (
   expect(reqs.find((r) => r.method === 'thread/resume').params).toMatchObject({
     threadId: 'th-1',
     approvalPolicy: 'untrusted',
+    approvalsReviewer: 'user',
     sandbox: 'workspace-write',
   })
 })
