@@ -149,12 +149,12 @@ export function createAutomationStore(db: Database) {
         id,
         JSON.stringify(place),
       ),
-    // Without id, for each one in each place: its newest run, the newest that was not skipped, and those under way.
+    // Without id, for each one in each place: the newest that ran, the newest skipped, and those under way.
     journal: (id: AutomationId | undefined, limit = 100) =>
       id === undefined
         ? runs(
             `state IN (${ACTIVE}) OR id IN (
-              SELECT MAX(id) FROM automation_runs GROUP BY automation, place, state = 'skipped'
+              SELECT MAX(id) FROM automation_runs GROUP BY automation, place, state = 'skipped', state IN (${RAN})
             ) ORDER BY id DESC`,
           )
         : runs('automation = ? ORDER BY id DESC LIMIT ?', id, limit),

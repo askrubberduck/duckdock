@@ -81,6 +81,18 @@ test('an automation that needs the human says so, whatever its other hosts and l
     [of([], { on: false, draft: chat }), 'draft'],
   ]
   expect(table.map(([was]) => was)).toEqual(table.map(([, want]) => want))
+  // the failure shown is the one that still stands, not a newer one that a later run made good
+  const own = { kind: 'own' } as const,
+    both = [r('error', 1, { place: own }), r('error', 2), r('ok', 3)]
+  const why = (stopped: AutomationRun['place'][]) =>
+    autoRows(
+      [{ ...a, places: [repo, own] }],
+      [{ name: 'h', up: true, here: [{ id: a.id, stopped }], runs: both }],
+      [host],
+    )[0]!.why
+  expect([why([])?.at, why([own])?.at]).toEqual([1, 1])
+  both.push(r('running', 4, { place: own, source: 'manual' })) // a new try hides it no more
+  expect(why([own])?.at).toBe(1)
   // a host that is down says no next time, and one that the automation left says nothing
   const host2 = { name: 'g', machine: one.ids[0]!, group: asGroupId(crypto.randomUUID()), runs: [] }
   const left = { ...host2, name: 'left', machine: asMachineId(crypto.randomUUID()), up: true }
