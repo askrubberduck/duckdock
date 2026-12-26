@@ -1,4 +1,5 @@
 import type { Automation, AutomationHere, AutomationRun, RunItem } from './automation.ts'
+import type { Bot } from './bot.ts'
 
 // JSON-RPC methods of automations: name -> result (rpc.ts Methods).
 export interface AutomationMethods {
@@ -28,4 +29,11 @@ export interface AutomationMethods {
   // rid on several hosts makes their runs one event. item: the one of automation.items to run for; without it a forge's
   // takes the newest one in each place, kind absent if none has any.
   'automation.run': {}
+  // The human's messenger bots on this host (hostd/bot-mail.ts); a change sends bots. connect: refuses tokens that the
+  // messenger does, and keeps the account if they are the same bot's. lang: what it speaks. link: a code that the human
+  // sends to the bot from their account within the time, which links it; a new one ends the last.
+  'bot.list': { bots: Bot[] }
+  'bot.connect': Bot
+  'bot.link': { code: string; until: number }
+  'bot.remove': {}
 }

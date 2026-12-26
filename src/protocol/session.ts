@@ -451,6 +451,7 @@ export type AgentEvent =
       relay?: string
       origin?: UserOrigin
       automation?: true // the human's words that an automation sent
+      bot?: true // the human's own, through a messenger bot
       planFrom?: SessionId
       planTitle?: string
       planComment?: string

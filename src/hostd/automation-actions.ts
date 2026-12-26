@@ -34,6 +34,10 @@ const broke = (f: { name: string; how: string }, tail: string): RunPatch => {
   const head = `${f.name}: ${f.how}\n`
   return { state: 'error', note: head + tail.slice(-Math.max(1, NOTE - head.length)) }
 }
+const titleOf = (text: string) => {
+  const line = text.split('\n', 1)[0]!
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+}
 // Thrown on a run's way: it ends as skipped, not as failed.
 export class Skip extends Error {
   why: RunSkip
@@ -88,6 +92,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // arguments, which a command may run.
   const withEvent = (text: string, a: Automation, r: AutomationRun) => {
     const [s] = a.sources
+    if (s?.kind === 'bot') return [text, r.text].filter(Boolean).join('\n\n') // the human's own words
     return r.text && s && s.kind !== 'schedule' && !text.trimStart().startsWith('/')
       ? `${text}\n\n${eventFramed(s.event, r.text, r.source === 'manual')}`
       : text
@@ -163,7 +168,12 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     try {
       if (p.git) await begins(r, w.dir)
       const s = await sessions.create({ ...opts, box, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
-        title: r.item ? `${a.name} · ${r.item.kind === 'release' ? r.item.id : `#${r.item.id}`}` : a.name,
+        title:
+          r.source === 'bot'
+            ? titleOf(r.text ?? a.name)
+            : r.item
+              ? `${a.name} · ${r.item.kind === 'release' ? r.item.id : `#${r.item.id}`}`
+              : a.name,
         automation: true,
       })
       return { chat: { session: s.id, workspace: w.id } }

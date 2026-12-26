@@ -80,6 +80,7 @@ const PASSTHROUGH = [
   'load',
   'here',
   'automations',
+  'bots',
 ] as const satisfies readonly (keyof Notifications)[]
 export type Passthrough = (typeof PASSTHROUGH)[number]
 const passing: ReadonlySet<string> = new Set(PASSTHROUGH)

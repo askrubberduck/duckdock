@@ -1,5 +1,5 @@
 // The decisions of the automations, without I/O: when a schedule is due, and when a place stands still.
-import { RUN_FAILS, type AutomationRun, type Schedule } from '../protocol.ts'
+import { byHuman, RUN_FAILS, type AutomationRun, type Schedule } from '../protocol.ts'
 
 // The next time after t, or null. Bun's rule for a clock change: a skipped time comes an hour later, a repeated one once.
 export const nextDue = ({ cron, tz }: Pick<Schedule, 'cron' | 'tz'>, t: number) =>
@@ -30,6 +30,6 @@ export function standsStill(ran: Pick<AutomationRun, 'state' | 'source'>[]) {
   return (
     last.length === RUN_FAILS
     && last.every((r) => r.state !== 'ok')
-    && !last.slice(0, -1).some((r) => r.source === 'manual')
+    && !last.slice(0, -1).some((r) => byHuman(r.source))
   )
 }

@@ -44,7 +44,7 @@ import {
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
-import { isRunRid } from './automation-chats.ts'
+import { BOT_RID, isRunRid } from './automation-chats.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { git } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
@@ -1144,6 +1144,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
         ...(isRunRid(row ? row.rid : p.rid) && { automation: true as const }),
+        ...((row ? row.rid : p.rid)?.startsWith(BOT_RID) && { bot: true as const }),
         ...handed,
       }
       let ev: SessionEvent | undefined

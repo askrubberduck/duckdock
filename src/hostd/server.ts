@@ -53,6 +53,7 @@ import { createAutomationDraft } from './automation-draft.ts'
 import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
+import { createBotMail } from './bot-mail.ts'
 import { boxDocker } from './box-docker.ts'
 import { createBoxes } from './boxes.ts'
 import { createCheckpoints } from './checkpoints.ts'
@@ -96,6 +97,7 @@ import { createIosScreens } from './screen-ios.ts'
 import { createWebScreens } from './screen-web.ts'
 import { createScreens, devicesOf } from './screens.ts'
 import { createScripts } from './scripts.ts'
+import { botHandlers } from './server-bot.ts'
 import { factoryHandlers } from './server-factory.ts'
 import { folderHandlers } from './server-folders.ts'
 import { hostHandlers } from './server-host.ts'
@@ -352,6 +354,7 @@ export async function startServer(
     notify((s) => s.data.subs.has(e.session), { method: 'event', params: fitted })
     line?.onEvent(e)
     review?.onEvent(e)
+    automations?.talk.onEvent(e)
     if (e.type === 'turn_end') (trackers.settled(e.session), void trackers.todos(e.session))
   }
   const blobs = createBlobs(tmp)
@@ -659,7 +662,15 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
-  const auto = (automations = createAutomations({
+  const mail = createBotMail({
+    db: db.raw,
+    tokens: settings.botTokens,
+    redact: (s) => settings.redact(s),
+    changed: () => broadcast('bots', {}),
+    got: (kind) => automations?.talk.got(kind),
+  })
+  const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
+    mail,
     home,
     db,
     settings,
@@ -680,7 +691,7 @@ export async function startServer(
     factoryItems: () => line.list({}).items,
     held,
   }))
-  if (restored) auto.forget() // another machine's: the library sends this one its own
+  if (restored) (auto.forget(), mail.forget()) // another machine's: the library sends this one its own
   life.add(auto.stop)
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
@@ -1163,6 +1174,7 @@ export async function startServer(
     ...boxes.handlers,
     ...folderHost.handlers,
     ...auto.handlers,
+    ...botHandlers({ mail, talk: auto.talk }),
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
       screens,
@@ -1346,6 +1358,9 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
+  auto.talk.start()
+  mail.start()
+  life.add(mail.stop)
   prune.run()
   centerOf.push()
   return server

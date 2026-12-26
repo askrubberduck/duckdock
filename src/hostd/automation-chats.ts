@@ -21,6 +21,8 @@ const inChat = (r: AutomationRun): r is InChat => !!r.session
 // The rid of the message that a run sends.
 const RID = 'automation:'
 export const ridOf = (r: AutomationRun) => `${RID}${r.id}`
+// A message that the human sent through a bot (bot-talk.ts).
+export const BOT_RID = 'bot:'
 export const isRunRid = (rid: string | undefined) => !!rid?.startsWith(RID)
 
 const errorText = (e: Error) => e.message
@@ -66,7 +68,8 @@ export function createRunChats(o: {
       at = s && began ? await head(s.workspace.dir) : null
     if (at && at !== began && (await madeSince(s!.workspace.dir, began!)).includes(at)) store.set(r.id, { head: at })
     const unsaid = !away && !failed && text ? await o.answer(r, text).then(() => '', errorText) : ''
-    if (!away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
+    // a bot's dialog goes on in it
+    if (r.source !== 'bot' && !away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
       await tidy(s, !!at && at === began).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
     if (o.stopped()) return
     const note = [unsaid, text].filter(Boolean).join('\n\n').slice(0, NOTE)
