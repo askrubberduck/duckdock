@@ -10,7 +10,7 @@ import { t } from '../i18n/index.ts'
 import type { ProjectId } from '../protocol.ts'
 import { DuckMark } from './board-post.tsx'
 import { scopeMenu } from './items/board.ts'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
 type SideModel = {
@@ -61,10 +61,7 @@ export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArc
       onClick={() => set(!open)}
     >
       <span className="lead muted">
-        <Icon
-          name={open ? 'chevronDown' : 'chevronRight'}
-          size={11}
-        />
+        <Chev />
         {text}
       </span>
     </button>

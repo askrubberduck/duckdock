@@ -37,8 +37,8 @@ export function SideArchive({
         aria-expanded={open}
       >
         <span className="lead">
-          <span className="trunc">{t('side.archived', { n: arch.length })}</span>
           <Chev />
+          <span className="trunc">{t('side.archived', { n: arch.length })}</span>
         </span>
       </div>
       {open

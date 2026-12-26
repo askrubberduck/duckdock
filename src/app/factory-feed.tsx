@@ -10,7 +10,7 @@ import { t } from '../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../protocol.ts'
 import type { Tok } from './factory-floor.tsx'
 import { AskForeman } from './factory-foreman.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 
 // title: what it is; q: what it asks, in the foreman's words where it has them; open: its whole card, where it has one.
 type FeedCard = {
@@ -112,7 +112,7 @@ export function QuestionForm({
       {before.length > 0 && (
         <details>
           <summary>
-            <span className="chev">›</span>
+            <Chev />
             {t('factory.feed.before')}
           </summary>
           {before.map((q, n) => (

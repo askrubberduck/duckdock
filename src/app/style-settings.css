@@ -207,9 +207,6 @@ fieldset.host-page {
   min-height: 40px;
   cursor: pointer;
 }
-.arc-sub.open > .arc-sub-head .chev {
-  transform: rotate(90deg);
-}
 .arc-sub-body {
   padding-left: var(--sp-6);
 }

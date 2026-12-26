@@ -8,7 +8,7 @@ import { dropAnswer, keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, needOf, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Select } from './ui/menu.tsx'
 
 // A form's unsent words, kept by its stop: the feed and the ticket card hand the form to each other.
@@ -248,7 +248,7 @@ export function ForemanCard({
       {f.quotes.length > 0 && (
         <details>
           <summary>
-            <span className="chev">›</span>
+            <Chev />
             {t('foreman.basis')}
           </summary>
           {f.quotes.map((q, n) => (
