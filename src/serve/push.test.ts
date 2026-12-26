@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, expect, onTestFinished, setSystemTime, test } from 'bun:test'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -259,12 +258,6 @@ test('a chat tells at once, or once the human leaves: what it waits for then, no
 })
 
 test('a revoked or unsubscribed device gets none; a gone subscription is dropped, a failure a log note', async () => {
-  // a panel before 0.13.0 made the table: its subscriptions want every kind
-  const old = new Database(join(dir, 'remote.db'), { create: true })
-  old.run(
-    'CREATE TABLE push (device TEXT PRIMARY KEY, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL)',
-  )
-  old.close()
   const d = openDevices(dir),
     b = browser()
   const pair = () => d.pair(d.issue('phone', 'rtc'), 'rtc')!.device

@@ -32,7 +32,7 @@ import {
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
 import { runOp } from '../tickets-acts.ts'
-import { hasTracker, loginsFor, signsIn, syncedOf, tokenOf, trackerSecrets, withoutIssues } from '../tickets-config.ts'
+import { hasTracker, loginsFor, signsIn, syncedOf, tokenOf, trackerSecrets } from '../tickets-config.ts'
 import { createTickets, TRACKERS, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
@@ -389,13 +389,7 @@ export function createClient(
             if (value) await rpc('secret.set', { name, value })
             else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
           }
-          const send = (t: Trackers) =>
-            rpc('tracker.sync', { trackers: sync && hasTracker(t) ? syncedOf(t, name) : null })
-          await send(c).catch((e) => {
-            // before 0.13.0: a hostd that knows no issue tracker refuses the whole; it keeps the others
-            const old = withoutIssues(c)
-            return old ? send(old) : Promise.reject(e)
-          })
+          await rpc('tracker.sync', { trackers: sync && hasTracker(c) ? syncedOf(c, name) : null })
         } catch (e) {
           warn(e)
         }

@@ -1,4 +1,4 @@
-import { AGENT_TRAITS, canRemote } from '../agents.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
@@ -183,7 +183,7 @@ export function acts(m: ActsModel) {
     && (b.id !== 'ticketAttach' || (!!at?.h.connected && !!w && !w.archivedAt))
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
-    && (b.id !== 'remote' || (!!cur && canRemote(cur.session)))
+    && (b.id !== 'remote' || (!!cur && AGENT_TRAITS[cur.session.agent].remote))
     && (b.id === 'approvals'
       ? !!next()
       : b.id === 'changesTab' || b.id === 'scriptsTab'

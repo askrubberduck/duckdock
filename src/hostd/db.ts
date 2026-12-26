@@ -369,7 +369,7 @@ export function openDb(home: string) {
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
-      ...(r.remote && { remote: linkOf(JSON.parse(r.remote)) }),
+      ...(r.remote && { remote: (JSON.parse(r.remote) as RemoteRow).url }),
     }
   }
   const toEvent = (r: EventRow): SessionEvent => {
@@ -948,9 +948,8 @@ const toQueued = (r: QueuedDbRow): QueuedRow => ({
 export type Db = ReturnType<typeof openDb>
 interface RemoteRow {
   id: string
-  url?: string // none: a row from before 0.13.0
+  url: string
 }
-const linkOf = (r: RemoteRow) => r.url ?? `https://claude.ai/code/${r.id}`
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
 type SessionOpts = {

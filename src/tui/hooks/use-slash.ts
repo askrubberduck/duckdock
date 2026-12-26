@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { canRemote } from '../../agents.ts'
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import {
   askSlash,
@@ -101,7 +100,7 @@ export function useSlash(m: SlashModel) {
   // unlisted (client/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
   // /remote (name and binding alike) only on a chat that takes it: hostd refuses it on another agent's.
   const hidden = (name: string, q: string) =>
-    unlisted(name, q) || (name === 'remote' && !!cur && !canRemote(cur.session))
+    unlisted(name, q) || (name === 'remote' && !!cur && !AGENT_TRAITS[cur.session.agent].remote)
   const own = () =>
     Object.entries(SLASH).flatMap(([name, id]) => (hidden(name, slashQ ?? '') ? [] : [{ name, description: desc(id) }]))
   const slashOf = (q: string | null, mid: boolean) =>

@@ -275,7 +275,7 @@ export async function main() {
             p256dh: m.p256dh,
             auth: m.auth,
             lang: m.lang === 'ru' ? 'ru' : 'en',
-            ...(m.notify ?? { approval: true, turn: true, error: true }),
+            ...m.notify,
           })
         )
           throw new Error('this device was revoked')
