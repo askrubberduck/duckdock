@@ -26,10 +26,13 @@ type Row = {
   note: string | null
   session: SessionId | null
   workspace: AutomationRun['workspace'] | null
+  ticket: string | null
   started: number | null
   ended: number | null
 }
-export type RunPatch = Partial<Pick<Row, 'state' | 'skip' | 'note' | 'session' | 'workspace' | 'started' | 'ended'>>
+export type RunPatch = Partial<
+  Pick<Row, 'state' | 'skip' | 'note' | 'session' | 'workspace' | 'ticket' | 'started' | 'ended'>
+>
 export type Kept = { spec: Automation; since: number }
 
 const ACTIVE = sqlIn(RUN_ACTIVE)
@@ -47,6 +50,7 @@ const toRun = (r: Row): AutomationRun => ({
   ...(r.note && { note: r.note }),
   ...(r.session && { session: r.session }),
   ...(r.workspace && { workspace: r.workspace }),
+  ...(r.ticket && { ticket: r.ticket }),
   ...(r.started && { startedAt: r.started }),
   ...(r.ended && { endedAt: r.ended }),
 })
@@ -79,6 +83,7 @@ export function createAutomationStore(db: Database) {
       note TEXT,
       session TEXT,
       workspace TEXT,
+      ticket TEXT,
       started INTEGER,
       ended INTEGER,
       UNIQUE (automation, key, place)

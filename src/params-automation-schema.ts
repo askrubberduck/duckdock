@@ -2,7 +2,7 @@
 // automation domain (params-schema.ts PARAMS). A new source or action is one more member of its union.
 import { z } from 'zod'
 
-import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid } from './params-base-schema.ts'
+import { MAX_SEND, P, agent, chars, filled, permission, posInt, rid, sessionId } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { MAX_AUTOMATIONS } from './protocol/automation.ts'
 import { bool, groupId, intRange, isStr, machineId, rule, str } from './settings-schema.ts'
@@ -71,6 +71,10 @@ const action = z.discriminatedUnion(
       options: z.record(z.string(), str, TABLE).optional(),
     }),
     z.strictObject({ kind: z.literal('run'), exec }),
+    // to one chat of the one host it names
+    z.strictObject({ kind: z.literal('send'), session: sessionId, text: chars(1, MAX_SEND) }),
+    // a ticket in the project's tracker, then on its factory line
+    z.strictObject({ kind: z.literal('ticket'), title: chars(1, 255), body: chars(0, 30_000) }),
   ],
   { error: 'an action' },
 )
@@ -95,6 +99,15 @@ export const automation = z
       return execs.every((x) => a.places.every((p) => p.kind !== ('command' in x ? 'repo' : 'own')))
     },
     { error: "a repository runs its own scripts, and the automation's own folder a command" },
+  )
+  .refine(
+    (a) => {
+      const place = { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
+      return (
+        !place || (a.hosts.kind === 'machines' && a.hosts.ids.length === 1 && a.places.every((p) => p.kind === place))
+      )
+    },
+    { error: 'one host for a message or a ticket, and a repository for a ticket' },
   )
 export type Automation = z.infer<typeof automation>
 

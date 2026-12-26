@@ -973,7 +973,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
       p: Params<'session.send'>,
-      { relay, still, taken, origin, handed, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
+      {
+        relay,
+        still,
+        taken,
+        origin,
+        handed,
+        told,
+        exitPlan,
+        limit,
+        queue,
+        calm,
+        unasked,
+        fromQueue,
+        receipt,
+      }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -992,7 +1006,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       if (queue && msgQueue.holds(p.session)) {
         const { s, pics, docs } = checked()
-        return msgQueue.enqueue(s, p, pics, docs, calm)
+        return msgQueue.enqueue(s, p, pics, docs, calm, unasked)
       }
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1099,7 +1113,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (still && !still()) return {}
       // hostd stops its agents one time: one started after that would outlive it. A wake or a queued row goes at the next start.
       if (cx.down) throw new Error('hostd is stopping; send again')
-      if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
+      if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs, calm, unasked)
       if (fromQueue?.steer && !canSteerQueued({ agent: s.agent, status: sendStatus(must(s.id)) }))
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       limits.beforeSend(must(s.id), { limit, origin, relay, told })
@@ -1247,6 +1261,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const said = db.lastEvent(id, 'user')
       return !lives.get(id)?.interrupted && !db.queued(id).length && !(said && db.lastEvent(id, 'user', said.seq))
     },
+    // Whether a message that no human sends now may go to the chat: a direct one would dismiss a plan that waits for
+    // them, decline their asks that a restart left, or give up the wait for the agent's limit.
+    free: (id: SessionId) => !limits.has(id) && (settled(must(id).status) || msgQueue.holds(id)),
     unread: (id: SessionId) => missed(id, db.lastEvent(id, 'turn_start')?.seq ?? 0).length > 0,
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
     note: (id: SessionId, message: string) => void (db.has(id) && append(id, { type: 'error', message })),

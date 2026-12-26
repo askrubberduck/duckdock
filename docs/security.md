@@ -234,6 +234,11 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
   folder that you named, or in a folder that hostd keeps for the automation.
 - A command gets the event as a file. No part of the event goes into the text of a command.
+- An automation can write to one chat of yours on one host. The message is your own text. It never
+  answers, declines or dismisses what waits for you: it waits for the chat's turn, or the run is skipped. It does not
+  start a queue that you paused.
+- An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
+  second approval.
 - After three failures in a row in one place, the automation stops there until you run it.
 - If you remove a host from duckdock, the host deletes its automations.
 

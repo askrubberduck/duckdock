@@ -114,6 +114,7 @@ export function createMessageQueue({
     pics: ReturnType<typeof checkImages>,
     docs: ReturnType<typeof checkFiles>,
     calm?: true, // it waits for the turn's end: no steer
+    unasked?: true, // Via's: a paused queue stays paused
   ): {} => {
     if (db.queued(s.id).length >= MAX_QUEUED)
       throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
@@ -131,7 +132,8 @@ export function createMessageQueue({
       })
       if (p.rid) done(p.rid, {})
     })()
-    paused.delete(s.id) // the human's new message: their go
+    // the human's new message: their go. A first row meets no pause of theirs, only one whose rows they took back
+    if (!unasked || db.queued(s.id).length === 1) paused.delete(s.id)
     notify(s.id)
     // behind a steer before its commit: it goes at that commit (owed), in order. Only this one rides it: one more
     // before that commit (three rows) waits for the turn's end, and the order holds.
