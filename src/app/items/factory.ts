@@ -59,8 +59,8 @@ export const rankMenu = (
     down = rankBefore(items, i, 1),
     top = queueIn(items, i.project)[0]!
   return [
-    { label: t('factory.moveUp'), disabled: up === undefined, act: () => rank(up ?? null) },
-    { label: t('factory.moveDown'), disabled: down === undefined, act: () => rank(down ?? null) },
+    { label: t('menu.moveUp'), disabled: up === undefined, act: () => rank(up ?? null) },
+    { label: t('menu.moveDown'), disabled: down === undefined, act: () => rank(down ?? null) },
     { label: t('factory.moveTop'), disabled: top === i, act: () => rank(top.key) },
     null,
   ]

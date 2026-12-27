@@ -116,7 +116,7 @@
 .report-chart .hit {
   fill: transparent;
 }
-.report-chart g:hover > rect:not(.hit) {
+.report-chart g:is(:hover, .on) > rect:not(.hit) {
   opacity: 0.8;
 }
 .report-chart rect.faded {

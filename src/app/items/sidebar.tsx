@@ -10,6 +10,9 @@ import {
   type ArchivedRow,
   type chatRows,
   everywhere,
+  groups,
+  groupWss,
+  type Place,
   placeOf,
   type Group,
   type UserGroup,
@@ -55,6 +58,8 @@ export type SidebarMenuDeps = {
   setRenaming: Dispatch<SetStateAction<string | null>>
   addTo: WorkspaceActs['addTo']
   putWs: WorkspaceActs['putWs']
+  orderProject: WorkspaceActs['orderProject']
+  orderWs: WorkspaceActs['orderWs']
   newGroup: WorkspaceActs['newGroup']
   ungroup: WorkspaceActs['ungroup']
   editGroup: WorkspaceActs['editGroup']
@@ -100,12 +105,46 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
             disabled: !h.connected,
             act: () => deps.setDialog({ k: 'move', host: h.name, what, to: x.name }),
           }))
+  // Move up and Move down: k past its neighbour in the rows of its list (ks); a list of one has none.
+  const stepItems = (ks: string[], k: string, on: boolean, put: (to: string, after: boolean) => void): MenuItems => {
+    const i = ks.indexOf(k)
+    if (i < 0 || ks.length < 2) return []
+    const step = (label: string, to: string | undefined, after: boolean) => ({
+      label,
+      disabled: !on || to === undefined,
+      act: () => to !== undefined && put(to, after),
+    })
+    return [step(t('menu.moveUp'), ks[i - 1], false), step(t('menu.moveDown'), ks[i + 1], true)]
+  }
+  // The rows beside workspace k in its place: the pins' or its group's on this host, else its project's (none in the
+  // chats layout, whose rows are chats).
+  const besideWs = (h: HostState, w: Workspace, at: Place) => {
+    const s = shelf(),
+      p = h.projects.find((x) => x.id === w.projectId)
+    if (at !== null) {
+      const live = new Set(h.workspaces.filter((x) => !x.archivedAt).map((x) => key(h.name, x.id)))
+      return (at === 'pin' ? s.pins : s.groups.find((g) => g.id === at)!.members).filter((m) => live.has(m))
+    }
+    if (!p || p.layout === 'chats') return []
+    return groupWss({ key: '', name: '', on: [{ h, p }] })
+      .filter((x) => !x.w.archivedAt)
+      .map((x) => key(h.name, x.w.id))
+      .filter((k) => placeOf(s, k) === null)
+  }
   // A project row's (one copy: groups() gives a second clone on one host its own row).
   const groupMenu = (g: Group): MenuItems => {
     const { h, p } = g.on[0]!
     const on = everywhere(state.hosts, g).on,
       missing = state.hosts.filter((x) => x.connected && !on.some((y) => y.h.name === x.name)),
-      to = hostItems(h, movingOf({ p }))
+      to = hostItems(h, movingOf({ p })),
+      side = groups(state.hosts, h.name),
+      steps = stepItems(
+        side.map((x) => x.key),
+        g.key,
+        h.connected,
+        (k, after) => deps.orderProject(side, g.key, k, after),
+      ),
+      move = [...steps, ...(steps.length && to.length ? [null] : []), ...to]
     return [
       // the chats layout: a new chat first, then a workspace for one
       ...(p.layout === 'chats'
@@ -137,7 +176,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !missing.length,
         sub: missing.map((x) => ({ label: x.name, act: () => deps.addTo(g, x.name) })),
       },
-      ...(to.length ? [{ label: t('menu.move'), sub: to }] : []),
+      ...(move.length ? [{ label: t('menu.move'), sub: move }] : []),
       { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p.id) },
       null,
       { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
@@ -180,7 +219,13 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           detach,
         }),
     })
+    const steps = w.archivedAt
+      ? []
+      : stepItems(besideWs(h, w, at), k, h.connected || at !== null, (to, after) =>
+          deps.orderWs(h, w.projectId, k, to, after),
+        )
     const move: MenuItems = [
+      ...(steps.length ? [...steps, null] : []),
       ...(w.archivedAt
         ? []
         : [

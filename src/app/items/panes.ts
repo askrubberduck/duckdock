@@ -1,4 +1,5 @@
-// A group's tab menu (panes-split.html 3): Split right, Split down, Move to (the other groups), Close.
+// A group's tab menu (panes-split.html 3): Keep open (a preview), Split right, Split down, Move left and right
+// in its row, Move to (the other groups), Close.
 import { boxes, groupOf, type Box, type Layout } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -9,10 +10,15 @@ type PaneMenuModel = {
   title: (pane: string) => string // a group's first tab, beside its place
   closable: boolean // a tab that Close takes out (a terminal's tab has its own ×, a column pane none)
   canClose?: (pane: string) => boolean // whether another tab in the same group is closable
+  preview: boolean // a file's tab that the next file takes
+  row: (own: string[]) => string[] // the tabs that a group's row shows, in its order
+  pinned: (pane: string) => boolean // a pinned chat: it stays among the pinned ones
 }
 type PaneMenuActions = {
   split: (pane: string, dir: 'row' | 'col') => void
   move: (pane: string, to: string) => void // to: a pane of the group it goes to
+  put: (pane: string, to: string, after: boolean) => void // before or after another tab of its row
+  keep: (pane: string) => void // the preview becomes a tab of its own
   close: (pane: string) => void // its tab's ×
   closeMany?: (panes: string[]) => void
 }
@@ -27,8 +33,8 @@ const placeOf = (b: Box) =>
     .join(' ') || t('pane.main')
 
 export function paneMenu(
-  { tree, phone, title, closable, canClose }: PaneMenuModel,
-  { split, move, close, closeMany }: PaneMenuActions,
+  { tree, phone, title, closable, canClose, preview, row, pinned }: PaneMenuModel,
+  { split, move, put, keep, close, closeMany }: PaneMenuActions,
   pane: string,
 ): MenuItems {
   const own = groupOf(tree, pane),
@@ -46,13 +52,24 @@ export function paneMenu(
   const idx = own ? own.panes.indexOf(pane) : -1
   const others = own && canClose ? own.panes.filter((p) => p !== pane && canClose(p)) : []
   const right = own && canClose && idx >= 0 ? own.panes.slice(idx + 1).filter(canClose) : []
+  const tabs = own ? row(own.panes) : [],
+    at = tabs.indexOf(pane)
+  const step = (label: string, to: string | undefined, after: boolean) => ({
+    label,
+    disabled: to === undefined || pinned(to) !== pinned(pane),
+    act: () => to !== undefined && put(pane, to, after),
+  })
   return [
+    ...(preview ? [{ label: t('tab.keep'), act: () => keep(pane) }] : []),
     ...(phone || !own
       ? []
       : [
           { label: t('pane.splitRight'), disabled: own.panes.length < 2, act: () => split(pane, 'row') },
           { label: t('pane.splitDown'), disabled: own.panes.length < 2, act: () => split(pane, 'col') },
         ]),
+    ...(phone || at < 0 || tabs.length < 2
+      ? []
+      : [step(t('pane.moveLeft'), tabs[at - 1], false), step(t('pane.moveRight'), tabs[at + 1], true)]),
     ...(to.length > 1 ? [{ label: t('pane.moveTo'), sub: to }] : []),
     ...(closable && own ? [{ label: t('tab.close'), act: () => close(pane) }] : []),
     ...(closeMany && others.length ? [{ label: t('tab.closeOthers'), act: () => closeMany(others) }] : []),

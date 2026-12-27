@@ -5,7 +5,6 @@ import { useState } from 'react'
 import type { AutoRow } from '../client/automations.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { agentName } from '../client/look.ts'
-import { run } from '../client/notices.ts'
 import {
   type ArchivedRow,
   membersOn,
@@ -16,7 +15,6 @@ import {
   placeOf,
   type UserGroup,
   type waitingOf,
-  wsOrder,
 } from '../client/sidebar.ts'
 import { openTodos, todoCount } from '../client/steps.ts'
 import {
@@ -46,6 +44,7 @@ import {
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
+import type { WorkspaceActs } from './acts/workspace.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -102,6 +101,8 @@ export interface SideActions {
   editGroup: (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) => void
   newGroup: (k?: string) => void
   putWs: (k: string, to: Place, at?: number) => void
+  orderProject: WorkspaceActs['orderProject']
+  orderWs: WorkspaceActs['orderWs']
   wsAt: (k: string) => Placed[]
   projWss: (g: Group) => Placed[]
   projOpen: (g: Group) => boolean // unfolded: as the human set it, else not quiet
@@ -197,6 +198,8 @@ export function Sidebar({
     editGroup,
     newGroup,
     putWs,
+    orderProject,
+    orderWs,
     wsAt,
     projWss,
     projOpen,
@@ -263,8 +266,8 @@ export function Sidebar({
       setOver(null)
     },
   })
-  // A project's header dragged onto another project: dropped before it, or after it past its middle. Each host keeps the
-  // order of its projects (project.order); another host's projects keep theirs.
+  // A project's header dragged onto another project: dropped before it, or after it past its middle (acts/workspace.ts
+  // orderProject).
   const [dragP, setDragP] = useState<{ k: string; to?: string; after?: boolean } | null>(null)
   const dropProj = {
     onDragOver: (e: React.DragEvent) => {
@@ -277,16 +280,10 @@ export function Sidebar({
       e.preventDefault()
       setDragP(null)
       if (!dragP?.to || dragP.to === dragP.k) return
-      const ks = side.map((g) => g.key).filter((k) => k !== dragP.k)
-      ks.splice(ks.indexOf(dragP.to) + (dragP.after ? 1 : 0), 0, dragP.k)
-      const on = ks.flatMap((k) => side.find((g) => g.key === k)!.on).filter((x) => x.h.connected)
-      for (const host of new Set(on.map((x) => x.h.name)))
-        void run(call(host, 'project.order', { ids: on.filter((x) => x.h.name === host).map((x) => x.p.id) }))
+      orderProject(side, dragP.k, dragP.to, !!dragP.after)
     },
   }
-  // A workspace dragged onto another's row: dropped before it, or after it past its middle. In a pin or group it takes
-  // that place among all the place's members (every host's); in a project, among the host's workspaces of that project
-  // (workspace.order). From elsewhere, the project row's drop puts it back in its project.
+  // A workspace dragged onto another's row: dropped before it, or after it past its middle (acts/workspace.ts orderWs).
   const [line, setLine] = useState<{ k: string; after: boolean } | null>(null)
   const dropRow = (h: HostState, p: Project, k: string) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -305,20 +302,7 @@ export function Sidebar({
       e.preventDefault()
       e.stopPropagation() // the place's own drop would put it at the end
       setOver(null)
-      if (d === k) return
-      const s = shelf(),
-        to = placeOf(s, k)
-      if (to !== null) {
-        const ms = (to === 'pin' ? s.pins : s.groups.find((g) => g.id === to)!.members).filter((m) => m !== d)
-        return putWs(d, to, ms.indexOf(k) + (after ? 1 : 0))
-      }
-      const mine = h.workspaces.filter((w) => w.projectId === p.id).sort(wsOrder),
-        dw = mine.find((w) => key(h.name, w.id) === d)
-      if (placeOf(s, d) !== null) putWs(d, null)
-      if (!dw) return // another host's or project's: back to its own project only
-      const ids = mine.filter((w) => w !== dw).map((w) => w.id)
-      ids.splice(ids.findIndex((id) => key(h.name, id) === k) + (after ? 1 : 0), 0, dw.id)
-      void run(call(h.name, 'workspace.order', { project: p.id, ids }))
+      if (d !== k) orderWs(h, p.id, d, k, after)
     },
   })
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".

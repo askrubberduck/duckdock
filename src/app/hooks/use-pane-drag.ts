@@ -28,9 +28,14 @@ export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout
     addEventListener('drop', end)
     return () => (removeEventListener('dragend', end, true), removeEventListener('drop', end))
   })
+  const putTab = (pane: string, to: string, after: boolean) => {
+    const t = cur.current.tree
+    if (!strands(t, pane, to)) focusOn(reveal(cur.current, moveAt(t, pane, to, after), pane), pane)
+  }
   return {
     dragged,
     drag,
+    putTab, // a pane's tab before or after another's: a drop, or its menu's Move left and right
     canDrop: (to: string, at: Side | 'centre') => !!dragged && !!dropped(dragged, to, at),
     dropAt(to: string, at: Side | 'centre') {
       drag(null) // its tab may be gone by now (moved), so it never sees its dragend
@@ -43,9 +48,7 @@ export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout
       dragged && (over?.to !== to || over.after !== after) && setOver({ to, after }),
     dropTab(to: string, after: boolean) {
       drag(null)
-      const t = cur.current.tree
-      if (dragged && !strands(t, dragged, to))
-        focusOn(reveal(cur.current, moveAt(t, dragged, to, after), dragged), dragged)
+      if (dragged) putTab(dragged, to, after)
     },
   }
 }

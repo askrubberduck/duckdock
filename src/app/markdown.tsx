@@ -80,7 +80,7 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
   return (
     <a
       className="tk"
-      href={url}
+      href={url ?? '#'} // none: still a link that the keys reach
       data-ticket={r.key}
       onMouseEnter={(e) => setAt(e.currentTarget.getBoundingClientRect())}
       onMouseLeave={() => setAt(null)}
