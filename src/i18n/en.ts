@@ -4466,6 +4466,7 @@ export const en = {
   'settings.page.artifacts': 'Artifacts',
   'settings.page.automations': 'Automations',
   'settings.page.screen': 'Screen',
+  'settings.page.boxes': 'Containers',
   'settings.page.board': 'Feed',
   'settings.page.mcp': 'MCP Relay',
   'hub.intro':

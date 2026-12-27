@@ -984,7 +984,10 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - Models: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
 - Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
   browser, the idle time, and the project profiles with their size.
-- Labs: each lab has a tag (`.lab-tag`): a dashed outline, solid for a beta.
+- Containers: the switch, then, while it is on, a row for each host: Docker's state, the limits, the containers there and
+  the hosts whose chats run commands on it.
+- A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
+  own page. Labs has the Factory alone.
 
 ### 7.13 Usage report
 

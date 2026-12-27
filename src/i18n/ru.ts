@@ -4483,6 +4483,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.page.artifacts': 'Артефакты',
   'settings.page.automations': 'Автоматизации',
   'settings.page.screen': 'Экран',
+  'settings.page.boxes': 'Контейнеры',
   'settings.page.board': 'Лента',
   'settings.page.mcp': 'MCP Relay',
   'hub.intro':

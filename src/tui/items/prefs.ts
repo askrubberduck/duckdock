@@ -148,11 +148,11 @@ export function prefsItems(
       : []),
     ...(m.labs && m.copy ? [{ left: t('settings.dockCopy'), right: '', fg: C.warn, keep: true }] : []),
     ...(m.labs
-      ? SHARED_LABS.map((id): Item => ({
+      ? [...SHARED_LABS, 'boxes' as const].map((id): Item => ({
           left: `${t(`labs.${id}`)}${isBeta(id) ? ` · ${t('settings.beta')}` : ''}: ${t(m.labs!.includes(id) ? 'tui.on' : 'tui.off')}`,
-          right: m.copy ? '' : '↻',
+          right: m.copy && id !== 'boxes' ? '' : '↻',
           keep: true,
-          run: m.copy ? undefined : () => set({ labs: toggled(m.labs!, id) }),
+          run: m.copy && id !== 'boxes' ? undefined : () => set({ labs: toggled(m.labs!, id) }),
         }))
       : []),
     ...(m.labs?.includes('artifacts') && m.dock ? artItems(m.dock, { run, saveDock }) : []),

@@ -27,7 +27,7 @@ app or web UI. A daemon (`hostd`) keeps sessions, logins and secrets on each hos
 - **Work board, diffs and PRs.** Tickets from Linear, Jira, GitHub and GitLab Issues. Turn-by-turn diffs with file
   revert. PR status, CI checks and stacks.
 - **Tools and remote access.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, automations,
-  encrypted remote panel, any agent over ACP, and Labs (Factory and container sandboxes).
+  encrypted remote panel, any agent over ACP, container sandboxes, and Labs (Factory).
 
 ## Install
 
@@ -99,7 +99,7 @@ shell command. In an unsafe project, permission mode defaults to `ask`. Every ag
 - [Architecture](docs/architecture.md) — processes, data and main flows
 - [Hosts](docs/hosts.md) — remote hosts, hub, tools, logins, upgrading and uninstalling
 - [MCP servers](docs/mcp.md) — built-in `duckdock` MCP tools and project MCP relay
-- [Containers (Labs)](docs/containers.md) — running chat commands in Docker and gVisor sandboxes
+- [Containers (beta)](docs/containers.md) — running chat commands in Docker and gVisor sandboxes
 - [Factory (Labs)](docs/factory.md) — configuring a project's factory line
 - [Remote access](docs/remote.md) — paired phone panel and Claude Remote Control
 - [Security](docs/security.md) — trust boundaries, secrets and limits

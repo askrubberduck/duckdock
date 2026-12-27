@@ -4,7 +4,8 @@ import { VIEWS_OFF } from '../protocol.ts'
 
 export const LABS = ['factory', 'board', 'artifacts', 'browser', 'boxes', 'automations'] as const
 export type Lab = (typeof LABS)[number]
-// Each with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs.
+// Each with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs; `boxes` has one there
+// too, but no host follows it, so a moved panel's copy can turn it.
 export const SHARED_LABS = ['board', 'artifacts', 'automations', 'browser'] as const satisfies readonly Lab[]
 // The feed left beta and kept its switch.
 export const isBeta = (id: Lab) => id !== 'board'
@@ -16,8 +17,8 @@ export const sharedLabs = (on: Lab[]) => ({
   automations: on.includes('automations'),
   ...VIEWS_OFF,
 })
-// What the Labs list shows, in the app and the TUI: none that the hosts follow, so a moved panel's copy can turn them.
-export const LABS_LISTED = ['factory', 'boxes'] as const satisfies readonly Lab[]
+// What the Labs list shows, in the app and the TUI.
+export const LABS_LISTED = ['factory'] as const satisfies readonly Lab[]
 export const toggled = (on: Lab[], id: Lab): Lab[] => (on.includes(id) ? on.filter((x) => x !== id) : [...on, id])
 // The palettes list "Labs" only once its whole name is typed.
 export const labsTyped = (q: string) => q.trim().replace(/^\//, '').toLowerCase() === 'labs'

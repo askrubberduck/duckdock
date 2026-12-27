@@ -39,6 +39,7 @@ import { EnvTab } from './settings-env.tsx'
 import { HostsPage, ProjectsPage } from './settings-fleet.tsx'
 import { ForgeSignin, ForgeTokens } from './settings-forges.tsx'
 import { GroupsPage } from './settings-groups.tsx'
+import { BoxesPage } from './settings-host-boxes.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
@@ -60,17 +61,17 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 // The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
 const PERSONAL = ['general', 'appearance', 'notifications', 'remote'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
-const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'automations', 'screen'] as const
+const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'automations', 'screen', 'boxes'] as const
 const FLEET = ['projects', 'hosts', 'hub', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['artifacts', 'automations', 'screen']
+const BETA: readonly string[] = ['artifacts', 'automations', 'screen', 'boxes']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git', 'screen']
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 'git', 'screen', 'boxes']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git', 'screen']
+const HOST_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git', 'screen', 'boxes']
 const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
 // Factory only with the "factory" lab. A paired phone has
 // every page but the Mac's own (archive, remote) and the hub's (serve --remote's REMOTE_DENIED); no form of
@@ -109,6 +110,7 @@ const ICON = {
   artifacts: 'file',
   automations: 'clock',
   screen: 'globe',
+  boxes: 'box',
   kits: 'puzzle',
   archive: 'archive',
   remote: 'phone',
@@ -937,6 +939,7 @@ export function Settings({
                 <>
                   {page.k === 'permissions' && <PermFlow />}
                   {page.k === 'screen' && <LabRow lab="browser" />}
+                  {page.k === 'boxes' && <LabRow lab="boxes" />}
                   {/* the forge CLIs' sign-in on every host: tables above the app layer and the hosts' rows */}
                   {page.k === 'git' && (
                     <ForgeSignin
@@ -995,53 +998,62 @@ export function Settings({
                       </Sec>
                     </fieldset>
                   )}
-                  <HostRows
-                    hosts={state.hosts}
-                    open={openHost}
-                    // an unsaved draft asks before another host row opens
-                    setOpen={(x) => guard(() => setOpenHost(x))}
-                    summary={page.k === 'permissions' ? sums.of : undefined}
-                    render={(o) => (
-                      <>
-                        <HostWarning
-                          client={client}
-                          h={o}
-                        />
-                        {page.k === 'permissions' ? (
-                          <PermissionsPage
-                            key={o.name}
-                            client={client}
-                            h={o}
-                            saved={() => sums.saved(o.name)}
-                          />
-                        ) : page.k === 'subchats' ? (
-                          <SubchatsPage
-                            key={o.name}
+                  {(page.k !== 'boxes' || lab('boxes')) && (
+                    <HostRows
+                      hosts={state.hosts}
+                      open={openHost}
+                      // an unsaved draft asks before another host row opens
+                      setOpen={(x) => guard(() => setOpenHost(x))}
+                      summary={page.k === 'permissions' ? sums.of : undefined}
+                      render={(o) => (
+                        <>
+                          <HostWarning
                             client={client}
                             h={o}
                           />
-                        ) : page.k === 'screen' ? (
-                          <ScreenPage
-                            key={o.name}
-                            client={client}
-                            h={o}
-                            install={(x) => guard(() => install(o.name, x))}
-                          />
-                        ) : (
-                          <Fragment key={o.name}>
-                            <GitPage
+                          {page.k === 'permissions' ? (
+                            <PermissionsPage
+                              key={o.name}
+                              client={client}
+                              h={o}
+                              saved={() => sums.saved(o.name)}
+                            />
+                          ) : page.k === 'subchats' ? (
+                            <SubchatsPage
+                              key={o.name}
                               client={client}
                               h={o}
                             />
-                            <ForgeTokens
+                          ) : page.k === 'boxes' ? (
+                            <BoxesPage
+                              key={o.name}
                               client={client}
                               h={o}
+                              install={(x) => guard(() => install(o.name, x))}
                             />
-                          </Fragment>
-                        )}
-                      </>
-                    )}
-                  />
+                          ) : page.k === 'screen' ? (
+                            <ScreenPage
+                              key={o.name}
+                              client={client}
+                              h={o}
+                              install={(x) => guard(() => install(o.name, x))}
+                            />
+                          ) : (
+                            <Fragment key={o.name}>
+                              <GitPage
+                                client={client}
+                                h={o}
+                              />
+                              <ForgeTokens
+                                client={client}
+                                h={o}
+                              />
+                            </Fragment>
+                          )}
+                        </>
+                      )}
+                    />
+                  )}
                 </>
               ) : (
                 <fieldset

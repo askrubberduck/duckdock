@@ -1,8 +1,8 @@
 # Commands in a container
 
 A chat can run its commands in a Docker container. You choose two things in the chat: the host, and a sandbox or not.
-The choice stays until you change it. A new chat runs its commands on its own host, without a container. This is a Labs
-feature: turn on "Commands in a container" under Labs.
+The choice stays until you change it. A new chat runs its commands on its own host, without a container. This is a beta
+feature: turn on "Commands in a container" in Settings › Containers.
 
 | Choice | Where a command runs | What it can reach |
 |---|---|---|
@@ -16,8 +16,8 @@ The agent, its keys and git stay on the chat's host. Only the commands that the 
 the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
 gives its processor, memory and disk. A command never uses the network of that host.
 
-- The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: the host's settings
-  install it. A Mac uses the VM of Docker Desktop.
+- The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: Settings › Containers
+  installs it. A Mac uses the VM of Docker Desktop.
 - The workspace must be a git repository. Its files go in as git sees them. `.git`, ignored files and new files with a
   secret's name stay out. Outside a sandbox, the `.env` files go in too.
 - What a command changes stays in the container. The agent names the files that it wants in the workspace, and only a
