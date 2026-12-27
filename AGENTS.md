@@ -1,6 +1,6 @@
 # duckdock
 
-A Conductor-like TUI, desktop app and web UI for agent sessions on your own SSH hosts. The agents are Claude Code,
+A Conductor-like TUI, desktop app and web UI for agent chats on your own SSH hosts. The agents are Claude Code,
 Codex, opencode, Antigravity and Grok. Bun and TypeScript.
 
 In these rules "the human" is the person who uses duckdock. If a rule needs the human's decision, the maintainer makes

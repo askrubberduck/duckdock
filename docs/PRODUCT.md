@@ -15,14 +15,14 @@ Secondary: a small team that shares a hub, a vault, the factory and the feed.
 ## Product Purpose
 
 duckdock is one dock for every agent you let loose. It runs Claude Code, Codex, opencode, Antigravity and Grok
-sessions on the human's own hosts. It shows them in one place.
+chats on the human's own hosts. It shows them in one place.
 
 Success has three signs. The human knows at a glance which chat waits for them. They act in one step. They lose no
 work when the client closes.
 
 ## Positioning
 
-- Own SSH hosts: hostd runs on each host and keeps sessions, secrets and logins there. When the client closes, the
+- Own SSH hosts: hostd runs on each host and keeps chats, secrets and logins there. When the client closes, the
   work continues.
 - Many agents: five agents in one dock, with handoff between them.
 - Factory with a human in the loop: after the human's go, agents take a ticket to its PR and the merge. The human
@@ -31,7 +31,7 @@ work when the client closes.
 
 ## Operating Context
 
-Sessions are long and run beside an editor and terminals. Many chats run in parallel. Approvals arrive at any time.
+Chats are long and run beside an editor and terminals. Many run in parallel. Approvals arrive at any time.
 A workspace is a git worktree on a duck-named branch, a plain folder, or a task folder with several repositories. PRs,
 CI checks, changes, run scripts and usage limits sit next to the chat.
 

@@ -67,7 +67,7 @@ export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'muted' | 'text' | GhRole
 export const AGENT_NAME: Record<AgentKind, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  opencode: 'OpenCode',
+  opencode: 'opencode',
   antigravity: 'Antigravity',
   grok: 'Grok',
 }
