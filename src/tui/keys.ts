@@ -595,6 +595,7 @@ export function statusSegs(
   w: number,
 ): Seg[] {
   const todo = o.todos && todoCount(o.todos)
+  const gauge = (pct: number) => (w >= 60 ? bar(pct) : '')
   const one = (text: string | undefined | false, level = ''): Seg[] => (text ? [{ text, level }] : [])
   const by: Record<StatusField, () => Seg[]> = {
     model: () => one(o.model && (o.effort ? `${o.model} ${o.effort}` : o.model)),
@@ -606,14 +607,14 @@ export function statusSegs(
       ),
     context: () =>
       o.context
-        ? one(`${t('tui.ctx')} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, ctxLevel(ctxPct(o.context)))
+        ? one(`${t('tui.ctx')} ${gauge(ctxPct(o.context))}${ctxPct(o.context)}%`, ctxLevel(ctxPct(o.context)))
         : [],
     limits: () =>
-      primaryWindows(o.windows).flatMap((w): Seg[] =>
-        w.usedPercent !== null
+      primaryWindows(o.windows).flatMap((win): Seg[] =>
+        win.usedPercent !== null
           ? one(
-              `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ''}`,
-              limitLevel(w, o.now),
+              `${windowLabel(win.label, true)} ${gauge(win.usedPercent)}${win.usedPercent}%${win.resetsAt ? ` ${span(win.resetsAt - o.now)}` : ''}`,
+              limitLevel(win, o.now),
             )
           : [],
       ),

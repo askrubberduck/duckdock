@@ -821,10 +821,6 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.written': 'записано в {file}',
   'prep.toAgents': 'Войти в агентов',
   'prep.toHost': 'Открыть хост',
-  'host.addedHostd': 'hostd развёрнут',
-  'host.addedNote':
-    'Сервер не менялся, кроме hostd. Подготовку можно запустить позже: настройки хоста → «Подготовить сервер…».',
-  'host.again': 'Начать заново',
   'prep.stopped': 'Подготовка остановлена. Сделанные шаги остаются.',
   'prep.runHead': 'Ход',
   'prep.stepRun': 'Запуск',

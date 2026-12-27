@@ -7,7 +7,7 @@ import { key, type Key, selectedRow, chatMark, select } from '../../client/store
 import { hasChanges } from '../../client/task-folder.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
-import { type Focus, type Tab, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
+import { type Focus, type Tab, parentOf, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
 import { reveal, wsRows } from '../panel-ws.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
@@ -30,7 +30,8 @@ export function useNav() {
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => {
     const o = opener.current,
       prev = popRef.current,
-      x = typeof p === 'function' ? p(prev) : p
+      base = o && prev === (parentOf(o) ?? null) ? o : prev,
+      x = typeof p === 'function' ? p(base) : p
     const nest = !!x && !!o && !x.up && x !== o && (!prev || ((prev === o || prev === o.up) && typeof p !== 'function')) // not an edit of the one open
     setPopState((popRef.current = nest ? { ...x!, up: o! } : x))
   }
