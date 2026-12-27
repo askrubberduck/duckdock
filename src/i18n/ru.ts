@@ -2355,7 +2355,6 @@ export const ru: Record<keyof typeof en, string> = {
   'loadout.notInstalled': '{agent} не установлен на {host}',
   'loadout.off': '{agent} выключен на {host}',
   'loadout.notSignedIn': '{agent}: не выполнен вход на {host}',
-  'loadout.labOff': '{lab}: выключено в Labs',
   'loadout.notOffered': 'недоступна на {host}',
   'loadout.add': 'Добавить в набор',
   'loadout.addShort': 'Добавить',
@@ -3535,9 +3534,7 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.cmd': 'Labs: фичи в тестировании',
   'labs.note': 'Фичи в тестировании: могут меняться или исчезнуть. Включаются на этой машине, для app и TUI.',
   'labs.done': 'Готово',
-  'labs.acp': 'Агенты через ACP',
-  'labs.acp.note':
-    'Любой агент с протоколом ACP: из каталога или по вашей команде. Кнопка в «Настройки › Агенты» и меню в TUI.',
+  'acp.title': 'Агенты через ACP',
   'acp.add': 'Добавить агента',
   'acp.addTab': 'Добавить',
   'acp.search': 'Найти агента',

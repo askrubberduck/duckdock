@@ -27,7 +27,6 @@ import {
   type HostTerm,
   type Tool,
   toolOn,
-  isAcpId,
   isForgeCli,
   BROWSER_IDS,
   BROWSER_NAMES,
@@ -525,7 +524,6 @@ export function hostItems(
     missing,
     signin,
     lab,
-    acp,
     mcp,
     mcpOpen,
     hubArm,
@@ -535,7 +533,7 @@ export function hostItems(
     autoUpdate,
     screen,
     boxes,
-  }: { host: string; lab?: boolean; acp?: boolean; procs?: Procs } & Pick<Ver, 'update'>
+  }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
     & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'boxes'>>,
   {
@@ -609,7 +607,7 @@ export function hostItems(
         ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
       ],
     ],
-    [t('labs.acp'), acp ? acpItems({ host, st }, { call, run, setPop, login }) : []],
+    [`${t('acp.title')} · ${t('settings.beta')}`, acpItems({ host, st }, { call, run, setPop, login })],
     [
       t('menu.hostSettings'),
       [
@@ -672,7 +670,7 @@ export function hostItems(
           ([tool]) => {
             const x = toolOn(st!, tool)
             // a v1 one: its install row above
-            return x && (acp || !isAcpId(tool)) && !missing!.tools.includes(tool)
+            return x && !missing!.tools.includes(tool)
               ? [installRow(host, tool, x, () => run(install(host, tool, { via: x.via })))]
               : []
           },

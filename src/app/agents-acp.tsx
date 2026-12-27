@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// An agent over ACP in Settings › Agents (its lab on): one host's sections of it, and the dialog that adds one, from the
+// An agent over ACP in Settings › Agents: one host's sections of it, and the dialog that adds one, from the
 // catalog of the hosts or by the human's own command.
 import { useEffect, useState } from 'react'
 

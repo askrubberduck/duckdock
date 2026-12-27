@@ -2,7 +2,7 @@
 // prefs.json (prefs.ts). Apart from prefs.ts, which is node-only, so the app can list them.
 import { VIEWS_OFF } from '../protocol.ts'
 
-export const LABS = ['factory', 'board', 'artifacts', 'browser', 'boxes', 'automations', 'acp'] as const
+export const LABS = ['factory', 'board', 'artifacts', 'browser', 'boxes', 'automations'] as const
 export type Lab = (typeof LABS)[number]
 // Each with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs.
 export const SHARED_LABS = ['board', 'artifacts', 'automations', 'browser'] as const satisfies readonly Lab[]
@@ -17,7 +17,7 @@ export const sharedLabs = (on: Lab[]) => ({
   ...VIEWS_OFF,
 })
 // What the Labs list shows, in the app and the TUI: none that the hosts follow, so a moved panel's copy can turn them.
-export const LABS_LISTED = ['factory', 'boxes', 'acp'] as const satisfies readonly Lab[]
+export const LABS_LISTED = ['factory', 'boxes'] as const satisfies readonly Lab[]
 export const toggled = (on: Lab[], id: Lab): Lab[] => (on.includes(id) ? on.filter((x) => x !== id) : [...on, id])
 // The palettes list "Labs" only once its whole name is typed.
 export const labsTyped = (q: string) => q.trim().replace(/^\//, '').toLowerCase() === 'labs'

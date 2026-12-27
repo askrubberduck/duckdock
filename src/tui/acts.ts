@@ -246,7 +246,6 @@ export function acts(m: ActsModel) {
         missing,
         signin,
         lab: labOn('factory'),
-        acp: labOn('acp'),
         mcp,
         mcpOpen,
         hubArm,

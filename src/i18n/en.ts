@@ -2342,7 +2342,6 @@ export const en = {
   'loadout.notInstalled': '{agent} not installed on {host}',
   'loadout.off': '{agent} is turned off on {host}',
   'loadout.notSignedIn': '{agent} not signed in on {host}',
-  'loadout.labOff': '{lab}: off in Labs',
   'loadout.notOffered': 'not offered on {host}',
   'loadout.add': 'Add to the loadout',
   'loadout.addShort': 'Add',
@@ -3518,9 +3517,7 @@ export const en = {
   'labs.cmd': 'Labs: features in testing',
   'labs.note': 'Features in testing: they may change or go away. Turned on for this machine, in the app and the TUI.',
   'labs.done': 'Done',
-  'labs.acp': 'Agents over ACP',
-  'labs.acp.note':
-    'Any agent that speaks ACP, from the catalog or by your own command. A button in Settings › Agents and a menu in the TUI.',
+  'acp.title': 'Agents over ACP',
   'acp.add': 'Add an agent',
   'acp.addTab': 'Add',
   'acp.search': 'Find an agent',

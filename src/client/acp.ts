@@ -4,7 +4,7 @@ import { t } from '../i18n/index.ts'
 import { isAcpId, type AcpId, type AgentAuth, agentOn, AGENTS, type AgentId } from '../protocol.ts'
 import type { AgentSettings } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
-import { askSettings, labOn, loadStatus, peekModels, readModels, readSettings, scope } from './scope.ts'
+import { askSettings, loadStatus, peekModels, readModels, readSettings, scope } from './scope.ts'
 import { type Client, msg } from './types.ts'
 
 type Call = Client['call']
@@ -41,8 +41,8 @@ export const acpName = (a: AcpId): string =>
 export const catalogOf = (host: string, a: AcpId) =>
   scope.read('hosts').by[host]?.reads.catalog?.v?.agents.find((x) => x.id === a)
 
-// A host's agents as a model menu lists them: the built-in ones, then its own over ACP, with their lab on.
-export const agentsOf = (host: string): AgentId[] => [...AGENTS, ...(labOn('acp') ? acpOf(host).map(([a]) => a) : [])]
+// A host's agents as a model menu lists them: the built-in ones, then its own over ACP.
+export const agentsOf = (host: string): AgentId[] => [...AGENTS, ...acpOf(host).map(([a]) => a)]
 // Those that a new chat there may take, as its settings say (agentOn). A setting, not host.status: that one probes every
 // agent's login.
 export function agentsOn(call: Call, host: string): AgentId[] {

@@ -15,7 +15,7 @@ import { AGENT_NAME, fmtTime } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
 import { notify } from '../client/notices.ts'
-import { labOn, readSettings } from '../client/scope.ts'
+import { readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -362,15 +362,13 @@ export function Settings({
       terms: 'typesafe',
     })),
     ...shown(['agents']).flatMap(() =>
-      labOn('acp')
-        ? acpAll().map((a) => ({
-            page: { k: 'agents' } as Page,
-            host,
-            agent: a as AgentTab,
-            path: `${pageTitle('agents')} › ${acpName(a)}`,
-            terms: 'acp',
-          }))
-        : [],
+      acpAll().map((a) => ({
+        page: { k: 'agents' } as Page,
+        host,
+        agent: a as AgentTab,
+        path: `${pageTitle('agents')} › ${acpName(a)}`,
+        terms: 'acp',
+      })),
     ),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
