@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { notify } from '../client/notices.ts'
-import { addToHost, groups, matchOn, repoDir, type Group } from '../client/sidebar.ts'
+import { addToHost, groups, matchOn, type Group } from '../client/sidebar.ts'
 import { msg, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -16,6 +16,7 @@ import {
   FORGES,
   ghShorthand,
   isKind,
+  originName,
   type Project,
   FORGE_KINDS,
   type Result,
@@ -107,7 +108,7 @@ export function AddProject({
   const [rootBy, setRoot] = useState<Record<string, string>>({})
   const [browse, setBrowse] = useState(false)
   const [src, setSrc] = useState('')
-  const [named, setNamed] = useState<string | null>(null) // the project folder as typed; null: repoDir of the source
+  const [named, setNamed] = useState<string | null>(null) // the project folder as typed; null: originName of the source
   const [ownerBy, setOwner] = useState<Record<string, string>>({}) // by host and forge
   const [forgeBy, setForge] = useState<Record<string, ForgeKind>>({}) // the repos' forge, by host
   const [err, setErr] = useState<unknown>(null)
@@ -137,7 +138,7 @@ export function AddProject({
   const hits = useMatch(call, mode === 'clone' && (short || url) ? (short ?? source) : null)
   const here = hits?.find((x) => x.host === host)
   const there = here ? undefined : hits?.[0]
-  const name = named ?? repoDir(source)
+  const name = named ?? originName(source)
   const dest = join(root, name)
 
   const pick = (m: AddMode) => (setPrefs({ addMode: m }), setErr(null), setBrowse(false), set(host, q, m))

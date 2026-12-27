@@ -284,11 +284,13 @@ export function originKey(url: string): string | null {
   }
   return key.replace(/\/+/g, '/').toLowerCase()
 }
-// A repository's name by its origin; parts 2: with its owner.
-export const originName = (origin: string, parts = 1) =>
-  origin
+// A repository's name by its origin, or by what the human types to clone; parts 2: with its owner.
+export const originName = (src: string, parts = 1) =>
+  src
+    .trim()
+    .replace(/[/\\]+$/, '')
     .replace(/\.git$/, '')
-    .split(/[/:]/)
+    .split(/[/:\\]/)
     .slice(-parts)
     .join('/')
 // A clone source typed as GitHub's owner/repo: its https URL, else null (a URL, an scp form, a path). A local path is

@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react'
 
 import { notify, run } from '../../client/notices.ts'
-import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
+import { addToHost, groups, matchOn } from '../../client/sidebar.ts'
 import { msg, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { dirName, FORGES, ghShorthand, isKind, type Project, FORGE_KINDS, type Result } from '../../protocol.ts'
+import {
+  dirName,
+  FORGES,
+  ghShorthand,
+  isKind,
+  originName,
+  type Project,
+  FORGE_KINDS,
+  type Result,
+} from '../../protocol.ts'
 import { ADD_MODES, type Pop } from '../items/pop.ts'
 import { oneLine, pathParts } from '../keys.ts'
 import { connectedHosts, wsId } from '../nav.ts'
@@ -103,7 +112,7 @@ export function useAddProject(m: AddProjectModel) {
       },
     })
   }
-  // The clone tab's pick: a repo already added here opens; else the folder to clone into, root/repoDir by default. On
+  // The clone tab's pick: a repo already added here opens; else the folder to clone into, root/originName by default. On
   // another host it clones that one's approved origin (addToHost), else src.
   const pick = (m: Menu, src: string) => void run(pickSrc(m, src))
   async function pickSrc(m: Menu, src: string) {
@@ -118,7 +127,7 @@ export function useAddProject(m: AddProjectModel) {
     setPop({
       k: 'rename',
       text: other ? t('tui.add.cloneFrom', { src, host: other.host }) : t('tui.add.cloneInto', { src }),
-      q: inDir(rootOf(m), repoDir(src)),
+      q: inDir(rootOf(m), originName(src)),
       up: m,
       save: async (path) => {
         setPop(null)
