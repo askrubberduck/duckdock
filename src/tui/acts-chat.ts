@@ -14,6 +14,7 @@ import { hideSubs } from '../client/scope.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
   subagentBrief,
+  lastAssistantText,
   returnable,
   hasOlder,
   canInterrupt,
@@ -356,15 +357,7 @@ export function chatActs(m: ChatActsModel) {
     },
     copyLast: () => {
       if (!cur) return false
-      const evs = state.events.get(cur.key) ?? []
-      let text = ''
-      for (let i = evs.length - 1; i >= 0; i--) {
-        const e = evs[i]!
-        if (e.type === 'assistant_text' && e.text.trim()) {
-          text = e.text
-          break
-        }
-      }
+      const text = lastAssistantText(state.events.get(cur.key) ?? [])
       if (!text) return notify(t('tui.copy.none'))
       copyOut(text)
     },
@@ -444,7 +437,7 @@ export function chatActs(m: ChatActsModel) {
       return focusRef.current === 'composer' && !inputRef.current?.plainText ? compose('!') : notify(t('tui.ap.none'))
     },
     nextUnread: () => {
-      const r = unreadAfter(state.selected).find((x) => x.key !== state.selected)
+      const r = unreadAfter(state.selected, state.selected)[0]
       if (r) return (pickChat(r.key), focusOn('composer'))
       notify(t('tui.unread.none'))
     },

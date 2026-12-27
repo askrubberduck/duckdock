@@ -60,7 +60,7 @@ import {
 } from '../protocol.ts'
 import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
-import { type Approve, TodoList } from './chat-composer.tsx'
+import { TodoList } from './chat-composer.tsx'
 import { GroupRow } from './chat-group.tsx'
 import {
   LiveRows,
@@ -412,8 +412,6 @@ export function Chat({
   status,
   ws,
   dir,
-  approve,
-  strip,
   hidden,
   beside,
   changes,
@@ -450,8 +448,6 @@ export function Chat({
   status: SessionStatus
   ws: string
   dir: string
-  approve: Approve
-  strip?: string // the approval shown in the strip above the composer: no card of its own here
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
   beside?: boolean // a child's (panes/sub.tsx), on screen beside the open chat: seen as that (seeBeside)
   changes: (turn: number) => void // open the Changes panel on that turn
@@ -776,9 +772,6 @@ export function Chat({
                               <ItemView
                                 i={i}
                                 running={live}
-                                pending={live && !turn.end}
-                                strip={strip}
-                                approve={approve}
                                 link={link}
                                 k={k}
                                 image={image}

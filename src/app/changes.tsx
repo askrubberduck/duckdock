@@ -23,6 +23,7 @@ import { t, tn } from '../i18n/index.ts'
 import type { PullRequest, SessionId, WorkspaceId } from '../protocol.ts'
 import { useSelect } from './hooks/use-slice.ts'
 import { copy, isRemote } from './tauri.ts'
+import { FindBar } from './ui/find-bar.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, Stat, Loading } from './ui/ui.tsx'
@@ -318,17 +319,11 @@ export function ChangesList({
         ref={list}
       >
         {files.length > 0 && (
-          <div className="panel-filter">
-            <input
-              className="input mono"
-              type="search"
-              value={q}
-              placeholder={t('filter.files')}
-              aria-label={t('filter.files')}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))}
-            />
-          </div>
+          <FindBar
+            value={q}
+            onChange={setQ}
+            placeholder={t('filter.files')}
+          />
         )}
         {c.res === null ? <Loading /> : !files.length ? <Empty>{t('diff.noChanges')}</Empty> : null}
         {ql

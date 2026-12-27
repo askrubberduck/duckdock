@@ -115,12 +115,13 @@ function askOwn(host: string, { call, run, setPop }: Pick<Acts, 'call' | 'run' |
           id = ownId(name, own.command)
         const why = await addOwn(call, host, id, own)
         if (why)
-          setPop({
+          setPop((m) => ({
             k: 'choose',
             text: `${host}: ${why}\n${t('acp.anywayAsk')}`,
             opts: { y: () => run(addOwn(call, host, id, own, true)) },
             at: Date.now(),
-          })
+            up: m ?? undefined,
+          }))
       },
       t('acp.commandHint'),
     )

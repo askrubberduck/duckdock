@@ -167,12 +167,6 @@ export function frameView(m: FrameViewModel) {
               onMouseDown={onEdge}
               onMouseDrag={onEdge}
             >
-              <text
-                height={1}
-                flexShrink={0}
-              >
-                {' '}
-              </text>
               {body}
               {upbox}
             </box>

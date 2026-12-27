@@ -112,10 +112,12 @@ export function App({ deps }: { deps: AppDeps }) {
   const { width: cols, height: lines } = useTerminalDimensions()
   const call: Client['call'] = (host, m, p) => client.call(host, m, p)
   const nav = useNav()
-  // The message search of the palette (its best hits) and of the full list (ctrl+f, /search): their queries.
-  const qOf = (kind: string) => (nav.pop?.k === 'menu' && nav.pop.kind === kind ? nav.pop.q : '')
-  const palHits = useMessageSearch(call, 'best', qOf('palette')),
-    allHits = useMessageSearch(call, 'recent', qOf('search'))
+  // The message search of the palette (its best hits) and of the full list (ctrl+f, /search): one hook.
+  const searchKind = nav.pop?.k === 'menu' && nav.pop.kind === 'search' ? 'recent' : 'best'
+  const searchQ = nav.pop?.k === 'menu' && (nav.pop.kind === 'palette' || nav.pop.kind === 'search') ? nav.pop.q : ''
+  const msgSearch = useMessageSearch(call, searchKind, searchQ)
+  const palHits = msgSearch,
+    allHits = msgSearch
   const openMsg = (x: MsgRow) => openHit(x, () => (nav.setFilter(null), nav.tabTo(x.x.key)))
   const links = useLinks({
     cur: nav.cur,

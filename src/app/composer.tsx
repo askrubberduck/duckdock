@@ -143,7 +143,6 @@ export function Composer({
             {mode !== 'shell' && (
               <AddMenu
                 add={att.add}
-                plan={plan}
                 refs={slash.refs}
               />
             )}

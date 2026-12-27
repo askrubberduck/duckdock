@@ -85,13 +85,7 @@ export function paneMenuOf(
     if (!d) return base
     const extra: MenuItems = [
       ...(d.ended ? [{ label: t('term.restart'), act: () => m.dock.restart(d) }] : []),
-      {
-        label: t('term.rename'),
-        act: () => {
-          const v = window.prompt(t('term.renamePrompt'), m.dock.nameOf(d))
-          if (v !== null) m.dock.rename(d, v)
-        },
-      },
+      { label: t('term.rename'), act: () => a.bar.setRenaming(pane) },
     ]
     return [...extra, null, ...base]
   }

@@ -21,10 +21,11 @@ import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { DiffSides } from '../protocol.ts'
 import { BaseChip, type Changes, FileName, rangeLabel } from './changes.tsx'
-import { MOD } from './keys.ts'
+import { keyChar, MOD } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs, reduced, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
+import { FindBar } from './ui/find-bar.tsx'
 import { Chev } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Loading } from './ui/ui.tsx'
@@ -206,7 +207,7 @@ export default function ChangesView({
   const jumped = useRef(false) // the first jump is instant: the view just opened
   // a phone, or a chat width below full (the diff takes it: style-dock.css), has no room for two sides
   const phone = usePhone(),
-    oneCol = phone || prefs().chatWidth !== 'full',
+    oneCol = phone,
     style = oneCol ? 'unified' : (prefs().diffStyle ?? 'unified')
   const acts = useRef<Acts>(null!)
   acts.current = {
@@ -243,17 +244,6 @@ export default function ChangesView({
     for (const f of files) next.set(f.path, !allFolded)
     setFolded(next)
   }
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault()
-        setFindOpen(true)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
   // Both sides' text. Without its trees (DiffSides: hostd outside git, the mock) a diff does not expand, nor does a side
   // that is binary or too large.
   const sides = c.res?.sides,
@@ -410,7 +400,17 @@ export default function ChangesView({
       })
   }, [focus?.n, ready, targetOpen])
   return (
-    <div className="all-changes">
+    <div
+      className="all-changes"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && keyChar(e) === 'f') {
+          e.preventDefault()
+          e.stopPropagation()
+          setFindOpen(true)
+        }
+      }}
+    >
       <div className="subbar">
         <span className="hstack">
           <BaseChip c={c} />
@@ -463,63 +463,20 @@ export default function ChangesView({
         </span>
       </div>
       {findOpen && (
-        <div className="term-find">
-          <input
-            autoFocus
-            className="input mono"
-            value={findQ}
-            aria-label={t('term.find')}
-            placeholder={t('term.find')}
-            onChange={(e) => {
-              setFindQ(e.target.value)
-              setFindAt(0)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setFindOpen(false)
-                setFindQ('')
-              } else if (e.key === 'Enter' && hits.length) {
-                e.preventDefault()
-                const next = (findAt + (e.shiftKey ? -1 : 1) + hits.length) % hits.length
-                setFindAt(next)
-                jumpFile(hits[next]!)
-              }
-            }}
-          />
-          {findQ && (
-            <span className="muted mono">
-              {hits.length
-                ? t('term.found', { i: (findAt % hits.length) + 1, n: hits.length })
-                : t('term.found', { i: 0, n: 0 })}
-            </span>
-          )}
-          <IconButton
-            icon="arrowUp"
-            label={t('nav.prev')}
-            disabled={!hits.length}
-            onClick={() => {
-              const next = (findAt - 1 + hits.length) % hits.length
-              setFindAt(next)
-              jumpFile(hits[next]!)
-            }}
-          />
-          <IconButton
-            icon="arrowDown"
-            label={t('nav.next')}
-            disabled={!hits.length}
-            onClick={() => {
-              const next = (findAt + 1) % hits.length
-              setFindAt(next)
-              jumpFile(hits[next]!)
-            }}
-          />
-          <IconButton
-            icon="x"
-            label={t('settings.close')}
-            onClick={() => (setFindOpen(false), setFindQ(''))}
-          />
-        </div>
+        <FindBar
+          autoFocus
+          value={findQ}
+          placeholder={t('term.find')}
+          onChange={(v) => (setFindQ(v), setFindAt(0))}
+          step={(d) => {
+            if (!hits.length) return
+            const next = (findAt + d + hits.length) % hits.length
+            setFindAt(next)
+            jumpFile(hits[next]!)
+          }}
+          count={{ i: hits.length ? findAt % hits.length : -1, n: hits.length }}
+          onClose={() => (setFindOpen(false), setFindQ(''))}
+        />
       )}
       {c.res === null ? <Loading /> : !files.length && <Empty>{t('diff.noChanges')}</Empty>}
       <Pool>

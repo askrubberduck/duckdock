@@ -30,7 +30,6 @@ const chat = (events: SessionEvent[], status: 'idle' | 'needs-approval' = 'idle'
       status,
       ws: 'w',
       dir: '/w',
-      approve: () => {},
       changes: () => {},
       link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),
@@ -74,7 +73,7 @@ test("the verdict in the reviewer's chat (its factory_verdict); none while refus
     'needs-approval',
   )
   expect(asking).not.toContain('fac-verdict')
-  expect(asking).toContain('<div class="decision" role="region"')
+  expect(asking).toContain('<details class="tool-step"')
 })
 
 // One "Always" (deny-and-stop.html): the agent's grant till its session ends and a rule for the host share one

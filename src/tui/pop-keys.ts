@@ -223,16 +223,20 @@ export function popKeys(m: PopKeysModel) {
       }
       return true
     }
-    const scroll = (id: string) =>
-      ['up', 'down', 'pageup', 'pagedown'].includes(id)
+    const scroll = (id: string, vim = false) =>
+      (['up', 'down', 'pageup', 'pagedown'].includes(id) || (vim && (id === 'j' || id === 'k')))
       && (docRef.current?.scrollBy(
-        id === 'up' ? -1 : id === 'down' ? 1 : (id === 'pageup' ? -1 : 1) * Math.max(1, lines - 8),
+        id === 'up' || id === 'k'
+          ? -1
+          : id === 'down' || id === 'j'
+            ? 1
+            : (id === 'pageup' ? -1 : 1) * Math.max(1, lines - 8),
       ),
       true)
     // A choice: one letter; enter never confirms.
     if (pop.k === 'choose') {
       if (id === 'escape') (pop.onClose?.(), popBack(pop))
-      else if (scrolls(pop) && scroll(id)) return true
+      else if (scrolls(pop) && scroll(id, !(id in pop.opts))) return true
       else if (c) letter(pop, c)
       return true
     }
@@ -240,7 +244,7 @@ export function popKeys(m: PopKeysModel) {
     if (pop.k === 'log') {
       const x = installOf(pop.key)
       if (id === 'escape') popBack(pop)
-      else if (scroll(id)) return true
+      else if (scroll(id, true)) return true
       else if (x && c === 'r') (setPop(pop.up ?? null), void run(x.retry()))
       else if (x && c === 't') (setPop(null), x.term())
       return true

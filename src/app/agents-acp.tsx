@@ -25,7 +25,7 @@ import { AutoField, Err, Mark, Row, useSave, type Rows } from './settings-kit.ts
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Checkbox, ConfirmDialog, Dialog, Loading } from './ui/ui.tsx'
+import { Checkbox, ConfirmDialog, Dialog, IconButton, Loading } from './ui/ui.tsx'
 
 // Shown first when the catalog opens with no search.
 const FREQUENT: AcpId[] = ['acp:github-copilot-cli', 'acp:cursor', 'acp:kimi-code', 'acp:qwen-code', 'acp:goose']
@@ -254,7 +254,14 @@ function Catalog({ client, host, sts, added, close, own }: AddProps & { own: () 
       className="picker prov-modal"
       onClose={close}
     >
-      <h3>{t('acp.add')}</h3>
+      <div className="dialog-head">
+        <h3>{t('acp.add')}</h3>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          onClick={close}
+        />
+      </div>
       <input
         className="input"
         type="search"
@@ -322,8 +329,9 @@ function FromCatalog({ client, host, sts, added, close, x }: AddProps & { x: Cat
     if (!c?.by) return { host: h.name, no: t(c ? 'acp.noBuild' : 'common.loading') }
     return { host: h.name, note: t(BY[c.by]) }
   })
-  const [pick, setPick] = useState<string[]>([host])
-  const on = free(places).filter((h) => pick.includes(h))
+  const avail = free(places)
+  const [pick, setPick] = useState<string[]>(() => (avail.includes(host) ? [host] : avail.slice(0, 1)))
+  const on = avail.filter((h) => pick.includes(h))
   return (
     <div className="prov-form">
       {x.description && <span>{x.description}</span>}

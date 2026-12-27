@@ -228,8 +228,17 @@ export function popupView(m: PopupViewModel) {
         if (p.folder) return t('tui.folders.keys')
         if (p.group) return t('tui.folders.groupKeys')
         return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
-      case 'queue':
-        return t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
+      case 'queue': {
+        const base = t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
+        const extra = [
+          (cur?.session.queue?.length ?? 0) > 1 && t('queue.tuiMove'),
+          cur?.session.queuePaused && t('queue.tuiResume'),
+          ((cur?.session.queue?.length ?? 0) > 1 || cur?.session.queuePaused) && t('queue.tuiClear'),
+        ]
+          .filter(Boolean)
+          .join('  ')
+        return extra ? `${base}  ${extra}` : base
+      }
       default:
         return t(MENU_KEYS[p.kind] ?? 'tui.menuKeys')
     }

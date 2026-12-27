@@ -27,7 +27,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type SessionId } from '../protocol.ts'
 import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { AskCard, Verdict, HostDown } from './chat-cards.tsx'
-import { type Approve, TodoList, Approval } from './chat-composer.tsx'
+import { TodoList } from './chat-composer.tsx'
 import { NoteBlock } from './chat-note.tsx'
 import { ReviewCard } from './chat-rows-review.tsx'
 import {
@@ -366,9 +366,6 @@ export function ItemView(p: Parameters<typeof ItemBody>[0]) {
 function ItemBody({
   i,
   running,
-  pending,
-  strip,
-  approve,
   link,
   k,
   image,
@@ -379,9 +376,6 @@ function ItemBody({
   fork?: ForkAt // a plan's Fork, and its Hand off once decided
   i: Item
   running: boolean
-  pending?: boolean
-  strip?: string
-  approve?: Approve
   link?: Link
   k?: Key
   image?: LoadImage
@@ -697,12 +691,7 @@ function ItemBody({
           />
         )
       }
-      return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? (
-        <Approval
-          x={i}
-          approve={approve}
-        />
-      ) : (
+      return (
         <ToolRow
           x={i}
           running={running}
