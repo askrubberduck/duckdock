@@ -19,6 +19,9 @@ const THREADS = 20 // the newest dialogs that a bot reads again after a lost con
 // mutable for tests
 export const mailPace = { firstMs: 1000, mostMs: 60_000, giveUpMs: DAY }
 
+// When to try again after e, the tries before it counted.
+const pauseOf = (e: BotError, tries: number) => e.afterMs ?? Math.min(mailPace.firstMs * 2 ** tries, mailPace.mostMs)
+
 type BotRow = {
   kind: BotKind
   me: string
@@ -50,6 +53,7 @@ type Line = {
   stop: AbortController
   code?: { code: string; until: number; tries: number }
   timer?: Timer
+  missed?: Timer // the next try to read what came while it was away
   until?: number // the messenger takes nothing before
   sends?: boolean
 }
@@ -194,6 +198,19 @@ export function createBotMail(o: {
     for (const e of await l.port.missed({ dm: r.dm, threads, since })) if (e.at > since) accept(kind, l, e)
   }
 
+  // The live connection tells only what comes from now on, so an error here is tried again till it passes.
+  function readMissed(kind: BotKind, l: Line, tries = 0) {
+    clearTimeout(l.missed)
+    void catchUp(kind, l).catch((e: Error) => {
+      if (l.stop.signal.aborted) return
+      console.error(`duckdock hostd: ${kind} bot: ${errorOf(e)}`)
+      if (e instanceof BotError && e.kind === 'later') {
+        clearTimeout(l.missed) // a new connection may have begun its own
+        l.missed = setTimeout(() => readMissed(kind, l, tries + 1), pauseOf(e, tries))
+      }
+    })
+  }
+
   // Its connection, again and again till it is stopped or its tokens are refused.
   async function listen(kind: BotKind, l: Line) {
     let wait = mailPace.firstMs
@@ -207,9 +224,7 @@ export function createBotMail(o: {
             wait = mailPace.firstMs
             health(kind, l, 'live')
             pump(kind)
-            void catchUp(kind, l).catch(
-              (e) => signal.aborted || console.error(`duckdock hostd: ${kind} bot: ${errorOf(e)}`),
-            )
+            readMissed(kind, l)
           },
         })
       } catch (e) {
@@ -236,6 +251,7 @@ export function createBotMail(o: {
     const l = lines.get(kind)
     lines.delete(kind)
     clearTimeout(l?.timer)
+    clearTimeout(l?.missed)
     l?.stop.abort()
   }
 
@@ -315,7 +331,7 @@ export function createBotMail(o: {
       if (!r.error) o.changed()
       if (x.kind === 'token') health(r.kind, l, 'refused', x)
       if (x.afterMs) l.until = Date.now() + x.afterMs
-      return x.afterMs ?? Math.min(mailPace.firstMs * 2 ** r.tries, mailPace.mostMs)
+      return pauseOf(x, r.tries)
     }
   }
   // What the message of this key says from now on: a new one, or the one there changed.

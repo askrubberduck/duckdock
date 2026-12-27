@@ -50,7 +50,8 @@ test('only the linked account is heard, each message once, whatever the connecti
     await until(() => heard.length >= 2 && !slack.owed.size)
     expect(heard).toEqual(['first', 'mention'])
 
-    // hostd dies with a message that nobody dealt with; another comes while it is away, with no socket to take it
+    // hostd dies with a message that nobody dealt with; another comes while it is away, with no socket to take it,
+    // and Slack does not answer at first, then has lost a thread
     broken = true
     slack.say('kept')
     await until(() => !slack.owed.size)
@@ -58,6 +59,8 @@ test('only the linked account is heard, each message once, whatever the connecti
     await until(() => !slack.sockets.size)
     slack.say('while away')
     slack.owed.clear()
+    slack.refuse('conversations.history', () => new Response('oops', { status: 502 }))
+    slack.refuse('conversations.replies', () => Response.json({ ok: false, error: 'thread_not_found' }))
     broken = false
     mail = make()
     mail.start()
