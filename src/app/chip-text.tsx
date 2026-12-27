@@ -17,6 +17,9 @@ export type TextBox = HTMLDivElement & {
   insert(s: string): void // in place of the selection, the caret after it
 }
 
+// iOS's Share, Copy can put a link in the clipboard as a URL alone, with no text.
+export const pastedText = (d: DataTransfer) => d.getData('text/plain') || d.getData('URL')
+
 const isShell = (n: Node): n is HTMLElement => n instanceof HTMLElement && n.dataset.tag !== undefined
 const isEnd = (n: Node) => n instanceof HTMLElement && n.dataset.end !== undefined
 // The text of a node's content: a chip is its tag, a line break or a block (what an edit may leave) a newline.
@@ -248,7 +251,7 @@ export function ChipText({
           onPaste?.(ev as React.ClipboardEvent<TextBox>)
           if (ev.defaultPrevented) return
           ev.preventDefault() // text only, never the page's markup
-          el.current?.insert(ev.clipboardData.getData('text/plain'))
+          el.current?.insert(pastedText(ev.clipboardData))
         }}
         onCopy={(ev) => {
           const s = getSelection()
