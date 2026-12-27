@@ -4,7 +4,7 @@ import { isDoc, agentText, gist } from './factory-policy.ts'
 import { alreadyOf, askedAt, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-// Before the task, the lessons before them: the first message's start is the same for every task of a project (P10).
+// Before the task: the first message's start is the same for every task of a project (P10).
 const INSTRUCTION =
   'duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits. If a criterion asks for text in the PR, write that text in your commit message. If the code already does what the task asks (an earlier change did it), commit nothing: call the factory_already tool with what did it and your evidence, then stop.\n\n---\n'
 const DOC_INSTRUCTION =
@@ -42,10 +42,9 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     ].filter(Boolean)
     return why.length ? `duckdock factory: ${why.join(' ')}\n\n---\n` : ''
   }
-  // The factory's parts of a run's first prompt, around the ticket's (r.prompt): lessons, instruction, kind and why
+  // The factory's parts of a run's first prompt, around the ticket's (r.prompt): instruction, kind and why
   // before it, similar after. The readiness card shows them as they would go (protocol.ts FactoryReadyRow.blocks).
   const blocksOf = (r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>) => ({
-    lessons: mods().lessonsBlock(r.project),
     instruction: isDoc(r) ? DOC_INSTRUCTION : INSTRUCTION,
     kind: kindBlock(r),
     why: whyBlock(r),

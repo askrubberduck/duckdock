@@ -6,7 +6,7 @@ import type {
   FactoryCounted,
   FactoryItem,
   FactoryCause,
-  FactoryLesson,
+  FactoryCauseSeen,
   FactoryLog,
   FactoryMetrics,
   FactoryReady,
@@ -148,9 +148,8 @@ export interface FactoryMethods {
   'factory.decisions': FactoryDecision[]
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
-  // The project's lessons (FactoryLesson), newest first. lesson: the human retires an active one. Never an agent's.
-  'factory.lessons': FactoryLesson[]
-  'factory.lesson': FactoryLesson
+  // The project's repeated causes (FactoryCauseSeen), the last to fail first.
+  'factory.causes': FactoryCauseSeen[]
   // The human's answer to a proposed cause (FactoryCause), on the text that they read (at: its updatedAt; changed since:
   // kind stale). make: its task goes on the line, key; decline: asked again once two more tasks fail for it; ask: worded
   // again by the human's words (text). Never an agent's.

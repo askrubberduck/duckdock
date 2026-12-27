@@ -3,7 +3,7 @@
 import type { z } from 'zod'
 
 import { causeFix, causeNames } from '../external-foreman-schema.ts'
-import type { CauseMark, FactoryCause } from '../protocol.ts'
+import type { CauseMark, FactoryCause, FactoryCauseSeen } from '../protocol.ts'
 import { acceptanceOf } from '../tickets-shared.ts'
 import { data, gist } from './factory-policy.ts'
 import type { CauseRow, FailureRow } from './factory-store.ts'
@@ -159,6 +159,18 @@ export const counting = <F extends Pick<FailureRow, 'ts'>>(
   fix: FixAt | null,
   fails: readonly F[],
 ): F[] | null => (fix?.to === 'going' ? null : fails.filter((f) => f.ts > Math.max(since, fix ? fix.at : 0)))
+// How a cause stands for the human's list: a new proposal or a change under way over the one that landed before it.
+export function standing(
+  c: Pick<CauseRow, 'state' | 'form' | 'was' | 'landed' | 'question' | 'item'>,
+  fix: FixAt | null,
+): Pick<FactoryCauseSeen, 'state' | 'form' | 'landed' | 'item'> {
+  const { was: form, landed, item } = c
+  if (c.state === 'proposed') return { state: 'asks', form, landed, item: null }
+  if (fix?.to === 'going') return { state: 'going', form, landed, item }
+  if (fix?.to === 'landed') return { state: 'landed', form: c.form, landed: fix.at, item }
+  if (landed !== null) return { state: 'landed', form, landed, item: null }
+  return { state: c.question && !item ? 'declined' : 'open', form: null, landed, item: null }
+}
 // A task that failed twice for it is one task: its last failure.
 export const byTask = <F extends Pick<FailureRow, 'key' | 'ts'>>(fails: readonly F[]): F[] =>
   [...new Map(fails.map((f) => [f.key, f])).values()].sort((a, b) => a.ts - b.ts)

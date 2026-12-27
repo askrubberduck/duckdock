@@ -63,18 +63,13 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       text = resultOf(r) ?? '',
       by = HUMAN.by
     if (accept) {
-      raw.transaction(
-        () => (
-          advance(
-            r,
-            'accept',
-            note ? because('byNote', { by, note }) : because('by', { by }),
-            { accepted_by: 'human' },
-            HUMAN,
-          ),
-          mods().credit(r, 'helped')
-        ),
-      )() // its log row, its state and its lessons' credit, as one
+      advance(
+        r,
+        'accept',
+        note ? because('byNote', { by, note }) : because('by', { by }),
+        { accepted_by: 'human' },
+        HUMAN,
+      )
       // The ticket goes to done only once it has the document: a failed comment is a log note, the ticket stays.
       if (c && c.tracker !== false) {
         const at = { ...r },

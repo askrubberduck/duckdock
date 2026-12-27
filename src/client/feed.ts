@@ -5,6 +5,7 @@ import {
   baseOf,
   type CauseMark,
   type FactoryCause,
+  type FactoryCauseSeen,
   type FactoryItem,
   isReviewFail,
   needOf,
@@ -66,6 +67,22 @@ export const causeSince = (c: Pick<FactoryCause, 'was' | 'landed'>) =>
         date: new Date(c.landed).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }),
       })
     : ''
+
+// How a cause of the Causes tab stands, for the app and the CLI: text, and done, what stands against it. Fewer tasks than
+// EARLY after a change say nothing of it yet.
+const EARLY = 10
+export function causeNow(c: FactoryCauseSeen): { text: string; warn?: true; done: string } {
+  const done =
+    c.state === 'declined' ? t('factory.cause.now.declinedDone') : causeSince({ was: c.form, landed: c.landed })
+  if (c.state !== 'landed')
+    return { text: t(`factory.cause.now.${c.state}`), done, ...(c.state === 'asks' && { warn: true }) }
+  const after = c.trail.after ?? [],
+    { landed } = c
+  // from the failures: the trail holds the last tasks alone
+  if (landed !== null && c.fails.some((f) => f.ts > landed))
+    return { text: t('factory.cause.now.back'), done, warn: true }
+  return { text: t(after.length < EARLY ? 'factory.cause.now.early' : 'factory.cause.now.gone'), done }
+}
 
 export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string }
 

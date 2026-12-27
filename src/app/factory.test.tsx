@@ -14,11 +14,11 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
+import { Causes } from './factory-cause.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { QuestionForm } from './factory-feed.tsx'
 import { ForemanCard } from './factory-foreman.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
-import { Lessons } from './factory-lessons.tsx'
 import type { FactoryCounts } from './factory.tsx'
 
 // the project switch: All (''), or a project by its id
@@ -186,7 +186,14 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
     openTicket: (k) => opened.push(k),
     extra: () => [
       EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
-      Lessons({ client, host: 'local', project: asProjectId('p1'), act: (p) => p }),
+      Causes({
+        client,
+        host: 'local',
+        project: asProjectId('p1'),
+        rev: calls.filter(([k]) => k === 'factory.cause').length,
+        open: () => undefined,
+        answer: () => {},
+      }),
     ],
   })
   const card = () => html(m.drawer())
@@ -397,7 +404,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
     })
 
     // a repeated cause: ⌘↵ in a field outside the Factory is not its; ⌘↵ makes its task, on the text shown; the other
-    // declined; the project's Lessons, one retired
+    // declined; the Causes tab says how each stands
     await step('the repeated causes', async () => {
       const cause = (id: number) => m.find((e) => e.props['data-cause'] === id)
       await m.open('Dependency changes that the task does not need')
@@ -422,10 +429,13 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(sent('factory.cause').at(-1)).toMatchObject({ id: 2, do: 'decline' })
       expect([cause(1), cause(2)]).toEqual([undefined, undefined])
       await gone('Dependency changes that the task does not need', 'An old address removed at once')
-      const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
-      await m.press('Retire', m.v.extra)
-      await m.settle() // the list read again
-      expect(group('retired')).toContain('L1</b> Run the login e2e suite')
+      await m.open('ENG-163') // the page drawn again: the tab reads its list anew
+      await m.settle()
+      const seen = (id: number) => html(all(m.v.extra).find((e) => e.props['data-seen'] === id))
+      expect(seen(1)).toContain('the change is on the line')
+      expect(seen(2)).toContain('came back') // the no leaves its rule as it stands
+      expect(seen(3)).toContain('has not come back')
+      expect(seen(4)).toContain('too early to say') // three tasks say nothing
     })
 
     // Esc closes the open card

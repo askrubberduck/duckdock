@@ -162,6 +162,27 @@ button.tok {
   font-weight: 600;
   white-space: normal;
 }
+/* the Causes tab: a cause a row */
+.fac-causes {
+  list-style: none;
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+}
+.fac-causes > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--border);
+}
+.fac-causes .spread > .xs {
+  flex: none;
+}
+.fac-causes > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
 /* a ticket that needs nothing: its title and cost, then what happens */
 .fac-rows {
   list-style: none;

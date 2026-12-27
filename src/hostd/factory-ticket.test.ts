@@ -382,7 +382,7 @@ describe('the readiness card', () => {
     tk.put('ENG-1', 'One, as the card read it.', { title: 'first' })
     const row = (await ready('ENG-1')).rows[0]!,
       brief = row.brief
-    expect(row.blocks.map((b) => b.id)).toEqual(['instruction', 'kind']) // no lessons, no past tasks yet
+    expect(row.blocks.map((b) => b.id)).toEqual(['instruction', 'kind']) // no past tasks yet
     expect(row.blocks[0]!.text).toStartWith('duckdock factory: do the task below in this worktree.')
     expect(row.blocks[1]!.text).toContain('Run bun test before you commit.')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })

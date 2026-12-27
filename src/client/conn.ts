@@ -151,7 +151,7 @@ const FACTORY_READS: readonly Method[] = [
   'factory.metrics',
   'factory.route',
   'factory.decisions',
-  'factory.lessons',
+  'factory.causes',
 ]
 
 // initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor;

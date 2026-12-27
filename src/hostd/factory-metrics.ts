@@ -57,9 +57,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       queues = mods().mergeQueue()
     return byProject((id): LineProject => {
       const c = config(id),
-        { halted: halt, rel } = switches(id)
+        { halted: halt, rel } = switches(id),
+        failedAt = store.failedAt(id)
       return {
         ...(c && { config: c }),
+        ...(failedAt && { failedAt }),
         ...(halt && { halted: halt }),
         held: held[id] ?? 0,
         week: c ? mods().weekSpent(id) : 0,

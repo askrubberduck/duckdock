@@ -29,7 +29,7 @@ export function factoryTables(raw: Database) {
   // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
   // item stands at it or before it again. poll_at: not before it does its step's command run again (it said not yet).
   // hold_why: why the human has it at a step past the PR, where why stays its PR's or its merge's (standsFast).
-  // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
+  // done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
   // url, acceptance: its ticket's link and criteria (the description's, JSON; none: an FP-<n>'s, read from its prompt),
   // as the prompt was read; ticket_at, spec: the ticket's updatedAt and a hash of its kind and criteria as its run's first
@@ -105,7 +105,6 @@ export function factoryTables(raw: Database) {
       dropped_criteria TEXT,
       amended TEXT,
       accepted_by TEXT,
-      lessons TEXT,
       done TEXT NOT NULL DEFAULT 'commits',
       builder_agent TEXT,
       builder_model TEXT,
@@ -209,7 +208,6 @@ export function factoryTables(raw: Database) {
       merged_at INTEGER,
       kind TEXT NOT NULL DEFAULT 'code',
       accepted_by TEXT,
-      lessons TEXT,
       prompt TEXT,
       done TEXT NOT NULL DEFAULT 'commits',
       builder_agent TEXT,
@@ -324,25 +322,6 @@ export function factoryTables(raw: Database) {
   raw.run(
     'CREATE TABLE IF NOT EXISTS factory_cause_usd (project TEXT NOT NULL, usd REAL NOT NULL, ts INTEGER NOT NULL)',
   )
-  // Lessons (FactoryLesson; key, run: its source), ids never given again.
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_lessons (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project TEXT NOT NULL,
-      text TEXT NOT NULL,
-      state TEXT NOT NULL,
-      helped INTEGER NOT NULL DEFAULT 0,
-      harmed INTEGER NOT NULL DEFAULT 0,
-      key TEXT NOT NULL,
-      run INTEGER NOT NULL,
-      ts INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    )
-  `,
-  )
-  raw.run('DROP TABLE IF EXISTS factory_lessons_fts')
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
   raw.run(`
     CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(

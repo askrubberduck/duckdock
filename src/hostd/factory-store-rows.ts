@@ -14,7 +14,6 @@ import {
   type FactoryItem,
   type FactoryKind,
   type FactoryCause,
-  type FactoryLesson,
   type EndId,
   type Phase,
   type Place,
@@ -109,7 +108,6 @@ export type ItemRow = {
   dropped_criteria: string | null
   amended: string | null
   accepted_by: string | null
-  lessons: string | null
   done: string
   builder_agent: AgentKind | null
   builder_model: string | null
@@ -178,7 +176,6 @@ export type RunRow = Pick<
   | 'merged_at'
   | 'kind'
   | 'accepted_by'
-  | 'lessons'
   | 'done'
   | 'builder_agent'
   | 'builder_model'
@@ -282,18 +279,6 @@ export type FailureRow = {
   what: string
   quote: string
   ts: number
-}
-export type LessonRow = {
-  id: number
-  project: ProjectId
-  text: string
-  state: FactoryLesson['state']
-  helped: number
-  harmed: number
-  key: string
-  run: number
-  ts: number
-  updated_at: number
 }
 export type TicketRow = {
   project: ProjectId

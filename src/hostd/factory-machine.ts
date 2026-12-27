@@ -43,7 +43,7 @@ type Listeners = {
 // patch writes any other column; hold gives the item to the human; apply is the compare-and-set before an act that
 // follows an await. A decision made on a row of another ver is dropped, by apply and by transition: the next step
 // decides again on the row as stored (the human's engine v2 design, 2026-12-17, I3); judge commits a chat's judged mark
-// with its act (I4). The acts on a write (the lessons index of an end, the chat rows, the board wakes, the ticket's
+// with its act (I4). The acts on a write (the search index of an end, the chat rows, the board wakes, the ticket's
 // status) are listeners, not calls of the machine.
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void

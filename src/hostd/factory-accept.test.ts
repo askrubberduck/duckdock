@@ -74,7 +74,7 @@ describe('a dispute and an acceptance', () => {
     void mock.module('../adapters/claude-oneshot.ts', () => ({
       ...real,
       oneShot: async (o: Parameters<typeof oneshot.oneShot>[0]) => {
-        if (!o.system.startsWith('You are the foreman')) return { text: '{}', usd: 0.001 } // the lesson's words
+        if (!o.system.startsWith('You are the foreman')) return { text: '{}', usd: 0.001 } // the cause's name
         cases.push(o.text)
         const does = o.text.includes('- answer:') ? { do: 'answer', note: 'Keep them.' } : { do: 'dropCriterion' }
         return { text: JSON.stringify({ ...does, reason: 'The proxy does it.', facts: [1] }), usd: 0.001 }
