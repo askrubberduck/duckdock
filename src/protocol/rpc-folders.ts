@@ -27,6 +27,13 @@ export interface FolderMethods {
   // This machine, its group (HostSettings.group) and the folders open on it. error: why one cannot sync now.
   // installing: it can once Mutagen is installed here, which goes on now.
   'folders.allowed': { machine: MachineId; group?: GroupId; folders: OpenFolder[] }
+  // This machine's version of a file in conflict (ConflictFile), from the human's client: sha names the version that was
+  // shown, and another one refuses, kind stale. file: its size, its time, and its text, redacted, unless it is large or
+  // binary.
+  'folders.file': { size: number; at: number; text?: string }
+  // Moves that version out of the folder, so that the sync brings the other one. path: where it is kept here. duckdock
+  // never deletes it.
+  'folders.aside': { path: string }
   // To the center, from the human's client: the hosts that take part, by the center's own aliases; off: turned off in
   // duckdock, so its sync waits. A hub has its members instead, and reads only who is off.
   'folders.hosts': {}

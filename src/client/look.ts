@@ -572,6 +572,10 @@ export const clock = (ts: number) => {
   return fmt({ hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' }, ts)
 }
 export const clockWidth = () => Math.max(...[23, 12].map((h) => clock(new Date(2026, 0, 1, h, 59).getTime()).length))
+export const kilobytes = (n: number) =>
+  new Intl.NumberFormat(locale(), { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(
+    n && Math.max(0.1, n / 1024),
+  )
 export const dateText = (ts: number) => fmt({}, ts)
 // Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
 export function fmtTime(ts: number, now = Date.now()) {

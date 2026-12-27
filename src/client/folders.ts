@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.ts'
 // This computer is special in two ways. Its human alone opens a folder here to a hub (folders.allow), so its row may
 // wait for a permission. And a hub never counts it into a group: it takes part only where the folder names it in own.
 import {
+  type ConflictFile,
   type FolderState,
   folderOn,
   FOLDERS_FORMAT,
@@ -10,14 +11,17 @@ import {
   type GroupId,
   groupOf,
   HostError,
+  isKind,
   type HostGroups,
   type MachineId,
   readsLibrary,
+  type Result,
 } from '../protocol.ts'
-import { readAllowed, readFolders } from './host-domain.ts'
-import { hubPlaced, kitSlug, kitSource } from './kit-look.ts'
+import { readAllowed, readFolders, settlesFolders } from './host-domain.ts'
+import { hubPlaced, kitSlug, kitSource, lineDiff } from './kit-look.ts'
 import { useGroups, useHostGroups, useKitLib } from './kit-reads.ts'
-import { FOLDER_ROLE, folderWord, type Role } from './look.ts'
+import { FOLDER_ROLE, fmtTime, folderWord, kilobytes, type Role } from './look.ts'
+import { notify } from './notices.ts'
 import { readGroups, report, scope, useHostsLoad } from './scope.ts'
 import { state } from './store.ts'
 import type { Client, HostState } from './types.ts'
@@ -40,8 +44,12 @@ export type FolderMachine = {
   hollow: boolean
   notes: string[]
 }
-// A file in conflict between the center and one machine. sha: that version's, none if it is no plain file.
-export type FolderConflict = { path: string; versions: { host: string; sha?: string }[] }
+// A file in conflict between the center and one machine. sha: that version's, none if it is no plain file. up: this client
+// reaches its host. goes: the versions that leave their folders if this one is kept, in order; none: it cannot be kept
+// from here.
+type Version = { host: string; sha?: string; up: boolean }
+export type FolderVersion = Version & { goes: Version[] }
+export type FolderConflict = { id: string; path: string; versions: [FolderVersion, FolderVersion] }
 export type FolderProblem = { path: string; host: string; error: string }
 export type FolderRow = {
   name: string
@@ -114,6 +122,12 @@ function foldersView(
     inGroup = (id: GroupId) => !o.joins && o.group.local === id
   const hostOf = (r: Status['rows'][number]) =>
     r.machine === me ? 'local' : r.center ? o.src : (r.host ?? r.name ?? '')
+  const up = (host: string) => settlesFolders() && state.hosts.some((h) => h.name === host && h.connected)
+  // A machine that joined goes by a name of its own, which is no host's here.
+  const versionOn = (r: Status['rows'][number], x: ConflictFile): Version => {
+    const host = hostOf(r)
+    return { host, sha: x.there, up: (host === 'local' || r.name === undefined) && up(host) }
+  }
   const row = (id: GroupId, name: string, f: GroupFolder): FolderRow => {
     const all = o.rows.filter((r) => r.group === id && r.folder === name)
     // the hub knows a machine once it has joined it
@@ -170,13 +184,23 @@ function foldersView(
         : null,
       note: waits?.word ?? (conflicts ? folderWord({ state: 'conflicts', conflicts }) : ''),
       conflicts: all.flatMap((r) =>
-        (r.conflictFiles ?? []).map((x) => ({
-          path: x.path,
-          versions: [
-            { host: o.src, sha: x.center },
-            { host: hostOf(r), sha: x.there },
-          ],
-        })),
+        (r.conflictFiles ?? []).map((x): FolderConflict => {
+          const here: Version = { host: o.src, sha: x.center, up: up(o.src) },
+            there = versionOn(r, x),
+            // Without the center's version, each machine in conflict would bring its own. So the others go before it.
+            others = all.flatMap((y) =>
+              y === r ? [] : (y.conflictFiles ?? []).filter((z) => z.path === x.path).map((z) => versionOn(y, z)),
+            ),
+            can = (goes: Version[]) => (x.center && x.there && goes.every((v) => v.sha && v.up) ? goes : [])
+          return {
+            id: [there.host, x.path, x.center, x.there].join('\n'),
+            path: x.path,
+            versions: [
+              { ...here, goes: can([there]) },
+              { ...there, goes: can([...others, here]) },
+            ],
+          }
+        }),
       ),
       // one of the center's shows in the pair of each machine
       problems: all
@@ -217,8 +241,9 @@ export const ownOf = (m: FolderMachine, typed: string): Own | null => {
   return path ? { path } : m.out ? {} : null
 }
 
-// A file's own pattern for the folder's ignore: from its root, its name taken as it is.
-export const ignoreOf = (path: string) => `/${path.replace(/[\\*?[\]{}]/g, '\\$&')}`
+// A file's own pattern for the folder's ignore: from its root, its name taken as it is. A comma goes as any character:
+// the TUI edits the patterns as a list with commas.
+export const ignoreOf = (path: string) => `/${path.replace(/[\\*?[\]{}]/g, '\\$&').replaceAll(',', '?')}`
 
 export type FolderEdit = { path?: string; ignore?: string[]; own?: Record<MachineId, Own | null> }
 const edited = (f: GroupFolder, e: FolderEdit): GroupFolder => {
@@ -229,6 +254,19 @@ const edited = (f: GroupFolder, e: FolderEdit): GroupFolder => {
     ...(ignore.length && { ignore }),
     ...(own.length && { own: Object.fromEntries(own) }),
   }
+}
+
+export type FolderFile = Result<'folders.file'>
+export const fileFacts = (f: FolderFile) => `${kilobytes(f.size)} · ${fmtTime(f.at)}`
+const NEAR = 3 // lines kept around a change
+// The lines that differ, with a few around each; null: no text to compare, or too much of it, or the same one (they
+// differ in a secret, which hostd hides, or in no text at all).
+export function versionDiff([a, b]: readonly (FolderFile | null)[]) {
+  if (a?.text === undefined || b?.text === undefined || a.text === b.text) return null
+  if (a.text.split('\n').length * b.text.split('\n').length > 4_000_000) return null // lineDiff takes n × m
+  const all = lineDiff(a.text, b.text),
+    near = all.map((_, i) => all.slice(Math.max(0, i - NEAR), i + NEAR + 1).some((x) => x.op !== ' '))
+  return all.flatMap((x, i) => (near[i] ? [`${x.op} ${x.line}`] : near[i - 1] ? ['…'] : []))
 }
 
 // One act at a time, each over the groups as they are then: a put sets its folder whole.
@@ -284,6 +322,10 @@ export function folderActs(call: Client['call']) {
         await reread()
       }
     })
+  // A host before 0.15.0 has neither method.
+  const old = (host: string) => (e: unknown) => {
+    throw isKind(e, 'unknown_method') ? new Error(t('folders.old', { host })) : e
+  }
   const save = (id: GroupId, name: string, e: FolderEdit) => put(id, name, (f) => edited(f!, e))
   return {
     // made: the folder is there, even if this computer then refuses to open it
@@ -300,6 +342,24 @@ export function folderActs(call: Client['call']) {
         { allow: true, done: made },
       ),
     save,
+    // Both versions of a file in conflict, as its versions are ordered; null: out of reach.
+    versions: (group: GroupId, folder: string, { path: file, versions }: FolderConflict) =>
+      Promise.all(
+        versions.map(async ({ host, sha, up }) =>
+          up ? call(host, 'folders.file', { group, folder, file, sha: sha! }).catch(old(host)) : null,
+        ),
+      ),
+    // The other versions go out of the folder on their hosts, and the sync does the rest.
+    keep: async (group: GroupId, folder: string, file: string, { goes }: FolderVersion) => {
+      try {
+        for (const { host, sha } of goes) {
+          const { path } = await call(host, 'folders.aside', { group, folder, file, sha: sha! }).catch(old(host))
+          notify(t('folders.aside', { host, path }))
+        }
+      } finally {
+        await reread()
+      }
+    },
     allow: (id: GroupId, name: string) => put(id, name, (f) => f!, { allow: true }),
     join: (id: GroupId, name: string) =>
       put(id, name, (f, me) => edited(f!, me ? { own: { [me]: f!.own?.[me] ?? {} } } : {}), { allow: true }),

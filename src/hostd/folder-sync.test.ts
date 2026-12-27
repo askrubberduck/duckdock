@@ -81,6 +81,7 @@ if (a === 'daemon' && b === 'run') {
       return { identifier: 'sync_' + name, version: 1, creatingVersion: '0.18.1', name, mode: 'two-way-safe', paused, ...e,
         alpha: { protocol: 'local', ...e, connected: !paused }, beta: { protocol: 'ssh', path: '~', ...e, connected: live },
         status: paused ? 'disconnected' : !live ? 'connecting-beta' : existsSync(at(name, '.halted')) ? 'halted-on-root-emptied' : 'watching',
+        ...JSON.parse(text(at(name, '.found')) || '{}'),
         ...(live ? { successfulCycles: 1 } : !paused && { lastError: text(at(name, '.error')) }) }
     })
     console.log(JSON.stringify(s))
@@ -450,6 +451,40 @@ test('the hub keeps a copy of its own while it is out of the group, and drops it
   const out = await open()
   expect(out.here).toStartWith(copies)
   expect((await t.status()).hub).toBeUndefined()
+  // a conflict, as 0.18.1 tells it: the human keeps one version, and the other leaves its folder whole, never another file
+  const sha = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex'),
+    put = (root: string, s: string) => (
+      mkdirSync(join(root, 'd'), { recursive: true }),
+      writeFileSync(join(root, 'd/a'), s)
+    ),
+    there = join(user, 'src'),
+    change = (s: string) => [{ path: 'd/a', old: null, new: { kind: 'file', digest: sha(s) } }],
+    file = { group: id, folder: 'src', file: 'd/a' }
+  put(out.here, 'hub')
+  put(there, 'box')
+  symlinkSync('d', join(there, 'link'))
+  writeFileSync(
+    join(t.data, 'sessions', `dd-${out.id}.found`),
+    JSON.stringify({ conflicts: [{ root: 'd/a', alphaChanges: change('hub'), betaChanges: change('box') }] }),
+  )
+  const named = { conflicts: 1, conflictFiles: [{ path: 'd/a', center: sha('hub'), there: sha('box') }] }
+  await until(async () => (await t.state('box')) === 'conflicts', 10_000, 'the conflict')
+  expect((await t.status()).box).toMatchObject(named)
+  expect(await t.box.c.call('folders.file', { ...file, sha: sha('box') })).toMatchObject({ size: 3, text: 'box' })
+  for (const [p, why] of [
+    [{ sha: sha('hub') }, 'changed on this machine'],
+    [{ sha: sha('box'), file: 'link/a' }, 'is not in the folder'],
+    [{ sha: sha('box'), file: '../src/d/a' }, 'a path in the folder'],
+  ] as const)
+    expect(await t.box.c.call('folders.aside', { ...file, ...p }).catch((e: Error) => e.message)).toContain(why)
+  expect(readFileSync(join(there, 'd/a'), 'utf8')).toBe('box')
+  for (const [m, root, s] of [
+    [t.box, there, 'box'],
+    [t.hub, out.here, 'hub'], // its own copy
+  ] as const) {
+    const { path } = await m.c.call<{ path: string }>('folders.aside', { ...file, sha: sha(s) })
+    expect([existsSync(join(root, 'd/a')), readFileSync(path, 'utf8')]).toEqual([false, s])
+  }
   // the copy is lost: an error, and no empty one in its place; its pair ends, and a new one begins once it is back
   const inner = out.here
   renameSync(copies, `${copies}.away`)

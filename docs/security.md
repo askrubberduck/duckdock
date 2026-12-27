@@ -333,6 +333,9 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   (`src/hostd/path.ts`).
 - A workspace read resolves links first. It never returns duckdock's own files: the secrets and the database
   (`src/hostd/sessions-files.ts`).
+- In a conflict of a synced folder, hostd reads one file or moves it out of the folder. Only your own client can ask,
+  never an agent, a paired device or the hub that a Mac joins. The path has no `..` and goes through no link. The file
+  must be the version that you saw (`src/hostd/folder-files.ts`).
 - duckdock runs `git` and `gh` with an argument list, never a shell string. It checks a branch name from a client
   or from GitHub before git sees it (`src/hostd/git.ts`).
 - A project's scripts, a chat's shell and a sandbox's command are shell on purpose. You wrote or approved them.

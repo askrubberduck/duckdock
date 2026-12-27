@@ -222,6 +222,8 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'folders.hub',
   'folders.allow',
   'folders.allowed',
+  'folders.file',
+  'folders.aside',
   'folders.hosts',
   'screen.attach', // a page behind the host's own logins
   'screen.clear',

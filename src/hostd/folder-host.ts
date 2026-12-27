@@ -242,6 +242,13 @@ export function createFolderHost(o: {
     // The center's own part, which needs no agent, as refresh last saw it.
     open: () => checked((f) => rootOf(f)),
     refresh,
+    // The real place of an open folder.
+    root: async (name: Name) => {
+      await refresh()
+      const f = o.list.get().find((x) => key(x) === key(name))
+      if (!f) throw new HostError('refused', `the folder ${name.folder} is not open on this machine`)
+      return rootOf(f)
+    },
     // What a hub may know of this machine: no path, so no error that names one.
     forHub: async () => {
       await refresh()

@@ -61,6 +61,11 @@ test('/groups: enter goes from a group to its folders, then to their machines; e
           join: act('join'),
           leave: act('leave'),
           drop: act('drop'),
+          keep: act('keep'),
+          versions: async () => [
+            { size: 1, at: 0, text: 'a' },
+            { size: 1, at: 0, text: 'b' },
+          ],
         },
         clock: () => 0,
         run: async (p) => void (await p),
@@ -111,6 +116,23 @@ test('/groups: enter goes from a group to its folders, then to their machines; e
     ['save', G, 'notes', { path: '~/all', ignore: ['*.{log,tmp}', ' dist'] }],
     ['join', G, 'notes'],
   ])
+  // a file in conflict: both versions are read first, and only the other's host in reach lets one be kept
+  const clash: FolderRow['conflicts'][number] = {
+    id: 'x',
+    path: 'a.md',
+    versions: [
+      { host: 'hub', sha: '1', up: true, goes: [] },
+      { host: 'vps', sha: '2', up: true, goes: [{ host: 'hub', sha: '1', up: true }] },
+    ],
+  }
+  void items(open, row({ conflicts: [clash] })).find((x) => x.id === 'x')!.run!()
+  await Bun.sleep(0)
+  const pick = pop as Pop | null
+  if (pick?.k !== 'choose') throw new Error('no choice')
+  expect(pick.doc).toContain('```diff\n+ b\n- a\n```')
+  expect(Object.keys(pick.opts)).toEqual(['2'])
+  pick.opts['2']!()
+  expect(did.splice(0)).toEqual([['keep', G, 'notes', 'a.md', clash.versions[1]]])
   items(at)[0]!.keys!.d!()
   const ask = pop as Pop | null
   if (ask?.k !== 'choose') throw new Error('no question')

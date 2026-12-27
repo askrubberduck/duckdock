@@ -2,22 +2,28 @@
 // Settings › Hosts: an open group's folders, the same on all its hosts (client/folders.ts). A row tells a folder's path
 // and how many machines have it in sync, and opens to its one form: the common path, the patterns left out, and each
 // machine's own path beside its state.
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 
 import {
   dropAsk,
+  fileFacts,
   folderActs,
+  type FolderConflict,
   type FolderEdit,
+  type FolderFile,
   type FolderMachine,
   type FolderRow,
   type Folders,
+  type FolderVersion,
   ignoreOf,
   ownOf,
+  versionDiff,
 } from '../client/folders.ts'
+import { msg } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { GroupId, MachineId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Ctx, Err, Field, Leave, Row, useSave } from './settings-kit.tsx'
+import { Ctx, Err, Field, Leave, Row, type Save, useSave } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -140,12 +146,99 @@ export function GroupFolders({
   )
 }
 
+// A file in conflict: each version with its size and time, what differs, and the choice.
+export function Conflict({
+  x,
+  s,
+  load,
+  keep,
+}: {
+  x: FolderConflict
+  s: Save
+  load: () => Promise<(FolderFile | null)[]>
+  keep: (v: FolderVersion) => Promise<unknown>
+}) {
+  const can = x.versions.some((v) => v.goes.length)
+  const [got, setGot] = useState<{ files?: (FolderFile | null)[]; err?: string }>({})
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    let live = true
+    if (can)
+      load().then(
+        (files) => live && setGot({ files }),
+        (e) => live && setGot({ err: msg(e) }),
+      )
+    return () => void (live = false)
+  }, [x.id, can])
+  const diff = open && got.files ? versionDiff(got.files) : null
+  return (
+    <div className="vstack gap-1">
+      <div className="hrow">
+        <span className="mono folder-file grow">{x.path}</span>
+        {got.files?.every(Boolean) && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {t('folders.diff')}
+          </button>
+        )}
+      </div>
+      {x.versions.map((v, i) => (
+        <div
+          key={v.host}
+          className="hrow"
+        >
+          <span className="grow">
+            <b className="mono">{v.host}</b>{' '}
+            {got.files?.[i] && <span className="xs muted">{fileFacts(got.files[i])}</span>}
+          </span>
+          {!!v.goes.length && (
+            <button
+              type="button"
+              className="btn ghost sm"
+              aria-label={`${t('folders.keep')}: ${v.host}`}
+              disabled={s.busy}
+              onClick={() => void s.go(() => keep(v))}
+            >
+              {t('folders.keep')}
+            </button>
+          )}
+        </div>
+      ))}
+      <Err e={got.err ?? ''} />
+      {open && got.files && (
+        <div className="output">
+          <div className="output-head">
+            - {x.versions[0].host} + {x.versions[1].host}
+          </div>
+          <pre>
+            {diff?.map((l, i) => (
+              <span
+                key={i}
+                className={l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}
+              >
+                {`${l}\n`}
+              </span>
+            )) ?? t('folders.noDiff')}
+          </pre>
+        </div>
+      )}
+      <span className="xs muted">{t(can ? 'folders.keepHint' : 'folders.conflictsHint')}</span>
+    </div>
+  )
+}
+
 // What is typed stays through a refused save and through the status's reads; untouched, the fields show the folder.
 type Draft = { path?: string; ignore?: string; own?: Record<MachineId, string> }
 export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; acts: Acts; hub: boolean }) {
   const s = useSave()
   const [draft, setDraft] = useState<Draft>({})
   const [drop, setDrop] = useState(false)
+  const [settled, setSettled] = useState<string[]>([]) // the center tells of them till its next look at the disk
+  const conflicts = r.conflicts.filter((x) => !settled.includes(x.id))
   const path = draft.path ?? r.f.path,
     ignore = (r.f.ignore ?? []).join('\n'),
     lines = (draft.ignore ?? ignore).split('\n'),
@@ -261,16 +354,18 @@ export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; ac
           </tbody>
         </table>
       )}
-      {!!r.conflicts.length && (
+      {!!conflicts.length && (
         <div className="vstack gap-2">
           <b>{t('folders.conflicts')}</b>
-          {r.conflicts.map((x) => (
-            <div key={`${x.versions[1]!.host}/${x.path}`}>
-              <div className="mono folder-file">{x.path}</div>
-              <div className="xs muted">{x.versions.map((v) => v.host).join(' · ')}</div>
-            </div>
+          {conflicts.map((x) => (
+            <Conflict
+              key={x.id}
+              x={x}
+              s={s}
+              load={() => acts.versions(id, r.name, x)}
+              keep={(v) => acts.keep(id, r.name, x.path, v).then(() => setSettled((was) => [...was, x.id]))}
+            />
           ))}
-          <span className="xs muted">{t('folders.conflictsHint')}</span>
         </div>
       )}
       {!!r.problems.length && (

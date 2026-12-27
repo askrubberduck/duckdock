@@ -1,11 +1,14 @@
 import {
   dropAsk,
+  fileFacts,
   type folderActs,
+  type FolderConflict,
   type FolderMachine,
   type FolderRow,
   type Folders,
   ignoreOf,
   ownOf,
+  versionDiff,
 } from '../../client/folders.ts'
 import { groupList, groupName, groupRows, toggleGroup } from '../../client/kit-look.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -203,6 +206,30 @@ function groupItems(
   ]
 }
 
+// A file in conflict: both versions, what differs, and a key for the one to keep.
+async function settle(id: GroupId, r: FolderRow, x: FolderConflict, a: GroupsActions) {
+  const files = await a.folders.versions(id, r.name, x),
+    keep = x.versions.flatMap((v, i) => (v.goes.length ? [[`${i + 1}`, v] as const] : []))
+  a.setPop((m) => ({
+    k: 'choose',
+    at: a.clock(),
+    title: x.path,
+    text: x.versions
+      .map((v, i) => `${v.goes.length ? i + 1 : ' '} ${v.host}${files[i] ? ` · ${fileFacts(files[i])}` : ''}`)
+      .join('\n'),
+    note: t('folders.keepHint'),
+    doc: `- ${x.versions[0].host}  + ${x.versions[1].host}\n\n${fenced(versionDiff(files)?.join('\n') ?? t('folders.noDiff'))}`,
+    hint: t('tui.folders.keepKeys', { keys: keep.map(([k]) => k).join('/') }),
+    up: m ?? undefined,
+    opts: Object.fromEntries(keep.map(([k, v]) => [k, () => void a.run(a.folders.keep(id, r.name, x.path, v))])),
+  }))
+}
+// As a block of code, whatever fences the text has itself.
+const fenced = (s: string) => {
+  const f = '`'.repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map((x) => x.length + 1)))
+  return `${f}diff\n${s}\n${f}`
+}
+
 // A folder's screen: a row a machine. p: its own path; x: out of the folder; y: this computer's permission.
 function folderItems(id: GroupId, r: FolderRow, { hub }: Folders, a: GroupsActions): Item[] {
   const keys = { e: () => editFolder(id, r, a), d: () => dropFolder(id, r, a, true) }
@@ -242,12 +269,13 @@ function folderItems(id: GroupId, r: FolderRow, { hub }: Folders, a: GroupsActio
       lines: [
         [[x.path, C.text]],
         [[`  ${t('folders.conflict')} · ${x.versions.map((v) => v.host).join(' · ')}`, C.warn]],
-        [[`  ${t('folders.conflictsHint')}`, C.dim]],
+        [[`  ${t(x.versions.some((v) => v.goes.length) ? 'tui.folders.settle' : 'folders.conflictsHint')}`, C.dim]],
       ],
       left: x.path,
       right: '',
-      id: `conflict ${x.versions[1]!.host} ${x.path}`,
+      id: x.id,
       keep: true,
+      ...(x.versions.some((v) => v.goes.length) && { run: () => void a.run(settle(id, r, x, a)) }),
       keys,
     })),
     ...r.problems.map((x): Item => ({

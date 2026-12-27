@@ -11,7 +11,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
 import { all, label, settle } from './factory-harness.tsx'
-import { FolderForm, GroupFolders } from './settings-folders.tsx'
+import { Conflict, FolderForm, GroupFolders } from './settings-folders.tsx'
 import { GroupsPage } from './settings-groups.tsx'
 import { Field, Leave } from './settings-kit.tsx'
 import { List } from './ui/list.tsx'
@@ -36,10 +36,16 @@ test('Groups: a folder is added with this computer, gets another path and an own
   state.hosts = structuredClone(c.db())
   bindHosts(c.call)
   // The page, its folders and the open one's form, each rendered for its hooks and read as a tree.
-  let list: ReactNode, form: ReactNode
+  let list: ReactNode, form: ReactNode, conflict: ReactNode
+  function Clash(p: ComponentProps<typeof Conflict>) {
+    conflict = Conflict(p)
+    return <text>conflict</text>
+  }
   function Form(p: ComponentProps<typeof FolderForm>) {
     form = FolderForm(p)
-    return <text>form</text>
+    const x = all(form).find((e) => e.type === Conflict)
+    conflict = undefined
+    return x ? <Clash {...x.props} /> : <text>form</text>
   }
   function Folders(p: ComponentProps<typeof GroupFolders>) {
     list = GroupFolders(p)
@@ -77,16 +83,32 @@ test('Groups: a folder is added with this computer, gets another path and an own
     expect(await openHere()).toEqual([['notes', '~/notes']])
 
     await act(async () => field(form, t('folders.path'))!.props.set('~/all'))
-    await act(async () => own('server-2')!.props.onChange({ target: { value: '/data/notes' } }))
+    await act(async () => own('server-2')!.props.onChange({ target: { value: '/data/clash' } }))
     expect(draft(form)).toBe(true) // leaving the page now asks: it dropped the paths typed
     await submit(form)
     // the opening here follows the path, last
     await shown(() => draft(form) === false, 'no draft once saved')
     await shown(async () => Bun.deepEquals(await openHere(), [['notes', '~/all']]), 'the saved paths')
     expect(await groupFolders()).toEqual({
-      notes: { path: '~/all', own: { [me]: {}, [two]: { path: '/data/notes' } } },
+      notes: { path: '~/all', own: { [me]: {}, [two]: { path: '/data/clash' } } },
     })
     expect(btn(form, t('folders.allow'))).toBeUndefined()
+
+    // the file in conflict there: what differs, then one version kept on both
+    const diff = await shown(() => btn(conflict, t('folders.diff')), 'both versions')
+    await act(async () => diff!.props.onClick())
+    expect(all(conflict).flatMap((e) => (['add', 'del'].includes(e.props.className) ? [label(e)] : []))).toEqual([
+      '+ Plan, build, then review.\n',
+      '- Build, then review.\n',
+    ])
+    await act(async () =>
+      all(conflict)
+        .find((e) => e.props['aria-label'] === `${t('folders.keep')}: server-2`)!
+        .props.onClick(),
+    )
+    await shown(() => !all(form).some((e) => e.type === Conflict), 'no conflict')
+    const rows = (await c.call(hub, 'folders.status', {})).rows
+    expect(rows.map((x) => x.conflicts)).toEqual([0, 0, 0])
 
     // another computer of the human moves the folder here: this one lets nothing in by itself
     await c.call(hub, 'group.put', {
