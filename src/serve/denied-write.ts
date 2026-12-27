@@ -11,6 +11,7 @@ const FIELDS: Partial<Record<Method, string[]>> = {
   'settings.setLocal': ['patch.env'],
   'settings.setHost': [
     'patch.env',
+    'patch.box.auto',
     'patch.mcp',
     'patch.agents.*.env',
     'patch.decision.*.url',

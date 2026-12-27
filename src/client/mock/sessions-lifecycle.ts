@@ -4,6 +4,8 @@ import {
   AGENT_TRAITS,
   agentSwitchCheck,
   boxCheck,
+  boxDefault,
+  boxSet,
   keepWarmCheck,
   keepWarmDefault,
   permissionCheck,
@@ -114,7 +116,8 @@ export function createLifecycle(
       if (p.model) s.model = p.model
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
-      if (p.box?.host || p.box?.sandbox) s.box = p.box
+      const box = p.box ?? boxDefault(p.agent, mods().hostOf(host))
+      if (boxSet(box)) s.box = box
       if (
         AGENT_TRAITS[p.agent].plan
         && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
@@ -179,7 +182,7 @@ export function createLifecycle(
         model: src.model,
         effort: src.effort,
         fast: src.fast,
-        ...(src.box && (!p.sub || src.box.sandbox) && { box: src.box }),
+        box: (!p.sub || src.box?.sandbox) && src.box ? src.box : {},
         ...(p.sub && { plan: false }),
       })
       if (p.sub) Object.assign(s, { parent: src.id, readOnly: true, ...(p.ask && { aside: true }) })
@@ -265,7 +268,7 @@ export function createLifecycle(
       if (p.box !== undefined) {
         if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
         boxCheck(s.agent, p.box)
-        if (p.box.host || p.box.sandbox) s.box = p.box
+        if (boxSet(p.box)) s.box = p.box
         else delete s.box
         emit(row(host, s))
         return s

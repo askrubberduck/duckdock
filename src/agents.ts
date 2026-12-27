@@ -2,7 +2,7 @@
 // that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as src/protocol/: the app
 // bundles it.
 import type { MsgKey } from './i18n/index.ts'
-import type { AgentKind, HostSettings, Session } from './protocol.ts'
+import type { AgentKind, BoxChoice, HostSettings, Session } from './protocol.ts'
 import { HostError } from './protocol/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
@@ -411,6 +411,9 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
 // Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
 type AnyBox = { host?: unknown; sandbox?: boolean; auto?: unknown }
 export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.auto) // {}: as ever
+// A new chat's, by its host's own setting: only for a chat that the human starts without a choice.
+export const boxDefault = (a: AgentKind, host: HostSettings | undefined): BoxChoice | undefined =>
+  AGENT_TRAITS[a].longMcp && host?.box?.auto ? { auto: host.box.auto } : undefined
 export const boxCheck = (a: AgentKind, box: AnyBox | undefined) => {
   if (boxSet(box) && !AGENT_TRAITS[a].longMcp)
     throw new HostError('refused', `${a} runs its commands on the chat's host alone`)

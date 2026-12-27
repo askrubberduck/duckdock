@@ -47,7 +47,7 @@ type ChatForm = Pick<
   'compose' | 'setCompose' | 'setPerm' | 'setBox' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
 > & {
   perm: '' | PermissionMode
-  box: BoxPick
+  box: BoxPick | null // null: the host's default
   place: Placed
   preset: Ticket | null
 }
@@ -85,7 +85,7 @@ const NO_FORM: ChatForm = {
   setPlace: none,
   setPreset: none,
   perm: '',
-  box: {},
+  box: null,
   place: FOLDER,
   preset: null,
 }
@@ -176,7 +176,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       ...m,
       ...s,
       perm: f.perm,
-      box: f.box,
+      box: f.box ?? s.defBox,
       cur,
       composer: {
         warn: agentMissing({ ...s, host: s.at?.host }, a),

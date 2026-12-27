@@ -1,7 +1,7 @@
 import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
-import type { BoxPick } from '../../client/box.ts'
+import { AGENT_TRAITS, boxDefault } from '../../agents.ts'
+import { type BoxPick, pickOf } from '../../client/box.ts'
 import { chatAt } from '../../client/complete.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
@@ -63,7 +63,7 @@ export function useChat({
   compose: boolean
   setCompose: Dispatch<SetStateAction<boolean>>
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
-  setBox: (p: BoxPick) => void
+  setBox: (p: BoxPick | null) => void
   plan: PlanPick
   setPlan: Dispatch<SetStateAction<PlanPick>>
   sel: Slot | null
@@ -145,6 +145,7 @@ export function useChat({
   }
   const agent = pickSel.agent
   const defPerm = defaultPerm(hostView, agent, project?.trustMode === 'unsafe')
+  const defBox = pickOf(boxDefault(agent, hostView?.host))
   const reviewer = hasReviewer(hostView) // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, host?.name, project?.id, screen?.k === 'settings')
   // what a new chat gets: the pick, else the project's setting (unread: hostd's default); a plan handed off, none
@@ -163,7 +164,7 @@ export function useChat({
   function resetComposer() {
     setCompose(false)
     setPerm('')
-    setBox({})
+    setBox(null)
     setPlan('')
     setSel(null)
     setPlace(FOLDER)
@@ -209,6 +210,7 @@ export function useChat({
     slash,
     agent,
     defPerm,
+    defBox,
     reviewer,
     newPlan,
     chatPlan,

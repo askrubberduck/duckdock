@@ -576,7 +576,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
 
   // What a workspace that is gone left here, and the hosts that no chat and no automation picks any more: each lets this
   // one go.
-  const picked = () => [...db.boxHosts(), ...cx.boxPicks()]
+  const picked = () => [...db.boxHosts(), ...cx.boxPicks(), ...(settings.host().box?.auto ?? [])]
   const use = (to: PeerHost) => {
     const { used = [] } = db.settings('boxHosts')
     if (used.some((x) => x.machine === to.machine && x.host === to.host)) return

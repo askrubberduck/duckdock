@@ -100,7 +100,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     hist: RefObject<{ k?: Key; i: number; draft: string; shown: string }>
     input: RefObject<TextBox | null>
     perm: '' | PermissionMode
-    box: BoxPick // a new chat's
+    box: BoxPick | null // a new chat's; null: its host's default, which hostd gives it
     plan: PlanPick
     place: Placed // the New workspace screen's (no workspace row)
     setPlace: Dispatch<SetStateAction<Placed>>
@@ -510,7 +510,7 @@ export function chatActs(deps: ChatDeps) {
         atts = deps.att.atts,
         chips = deps.quotes.save()
       const fast = fastOf(host, m, project),
-        pick = AGENT_TRAITS[m.agent].longMcp ? deps.box : {} // as its chip shows
+        pick = AGENT_TRAITS[m.agent].longMcp ? deps.box : null // as its chip shows
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
@@ -525,8 +525,8 @@ export function chatActs(deps: ChatDeps) {
         // made: a retry after a failed start reuses it
         if (place.k !== 'workspace')
           deps.setPlace((now) => (now === deps.place ? { ...now, at: { k: 'workspace', id: workspace } } : now))
-        const { s, edited, warn } = await withBox(deps.call, host, pick, async (box) => {
-          const chat = { workspace, ...params, ...((box.host || box.sandbox) && { box }) }
+        const { s, edited, warn } = await withBox(deps.call, host, pick ?? {}, async (box) => {
+          const chat = { workspace, ...params, ...(pick && { box }) }
           return h
             ? startHandoff(deps.call, h, host, { ...chat, ...up }, [JSON.stringify(chat), ...atts])
             : {

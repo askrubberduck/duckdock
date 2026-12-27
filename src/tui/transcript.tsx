@@ -476,7 +476,10 @@ export const Entry = memo(
         const s = stepOf(e, r, e.ts, compact ? undefined : runs && !asking),
           ch = s.change,
           l = stepLook(s, runs, asking)
-        const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
+        const end =
+          shell && r && s.ms !== undefined
+            ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}${s.on ? ` · ${s.on}` : ''}`
+            : ''
         // a command's end mark whole first, then room for the target (a third of the row at most); a failure's reason
         // gets up to half of what is left (cut, or gone if nothing fits), and the title the rest, 45% of the row at most
         const why = failReason(s.error, end && r ? exitCode(r.output) : undefined)

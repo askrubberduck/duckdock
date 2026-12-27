@@ -182,7 +182,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
         const w = cx.call(host, 'workspace.create', { project: x.id, mode: 'worktree' })
         let s: Session
         try {
-          s = cx.call(host, 'session.create', { workspace: w.id, agent })
+          s = cx.call(host, 'session.create', { workspace: w.id, agent, box: {} })
           delete s.keepWarm // hostd's copy: none
         } catch (e) {
           cx.call(host, 'workspace.remove', { id: w.id, undoImport: true, force: true }) // hostd's rollback

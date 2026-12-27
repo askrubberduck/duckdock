@@ -291,7 +291,7 @@ export function AutomationForm({
       agent={f.act === 'run' ? 'claude' : f.slot.agent}
       pick={box}
       set={(box) => put({ box })}
-      auto={{ hosts: lab('boxes') || box.to ? state.hosts : [] }}
+      form={{ hosts: lab('boxes') || box.to ? state.hosts : [] }}
     />
   )
   return (

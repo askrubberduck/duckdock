@@ -847,10 +847,12 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Foot (`.dock-foot`): the add menu, the model chip (max 40ch), the plan badge and chips at the left. The context
   ring (15px) and Send at the right.
 - The box chip (`.box-chip`, behind its lab) follows the permission: where the chat runs its commands. It says
-  "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. Its menu says over the items that the
-  host gives the processor, memory and disk, and that the chat stays where it is. It picks one host, and the sandbox is a
-  switch apart from it. It spins while the choice is checked and is `--warn` when that host is down. A phone shows its glyph alone. A choice that
-  failed leaves a `.strip-note.warn` with Retry.
+  "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. With "Auto" it has a gauge glyph, and
+  the sandbox is off. The Auto row is first and names the hosts. A command's row names the host that ran a part of it.
+  The menu says over the items that the host gives the processor, memory and disk, and that the chat stays where it
+  is. It picks one host, and the sandbox is a switch apart from it. It spins while the choice is checked and is
+  `--warn` when that host is down. A phone shows its glyph alone. A choice that failed leaves a `.strip-note.warn`
+  with Retry.
 - Send (`.btn.accent.sm.send-btn`): a `--h-sm` accent square with an up arrow. Empty: the disabled look. Sending: a
   spinner on the accent.
 - Stop: the plain outlined button with a small filled square. It takes Send's place while the agent works and the text

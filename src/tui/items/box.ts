@@ -1,6 +1,17 @@
 // Containers that chats run commands in: /run's chooser and the host popup's section.
 import { bytes } from '../../client/archive-rule.ts'
-import { BOX_LIMITS, boxFoot, boxKey, boxLook, boxName, boxOptions, endBox, isBoxAt } from '../../client/box.ts'
+import {
+  autoHint,
+  BOX_LIMITS,
+  boxFoot,
+  boxKey,
+  boxLook,
+  boxName,
+  boxOptions,
+  endBox,
+  isBoxAt,
+  putAuto,
+} from '../../client/box.ts'
 import { installKey, installOf } from '../../client/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -21,12 +32,26 @@ export function boxItems(
   { source, all, now, busy, pick }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const { hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
+  const { auto, hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
   const flip = () => !sandbox.off && set(sandbox.pick)
-  const going = (h: string) => busy && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
+  const going = (h: string) => busy && !busy.auto && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
   const head = t('box.m.head', { source })
   return [
     { left: head, right: '', head: true, lines: lines(head).map((x) => [[x, C.dim]]) },
+    ...(auto
+      ? [
+          {
+            id: 'auto',
+            left: `${auto.on ? '✓' : ' '} ${t('box.auto')}`,
+            right: busy?.auto ? t('common.loading') : '',
+            cur: auto.on,
+            keep: true,
+            ...(auto.off ? { fg: C.dim } : { run: () => set(auto.pick, true) }),
+            keys: { space: flip },
+          },
+          ...wrapped('auto', auto.note ?? '', '    ', { keys: { space: flip } }),
+        ]
+      : []),
     ...hosts.map((x): Item => ({
       id: `host/${x.host}`,
       left: `${x.on ? '✓' : ' '} ${x.host}${x.host === source ? ` (${t('box.m.this')})` : ''}`,
@@ -51,7 +76,7 @@ export function boxItems(
 
 // The host popup's: the engine, the limits, the containers and the hosts whose chats run commands here.
 export function hostBoxItems(
-  { host, boxes, h }: { host: string; boxes?: HostInfo['boxes']; h?: Pick<HostState, 'workspaces'> },
+  { host, boxes, hosts }: { host: string; boxes?: HostInfo['boxes']; hosts: HostState[] },
   {
     call,
     run,
@@ -66,7 +91,8 @@ export function hostBoxItems(
   } & Pick<HostInfo, 'reread'>,
 ): Item[] {
   if (boxes?.host !== host) return []
-  const { l, err, own } = boxes
+  const { l, err, own } = boxes,
+    h = hosts.find((x) => x.name === host)
   if (!l) return wrapped('box/none', err || t('common.loading'), '', { fg: err ? C.err : C.dim })
   const put = (box: object) => call(host, 'settings.setHost', { patch: { box } }).then(() => reread(host))
   const ask = (text: string, act: () => Promise<unknown>) =>
@@ -110,6 +136,18 @@ export function hostBoxItems(
             ...wrapped('box/docker', t('box.dockerHint')),
           ]
         : [gvisor()]),
+    ...(l.auto
+      ? [
+          {
+            id: 'box/auto',
+            left: `${t('box.f.auto')}: ${t(own?.auto ? 'tui.on' : 'tui.off')}`,
+            right: '↻',
+            keep: true,
+            run: () => run(putAuto(call, host, hosts, !own?.auto, put)),
+          },
+          ...wrapped('box/auto', autoHint(own?.auto), '  '),
+        ]
+      : []),
     ...BOX_LIMITS.map(([k, unit]): Item => {
       const v = String(own?.[k] ?? l.limits[k])
       return {

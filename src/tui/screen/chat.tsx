@@ -1,7 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
-import { boxDown, boxPickName } from '../../client/box.ts'
+import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
 import { kindLine } from '../../client/kind-line.ts'
@@ -1012,7 +1012,7 @@ export function statusInput(cur: Cur, model: string | undefined, effort: string,
     now: Date.now(),
     bg: s.bg ?? 0,
     ...(s.box && {
-      box: `${t('box.on')} ${boxPickName({ to: s.box.host, sandbox: s.box.sandbox }, cur.host.name)}`,
+      box: `${t('box.on')} ${boxPickName(pickOf(s.box), cur.host.name)}`,
     }),
     boxDown: boxDown({ to: s.box?.host }, state.hosts, {}),
     newSettings: !!s.newSettings,

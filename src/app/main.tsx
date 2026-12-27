@@ -157,7 +157,7 @@ function App({ client }: { client: WsClient }) {
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
   const [perm, setPerm] = useState<'' | PermissionMode>('')
-  const [box, setBox] = useState<BoxPick>({})
+  const [box, setBox] = useState<BoxPick | null>(null)
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket

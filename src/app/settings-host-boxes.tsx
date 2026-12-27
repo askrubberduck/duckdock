@@ -2,8 +2,9 @@
 // Settings › a host's Overview, behind its lab: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
-import { BOX_LIMITS, boxKey, boxLook, boxName, endBox } from '../client/box.ts'
+import { autoHint, BOX_LIMITS, boxKey, boxLook, boxName, endBox, putAuto } from '../client/box.ts'
 import { useHostLoad } from '../client/scope.ts'
+import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -81,6 +82,24 @@ function Boxes({ client, h, install }: Props) {
                 host={h.name}
                 install={install}
               />
+              {l.auto && !isRemote && (
+                <Row
+                  id="box-auto"
+                  title={t('box.f.auto')}
+                  desc={autoHint(hs?.box?.auto)}
+                >
+                  <Switch
+                    name="boxAuto"
+                    aria-label={t('box.f.auto')}
+                    checked={!!hs?.box?.auto}
+                    disabled={s.busy}
+                    onChange={(x) => {
+                      const on = x.target.checked
+                      void s.go(() => putAuto(client.call, h.name, state.hosts, on, (box) => setHost({ box })))
+                    }}
+                  />
+                </Row>
+              )}
               {BOX_LIMITS.map(([k, unit]) => (
                 <Row
                   key={k}
