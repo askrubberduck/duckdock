@@ -6,7 +6,7 @@
 // node-free: the app bundles it.
 import { AGENT_TRAITS, isAgent } from './agents.ts'
 import type { Manager } from './install-argv.ts'
-import type { AgentKind, DistTag, Tool, ToolStatus } from './protocol.ts'
+import type { AcpId, AgentKind, DistTag, Tool, ToolStatus } from './protocol.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
 // and runs it. The vendors' `curl … | sh`, but a failed download stops here instead of piping nothing into a shell
@@ -184,6 +184,13 @@ const GVISOR = (hidden?: boolean) =>
 
 // Not a Tool: host.status does not look for it, its state is the containers' engine's (box.list).
 export type Installable = Tool | 'gvisor'
+// What the host's queue takes: an agent over ACP is the human's own install, so duckdock only updates it.
+export type Updatable = Installable | AcpId
+// A program that only starts an agent (`npx pkg`, `docker run …`, a version manager's shim): its version and its package
+// are not the agent's.
+const LAUNCHERS =
+  /^(node|npm|npx|pnpm|pnpx|yarn|bun|bunx|deno|tsx|uv|uvx|pipx|python[\d.]*|docker|podman|mise|asdf|volta(-shim)?|ssh|sudo|env|sh|bash|zsh|gh)$/
+export const launches = (path: string) => LAUNCHERS.test(path.split('/').at(-1)!)
 export const INSTALLABLE = [
   'claude',
   'codex',
@@ -249,7 +256,7 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 // its installer (npm's goes to ~/.local where npm's own prefix is closed). tag: the npm dist-tag it follows
 // (hostd/updates.ts distTag).
 export function updateCmd(
-  t: Installable,
+  t: Updatable,
   via?: ToolStatus['via'],
   { hidden, tag = 'latest' }: Hidden & { tag?: DistTag } = {},
 ): string[] | null {

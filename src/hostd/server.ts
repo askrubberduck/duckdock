@@ -33,9 +33,11 @@ import {
   type Session,
   type SessionId,
   type SessionEvent,
+  isAcpId,
   isAgentMethod,
   LOAD_EVERY_MS,
   agentOn,
+  type AcpId,
   type AgentChannel,
   ONCE,
   HostError,
@@ -69,7 +71,7 @@ import { createFolderSync } from './folder-sync.ts'
 import { keepWatching } from './folder-watch.ts'
 import { ensureHome } from './home.ts'
 import { createHostOps } from './host-ops.ts'
-import { findTools, homeEnv, toolVersion } from './host-status.ts'
+import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { issuesApi } from './issues-api.ts'
@@ -459,7 +461,7 @@ export async function startServer(
   // The last failure to write the human's channel into an agent's config (channelsChanged), by agent.
   const chanErr = new Map<AgentKind, string>()
   // A tool's channel (updates.ts readChannel), from the agent's config, with that failure.
-  const tagOf = async (t: Tool): Promise<AgentChannel> => {
+  const tagOf = async (t: Tool | AcpId): Promise<AgentChannel> => {
     const e = isAgent(t) ? chanErr.get(t) : undefined
     return { ...(await readChannel(t, isAgent(t) ? chatEnv(t) : process.env)), ...(e && { error: e }) }
   }
@@ -469,6 +471,7 @@ export async function startServer(
     lines: () => settings.secretLines(),
     env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
     status: async (t) => {
+      if (isAcpId(t)) return findAcp(settings.get({}).host, t, true)
       if (t !== 'gvisor') return (await findTools(settings.get({}).host, true))[t]
       const s = await boxDocker({ id: 'none', pulls: true }).state()
       return s.state === 'ready' ? { path: 'docker', version: s.version ?? null } : null
@@ -1006,7 +1009,11 @@ export async function startServer(
     { unref: true, name: 'timer ping' },
   )
 
-  const updates = createUpdates(() => findTools(settings.get({}).host), tagOf)
+  const updates = createUpdates(async () => {
+    const host = settings.get({}).host
+    const [tools, acp] = await Promise.all([findTools(host), findAllAcp(host)])
+    return { ...tools, ...acp }
+  }, tagOf)
   const autoUpdate = createAutoUpdate({
     rule: settings.autoUpdate,
     busy: () => sessions.busy() > 0,
@@ -1023,6 +1030,10 @@ export async function startServer(
   // Each agent's channel as the human set it (channelOf), into the agent's config, where the agent is on and installed;
   // a write or a new failure drops the kept update check, as the channel picks what it offers. None set: the agent's
   // config stays as it is. One at a time: a later setting's write goes after an earlier one's.
+  // The commands of the agents over ACP: a changed one drops the check too.
+  const acpNow = () =>
+    JSON.stringify(Object.entries(db.settings('host').agents ?? {}).map(([a, x]) => isAcpId(a) && [a, x?.command]))
+  let acpWas = acpNow()
   let channelsRun = Promise.resolve()
   const channelsChanged = () =>
     void (channelsRun = channelsRun
@@ -1030,7 +1041,7 @@ export async function startServer(
         const host = db.settings('host'),
           dock = db.settings('dock'),
           wrote = db.settings('channels')
-        let changed = false
+        let changed = acpWas !== (acpWas = acpNow())
         for (const a of AGENTS) {
           const pick = AGENT_TRAITS[a].channel && agentOn(host, a) ? channelOf(dock, host, a) : 'unset'
           // installed: its settings path, else on hostd's PATH (as host.status finds it)

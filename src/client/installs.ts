@@ -4,7 +4,7 @@
 // with the frontend's steps, for its own ops and another client's alike.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import { INSTALLABLE, type Installable } from '../install-cmd.ts'
+import { INSTALLABLE, type Updatable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type Tool, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
@@ -16,7 +16,7 @@ import type { Client } from './types.ts'
 // A frontend's steps, one set for all its ops (followOps): a failed run's log shown (by its key), or the old way, in a
 // terminal (the app's tab, the TUI suspended; its run: terminal below). After a success hostd's status is read again.
 type Up = { via?: ToolStatus['via'] } | undefined
-export type Steps = { log: (key: string) => void; term: (host: string, tool: Installable, up: Up) => unknown }
+export type Steps = { log: (key: string) => void; term: (host: string, tool: Updatable, up: Up) => unknown }
 // duckdock's own update's (selfUpgrade): done restarts or quits.
 type Acts = { done: () => unknown; log: (key: string) => void; term: () => void }
 // code: set once it failed; sudo: it stopped at sudo's password (SUDO_EXIT); queued: it waits behind another op of
@@ -24,7 +24,7 @@ type Acts = { done: () => unknown; log: (key: string) => void; term: () => void 
 // old way.
 export type Install = {
   host: string
-  tool: Installable | 'duckdock'
+  tool: Updatable | 'duckdock'
   up: boolean
   version?: string // duckdock's own: the version it updates to
   log: string
@@ -49,7 +49,7 @@ let self: Install | undefined
 let client: Pick<Client, 'call'> | undefined
 let steps: Steps = { log: () => {}, term: () => {} }
 
-export const installKey = (host: string, tool: Installable) => `${host}/${tool}`
+export const installKey = (host: string, tool: Updatable) => `${host}/${tool}`
 export function installOf(key: string): Install | undefined {
   if (key === SELF) return self
   const x = S().ops[key],
@@ -88,14 +88,7 @@ export const logText = (s: string) =>
 // An op's end, once: ok, its toast, the update check's answer (hostd ran it again), the host's status read again;
 // else its log read, then its toast: the log's, or at sudo's password the terminal's. A terminal run's end: no toast,
 // its frontend tells it (terminal). quiet: one that ended before this client saw it (its connect): the log only.
-async function ended(
-  c: Pick<Client, 'call'>,
-  key: string,
-  host: string,
-  op: HostOp,
-  tool: Installable,
-  quiet: boolean,
-) {
+async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: HostOp, tool: Updatable, quiet: boolean) {
   const k = op.kind === 'update' ? 'update' : 'install'
   if (op.state === 'ok') {
     scope.emit('installs.done', { key, at: Date.now() }).catch(report)
@@ -180,7 +173,7 @@ export function followOps(c: Pick<Client, 'call' | 'on' | 'hosts'>, s: Steps) {
 
 // A missing tool installed, or one updated (up: the way it was installed, as hostd finds it), hidden, as an op of the
 // host's queue: one queued or running for it already takes no second. Resolves once hostd took it (its end: ended).
-export async function install(c: Pick<Client, 'call'>, host: string, tool: Installable, up: Up) {
+export async function install(c: Pick<Client, 'call'>, host: string, tool: Updatable, up: Up) {
   if (installing(installKey(host, tool))) return
   client = c
   await c
@@ -194,7 +187,7 @@ export async function install(c: Pick<Client, 'call'>, host: string, tool: Insta
 export async function terminal(
   c: Pick<Client, 'call'>,
   host: string,
-  tool: Installable,
+  tool: Updatable,
   up: boolean,
   run: (argv: string[]) => Promise<number>,
 ) {

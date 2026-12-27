@@ -41,9 +41,9 @@ test('hostd updates its tools only when the rule lets it, and each version once'
   expect(await tick()).toEqual([])
   time = '23:30'
   expect(await tick()).toEqual(['claude'])
-  latest = { claude: '2.0.3' }
+  latest = { 'acp:own': '1.1.0' } // an agent over ACP too
   time = '05:59'
-  expect(await tick()).toEqual(['claude'])
+  expect(await tick()).toEqual(['acp:own'])
   latest = { claude: '2.0.4' }
   a.stop()
   expect(await tick()).toEqual([])

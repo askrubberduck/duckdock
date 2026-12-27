@@ -1,7 +1,7 @@
 // hostd's RPC params of the host domain (params-schema.ts PARAMS).
 import { z } from 'zod'
 
-import { INSTALLS } from './install-cmd.ts'
+import { hasInstall, INSTALLS, type Updatable } from './install-cmd.ts'
 import {
   P,
   chars,
@@ -20,7 +20,7 @@ import {
   sha256Hex,
   workspaceId,
 } from './params-base-schema.ts'
-import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, ISSUE_METHODS, type Method, TABLE_KEY } from './protocol.ts'
+import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, isAcpId, ISSUE_METHODS, type Method, TABLE_KEY } from './protocol.ts'
 import {
   autoUpdate,
   archivePath,
@@ -37,6 +37,10 @@ import {
 } from './settings-schema.ts'
 import { ISSUE_TRACKERS } from './tickets-shared.ts'
 
+const updatable = rule<Updatable>(
+  `one of ${INSTALLS.join(', ')} or acp:<id>`,
+  (v) => isAcpId(v) || (isStr(v) && hasInstall(v)),
+)
 const stamp = rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) // an archive's
 export const HOST_PARAMS = {
   'host.info': P({}),
@@ -144,9 +148,9 @@ export const HOST_PARAMS = {
       .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
       .max(ARCHIVE_CLEAN_MAX),
   }),
-  'tool.install': P({ tool: oneOf(INSTALLS), up: bool.optional() }),
-  'tool.terminal': P({ tool: oneOf(INSTALLS), up: bool.optional() }),
-  'tool.terminalDone': P({ tool: oneOf(INSTALLS), run: str, code: int }),
+  'tool.install': P({ tool: updatable, up: bool.optional() }),
+  'tool.terminal': P({ tool: updatable, up: bool.optional() }),
+  'tool.terminalDone': P({ tool: updatable, run: str, code: int }),
   'host.ops': P({}),
   'host.opLog': P({ key: str }),
   'host.opDrop': P({ key: str }),

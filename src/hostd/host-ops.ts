@@ -3,10 +3,11 @@
 // its log (its last KIT_LOG bytes); each change goes to every client (hostOps). exec runs one command of an op.
 import { join } from 'node:path'
 
-import { installCmd, installResult, type Installable, SUDO_EXIT, updateCmd } from '../install-cmd.ts'
+import { installCmd, installResult, SUDO_EXIT, type Updatable, updateCmd } from '../install-cmd.ts'
 import {
   type DistTag,
   type HostOp,
+  isAcpId,
   KIT_LOG,
   type KitAsk,
   OP_DONE,
@@ -212,11 +213,11 @@ type End = Pick<HostOp, 'state' | 'code'>
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]
-  env: (t: Installable) => Record<string, string>
-  status: (t: Installable) => Promise<ToolStatus | null>
+  env: (t: Updatable) => Record<string, string>
+  status: (t: Updatable) => Promise<ToolStatus | null>
   reload: () => Promise<void>
   updated: () => Promise<unknown>
-  tag: (t: Installable) => Promise<DistTag>
+  tag: (t: Updatable) => Promise<DistTag>
   exec?: typeof exec
   termMs?: number
 }) {
@@ -268,29 +269,31 @@ export function createHostOps(o: {
     return rec.op
   }
 
-  // The argv, hidden or the terminal's (floorplan's env as `env K=V`), null where there is no update.
-  async function argvOf(t: Installable, up: boolean) {
+  // The argv, hidden or the terminal's (floorplan's env as `env K=V`), null where there is none.
+  async function argvOf(t: Updatable, up: boolean) {
     const env = o.env(t)
     const via = up ? (await o.status(t))?.via : undefined
     const tag = via?.by === 'npm' ? await o.tag(t) : undefined
-    const argv = (hidden: boolean) => (up ? updateCmd(t, via, { hidden, tag }) : installCmd(t, { hidden }))
+    const argv = (hidden: boolean) =>
+      up ? updateCmd(t, via, { hidden, tag }) : isAcpId(t) ? null : installCmd(t, { hidden })
     const pre = Object.entries(env).map(([k, v]) => `${k}=${v}`)
     const term = argv(false)
     return { env, hidden: argv(true), term: term && [...(pre.length ? ['env', ...pre] : []), ...term] }
   }
   // The tool looked for with a fresh PATH (installResult); after an update, the update check again before the op ends.
-  async function result(t: Installable, up: boolean, code: number) {
+  async function result(t: Updatable, up: boolean, code: number) {
     await o.reload()
     const state = installResult(!!(await o.status(t)), code, up || t === 'chrome') // another browser there hides no failure
     if (up) await o.updated()
     return { state, code }
   }
-  const none = (t: Installable) => `duckdock: ${t} has no update the way it was installed`
+  const none = (t: Updatable, up: boolean) =>
+    up ? `duckdock: ${t} has no update the way it was installed` : `duckdock: ${t} is installed by hand`
 
   // The hidden argv; at sudo's password it ends as password: the human's terminal run (tool.terminal) is its own op.
-  async function install(t: Installable, up: boolean, say: (s: string) => void): Promise<End> {
+  async function install(t: Updatable, up: boolean, say: (s: string) => void): Promise<End> {
     const { env, hidden } = await argvOf(t, up)
-    if (!hidden) return (say(`${none(t)}\n`), { state: 'failed', code: -1 })
+    if (!hidden) return (say(`${none(t, up)}\n`), { state: 'failed', code: -1 })
     const code = (await run(hidden, { cwd: userHome(), env, ms: INSTALL_MS, say, lines: o.lines })) ?? -1
     return code === SUDO_EXIT ? { state: 'password', code } : result(t, up, code)
   }
@@ -298,7 +301,7 @@ export function createHostOps(o: {
   // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on. run:
   // its random id, so a late done of an expired run (or one from before a restart) ends no later one of the tool.
   // ponytail: a client gone mid-way holds the queue that long; tie it to the connection if it bites.
-  const terms = new Map<Installable, { run: string; up: boolean; timer: Timer; end: (e: End) => void }>()
+  const terms = new Map<Updatable, { run: string; up: boolean; timer: Timer; end: (e: End) => void }>()
   const termMs = o.termMs ?? TERMINAL_MS
   function terminal(p: Params<'tool.terminal'>) {
     const was = ops.get(p.tool)
@@ -312,7 +315,8 @@ export function createHostOps(o: {
             (a) => a.term,
             (e: Error) => (rej(e), Promise.reject(e)),
           )
-          if (!argv) return (rej(new Error(none(p.tool))), say(`${none(p.tool)}\n`), { state: 'failed', code: -1 })
+          if (!argv)
+            return (rej(new Error(none(p.tool, up))), say(`${none(p.tool, up)}\n`), { state: 'failed', code: -1 })
           say(`$ ${argv.join(' ')} (in the human's terminal)\n`)
           return new Promise<End>((end) => {
             const timer = setTimeout(() => {

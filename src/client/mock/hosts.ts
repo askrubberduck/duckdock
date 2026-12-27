@@ -17,10 +17,12 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings-layers.ts'
-import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
+import { installCmd, installResult, launches, SUDO_EXIT, type Updatable, updateCmd } from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
 import {
+  type AcpId,
   AGENTS,
+  isAcpId,
   agentOn,
   atWork,
   channelOf,
@@ -39,6 +41,7 @@ import type {
   HostOp,
   HostSettings,
   HostStatus,
+  Result,
   Params,
   Project,
   ProjectSettings,
@@ -235,7 +238,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   }
   const terms = new Map<string, { run: string; up: boolean; end: (code: number) => void }>() // by host/tool
   // A new op of tool, queued; set: its change to the clients; argv: the hidden one, or the terminal's.
-  function newOp(host: string, p: { tool: Installable; up?: boolean }) {
+  function newOp(host: string, p: { tool: Updatable; up?: boolean }) {
     const m = opsOf(host)
     m.delete(p.tool)
     const op: HostOp = { key: p.tool, kind: p.up ? 'update' : 'install', tool: p.tool, state: 'queued', at: Date.now() }
@@ -246,18 +249,29 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       emit({ type: 'hostOps', host, ops: opList(host) })
     )
     set({})
-    const via: ToolStatus['via'] = p.up && p.tool !== 'gvisor' ? api['host.status'](host).tools[p.tool]?.via : undefined
+    const via = p.up ? toolOn(host, p.tool)?.via : undefined
     return {
       set,
       say: (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG)),
       argv: (hidden: boolean): string[] | null =>
-        p.up ? updateCmd(p.tool, via, { hidden }) : installCmd(p.tool, { hidden }),
+        p.up ? updateCmd(p.tool, via, { hidden }) : isAcpId(p.tool) ? null : installCmd(p.tool, { hidden }),
     }
   }
-  const put = new Map<string, Set<Installable>>()
+  const ACP_NEXT = '1.1.0' // an agent over ACP: its update
+  const put = new Map<string, Set<Updatable>>()
   // hostd's: gvisor is no tool of host.status, the containers' engine's state has it
-  const isThere = (host: string, t: Installable): boolean =>
-    t === 'gvisor' ? putOf(host).has(t) : !!api['host.status'](host).tools[t]
+  const toolOn = (host: string, t: Updatable): ToolStatus | null | undefined => {
+    if (t === 'gvisor') return putOf(host).has(t) ? { path: 'docker', version: null } : null
+    const st = api['host.status'](host)
+    return isAcpId(t) ? st.acp?.[t] : st.tools[t]
+  }
+  const acpOn = (host: string, a: AcpId, cmd: string): ToolStatus => {
+    const pkg = cmd.split('/').at(-1)!,
+      path = cmd.startsWith('/') ? cmd : `/usr/local/bin/${cmd}`
+    if (launches(cmd)) return { path, version: null }
+    return { path, version: putOf(host).has(a) ? ACP_NEXT : '1.0.0', via: { by: 'npm', pkg } }
+  }
+  const isThere = (host: string, t: Updatable) => !!toolOn(host, t)
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
   // hostd's containers (boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
@@ -671,8 +685,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 gitlab: { auth: 'unknown', detail: 'glab not found', logins: [] },
               },
             }
-      for (const t of putOf(host)) if (t !== 'gvisor') tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
+      for (const t of putOf(host))
+        if (t !== 'gvisor' && !isAcpId(t)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
+      // an agent over ACP: as one installed from npm, unless its command only launches it
+      st.acp = Object.fromEntries(
+        Object.entries(hostSettings.get(host)?.agents ?? {}).flatMap(([a, x]) =>
+          isAcpId(a) && x?.command ? [[a, acpOn(host, a, x.command[0]!)]] : [],
+        ),
+      )
       return st
     },
     'tool.install': (host, p) => {
@@ -741,8 +762,16 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     // channels: as hostd reads them back after it writes the human's (channelOf); an agent's own default is latest.
-    'tool.updates': (host) => ({
-      latest: host === 'local' ? { claude: '2.1.5', codex: '0.52.0' } : { claude: '2.1.5' },
+    'tool.updates': (host): Result<'tool.updates'> => ({
+      latest: {
+        claude: '2.1.5',
+        ...(host === 'local' && { codex: '0.52.0' }),
+        ...Object.fromEntries(
+          Object.entries(api['host.status'](host).acp ?? {}).flatMap(([a, x]) =>
+            x?.via && x.version !== ACP_NEXT ? [[a, ACP_NEXT]] : [],
+          ),
+        ),
+      },
       channels: Object.fromEntries(
         AGENTS.filter((a) => AGENT_TRAITS[a].channel).map((a) => {
           const c = channelOf(appOf(host), hostSettings.get(host) ?? {}, a)

@@ -108,3 +108,10 @@ export const claudeRemoteSays = z.union([
 export const claudeAnswered = obj({
   tool_result_meta: list(obj({ id: s, permission_decision: obj({ decision: s }).nullish() })),
 })
+
+// What an npm package says of itself: its package.json, and the registry's copy of it for one version.
+export const npmManifest = obj({
+  version: s,
+  description: s.nullish(),
+  repository: z.union([s, obj({ url: s.nullish() })]).nullish(),
+})
