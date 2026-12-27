@@ -497,18 +497,6 @@ export const autoUpdate = rule<'off' | 'quiet' | `${string}-${string}`>(
   },
 )
 export type AutoUpdate = z.infer<typeof autoUpdate>
-// The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets
-// one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
-// power too. keepDays: one without a command so long goes. network: the public internet for sandboxes.
-const box = table({
-  memory: intRange(1, 1024),
-  cpus: intRange(1, 512),
-  max: intRange(1, 30),
-  battery: bool,
-  keepDays: intRange(1, 365),
-  network: bool,
-})
-export type BoxSettings = z.infer<typeof box>
 // A project's containers: their image, and the command that installs its dependencies there (never on the host).
 const projectBox = table({
   image: rule<string>(
@@ -534,15 +522,30 @@ export const peerHost = z.strictObject(
   TABLE,
 )
 export type PeerHost = z.infer<typeof peerHost>
+const autoHosts = z.array(peerHost).min(1).max(30)
+// The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets
+// one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
+// power too. keepDays: one without a command so long goes. network: the public internet for sandboxes. auto:
+// what a new chat on this host gets (boxChoice), none: it runs its commands here.
+const box = table({
+  memory: intRange(1, 1024),
+  cpus: intRange(1, 512),
+  max: intRange(1, 30),
+  battery: bool,
+  keepDays: intRange(1, 365),
+  network: bool,
+  auto: autoHosts,
+})
+export type BoxSettings = z.infer<typeof box>
 // Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
-// trusts, on either. auto: alone, the other hosts that its heavy commands may go to by themselves (hostd/heavy.ts); from a
+// trusts, on either. auto: alone, the other hosts that its heavy commands may go to by themselves (hostd/sessions-heavy.ts); from a
 // hostd before 0.15.0 never.
 export const boxChoice = z
   .strictObject(
     {
       host: peerHost.optional(),
       sandbox: z.literal(true).optional(),
-      auto: z.array(peerHost).min(1).max(30).optional(),
+      auto: autoHosts.optional(),
     },
     TABLE,
   )

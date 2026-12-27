@@ -13,7 +13,7 @@ export const BOX_IMAGE = 'node:26.13.0-trixie'
 export type BoxEngineState = { state: 'ready' | 'gvisor' | 'docker'; version?: string; error?: string }
 
 // HostSettings.box's values where the human set none: three quarters of Docker's memory (GB), all its cores but one.
-type BoxLimits = Required<BoxSettings>
+type BoxLimits = Required<Omit<BoxSettings, 'auto'>>
 export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; cpus: number }): BoxLimits => ({
   memory: s?.memory ?? Math.max(1, Math.floor(docker.memory * 0.75)),
   cpus: s?.cpus ?? Math.max(1, docker.cpus - 1),

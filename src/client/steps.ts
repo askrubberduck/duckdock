@@ -12,6 +12,7 @@ import {
   type TodoItem,
   BOX_TOOL,
   readBoxHead,
+  readHeavyHead,
 } from '../protocol.ts'
 import { BG_DONE_GLYPH } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
@@ -43,6 +44,7 @@ export interface Step {
   instruction?: string // an instruction file's path (.agents/rules/*.md, AGENTS.md, …)
   fromRead?: true // a skill step recognized from a file read (readNote counts its lines when output exists)
   act?: DuckAct // a duckdock call's (tools.ts)
+  on?: string // the other hosts that parts of a command ran on (a chat on «Auto»)
   glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
   saw?: string // a duckdock read's not failed: what it read, as its fold says it
   did?: TicketDid // a done write to tickets, as its fold says it
@@ -137,6 +139,7 @@ export function stepOf(
   // a command as the shell's, its row says where it ran
   const box = BOX_TOOL.test(name),
     ran = box ? readBoxHead(r?.output ?? '') : null
+  const on = kind === 'shell' && !box ? [...new Set(readHeavyHead(r?.output ?? ''))].join(', ') : ''
   const title = duck
     ? duck.verb
     : box
@@ -194,6 +197,7 @@ export function stepOf(
     change,
     isError: !!r?.isError,
     done: !!r,
+    ...(on && { on }),
     ...(act && { act }),
     ...(duck && { glyph: duckGlyph(name)! }),
     ...(duck?.saw && { saw: duck.saw }),

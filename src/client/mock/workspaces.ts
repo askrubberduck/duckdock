@@ -255,6 +255,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
         agent: otherAgent(target.agent),
         permission: 'bypass',
         plan: false,
+        box: {},
       })
       r.reviewOf = target.id
       delete r.keepWarm // hostd's review chat: none

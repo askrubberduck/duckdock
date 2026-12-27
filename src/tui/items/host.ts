@@ -653,13 +653,7 @@ export function hostItems(
       ],
     ],
     [t('settings.page.screen'), screenItems({ host, screen }, { call, run, reread })],
-    [
-      t('box.title'),
-      hostBoxItems(
-        { host, boxes, h: state.hosts.find((x) => x.name === host) },
-        { call, run, setPop, reread, install },
-      ),
-    ],
+    [t('box.title'), hostBoxItems({ host, boxes, hosts: state.hosts }, { call, run, setPop, reread, install })],
     [
       t('tui.group.updates'),
       [

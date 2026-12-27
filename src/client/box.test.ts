@@ -40,6 +40,21 @@ test('the host that has a way to the other one gets its alias', async () => {
   ])
 })
 
+// The break: one host that is off takes «Auto» from the chat, or keeps an access that nobody uses.
+test('auto takes the hosts that answer, and gives back the access to the others', async () => {
+  const h = hosts(ready)
+  const call = ((host: string, method: string, p: { to?: { host?: string } }) => {
+    if (method === 'box.check' && p.to?.host === 'off') throw new HostError('refused', 'off')
+    return h.call(host, method as 'box.check', p as never)
+  }) as Client['call']
+  const pick = (auto: string[]) => withBox(call, 'local', { auto }, async (x) => x)
+  expect(await pick(['devbox', 'off'])).toEqual({
+    auto: [{ machine: asMachineId('devbox-id'), name: 'devbox', host: 'devbox' }],
+  })
+  expect(h.revoked()).toEqual([['off', { machine: asMachineId('local-id') }]])
+  await expect(pick(['off'])).rejects.toThrow('off')
+})
+
 // The break: a choice that failed leaves the other host open, or shuts it for the chats that use it already.
 test('a choice that fails takes back the access it gave, and no other', async () => {
   const bad = () => {

@@ -1,4 +1,4 @@
-import { AGENT_TRAITS, boxCheck, boxSet } from '../agents.ts'
+import { AGENT_TRAITS, boxCheck, boxDefault, boxSet } from '../agents.ts'
 import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -145,7 +145,8 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         throw new Error(`message too long (${text.length} characters, at most ${MAX_SEND})`)
       if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
-      const id = newId()
+      const id = newId(),
+        box = p.box ?? (link ? undefined : boxDefault(p.agent, settings.host()))
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
@@ -165,9 +166,9 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.history && { history: true }),
         ...(link?.as && { as: link.as }),
         ...(link?.alone && { alone: true }),
-        ...(boxSet(p.box) && { box: p.box }),
+        ...(boxSet(box) && { box }),
       }) // send titles it
-      mods().boxPicked(p.box)
+      mods().boxPicked(box)
       if (link?.alone) db.setFeedOff(id, true)
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).

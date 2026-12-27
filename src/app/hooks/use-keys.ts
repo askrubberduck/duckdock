@@ -29,7 +29,7 @@ type KeysActions = {
   setScreen: SetScreen
   setDialog: SetDialog
   setCompose: Dispatch<SetStateAction<boolean>>
-  setBox: (p: BoxPick) => void
+  setBox: (p: BoxPick | null) => void
   call: WsClient['call']
   toChat: () => void
   pickWs: WorkspaceActs['pickWs']
@@ -147,7 +147,7 @@ export function useKeys(
       const own =
         (onChanges && editable) || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
       if (e.key === 'Escape' && view !== 'chat') return own ? undefined : toChat()
-      if (e.key === 'Escape' && compose && cur) return (setCompose(false), setBox({}))
+      if (e.key === 'Escape' && compose && cur) return (setCompose(false), setBox(null))
       if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)

@@ -268,6 +268,7 @@ export function hostHandlers(d: HostDeps) {
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
+      sessions.boxPicked({ auto: r.box?.auto }) // told once they are turned off, with no chat made meanwhile too
       sessions.limitsChanged()
       channelsChanged()
       factorySeen(true)

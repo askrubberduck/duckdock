@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { boxesNow, boxPickName, withBox, type BoxesNow, type BoxPick } from '../../client/box.ts'
+import { boxesNow, boxPickName, pickOf, withBox, type BoxesNow, type BoxPick } from '../../client/box.ts'
 import { notify } from '../../client/notices.ts'
 import { selectedRow, state } from '../../client/store.ts'
 import { msg, type Client } from '../../client/types.ts'
@@ -14,7 +14,7 @@ export function useBox({ call, cur, pop, setPop }: Pick<Nav, 'cur' | 'pop' | 'se
   const [going, setGoing] = useState<Record<string, BoxPick | undefined>>({}) // by chat
   const open = pop?.k === 'menu' && pop.kind === 'box'
   useEffect(() => void (open && boxesNow(call, state.hosts, undefined, setNow)), [open])
-  const pick: BoxPick = { to: cur?.session.box?.host, sandbox: cur?.session.box?.sandbox }
+  const pick = pickOf(cur?.session.box)
   const busy = cur ? going[cur.key] : undefined
   const set = (next: BoxPick, close?: boolean) => {
     if (!cur || busy) return

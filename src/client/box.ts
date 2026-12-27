@@ -1,6 +1,6 @@
 // Containers that chats run commands in, as both frontends say them, and the choice of one for a chat.
 import { AGENT_TRAITS } from '../agents.ts'
-import { t } from '../i18n/index.ts'
+import { locale, t } from '../i18n/index.ts'
 import { type BoxEngineState, type BoxList, type BoxRow, HostError, isKind, type Session } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import type { Role } from './look.ts'
@@ -36,9 +36,12 @@ export const endBox = (call: Call, host: string, b: BoxRow) =>
   call(host, b.state === 'run' ? 'box.stop' : 'box.drop', { machine: b.machine, name: b.name })
 
 // Where a chat is to run its commands. to: another host, by its name here as the human picks it, or as the chat has it.
-export type BoxPick = { to?: string | PeerHost; sandbox?: boolean }
-export const boxPickName = ({ to, sandbox }: BoxPick, source: string) =>
-  [typeof to === 'object' ? to.name : (to ?? source), sandbox && t('step.sandbox')].filter(Boolean).join(' · ')
+// auto: alone, the hosts that its heavy commands may go to by themselves, named in the same two ways.
+export type BoxPick = { to?: string | PeerHost; sandbox?: boolean; auto?: (string | PeerHost)[] }
+export const pickOf = (b: BoxChoice | undefined): BoxPick => ({ to: b?.host, sandbox: b?.sandbox, auto: b?.auto })
+const hostName = (x: string | PeerHost) => (typeof x === 'object' ? x.name : x)
+export const boxPickName = ({ to, sandbox, auto }: BoxPick, source: string) =>
+  auto ? t('box.auto') : [to ? hostName(to) : source, sandbox && t('step.sandbox')].filter(Boolean).join(' · ')
 
 // Each host's containers, as it last said.
 export type BoxesNow = Record<string, BoxList | undefined>
@@ -72,20 +75,26 @@ const spec = (host: string) => {
   const l = scope.read('hosts').by[host]?.load.at(-1)
   return l && t('box.m.spec', { cpus: l.cpus, free: Math.round(l.memAvailable / GB) })
 }
-// The chooser's rows: the chat's host, the others, and the sandbox. others: the hosts it offers besides source; now:
-// what each said of its containers as the chooser opened. pick: the choice that the row makes.
+// The hosts that «Auto» may use: connected, and with Docker as far as is known.
+const autoHosts = (others: HostState[], now: BoxesNow = {}) =>
+  others.filter((h) => h.connected && now[h.name]?.engine.state !== 'docker').map((h) => h.name)
+const orList = (l: string[]) => new Intl.ListFormat(locale(), { type: 'disjunction' }).format(l)
+const andList = (l: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(l)
+// The chooser's rows: «Auto» (none with no other host or an older hostd), the chat's host, the others, and the sandbox.
+// others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
+// choice that the row makes.
 export type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
 export function boxOptions({
   source,
   others,
   now,
-  pick: { to, sandbox },
+  pick: { to, sandbox, auto },
 }: {
   source: string
   others: HostState[]
   now: BoxesNow
   pick: BoxPick
-}): { hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
+}): { auto?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
   const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
   const target = to ? at?.name : source,
     there = target === undefined ? undefined : now[target],
@@ -97,9 +106,24 @@ export function boxOptions({
         ? t('box.m.gvisor', { host: target! })
         : undefined
   const net = there && t(there.limits.network ? 'box.m.netOn' : 'box.m.netOff')
+  const can = autoHosts(others, now)
   return {
+    ...((auto || (others.length && now[source]?.auto)) && {
+      auto: {
+        on: !!auto,
+        off: !can.length,
+        note: can.length ? t('box.m.autoNote', { hosts: orList([source, ...can]) }) : t('box.m.autoNone'),
+        pick: { auto: can },
+      },
+    }),
     hosts: [
-      { host: source, on: !to, off: false, note: sandbox ? undefined : t('box.m.thisNote'), pick: { sandbox } },
+      {
+        host: source,
+        on: !to && !auto,
+        off: false,
+        note: sandbox ? undefined : t('box.m.thisNote'),
+        pick: { sandbox },
+      },
       ...others.map((h) => {
         const l = now[h.name],
           me = now[source],
@@ -123,19 +147,22 @@ export function boxOptions({
     ],
     sandbox: {
       on: !!sandbox,
-      off: !sandbox && !!noBox,
-      note: (!sandbox && noBox) || [t('box.m.sandboxNote'), net].filter(Boolean).join(' '),
+      off: !!auto || (!sandbox && !!noBox),
+      note: auto
+        ? t('box.m.autoSandbox')
+        : (!sandbox && noBox) || [t('box.m.sandboxNote'), net].filter(Boolean).join(' '),
       pick: { to, sandbox: !sandbox },
     },
   }
 }
 // What the choice means for the chat, under the rows.
-export function boxFoot({ to, sandbox }: BoxPick, source: string, now: BoxesNow) {
+export function boxFoot({ to, sandbox, auto }: BoxPick, source: string, now: BoxesNow) {
+  if (auto) return t('box.m.footAuto', { source, hosts: andList(auto.map(hostName)) })
   if (!to) return t('box.m.foot')
   const days = Object.entries(now).find(([h]) => isBoxAt(to, h, now))?.[1]?.limits.keepDays
   return t(sandbox ? 'box.m.footThereSandbox' : 'box.m.footThere', {
     source,
-    host: boxPickName({ to }, source),
+    host: hostName(to),
     keep: days ? t('box.m.keep', { days }) : t('box.m.keepSome'),
   })
 }
@@ -161,19 +188,9 @@ async function peerOf(call: Call, h: string): Promise<PeerHost> {
   const l = await call(h, 'box.list', {})
   return { machine: l.machine, name: h === 'local' ? l.hostname : h, ...(h !== 'local' && { host: h }) }
 }
-// f with the choice that pick means for a chat of source, once it can work: the other host lets source in (the human's
-// pick is the grant), answers it, and has the engine. If any of it or f fails, a grant made here is taken back.
-export async function withBox<T>(
-  call: Call,
-  source: string,
-  { to, sandbox }: BoxPick,
-  f: (box: BoxChoice) => Promise<T>,
-): Promise<T> {
-  const more = sandbox ? { sandbox: true as const } : {}
-  if (!to || to === source) {
-    if (sandbox) canRun((await call(source, 'box.list', { refresh: true })).engine, true, source)
-    return f(more)
-  }
+// The other host lets source in (the human's pick is the grant), answers it, and has the engine. undo takes back a grant
+// made here; one that fails has done so.
+async function letIn(call: Call, source: string, to: string | PeerHost, sandbox?: boolean) {
   let host: PeerHost,
     undo = async () => {}
   if (typeof to === 'object') host = to
@@ -182,17 +199,57 @@ export async function withBox<T>(
       me = { machine, name }
     host = there
     const { fresh } = await call(to, 'box.grant', { from: { ...me, ...(to === 'local' && { host: source }) } })
-    if (fresh) undo = async () => void (await call(to, 'box.revoke', { machine: me.machine }))
+    // that host sweeps nothing here: the chat's error matters more
+    if (fresh)
+      undo = () =>
+        call(to, 'box.revoke', { machine: me.machine }).then(
+          () => {},
+          () => {},
+        )
   }
   try {
     canRun(await reach(call, source, host), sandbox, host.name)
-    return await f({ host, ...more })
+    return { host, undo }
   } catch (e) {
-    await undo().catch(() => {}) // that host sweeps nothing here: the chat's error matters more
+    await undo()
     throw e
   }
 }
-// The same for an automation, which runs on each of sources: all of them get through to the host, or the pick fails. The
+// f with the choice that pick means for a chat of source, once it can work. If it or f fails, a grant made here is taken
+// back. «Auto» goes on without a host that fails, as long as one is left.
+export async function withBox<T>(
+  call: Call,
+  source: string,
+  { to, sandbox, auto }: BoxPick,
+  f: (box: BoxChoice) => Promise<T>,
+): Promise<T> {
+  const more = sandbox ? { sandbox: true as const } : {}
+  if (!auto && (!to || to === source)) {
+    if (sandbox) canRun((await call(source, 'box.list', { refresh: true })).engine, true, source)
+    return f(more)
+  }
+  const asked = await Promise.allSettled((auto ?? [to!]).map((x) => letIn(call, source, x, sandbox))),
+    ins = asked.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []))
+  if (!ins.length)
+    throw asked.find((x) => x.status === 'rejected')?.reason ?? new HostError('refused', t('box.m.autoNone'))
+  try {
+    return await f(auto ? { auto: ins.map((x) => x.host) } : { host: ins[0]!.host, ...more })
+  } catch (e) {
+    await Promise.all(ins.map((x) => x.undo()))
+    throw e
+  }
+}
+// Whether new chats on host start on «Auto», with the hosts that work as it is turned on. put: host's settings.
+export const putAuto = (
+  call: Call,
+  host: string,
+  hosts: HostState[],
+  on: boolean,
+  put: (box: object) => Promise<unknown>,
+) => (on ? withBox(call, host, { auto: autoHosts(hosts.filter((h) => h.name !== host)) }, put) : put({ auto: null }))
+export const autoHint = (auto: PeerHost[] | undefined) =>
+  [t('box.f.autoHint'), auto && t('box.f.autoOn', { hosts: andList(auto.map(hostName)) })].filter(Boolean).join(' ')
+// The same as withBox for an automation, which runs on each of sources: all of them get through to the host, or the pick fails. The
 // choice names it even if it is one of them: the automation's other hosts, those away too, need it (hostd's boxOf).
 export async function withBoxOn<T>(
   call: Call,

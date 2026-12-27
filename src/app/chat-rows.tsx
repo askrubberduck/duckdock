@@ -473,6 +473,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
           code={code}
         />
       )}
+      {s.on && <span className="meta trunc">{`· ${s.on}`}</span>}
       {ch && (
         <Stat
           className="meta flex-none"

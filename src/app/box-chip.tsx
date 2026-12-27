@@ -9,6 +9,7 @@ import {
   boxFoot,
   boxOptions,
   boxPickName,
+  pickOf,
   withBox,
   type BoxesNow,
   type BoxPick,
@@ -31,24 +32,36 @@ export function boxItems(
     now,
     pick,
     busy,
-    auto,
+    form,
   }: {
     source: string
     all: HostState[]
     now: BoxesNow
     pick: BoxPick
     busy?: boolean
-    auto?: boolean
+    form?: boolean // an automation's: no «Auto», its hosts are fixed
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { hosts, sandbox } = boxOptions({ source, others, now, pick })
+  const { auto, hosts, sandbox } = boxOptions({ source, others, now, pick })
   return [
+    ...(auto && !form
+      ? [
+          {
+            label: t('box.auto'),
+            glyph: <Icon name="gauge" />,
+            note: <span className="mi-wrap">{auto.note}</span>,
+            checked: auto.on,
+            disabled: auto.off || busy,
+            act: () => set(auto.pick),
+          },
+        ]
+      : []),
     ...hosts.map((x) => ({
       label: x.host,
       glyph: <Icon name="server" />,
-      ...(x.host === source && !auto && { aside: t('box.m.this') }),
+      ...(x.host === source && !form && { aside: t('box.m.this') }),
       note: x.note,
       checked: x.on,
       disabled: x.off || busy,
@@ -74,7 +87,7 @@ export function BoxChip({
   set,
   busy,
   err,
-  auto,
+  form,
 }: {
   call: Client['call']
   source: string // the chat's host
@@ -84,10 +97,10 @@ export function BoxChip({
   busy?: BoxPick // being chosen
   err?: string // why the last choice failed: the open menu may cover the strip
   // an automation's: its own words, and hosts, the others that it offers: none without the lab, then a sandbox alone
-  auto?: { hosts: HostState[] }
+  form?: { hosts: HostState[] }
 }) {
   const [now, setNow] = useState<BoxesNow>({})
-  if (!auto && !lab('boxes') && !pick.to && !pick.sandbox) return null
+  if (!form && !lab('boxes') && !pick.to && !pick.sandbox && !pick.auto) return null
   const can = AGENT_TRAITS[agent].longMcp,
     shown = can ? (busy ?? pick) : {}
   const { to, sandbox } = shown,
@@ -106,10 +119,10 @@ export function BoxChip({
       disabled={!can}
       onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
       items={() =>
-        boxItems({ source, all: auto?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, auto: !!auto }, set)
+        boxItems({ source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form }, set)
       }
-      head={{ title: t('box.chip'), note: auto ? t('auto.f.boxHead') : t('box.m.head', { source }) }}
-      foot={err ?? (auto ? undefined : boxFoot(shown, source, now))}
+      head={{ title: t('box.chip'), note: form ? t('auto.f.boxHead') : t('box.m.head', { source }) }}
+      foot={err ?? (form ? undefined : boxFoot(shown, source, now))}
     >
       {busy ? (
         <span
@@ -118,7 +131,7 @@ export function BoxChip({
         />
       ) : (
         <Icon
-          name={sandbox ? 'box' : 'cpu'}
+          name={shown.auto ? 'gauge' : sandbox ? 'box' : 'cpu'}
           size={12}
         />
       )}
@@ -133,7 +146,7 @@ export function BoxChip({
 export function useChatBox(call: Client['call'], host: string, s: Session) {
   const [st, setSt] = useState<Record<string, { pick: BoxPick; err?: string } | undefined>>({}) // by chat
   const mine = st[s.id],
-    pick: BoxPick = { to: s.box?.host, sandbox: s.box?.sandbox }
+    pick = pickOf(s.box)
   const set = (next: BoxPick) => {
     const put = (x?: { pick: BoxPick; err?: string }) => setSt((was) => ({ ...was, [s.id]: x }))
     put({ pick: next })

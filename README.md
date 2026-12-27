@@ -182,6 +182,7 @@ feature: turn on "Commands in a container" under Labs.
 | this host, sandbox | a container here | the project's files and the public internet |
 | another host | a container there | the project's files, `.env`, and the network and `localhost` of the chat's host |
 | another host, sandbox | a container there | the project's files and the public internet |
+| Auto | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host |
 
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
 the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
@@ -198,7 +199,13 @@ gives its processor, memory and disk. A command never uses the network of that h
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
 - Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
   host.
-- An automation has the same choice for its command and for its new chat. A command runs in a new container, which goes
+- Auto uses each connected host that has Docker. The agent keeps its own shell: you and the agent change nothing.
+  duckdock times each test and check program, and sends it to another host only if earlier runs say that it ends sooner
+  there. The first run is always on the chat's host.
+- With Auto, a program that writes files stays on the chat's host, and so does a build. Codex needs full access for Auto.
+  In its other modes all commands stay on the chat's host.
+- The host's settings can turn on Auto for each new chat.
+- An automation has the same choice, without Auto, for its command and for its new chat. A command runs in a new container, which goes
   when the run ends.
 - A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
   not `[scripts.setup]`:
