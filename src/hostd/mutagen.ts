@@ -5,8 +5,11 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 
+import type { z } from 'zod'
+
 import { lineBuffer } from '../lines.ts'
 import { mutagenSessions } from '../mutagen-schema.ts'
+import { type ConflictFile, MAX_FOLDER_FILES, type ProblemFile } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { quote } from '../shell-words.ts'
 import { self } from './bridge.ts'
@@ -23,6 +26,22 @@ const HALTED: Record<string, string> = {
   'halted-on-root-emptied': 'all files of the folder are gone on one side. Nothing was deleted on the other side',
   'halted-on-root-type-change': 'the folder is no folder any more on one side. Nothing was changed on the other side',
 }
+type Session = z.infer<typeof mutagenSessions>[number]
+function conflictFile({ root, alphaChanges, betaChanges }: NonNullable<Session['conflicts']>[number]): ConflictFile {
+  const path = root ?? ''
+  // the one file at path; a folder there, or a link, has more to it than a version to keep
+  const file = (all: typeof alphaChanges) =>
+    all?.length === 1 && (all[0]!.path ?? '') === path && all[0]!.new?.kind === 'file' && all[0]!.new.digest
+  const center = file(alphaChanges),
+    there = file(betaChanges)
+  return { path, ...(center && there && { center, there }) }
+}
+const problemFiles = (e: Session['alpha'], center?: true): ProblemFile[] =>
+  [...(e?.scanProblems ?? []), ...(e?.transitionProblems ?? [])].map((p) => ({
+    path: p.path ?? '',
+    error: (p.error ?? '').slice(0, 300),
+    ...(center && { center }),
+  }))
 // A line for each pair, as "dd-<id> HaltedOnRootEmptied".
 const STATES = '{{range .}}{{.Name}} {{.Status}}{{"\\n"}}{{end}}'
 const nameOf = (id: PairId) => `dd-${id}` // a name starts with a letter
@@ -225,6 +244,8 @@ exit 1`,
             0,
           ),
           conflicts: (s.conflicts?.length ?? 0) + (s.excludedConflicts ?? 0),
+          conflictFiles: (s.conflicts ?? []).slice(0, MAX_FOLDER_FILES).map(conflictFile),
+          problemFiles: [...problemFiles(s.alpha, true), ...problemFiles(s.beta)].slice(0, MAX_FOLDER_FILES),
         },
       ]
     })

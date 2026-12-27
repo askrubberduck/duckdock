@@ -927,7 +927,16 @@ onMac(
 )
 
 test('a row shows the first state that holds', () => {
-  const pair: PairState = { id: 'a', paused: false, connected: true, status: 'ok', problems: 0, conflicts: 0 }
+  const pair: PairState = {
+    id: 'a',
+    paused: false,
+    connected: true,
+    status: 'ok',
+    problems: 0,
+    conflicts: 0,
+    conflictFiles: [],
+    problemFiles: [],
+  }
   // from the last one up: each adds what beats those before it
   const steps: [object, object, string, string?][] = [
     [{}, {}, 'syncing'],

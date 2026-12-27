@@ -1,5 +1,7 @@
 // The engine that keeps two folders equal, as the center of a folder sync (folder-sync.ts) uses it. It knows pairs, not
 // groups, hubs or machines. One implementation: mutagen.ts.
+import type { ConflictFile, ProblemFile } from '../protocol.ts'
+
 export type PairId = string // lowercase hex, at most 63 characters
 
 // A folder here, by its real path, and the one that `hostd --folder <id>` leads to (folder-link.ts).
@@ -15,6 +17,8 @@ export type PairState = {
   error?: string
   problems: number // files that could not sync
   conflicts: number // files that both sides changed: each side keeps its own
+  conflictFiles: ConflictFile[] // the first of them, at most MAX_FOLDER_FILES
+  problemFiles: ProblemFile[]
 }
 
 export interface FolderEngine {

@@ -301,6 +301,9 @@ fieldset.p-remote {
 .perm-rules tr.hit {
   background: var(--selected);
 }
+.folder-file {
+  overflow-wrap: anywhere;
+}
 .folder-hosts b {
   white-space: nowrap;
 }

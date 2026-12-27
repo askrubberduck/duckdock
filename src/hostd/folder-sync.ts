@@ -590,6 +590,8 @@ export function createFolderSync(o: {
             ...r,
             state: st.state,
             conflicts: s?.conflicts ?? 0,
+            ...(s?.conflictFiles.length && { conflictFiles: s.conflictFiles }),
+            ...(s?.problemFiles.length && { problemFiles: s.problemFiles }),
             ...(text && { error: text.replace(/\s+/g, ' ').slice(0, 300) }),
           }
         },
