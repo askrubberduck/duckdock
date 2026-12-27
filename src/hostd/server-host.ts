@@ -69,6 +69,7 @@ type HostDeps = Pick<
   drop: (s: Sock) => void
   raw: (s: Sock) => End
   updates: Handlers['tool.updates']
+  catalog: Handlers['agent.catalog']
   failure: (e: unknown, secrets: Record<string, string>) => string
   kitsDir: (s: HostSettings) => string
   trusted: <T>(project: ProjectId, r: T) => T
@@ -108,6 +109,7 @@ export function hostHandlers(d: HostDeps) {
     drop,
     raw,
     updates,
+    catalog,
     failure,
     kitsDir,
     trusted,
@@ -179,6 +181,7 @@ export function hostHandlers(d: HostDeps) {
       if (p?.refresh) outLast.clear()
       const host = settings.get({}).host
       const { loginReads, ...st } = await hostStatus(
+        home,
         host,
         () => settings.hostEnv().env,
         (a) => settings.listEnv(a).env,
@@ -205,6 +208,7 @@ export function hostHandlers(d: HostDeps) {
       return { ...st, agents }
     },
     'tool.updates': updates,
+    'agent.catalog': catalog,
     'host.system': hostSystem,
     'host.procs': () => hostProcs(sessions.agentPids(), scripts.pids()),
     'host.ports': async () => ({

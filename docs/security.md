@@ -365,6 +365,9 @@ An agent's output is untrusted.
   duckdock asks the public npm registry by the package's name. It offers one only if the registry's package is the
   installed one: the same version is there, with the same repository or description.
 - duckdock checks these downloads against a checksum: `gh`, `glab`, gVisor, the sync agent and a kit's binaries.
+- The catalog of agents is the public ACP registry, read over HTTPS. An entry may name a program and its arguments, but
+  no secret of the host and no path outside its own folder. An archive must match the entry's checksum, if it has one.
+  duckdock marks an entry without one before you install it. Its updates come the same way, by the auto-update rule too.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The
   workflows pin each action by its commit.
@@ -374,6 +377,8 @@ An agent's output is untrusted.
 
 **Known limits:**
 
+- A paired device cannot write an agent's command, but it can install an agent from the catalog, as it can install a
+  tool.
 - An agent's CLI comes from its vendor's install script, over HTTPS and without a checksum. The vendors publish no
   checksum for the newest version.
 - A tool from npm, uv or pipx has only the checks that npm, uv or pipx makes.

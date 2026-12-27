@@ -49,6 +49,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { resolveAccount } from './accounts.ts'
+import { createAcpRegistry } from './acp-registry.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
 import { createArchive } from './archive.ts'
 import { authProbe } from './auth-probe.ts'
@@ -465,13 +466,19 @@ export async function startServer(
     const e = isAgent(t) ? chanErr.get(t) : undefined
     return { ...(await readChannel(t, isAgent(t) ? chatEnv(t) : process.env)), ...(e && { error: e }) }
   }
+  const acp = createAcpRegistry({
+    home,
+    host: () => db.settings('host'),
+    setHost: (patch) => handlers['settings.setHost']({ patch }, NO_SOCK),
+  })
+  acp.sweep()
   // The host's one queue: tool installs and updates, the kits' calls and runs (host-ops.ts).
   const ops = createHostOps({
     changed: (l) => broadcast('hostOps', { ops: l }),
     lines: () => settings.secretLines(),
     env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
     status: async (t) => {
-      if (isAcpId(t)) return findAcp(settings.get({}).host, t, true)
+      if (isAcpId(t)) return findAcp(home, settings.get({}).host, t, true)
       if (t !== 'gvisor') return (await findTools(settings.get({}).host, true))[t]
       const s = await boxDocker({ id: 'none', pulls: true }).state()
       return s.state === 'ready' ? { path: 'docker', version: s.version ?? null } : null
@@ -479,6 +486,7 @@ export async function startServer(
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
     tag: async (t) => (t === 'gvisor' ? 'latest' : (await tagOf(t)).channel),
+    acp: acp.plan,
   })
   const markets = createMarketplaces({
     home,
@@ -1009,11 +1017,15 @@ export async function startServer(
     { unref: true, name: 'timer ping' },
   )
 
-  const updates = createUpdates(async () => {
-    const host = settings.get({}).host
-    const [tools, acp] = await Promise.all([findTools(host), findAllAcp(host)])
-    return { ...tools, ...acp }
-  }, tagOf)
+  const updates = createUpdates(
+    async () => {
+      const host = settings.get({}).host
+      const [tools, acp] = await Promise.all([findTools(host), findAllAcp(home, host)])
+      return { ...tools, ...acp }
+    },
+    tagOf,
+    acp.latest,
+  )
   const autoUpdate = createAutoUpdate({
     rule: settings.autoUpdate,
     busy: () => sessions.busy() > 0,
@@ -1127,6 +1139,7 @@ export async function startServer(
       mcpChanged,
       factorySeen,
       channelsChanged,
+      catalog: acp.catalog,
       agentModels,
       agentCommands,
       agentUsage,

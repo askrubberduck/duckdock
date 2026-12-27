@@ -165,7 +165,7 @@ test('an agent over ACP: its own npm package is offered and updated, never the l
     writeFileSync(join(dir, `usr/lib/node_modules/${p}/package.json`), JSON.stringify(m))
   manifest(pkg, { version: '0.74.0', repository: 'google-gemini/gemini-cli' })
   manifest('my-agent', { version: '1.0.0', repository: 'github:me/my-agent' })
-  const acp = await findAllAcp({
+  const acp = await findAllAcp(dir, {
     agents: {
       'acp:gemini': { name: 'Gemini', command: [at('gemini-acp'), '--acp'] },
       'acp:launched': { name: 'Launched', command: [at('npx'), '-y', pkg, '--acp'] },

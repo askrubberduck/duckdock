@@ -17,10 +17,19 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings-layers.ts'
-import { installCmd, installResult, launches, SUDO_EXIT, type Updatable, updateCmd } from '../../install-cmd.ts'
+import {
+  installCmd,
+  installResult,
+  launches,
+  npmAgentCmd,
+  SUDO_EXIT,
+  type Updatable,
+  updateCmd,
+} from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
 import {
   type AcpId,
+  type CatalogAgent,
   AGENTS,
   isAcpId,
   agentOn,
@@ -250,11 +259,23 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     )
     set({})
     const via = p.up ? toolOn(host, p.tool)?.via : undefined
+    // the catalog's own: an install where none is set up and the host has a build, an update of a uv one or an archive
+    const takes =
+      isAcpId(p.tool)
+      && (p.up
+        ? via?.by === 'uv' || via?.by === 'archive'
+        : !isThere(host, p.tool) && !!CATALOG.find((x) => x.id === p.tool)?.by)
     return {
       set,
       say: (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG)),
       argv: (hidden: boolean): string[] | null =>
-        p.up ? updateCmd(p.tool, via, { hidden }) : isAcpId(p.tool) ? null : installCmd(p.tool, { hidden }),
+        takes
+          ? npmAgentCmd(p.tool.slice(4), '/tmp/out', { hidden })
+          : p.up
+            ? updateCmd(p.tool, via, { hidden })
+            : isAcpId(p.tool)
+              ? null
+              : installCmd(p.tool, { hidden }),
     }
   }
   const ACP_NEXT = '1.1.0' // an agent over ACP: its update
@@ -269,7 +290,28 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     const pkg = cmd.split('/').at(-1)!,
       path = cmd.startsWith('/') ? cmd : `/usr/local/bin/${cmd}`
     if (launches(cmd)) return { path, version: null }
-    return { path, version: putOf(host).has(a) ? ACP_NEXT : '1.0.0', via: { by: 'npm', pkg } }
+    const by = CATALOG.find((x) => x.id === a)?.by ?? 'npm',
+      via: ToolStatus['via'] = by === 'archive' ? { by } : { by, pkg }
+    return { path, version: putOf(host).has(a) ? ACP_NEXT : '1.0.0', via }
+  }
+  // As hostd's acp-registry.ts: one of each way, one with no build for the host, one with no checksum.
+  const CATALOG: CatalogAgent[] = [
+    { id: 'acp:gemini', name: 'Gemini CLI', version: '1.0.0', by: 'npm', description: "Google's agent" },
+    { id: 'acp:goose', name: 'goose', version: '1.0.0', by: 'archive', description: 'An open source agent' },
+    { id: 'acp:cursor', name: 'Cursor', version: '1.0.0', by: 'archive', unverified: true },
+    { id: 'acp:fast-agent', name: 'fast-agent', version: '1.0.0', by: 'uv' },
+    { id: 'acp:amp-acp', name: 'Amp', version: '1.0.0', by: null },
+  ]
+  // What a good run left: a catalog's agent is an entry of the host's settings.
+  const settled = (host: string, t: Updatable, up: boolean) => {
+    const s = hostSettings.get(host) ?? {},
+      a = isAcpId(t) && !up ? CATALOG.find((x) => x.id === t) : undefined
+    if (a)
+      hostSettings.set(host, {
+        ...s,
+        agents: { ...s.agents, [a.id]: { name: a.name, command: [a.id.slice(4), '--acp'] } },
+      })
+    else putOf(host).add(t)
   }
   const isThere = (host: string, t: Updatable) => !!toolOn(host, t)
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
@@ -706,7 +748,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         const a = argv(true)
         const code = a ? await mockInstall.run(host, a, say).catch((e: Error) => (say(`${e.message}\n`), -1)) : -1
         if (code === SUDO_EXIT) return set({ state: 'password', code })
-        if (code === 0) putOf(host).add(p.tool)
+        if (code === 0) settled(host, p.tool, !!p.up)
         set({ state: installResult(isThere(host, p.tool), code, !!p.up), code })
       }
       enqueue(host, run)
@@ -744,7 +786,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         w = terms.get(k)
       if (w?.run !== p.run) throw new Error(`${p.tool} has no terminal run ${p.run}`)
       terms.delete(k)
-      if (p.code === 0) putOf(host).add(p.tool)
+      if (p.code === 0) settled(host, p.tool, w.up)
       const state = installResult(isThere(host, p.tool), p.code, w.up)
       w.end(p.code)
       return { state }
@@ -761,6 +803,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (r) (opsOf(host).delete(p.key), emit({ type: 'hostOps', host, ops: opList(host) }))
       return {}
     },
+    'agent.catalog': () => ({ agents: CATALOG, fetchedAt: Date.now() }),
     // channels: as hostd reads them back after it writes the human's (channelOf); an agent's own default is latest.
     'tool.updates': (host): Result<'tool.updates'> => ({
       latest: {

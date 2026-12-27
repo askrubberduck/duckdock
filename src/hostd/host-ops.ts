@@ -15,6 +15,7 @@ import {
   TERMINAL_MS,
   type ToolStatus,
 } from '../protocol.ts'
+import type { AcpInstall, createAcpRegistry } from './acp-registry.ts'
 import { limits } from './limits.ts'
 import { killGroup, userHome } from './proc.ts'
 import { redactStream, secretLines } from './redact.ts'
@@ -209,7 +210,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
 type End = Pick<HostOp, 'state' | 'code'>
 // env: an install's env (floorplan's: the claude home its chats get); status: the tool as host.status finds it;
 // reload: hostd's login PATH read again; updated: the update check run again; tag: the npm dist-tag an npm update
-// installs (updates.ts readChannel). exec, termMs: tests' fake and bound.
+// installs (updates.ts readChannel); acp: the catalog's install or update of an agent over ACP. exec, termMs: tests' fake and bound.
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]
@@ -218,6 +219,7 @@ export function createHostOps(o: {
   reload: () => Promise<void>
   updated: () => Promise<unknown>
   tag: (t: Updatable) => Promise<DistTag>
+  acp: ReturnType<typeof createAcpRegistry>['plan']
   exec?: typeof exec
   termMs?: number
 }) {
@@ -273,6 +275,8 @@ export function createHostOps(o: {
   async function argvOf(t: Updatable, up: boolean) {
     const env = o.env(t)
     const via = up ? (await o.status(t))?.via : undefined
+    const own = isAcpId(t) ? await o.acp(t, up ? { via } : undefined) : null
+    if (own) return { env: {}, hidden: own.argv(true), term: own.argv(false), settle: own.settle }
     const tag = via?.by === 'npm' ? await o.tag(t) : undefined
     const argv = (hidden: boolean) =>
       up ? updateCmd(t, via, { hidden, tag }) : isAcpId(t) ? null : installCmd(t, { hidden })
@@ -281,27 +285,37 @@ export function createHostOps(o: {
     return { env, hidden: argv(true), term: term && [...(pre.length ? ['env', ...pre] : []), ...term] }
   }
   // The tool looked for with a fresh PATH (installResult); after an update, the update check again before the op ends.
-  async function result(t: Updatable, up: boolean, code: number) {
+  async function result(t: Updatable, up: boolean, code: number, settle?: AcpInstall['settle']) {
     await o.reload()
+    await settle?.(code)
     const state = installResult(!!(await o.status(t)), code, up || t === 'chrome') // another browser there hides no failure
     if (up) await o.updated()
     return { state, code }
   }
-  const none = (t: Updatable, up: boolean) =>
-    up ? `duckdock: ${t} has no update the way it was installed` : `duckdock: ${t} is installed by hand`
+  const none = (t: Updatable) => `duckdock: ${t} has no update the way it was installed`
 
   // The hidden argv; at sudo's password it ends as password: the human's terminal run (tool.terminal) is its own op.
   async function install(t: Updatable, up: boolean, say: (s: string) => void): Promise<End> {
-    const { env, hidden } = await argvOf(t, up)
-    if (!hidden) return (say(`${none(t, up)}\n`), { state: 'failed', code: -1 })
+    const { env, hidden, settle } = await argvOf(t, up)
+    if (!hidden) return (say(`${none(t)}\n`), { state: 'failed', code: -1 })
     const code = (await run(hidden, { cwd: userHome(), env, ms: INSTALL_MS, say, lines: o.lines })) ?? -1
-    return code === SUDO_EXIT ? { state: 'password', code } : result(t, up, code)
+    if (code !== SUDO_EXIT) return result(t, up, code, settle)
+    await settle?.(code)
+    return { state: 'password', code }
   }
 
   // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on. run:
   // its random id, so a late done of an expired run (or one from before a restart) ends no later one of the tool.
   // ponytail: a client gone mid-way holds the queue that long; tie it to the connection if it bites.
-  const terms = new Map<Updatable, { run: string; up: boolean; timer: Timer; end: (e: End) => void }>()
+  type Term = {
+    run: string
+    up: boolean
+    timer: Timer
+    say: (s: string) => void
+    end: (e: End) => void
+    settle?: AcpInstall['settle']
+  }
+  const terms = new Map<Updatable, Term>()
   const termMs = o.termMs ?? TERMINAL_MS
   function terminal(p: Params<'tool.terminal'>) {
     const was = ops.get(p.tool)
@@ -311,21 +325,18 @@ export function createHostOps(o: {
       const op = queue(
         { key: p.tool, kind: up ? 'update' : 'install', tool: p.tool },
         async (say) => {
-          const argv = await argvOf(p.tool, up).then(
-            (a) => a.term,
-            (e: Error) => (rej(e), Promise.reject(e)),
-          )
-          if (!argv)
-            return (rej(new Error(none(p.tool, up))), say(`${none(p.tool, up)}\n`), { state: 'failed', code: -1 })
+          const { term: argv, settle } = await argvOf(p.tool, up).catch((e: Error) => (rej(e), Promise.reject(e)))
+          if (!argv) return (rej(new Error(none(p.tool))), say(`${none(p.tool)}\n`), { state: 'failed', code: -1 })
           say(`$ ${argv.join(' ')} (in the human's terminal)\n`)
           return new Promise<End>((end) => {
             const timer = setTimeout(() => {
               terms.delete(p.tool)
               say(`no end of the terminal run in ${termMs / 60_000} min\n`)
               end({ state: 'failed', code: -1 })
+              void settle?.(-1)
             }, termMs)
             const run = crypto.randomUUID()
-            terms.set(p.tool, { run, up, timer, end })
+            terms.set(p.tool, { run, up, timer, say, end, ...(settle && { settle }) })
             res({ key: op.key, run, argv })
           })
         },
@@ -350,7 +361,9 @@ export function createHostOps(o: {
       if (w?.run !== p.run) throw new Error(`${p.tool} has no terminal run ${p.run}`)
       terms.delete(p.tool)
       clearTimeout(w.timer) // before the awaits: a late bound would end the op twice
-      const end = await result(p.tool, w.up, p.code).catch(() => ({ state: 'failed' as const, code: p.code }))
+      const end = await result(p.tool, w.up, p.code, w.settle).catch(
+        (e: Error) => (w.say(`${e.message}\n`), { state: 'failed' as const, code: p.code }),
+      )
       w.end(end)
       return { state: end.state }
     },

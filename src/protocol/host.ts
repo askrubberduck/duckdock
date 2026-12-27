@@ -34,7 +34,19 @@ export interface ToolStatus {
   version: string | null
   // How it was installed, from where its path really lives (a Homebrew Cellar or Caskroom, a global node_modules);
   // absent: the vendor's installer, or unknown. tool.updates asks, and an update runs, the same way.
-  via?: { by: 'brew'; pkg: string; cask: boolean } | { by: 'npm'; pkg: string }
+  // uv, archive: an agent over ACP alone; the catalog put the archive there.
+  via?: { by: 'brew'; pkg: string; cask: boolean } | { by: 'npm' | 'uv'; pkg: string } | { by: 'archive' }
+}
+// An agent of the public ACP registry (agent.catalog). by: how this host installs it, null: it has no build for this
+// host; version: the one an install gets; unverified: its download has no checksum, so the human hears of it first.
+export interface CatalogAgent {
+  id: AcpId
+  name: string
+  version: string
+  by: 'npm' | 'uv' | 'archive' | null
+  description?: string
+  url?: string // https
+  unverified?: true
 }
 export interface AgentAuth {
   auth: 'ok' | 'missing' | 'unknown'
