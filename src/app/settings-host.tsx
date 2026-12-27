@@ -29,7 +29,6 @@ import { checkState, checkLabel, CheckList, useCheck } from './hostform-check.ts
 import { cmdOf, formErrors, formOf, HostForm } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
-import { BoxSec } from './settings-host-boxes.tsx'
 import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
@@ -382,11 +381,6 @@ export function OverviewTab({
           />
         )}
       </Sec>
-      <BoxSec
-        client={client}
-        h={h}
-        install={install}
-      />
       <Sec
         id="tools"
         title={t('settings.adv.tools')}

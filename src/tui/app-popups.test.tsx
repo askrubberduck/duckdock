@@ -444,7 +444,7 @@ test('/labs turns Factory on: /factory absent before, listed after', async () =>
   await h.until('the labs row', (s) => /│› Labs: features in testing\s+\/labs│/.test(s))
   await h.keys('Enter')
   await h.until('the lab, off', (s) => /Factory\s+off/.test(s))
-  expect(await h.frame()).not.toMatch(/Feed|Artifacts|Folder sync/) // betas: their switches are in /prefs
+  expect(await h.frame()).not.toMatch(/Feed|Artifacts|Folder sync/) // their switches are in /prefs
   await h.keys('Enter')
   await h.until('the lab, on', (s) => /Factory\s+on/.test(s))
   h.later(1100)
@@ -548,7 +548,7 @@ test('/prefs: the feed and the language write prefs.json, step groups and an art
   await open()
   await press('Step groups: off', 'Step groups: on')
   expect(file('dock.json')).toEqual({})
-  await press('Feed · beta: off', 'Feed · beta: on')
+  await press('Feed: off', 'Feed: on')
   expect(file('prefs.json').labs).toEqual(['artifacts', 'board'])
   await press('Claude Doc copy: on', 'Claude Doc copy: off')
   expect(file('dock.json')).toEqual({ artifactCopy: false })

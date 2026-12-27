@@ -97,7 +97,7 @@ export function spawnItems(
     maxUsd: typed('maxUsd'),
   }
   return SPAWN_KEYS.map((k): Item => ({
-    left: `${label} ${t(`spawn.${k}`)}${k === 'native' || k === 'tasks' ? ` · ${t('settings.beta')}` : ''}`,
+    left: `${label} ${t(`spawn.${k}`)}${k === 'native' ? ` · ${t('settings.beta')}` : k === 'tasks' ? ` · ${t('settings.experimental')}` : ''}`,
     right: '',
     keep: true,
     run: act[k],

@@ -1,4 +1,4 @@
-// The host popup's agents over ACP (their lab on): a row for each one there, with its acts, and the two ways to add one:
+// The host popup's agents over ACP: a row for each one there, with its acts, and the two ways to add one:
 // the catalog's menu and the human's own command.
 import { acpHere, acpName, acpSettings, addOwn, argvOf, ownId } from '../../client/acp.ts'
 import { versionLook } from '../../client/installs.ts'

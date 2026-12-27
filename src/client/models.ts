@@ -23,7 +23,6 @@ import {
 import { acpAuth } from './acp.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from './look.ts'
 import { type Call } from './move.ts'
-import { labOn } from './scope.ts'
 import type { HostState } from './types.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -59,7 +58,6 @@ export function unavailable(
   list: { models: ModelInfo[]; error?: string } | null | undefined,
   keep?: AgentId,
 ): string | null {
-  if (!isAgent(s.agent) && !labOn('acp') && s.agent !== keep) return t('loadout.labOff', { lab: t('labs.acp') })
   const gap = agentGap(s.agent, host, st, keep)
   if (gap) return t(`loadout.${gap}`, { agent: agentName(s.agent), host })
   if (list && !list.error && !offered(s.agent, list).some((m) => m.id === s.model))

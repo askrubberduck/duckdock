@@ -10,7 +10,6 @@ import { acpAll, acpSettings } from '../client/acp.ts'
 import { AGENT_NAME, agentName, TYPESAFE_NAME } from '../client/look.ts'
 import { type LoginKind } from '../client/native.ts'
 import {
-  labOn,
   loadModels,
   loadUpdates,
   needSettings,
@@ -296,13 +295,11 @@ export function AgentsPage({
   const off = (x: AgentTab) =>
     x !== 'typesafe' && known.length > 0 && known.every((o) => !toolOn(o, x) || (isAgent(x) && o.agents[x].off))
   // The agents over ACP: their names and commands are in each host's settings, their sign-in in their models' listing.
-  const lab = useDomainValue('prefs', () => labOn('acp'))
-  const all = useDomainValue('hosts', acpAll)
-  const acp = lab ? all : []
+  const acp = useDomainValue('hosts', acpAll)
   const agent = isAcpId(picked) && !acp.includes(picked) ? 'claude' : picked // removed from the last host
   const [adding, setAdding] = useState(false)
   const ups = state.hosts.flatMap((o) => (o.connected ? [o.name] : []))
-  useEffect(() => void (lab && ups.forEach((n) => needSettings(client.call, n))), [lab, ups.join()])
+  useEffect(() => ups.forEach((n) => needSettings(client.call, n)), [ups.join()])
   useEffect(() => {
     if (!isAcpId(agent)) return
     for (const n of ups) {
@@ -519,20 +516,18 @@ export function AgentsPage({
             )}
           </Tab>
         ))}
-        {lab && (
-          <button
-            type="button"
-            className="tab"
-            title={t('acp.add')}
-            onClick={() => guard(() => setAdding(true))}
-          >
-            <Icon
-              name="plus"
-              size={12}
-            />{' '}
-            {t('acp.addTab')}
-          </button>
-        )}
+        <button
+          type="button"
+          className="tab"
+          title={t('acp.add')}
+          onClick={() => guard(() => setAdding(true))}
+        >
+          <Icon
+            name="plus"
+            size={12}
+          />{' '}
+          {t('acp.addTab')} <span className="lab-tag beta">{t('settings.beta')}</span>
+        </button>
       </Tabs>
       {isAgent(agent) && (
         <EveryHost

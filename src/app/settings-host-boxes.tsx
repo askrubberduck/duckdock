@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › a host's Overview, behind its lab: what the containers of chats' commands may take here, whether Docker can
+// Settings › Containers, a host's row: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
 import { autoHint, BOX_LIMITS, boxKey, boxLook, boxName, endBox, putAuto } from '../client/box.ts'
@@ -10,7 +10,6 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import type { BoxList } from '../protocol.ts'
 import { InstallButton } from './install-button.tsx'
-import { lab } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, Mark, Row, Sec, UnitField, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -18,7 +17,6 @@ import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Loading, Switch } from './ui/ui.tsx'
 
 type Props = { client: Pick<Client, 'call'>; h: HostState; install: (t: Installable) => void }
-export const BoxSec = (p: Props) => (lab('boxes') ? <Boxes {...p} /> : null)
 
 function Engine({ e, host, install }: { e: BoxList['engine']; host: string; install: Props['install'] }) {
   return (
@@ -48,7 +46,7 @@ function Engine({ e, host, install }: { e: BoxList['engine']; host: string; inst
   )
 }
 
-function Boxes({ client, h, install }: Props) {
+export function BoxesPage({ client, h, install }: Props) {
   const { v, hs, setHost } = useHostSettings(client, h)
   const e = useHostLoad(h.name, 'boxes', h.connected)
   const s = useSave(),

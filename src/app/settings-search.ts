@@ -91,6 +91,12 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('screen.set.idle'),
     t('screen.set.profiles'),
   ],
+  boxes: () => [
+    'container sandbox docker gvisor cpu memory',
+    t('labs.boxes'),
+    t('labs.boxes.note'),
+    ...(lab('boxes') ? [t('box.f.network'), t('box.f.battery')] : []),
+  ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
   projects: () => ['project projects repo repository проект', t('fleet.overrides')],
   hosts: () => [
@@ -224,9 +230,6 @@ export const HOST_TERMS: Record<HostTab, () => string[]> = {
     'browser tunnel socks',
     t('settings.adv.tools'),
     'git gh tmux version tools',
-    ...(lab('boxes')
-      ? [t('box.title'), t('box.f.network'), t('box.f.battery'), 'container sandbox docker gvisor cpu memory']
-      : []),
     t('settings.page.groups'),
     t('autoUpdate.title'),
     t('archive.keepHost'),

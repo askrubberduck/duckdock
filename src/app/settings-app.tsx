@@ -2,7 +2,7 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
-import { type SHARED_LABS, toggled } from '../client/labs.ts'
+import { isBeta, SHARED_LABS, toggled } from '../client/labs.ts'
 import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { msg } from '../client/store.ts'
@@ -343,25 +343,26 @@ function PushSec({ api }: { api: WsClient['push'] }) {
   )
 }
 
-// A beta's switch, on its page: prefs.json's, which the TUI's /prefs shares.
-export function LabRow({ lab }: { lab: (typeof SHARED_LABS)[number] }) {
-  const on = hostBrowsing().labs
+// A lab's switch, on its page: prefs.json's, which the TUI's /prefs shares.
+export function LabRow({ lab }: { lab: (typeof SHARED_LABS)[number] | 'boxes' }) {
+  const { labs: on, dockCopy } = hostBrowsing()
+  const copy = dockCopy && SHARED_LABS.some((x) => x === lab)
   return (
     <Row
       id={lab}
       title={
         <span className="hrow gap-2">
           <span>{t(`labs.${lab}`)}</span>
-          <span className="lab-tag beta">{t('settings.beta')}</span>
+          {isBeta(lab) && <span className="lab-tag beta">{t('settings.beta')}</span>}
         </span>
       }
-      desc={t(hostBrowsing().dockCopy ? 'settings.dockCopy' : `labs.${lab}.note`)}
+      desc={t(copy ? 'settings.dockCopy' : `labs.${lab}.note`)}
     >
       <Switch
         name={lab}
         aria-label={t(`labs.${lab}`)}
         checked={on.includes(lab)}
-        disabled={hostBrowsing().dockCopy}
+        disabled={copy}
         onChange={() => setLinks({ labs: toggled(on, lab) })}
       />
     </Row>
