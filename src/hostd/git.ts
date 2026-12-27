@@ -389,10 +389,20 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
   })
 }
 
-// Checkpoint from to checkpoint to, less what the base brought in between (a rebase or merge onto a moved base): the
-// base's move is applied to from's tree first. A checkpoint's parent is HEAD when it was taken. base: the base branch's
-// refs here, asked only once HEAD moved; none, a base that did not move, or a conflict: the plain diff.
+// Checkpoint a (a ref) with what the base brought in until HEAD was hy (a rebase or merge onto a moved base): a diff from
+// it counts the turn's own edits only. A checkpoint's parent is HEAD when it was taken. base: the base branch's refs
+// here, asked only once HEAD moved; none, a base that did not move, or a conflict: a itself.
 // ponytail: a conflict counts the base's commits too; resolve it by hand only if it shows up.
+export async function pastBase(dir: string, a: string, hy: string | null, base: () => Promise<string[]>) {
+  const hx = await tryGit(dir, ['rev-parse', '-q', '--verify', `${a}^`])
+  const refs = hx && hy && hx !== hy ? await base() : []
+  if (!refs.length) return a
+  const [was, now] = await Promise.all([hx!, hy!].map((h) => tryGit(dir, ['merge-base', h, ...refs])))
+  if (!was || !now || was === now) return a
+  return (await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, a, now])) || a
+}
+
+// Checkpoint from to checkpoint to, less what the base brought in between (pastBase).
 export async function diffRefs(
   dir: string,
   from: string,
@@ -405,16 +415,7 @@ export async function diffRefs(
   const sha = (r: string) => tryGit(dir, ['rev-parse', '-q', '--verify', r])
   const [x, y] = await Promise.all([sha(a), sha(b)])
   if (!x || !y) return empty
-  const [hx, hy] = await Promise.all([sha(`${a}^`), sha(`${b}^`)])
-  const refs = hx && hy && hx !== hy ? await base() : []
-  if (refs.length) {
-    const [was, now] = await Promise.all([hx!, hy!].map((h) => tryGit(dir, ['merge-base', h, ...refs])))
-    if (was && now && was !== now) {
-      const tree = await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, a, now])
-      if (tree) return diffRange(dir, tree, b, at)
-    }
-  }
-  return diffRange(dir, a, b, at)
+  return diffRange(dir, await pastBase(dir, a, await sha(`${b}^`), base), b, at)
 }
 
 const isUrl = (u: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(u)

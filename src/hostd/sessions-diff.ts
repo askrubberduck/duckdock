@@ -26,6 +26,7 @@ import {
   statWorking,
   hasRef,
   head,
+  pastBase,
   symRef,
   tryGit,
 } from './git.ts'
@@ -270,7 +271,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   }
 
   // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (git.ts diffRefs).
-  // Its running turn (no end checkpoint yet): its start against the working tree, what it changed so far.
+  // Its running turn (no end checkpoint yet): its start against the working tree, what it changed so far, less the same.
   // A task's: its repositories' one after another, no sides (each tree is another repository's).
   async function turnDiff(w: Workspace, id: SessionId, n: number): Promise<Awaited<ReturnType<typeof diffRefs>>> {
     if (w.mode !== 'task') return treeTurn(w, id, n)
@@ -278,10 +279,11 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     return { patch: all.map((d) => d.patch).join(''), stat: all.flatMap((d) => d.stat) }
   }
   async function treeTurn(w: Workspace, id: SessionId, n: number, at?: string) {
-    if (await running(w, id, n)) return diffWorking(w.dir, cp(id, n, 'start'), join(home, 'tmp'), at)
-    const base = () => baseOf(w).then((b) => (b ? [b.local, b.origin].filter((r) => r !== null) : []))
-    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), base, at)
+    const from = await runningFrom(w, id, n)
+    if (from) return diffWorking(w.dir, from, join(home, 'tmp'), at)
+    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), () => baseOf(w).then(refsOf), at)
   }
+  const refsOf = (b: Base | null) => (b ? [b.local, b.origin].filter((r) => r !== null) : [])
   // The trees a chat of w edits: a task's repositories, each path under its folder there (at), else w itself.
   const partsOf = (w: Workspace) =>
     w.mode === 'task' ? db.treesOf(w.id).map((x) => ({ w: x, at: `${relative(w.dir, x.dir)}/` })) : [{ w, at: '' }]
@@ -290,10 +292,15 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     const all = await Promise.all(partsOf(w).map((x) => checkpoint(x.w.dir, name, join(home, 'tmp'))))
     return all.find((c) => c) ?? null
   }
-  const cp = (id: SessionId, n: number, at: 'start' | 'end') => `refs/duckdock-checkpoints/${ref(id, n, at)}`
-  // Turn n is the chat's running one, as its live chat says (a cut turn is none), and its start checkpoint was taken.
-  const running = async (w: Workspace, id: SessionId, n: number) =>
-    mods().runningTurn(id) === n && (await hasRef(w.dir, cp(id, n, 'start')))
+  // What running turn n's files are diffed against (git.ts pastBase); null: n is not the chat's running turn, as its live
+  // chat says (a cut turn is none), or its start checkpoint was not taken. On the base branch itself its commits are the
+  // turn's own.
+  async function runningFrom(w: Workspace, id: SessionId, n: number) {
+    const start = `refs/duckdock-checkpoints/${ref(id, n, 'start')}`
+    if (mods().runningTurn(id) !== n || !(await hasRef(w.dir, start))) return null
+    const [now, b, base] = await Promise.all([head(w.dir), mods().checkedOut(w.dir), baseOf(w)])
+    return b === base?.name ? start : pastBase(w.dir, start, now, async () => refsOf(base))
+  }
 
   // Session.turnStat: the running turn's files so far, read again 2 s after an edit or a shell call of the agent's (one
   // read at a time, in the workspaces' chain); its end drops it, the turn's own diffstat then on its turn_end.
@@ -310,14 +317,12 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
           if (cx.down || !db.has(id)) return
           const w = must(id).workspace
           const all = await Promise.all(
-            partsOf(w).map(async (x) =>
-              (await running(x.w, id, n))
-                ? (await statWorking(x.w.dir, cp(id, n, 'start'), join(home, 'tmp')))?.map((f) => ({
-                    ...f,
-                    path: x.at + f.path,
-                  }))
-                : undefined,
-            ),
+            partsOf(w).map(async (x) => {
+              const from = await runningFrom(x.w, id, n)
+              return from
+                ? (await statWorking(x.w.dir, from, join(home, 'tmp')))?.map((f) => ({ ...f, path: x.at + f.path }))
+                : undefined
+            }),
           )
           const stat = all.some((x) => x) && all.flatMap((x) => x ?? [])
           // the turn may have ended during the read: its numbers never reach the next one

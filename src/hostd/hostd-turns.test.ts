@@ -30,6 +30,7 @@ import {
   until,
   waitStatus,
   withClaudeDir,
+  commit,
 } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { idleLimits } from './sessions-turns.ts'
@@ -603,6 +604,21 @@ test("Session.turnStat: the running turn's files after an edit or a shell call, 
   await until(() => last()?.turnStat?.turn === 3)
   expect(last().status).toBe('needs-approval')
   expect(last().turnStat!.stat).toEqual([{ path: 'fake.txt', added: 1, removed: 0 }])
+})
+
+// A turn's commits on the base branch are its own, not what a rebase brought in.
+test('a running turn that commits on the base branch keeps its files', async () => {
+  const c = await client((await start(await temp())).path)
+  const dir = await repo()
+  const m = await chat(c, dir, 'folder')
+  await c.call('session.send', { session: m.id, text: '!edit on main' })
+  const lastM = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === m.id)?.params as Session
+  await until(() => lastM()?.turnStat?.stat.length === 1)
+  await git(dir, ['add', '.'])
+  await commit(dir, 'own')
+  expect((await c.call('workspace.diff', { id: m.workspace.id, sessionId: m.id, turn: 1 })).stat).toEqual([
+    { path: 'fake.txt', added: 1, removed: 0 },
+  ])
 })
 
 test('an agent stopped with background work says why in the chat', async () => {

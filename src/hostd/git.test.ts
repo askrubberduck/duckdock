@@ -3,7 +3,18 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { checkpoint, diffRefs, diffWorking, gitSigning, head, hasRef, refSha, symRef } from './git.ts'
+import {
+  checkpoint,
+  diffRefs,
+  diffWorking,
+  gitSigning,
+  head,
+  hasRef,
+  pastBase,
+  refSha,
+  statWorking,
+  symRef,
+} from './git.ts'
 import { limits } from './limits.ts'
 
 const temps: string[] = []
@@ -141,4 +152,9 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
     (await diffRefs(dir, 's-1-start', 's-1-end', async () => base ?? [])).stat.map((d) => d.path)
   expect(await paths(['refs/heads/main'])).toEqual(['own.txt'])
   expect(await paths()).toEqual(['base.txt', 'own.txt']) // no base known: the plain diff
+  // the turn still running: the same, against the working tree
+  const from = await pastBase(dir, 'refs/duckdock-checkpoints/s-1-start', await head(dir), async () => [
+    'refs/heads/main',
+  ])
+  expect((await statWorking(dir, from, tmpdir()))?.map((d) => d.path)).toEqual(['own.txt'])
 })
