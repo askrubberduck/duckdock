@@ -1,4 +1,4 @@
-import { SHARED_LABS, toggled, type Lab } from '../../client/labs.ts'
+import { isBeta, SHARED_LABS, toggled, type Lab } from '../../client/labs.ts'
 import {
   BROWSER_PROFILES,
   type BrowserProfile,
@@ -149,7 +149,7 @@ export function prefsItems(
     ...(m.labs && m.copy ? [{ left: t('settings.dockCopy'), right: '', fg: C.warn, keep: true }] : []),
     ...(m.labs
       ? SHARED_LABS.map((id): Item => ({
-          left: `${t(`labs.${id}`)} · ${t('settings.beta')}: ${t(m.labs!.includes(id) ? 'tui.on' : 'tui.off')}`,
+          left: `${t(`labs.${id}`)}${isBeta(id) ? ` · ${t('settings.beta')}` : ''}: ${t(m.labs!.includes(id) ? 'tui.on' : 'tui.off')}`,
           right: m.copy ? '' : '↻',
           keep: true,
           run: m.copy ? undefined : () => set({ labs: toggled(m.labs!, id) }),

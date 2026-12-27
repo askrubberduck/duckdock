@@ -4,8 +4,10 @@ import { VIEWS_OFF } from '../protocol.ts'
 
 export const LABS = ['factory', 'board', 'artifacts', 'browser', 'boxes', 'automations', 'acp'] as const
 export type Lab = (typeof LABS)[number]
-// A beta each, with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs.
+// Each with its switch in the settings (the app's page, the TUI's /prefs), not among the Labs.
 export const SHARED_LABS = ['board', 'artifacts', 'automations', 'browser'] as const satisfies readonly Lab[]
+// The feed left beta and kept its switch.
+export const isBeta = (id: Lab) => id !== 'board'
 // The labs the hosts follow too (settings.labs): shared settings, as dock.json's.
 export const sharedLabs = (on: Lab[]) => ({
   board: on.includes('board'),

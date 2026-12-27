@@ -64,7 +64,7 @@ const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts', 'automations',
 const FLEET = ['projects', 'hosts', 'hub', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'automations', 'screen', 'mcp']
+const BETA: readonly string[] = ['artifacts', 'automations', 'screen']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.

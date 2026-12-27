@@ -42,7 +42,13 @@ export function SpawnSec({
       id={`spawn-${k}`}
       title={t(`spawn.${k}`)}
       desc={k === 'native' ? nativeHint(!!eff.tasks) : t(`spawn.${k}Hint`)}
-      tag={(k === 'native' || k === 'tasks') && <span className="lab-tag beta">{t('settings.beta')}</span>}
+      tag={
+        k === 'native' ? (
+          <span className="lab-tag beta">{t('settings.beta')}</span>
+        ) : (
+          k === 'tasks' && <span className="lab-tag">{t('settings.experimental')}</span>
+        )
+      }
     >
       <fieldset
         className="spawn-ctl"
