@@ -260,7 +260,7 @@ async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[
   }
 }
 
-// OpenCode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
+// opencode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
 // a key stored by `opencode auth login` is never read.
 export function openrouterUsage(j: OpenrouterKey): Omit<AgentUsage, 'fetchedAt'> {
   const d = j.data

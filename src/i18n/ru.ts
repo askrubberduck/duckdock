@@ -6,7 +6,7 @@ export const ru: Record<keyof typeof en, string> = {
   'common.remove': 'Удалить',
   'common.crashed': 'Страница не отрисовалась',
   'common.loading': 'загрузка…',
-  'providers.none': 'Провайдеров нет. Без провайдера opencode работает только на бесплатных моделях opencode.',
+  'providers.none': 'Провайдеров нет. Без провайдера opencode работает только на бесплатных моделях OpenCode.',
   'providers.viaKey': 'ключ · {env}',
   'providers.viaLogin': 'вход opencode',
   'providers.viaEnv': 'переменная хоста · {env}',
