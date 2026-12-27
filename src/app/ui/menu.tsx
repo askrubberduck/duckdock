@@ -219,7 +219,8 @@ export function Menu({
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null)
   const radio = items.some((x) => x?.checked !== undefined)
 
-  const live = items.flatMap((x, i) => (x && !x.disabled ? [i] : []))
+  // the rows that the arrows visit: an off row with its own buttons too, for the buttons
+  const live = items.flatMap((x, i) => (x && (!x.disabled || x.end) ? [i] : []))
   const openSub = (i: number) => setOpen({ i, at: rows.current[i]!.getBoundingClientRect() })
   // A context menu can appear under a stationary pointer. Only motion expresses hover intent.
   const submenu = open && items[open.i]
@@ -232,6 +233,9 @@ export function Menu({
   const hover = (i: number) => {
     if (pending.current?.row === i || (open?.i === i && idx === i)) return
     cancelHover()
+    // the old row hides its buttons: the keys stay the menu's
+    const el = document.activeElement
+    if (i !== idx && el?.closest('.mi-end')) el.closest<HTMLElement>('.menu')?.focus()
     setIdx(i)
     const item = items[i]
     if (!open && (!item?.sub || item.disabled)) return

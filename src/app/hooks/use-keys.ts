@@ -193,8 +193,7 @@ export function menuKey(e: KeyboardEvent) {
   const el = document.activeElement
   if (!(el instanceof HTMLElement) || el === document.body || el.matches('input, textarea, [contenteditable]')) return
   const r = el.getBoundingClientRect()
-  e.preventDefault()
-  el.dispatchEvent(
-    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom }),
-  )
+  // only a menu of ours takes the key: without one the browser keeps its own
+  const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom })
+  if (!el.dispatchEvent(ev)) e.preventDefault()
 }
