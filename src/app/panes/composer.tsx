@@ -8,7 +8,7 @@ import type { BoxPick } from '../../client/box.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
-import { AGENT_NAME, mcpName, mcpText, agentName } from '../../client/look.ts'
+import { mcpName, mcpText, agentName } from '../../client/look.ts'
 import { otherAgent, rereadNote } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
 import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
@@ -16,9 +16,10 @@ import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { midTurn, type AgentId, type PermissionMode, type Project } from '../../protocol.ts'
+import { isAcpId, midTurn, type AgentId, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
+import { loginTip } from '../agents-hosts.tsx'
 import type { WsClient, Row } from '../app-types.ts'
 import { BoxChip, useChatBox } from '../box-chip.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
@@ -33,6 +34,7 @@ import type { OpenSettings, Overlay, SetDialog, SetScreen } from '../overlay.ts'
 import { hasReviewer, PermChip, PermLabel, planKey, type PlanPick, useHostSettingsValue } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
+import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
@@ -40,10 +42,12 @@ type AgentMissingModel = {
   bang: boolean
   sendAgent: AgentId | undefined
   missing: boolean
+  signInDue: boolean // an agent over ACP that waits for a sign-in
 }
 type AgentMissingActions = {
   settings: OpenSettings
   install: ToolActs['install']
+  login: ToolActs['login']
 }
 export type ComposerPaneModel = {
   client: WsClient
@@ -102,24 +106,37 @@ export type ComposerPaneActions = {
   queueAct: ChatActs['queueAct']
   settings: OpenSettings
   mcpLogin: ToolActs['mcpLogin']
+  login: ToolActs['login']
   children?: ChildActs // the open chat's children chip (a child's composer has none)
 }
 
 export const agentMissing = (
-  { host, bang, sendAgent, missing }: AgentMissingModel,
-  { settings, install }: AgentMissingActions,
+  { host, bang, sendAgent, missing, signInDue }: AgentMissingModel,
+  { settings, install, login }: AgentMissingActions,
 ) =>
-  missing
+  (missing || signInDue)
   && !bang
   && host
-  && sendAgent
-  && isAgent(sendAgent) && (
+  && sendAgent && (
     <div
       className="banner warn agent-missing"
       role="alert"
     >
-      <span className="grow">{t('chat.agentMissing', { agent: AGENT_NAME[sendAgent], host: host.name })}</span>
-      {installable(sendAgent)
+      <span className="grow">
+        {t(missing ? 'chat.agentMissing' : 'loadout.notSignedIn', { agent: agentName(sendAgent), host: host.name })}
+      </span>
+      {signInDue && isAcpId(sendAgent) && !isRemote && (
+        <button
+          className="btn"
+          title={loginTip(host.name, sendAgent, undefined)}
+          onClick={() => void login(host.name, sendAgent)}
+        >
+          {t('agents.login')}
+        </button>
+      )}
+      {missing
+        && isAgent(sendAgent)
+        && installable(sendAgent)
         && (installing(installKey(host.name, sendAgent)) ? (
           <button
             className="btn"
@@ -224,9 +241,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           open={overlay?.k === 'usage'}
           setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
           keyHint={kbd('u')!}
-          details={() =>
-            settings('agents', { host: at.host.name, ...(isAgent(pickSel.agent) && { agent: pickSel.agent }) })
-          }
+          details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
         />
       }
     />
@@ -433,7 +448,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             details={() =>
               settings('agents', {
                 host: cur.host.name,
-                ...(isAgent(cur.session.agent) && { agent: cur.session.agent }),
+                agent: cur.session.agent,
               })
             }
           />

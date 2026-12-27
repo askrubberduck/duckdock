@@ -1,16 +1,17 @@
-import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
-import { boxDefault, isAgent, traitsOf } from '../../agents.ts'
+import { boxDefault, traitsOf } from '../../agents.ts'
 import { type BoxPick, pickOf } from '../../client/box.ts'
 import { chatAt } from '../../client/complete.ts'
 import { agentName } from '../../client/look.ts'
+import { agentGap } from '../../client/models.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { run } from '../../client/notices.ts'
-import { peekStatus } from '../../client/scope.ts'
+import { loadModels, peekStatus, readModels } from '../../client/scope.ts'
 import { canInterrupt, key, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { heldMessages } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
+import { canSubchat, isAcpId, planOn, settled, type PermissionMode, type Project } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
@@ -156,7 +157,19 @@ export function useChat({
   // serve is gone. Unknown status counts as installed.
   const sendAgent = composing ? agent : cur?.session.agent
   const st = host && peekStatus(host.name)
-  const missing = !!st && !!sendAgent && isAgent(sendAgent) && !st.tools[sendAgent]
+  // An agent over ACP says in its models' listing whether it waits for a sign-in.
+  useEffect(() => {
+    if (host?.connected && sendAgent && isAcpId(sendAgent)) loadModels(call, host.name, sendAgent)
+  }, [host?.name, host?.connected, sendAgent])
+  const gap = host && sendAgent ? agentGap(sendAgent, host.name, st, sendAgent) : null
+  const missing = gap === 'notInstalled',
+    signInDue = gap === 'notSignedIn' && !!sendAgent && isAcpId(sendAgent)
+  // signed in elsewhere (a terminal, another client): a turn's end asks again
+  const status = cur?.session.status
+  useEffect(() => {
+    if (signInDue && host?.connected && status && settled(status))
+      void readModels(call, host.name, sendAgent!).catch(() => {})
+  }, [status])
   const offline = !client.connected(),
     hostDown = !!host && !host.connected
 
@@ -216,6 +229,7 @@ export function useChat({
     chatPlan,
     sendAgent,
     missing,
+    signInDue,
     offline,
     hostDown,
     resetComposer,

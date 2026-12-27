@@ -88,7 +88,8 @@ export interface HostMethods {
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
-  'agent.models': { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }
+  // login: with error, an agent over ACP that waits for a sign-in: the argv that signs in, for a terminal of this host.
+  'agent.models': { models: ModelInfo[]; options?: AgentOption[]; error?: string; login?: string[]; fetchedAt: number }
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. antigravity has none.
   'agent.commands': { commands: SlashCommand[]; error?: string; fetchedAt: number }

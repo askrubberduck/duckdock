@@ -93,6 +93,7 @@ export type Reads = {
   autoRuns: Result<'automation.runs'>
   library: Result<'library.state'> // its machine id
   bots: Result<'bot.list'>
+  catalog: Result<'agent.catalog'>
 }
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
@@ -124,6 +125,7 @@ type Listing = {
   models: ModelInfo[] | null
   options?: AgentOption[]
   error?: string
+  login?: string[] // agent.models' own: it waits for a sign-in
   until: number
   asking?: true
 }
@@ -151,7 +153,7 @@ type HostsActions = {
     host: string
     key: string
     at: number
-    r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }
+    r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string; login?: string[] }
     err?: string
   }>
   asked: Reduce<{ host: string; key: string }> // a listing's read went out: its readers show it under way

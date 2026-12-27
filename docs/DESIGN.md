@@ -977,6 +977,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 - A setting row: a label column of minmax(220px, 320px), then the control. The hint goes under the label.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
+- Agents: a tab for each agent, then its hosts. With the lab "Agents over ACP" on, each such agent has a tab after the
+  built-in ones, with no logo. The last tab, "Add", opens the catalog: the provider picker's dialog (`.prov-modal`).
 - Models: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
 - Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
   browser, the idle time, and the project profiles with their size.

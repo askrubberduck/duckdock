@@ -14,7 +14,7 @@ import { readGroups, readKits, readSettings, useHostLoad, useSettings, loadUpdat
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
+import type { Updatable } from '../install-cmd.ts'
 import {
   CHECKPOINT_EVERY,
   RETENTION_DAYS,
@@ -299,7 +299,7 @@ export function OverviewTab({
 }: {
   client: WsClient
   h: HostState
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (t: Updatable, up?: { via?: ToolStatus['via'] }) => void
   remove: () => void
   disable: () => void
   toAgents: () => void

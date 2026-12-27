@@ -11,7 +11,7 @@ import {
   logoutDone,
   upgradeCmd,
 } from '../../client/install.ts'
-import { install as hidden, selfUpgrade, type Steps, terminal } from '../../client/installs.ts'
+import { install as hidden, selfUpgrade, type Steps, terminal, toolName } from '../../client/installs.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { loadUpdates } from '../../client/scope.ts'
@@ -19,7 +19,7 @@ import { key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
-import type { Session, ToolStatus } from '../../protocol.ts'
+import { type AcpId, isAcpId, type Session, type ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { hostBrowsing } from '../models.tsx'
 import type { OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
@@ -41,7 +41,7 @@ export function toolActs(deps: ToolDeps) {
   // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
   // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device
   // code; target: one of the agent's providers (opencode auth login <id>).
-  async function login(host: string, kind: LoginKind, device = false, target?: string) {
+  async function login(host: string, kind: LoginKind | AcpId, device = false, target?: string) {
     // hostd runs its sign-in, else its CLI logs in in a terminal
     if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin)
       return deps.setDialog({ k: 'signIn', host, agent: kind, ...(device && { device }) })
@@ -107,7 +107,9 @@ export function toolActs(deps: ToolDeps) {
   // Then hostd says whether the tool is there; a failed run keeps its tab, which says why. A closed tab kills its run,
   // and its exit (serve's pty.exit) ends the op.
   async function installTerm(host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) {
-    const k = up ? 'update' : 'install'
+    const k = up ? 'update' : 'install',
+      name = toolName(tool),
+      agent = isAgent(tool) || isAcpId(tool) ? tool : undefined
     let id = -1
     const { r, code } = await terminal(
       deps.client,
@@ -120,7 +122,7 @@ export function toolActs(deps: ToolDeps) {
           id = openTab({
             k: null,
             host,
-            title: [`tab.${k}`, { tool }],
+            title: [`tab.${k}`, { tool: name }],
             argv,
             onExit: exit,
           })
@@ -130,15 +132,12 @@ export function toolActs(deps: ToolDeps) {
     if (r !== 'ok')
       return (
         patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up)) }),
-        notify(t(`${k}.${r}`, { tool, host, code }), 'error')
+        notify(t(`${k}.${r}`, { tool: name, host, code }), 'error')
       )
-    notify(t(`${k}.ok`, { tool, host }), 'ok')
+    notify(t(`${k}.ok`, { tool: name, host }), 'ok')
     if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
     closeTab(id)
-    deps.settings(isAgent(tool) ? 'agents' : 'host', {
-      host,
-      ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
-    })
+    deps.settings(agent ? 'agents' : 'host', { host, ...(agent ? { agent } : { sec: 'tools' }) })
   }
   // A newer duckdock by brew, hidden on this machine (local): the update toast shows it run (client/installs.ts SELF).
   // Done: the desktop app starts again as the new one (its relaunch); a browser's serve keeps running the old one, so

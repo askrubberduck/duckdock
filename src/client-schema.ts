@@ -6,11 +6,12 @@ import { MAX_SLOTS } from './client/models.ts'
 import { type AgentId, AGENTS, isAgentId } from './protocol/base.ts'
 import { agentConfig, rule } from './settings-schema.ts'
 
-// The shape of an AgentConfig, its model set; unknown keys dropped, not refused (another client's prefs.json).
+// The shape of an AgentConfig, its model said ('': an agent over ACP that lists none runs its own); unknown keys
+// dropped, not refused (another client's prefs.json).
 const slot = z.object({
   ...agentConfig.shape,
   agent: rule<AgentId>(AGENTS.join(', '), isAgentId),
-  model: z.string().min(1),
+  model: z.string(),
 })
 export type Slot = z.infer<typeof slot>
 export const loadout = z.array(slot).max(MAX_SLOTS)

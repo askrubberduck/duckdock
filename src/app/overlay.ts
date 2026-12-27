@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 import type { BoardFilter } from '../client/board.ts'
 import type { Moving } from '../client/move-project.ts'
 // What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
-import type { AgentKind, AutomationId, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
+import type { AgentId, AgentKind, AutomationId, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -14,7 +14,7 @@ export type SettingsLink = {
   tab: SettingsTab
   host?: string
   project?: string
-  agent?: AgentKind
+  agent?: AgentId
   sec?: string
   row?: true
 }

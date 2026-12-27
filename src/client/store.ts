@@ -1,6 +1,7 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
 import {
+  isAcpId,
   type SessionId,
   LIVE_CAP,
   midTurn,
@@ -45,7 +46,7 @@ import { bindHosts } from './host-domain.ts'
 import { shortModel, agentName } from './look.ts'
 import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
-import { peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
+import { needSettings, peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
 import { ticketIdIn } from './ticket-links.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
@@ -919,6 +920,9 @@ export function connect(client: Client, seen?: SeenStore) {
         }
     if (shown) markSeen(shown)
     for (const k of beside) markSeen(k)
+    // the name of an agent over ACP is in its host's settings
+    for (const h of state.hosts)
+      if (h.connected && h.sessions.some((s) => isAcpId(s.agent))) needSettings(client.call, h.name)
     // the open chat read first
     for (const { host, session, key: k } of rows().sort(
       (a, b) => Number(b.key === state.selected) - Number(a.key === state.selected),

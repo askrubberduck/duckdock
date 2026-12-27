@@ -1,10 +1,11 @@
 import { permissionFixed, traitsOf } from '../../agents.ts'
+import { agentsOn } from '../../client/acp.ts'
 import { agentName } from '../../client/look.ts'
 import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
-import { agentsOff, modelsOf } from '../../client/scope.ts'
+import { modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, midTurn, PERMISSIONS } from '../../protocol.ts'
+import { midTurn, PERMISSIONS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
 import { C } from '../views.tsx'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
@@ -25,12 +26,12 @@ export function modelItems(
   const tg = modelTarget(back)
   if (!tg) return []
   const { host, project, slot } = tg
-  const off = agentsOff(call, host)
+  const on = agentsOn(call, host)
   const info = modelsOf(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
-  const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.some((a) => a === s.agent)) : []
+  const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && on.includes(s.agent)) : []
   const other = back || !cur ? undefined : otherAgent(cur.host, cur.session),
     reread = back || !cur ? undefined : rereadNote(cur.session)
   const row = (s: Slot, star: boolean): Item => ({
@@ -85,11 +86,9 @@ export function modelItems(
           }
         })
       : []),
-    ...(slots ?? [])
-      .filter((s) => (fixed ? s.agent === fixed : !off.some((a) => a === s.agent)))
-      .map((s) => row(s, true)),
+    ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : on.includes(s.agent))).map((s) => row(s, true)),
     // a running chat's own agent stays though off: its chat goes on
-    ...(fixed ? [fixed] : AGENTS.filter((a) => !off.includes(a))).flatMap((a) =>
+    ...(fixed ? [fixed] : on).flatMap((a) =>
       modelsOf(call, host, a, project).map((m) =>
         row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
       ),

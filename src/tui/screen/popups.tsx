@@ -4,7 +4,7 @@ import { type ReactNode } from 'react'
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { placeOf } from '../../client/handoff.ts'
-import { installOf, logText } from '../../client/installs.ts'
+import { installOf, toolName, logText } from '../../client/installs.ts'
 import { clock, agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
@@ -73,6 +73,7 @@ const MENU_TITLE: Partial<Record<Menu['kind'], MsgKey>> = {
   tickets: 'tui.ticketsTitle',
   factory: 'factory.title',
   labs: 'labs.title',
+  acpCatalog: 'acp.add',
   prefs: 'settings.title',
   accounts: 'accounts.title',
   devices: 'settings.page.remote',
@@ -150,7 +151,7 @@ export function popupView(m: PopupViewModel) {
   let keysHint: string | null = null
   const logOf = (key: string) => {
     const x = installOf(key)
-    return x && t(x.up ? 'update.logTitle' : 'install.logTitle', { tool: x.tool, host: x.host })
+    return x && t(x.up ? 'update.logTitle' : 'install.logTitle', { tool: toolName(x.tool), host: x.host })
   }
   const projectName = (p: Menu) => findProject(p.host!, p.project!)?.name ?? ''
   const popName = (p: Pop): string => {
@@ -514,7 +515,7 @@ export function popupView(m: PopupViewModel) {
           flexGrow={1}
         >
           <text fg={C.text}>{logText(x.log)}</text>
-          {x.sudo && <text fg={C.warn}>{t('install.sudo', { tool: x.tool, host: x.host })}</text>}
+          {x.sudo && <text fg={C.warn}>{t('install.sudo', { tool: toolName(x.tool), host: x.host })}</text>}
         </scrollbox>
       </Popup>
     )

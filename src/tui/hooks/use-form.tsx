@@ -1,12 +1,13 @@
 import { useRef } from 'react'
 
-import { builtIn, isAgent, traitsOf } from '../../agents.ts'
+import { builtIn, traitsOf } from '../../agents.ts'
+import { agentsOf } from '../../client/acp.ts'
 import { fromChat, startHandoff } from '../../client/handoff.ts'
 import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
-import { AGENT_NAME, agentName } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
-import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
+import { askSettings, loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
 import { newChat, placeWs, select, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -61,7 +62,15 @@ export function useForm(m: FormModel) {
   }
   function formFields(m: FormPop): Field[] {
     const host = { key: 'host', label: t('common.host'), choices: connectedHosts() }
-    const agent = { key: 'agent', label: t('common.agent'), choices: [...AGENTS], names: AGENT_NAME }
+    const onHost = m.values.host ?? ''
+    if (onHost) askSettings(call, onHost) // names its agents over ACP
+    const agents: AgentId[] = m.kind === 'new' ? agentsOf(onHost) : [...AGENTS]
+    const agent = {
+      key: 'agent',
+      label: t('common.agent'),
+      choices: agents,
+      names: Object.fromEntries(agents.map((a) => [a, agentName(a)])),
+    }
     const permission = {
       key: 'permission',
       label: t('common.permission'),
@@ -69,7 +78,7 @@ export function useForm(m: FormModel) {
     } // default: omitted, hostd decides
     const picked = m.values.agent
     const plan =
-      picked !== undefined && isAgent(picked) && traitsOf(picked).plan
+      picked !== undefined && traitsOf(picked as AgentId).plan
         ? [{ key: 'plan', label: t('chat.plan'), choices: [t('common.default'), t('tui.on'), t('tui.off')] }]
         : [] // as permission
     if (m.kind === 'import') return [host, agent, { key: 'id', label: t('common.sessionId') }, permission]

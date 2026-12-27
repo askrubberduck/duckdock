@@ -5,7 +5,7 @@ import {
   type AcpModel,
   type AcpSession,
 } from '../external-acp-schema.ts'
-import type { AdapterFactory, AdapterStart, AgentModule, ListModels } from '../protocol.ts'
+import { SignInError, type AdapterFactory, type AdapterStart, type AgentModule, type ListModels } from '../protocol.ts'
 import { isObj, isStr, parse } from '../settings-schema.ts'
 import { acpAdapter, isPlanMode, type AcpCalls, type AcpFacts, type AcpTool, type AcpToolCall } from './acp.ts'
 import { RpcReplyError } from './rpc.ts'
@@ -180,9 +180,10 @@ const hooksOf = (own: NonNullable<AdapterStart['own']>, seen?: (f: AcpFacts) => 
     signIn(e: Error) {
       if (!(e instanceof RpcReplyError) || e.code !== AUTH_REQUIRED) return undefined
       const how = init?.authMethods?.map((m) => m._meta?.['terminal-auth']).find(Boolean)
-      const run = [...(how ? [how.command, ...(how.args ?? [])] : command.slice(0, 1))].join(' ')
-      return new Error(
-        `${name} needs a sign-in. Run \`${run}\` in a terminal of this host, sign in, then send again. (${e.message})`,
+      const login = how ? [how.command, ...(how.args ?? [])] : command.slice(0, 1)
+      return new SignInError(
+        `${name} needs a sign-in. Run \`${login.join(' ')}\` in a terminal of this host, sign in, then send again. (${e.message})`,
+        login,
       )
     },
     preface: (o: AdapterStart) => o.instructions && `${PREFACE}\n\n${o.instructions}`,

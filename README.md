@@ -27,7 +27,7 @@ app or web UI. A daemon (`hostd`) keeps sessions, logins and secrets on each hos
 - **Work board, diffs and PRs.** Tickets from Linear, Jira, GitHub and GitLab Issues. Turn-by-turn diffs with file
   revert. PR status, CI checks and stacks.
 - **Tools and remote access.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, automations,
-  encrypted remote panel, and Labs (Factory and container sandboxes).
+  encrypted remote panel, and Labs (Factory, container sandboxes and any agent over ACP).
 
 ## Install
 

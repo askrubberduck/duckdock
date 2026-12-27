@@ -48,6 +48,7 @@ import {
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
+import { acpName } from './acp.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { AutoState } from './automations.ts'
 import type { ChangedFile } from './changes.ts'
@@ -73,7 +74,7 @@ export const AGENT_NAME: Record<AgentKind, string> = {
   antigravity: 'Antigravity',
   grok: 'Grok',
 }
-export const agentName = (a: AgentId) => (isAgent(a) ? AGENT_NAME[a] : a.slice('acp:'.length))
+export const agentName = (a: AgentId) => (isAgent(a) ? AGENT_NAME[a] : acpName(a))
 // TypeSafe's name: a gate's model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 

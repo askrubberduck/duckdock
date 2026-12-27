@@ -15,7 +15,7 @@ import {
   logoutDone,
   upgradeCmd,
 } from '../../client/install.ts'
-import { followOps, install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
+import { followOps, install as hidden, selfUpgrade, terminal, toolName } from '../../client/installs.ts'
 import { type LoginKind, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
@@ -25,7 +25,7 @@ import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
-import { type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
+import { type AcpId, type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
 import { watchdogAway } from '../watchdog.ts'
@@ -202,7 +202,7 @@ export function useAway(m: AwayModel) {
       ways,
     )
   }
-  async function login(host: string, kind: LoginKind, device = false) {
+  async function login(host: string, kind: LoginKind | AcpId, device = false) {
     // hostd runs its sign-in, else its CLI logs in in a terminal
     if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin) return hostSignIn(host, kind, device)
     const l = later() // the ask under the host popup
@@ -235,7 +235,7 @@ export function useAway(m: AwayModel) {
       opts: { ...(h && { h: pick('h') }), b: pick('b'), c: pick('c') },
     })
   }
-  async function loggedIn(host: string, kind: LoginKind, argv: string[], relay?: LoginAsk) {
+  async function loggedIn(host: string, kind: LoginKind | AcpId, argv: string[], relay?: LoginAsk) {
     const agent = loginName(kind)
     let code = -1
     await suspended(async () => void (code = await client.interactive(host, argv, relay)))
@@ -276,13 +276,14 @@ export function useAway(m: AwayModel) {
   const install = (host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) => hidden(client, host, tool, up)
   // The same in this terminal (sudo prompts work), the TUI suspended, at the head of the host's queue (terminal).
   async function installTerm(host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) {
-    const k = up ? 'update' : 'install'
+    const k = up ? 'update' : 'install',
+      name = toolName(tool)
     const { r, code } = await terminal(client, host, tool, !!up, async (argv) => {
       let code = -1
       await suspended(async () => void (code = await client.interactive(host, argv)))
       return code
     })
-    notify(r === 'ok' ? t(`${k}.ok`, { tool, host }) : `✕ ${t(`${k}.${r}`, { tool, host, code })}`)
+    notify(r === 'ok' ? t(`${k}.ok`, { tool: name, host }) : `✕ ${t(`${k}.${r}`, { tool: name, host, code })}`)
     if (up) await loadUpdates(client, host, true)
   }
 

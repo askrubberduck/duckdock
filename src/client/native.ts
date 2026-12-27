@@ -1,10 +1,13 @@
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { t } from '../i18n/index.ts'
 import { withDir } from '../native-cmd.ts'
 import {
+  type AcpId,
   AGENTS,
+  type AgentId,
   type AgentKind,
+  agentSettingsOf,
   FORGE_CLI,
   FORGE_CLIS,
   FORGES,
@@ -17,7 +20,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
-import { AGENT_NAME } from './look.ts'
+import { agentName } from './look.ts'
 import type { Client } from './types.ts'
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
@@ -56,6 +59,13 @@ export function loginArgv(
 ): string[] {
   return [...(isForgeCli(a) ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
 }
+// An agent over ACP signs in by the argv it named (login, agent.models), else by its own program, with the env its chats
+// get. path: host.status's, for a program that a terminal's PATH lacks.
+export function acpLoginArgv(a: AcpId, s: HostSettings | null | undefined, login?: string[], path?: string): string[] {
+  const own = agentSettingsOf(s, a)?.command?.[0],
+    [cmd, ...args] = login ?? (own ? [own] : [])
+  return [...homeEnv(a, s), (cmd === own && path) || cmd!, ...args]
+}
 // Its CLI's logout, in the same home dir. opencode picks the account in the terminal; antigravity has none. A forge's
 // CLI takes its own (FORGE_CLI).
 const LOGOUT_ARGS: Record<AgentKind, string[] | null> = {
@@ -88,11 +98,14 @@ export function mcpLoginArgv(
   return ['sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dir, ...cmd]
 }
 // `env VAR=dir …`: the agent's home-dir override and the home dirs (HOME, XDG) that the host's settings set, as its
-// chats get them (hostd's proc.ts agentHome), or nothing. A ${secret:…} value, or a relative home, is no dir.
-function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
+// chats get them (hostd's proc.ts agentHome), or nothing. A ${secret:…} value, or a relative home, is no dir. Which
+// variable moves an agent over ACP is not known: each of its own that is a path goes, no other (a key would show in the
+// host's process list).
+function homeEnv(a: AgentId, s: HostSettings | null | undefined): string[] {
   const e = envOver({ host: s ?? {}, agent: a }),
-    own = AGENT_TRAITS[a].homeEnv,
-    kv = [own, 'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME'].flatMap((k) => {
+    own = isAgent(a) ? AGENT_TRAITS[a].homeEnv : undefined,
+    names = own ? [own] : Object.keys(agentSettingsOf(s, a)?.env ?? {}),
+    kv = [...new Set([...names, 'HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME'])].flatMap((k) => {
       const v = e[k]
       return v && !usesSecret(v) && (k === own || v.startsWith('/')) ? [`${k}=${v}`] : []
     })
@@ -103,7 +116,7 @@ function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
 // login, no agent's home dir), by the forge's name.
 export type LoginKind = AgentKind | ForgeCli
 export const LOGINS: LoginKind[] = [...AGENTS, ...FORGE_CLIS]
-export const loginName = (k: LoginKind) => (isForgeCli(k) ? FORGES[FORGE_CLI[k].forge].name : AGENT_NAME[k])
+export const loginName = (k: LoginKind | AcpId) => (isForgeCli(k) ? FORGES[FORGE_CLI[k].forge].name : agentName(k))
 // A login's state: a forge CLI's by its forge.
 export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) =>
   isForgeCli(k) ? st?.forges[FORGE_CLI[k].forge] : st?.agents[k]

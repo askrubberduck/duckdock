@@ -2,7 +2,7 @@
 import type { HostGpu } from '../external-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
-import type { AcpId, AgentId, AgentKind, Tool } from './base.ts'
+import { isAcpId, type AcpId, type AgentId, type AgentKind, type Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
@@ -118,6 +118,8 @@ export interface HostStatus {
   acp?: Partial<Record<AcpId, ToolStatus | null>>
   forges: Partial<Record<ForgeKind, ForgeAuth>> // each forge whose port has a CLI
 }
+// A tool's or an agent's state there; undefined: an agent over ACP that its settings do not name.
+export const toolOn = (st: HostStatus, x: Tool | AcpId) => (isAcpId(x) ? st.acp?.[x] : st.tools[x])
 // Live host CPU, memory and GPU load alongside duckdock's own tree share.
 export interface HostLoad {
   cpus: number

@@ -871,6 +871,7 @@ function App({ client }: { client: WsClient }) {
     settings,
     install,
     mcpLogin,
+    login,
     showChanges,
     openFile: openWsFile,
     addProject,

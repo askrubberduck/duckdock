@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Dialogs that show a log or a list: recent notices, a failed install's log.
-import { installOf } from '../client/installs.ts'
+import { installOf, toolName } from '../client/installs.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
@@ -46,7 +46,7 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
   const { tool, host } = x
   return (
     <Dialog onClose={close}>
-      <h2 className="title">{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h2>
+      <h2 className="title">{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool: toolName(tool), host })}</h2>
       <p className="muted">{t('install.exit', { code: x.code })}</p>
       {x.log ? <LogView text={x.log} /> : <p className="muted">{t('panel.noOutput')}</p>}
       {x.sudo && (
@@ -54,7 +54,7 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
           className="banner warn"
           role="status"
         >
-          {t('install.sudo', { tool, host })}
+          {t('install.sudo', { tool: toolName(tool), host })}
         </div>
       )}
       <div className="dialog-foot">

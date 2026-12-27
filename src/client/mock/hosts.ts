@@ -33,6 +33,7 @@ import {
   AGENTS,
   isAcpId,
   agentOn,
+  agentSettingsOf,
   atWork,
   channelOf,
   KIT_LOG,
@@ -518,7 +519,18 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       emit({ type: 'hosts', host, change: { project: x } })
       return x
     },
-    'agent.models': (host, p) => modelsOf(host, p.agent),
+    'agent.models': (host, p) => {
+      const cmd = isAcpId(p.agent) ? agentSettingsOf(hostSettings.get(host), p.agent)?.command : undefined
+      // an agent over ACP: cursor waits for a sign-in, goose lists none, a program outside /opt does not start
+      if (!cmd) return modelsOf(host, p.agent)
+      const r = { models: [], fetchedAt: Date.now() }
+      if (cmd[0] === 'cursor') return { ...r, error: 'cursor: sign in first', login: ['cursor', 'login'] }
+      if (!CATALOG.some((x) => x.id === p.agent) && !cmd[0]!.startsWith('/opt/'))
+        return { ...r, error: `${cmd[0]}: no such program` }
+      return p.agent === 'acp:gemini'
+        ? { ...r, models: [{ id: 'gemini-3.8-pro', name: 'Pro 3.8', efforts: [], isDefault: true }] }
+        : r
+    },
     'typesafe.models': () => ({ models: ['jev-latest', 'jev-2', 'jev-mini'] }),
     'agent.usage': (host, p) => {
       if (p.refresh) usage.delete(`${host}/${p.agent}`)
