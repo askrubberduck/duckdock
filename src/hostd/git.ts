@@ -389,14 +389,12 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
   })
 }
 
-// The commits made in this worktree since checkpoint a, as HEAD's reflog names them: "<action>: <subject>". Its other
-// entries came from elsewhere (a checkout, a fast-forward, a rebase's start, reset and finish).
+// The commits made in this worktree since then (unix seconds), newest first, as HEAD's reflog names them:
+// "<action>: <subject>". Its other entries came from elsewhere (a checkout, a fast-forward, a rebase's start, reset and
+// finish).
 // shortcut: they last as long as the reflog (90 days, the worktree's life); store them at a turn's end if old turns matter.
-async function madeSince(dir: string, a: string) {
-  const [from, log] = await Promise.all([
-    tryGit(dir, ['show', '-s', '--format=%ct', a]),
-    tryGit(dir, ['log', '-g', '--date=unix', '--format=%H %gd %gs', 'HEAD']),
-  ])
+async function madeSince(dir: string, then: number) {
+  const log = await tryGit(dir, ['log', '-g', '--date=unix', '--format=%H %gd %gs', 'HEAD'])
   return new Set(
     (log ?? '').split('\n').flatMap((l) => {
       const [, sha, at, act = '', rest = ''] = /^(\w+) HEAD@\{(\d+)\} (.*?)(?:: (.*))?$/.exec(l) ?? []
@@ -404,31 +402,53 @@ async function madeSince(dir: string, a: string) {
         (/^(commit|cherry-pick|revert|am)( \([a-z-]+\))?$/.test(act) && rest !== 'fast-forward')
         || /\((?!start|reset|finish|abort)[a-z-]+\)$/.test(act)
         || rest.startsWith('Merge made by')
-      return sha && made && Number(at) >= Number(from) ? [sha] : []
+      return sha && made && Number(at) >= then ? [sha] : []
     }),
   )
+}
+
+// Tree from with commit c's change since its parent was; null: a conflict.
+const mergeTree = (dir: string, was: string, from: string, c: string) =>
+  tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, from, c])
+
+// Whether commit c, on parent, is a squash of one of these branch tips: the merge that a forge squashes gives c's tree.
+// shortcut: the 20 newest tips; compare patch ids if turns make more after the landed one.
+async function squashOf(dir: string, c: string, parent: string, mine: string[]) {
+  const tree = await tryGit(dir, ['rev-parse', `${c}^{tree}`])
+  for (const m of mine.slice(0, 20))
+    if (tree && (await tryGit(dir, ['merge-tree', '--write-tree', parent, m])) === tree) return true
+  return false
 }
 
 // Checkpoint a (a ref) with what the base brought in until HEAD was hy (a rebase or merge onto a moved base): a diff from
 // it counts the turn's own edits only. A checkpoint's parent is HEAD when it was taken. base: the base branch's refs
 // here, asked only once HEAD moved; none, a base that did not move, or a conflict: a itself. A commit that the turn made
-// stays its own once the base has it (DD-253).
-// ponytail: a conflict counts the base's commits too, and so do those made on top of the turn's landed ones; resolve it by
+// stays its own once the base has it (DD-253), squashed too (DD-254).
+// ponytail: a conflict counts the base's commits too (on top of the turn's landed ones: that commit alone); resolve it by
 // hand only if it shows up.
 export async function pastBase(dir: string, a: string, hy: string | null, base: () => Promise<string[]>) {
-  const hx = await tryGit(dir, ['rev-parse', '-q', '--verify', `${a}^`])
+  const [then, hx] = (await tryGit(dir, ['show', '-s', '--format=%ct %P', a]))?.split(' ') ?? []
   const refs = hx && hy && hx !== hy ? await base() : []
   const at = refs.length ? await tryGit(dir, ['merge-base', hy!, ...refs]) : null
   // parents come first
-  const log = at && (await tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--parents', at, `^${hx}`]))
+  const log =
+    at && (await tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--timestamp', '--parents', at, `^${hx}`]))
   if (!log) return a
-  const own = await madeSince(dir, a)
+  const own = await madeSince(dir, Number(then))
+  const mine = [...own]
   const over = new Set<string>() // the turn's commits here and what is on top of them
   const tips = new Set<string>() // the newest of the others: several, where a merge that joined them is over
+  const later: [string, string][] = [] // the others' on top of the turn's, each with its parent
   for (const l of log.split('\n').filter(Boolean)) {
-    const [c, ...parents] = l.split(' ')
-    if (own.has(c!) || parents.some((x) => over.has(x))) over.add(c!)
-    else {
+    const [time, c, ...parents] = l.split(' ')
+    const [was, second] = parents
+    if (was && !second && !own.has(c!) && Number(time) >= Number(then) && (await squashOf(dir, c!, was, mine)))
+      own.add(c!)
+    if (own.has(c!)) over.add(c!)
+    else if (parents.some((x) => over.has(x))) {
+      over.add(c!)
+      if (was && !second) later.push([was, c!])
+    } else {
       for (const x of parents) tips.delete(x)
       tips.add(c!)
     }
@@ -437,11 +457,12 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
   const done = [hx!] // what from has already: a commit that two tips share comes in once
   for (const tip of tips) {
     const was = await tryGit(dir, ['merge-base', tip, ...done])
-    const tree = was && (await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, from, tip]))
+    const tree = was && (await mergeTree(dir, was, from, tip))
     if (!tree) return a
     from = tree
     done.push(tip)
   }
+  for (const [was, c] of later) from = (await mergeTree(dir, was, from, c)) || from
   return from
 }
 

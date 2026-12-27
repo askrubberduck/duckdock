@@ -170,11 +170,11 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
   await checkpoint(dir, 's-1-end', tmpdir())
   o('merge', '-q', '--ff-only', 'work')
   expect(await paths(['refs/heads/main'])).toEqual(['own.txt'])
-  // main moved on top of them and came back: they still count
+  // main moved on top of them and came back: the base's file stays out
   moved('base3.txt')
   g('merge', '-q', '--ff-only', 'main')
   await checkpoint(dir, 's-1-end', tmpdir())
-  expect(await paths(['refs/heads/main'])).toContain('own.txt')
+  expect(await paths(['refs/heads/main'])).toEqual(['own.txt'])
   // on main itself: a pull's files are the base's, a commit's the turn's
   g('checkout', '-q', '--detach')
   o('checkout', '-q', '-b', 'theirs')
@@ -210,4 +210,20 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
   await checkpoint(dir, 's-3-end', tmpdir())
   const third = await diffRefs(dir, 's-3-start', 's-3-end', async () => ['refs/heads/main'])
   expect(third.stat.map((d) => d.path)).toEqual(['own3.txt'])
+  // DD-254: a squash of the turn's branch, between two commits of others, and the turn goes on from main
+  g('checkout', '-qb', 'work4')
+  await checkpoint(dir, 's-4-start', tmpdir())
+  for (const file of ['own4.txt', 'own5.txt']) {
+    writeFileSync(join(dir, file), 'mine\n')
+    g('add', '.')
+    g('commit', '-qm', file)
+  }
+  moved('before.txt')
+  o('merge', '-q', '--squash', 'work4')
+  o('commit', '-qm', 'squashed')
+  moved('after.txt')
+  g('reset', '-q', '--hard', 'main')
+  await checkpoint(dir, 's-4-end', tmpdir())
+  const fourth = await diffRefs(dir, 's-4-start', 's-4-end', async () => ['refs/heads/main'])
+  expect(fourth.stat.map((d) => d.path)).toEqual(['own4.txt', 'own5.txt'])
 })
