@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { MAX_LESSON, type FactoryLesson, type ProjectId } from '../protocol.ts'
+import { MAX_LESSON, MAX_LESSONS, type FactoryLesson, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Err } from './settings-kit.tsx'
 import { Empty } from './ui/ui.tsx'
@@ -107,6 +107,7 @@ export function Lessons({
                   >
                     <b className="mono">L{l.id}</b> {st !== 'proposed' && l.text}{' '}
                     <span className="muted">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
+                    {l.cut && <span className="warn">{t('factory.lessonCut', { n: MAX_LESSONS })}</span>}
                     {st === 'active' && (
                       <button
                         className="btn ghost sm"

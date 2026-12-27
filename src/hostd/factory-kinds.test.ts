@@ -1118,7 +1118,7 @@ describe('lessons', () => {
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
     expect([isAgentMethod('factory.lesson'), isAgentMethod('factory.lessons')]).toEqual([false, false]) // the human's alone
-    const l = await line('held')
+    const l = await line('held', { wip: 2 })
     seed(l, 1, 'proposed', 'Run the e2e suite.')
     seed(l, 2, 'proposed', 'Mock the session store everywhere.')
     expect((await l.list()).lessons.map((x) => x.id)).toEqual([1, 2])
@@ -1144,6 +1144,11 @@ describe('lessons', () => {
     expect(m).toContain('Name the ones you used on a line "lessons: L1, L2"')
     expect(m).not.toContain('Mock the session store')
     expect(m).not.toContain('L2:')
+    // the human's oldest approved ones past the newest 15 reach no builder: the list says which
+    for (let id = 3; id <= 17; id++) seed(l, id, 'active', `Rule number ${id}.`)
+    expect((await lessons(l)).filter((x) => x.cut).map((x) => x.id)).toEqual([1])
+    await l.enqueue('ENG-2', 'x', { title: 'fix more' })
+    expect(await first(l, 'ENG-2: fix more')).not.toContain('- L1:')
   }, 20_000)
 
   // A held item through to merged: its builder's one turn commits with msg.
