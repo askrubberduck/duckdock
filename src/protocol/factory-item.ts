@@ -208,6 +208,7 @@ export interface FactoryLesson {
   state: 'proposed' | 'active' | 'retired'
   helped: number
   harmed: number
+  cut: boolean // active, but past the newest MAX_LESSONS: no builder gets it
   source: { key: string; run: number }
   ts: number
   updatedAt: number

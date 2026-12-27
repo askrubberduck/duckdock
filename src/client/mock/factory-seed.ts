@@ -342,6 +342,7 @@ export function seedFactory(
     state,
     helped,
     harmed,
+    cut: false,
     source: { key: 'ENG-157', run: 1 },
     ts: at,
     updatedAt: at,

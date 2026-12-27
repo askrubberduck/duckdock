@@ -146,6 +146,7 @@ export function createLessons(cx: Deps) {
     state: l.state,
     helped: l.helped,
     harmed: l.harmed,
+    cut: l.state === 'active' && !store.activeLessons(l.project, MAX_LESSONS).some((x) => x.id === l.id),
     source: { key: l.key, run: l.run },
     ts: l.ts,
     updatedAt: l.updated_at,

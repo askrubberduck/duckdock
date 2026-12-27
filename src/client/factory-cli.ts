@@ -152,7 +152,13 @@ export const lineNotes = (v: FactoryLineView) => ({
 
 // A lesson line: its number, state, counts, source and text.
 const lessonLine = (l: FactoryLesson) =>
-  [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join('\t')
+  [
+    `L${l.id}`,
+    l.cut ? `${l.state} (not sent)` : l.state,
+    `+${l.helped} -${l.harmed}`,
+    `${l.source.key}#${l.source.run}`,
+    l.text,
+  ].join('\t')
 
 export async function main(argv: string[]) {
   let host = 'local'

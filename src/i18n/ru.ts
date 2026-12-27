@@ -3997,6 +3997,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.approve': 'Утвердить',
   'factory.retire': 'Списать',
   'factory.lessonCounts': 'помог {helped} · навредил {harmed}',
+  'factory.lessonCut': 'Агенты его не получают: им идут только {n} новейших активных уроков.',
   'factory.lessonState.active': 'активные',
   'factory.lessonState.proposed': 'предложенные',
   'factory.lessonState.retired': 'списанные',

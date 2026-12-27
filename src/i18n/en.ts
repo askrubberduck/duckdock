@@ -3978,6 +3978,7 @@ export const en = {
   'factory.approve': 'Approve',
   'factory.retire': 'Retire',
   'factory.lessonCounts': 'helped {helped} · harmed {harmed}',
+  'factory.lessonCut': 'Agents do not get it: only the {n} newest active lessons go to them.',
   'factory.lessonState.active': 'active',
   'factory.lessonState.proposed': 'proposed',
   'factory.lessonState.retired': 'retired',
