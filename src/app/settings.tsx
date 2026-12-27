@@ -178,6 +178,7 @@ export function Settings({
   const dockFile = useDock(client),
     file = dockFile.file
   const [q, setQ] = useState('')
+  const [hit, setHit] = useState(0)
   // a phone: the nav list fills the screen, a pick opens its page, the head's back goes to the list
   const phone = usePhone()
   const [listing, setListing] = useState(() => init.tab === 'general')
@@ -532,17 +533,23 @@ export function Settings({
             placeholder={phone ? t('settings.search') : `${t('settings.search')} (${kbd('f')})`}
             value={q}
             spellCheck={false}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && found[0] && pick(found[0])}
+            onChange={(e) => (setQ(e.target.value), setHit(0))}
+            onKeyDown={(e) => {
+              if (!found.length) return
+              if (e.key === 'ArrowDown') return (e.preventDefault(), setHit((i) => (i + 1) % found.length))
+              if (e.key === 'ArrowUp') return (e.preventDefault(), setHit((i) => (i - 1 + found.length) % found.length))
+              if (e.key === 'Enter') return (e.preventDefault(), pick(found[Math.min(hit, found.length - 1)]!))
+            }}
           />
         </div>
         <div className="rail-scroll">
           {ql ? (
             <div className="rail-group found">
-              {found.map((x) => (
+              {found.map((x, i) => (
                 <button
                   key={JSON.stringify([x.page, x.host, x.agent, x.sec])}
-                  className="nav-it"
+                  className={`nav-it${i === Math.min(hit, found.length - 1) ? ' is-hover' : ''}`}
+                  onMouseEnter={() => setHit(i)}
                   onClick={() => pick(x)}
                 >
                   <span className="trunc">{x.path}</span>

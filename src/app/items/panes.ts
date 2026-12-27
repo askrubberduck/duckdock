@@ -8,11 +8,13 @@ type PaneMenuModel = {
   phone: boolean // one group: no split, nowhere to move
   title: (pane: string) => string // a group's first tab, beside its place
   closable: boolean // a tab that Close takes out (a terminal's tab has its own ×, a column pane none)
+  canClose?: (pane: string) => boolean // whether another tab in the same group is closable
 }
 type PaneMenuActions = {
   split: (pane: string, dir: 'row' | 'col') => void
   move: (pane: string, to: string) => void // to: a pane of the group it goes to
   close: (pane: string) => void // its tab's ×
+  closeMany?: (panes: string[]) => void
 }
 
 // A group's place in the area: left or right where it shares the width, top or bottom where it shares the height.
@@ -25,8 +27,8 @@ const placeOf = (b: Box) =>
     .join(' ') || t('pane.main')
 
 export function paneMenu(
-  { tree, phone, title, closable }: PaneMenuModel,
-  { split, move, close }: PaneMenuActions,
+  { tree, phone, title, closable, canClose }: PaneMenuModel,
+  { split, move, close, closeMany }: PaneMenuActions,
   pane: string,
 ): MenuItems {
   const own = groupOf(tree, pane),
@@ -41,6 +43,9 @@ export function paneMenu(
         checked: g === own,
         act: () => g !== own && move(pane, g.active),
       }))
+  const idx = own ? own.panes.indexOf(pane) : -1
+  const others = own && canClose ? own.panes.filter((p) => p !== pane && canClose(p)) : []
+  const right = own && canClose && idx >= 0 ? own.panes.slice(idx + 1).filter(canClose) : []
   return [
     ...(phone || !own
       ? []
@@ -50,5 +55,7 @@ export function paneMenu(
         ]),
     ...(to.length > 1 ? [{ label: t('pane.moveTo'), sub: to }] : []),
     ...(closable && own ? [{ label: t('tab.close'), act: () => close(pane) }] : []),
+    ...(closeMany && others.length ? [{ label: t('tab.closeOthers'), act: () => closeMany(others) }] : []),
+    ...(closeMany && right.length ? [{ label: t('tab.closeRight'), act: () => closeMany(right) }] : []),
   ]
 }

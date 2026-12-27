@@ -56,6 +56,7 @@ export type ComposerPaneModel = {
   cur: Row | undefined
   composing: boolean
   pending: Ev<'approval_request'> | undefined
+  quest?: Ev<'question'>
   pendingSend?: PendingSend | null
   bang: boolean
   pickSel: Slot
@@ -365,7 +366,11 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         </>
       }
       onKey={(e) => {
-        if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
+        if (e.key === 'Escape' && (pending || held || m.quest)) {
+          e.currentTarget.blur()
+          if (m.quest) document.querySelector<HTMLElement>('.q-card button.q-opt, .q-card .q-opt input')?.focus()
+          return true // y / n / a or 1-9 answer from outside the text
+        }
         // Tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
         const hint = cur.session.suggestion
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !e.currentTarget.value)

@@ -1,6 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
+import { steersNow } from '../../agents.ts'
 import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
@@ -12,7 +13,7 @@ import { prOf } from '../../client/prs.ts'
 import { chipTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { summary } from '../../client/running.ts'
-import { peekPrs } from '../../client/scope.ts'
+import { peekPrs, prefsRead } from '../../client/scope.ts'
 import { omittedOf, openTodos } from '../../client/steps.ts'
 import {
   canResume,
@@ -47,7 +48,7 @@ import {
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
-import { midTurn, ranModel, type UsageWindow } from '../../protocol.ts'
+import { midTurn, queueHolds, ranModel, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -912,11 +913,17 @@ export function composerView(m: ComposerViewModel) {
                   : asksHuman(cur.session)
                     ? t('factory.answerPrompt')
                     : typing
-                      ? cur.session.suggestion
-                        ? t('chat.suggestion', { text: cur.session.suggestion })
-                        : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
-                            agent: AGENT_NAME[cur.session.agent],
-                          })
+                      ? queueHolds({ status: cur.session.status, queued: queued.length })
+                        ? t(
+                            steersNow(prefsRead().steer, cur.session, queued.filter((x) => !x.sending).length)
+                              ? 'queue.placeholderNow'
+                              : 'queue.placeholder',
+                          )
+                        : cur.session.suggestion
+                          ? t('chat.suggestion', { text: cur.session.suggestion })
+                          : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
+                              agent: AGENT_NAME[cur.session.agent],
+                            })
                       : t('tui.composeHint')
               }
               placeholderColor={C.dim}

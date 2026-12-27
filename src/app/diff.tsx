@@ -27,7 +27,7 @@ import { prefs, reduced, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Chev } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
-import { Empty, Loading } from './ui/ui.tsx'
+import { Empty, IconButton, Loading } from './ui/ui.tsx'
 
 // ponytail: a file this big starts folded, so one generated file does not stall the view; unfold renders it (one
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
@@ -197,6 +197,9 @@ export default function ChangesView({
   focus?: Focus
 }) {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()) // by path; unset: BIG files only
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQ, setFindQ] = useState('')
+  const [findAt, setFindAt] = useState(0)
   const [box, setBox] = useState<Box | null>(null)
   const [lit, setLit] = useState<string | null>(null) // the header just scrolled to: it flashes
   const view = useRef<CodeViewHandle<Mark, undefined>>(null)
@@ -214,6 +217,43 @@ export default function ChangesView({
   const lines = lineThreads(threads, box, acts, focus)
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
+  const hits = useMemo(() => {
+    const needle = findQ.trim().toLowerCase()
+    if (!needle) return [] as string[]
+    return order
+      .map((i) => files[i]!)
+      .filter((f) => f.path.toLowerCase().includes(needle) || f.patch?.toLowerCase().includes(needle))
+      .map((f) => f.path)
+  }, [findQ, files, order])
+  const jumpFile = (path: string) => {
+    setFolded((m) => (m.get(path) === true ? new Map(m).set(path, false) : m))
+    c.show(path, false)
+    view.current?.scrollTo({ type: 'item', id: path, behavior: 'smooth' })
+  }
+  const stepFile = (d: -1 | 1) => {
+    if (!order.length) return
+    const paths = order.map((i) => files[i]!.path)
+    const cur = c.sel ? paths.indexOf(c.sel) : -1
+    const next = paths[(cur + d + paths.length) % paths.length]!
+    jumpFile(next)
+  }
+  const allFolded = files.length > 0 && files.every((f) => folded.get(f.path) === true)
+  const toggleAll = () => {
+    const next = new Map<string, boolean>()
+    for (const f of files) next.set(f.path, !allFolded)
+    setFolded(next)
+  }
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setFindOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // Both sides' text. Without its trees (DiffSides: hostd outside git, the mock) a diff does not expand, nor does a side
   // that is binary or too large.
   const sides = c.res?.sides,
@@ -381,18 +421,106 @@ export default function ChangesView({
             </span>
           )}
         </span>
-        {!oneCol && (
-          <Seg
-            name="diffStyle"
-            value={style}
-            onChange={(diffStyle) => setPrefs({ diffStyle })}
-            options={[
-              { value: 'unified', label: t('diff.unified'), icon: 'squareEqual' },
-              { value: 'split', label: t('diff.split'), icon: 'columns2' },
-            ]}
+        <span className="hstack gap-1">
+          {files.length > 1 && (
+            <>
+              <IconButton
+                icon="arrowUp"
+                label={t('nav.prev')}
+                onClick={() => stepFile(-1)}
+              />
+              <IconButton
+                icon="arrowDown"
+                label={t('nav.next')}
+                onClick={() => stepFile(1)}
+              />
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={toggleAll}
+              >
+                {t(allFolded ? 'pane.unfold' : 'pane.fold')}
+              </button>
+            </>
+          )}
+          <IconButton
+            icon="search"
+            label={t('term.find')}
+            className={findOpen ? 'on' : ''}
+            onClick={() => setFindOpen((o) => !o)}
           />
-        )}
+          {!oneCol && (
+            <Seg
+              name="diffStyle"
+              value={style}
+              onChange={(diffStyle) => setPrefs({ diffStyle })}
+              options={[
+                { value: 'unified', label: t('diff.unified'), icon: 'squareEqual' },
+                { value: 'split', label: t('diff.split'), icon: 'columns2' },
+              ]}
+            />
+          )}
+        </span>
       </div>
+      {findOpen && (
+        <div className="term-find">
+          <input
+            autoFocus
+            className="input mono"
+            value={findQ}
+            aria-label={t('term.find')}
+            placeholder={t('term.find')}
+            onChange={(e) => {
+              setFindQ(e.target.value)
+              setFindAt(0)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setFindOpen(false)
+                setFindQ('')
+              } else if (e.key === 'Enter' && hits.length) {
+                e.preventDefault()
+                const next = (findAt + (e.shiftKey ? -1 : 1) + hits.length) % hits.length
+                setFindAt(next)
+                jumpFile(hits[next]!)
+              }
+            }}
+          />
+          {findQ && (
+            <span className="muted mono">
+              {hits.length
+                ? t('term.found', { i: (findAt % hits.length) + 1, n: hits.length })
+                : t('term.found', { i: 0, n: 0 })}
+            </span>
+          )}
+          <IconButton
+            icon="arrowUp"
+            label={t('nav.prev')}
+            disabled={!hits.length}
+            onClick={() => {
+              const next = (findAt - 1 + hits.length) % hits.length
+              setFindAt(next)
+              jumpFile(hits[next]!)
+            }}
+          />
+          <IconButton
+            icon="arrowDown"
+            label={t('nav.next')}
+            disabled={!hits.length}
+            onClick={() => {
+              const next = (findAt + 1) % hits.length
+              setFindAt(next)
+              jumpFile(hits[next]!)
+            }}
+          />
+          <IconButton
+            icon="x"
+            label={t('settings.close')}
+            onClick={() => (setFindOpen(false), setFindQ(''))}
+          />
+        </div>
+      )}
       {c.res === null ? <Loading /> : !files.length && <Empty>{t('diff.noChanges')}</Empty>}
       <Pool>
         <CodeView

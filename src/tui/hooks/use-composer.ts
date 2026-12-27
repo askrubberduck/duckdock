@@ -230,12 +230,16 @@ export function useComposer(m: ComposerModel) {
     for (const x of read) attach(cur.key, x) // past the caps: refused with a notice
     return true
   }
-  // ↑/↓ recall this chat's sent messages; an edit makes the recalled text the draft.
+  // ↑/↓ recall this chat's sent messages (or shell commands in ! mode); an edit makes the recalled text the draft.
   function histKey(up: boolean) {
     const ta = inputRef.current
-    if (!ta || !cur || isShell(drafts.current.get(cur.key))) return false
+    if (!ta || !cur) return false
+    const shell = isShell(drafts.current.get(cur.key))
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: '', shown: '' })
-    const sent = sentTexts(state.events.get(cur.key) ?? [])
+    const evs = state.events.get(cur.key) ?? []
+    const sent = shell
+      ? evs.flatMap((e) => (e.type === 'shell' && e.command.trim() ? [e.command] : []))
+      : sentTexts(evs)
     const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount)
     if (i === null) return false
     if (h.i < 0) h.draft = ta.plainText

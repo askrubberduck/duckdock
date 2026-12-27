@@ -757,3 +757,13 @@ html:is(.phone, .tablet) .run-details {
 .cm-text {
   padding: var(--sp-2) 10px;
 }
+
+.panel-filter {
+  padding: var(--sp-1-5) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.panel-filter .input {
+  width: 100%;
+  height: var(--h-sm);
+  font-size: var(--t-xs);
+}

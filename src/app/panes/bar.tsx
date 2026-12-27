@@ -23,7 +23,7 @@ import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import { dragTab } from '../layout/split.tsx'
 import { LinkHost, TicketText } from '../markdown.tsx'
-import { hostSt, MarkGlyph } from '../marks.tsx'
+import { DraftMark, hostSt, MarkGlyph } from '../marks.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { PhoneChatSheet } from '../phone-chats.tsx'
 import { PrBadge } from '../pr-parts.tsx'
@@ -488,6 +488,7 @@ export const tabRow = (
                   <TicketText s={of ? checkTitle(c.session, ofS) : title} />
                 </LinkHost.Provider>
               </span>
+              <DraftMark k={c.key} />
             </Tab>,
           ]
         }),

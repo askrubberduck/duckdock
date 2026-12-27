@@ -232,9 +232,25 @@ export function ChangesList({
   const { files, order } = c,
     picked = files.find((f) => f.path === c.sel)
   const list = useRef<HTMLDivElement>(null)
+  const [q, setQ] = useState('')
+  const [closedDirs, setClosedDirs] = useState<Set<string>>(() => new Set())
+  const ql = q.trim().toLowerCase()
+  const toggleDir = (p: string) =>
+    setClosedDirs((s) => {
+      const n = new Set(s)
+      if (n.has(p)) n.delete(p)
+      else n.add(p)
+      return n
+    })
+  const dirHidden = (p: string) => {
+    for (let i = p.indexOf('/'); i >= 0; i = p.indexOf('/', i + 1)) {
+      if (closedDirs.has(p.slice(0, i))) return true
+    }
+    return false
+  }
   useLayoutEffect(() => void list.current?.querySelector('.row.on')?.scrollIntoView({ block: 'nearest' }), [c.sel])
   function onKey(e: React.KeyboardEvent) {
-    if ((e.target as Element).closest?.('button') || !files.length) return
+    if ((e.target as Element).closest?.('button, input') || !files.length) return
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]
     const at = picked ? order.indexOf(files.indexOf(picked)) : -1,
       n = order.length
@@ -301,28 +317,50 @@ export function ChangesList({
         className="diff-files"
         ref={list}
       >
+        {files.length > 0 && (
+          <div className="panel-filter">
+            <input
+              className="input mono"
+              type="search"
+              value={q}
+              placeholder={t('filter.files')}
+              aria-label={t('filter.files')}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))}
+            />
+          </div>
+        )}
         {c.res === null ? <Loading /> : !files.length ? <Empty>{t('diff.noChanges')}</Empty> : null}
-        {c.asTree
-          ? changeTree(files).map((r) =>
-              r.kind === 'dir' ? (
-                <div
-                  key={`d${r.path}`}
-                  className="row list-row muted"
-                  style={r.depth ? ({ '--depth': r.depth } as React.CSSProperties) : undefined}
-                >
-                  <span className="list-mark">
-                    <Icon
-                      name="folder"
-                      size={12}
-                    />
-                  </span>
-                  {r.name}
-                </div>
-              ) : (
-                row(r.i, r.depth, false)
-              ),
-            )
-          : order.map((i) => row(i, 0, true))}
+        {ql
+          ? order.filter((i) => files[i]!.path.toLowerCase().includes(ql)).map((i) => row(i, 0, true))
+          : c.asTree
+            ? changeTree(files).map((r) => {
+                if (r.kind === 'dir') {
+                  if (dirHidden(r.path)) return null
+                  const closed = closedDirs.has(r.path)
+                  return (
+                    <button
+                      key={`d${r.path}`}
+                      type="button"
+                      className="row list-row muted hit"
+                      aria-expanded={!closed}
+                      style={r.depth ? ({ '--depth': r.depth } as React.CSSProperties) : undefined}
+                      onClick={() => toggleDir(r.path)}
+                    >
+                      <span className="list-mark">
+                        <Icon
+                          name={closed ? 'chevronRight' : 'chevronDown'}
+                          size={12}
+                        />
+                      </span>
+                      {r.name}
+                    </button>
+                  )
+                }
+                const dir = files[r.i]!.path.split('/').slice(0, -1).join('/')
+                return dir && (closedDirs.has(dir) || dirHidden(dir)) ? null : row(r.i, r.depth, false)
+              })
+            : order.map((i) => row(i, 0, true))}
       </div>
     </div>
   )

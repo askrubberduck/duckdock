@@ -36,13 +36,27 @@ export function Palette({
   names,
   all,
 }: Common & { names: (msgs: Item[]) => Item[]; all: () => void }) {
-  const { found } = useMessageSearch(call, 'best', q)
-  const msgs = messageItems(found, { open: opener(close, pickChat), all })
+  const mode = q.startsWith('>') ? 'actions' : q.startsWith('#') ? 'prs' : q.startsWith('@') ? 'chats' : null
+  const term = mode ? q.slice(1).trimStart() : q
+  const { found } = useMessageSearch(call, 'best', mode ? '' : q)
+  const msgs = mode ? [] : messageItems(found, { open: opener(close, pickChat), all })
+  const raw = names(msgs)
+  const items =
+    mode === 'actions'
+      ? raw.filter((x) => x.group === t('pal.actions'))
+      : mode === 'prs'
+        ? raw.filter((x) => x.group === t('pal.prs'))
+        : mode === 'chats'
+          ? raw.filter(
+              (x) => x.group === t('pal.chats') || x.group === t('pal.workspaces') || x.group === t('pal.recent'),
+            )
+          : raw
   return (
     <>
       <PickList
-        items={names(msgs)}
+        items={items}
         q={q}
+        filter={term}
         setQ={setQ}
         placeholder={t('pal.placeholder')}
         empty={searchable(q) && !found.waiting ? t('pal.emptyMessages') : t('pal.empty')}
@@ -57,6 +71,9 @@ export function Palette({
         </span>
         <span>
           <kbd>esc</kbd> {t('pal.keyClose')}
+        </span>
+        <span>
+          <kbd>&gt;</kbd> {t('pal.actions')} · <kbd>#</kbd> {t('pal.prs')} · <kbd>@</kbd> {t('pal.chats')}
         </span>
       </footer>
     </>

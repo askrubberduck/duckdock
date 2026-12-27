@@ -374,12 +374,14 @@ export function ApprovalStrip({
   approve,
   plan,
   waiting,
+  more,
   stopped,
 }: {
   ask: Ask
   approve: Approve
   plan?: PlanOf
   waiting?: { n: number; jump: () => void }
+  more?: { i: number; n: number; step: (d: -1 | 1) => void }
   stopped?: 'row' | 'window' // Session.autoStop
 }) {
   const isPlan = plan && planOf(ask) !== undefined
@@ -391,6 +393,33 @@ export function ApprovalStrip({
       title={approvalQuestion(ask)}
       aside={
         <span className="hstack gap-2 flex-none">
+          {more && more.n > 1 && (
+            <span className="hstack gap-1">
+              <button
+                className="icon-btn"
+                title={t('nav.prev')}
+                aria-label={t('nav.prev')}
+                onClick={() => more.step(-1)}
+              >
+                <Icon
+                  name="arrowUp"
+                  size={12}
+                />
+              </button>
+              <span className="meta mono">{`${more.i + 1}/${more.n}`}</span>
+              <button
+                className="icon-btn"
+                title={t('nav.next')}
+                aria-label={t('nav.next')}
+                onClick={() => more.step(1)}
+              >
+                <Icon
+                  name="arrowDown"
+                  size={12}
+                />
+              </button>
+            </span>
+          )}
           {waiting && (
             <button
               className="link xs"

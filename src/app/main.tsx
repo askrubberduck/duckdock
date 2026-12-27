@@ -37,7 +37,7 @@ import { startApp } from './boot.tsx'
 import { DraftCopy } from './drafts.ts'
 import type { FactoryCounts } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
-import { childPane, panelOf } from './hooks/panes-area.ts'
+import { childOf, childPane, panelOf } from './hooks/panes-area.ts'
 import { composingOf } from './hooks/use-chat.ts'
 import { ownerOf, SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
@@ -437,6 +437,8 @@ function App({ client }: { client: WsClient }) {
   const {
     pickWs,
     pickChat,
+    navBack,
+    navForward,
     switchHost,
     switchPr,
     createWs,
@@ -519,6 +521,7 @@ function App({ client }: { client: WsClient }) {
     subAt,
     busy,
     nextWaiting,
+    nextUnread,
     interrupt,
     review,
     exportMd,
@@ -1126,9 +1129,34 @@ function App({ client }: { client: WsClient }) {
     unpeek,
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
+  const closeActiveTab = () => {
+    const p = panes.pane
+    if (!p || panes.tops.has(p)) return false
+    const x = wsTabs.find((t) => `t${t.id}` === p)
+    if (x) return (closeTab(x.id), true)
+    if (childOf(p)) return (panes.drop(p), true)
+    return false
+  }
   useKeys(
     { view, onChanges, screen, dialog, wsOrder, cmds },
-    { setScreen, setDialog, setCompose, setBox, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
+    {
+      setScreen,
+      setDialog,
+      setCompose,
+      setBox,
+      call,
+      toChat,
+      pickWs,
+      pickChat,
+      pickSlot,
+      nextWaiting,
+      nextUnread,
+      stepTab: panes.stepTab,
+      closeActiveTab,
+      navBack,
+      navForward,
+      cmd,
+    },
     () => (focused() || chat).keys,
   )
   const page =

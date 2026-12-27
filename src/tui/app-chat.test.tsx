@@ -268,7 +268,7 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   const { createMockClient } = await import('../client/mock.ts')
   const client = createMockClient(() => ({ steer: false })) // a send mid-turn waits in the queue
   const h = await fresh({ speed: 1, client }) // mid-turn: open chat is working
-  await h.until('composer while working', (s) => s.includes('message (enter to send)'))
+  await h.until('composer while working', (s) => s.includes('message (Enter '))
   await send(h, 'later fix')
   const queuedFrame = await h.until(
     'queued strip above composer',
@@ -301,7 +301,7 @@ test('/queue: a message gone from the queue takes no other one with the next key
   const { createMockClient } = await import('../client/mock.ts')
   const client = createMockClient(() => ({ steer: false }))
   const h = await fresh({ speed: 0.2, client }) // the turn outlasts the test: its end would deliver a message
-  await h.until('composer while working', (s) => s.includes('message (enter to send)'))
+  await h.until('composer while working', (s) => s.includes('message (Enter '))
   await send(h, 'first fix')
   await h.until('one queued', (s) => s.includes('◷ Queued (1)'))
   await h.idle() // one send at a time
@@ -324,7 +324,7 @@ test('/queue: a message gone from the queue takes no other one with the next key
 // cleared the draft without a word.
 test('/pull on a busy workspace pulls on y; a command refused here says so and stays typed', async () => {
   const h = await fresh({ speed: 1 }) // the turn outlasts the pull
-  await h.until('the composer', (s) => s.includes('message (enter to send)'))
+  await h.until('the composer', (s) => s.includes('message (Enter sends now)'))
   await send(h, '/pull')
   await h.until('the busy confirm', (s) => s.includes('pull anyway?'))
   h.later(400) // CONFIRM_DELAY

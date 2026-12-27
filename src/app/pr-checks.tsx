@@ -14,11 +14,12 @@ import { forgeCan, type PrCheck, type ProjectId } from '../protocol.ts'
 import { Link, links } from './markdown.tsx'
 import { type PrActs } from './pr-parts.tsx'
 import { pressKeys } from './side-row.tsx'
+import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
 
 // A failed check's message to the agent, its failed log's tail fenced below when there is one.
 const checkMsg = (name: string, n: number, tail: string) =>
@@ -140,6 +141,7 @@ export function Checks({
       </button>
     )
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [tall, setTall] = useState<Record<string, boolean>>({})
   const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
   const [errs, setErrs] = useState<Record<string, string>>({}) // a failed read: the next open asks again
   // a row's key: its check's name, numbered when the forge lists more of that name (two Azure policies, jobs of two
@@ -236,10 +238,27 @@ export function Checks({
                     log === undefined ? (
                       <div className="muted">{errs[at(c)] ?? t('common.loading')}</div>
                     ) : log ? (
-                      <LogView
-                        text={log.replace(STAMP, '$1')}
-                        onLink={(url) => links.git(url, host)}
-                      />
+                      <>
+                        <div className="hrow justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            onClick={() => setTall((m) => ({ ...m, [at(c)]: !m[at(c)] }))}
+                          >
+                            {t(tall[at(c)] ? 'pane.fold' : 'pane.unfold')}
+                          </button>
+                          <IconButton
+                            icon="copy"
+                            label={t('log.copy')}
+                            onClick={() => copy(log.replace(STAMP, '$1'))}
+                          />
+                        </div>
+                        <LogView
+                          text={log.replace(STAMP, '$1')}
+                          rows={tall[at(c)] ? 40 : 16}
+                          onLink={(url) => links.git(url, host)}
+                        />
+                      </>
                     ) : (
                       <div className="muted">{t('panel.noOutput')}</div>
                     )

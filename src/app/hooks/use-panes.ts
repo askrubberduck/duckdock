@@ -228,6 +228,13 @@ export function usePanes({
       const c = cur.current
       if ((c.focus !== pane || c.side) && c.side !== pane && groupOf(c.tree, pane)) focusOn(c, pane)
     },
+    stepTab(d: -1 | 1) {
+      const c = cur.current,
+        g = groupOf(c.tree, c.focus)
+      if (!g || g.panes.length < 2) return
+      const i = g.panes.indexOf(g.active)
+      focusOn(c, g.panes[(i + d + g.panes.length) % g.panes.length]!)
+    },
     split: (pane: string, dir: Split['dir']) =>
       focusOn({ ...cur.current, tree: split(cur.current.tree, pane, dir) }, pane),
     move: moveTo,

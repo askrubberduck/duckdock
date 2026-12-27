@@ -662,10 +662,35 @@ export function waitingAfter(from: Key | null | undefined, except?: Key) {
     i = all.findIndex((x) => x.key === from)
   return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.key !== except && waits(x.session))
 }
+// Unread non-archived chats, in row order round from the one after from, less except.
+export function unreadAfter(from: Key | null | undefined, except?: Key) {
+  const all = rows(),
+    i = all.findIndex((x) => x.key === from)
+  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter(
+    (x) => x.key !== except && !x.session.archivedAt && isUnread(x.key),
+  )
+}
 
 // A chat's newest approval request and question still waiting (Session.approval, .question), open or not.
 export const pendingApproval = (k: Key) => sessionOf(k)?.approval
 export const pendingQuestion = (k: Key) => sessionOf(k)?.question
+
+// All unresolved approval requests in the current turn, oldest first, always containing latest when defined.
+export function openApprovals(
+  events: readonly SessionEvent[],
+  latest?: Extract<SessionEvent, { type: 'approval_request' }>,
+): Extract<SessionEvent, { type: 'approval_request' }>[] {
+  if (!latest) return []
+  const done = new Set<string>()
+  for (const e of events) if (e.type === 'approval_resolved') done.add(e.id)
+  const from = events.findLastIndex((e) => e.type === 'turn_end') + 1
+  const open = events
+    .slice(from)
+    .filter(
+      (e): e is Extract<SessionEvent, { type: 'approval_request' }> => e.type === 'approval_request' && !done.has(e.id),
+    )
+  return open.some((e) => e.id === latest.id) ? open : [...open, latest]
+}
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
