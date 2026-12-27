@@ -49,11 +49,10 @@ export function paneMenu(
         checked: g === own,
         act: () => g !== own && move(pane, g.active),
       }))
-  const idx = own ? own.panes.indexOf(pane) : -1
   const others = own && canClose ? own.panes.filter((p) => p !== pane && canClose(p)) : []
-  const right = own && canClose && idx >= 0 ? own.panes.slice(idx + 1).filter(canClose) : []
   const tabs = own ? row(own.panes) : [],
     at = tabs.indexOf(pane)
+  const right = canClose && at >= 0 ? tabs.slice(at + 1).filter(canClose) : []
   const step = (label: string, to: string | undefined, after: boolean) => ({
     label,
     disabled: to === undefined || pinned(to) !== pinned(pane),

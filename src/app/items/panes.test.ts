@@ -111,3 +111,29 @@ test("a tab's menu: keep a preview, split while its group keeps a tab, move in i
     'split chat:h/a col',
   ])
 })
+
+// It once closed the tabs after this one in the tree: a pinned chat's row shows it first, wherever the tree has it.
+test('Close tabs to the right closes the tabs that the row shows there', () => {
+  const chat = chatPane('h/a')
+  const closed = (pane: string) => {
+    const got: string[] = []
+    const none = () => {}
+    const items = paneMenu(
+      {
+        tree: { panes: ['t1', chat, 't2'], active: chat },
+        phone: false,
+        title: (p) => p,
+        closable: pane !== chat,
+        canClose: (p) => p !== chat,
+        preview: false,
+        row: () => [chat, 't1', 't2'],
+        pinned: (p) => p === chat,
+      },
+      { split: none, move: none, put: none, keep: none, close: none, closeMany: (ps) => void got.push(...ps) },
+      pane,
+    )
+    items.find((x) => x?.label === 'Close tabs to the right')?.act?.()
+    return got
+  }
+  expect([chat, 't1', 't2'].map(closed)).toEqual([['t1', 't2'], ['t2'], []])
+})
