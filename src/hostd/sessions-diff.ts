@@ -281,9 +281,14 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   async function treeTurn(w: Workspace, id: SessionId, n: number, at?: string) {
     const from = await runningFrom(w, id, n)
     if (from) return diffWorking(w.dir, from, join(home, 'tmp'), at)
-    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), () => baseOf(w).then(refsOf), at)
+    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), () => baseRefs(w), at)
   }
-  const refsOf = (b: Base | null) => (b ? [b.local, b.origin].filter((r) => r !== null) : [])
+  // The base branch's refs that a turn's diff leaves out; none on the base branch itself: its commits are the turn's own.
+  // shortcut: the branch checked out now, not at the turn; keep it with the checkpoint if old turns read wrong after a switch.
+  async function baseRefs(w: Workspace) {
+    const [b, base] = await Promise.all([mods().checkedOut(w.dir), baseOf(w)])
+    return base && b !== base.name ? [base.local, base.origin].filter((r) => r !== null) : []
+  }
   // The trees a chat of w edits: a task's repositories, each path under its folder there (at), else w itself.
   const partsOf = (w: Workspace) =>
     w.mode === 'task' ? db.treesOf(w.id).map((x) => ({ w: x, at: `${relative(w.dir, x.dir)}/` })) : [{ w, at: '' }]
@@ -293,13 +298,11 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     return all.find((c) => c) ?? null
   }
   // What running turn n's files are diffed against (git.ts pastBase); null: n is not the chat's running turn, as its live
-  // chat says (a cut turn is none), or its start checkpoint was not taken. On the base branch itself its commits are the
-  // turn's own.
+  // chat says (a cut turn is none), or its start checkpoint was not taken.
   async function runningFrom(w: Workspace, id: SessionId, n: number) {
     const start = `refs/duckdock-checkpoints/${ref(id, n, 'start')}`
     if (mods().runningTurn(id) !== n || !(await hasRef(w.dir, start))) return null
-    const [now, b, base] = await Promise.all([head(w.dir), mods().checkedOut(w.dir), baseOf(w)])
-    return b === base?.name ? start : pastBase(w.dir, start, now, async () => refsOf(base))
+    return pastBase(w.dir, start, await head(w.dir), () => baseRefs(w))
   }
 
   // Session.turnStat: the running turn's files so far, read again 2 s after an edit or a shell call of the agent's (one
