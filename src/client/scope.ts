@@ -8,16 +8,14 @@ import { isAgent } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
-  AGENTS,
-  agentOn,
   isKind,
   silentSource,
   type AgentId,
-  type AgentKind,
   type AgentOption,
   type AgentUsage,
   type AutomationId,
   type ModelInfo,
+  type Result,
   type ProjectId,
   type WorkspaceId,
   type WorkspaceStatus,
@@ -35,7 +33,7 @@ import { installs } from './installs-domain.ts'
 import { type Lab } from './labs.ts'
 import { layouts } from './layout-domain.ts'
 import { lists } from './lists-domain.ts'
-import { byEffort } from './models.ts'
+import { byEffort, offered } from './models.ts'
 import { hostMoves } from './moves-domain.ts'
 import { notices } from './notices-domain.ts'
 import { notify } from './notices.ts'
@@ -294,6 +292,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   autoRuns: (call, host, o) => call(host, 'automation.runs', o.auto ? { id: o.auto, limit: 200 } : {}),
   library: (call, host) => call(host, 'library.state', {}),
   bots: (call, host) => call(host, 'bot.list', {}),
+  catalog: (call, host, o) => call(host, 'agent.catalog', o.refresh ? { refresh: true } : {}),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
@@ -349,13 +348,16 @@ export function runGit(
   )
 }
 export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
-// The agents turned off on a host, as its settings say (agentOn), read as a render asks and again LIST_RETRY after: the
-// models menu hides them. A setting, not host.status: that one probes every agent's login.
-const offAsks = ttlCache<Promise<unknown>>(LIST_RETRY, 100)
-export function agentsOff(call: Client['call'], host: string): AgentKind[] {
+// A host's settings once, unless they are known or under way.
+export function needSettings(call: Client['call'], host: string) {
+  const a = scope.read('hosts').by[host]?.reads.settings
+  void (a?.v || a?.asking || a?.err || readSettings(call, host).catch(() => {}))
+}
+// A host's settings for a render that reads them: asked as it asks, and again LIST_RETRY after.
+const settingsAsks = ttlCache<Promise<unknown>>(LIST_RETRY, 100)
+export function askSettings(call: Client['call'], host: string) {
   const e = scope.read('hosts').by[host]
-  if (!(e && off(e))) void offAsks.once(host, false, () => readSettings(call, host)).catch(() => {})
-  return AGENTS.filter((x) => !agentOn(e?.reads.settings?.v?.host, x))
+  if (!(e && off(e))) void settingsAsks.once(host, false, () => readSettings(call, host)).catch(() => {})
 }
 // kit.list of the kits' source and kit.status of a host
 export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
@@ -404,34 +406,45 @@ export function loadModels(call: Client['call'], host: string, agent: AgentId, p
   const e = scope.read('hosts').by[host]
   // a host that dropped is asked nothing: a render would ask on every frame, its failures landing nowhere
   if (listing.has(f) || (x && at < x.until) || (e && off(e))) return
-  const n = ++readN
+  void list(call, host, agent, project).catch(() => {})
+}
+// It asked now, past hostd's cache too: a check that the human asks for, or after a sign-in.
+export const readModels = (call: Client['call'], host: string, agent: AgentId) =>
+  list(call, host, agent, undefined, true)
+function list(call: Client['call'], host: string, agent: AgentId, project?: ProjectId, refresh = false) {
+  const key = keyOf(agent, project),
+    f = `${host}/${key}`,
+    n = ++readN
   listing.set(f, n)
   // the readers show it under way; an answer that already went out clears it, so it is not marked after
   queueMicrotask(() => listing.get(f) === n && void scope.emit('hosts.asked', { host, key }).catch(report))
   // a read from before a reset, or overtaken, lands nowhere
-  const put = (x: { r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }; err?: string }) =>
+  const put = (x: { r?: Omit<Result<'agent.models'>, 'fetchedAt'>; err?: string }) =>
     listing.get(f) === n
     && void (listing.delete(f), scope.emit('hosts.models', { host, key, at: Date.now(), ...x }).catch(report))
-  void call(host, 'agent.models', { agent, ...(project && { project }) }) // its answer lands after the render
-    .then(
-      // the agents list levels in their own orders; the menus show them from the lowest up
-      (r) =>
-        put({
-          r: {
-            models: r.models.map((m) => ({ ...m, efforts: byEffort(m.efforts) })),
-            options: r.options,
-            error: r.error,
-          },
-        }),
-      (e: unknown) => put({ err: msg(e) }),
-    )
+  // its answer lands after the render
+  return call(host, 'agent.models', { agent, ...(project && { project }), ...(refresh && { refresh }) }).then(
+    // the agents list levels in their own orders; the menus show them from the lowest up
+    (r) => {
+      const { error, login, options } = r
+      put({ r: { models: r.models.map((m) => ({ ...m, efforts: byEffort(m.efforts) })), options, error, login } })
+      return r
+    },
+    (e: unknown) => {
+      put({ err: msg(e) })
+      throw e
+    },
+  )
 }
 // The listing as shown (asking: read again): null while one is under way and none landed; undefined: never asked.
 export function peekModels(
   host: string,
   agent: AgentId,
   project?: ProjectId,
-): { models: ModelInfo[]; options?: AgentOption[]; error?: string; asking?: true } | null | undefined {
+):
+  | { models: ModelInfo[]; options?: AgentOption[]; error?: string; login?: string[]; asking?: true }
+  | null
+  | undefined {
   const x = scope.read('hosts').by[host]?.models[keyOf(agent, project)]
   // listing: a read asked in this render, before its mark lands
   const asked = !!x?.asking || listing.has(`${host}/${keyOf(agent, project)}`)
@@ -441,13 +454,14 @@ export function peekModels(
     models: x.models,
     ...(x.options && { options: x.options }),
     ...(x.error && { error: x.error }),
+    ...(x.login && { login: x.login }),
     ...(asked && { asking: true as const }),
   }
 }
 // A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
 export const modelsOf = (call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at?: number) => (
   loadModels(call, host, agent, project, at),
-  peekModels(host, agent, project)?.models ?? []
+  offered(agent, peekModels(host, agent, project))
 )
 // The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
 export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {

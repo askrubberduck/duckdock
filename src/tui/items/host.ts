@@ -4,7 +4,7 @@ import { bytes } from '../../client/archive-rule.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { newerOf, updateAll, versionLook } from '../../client/installs.ts'
+import { newerOf, toolName, updateAll, versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
 import { AGENT_NAME, autoUpdateWord, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
@@ -18,6 +18,7 @@ import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import {
+  type AcpId,
   AGENTS,
   RETENTION_DAYS,
   VERSION,
@@ -25,6 +26,8 @@ import {
   type HostSettings,
   type HostTerm,
   type Tool,
+  toolOn,
+  isAcpId,
   isForgeCli,
   BROWSER_IDS,
   BROWSER_NAMES,
@@ -35,6 +38,7 @@ import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { C } from '../views.tsx'
+import { acpItems } from './acp.ts'
 import { hostBoxItems } from './box.ts'
 import { hostLoadLines } from './host-load.ts'
 import { grouped, type Item, type Run, type SetPop } from './pop.ts'
@@ -401,43 +405,44 @@ function signinItems(
     ]
   })
 }
-function installRow(
+export function installRow(
   host: string,
-  tool: Tool,
+  tool: Tool | AcpId,
   x: { version?: string | null } | null | undefined,
   go: () => unknown,
 ): Item {
   // The app's Version (client/installs.ts versionLook): ↓ a newer one or missing, a spinner and the target while it
   // runs, a red ! with the error once it failed (enter: its log).
   const v = versionLook(host, tool, x)
-  const cur = v.current ?? '—'
+  const cur = v.current ?? '—',
+    name = toolName(tool)
   if (v.state === 'run')
     return {
       id: `install/${tool}`,
-      left: tool,
+      left: name,
       right: '',
       keep: true,
       lines: [
         [
-          [`${tool}  `, C.text],
+          [`${name}  `, C.text],
           'spin',
           v.run!.queued
-            ? [` ${t('tui.queued', { tool })}`, C.dim]
+            ? [` ${t('tui.queued', { tool: name })}`, C.dim]
             : v.run!.terminal
-              ? [` ${t('tui.terminal', { tool })}`, C.dim]
-              : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool })}`, C.ok],
+              ? [` ${t('tui.terminal', { tool: name })}`, C.dim]
+              : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool: name })}`, C.ok],
         ],
       ],
     }
   if (v.state === 'fail')
     return {
       id: `install/${tool}`,
-      left: tool,
+      left: name,
       right: t('install.showLog'),
       run: v.run!.show,
       lines: [
         [
-          [`${tool}  ${cur} `, C.text],
+          [`${name}  ${cur} `, C.text],
           ['!', C.err],
           [`  ${v.error ?? ''}`, C.err],
         ],
@@ -446,25 +451,25 @@ function installRow(
   if (v.state === 'done')
     return {
       id: `install/${tool}`,
-      left: tool,
+      left: name,
       right: '',
       keep: true,
       lines: [
         [
-          [`${tool}  ${cur} `, C.text],
+          [`${name}  ${cur} `, C.text],
           ['✓', C.ok],
         ],
       ],
     }
   return {
     id: `install/${tool}`,
-    left: tool,
+    left: name,
     right: '',
     keep: true,
     run: go,
     lines: [
       [
-        [`${tool}  ${cur} `, C.text],
+        [`${name}  ${cur} `, C.text],
         ['↓', C.ok],
         [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}${v.channel ? ` · ${t(`channel.${v.channel}`)}` : ''}`, C.dim],
       ],
@@ -520,6 +525,7 @@ export function hostItems(
     missing,
     signin,
     lab,
+    acp,
     mcp,
     mcpOpen,
     hubArm,
@@ -529,7 +535,7 @@ export function hostItems(
     autoUpdate,
     screen,
     boxes,
-  }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
+  }: { host: string; lab?: boolean; acp?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
     & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'boxes'>>,
   {
@@ -566,6 +572,7 @@ export function hostItems(
     & Pick<FactorySettingsHook, 'openFacSettings'>
     & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
 ): Item[] {
+  const st = missing?.host === host ? missing.st : null
   const facts: [string, string][] =
     sys?.host !== host ? [[t('common.loading'), '']] : sys.err ? [[sys.err, '']] : systemRows(sys.s!)
   const pad = Math.max(...facts.map(([k]) => width(k)))
@@ -602,6 +609,7 @@ export function hostItems(
         ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
       ],
     ],
+    [t('labs.acp'), acp ? acpItems({ host, st }, { call, run, setPop, login }) : []],
     [
       t('menu.hostSettings'),
       [
@@ -660,13 +668,15 @@ export function hostItems(
         ...(missing?.host === host ? (missing.tools as Tool[]) : []).map((tool) =>
           installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
         ),
-        ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Tool, string][]) : [])
-          .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
-          .map(([tool]) =>
-            installRow(host, tool, missing!.st.tools[tool], () =>
-              run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
-            ),
-          ),
+        ...(st ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Tool | AcpId, string][]) : []).flatMap(
+          ([tool]) => {
+            const x = toolOn(st!, tool)
+            // a v1 one: its install row above
+            return x && (acp || !isAcpId(tool)) && !missing!.tools.includes(tool)
+              ? [installRow(host, tool, x, () => run(install(host, tool, { via: x.via })))]
+              : []
+          },
+        ),
         ...autoUpdateItems({ host, autoUpdate }, { call, run, setPop, reread }),
         ...updateItems({ update }, { selfUpdate, check }),
       ],

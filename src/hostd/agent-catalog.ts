@@ -9,6 +9,7 @@ import { sha256 } from '../kit.ts'
 import {
   AGENTS,
   HostError,
+  SignInError,
   withCharge,
   type Account,
   type AdapterEvent,
@@ -115,7 +116,12 @@ export function createAgentCatalog(o: {
           modelCache.set(key, r)
           return r
         },
-        (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+        (e) => ({
+          models: [],
+          error: failure(e, secrets),
+          ...(e instanceof SignInError && { login: redact(e.login, secrets) }),
+          fetchedAt: Date.now(),
+        }),
       ),
     )
   }

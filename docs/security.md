@@ -87,6 +87,8 @@ becomes `ask`.
 An agent of your own, over ACP, decides itself when it asks. duckdock puts it in its mode that asks, if it has one, and
 answers its questions by the chat's mode. An agent that does not ask runs its tools unasked in an `ask` chat too.
 Such an agent names its tools in free text, so no permission comes from that text (`src/adapters/acp-generic.ts`).
+Such an agent also names the command that signs in to it. duckdock runs it in a terminal of that host only after you
+click "Log in", and the button's tip shows it.
 
 Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.

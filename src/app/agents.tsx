@@ -6,25 +6,40 @@
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { AGENT_NAME, TYPESAFE_NAME } from '../client/look.ts'
+import { acpAll, acpSettings } from '../client/acp.ts'
+import { AGENT_NAME, agentName, TYPESAFE_NAME } from '../client/look.ts'
 import { type LoginKind } from '../client/native.ts'
-import { loadModels, loadUpdates } from '../client/scope.ts'
+import {
+  labOn,
+  loadModels,
+  loadUpdates,
+  needSettings,
+  readHost,
+  readModels,
+  readSettings,
+  useDomainValue,
+} from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
+import type { Updatable } from '../install-cmd.ts'
 import {
+  type AcpId,
   AGENTS,
+  type AgentId,
   defaultPermissionOf,
   STYLES,
   type AgentKind,
   type DockSettings,
   type HostStatus,
+  isAcpId,
   planOn,
   steersOn,
+  toolOn,
   type ToolStatus,
   STYLE_DEFAULT,
 } from '../protocol.ts'
+import { AcpBody, AddAgent } from './agents-acp.tsx'
 import { AgentBody, channels, limitModes, permissions } from './agents-body.tsx'
 import { HostsTable } from './agents-hosts.tsx'
 import { TypeSafeHosts } from './agents-typesafe.tsx'
@@ -36,8 +51,7 @@ import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { Loading, Tab, Tabs } from './ui/ui.tsx'
 
-export type AgentTab = AgentKind | 'typesafe'
-const TABS: AgentTab[] = [...AGENTS, 'typesafe']
+export type AgentTab = AgentId | 'typesafe'
 
 // An agent's settings-file row: open it in an editor; "no file" once the host's status says there is none.
 function FileRow({
@@ -236,7 +250,7 @@ function EveryHost({
 export function AgentsPage({
   client,
   h,
-  agent,
+  agent: picked,
   setAgent,
   row,
   toAccounts,
@@ -256,9 +270,9 @@ export function AgentsPage({
   setAgent: (a: AgentTab) => void
   row?: string // a link's host row: open at first
   toAccounts?: () => void
-  login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
+  login: (host: string, a: LoginKind | AcpId, device?: boolean, target?: string) => void
   logout: (host: string, a: LoginKind, target?: string) => void
-  install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (host: string, t: Updatable, up?: { via?: ToolStatus['via'] }) => void
   openFile: (host: string, path: string) => void
   fileItems: (host: string, path: string) => MenuItems
   dock: DockSettings | undefined // dock.json's app layer as last read; undefined: not read yet
@@ -280,41 +294,71 @@ export function AgentsPage({
   // A tool on no host whose status is known, or an agent off on all of them, dims its tab.
   const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
   const off = (x: AgentTab) =>
-    x !== 'typesafe' && known.length > 0 && known.every((x2) => !x2.tools[x] || (isAgent(x) && x2.agents[x].off))
+    x !== 'typesafe' && known.length > 0 && known.every((o) => !toolOn(o, x) || (isAgent(x) && o.agents[x].off))
+  // The agents over ACP: their names and commands are in each host's settings, their sign-in in their models' listing.
+  const lab = useDomainValue('prefs', () => labOn('acp'))
+  const all = useDomainValue('hosts', acpAll)
+  const acp = lab ? all : []
+  const agent = isAcpId(picked) && !acp.includes(picked) ? 'claude' : picked // removed from the last host
+  const [adding, setAdding] = useState(false)
+  const ups = state.hosts.flatMap((o) => (o.connected ? [o.name] : []))
+  useEffect(() => void (lab && ups.forEach((n) => needSettings(client.call, n))), [lab, ups.join()])
+  useEffect(() => {
+    if (!isAcpId(agent)) return
+    for (const n of ups) {
+      if (acpSettings(n, agent)) loadModels(client.call, n, agent)
+      else void readHost(client.call, n, 'catalog').catch(() => {}) // whether it can go there
+    }
+  }, [agent, ups.map((n) => `${n}:${isAcpId(agent) && !!acpSettings(n, agent)}`).join()])
   useEffect(
     () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && loadModels((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
   )
-  const table = (id: AgentKind) => (
+  const recheck = (n: string, a: AgentId) => {
+    if (isAcpId(a)) void readModels(client.call, n, a).catch(() => {})
+    void ask(n, true)
+  }
+  const table = (id: AgentId) => (
     <HostsTable
       id={id}
       hosts={state.hosts}
       sts={sts}
-      recheck={(n) => void ask(n, true)}
+      recheck={(n) => recheck(n, id)}
       login={(on, device) => login(on, id, device)}
-      logout={(on) => logout(on, id)}
+      logout={(on) => isAcpId(id) || logout(on, id)}
       install={install}
       open={open}
       setOpen={(n) => guard(() => setOpen(n ?? null))}
-      detail={(o) => (
-        <HostAgent
-          client={client}
-          h={o}
-          a={id}
-          st={sts[o.name]?.st ?? null}
-          dock={dockBad ? undefined : dock}
-          openFile={openFile}
-          fileItems={fileItems}
-          login={login}
-          logout={logout}
-          recheck={() => void ask(o.name, true)}
-          toAccounts={toAccounts}
-        />
-      )}
+      detail={(o) =>
+        isAcpId(id) ? (
+          <AcpBody
+            key={`${o.name}/${id}`}
+            client={client}
+            h={o}
+            a={id}
+            dock={dockBad ? undefined : dock}
+            recheck={() => recheck(o.name, id)}
+          />
+        ) : (
+          <HostAgent
+            client={client}
+            h={o}
+            a={id}
+            st={sts[o.name]?.st ?? null}
+            dock={dockBad ? undefined : dock}
+            openFile={openFile}
+            fileItems={fileItems}
+            login={login}
+            logout={logout}
+            recheck={() => void ask(o.name, true)}
+            toAccounts={toAccounts}
+          />
+        )
+      }
       setOn={(n, on) =>
         client
           .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
-          .then(() => ask(n, true))
+          .then(() => Promise.all([readSettings(client.call, n), ask(n, true)]))
       }
     />
   )
@@ -452,7 +496,7 @@ export function AgentsPage({
         </fieldset>
       </Sec>
       <Tabs>
-        {TABS.map((x) => (
+        {[...AGENTS, ...acp, 'typesafe' as const].map((x) => (
           <Tab
             key={x}
             on={agent === x}
@@ -468,11 +512,27 @@ export function AgentsPage({
                 />{' '}
                 {AGENT_NAME[x]}
               </>
+            ) : isAcpId(x) ? (
+              agentName(x)
             ) : (
               TYPESAFE_NAME
             )}
           </Tab>
         ))}
+        {lab && (
+          <button
+            type="button"
+            className="tab"
+            title={t('acp.add')}
+            onClick={() => guard(() => setAdding(true))}
+          >
+            <Icon
+              name="plus"
+              size={12}
+            />{' '}
+            {t('acp.addTab')}
+          </button>
+        )}
       </Tabs>
       {isAgent(agent) && (
         <EveryHost
@@ -492,6 +552,15 @@ export function AgentsPage({
         />
       ) : (
         table(agent)
+      )}
+      {adding && (
+        <AddAgent
+          client={client}
+          host={host}
+          sts={sts}
+          added={setAgent}
+          close={() => setAdding(false)}
+        />
       )}
     </>
   )

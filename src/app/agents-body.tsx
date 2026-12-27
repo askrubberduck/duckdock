@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { allows, policyNote } from '../client/agent-login.ts'
 import { saveKey } from '../client/env-list.ts'
-import { AGENT_NAME, COMPACT_PICKS, compactAtLabel } from '../client/look.ts'
+import { AGENT_NAME, agentName, COMPACT_PICKS, compactAtLabel } from '../client/look.ts'
 import { loginCmd } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
 import { loadUpdates, peekUpdates, usePageRead } from '../client/scope.ts'
@@ -14,6 +14,7 @@ import { t, type MsgKey } from '../i18n/index.ts'
 import {
   secretRef,
   type AgentAuth,
+  type AgentId,
   type AgentKind,
   type AgentSettings,
   type DockSettings,
@@ -115,7 +116,6 @@ export function AgentBody({
   const compactS = useSave()
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
-  const envSave = useSave()
   const { v: secrets, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const [draft, setDraft] = useState<Rows | null>(null)
   const second = secondOf(a)
@@ -187,8 +187,6 @@ export function AgentBody({
   const follows = peekUpdates(host)?.channels?.[a]
   const setChan = (channel: ChannelPick | null) =>
     void chanS.go(() => setHost({ agents: { [a]: { channel } } }).then(() => loadUpdates(client, host)))
-  const envRows = draft ?? rowsOf(cur.env)
-  const envPatch = patch(cur.env, objOf(envRows))
   const a2 = AGENT_TRAITS[a].adv
   const traits = AGENT_TRAITS[a]
   // The sign-in's state: a key in use, else the CLI's login as the host sees it.
@@ -515,37 +513,66 @@ export function AgentBody({
             })}
             <Err e={adv.err} />
           </details>
-          <details
-            className="section adv"
-            open={!!draft}
-            hidden={isRemote}
-          >
-            <summary>
-              <Chev />
-              <b>{t('agents.envFor', { agent: AGENT_NAME[a] })}</b>
-              <span className="muted">{t('agents.envNote')}</span>
-              <Mark s={envSave} />
-            </summary>
-            <KV
-              rows={envRows}
-              set={setDraft}
-              err={envSave.err}
-              at={`host.agents.${a}.env`}
-            />
-            <Dirty
-              on={!empty(envPatch)}
-              s={envSave}
-              discard={() => setDraft(null)}
-              save={() =>
-                envSave
-                  .go(() => setHost({ agents: { [a]: { env: envPatch } } }))
-                  .then((ok) => ok && (setDraft(null), reloadSettings()))
-              }
-            />
-          </details>
+          <AgentEnv
+            a={a}
+            env={cur.env}
+            draft={draft}
+            setDraft={setDraft}
+            setHost={setHost}
+            reload={reloadSettings}
+          />
         </>,
       )}
     </>
+  )
+}
+
+// An agent's own variables on a host; not on a paired device, which may not set them. The draft is its caller's.
+export function AgentEnv({
+  a,
+  env,
+  draft,
+  setDraft,
+  setHost,
+  reload,
+}: {
+  a: AgentId
+  env: AgentSettings['env']
+  draft: Rows | null
+  setDraft: (d: Rows | null) => void
+  setHost: (p: unknown) => Promise<unknown>
+  reload: () => unknown
+}) {
+  const save = useSave()
+  const rows = draft ?? rowsOf(env)
+  const diff = patch(env, objOf(rows))
+  return (
+    <details
+      className="section adv"
+      open={!!draft}
+      hidden={isRemote}
+    >
+      <summary>
+        <Chev />
+        <b>{t('agents.envFor', { agent: agentName(a) })}</b>
+        <span className="muted">{t('agents.envNote')}</span>
+        <Mark s={save} />
+      </summary>
+      <KV
+        rows={rows}
+        set={setDraft}
+        err={save.err}
+        at={`host.agents.${a}.env`}
+      />
+      <Dirty
+        on={!empty(diff)}
+        s={save}
+        discard={() => setDraft(null)}
+        save={() =>
+          save.go(() => setHost({ agents: { [a]: { env: diff } } })).then((ok) => ok && (setDraft(null), reload()))
+        }
+      />
+    </details>
   )
 }
 

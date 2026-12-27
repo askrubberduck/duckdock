@@ -19,6 +19,7 @@ import { type chatActs } from '../acts-chat.ts'
 import { type acts } from '../acts.ts'
 import type { AppDeps } from '../app.tsx'
 import { accountsItems } from '../items/accounts.ts'
+import { acpCatalogItems } from '../items/acp.ts'
 import { archiveItems } from '../items/archive.ts'
 import { automationsItems } from '../items/automations.ts'
 import { boardFeedW, boardItems, filterOf, sessionsOf } from '../items/board.ts'
@@ -289,6 +290,7 @@ export function useMenus(d: {
     box: () => (cur ? boxItems({ source: cur.host.name, all: state.hosts, ...box }, { set: box.set }) : []),
     checks: () => checkItems({ prView: wsOps.prView }, { openLink: links.openLink }),
     host: (m) => hostRows(m.host!),
+    acpCatalog: (m) => acpCatalogItems({ host: m.host! }, { run, setPop, install: away.install }),
     usage: () => usageItems({ cur, usage: host.usage, uKey: host.uKey, now: Date.now() }, { setPop, call, run }),
     todos: () => todoItems({ cur }),
     findings: () => findingItems({ evs: chat.evs }, { setFilePath: changes.setFilePath, focusOn: nav.focusOn }),

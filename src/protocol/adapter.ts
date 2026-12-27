@@ -97,6 +97,14 @@ export interface OwnAgent {
   name: string
   command: string[]
 }
+// Such an agent refuses until the human signs in. login: the argv that signs in, for a terminal of its host.
+export class SignInError extends Error {
+  login: string[]
+  constructor(message: string, login: string[]) {
+    super(message)
+    this.login = login
+  }
+}
 export interface AdapterStart {
   cwd: string
   own?: OwnAgent // an agent over ACP (`acp:<id>`), present exactly for one

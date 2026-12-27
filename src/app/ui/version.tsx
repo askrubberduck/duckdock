@@ -5,11 +5,11 @@
 // a success shows a check for a while. One queued behind another op of its host says so in its tip.
 import { useEffect, useState } from 'react'
 
-import { newerOf, updateAll, versionLook } from '../../client/installs.ts'
+import { newerOf, toolName, updateAll, versionLook } from '../../client/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Installable } from '../../install-cmd.ts'
-import type { Tool, ToolStatus } from '../../protocol.ts'
+import type { Updatable } from '../../install-cmd.ts'
+import { type AcpId, isAcpId, type Tool, type ToolStatus } from '../../protocol.ts'
 
 const GLYPH = {
   down: 'M8 5.2v5.4M5.7 8.4 8 10.7l2.3-2.3',
@@ -99,9 +99,9 @@ export function Version({
   short = (v) => v,
 }: {
   host: string
-  tool: Tool
+  tool: Tool | AcpId
   x: ToolStatus | null | undefined
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (t: Updatable, up?: { via?: ToolStatus['via'] }) => void
   short?: (v: string) => string // the number as the list shows it; the tip keeps it whole
 }) {
   const v = versionLook(host, tool, x)
@@ -123,7 +123,7 @@ export function Version({
   const ring = (tip: string, glyph: keyof typeof GLYPH, run: () => void, busy?: boolean) => (
     <RingButton {...{ tip, glyph, run, busy }} />
   )
-  const w = { tool, host, version: v.next ?? '' }
+  const w = { tool: toolName(tool), host, version: v.next ?? '' }
   return (
     <>
       <span className={`ver ${v.state}`}>
@@ -164,6 +164,7 @@ export function Version({
           </span>
         )}
       </span>
+      {isAcpId(tool) && x?.version && !x.via && <span className="ver-chan muted trunc">{t('acp.byHand')}</span>}
       {chan && <span className="ver-chan muted trunc">{chan}</span>}
     </>
   )

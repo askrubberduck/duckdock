@@ -18,9 +18,12 @@ import {
   type SessionEvent,
   type UsageWindow,
   liveEvents,
+  toolOn,
 } from '../protocol.ts'
+import { acpAuth } from './acp.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from './look.ts'
 import { type Call } from './move.ts'
+import { labOn } from './scope.ts'
 import type { HostState } from './types.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -28,16 +31,25 @@ export type { Slot }
 export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
 // Why an agent runs no new chat on a host, as its status says; null: it does, or no status yet. keep: as unavailable's.
-export const agentGap = (agent: AgentId, st: HostStatus | null | undefined, keep?: AgentId) =>
-  !st || !isAgent(agent)
-    ? null
-    : !st.tools[agent]
-      ? ('notInstalled' as const)
-      : st.agents[agent].off && agent !== keep
-        ? ('off' as const)
-        : st.agents[agent].auth === 'missing'
-          ? ('notSignedIn' as const)
-          : null
+export function agentGap(agent: AgentId, host: string, st: HostStatus | null | undefined, keep?: AgentId) {
+  if (!st) return null
+  const auth = isAgent(agent) ? st.agents[agent] : acpAuth(host, agent)
+  return !toolOn(st, agent)
+    ? ('notInstalled' as const)
+    : auth.off && agent !== keep
+      ? ('off' as const)
+      : auth.auth === 'missing'
+        ? ('notSignedIn' as const)
+        : null
+}
+// A listing's models as a menu offers them: an agent over ACP that lists none runs its own.
+export const offered = (
+  agent: AgentId,
+  list: { models: ModelInfo[]; error?: string } | null | undefined,
+): ModelInfo[] =>
+  list && !list.error && !list.models.length && !isAgent(agent)
+    ? [{ id: '', name: agentName(agent), efforts: [] }]
+    : (list?.models ?? [])
 // Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
 // own agent, which goes on when turned off (only its new chats are refused).
 export function unavailable(
@@ -47,9 +59,11 @@ export function unavailable(
   list: { models: ModelInfo[]; error?: string } | null | undefined,
   keep?: AgentId,
 ): string | null {
-  const gap = agentGap(s.agent, st, keep)
+  if (!isAgent(s.agent) && !labOn('acp') && s.agent !== keep) return t('loadout.labOff', { lab: t('labs.acp') })
+  const gap = agentGap(s.agent, host, st, keep)
   if (gap) return t(`loadout.${gap}`, { agent: agentName(s.agent), host })
-  if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
+  if (list && !list.error && !offered(s.agent, list).some((m) => m.id === s.model))
+    return t('loadout.notOffered', { host })
   return null
 }
 // An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back: a setting's agent is a

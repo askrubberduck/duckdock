@@ -4,7 +4,8 @@
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { AGENT_NAME, agentName } from '../client/look.ts'
+import { acpSettings, agentsOf } from '../client/acp.ts'
+import { agentName } from '../client/look.ts'
 import {
   agentGap,
   agentWaits,
@@ -15,6 +16,7 @@ import {
   MAX_SLOTS,
   listedName,
   modelLabel,
+  offered,
   OTHER_AGENT,
   type OtherAgent,
   same,
@@ -28,6 +30,7 @@ import type { Links } from '../client/prefs.ts'
 import {
   labOn,
   loadModels,
+  needSettings,
   needStatus,
   peekModels,
   peekStatus,
@@ -40,7 +43,15 @@ import {
 import { changed, msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { AGENTS, type AgentId, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
+import {
+  AGENTS,
+  isAcpId,
+  type AgentId,
+  type AgentKind,
+  type GateConfig,
+  type ModelInfo,
+  type ProjectId,
+} from '../protocol.ts'
 import { ALT, imeKey, MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
@@ -116,6 +127,7 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
   useEffect(() => {
     if (!host || !on) return
     needStatus(call, host)
+    needSettings(call, host)
     for (const a of new Set(slots.map((s) => s.agent))) loadModels(call, host, a, project)
   }, [host, on, up, project, slots.map((s) => s.agent).join()])
   return (s: Slot, keep?: AgentId) =>
@@ -123,9 +135,9 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
 }
 
 const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
-  peekModels(host, s.agent, project)?.models.find((m) => m.id === s.model)
+  offered(s.agent, peekModels(host, s.agent, project)).find((m) => m.id === s.model)
 const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
-  listedName(peekModels(host, s.agent, project)?.models, s.model) ?? s.model
+  listedName(offered(s.agent, peekModels(host, s.agent, project)), s.model) ?? (s.model || agentName(s.agent))
 export const slotLabel = (host: string, s: Slot) => modelLabel(s, peekModels(host, s.agent)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
@@ -198,9 +210,10 @@ export function ModelMenu({
     ?? (value.model ? undefined : peekModels(host, value.agent, project)?.models.find((x) => x.isDefault))
   const effort = value.effort || m?.defaultEffort
   const st = peekStatus(host)
-  const installed = AGENTS.filter(
-    (a) => (!st || (st.tools[a] && (!st.agents[a].off || a === fixed))) && (!agents || agents.includes(a)),
-  )
+  const installed = agentsOf(host).filter((a) => {
+    const gap = agentGap(a, host, st, fixed)
+    return gap !== 'notInstalled' && gap !== 'off' && (!agents || agents.some((x) => x === a))
+  })
   return (
     <>
       <button
@@ -275,7 +288,7 @@ function MenuPanel({
   anchor: DOMRect
   close: () => void
   why: (s: Slot, keep?: AgentId) => string | null
-  installed: AgentKind[]
+  installed: AgentId[]
   m: ModelInfo | undefined
 } & ModelPick) {
   const [q, setQ] = useState('')
@@ -310,7 +323,7 @@ function MenuPanel({
     // search lists every installed agent's models
     ...(f || (fixed && !slots.some((s) => s.agent === fixed))
       ? (f ? installed : [fixed!]).flatMap((a) =>
-          (peekModels(host, a, project)?.models ?? [])
+          offered(a, peekModels(host, a, project))
             .map((x) => row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }))
             .filter((r) => !listed.some((l) => same(l.slot!, r.slot!))),
         )
@@ -446,7 +459,7 @@ export function Loadout({
   call: Call
   hosts: HostState[]
   only: string // the one host shown (the page's host select); '': all
-  setup: (a: AgentKind, host: string) => void
+  setup: (a: AgentId, host: string) => void
 }) {
   const slots = loadout()
   const phone = usePhone()
@@ -460,11 +473,12 @@ export function Loadout({
   const down = hosts.filter((h) => !h.connected).map((h) => h.name)
   const one = up.includes(only) ? only : '' // a host that dropped: all again
   const at = one ? [one] : up
-  const ups = up.join()
+  const ups = JSON.stringify(up.map((h) => [h, agentsOf(h)]))
   useEffect(() => {
     for (const h of up) {
       needStatus(call, h)
-      for (const a of AGENTS) loadModels(call, h, a)
+      needSettings(call, h)
+      for (const a of agentsOf(h)) loadModels(call, h, a)
     }
   }, [ups])
   const src = (s: Slot) => at.find((h) => modelOf(h, s)) ?? up.find((h) => modelOf(h, s)) ?? at[0] ?? ''
@@ -679,15 +693,16 @@ export function Loadout({
           />
           {!one && down.length > 0 && <span className="xs muted">{t('loadout.down', { hosts: down.join(', ') })}</span>}
           <div className="scroll-box catalog">
-            {AGENTS.map((a) => {
-              const lists = at.map((host) => ({ host, gap: agentGap(a, peekStatus(host)), l: peekModels(host, a) }))
+            {[...new Set([...AGENTS, ...at.flatMap(agentsOf)])].map((a) => {
+              const lists = at
+                .filter((host) => !isAcpId(a) || acpSettings(host, a))
+                .map((host) => ({ host, gap: agentGap(a, host, peekStatus(host)), l: peekModels(host, a) }))
               const ready = lists.filter((x) => !x.gap)
-              const listed = ready.filter((x) => x.l?.models.length)
-              const all = mergeModels(listed.map(({ host, l }) => ({ host, models: l!.models })))
+              const all = mergeModels(ready.map(({ host, l }) => ({ host, models: offered(a, l) })))
               const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
               return (
                 <div key={a}>
-                  <div className="rail-lbl">{AGENT_NAME[a]}</div>
+                  <div className="rail-lbl">{agentName(a)}</div>
                   {ms.map(({ m, hosts: on }, n) => {
                     const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
                     const inSlot = slots.some((x) => same(x, s))
@@ -751,7 +766,7 @@ export function Loadout({
                         {t(`loadout.gap.${gap}`, { host })}{' '}
                         <button
                           className="link"
-                          aria-label={t('loadout.setupOn', { agent: AGENT_NAME[a], host })}
+                          aria-label={t('loadout.setupOn', { agent: agentName(a), host })}
                           onClick={() => setup(a, host)}
                         >
                           {t('loadout.setup')}
@@ -767,7 +782,7 @@ export function Loadout({
                           {t('loadout.gap.failed', { host, err: l.error })}{' '}
                           <button
                             className="link"
-                            aria-label={t('loadout.retryOn', { agent: AGENT_NAME[a], host })}
+                            aria-label={t('loadout.retryOn', { agent: agentName(a), host })}
                             disabled={l.asking}
                             onClick={() => loadModels(call, host, a, undefined, Infinity)}
                           >

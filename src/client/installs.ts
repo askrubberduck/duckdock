@@ -5,11 +5,21 @@
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import { INSTALLABLE, type Updatable } from '../install-cmd.ts'
-import { type HostOp, isV1, OP_DONE, type Tool, type ToolStatus } from '../protocol.ts'
+import { type AcpId, type HostOp, isAcpId, isV1, OP_DONE, type Tool, toolOn, type ToolStatus } from '../protocol.ts'
+import { acpName, agentsOf } from './acp.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
 import { clear, notify } from './notices.ts'
-import { peekStatus, peekUpdates, loadUpdates, refreshStatus, report, scope } from './scope.ts'
+import {
+  peekStatus,
+  peekUpdates,
+  loadUpdates,
+  readModels,
+  readSettings,
+  refreshStatus,
+  report,
+  scope,
+} from './scope.ts'
 import { ANSI, changed, msg } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -49,6 +59,8 @@ let self: Install | undefined
 let client: Pick<Client, 'call'> | undefined
 let steps: Steps = { log: () => {}, term: () => {} }
 
+// A tool as a text names it.
+export const toolName = (x: Updatable | 'duckdock') => (isAcpId(x) ? acpName(x) : x)
 export const installKey = (host: string, tool: Updatable) => `${host}/${tool}`
 export function installOf(key: string): Install | undefined {
   if (key === SELF) return self
@@ -56,12 +68,13 @@ export function installOf(key: string): Install | undefined {
     tool = x?.op.tool
   if (!x || !tool || x.op.state === 'ok') return undefined
   const { host, op } = x,
+    name = toolName(tool),
     up = op.kind === 'update' ? {} : undefined,
     k = op.kind === 'update' ? 'update' : 'install'
   const error =
     op.state === 'password'
-      ? t('install.sudo', { tool, host })
-      : t(`${k}.${op.state === 'missing' ? 'missing' : 'fail'}`, { tool, host, code: op.code ?? -1 })
+      ? t('install.sudo', { tool: name, host })
+      : t(`${k}.${op.state === 'missing' ? 'missing' : 'fail'}`, { tool: name, host, code: op.code ?? -1 })
   return {
     host,
     tool,
@@ -92,8 +105,13 @@ async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: Hos
   const k = op.kind === 'update' ? 'update' : 'install'
   if (op.state === 'ok') {
     scope.emit('installs.done', { key, at: Date.now() }).catch(report)
+    // the catalog's install wrote the agent into the host's settings
+    if (isAcpId(tool))
+      await readSettings(c.call, host)
+        .then(() => readModels(c.call, host, tool))
+        .catch(report)
     if (quiet) return
-    notify(t(`${k}.ok`, { tool, host }), 'ok', { cause: `install:${key}` })
+    notify(t(`${k}.ok`, { tool: toolName(tool), host }), 'ok', { cause: `install:${key}` })
     if (op.kind === 'update') await loadUpdates(c, host)
     return refreshStatus(c.call, host)
   }
@@ -260,13 +278,13 @@ export function dropInstall(key: string) {
 export function newerOf(host: string) {
   const st = peekStatus(host)
   const list = st
-    ? INSTALLABLE.flatMap((tool) => {
-        const x = st.tools[tool],
+    ? [...INSTALLABLE, ...agentsOf(host).filter(isAcpId)].flatMap((tool) => {
+        const x = toolOn(st, tool),
           l = versionLook(host, tool, x)
         return l.state === 'avail' ? [{ tool, v: l.next, via: x?.via }] : []
       })
     : []
-  return { list, tip: t('hostCard.update', { list: list.map((x) => `${x.tool} ${x.v}`).join(', ') }) }
+  return { list, tip: t('hostCard.update', { list: list.map((x) => `${toolName(x.tool)} ${x.v}`).join(', ') }) }
 }
 export const updateAll = (c: Pick<Client, 'call'>, host: string) =>
   Promise.all(newerOf(host).list.map(({ tool, via }) => install(c, host, tool, { via })))
@@ -282,7 +300,7 @@ export const toInstall = (tool: string, x: { version?: string | null } | null | 
 type VersionState = 'none' | 'avail' | 'run' | 'done' | 'fail' | 'missing' | 'v2'
 export function versionLook(
   host: string,
-  tool: Tool,
+  tool: Tool | AcpId,
   x: { version?: string | null } | null | undefined,
   now = Date.now(),
 ) {

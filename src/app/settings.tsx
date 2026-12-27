@@ -10,16 +10,17 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { acpAll, acpName } from '../client/acp.ts'
 import { AGENT_NAME, fmtTime } from '../client/look.ts'
 import { MAX_SLOTS } from '../client/models.ts'
 import { loginName, type LoginKind } from '../client/native.ts'
 import { notify } from '../client/notices.ts'
-import { readSettings } from '../client/scope.ts'
+import { labOn, readSettings } from '../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
-import { AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '../protocol.ts'
+import type { Updatable } from '../install-cmd.ts'
+import { type AcpId, AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { AutoUpdateRow } from './auto-update.tsx'
@@ -156,9 +157,9 @@ export function Settings({
   tickets: TicketsApi
   init: SettingsLink // a new one while open: the screen goes there
   close: () => void
-  login: (host: string, kind: LoginKind, device?: boolean, target?: string) => void // target: an agent's provider
+  login: (host: string, kind: LoginKind | AcpId, device?: boolean, target?: string) => void // target: an agent's provider
   logout: (host: string, kind: LoginKind, target?: string) => void
-  install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) => void
   kitTerm?: (host: string, kit: string, tool: string, argv: string[]) => void // a kit tool's install that wants a password
   kitAgent?: Parameters<typeof KitsPage>[0]['agent']
   toAccounts?: () => void // the Usage page's accounts and limits
@@ -360,6 +361,17 @@ export function Settings({
       path: `${pageTitle('agents')} › TypeSafe`,
       terms: 'typesafe',
     })),
+    ...shown(['agents']).flatMap(() =>
+      labOn('acp')
+        ? acpAll().map((a) => ({
+            page: { k: 'agents' } as Page,
+            host,
+            agent: a as AgentTab,
+            path: `${pageTitle('agents')} › ${acpName(a)}`,
+            terms: 'acp',
+          }))
+        : [],
+    ),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,

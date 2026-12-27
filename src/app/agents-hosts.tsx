@@ -2,16 +2,26 @@
 // Every host's install and login of an agent or a forge CLI: the table and its rows.
 import { type ReactNode } from 'react'
 
+import { acpAuth, acpSettings, catalogOf } from '../client/acp.ts'
 import { allows, deviceRow } from '../client/agent-login.ts'
 import { useSlowTick } from '../client/clock.ts'
-import { toInstall } from '../client/installs.ts'
+import { installOf, installKey, toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginAuth, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
+import { peekModels } from '../client/scope.ts'
 import { ago } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
-import { type AgentAuth, type ToolStatus, isForgeCli } from '../protocol.ts'
+import type { Updatable } from '../install-cmd.ts'
+import {
+  type AcpId,
+  type AgentAuth,
+  type HostStatus,
+  type ToolStatus,
+  isAcpId,
+  isForgeCli,
+  toolOn,
+} from '../protocol.ts'
 import type { Known } from './hooks/use-host-statuses.ts'
 import { Err, Sec, useSave } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -22,18 +32,29 @@ import { Version } from './ui/version.tsx'
 // grok's brew build names its public release after its own number: "grok 2.0.21 (…, public 1.0.112)".
 const shortVersion = (v: string) => /public (\d+(?:\.\d+)+)/.exec(v)?.[1] ?? /\d+(?:\.\d+)+/.exec(v)?.[0] ?? v
 
+// What a row says of the agent there: its program, its sign-in; one over ACP says that in its models' listing.
+const toolAt = (st: HostStatus | null | undefined, id: LoginKind | AcpId) => (st ? toolOn(st, id) : undefined)
+const authAt = (h: HostState, st: HostStatus | null | undefined, id: LoginKind | AcpId) =>
+  !isAcpId(id) ? loginAuth(st, id) : st && acpSettings(h.name, id) ? acpAuth(h.name, id) : undefined
+
 type HostRowProps = {
-  id: LoginKind
+  id: LoginKind | AcpId
   h: HostState
   known?: Known
   recheck: () => void
   login: (device?: boolean) => void
   logout: () => void
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (t: Updatable, up?: { via?: ToolStatus['via'] }) => void
 }
 type AgentHostProps = HostRowProps & {
   detail?: ReactNode
   setOn?: (on: boolean) => Promise<unknown> // an agent's: gh has none
+}
+
+// The command that a "Log in" runs; undefined: an agent over ACP that waits for none.
+export function loginTip(host: string, id: LoginKind | AcpId, tool: ToolStatus | null | undefined) {
+  const command = isAcpId(id) ? peekModels(host, id)?.login : loginCmd(id, tool?.path)
+  return command && t('settings.hosts.loginTip', { host, command: command.join(' ') })
 }
 
 function HostLogin({
@@ -48,16 +69,19 @@ function HostLogin({
   auth?: AgentAuth
 }) {
   if (toInstall(id, tool) || !allows(auth, 'login')) return null
+  const tip = loginTip(h.name, id, tool)
+  if (!tip) return null
   const run = (
     <button
       className="btn"
       type="button"
-      title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
+      title={tip}
       onClick={() => login()}
     >
       {t('agents.login')}
     </button>
   )
+  if (isAcpId(id)) return run
   const more = [
     !isForgeCli(id) && deviceRow(h.name, id)
       ? {
@@ -90,8 +114,10 @@ function HostLogin({
 }
 
 function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 'known' | 'install'>) {
-  const tool = known?.st?.tools[id]
-  if (h.connected && known?.st && !known.err)
+  const tool = toolAt(known?.st, id)
+  // one over ACP goes there only from the catalog
+  const mine = isAcpId(id) && !tool && !catalogOf(h.name, id)?.by && !installOf(installKey(h.name, id))
+  if (h.connected && known?.st && !known.err && !mine)
     return (
       <Version
         host={h.name}
@@ -113,9 +139,9 @@ function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 
 
 function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: AgentHostProps) {
   const save = useSave()
-  const auth = loginAuth(known?.st, id)
+  const auth = authAt(h, known?.st, id)
   const on = !auth?.off
-  const tool = known?.st?.tools[id]
+  const tool = toolAt(known?.st, id)
   // "checked N ago" moves on by itself
   useSlowTick(known?.at !== undefined, known?.at)
   return (
@@ -153,9 +179,11 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             )}
           </div>
           {auth && setOn && (
-            <p className="muted agent-host-effect">{t('agents.onTip', { agent: loginName(id), host: h.name })}</p>
+            <p className="muted agent-host-effect">
+              {t(isAcpId(id) ? 'acp.onTip' : 'agents.onTip', { agent: loginName(id), host: h.name })}
+            </p>
           )}
-          <Err e={save.err || known?.err || ''} />
+          <Err e={save.err || known?.err || (isAcpId(id) && auth?.auth === 'unknown' && auth.detail) || ''} />
         </>
       ) : (
         <p
@@ -173,11 +201,13 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
 
 function AgentHostRow(props: AgentHostProps) {
   const { id, h, known, login } = props
-  const auth = loginAuth(known?.st, id)
-  const tool = known?.st?.tools[id]
+  const auth = authAt(h, known?.st, id)
+  const tool = toolAt(known?.st, id)
   const found = known?.st && !tool ? 'absent' : toInstall(id, tool) ? 'old' : 'ok'
   const { login: needsLogin, ...look } = agentHostLook(h, auth, found, known?.err ?? '')
-  const signIn = signInLook(id, auth)
+  const signIn = isAcpId(id)
+    ? { method: undefined, who: auth?.auth === 'ok' && t('agents.status.ok'), tip: auth?.detail }
+    : signInLook(id, auth)
   return (
     <ListRow
       id={h.name}
@@ -213,6 +243,7 @@ function AgentHostRow(props: AgentHostProps) {
           <button
             type="button"
             aria-label={t('agents.loginOn', { host: h.name })}
+            title={loginTip(h.name, id, tool)}
             className="btn sm solid"
             onClick={() => login()}
           >
@@ -238,13 +269,13 @@ export function HostsTable({
   setOpen,
   detail,
 }: {
-  id: LoginKind
+  id: LoginKind | AcpId
   hosts: HostState[]
   sts: Record<string, Known>
   recheck: (host: string) => void
   login: (host: string, device?: boolean) => void
   logout: (host: string) => void
-  install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (host: string, t: Updatable, up?: { via?: ToolStatus['via'] }) => void
   setOn?: (host: string, on: boolean) => Promise<unknown>
   open?: string | null
   setOpen?: (host: string | undefined) => void

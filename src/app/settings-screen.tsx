@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { bytes } from '../client/archive-rule.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Installable } from '../install-cmd.ts'
+import type { Updatable } from '../install-cmd.ts'
 import {
   BROWSER_IDS,
   BROWSER_NAMES,
@@ -30,7 +30,7 @@ export function ScreenPage({
 }: {
   client: Pick<Client, 'call'>
   h: HostState
-  install: (t: Installable) => void
+  install: (t: Updatable) => void
 }) {
   const { hs, err, reload, setHost, loading } = useHostSettings(client, h)
   const [st, stErr, recheck] = useStatus(client, h.name, h.connected)

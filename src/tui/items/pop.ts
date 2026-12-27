@@ -106,6 +106,7 @@ export type Pop = { up?: Pop } & (
         | 'add'
         | 'checks'
         | 'host'
+        | 'acpCatalog' // the host popup's: the ACP agents that install there
         | 'usage'
         | 'accounts'
         | 'usageLimit'

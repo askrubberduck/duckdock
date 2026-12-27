@@ -154,7 +154,10 @@ export type ChatViewModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phon
   > & {
     replyEdit: (NonNullable<QuoteActs['editing']> & { k: string }) | null // a reply chip clicked, the composer's it is in
   }
-export type ChatViewActions = Pick<ComposerPaneActions, 'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin'>
+export type ChatViewActions = Pick<
+  ComposerPaneActions,
+  'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin' | 'login'
+>
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
   & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
     install: ToolActs['install']

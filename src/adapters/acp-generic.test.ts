@@ -116,6 +116,11 @@ test.each([
   const l = await module.listModels({ own, cwd: await temp(), env: { FAKE_ACP_AS: as } })
   expect(l.models.map((m) => m.id)).toEqual(ids)
   expect(l.models.find((m) => m.isDefault)?.id).toBe(ids[0])
+  // one that waits for a sign-in says how to: the client's button runs it
+  const due = await module
+    .listModels({ own, cwd: await temp(), env: { FAKE_ACP_FAULT: 'auth' } })
+    .catch((e: Error) => e)
+  expect(due).toMatchObject({ login: ['/bin/agent', 'login'] })
   const c = await chat({ FAKE_ACP_AS: as }, { permission: 'ask' })
   void c.a.send('edit')
   const ask = await until(() => c.got.find((e) => e.type === 'approval_request'))

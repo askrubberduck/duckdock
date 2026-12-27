@@ -1,7 +1,6 @@
 import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { isAgent } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import type { takenBack } from '../../client/attach.ts'
 import { boxesOn } from '../../client/box.ts'
@@ -10,6 +9,7 @@ import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf, type Att } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
 import { agentName } from '../../client/look.ts'
+import { agentGap } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import {
@@ -299,7 +299,7 @@ export function useComposer(m: ComposerModel) {
     const st = peekStatus(cur.host.name),
       shell = isShell(value),
       down = !cur.host.connected,
-      missing = !!st && isAgent(cur.session.agent) && !st.tools[cur.session.agent] // unknown: installed
+      missing = agentGap(cur.session.agent, cur.host.name, st, cur.session.agent) === 'notInstalled' // unknown: installed
     const guard = { shell, sending: isSending(k), down, missing }
     const route = routeSend(value, {
       ...guard,
