@@ -102,7 +102,7 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
   expect(auth(rows()).every((l) => l.startsWith('log in '))).toBe(true)
   const st = await d.mock.call('local', 'host.status', {})
   expect(auth(rows({ host: 'local', tools: [], st }))).toEqual(
-    expect.arrayContaining(['log out Claude Code', 'log in OpenCode', 'log out GitHub']),
+    expect.arrayContaining(['log out Claude Code', 'log in opencode', 'log out GitHub']),
   )
   // a sign-in hostd runs, its popup hidden (esc): its row shows it again
   let shown = 0

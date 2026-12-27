@@ -188,7 +188,8 @@ export function GeneralPage({
           />
           <div className="vstack gap-1">
             <span>
-              <b>duckdock</b> <span className="mono muted">{l.version ?? '…'}</span>
+              <b>duckdock</b> <span className="muted">by askrubberduck</span>{' '}
+              <span className="mono muted">{l.version ?? '…'}</span>
             </span>
             {!isRemote && ( // the Mac's own update (selfUpdate.check)
               <button

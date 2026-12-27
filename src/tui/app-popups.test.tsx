@@ -46,11 +46,11 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
   // the host popup: esc goes back one.
   await toHost()
   await h.keys('Down', 'Down', 'Down')
-  await h.until('log in OpenCode picked', (s) => /│› log in OpenCode\s/.test(s))
+  await h.until('log in opencode picked', (s) => /│› log in opencode\s/.test(s))
   await h.keys('Enter')
   await h.until('the login ask under the host popup', (s) => s.includes('where should its page open?'))
   await h.keys('Escape')
-  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in OpenCode\s/.test(s))
+  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in opencode\s/.test(s))
   h.later(1100)
   await h.keys('Escape')
   await h.until('the palette again', (s) => s.includes('chats · workspaces · actions') && !s.includes('host · local'))

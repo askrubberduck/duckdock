@@ -337,7 +337,7 @@ the makers' brand colours (the human, 2026-12-04). So they get the non-text cont
 |---|---|---|---|---|
 | Claude Code | `--agent-claude` | #d97757 | #d97757 | Claude's starburst |
 | Codex | `--agent-codex` | #3941ff | #7a9dff | OpenAI's knot |
-| OpenCode | `--agent-opencode` | #7a7770 | #8e8b84 | OpenCode's frame |
+| opencode | `--agent-opencode` | #7a7770 | #8e8b84 | opencode's frame |
 | Antigravity | `--agent-antigravity` | #00b95c | #00b95c | Antigravity's arch |
 | Grok | `--agent-grok` | #2b2b2f | #d4d4d8 | Grok's mark |
 
