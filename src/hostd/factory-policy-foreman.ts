@@ -211,11 +211,8 @@ export function specSays(text: string, ks: Kinds): Pick<SpecRow, 'kind' | 'crite
     criteria: JSON.stringify(list.slice(0, SPEC_CRITERIA).map((x) => cut(x, AMEND_CHARS))),
   }
 }
-// What the ticket lacks (ks: the project's kinds).
-export const specLacks = (ks: Kinds, body: string) => {
-  const kind = kindOfBody(body)
-  return { kind: !kind || !Object.hasOwn(ks, kind), criteria: !acceptanceOf(body).length }
-}
+// What the ticket lacks. A kind that the project does not have is the ticket's own word: readOf refuses it.
+export const specLacks = (body: string) => ({ kind: !kindOfBody(body), criteria: !acceptanceOf(body).length })
 export function specBody(body: string, lacks: ReturnType<typeof specLacks>, x: Pick<SpecRow, 'kind' | 'criteria'>) {
   const own = lacks.criteria ? (JSON.parse(x.criteria) as string[]) : []
   return [

@@ -131,6 +131,7 @@ paths:
 
 ## Tickets and the gate
 
+- A ticket whose `Kind:` line names no kind of the project (`Kind: owner`) stays off the line (the human, 2026-12-27).
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket`
   (`src/hostd/factory-foreman.ts`) is the one way the line reads a ticket.
 - Criteria that the foreman wrote (`isDrafted`) wait at the gate for the human: no rule confirms them. A go covers

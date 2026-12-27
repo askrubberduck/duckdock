@@ -198,7 +198,8 @@ export function acceptanceOf(text: string): string[] {
 }
 
 // A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code. None is needed:
-// the foreman says it (factory-foreman.ts), else it is code.
+// the foreman says it (factory-foreman.ts), else it is code. One that is no kind of the project (Kind: owner) is no work
+// for the line: the ticket stays off it (readOf).
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1]
 
 // A blocker's ticket no longer holds its dependent back: done or canceled.
@@ -210,8 +211,8 @@ export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo'
 export const onLineOf = (i?: (Standing & { hold?: unknown; waits?: unknown }) | null) =>
   i && !isOffLine(placeOf(i)) && !atGate(placeOf(i)) ? placeOf(i) : ''
 
-// A red fact that keeps a ticket off the line. Blockers are waited for, a kind is found, and the foreman writes criteria.
-export const stopsReady = (f: FactoryFact) => f.id !== 'blockers' && f.id !== 'kind' && !f.writes
+// A red fact that keeps a ticket off the line. Blockers are waited for, and the foreman writes what the ticket lacks.
+export const stopsReady = (f: FactoryFact) => f.id !== 'blockers' && !f.writes
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
 // the project's; onLine: its key's place on the line, "report", or "" (free); factory: why E8 fails, "" it holds;
 // writes: the project's foreman has a model, which writes the criteria that a ticket lacks.
@@ -231,7 +232,7 @@ export function readyRowOf(
     { id: 'factory', ok: !factory, detail: factory },
     { id: 'open', ok: open, detail: v.ticket.state || v.ticket.category },
     { id: 'criteria', ok: n > 0, detail: String(n), ...(!n && writes && { writes: true as const }) },
-    { id: 'kind', ok: !!kind && kinds.includes(kind), detail: kind ?? '' },
+    { id: 'kind', ok: !!kind && kinds.includes(kind), detail: kind ?? '', ...(!kind && { writes: true as const }) },
     { id: 'blockers', ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(', ') },
     { id: 'line', ok: !onLine, detail: onLine },
     { id: 'epic', ok: !v.children?.length, detail: String(v.children?.length ?? 0) },

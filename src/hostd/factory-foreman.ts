@@ -21,7 +21,7 @@ import {
   type ProjectId,
   type Need,
 } from '../protocol.ts'
-import { draftOf, ticketOpen, type TicketView } from '../tickets.ts'
+import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../tickets.ts'
 import { backendOf } from './decide.ts'
 import {
   FOREMAN_SYSTEM,
@@ -356,11 +356,12 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const v = await cx.ticketOf(project, key)
     if (!v) return null
     const ks = cx.kindsOf(project),
-      lacks = specLacks(ks, v.body),
+      lacks = specLacks(v.body),
       desc = descOf(v),
       at = [project, v.ticket.key.toUpperCase(), desc] as const,
       model = foremanModel(config(project)?.foreman)
-    if (!lacks.kind && !lacks.criteria) return { ...v, desc }
+    const own = kindOfBody(v.body)
+    if ((!lacks.kind && !lacks.criteria) || (own && !Object.hasOwn(ks, own))) return { ...v, desc }
     if (fill && model && ticketOpen(v.ticket) && !v.children?.length && !store.specOn(...at) && !spent(project))
       await writing.run(at.join('\n'), async () => {
         const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman'))

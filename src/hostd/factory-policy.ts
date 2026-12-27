@@ -228,11 +228,6 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
     throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
   return { kind: v, done: ks[v]!.done }
 }
-// A ticket's kind: its Kind line's, when it is one of the project's (ks); else code.
-const kindFrom = (ks: Kinds, body: string) => {
-  const name = kindOfBody(body)
-  return name && Object.hasOwn(ks, name) ? name : 'code'
-}
 // The spec of a run's ticket as its text (body) says it now; what the text leaves out is the run's own, as the foreman
 // wrote it and the human confirmed it.
 export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: string) => {
@@ -244,11 +239,11 @@ export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: st
   )
 }
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
-// is not open, an epic, or it has no criteria: each with what to fix in the
+// is not open, an epic, of a kind that the project does not have, or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).
 export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
   const key = v.ticket.key,
-    kind = kindFrom(ks, v.body),
+    kind = kindOfBody(v.body) ?? 'code',
     own = acceptanceOf(v.body)
   const no = (fact: string, why: string) => Object.assign(new Error(why), { fact })
   if (!ticketOpen(v.ticket))
@@ -257,6 +252,11 @@ export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
       `${key} is ${v.ticket.state || v.ticket.category} in the tracker: only an open ticket goes on the line`,
     )
   if (v.children?.length) throw no('epic', `${key} is an epic: go puts its open tickets on, each on its own`)
+  if (!Object.hasOwn(ks, kind))
+    throw no(
+      'kind',
+      `${key} is of kind "${kind}", which this project does not have (${Object.keys(ks).join(', ')}): change its Kind line, or do it without the line`,
+    )
   if (!own.length)
     throw no(
       'criteria',

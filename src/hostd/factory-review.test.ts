@@ -113,7 +113,7 @@ describe("a reviewer's verdict", () => {
     expect(done.costUsd).toBe(0.75) // the builder's $0.5 and the reviewer's tokens priced
     expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'review', 'pr'])
     await until(() => (prs().length === 2 ? true : null), 10_000, 'the comment')
-    expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-1')
+    expect(prs()[0]).toBe('pr create --draft --fill-verbose --head duckdock/eng-1')
     expect(prs()[1]).toStartWith('pr comment https://github.com/o/r/pull/7 --body duckdock factory review, round 1')
     expect(ghCalls()).toContain('| pass | a test covers it | checked c2 |')
     expect([done.verdict?.pass, done.verdict?.round, done.verdict?.criteria.length]).toEqual([true, 1, 4])
@@ -681,7 +681,7 @@ describe("a reviewer's verdict", () => {
     await expect(answer(c, i)).rejects.toThrow('this round already has its verdict')
     await halt(false)
     await reach('ENG-8', 'pr')
-    expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-8')
+    expect(prs()[0]).toBe('pr create --draft --fill-verbose --head duckdock/eng-8')
     await until(() => (prs().length === 2 ? true : null), 10_000, 'the comment')
     // a halt during the push stops short of the PR
     ghReset()
@@ -700,7 +700,7 @@ describe("a reviewer's verdict", () => {
     expect([(await item('ENG-13')).state, prs()]).toEqual(['review', []])
     await halt(false)
     await reach('ENG-13', 'pr')
-    expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-13')
+    expect(prs()[0]).toBe('pr create --draft --fill-verbose --head duckdock/eng-13')
     await until(() => (prs().length === 2 ? true : null), 10_000, 'the comment')
     unhold()
     // a halt while the PR is made holds its comment

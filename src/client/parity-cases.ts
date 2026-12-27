@@ -386,16 +386,18 @@ export function parityCases(name: string, make: () => Promise<Side>) {
   }
 
   on(
-    'enqueue takes a ticket of an unknown Kind as code, and puts one with no criteria at the gate, not ready, journaled',
+    'enqueue takes a ticket without a Kind as code, and puts one of an unknown Kind or with no criteria at the gate, not ready, journaled',
     async (s) => {
       const l = await s.line(),
         project = l.project
-      await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
+      await l.ticket('ENG-142', '## Acceptance criteria\n- ok')
       const { items } = await s.call('factory.enqueue', { project, key: 'ENG-142' })
       expect(items.map((x) => [placeOf(x), x.kind])).toEqual([['queued', 'code']])
+      await l.ticket('API-88', 'Kind: owner\n\n## Acceptance criteria\n- ok')
+      const own = await gated(s, project, 'API-88', /^not ready: kind: API-88 is of kind "owner"/)
       await l.ticket('API-88', 'Kind: code\n\nNo list.')
       const none = await gated(s, project, 'API-88', /^not ready: criteria: API-88 has no list under/)
-      expect(await rows(s, project, 'API-88')).toEqual([null, none])
+      expect(await rows(s, project, 'API-88')).toEqual([null, own, none])
     },
   )
 

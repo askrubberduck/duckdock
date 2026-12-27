@@ -242,7 +242,7 @@ export interface FactoryReview {
 // from the mapped tracker; detail: the tracker's name, else why not), factory (E8: a trusted [factory] in a git repo;
 // detail: "", else why not), open (E2: todo or started; detail: its state), criteria (E3: a list under the description's
 // "Acceptance criteria" heading; detail: how many), kind (E4: its "Kind: <name>" line names a kind of the project;
-// detail: the name, "" none), blockers (E5: each blocked-by link's ticket done or canceled; detail: the open ones, "KEY
+// detail: the name, "" none: the foreman says it), blockers (E5: each blocked-by link's ticket done or canceled; detail: the open ones, "KEY
 // state" comma-separated; not ready only by these, it is taken in and waits queued, checked again before it starts),
 // line (E6: no item of its key on the line; detail: its state on the line), epic (E7: no tickets under it;
 // detail: how many). writes: red, and the foreman writes them. An unread ticket's row has the first two alone. detail is data: the client words it.

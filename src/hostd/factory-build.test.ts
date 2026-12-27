@@ -72,7 +72,7 @@ describe('enqueue to a PR and its end', () => {
       ticket: 'ENG-1',
       body: a.sends[0]!.slice('duckdock factory: '.length),
     }) // the factory's, its item's ticket named, no failure (DD-167)
-    expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-1'])
+    expect(ghCalls()).toEqual(['pr create --draft --fill-verbose --head duckdock/eng-1'])
     expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'build', 'pr']) // no reviewer, no check: its PR from its build
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
     expect([ws.name, ws.label]).toEqual(['eng-1', 'fix it']) // the ticket's title, without its key
@@ -708,7 +708,7 @@ describe('enqueue to a PR and its end', () => {
     )
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-24' })
     expect((await reach('ENG-24', 'pr')).reason).toBe('https://github.com/o/r/pull/9')
-    expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-24']) // no lookup
+    expect(ghCalls()).toEqual(['pr create --draft --fill-verbose --head duckdock/eng-24']) // no lookup
   })
 
   test("gh names no PR: the item waits for the human with gh's own error", async () => {
@@ -749,7 +749,7 @@ describe('enqueue to a PR and its end', () => {
     expect(chats.find((s) => s.id === it.session)!.owes).toBeUndefined()
     expect(again).toEqual(done)
     expect([done.state, done.reason, waitOf(done, 'push')]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
-    expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-23'])
+    expect(ghCalls()).toEqual(['pr create --draft --fill-verbose --head duckdock/eng-23'])
     expect((await list()).log.filter((l) => l.reason === 'to PR by the human')).toHaveLength(1)
     await expect(to()).rejects.toThrow('ENG-23 is at pr')
   })
