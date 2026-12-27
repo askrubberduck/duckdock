@@ -82,7 +82,7 @@ Settings › Trackers › Agents says how agents reach your tickets:
 With a hub, your client gives the tokens to the hub in Relay and in Sync. A member gets no tokens. It asks the hub, so
 its agents get tickets with no client open. In Relay, an open client answers its agents too.
 
-The hub's [project MCP servers](../README.md#project-mcp-servers) serve its members' chats too. A member's chat calls
+The hub's [project MCP servers](mcp.md#project-mcp-servers) serve its members' chats too. A member's chat calls
 the hub, and the hub runs the server. While the hub is unreachable, such a call fails.
 
 ### Folders of a group (beta)
@@ -105,14 +105,36 @@ that you do not want, on its host. If you delete the folder from the group, its 
 
 ### Updating and restarting hostd
 
+```bash
+brew upgrade --cask askrubberduck/tap/duckdock   # macOS
+brew upgrade askrubberduck/tap/duckdock          # Linux
+```
+
 A packaged client is the app or an installed `duckdock`, not one that runs from source. A packaged client updates an
 older hostd to its own version by itself. If chats or scripts are busy, the client waits until they end. The sidebar
 shows **hostd outdated · restart** meanwhile.
 
-A restart stops running turns and scripts. The chats resume afterwards. To restart hostd in the TUI:
+**Caution:** a restart stops running turns and scripts. The chats resume afterwards. To restart an outdated hostd, use
+the host's menu in the app, or in the TUI:
 
-1. Select a row of that host.
-2. Press **R**.
+1. Quit the app. If it is open, it takes hostd back.
+2. Select a row of that host.
+3. Press **R**.
+
+### Uninstalling
+
+**Caution:** `~/.duckdock` on each host holds its chats, secrets and worktrees. If you delete it, work that you did not
+push is lost. An uninstall keeps this folder.
+
+1. If you turned on remote access, turn it off in Settings › Remote access. This also stops a panel that you moved to a
+   host. `duckdock remote disable` stops only the panel of the machine where you run it.
+2. If you have a hub, run `duckdock host unhub <alias>`.
+3. Run `duckdock host rm <alias>` for each remote host. This erases the shared secrets there, if the host answers.
+   hostd stays on the host.
+4. On each remote host, stop hostd: `kill $(cat ~/.duckdock/hostd.pid)`.
+5. Quit the app. Then run `duckdock host off local`. This stops hostd on this machine.
+6. Run `brew uninstall --cask askrubberduck/tap/duckdock` on macOS, or `brew uninstall askrubberduck/tap/duckdock` on
+   Linux.
 
 ### Installing tools on a host
 
