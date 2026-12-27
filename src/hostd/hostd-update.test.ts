@@ -1,11 +1,13 @@
 // hostd's own update: a client replaces an outdated hostd when it is idle, and leaves a busy one or a newer one.
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { createClient } from '../client/conn.ts'
 import { isKind, type Project, type Session, type Workspace } from '../protocol.ts'
-import { stopHostd } from '../test-hostd.ts'
+import { setEnv, stopHostd } from '../test-hostd.ts'
+import { connectHostd } from './bridge.ts'
+import { lockNow } from './flock.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -36,6 +38,7 @@ async function localClient(home: string, f: (c: ReturnType<typeof createClient>)
 }
 
 test('installed builds: a client leaves a newer hostd alone and replaces an older one', async () => {
+  const saved = process.env.DUCKDOCK_HOME
   const home = await temp()
   const hostd = await oldHostd(home, '1800000000.b')
   // `serve` is the app's client; build ids as --define would bake them.
@@ -65,7 +68,17 @@ test('installed builds: a client leaves a newer hostd alone and replaces an olde
       'the new hostd',
     )
     expect(pid).not.toBe(hostd.pid)
+    // a hostd that still stops holds the lock with its socket gone: the start that lost to it is made again
+    newer.kill()
+    await newer.exited
+    await stopHostd(home)
+    const lock = openSync(join(home, 'hostd.lock'), 'a')
+    await until(() => lockNow(lock), 5000, 'the lock')
+    setTimeout(() => closeSync(lock), 1000)
+    process.env.DUCKDOCK_HOME = home
+    ;(await connectHostd()).destroy()
   } finally {
+    setEnv('DUCKDOCK_HOME', saved)
     older.kill()
     newer?.kill()
     hostd.kill() // the replaced one: afterEach stops the one the pidfile names

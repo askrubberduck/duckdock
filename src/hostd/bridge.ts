@@ -37,10 +37,18 @@ export async function connectHostd(): Promise<Socket> {
   // changes to process.env, so hostd starts with the login shell's PATH rather than fixing its own.
   const env: Record<string, string | undefined> = { ...process.env }
   env.PATH = withUserBin(await loginPath(undefined, undefined, () => (env[PATH_STALE] = '1')))
-  spawn(cmd!, args, { detached: true, stdio: ['ignore', log, log], env }).unref()
+  // Exit 0 before it listens: another hostd holds the lock, one that starts, or one that stops with its socket gone.
+  let lost = false
+  const start = () => {
+    lost = false
+    const p = spawn(cmd!, args, { detached: true, stdio: ['ignore', log, log], env })
+    p.once('exit', (code) => (lost = code === 0)).unref()
+  }
+  start()
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100)
     if ((s = await tryConnect(path))) return s
+    if (lost) start()
   }
   // What this start wrote: its error line (a throw's stack ends in "at …" lines), else its last line.
   const lines = readFileSync(logPath)
