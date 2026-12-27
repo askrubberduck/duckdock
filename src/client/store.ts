@@ -521,6 +521,13 @@ export function returnable(evs: SessionEvent[]) {
       e.type === 'assistant_text' && !e.parent && e.seq > from && e.seq < end.seq,
   )
 }
+// The newest live main-thread assistant reply text (skips rewound events and subagents).
+export function lastAssistantText(evs: SessionEvent[]) {
+  return liveEvents(evs).findLast(
+    (e): e is Extract<SessionEvent, { type: 'assistant_text' }> =>
+      e.type === 'assistant_text' && !e.parent && !!e.text.trim(),
+  )?.text
+}
 // A subagent's task and, once it ended, its report (its call's latest result: a background one's first result is
 // claude's launch note, its report comes as a second): the quote a subchat that continues it starts with.
 export function subagentBrief(evs: SessionEvent[], a: BgTask) {
@@ -659,13 +666,13 @@ export const canResume = (host: Pick<HostState, 'connected'>, s: Pick<Session, '
   !!s.limit && host.connected && settled(s.status) && !s.limit.resuming
 // The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !),
 // less except. The count of "other chats waiting" is this list (app, TUI).
-export function waitingAfter(from: Key | null | undefined, except?: Key) {
+export function waitingAfter(from: Key | null | undefined, except?: Key | null) {
   const all = rows(),
     i = all.findIndex((x) => x.key === from)
   return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.key !== except && waits(x.session))
 }
 // Unread non-archived chats, in row order round from the one after from, less except.
-export function unreadAfter(from: Key | null | undefined, except?: Key) {
+export function unreadAfter(from: Key | null | undefined, except?: Key | null) {
   const all = rows(),
     i = all.findIndex((x) => x.key === from)
   return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter(

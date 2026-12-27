@@ -640,11 +640,11 @@ export function chatActs(deps: ChatDeps) {
   })
   const busy = (r: Row) => midTurn(r.session.status)
   function nextWaiting() {
-    const r = waitingAfter(state.selected).find((x) => x.key !== state.selected)
+    const r = waitingAfter(state.selected, state.selected)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
   function nextUnread() {
-    const r = unreadAfter(state.selected).find((x) => x.key !== state.selected)
+    const r = unreadAfter(state.selected, state.selected)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))

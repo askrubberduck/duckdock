@@ -106,7 +106,6 @@ export function navActs(m: NavActsModel) {
     changesTab: () => (w ? focusOn('changes') : false),
     scriptsTab: () => (w ? focusOn('scripts') : false),
     next: () => cycle(),
-    prev: () => cycle(),
     down: () => move(1),
     up: () => move(-1),
     scrollDown: () => scrollMain(Math.max(1, lines >> 1)),

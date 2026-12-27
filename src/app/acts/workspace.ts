@@ -59,21 +59,25 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
   }
 
 type NavEntry = { host: string; wsId: string; sessionId?: string }
-const navStack: NavEntry[] = []
-let navAt = -1
-let navJumping = false
-
-const pushNav = (e: NavEntry) => {
-  if (navJumping) return
-  const cur = navStack[navAt]
-  if (cur && cur.host === e.host && cur.wsId === e.wsId && cur.sessionId === e.sessionId) return
-  navStack.splice(navAt + 1)
-  navStack.push(e)
-  if (navStack.length > 50) navStack.shift()
-  navAt = navStack.length - 1
+type NavHistory = { stack: NavEntry[]; at: number; jumping: boolean }
+const navByClient = new WeakMap<WsClient, NavHistory>()
+const navOf = (c: WsClient): NavHistory => {
+  let h = navByClient.get(c)
+  if (!h) navByClient.set(c, (h = { stack: [], at: -1, jumping: false }))
+  return h
 }
 
 export function workspaceActs(deps: WorkspaceDeps) {
+  const nav = navOf(deps.client)
+  const pushNav = (e: NavEntry) => {
+    if (nav.jumping) return
+    const cur = nav.stack[nav.at]
+    if (cur && cur.host === e.host && cur.wsId === e.wsId && cur.sessionId === e.sessionId) return
+    nav.stack.splice(nav.at + 1)
+    nav.stack.push(e)
+    if (nav.stack.length > 50) nav.stack.shift()
+    nav.at = nav.stack.length - 1
+  }
   const hostOf = (host: string) => state.hosts.find((h) => h.name === host)
   // A task's worktree (a branch or a PR that it holds) opens its task, on that repository.
   function pickWs(host: string, id: string) {
@@ -311,18 +315,24 @@ export function workspaceActs(deps: WorkspaceDeps) {
   const editGroup = (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) =>
     shelfOp({ t: 'group.edit', id, ...p })
   const goNav = (d: -1 | 1) => {
-    const next = navAt + d
-    if (next < 0 || next >= navStack.length) return
-    const e = navStack[next]!
-    navAt = next
-    navJumping = true
-    try {
+    let next = nav.at + d
+    while (next >= 0 && next < nav.stack.length) {
+      const e = nav.stack[next]!
       const h = hostOf(e.host)
-      const s = e.sessionId ? h?.sessions.find((x) => x.id === e.sessionId) : undefined
-      if (s) pickChat(e.host, s)
-      else pickWs(e.host, e.wsId)
-    } finally {
-      navJumping = false
+      const w = h?.workspaces.find((x) => x.id === e.wsId && !x.archivedAt)
+      const s = e.sessionId ? h?.sessions.find((x) => x.id === e.sessionId && !x.archivedAt) : undefined
+      if (s || w) {
+        nav.at = next
+        nav.jumping = true
+        try {
+          if (s) pickChat(e.host, s)
+          else pickWs(e.host, e.wsId)
+        } finally {
+          nav.jumping = false
+        }
+        return
+      }
+      next += d
     }
   }
   const navBack = () => goNav(-1)

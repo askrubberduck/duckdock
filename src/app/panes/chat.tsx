@@ -524,7 +524,6 @@ export const chatBody = (
                                   status={cur.session.status}
                                   ws={lane && lane.pin.title === wsLabel(wsRow!.ws) ? '' : wsLabel(wsRow!.ws)}
                                   dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                                  approve={approve}
                                   changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
                                   link={chatLink}
                                   from={cur.session.handoffFrom}
@@ -541,7 +540,6 @@ export const chatBody = (
                                       download(call, cur.host.name, r.token),
                                     )
                                   }
-                                  strip={pending?.id}
                                   quote={quote}
                                   hidden={!!overlay && overlay.k !== 'usage'}
                                   beside={beside}

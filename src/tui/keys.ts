@@ -184,7 +184,6 @@ export const KEYS: Binding[] = [
   { id: 'search', ctx: ['chats', 'global'], keys: ['ctrl+f'], label: 'tui.k.search', desc: 'tui.d.search' },
   // tab: between the workspaces list and the main view (the composer, or the changes' or scripts' list).
   { id: 'next', ctx: ['chats', 'global'], keys: ['tab'], label: 'tui.k.next', footer: true },
-  { id: 'prev', ctx: LISTS, keys: ['shift+tab'], label: 'tui.k.prev' },
   // Straight to a tab (^d in the composer only with nothing typed: else it deletes).
   { id: 'changesTab', ctx: G, keys: ['ctrl+d'], label: 'tui.p.changes', desc: 'tui.d.changesTab' },
   { id: 'scriptsTab', ctx: G, keys: ['ctrl+s'], label: 'tui.p.scripts', desc: 'tui.d.scriptsTab' },
@@ -193,23 +192,13 @@ export const KEYS: Binding[] = [
   { id: 'scrollDown', ctx: ['main', 'global'], keys: ['J', 'pagedown'], label: 'tui.k.scrollDown', footer: true },
   { id: 'scrollUp', ctx: ['main', 'global'], keys: ['K', 'pageup'], label: 'tui.k.scrollUp', footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
-  { id: 'top', ctx: ['main', 'chats'], keys: ['g', 'home', 'meta+g'], label: 'tui.k.top', desc: 'tui.d.top' },
-  {
-    id: 'bottom',
-    ctx: ['main', 'chats'],
-    keys: ['G', 'end', 'meta+G', 'meta+shift+g'],
-    label: 'tui.k.bottom',
-    desc: 'tui.d.bottom',
-  },
+  { id: 'top', ctx: ['main'], keys: ['g', 'home'], label: 'tui.k.top', desc: 'tui.d.top' },
+  { id: 'top', ctx: ['chats'], keys: ['meta+g'], label: 'tui.k.top', desc: 'tui.d.top' },
+  { id: 'bottom', ctx: ['main'], keys: ['G', 'end'], label: 'tui.k.bottom', desc: 'tui.d.bottom' },
+  { id: 'bottom', ctx: ['chats'], keys: ['meta+G'], label: 'tui.k.bottom', desc: 'tui.d.bottom' },
   { id: 'viewMain', ctx: ['chats', 'changes', 'scripts'], keys: ['meta+v'], label: 'tui.k.viewMain' },
-  {
-    id: 'nextUnread',
-    ctx: ['chats', 'ws', 'global'],
-    keys: ['meta+u', 'u'],
-    show: 'M-u',
-    label: 'tui.k.nextUnread',
-    desc: 'tui.d.nextUnread',
-  },
+  { id: 'nextUnread', ctx: ['chats', 'global'], keys: ['meta+u'], label: 'tui.k.nextUnread', desc: 'tui.d.nextUnread' },
+  { id: 'nextUnread', ctx: ['ws'], keys: ['u'], label: 'tui.k.nextUnread', desc: 'tui.d.nextUnread' },
   // From a list: back to the composer.
   { id: 'back', ctx: G, keys: ['escape'], label: 'tui.k.back' },
   { id: 'log', ctx: G, keys: [], label: 'tui.k.log', desc: 'tui.d.log' }, // the palette's activity row, /log
@@ -311,7 +300,15 @@ export function latin(c: string) {
 export function keyId(k: KeyLike): string {
   if (k.ctrl) return `ctrl+${k.name > '\x7f' ? latin(k.name) : k.name}` // kitty names it by the layout
   // kitty's alternate keys: alt+shift+1 is named "1" with "!" as its text; the text is the key (M-! not M-1)
-  if (k.meta) return `meta+${k.shift && k.sequence.length === 1 && k.sequence > ' ' ? latin(k.sequence) : k.name}`
+  if (k.meta) {
+    const ch =
+      k.shift && k.sequence.length === 1 && k.sequence > ' '
+        ? latin(k.sequence)
+        : k.shift && k.name.length === 1
+          ? latin(k.name).toUpperCase()
+          : k.name
+    return `meta+${ch}`
+  }
   // esc then a punctuation key (alt+! M-[ in most terminals) comes unnamed
   if (!k.name && k.sequence.length === 2 && k.sequence[0] === '\x1b' && k.sequence[1]! > ' ')
     return `meta+${latin(k.sequence[1]!)}`

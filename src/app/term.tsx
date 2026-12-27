@@ -20,8 +20,8 @@ import { prefs } from './prefs.ts'
 import { underKeyboard } from './term-keyboard.ts'
 import { panelText, TermPanel } from './term-panel.tsx'
 import { touchScroll } from './term-touch.ts'
+import { FindBar } from './ui/find-bar.tsx'
 import { Icon } from './ui/icons.tsx'
-import { IconButton } from './ui/ui.tsx'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
@@ -171,45 +171,15 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
     else search.findPrevious(val, o)
   }
   return (
-    <div className="term-find">
-      <input
-        autoFocus
-        className="input mono"
-        value={q}
-        aria-label={t('term.find')}
-        placeholder={t('term.find')}
-        onChange={(e) => (setQ(e.target.value), go(e.target.value, false, true))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') go(q, e.shiftKey)
-          else if (e.key === 'Escape') close()
-          else return
-          e.preventDefault()
-          e.stopPropagation()
-        }}
-      />
-      {q && (
-        <span className="muted mono">
-          {at.i >= 0 ? t('term.found', { i: at.i + 1, n: at.n }) : t('term.found', { i: 0, n: 0 })}
-        </span>
-      )}
-      <IconButton
-        icon="arrowUp"
-        label={t('nav.prev')}
-        disabled={!q || !at.n}
-        onClick={() => go(q, false)}
-      />
-      <IconButton
-        icon="arrowDown"
-        label={t('nav.next')}
-        disabled={!q || !at.n}
-        onClick={() => go(q, true)}
-      />
-      <IconButton
-        icon="x"
-        label={t('settings.close')}
-        onClick={close}
-      />
-    </div>
+    <FindBar
+      autoFocus
+      value={q}
+      placeholder={t('term.find')}
+      onChange={(v) => (setQ(v), go(v, false, true))}
+      step={(d) => go(q, d > 0)}
+      count={at}
+      onClose={close}
+    />
   )
 }
 

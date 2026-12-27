@@ -193,14 +193,18 @@ export function Conflict({
         >
           <span className="grow">
             <b className="mono">{v.host}</b>{' '}
-            {got.files?.[i] && <span className="xs muted">{fileFacts(got.files[i])}</span>}
+            {got.files?.[i] ? (
+              <span className="xs muted">{fileFacts(got.files[i])}</span>
+            ) : (
+              can && !got.err && <span className="xs muted">{t('common.loading')}</span>
+            )}
           </span>
           {!!v.goes.length && (
             <button
               type="button"
               className="btn ghost sm"
               aria-label={`${t('folders.keep')}: ${v.host}`}
-              disabled={s.busy}
+              disabled={s.busy || (can && !got.files && !got.err)}
               onClick={() => void s.go(() => keep(v))}
             >
               {t('folders.keep')}

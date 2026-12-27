@@ -105,7 +105,6 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
       status: 'working',
       ws: 'w',
       dir: '/tmp',
-      approve: noop,
       changes: noop,
       link: () => ({ title: '' }),
       image: async () => ({ mime: 'image/png', data: '' }),

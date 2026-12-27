@@ -116,7 +116,6 @@ async function render() {
       status: 'needs-approval',
       ws: 'w',
       dir: '/w',
-      approve: () => {},
       changes: () => {},
       link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),

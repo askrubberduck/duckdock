@@ -50,7 +50,6 @@ const chat = (events: SessionEvent[], asking?: Session['asking']) =>
       status: 'idle',
       ws: 'w',
       dir: '/w',
-      approve: () => {},
       changes: () => {},
       link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),

@@ -18,7 +18,7 @@ import {
   planOf,
   ticketEditOf,
 } from '../client/tools.ts'
-import type { Ev, Tool } from '../client/transcript.ts'
+import type { Ev } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
@@ -344,26 +344,6 @@ function PlanButtons({ act, handOff, hosts }: PlanOf) {
         <kbd>n</kbd>
       </button>
     </>
-  )
-}
-
-// One of several pending approvals in the transcript; the latest one is the strip above the composer.
-export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
-  return (
-    <Decision
-      tag={t('ap.tagApproval')}
-      title={approvalQuestion(x.ask!)}
-      actions={
-        <AskButtons
-          key={x.ask!.id}
-          ask={x.ask!}
-          approve={approve}
-        />
-      }
-    >
-      {x.ask!.review && <span className="xs muted">{reviewText(x.ask!.review)}</span>}
-      <AskPreview ask={x.ask!} />
-    </Decision>
   )
 }
 

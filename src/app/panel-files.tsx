@@ -12,6 +12,7 @@ import type { Artifact, ArtifactThread, Workspace } from '../protocol.ts'
 import type { TabFile } from './file-view.tsx'
 import { Link } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
+import { FindBar } from './ui/find-bar.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { Empty, Loading } from './ui/ui.tsx'
@@ -241,17 +242,11 @@ export function Files({
   return (
     <div className="files">
       {list && list.files.length > 0 && (
-        <div className="panel-filter">
-          <input
-            className="input mono"
-            type="search"
-            value={q}
-            placeholder={t('filter.files')}
-            aria-label={t('filter.files')}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))}
-          />
-        </div>
+        <FindBar
+          value={q}
+          onChange={setQ}
+          placeholder={t('filter.files')}
+        />
       )}
       {!list ? (
         <Loading />

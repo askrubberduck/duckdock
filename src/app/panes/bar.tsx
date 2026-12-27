@@ -27,7 +27,6 @@ import { DraftMark, hostSt, MarkGlyph } from '../marks.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { PhoneChatSheet } from '../phone-chats.tsx'
 import { PrBadge } from '../pr-parts.tsx'
-import { prefs, setPrefs } from '../prefs.ts'
 import { TrustIcon } from '../settings-project.tsx'
 import { Rename } from '../side-row.tsx'
 import { copy } from '../tauri.ts'
@@ -54,7 +53,15 @@ export type BarModel = {
   thePr: PullRequest | undefined
   chatHere?: boolean // a group's row (layout/main-area.tsx): its chats and new chat only in the chat's group
   // the group's dock terminals, its panel and dock tabs (panel: no icon), a chat's children moved out (mark: ⑂ or ◇)
-  terms?: { pane: string; title: ReactNode; mark?: string; panel?: boolean; run?: boolean; close?: () => void }[]
+  terms?: {
+    pane: string
+    title: ReactNode
+    mark?: string
+    panel?: boolean
+    run?: boolean
+    close?: () => void
+    rename?: (v: string) => void
+  }[]
   add?: ReactNode // after its tabs, out of their scroll: a dock group's new terminal (layout/main-area.tsx)
   order?: string[] // the group's panes in their tab order (pinned chats first)
   over?: { to: string; after: boolean } | null // the tab a dragged pane would drop beside (usePanes over)
@@ -83,8 +90,6 @@ export type BarActions = {
   back?: () => void // a phone's head: back to the chat from the right pane
 }
 
-const WIDTHS = ['narrow', 'medium', 'full'] as const
-const WIDTH_ICON = { narrow: 'widthNarrow', medium: 'widthMedium', full: 'widthFull' } as const
 type PhoneTab = 'chat' | 'changes' | 'panel' | 'run' | 'screen'
 // Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
 const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
@@ -273,14 +278,6 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
               host={wsRow.host.name}
               ws={wsRow.ws.id}
               done={(s) => pickChat(wsRow.host.name, s)}
-            />
-          )}
-          {/* the chat column's width (Settings › Appearance), one step a click */}
-          {!phone && (
-            <IconButton
-              icon={WIDTH_ICON[prefs().chatWidth]}
-              label={`${t('settings.app.chatWidth')}: ${t(`bar.width.${prefs().chatWidth}`)}`}
-              onClick={() => setPrefs({ chatWidth: WIDTHS[(WIDTHS.indexOf(prefs().chatWidth) + 1) % WIDTHS.length]! })}
             />
           )}
           {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
@@ -544,24 +541,35 @@ export const tabRow = (
           ]),
         ...terms.map((x): [string, ReactNode] => [
           x.pane,
-          <Tab
-            key={x.pane}
-            on={view === x.pane}
-            onClick={() => setView(x.pane)}
-            close={x.close}
-            closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
-            {...more(x.pane, x.run)}
-          >
-            {x.panel ? null : x.mark ? (
-              <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
-            ) : (
-              <Icon
-                name="terminal"
-                size={14}
-              />
-            )}
-            {x.title}
-          </Tab>,
+          renaming === x.pane && x.rename ? (
+            <Rename
+              key={x.pane}
+              value={typeof x.title === 'string' ? x.title : ''}
+              label={t('term.rename')}
+              done={() => setRenaming(null)}
+              save={async (v) => x.rename!(v)}
+            />
+          ) : (
+            <Tab
+              key={x.pane}
+              on={view === x.pane}
+              onClick={() => setView(x.pane)}
+              onDoubleClick={() => x.rename && setRenaming(x.pane)}
+              close={x.close}
+              closeLabel={t(x.mark || x.panel ? 'tab.close' : 'term.end')}
+              {...more(x.pane, x.run)}
+            >
+              {x.panel ? null : x.mark ? (
+                <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
+              ) : (
+                <Icon
+                  name="terminal"
+                  size={14}
+                />
+              )}
+              {x.title}
+            </Tab>
+          ),
         ]),
       ]
         // one order, the group's, which a drag sets; pinned chats first. A tab out of that order (one moved to the
@@ -677,13 +685,6 @@ function WsSummaryCrumb({
         >
           <div className="spread items-start">
             <b className="ws-pop-title">{wsLabel(ws)}</b>
-            <MenuButton
-              className="icon-btn"
-              label={t('bar.wsActions')}
-              items={() => wsMenu(wsRow.host, ws)}
-            >
-              <Icon name="more" />
-            </MenuButton>
           </div>
           <div className="ctx-sec first">
             {project && (

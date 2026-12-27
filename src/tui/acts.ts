@@ -183,6 +183,7 @@ export function acts(m: ActsModel) {
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
     && (b.id !== 'run' || (!!cur && boxesOn(cur.session)))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
+    && (b.id !== 'planMode' || (!!cur && traitsOf(cur.session.agent).plan))
     && (b.id !== 'remote' || (!!cur && traitsOf(cur.session.agent).remote))
     && (b.id === 'approvals'
       ? !!next()
