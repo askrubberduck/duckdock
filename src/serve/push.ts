@@ -134,10 +134,10 @@ export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 
       .filter((h) => h.connected)
       .map((h) =>
         Promise.race([
-          client.call(h.name, 'factory.counts', {}).then(
-            (r) => void answered.set(h.name, needsYou(r)),
-            () => {},
-          ),
+          client
+            .call(h.name, 'factory.counts', {})
+            .then((r) => void answered.set(h.name, needsYou(r)))
+            .catch(() => {}), // one of another build may not read either
           cap,
         ]),
       ),

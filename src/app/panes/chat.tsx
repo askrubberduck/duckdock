@@ -55,6 +55,7 @@ import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { Boundary } from '../ui/ui.tsx'
+import { LinkBanner } from './link-banner.tsx'
 import { NativePane } from './native-pane.tsx'
 import { mainPane, type PanelTab } from './registry.tsx'
 function UsageLimitStrip({
@@ -212,22 +213,7 @@ export const windowBanners = (
   { restoreWs }: Pick<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
-    {!client.connected() && (
-      <div
-        className="banner warn flat"
-        role="status"
-      >
-        <span className="grow">{t('bar.disconnected')}</span>
-        {isRemote && (
-          <button
-            className="btn sm"
-            onClick={() => void client.reconnect()}
-          >
-            {t('menu.reconnect')}
-          </button>
-        )}
-      </div>
-    )}
+    {!client.connected() && <LinkBanner client={client} />}
     {client.connected() && hostDown && (
       <div
         className="banner warn flat host-down"

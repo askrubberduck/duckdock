@@ -15,6 +15,7 @@ import { qr } from '../app/qr.ts'
 import type { WayId } from '../client/prefs.ts'
 import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
 import { createWsClient } from '../client/ws.ts'
+import { ALIVE } from '../protocol.ts'
 import type { RtcAsk } from '../serve-schema.ts'
 import { until } from '../test-hostd.ts'
 import { openDevices } from './devices.ts'
@@ -211,12 +212,16 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   expect(inflated).toHaveBeenCalled()
   inflated.mockRestore()
   raw.close()
+  const doc = Object.assign(new EventTarget(), { hidden: false }),
+    show = (on: boolean) => ((doc.hidden = !on), doc.dispatchEvent(new Event('visibilitychange')))
+  let hang = false
+  ;(globalThis as { document?: unknown }).document = doc
   const c = createWsClient('', {
     token,
     revoked: () => (revoked = true),
     paired: async () => true,
     up: () => ups++,
-    socket: () => (sock = rtcSocket(machine, token, () => {})),
+    socket: () => (sock = hang ? ({ close() {} } as SocketLike) : rtcSocket(machine, token, () => {})),
   })
   await c.ready
   const host = await until(() => c.hosts().find((h) => h.connected)?.name, 5000, 'a host')
@@ -224,6 +229,19 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   sock!.close()
   await until(() => ups === 2, 10_000, 'the reconnect')
   expect(await c.call(host, 'project.list', {})).toBeArray()
+  // A phone that slept: its socket looks open and is dead, or a try hangs since before it. Back, it connects anew.
+  const { pingMs } = ALIVE
+  ALIVE.pingMs = -5000 // any silence is a sleep
+  show(false)
+  hang = true
+  show(true)
+  expect([c.connected(), c.link.state()]).toEqual([false, 'connecting'])
+  hang = false
+  show(true)
+  await until(() => ups === 3, 10_000, 'the reconnect after a sleep')
+  expect(await c.call(host, 'project.list', {})).toBeArray()
+  ALIVE.pingMs = pingMs
+  delete (globalThis as { document?: unknown }).document
 
   // The static page, opened with links in its address.
   const kept = new Map([['duckdock.machine', JSON.stringify({ ...machine, token, name: 'mac', version: '' })]])

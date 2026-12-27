@@ -1,7 +1,7 @@
 import type { ClipboardFiles } from '../client-schema.ts'
 import { t } from '../i18n/index.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
-// A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
+// Its socket is link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
@@ -26,6 +26,7 @@ import type { LocalAtt } from './clip-files.ts'
 import type { CheckStep } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
 import type { Batch } from './journal.ts'
+import { createLink } from './link.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links, WayId } from './prefs.ts'
@@ -52,8 +53,6 @@ export interface Pty {
 // serve is down (disconnected): changes.tsx skips these quietly; the store folds their notices into its standing one.
 export const offline = () => new HostError('disconnected', t('bar.offline'))
 
-export const wsLimits = { retryMs: 250 } // the reconnect backoff's start
-
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol, or socket: rtc-socket.ts's); revoked: its device was revoked,
 // no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
 // remote.up: each time a paired device's socket opens (the first time and every reconnect).
@@ -67,16 +66,10 @@ export function createWsClient(
     socket?: () => SocketLike
   },
 ) {
-  let sock: SocketLike | null = null
   let hosts: HostState[] = []
   let archive: Record<string, ArchiveStatus> = {} // serve's last archive update
   let root = '' // its archive's root dir there
   let id = 0
-  let stopped = false
-  let delay = wsLimits.retryMs
-  let upAt = 0 // when the socket opened
-  let flapped = false // the last socket closed within 1 s of opening: counts as a failed attempt
-  let reconnecting: Promise<void> | null = null
   let log = (_: string) => {}
   const checks = new Map<number, (s: CheckStep) => void>() // by its id: a check's frames never reach another's
   let checkId = 0
@@ -92,18 +85,18 @@ export function createWsClient(
     }
   >()
   const screens = new Map<number, { onData: (b: Uint8Array) => void; onExit: () => void }>()
-  const send = (m: ToServe) => sock?.send(JSON.stringify(m))
+  const send = (m: ToServe) => link.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
   const rpc = <R>(m: Req) =>
     new Promise<R>((res, rej) => {
-      if (!sock) return rej(offline())
+      if (link.state() !== 'up') return rej(offline())
       pending.set(++id, { res: (r) => res(r as R), rej })
       send({ ...m, id } as ToServe)
     })
 
   let seq = 0 // the last host-state frame's (wire.ts)
   const passed = (m: FromServe): m is Extract<FromServe, { type: Passthrough }> => 'type' in m && passes(m.type)
-  const onMessage = (ws: SocketLike, e: MessageEvent) => {
+  const onMessage = (e: MessageEvent) => {
     if (e.data instanceof ArrayBuffer) {
       const { pty, data } = readPtyFrame(new Uint8Array(e.data))
       return void (ptys.get(pty) ?? screens.get(pty))?.onData(data)
@@ -130,7 +123,7 @@ export function createWsClient(
       emit({ type: 'hosts' })
     } else if (m.type === 'host' || m.type === 'row') {
       // A frame lost on the way (serve dropped a send): the reconnect's snapshot mends it. Till then all are off by one.
-      if (m.seq !== seq + 1) return void ws.close()
+      if (m.seq !== seq + 1) return link.lost()
       seq = m.seq
       if (m.type === 'row') {
         hosts = hosts.map((h) => (h.name === m.host ? applyRow(h, m.change) : h))
@@ -169,71 +162,33 @@ export function createWsClient(
     }
   }
 
-  const open = () =>
-    new Promise<void>((res, rej) => {
-      const ws: SocketLike = remote?.socket?.() ?? new WebSocket(url, remote && [PROTOCOL, remote.token])
-      ws.binaryType = 'arraybuffer'
-      ws.onmessage = (e) => onMessage(ws, e)
-      // Given up while it was opening.
-      ws.onopen = () => (stopped ? ws.close() : ((sock = ws), (upAt = Date.now()), res(), remote?.up?.()))
-      ws.onclose = (e) => {
-        if (sock !== ws) {
-          // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its
-          // socket was down (a suspended PWA) asks whether it still pairs, else it would retry into a 403 forever.
-          if (remote)
-            void remote.paired().then(
-              (ok) => !ok && !stopped && ((stopped = true), remote.revoked()),
-              () => {},
-            )
-          return rej(new Error(`cannot connect to ${url}`))
-        }
-        sock = null
-        for (const p of pending.values()) p.rej(offline())
-        pending.clear()
-        for (const [pty, p] of ptys) (p.onExit(-1, 'offline'), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
-        ptys.clear()
-        screens.forEach((s) => s.onExit()) // serve closes them with the socket
-        screens.clear()
-        hosts = hosts.map((h) => ({ ...h, connected: false }))
-        emit({ type: 'hosts' })
-        if (remote && e.code === REVOKED.code) return void ((stopped = true), remote.revoked())
-        flapped = Date.now() - upAt < 1000
-        if (!flapped) delay = wsLimits.retryMs
-        if (!stopped) void reconnect()
-      }
-    })
-
-  let skip: (() => void) | null = null // the backoff's wait, cut short
-  const backoff = async () => {
-    await new Promise<void>((r) => {
-      const tm = setTimeout(r, delay)
-      skip = () => (clearTimeout(tm), r())
-    })
-    skip = null
-    delay = Math.min(delay * 2, 5000)
-  }
-  // A paired device's page back (the phone woke, its network returned): the next try now, not after the backoff's wait.
-  // stopped: revoked; it does not retry by itself.
-  const wake = () => {
-    if (sock || stopped || document.hidden) return
-    delay = wsLimits.retryMs
-    skip ? skip() : void reconnect()
-  }
-  if (remote && typeof document !== 'undefined')
-    (document.addEventListener('visibilitychange', wake), addEventListener('online', wake))
-  const reconnect = () =>
-    (reconnecting ??= (async () => {
-      stopped = false
-      if (!sock && flapped) await backoff()
-      flapped = false
-      while (!sock && !stopped) await open().catch(backoff)
-    })().finally(() => {
-      reconnecting = null
-      if (!sock && !stopped) void reconnect() // dropped again meanwhile: its onclose found us still busy
-    }))
+  const link = createLink({
+    open: () => remote?.socket?.() ?? new WebSocket(url, remote && [PROTOCOL, remote.token]),
+    sleeps: !!remote,
+    up: () => remote?.up?.(),
+    frame: onMessage,
+    // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its
+    // socket was down (a suspended PWA) asks whether it still pairs, else it would retry into a 403 forever.
+    failed: () =>
+      void remote?.paired().then(
+        (ok) => !ok && !link.stopped() && (link.stop(), remote.revoked()),
+        () => {},
+      ),
+    down(code) {
+      for (const p of pending.values()) p.rej(offline())
+      pending.clear()
+      for (const [pty, p] of ptys) (p.onExit(-1, 'offline'), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
+      ptys.clear()
+      screens.forEach((s) => s.onExit()) // serve closes them with the socket
+      screens.clear()
+      hosts = hosts.map((h) => ({ ...h, connected: false }))
+      emit({ type: 'hosts' })
+      if (remote && code === REVOKED.code) (link.stop(), remote.revoked())
+    },
+  })
 
   const client = {
-    ready: open(), // first connection; rejects (no retry) if serve refuses it
+    ready: link.ready, // first connection; rejects (no retry) if serve refuses it
     hosts: () => hosts,
     archive: () => archive,
     archiveRoot: () => root,
@@ -452,12 +407,10 @@ export function createWsClient(
       unsubscribe: (): Promise<unknown> => rpc({ op: 'push.unsubscribe' }),
     },
     here: (on: boolean): Promise<unknown> => rpc({ op: 'here', on }),
-    reconnect,
-    connected: () => sock !== null,
-    disconnect() {
-      stopped = true
-      sock?.close()
-    },
+    reconnect: link.retry,
+    connected: () => link.state() === 'up',
+    link: { state: link.state, on: link.on },
+    disconnect: link.stop,
   }
   return client satisfies Client
 }

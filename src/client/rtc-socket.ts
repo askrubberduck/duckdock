@@ -5,7 +5,7 @@ import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, SCREEN_CHANNEL, ty
 
 export type Machine = { fingerprint: string; port: number; addrs: string[] }
 
-const OPEN_MS = 10_000 // as the machine gives a page (rtc.ts loginMs)
+const OPEN_MS = 10_000 // for the channel to open, and for each answer; as the machine gives a page (rtc.ts loginMs)
 const HIGH = 1 << 20 // what the channel holds before more is given to it
 
 // lost: called once the connection is gone, unless closed from here.
@@ -52,7 +52,8 @@ async function link(m: Machine): Promise<Link> {
     ask: (q) =>
       new Promise((ok, no) => {
         if (ch.readyState !== 'open') return no(new Error('the machine closed the connection'))
-        waiting.push((t) => (t instanceof Error ? no(t) : ok(t)))
+        const late = setTimeout(() => (close(), no(new Error('no answer from the machine'))), OPEN_MS)
+        waiting.push((t) => (clearTimeout(late), t instanceof Error ? no(t) : ok(t)))
         ch.send(control(q))
       }),
   }
