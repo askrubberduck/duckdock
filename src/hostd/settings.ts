@@ -2,7 +2,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
-import { keepWarmDefault, traitsOf } from '../agents.ts'
+import { isAgent, keepWarmDefault, traitsOf } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { type ForgeCx, forgeOf } from '../forges.ts'
 import {
@@ -20,6 +20,7 @@ import {
   type AgentKind,
   type DockSettings,
   type HostSettings,
+  type OwnAgent,
   type McpLayer,
   type KitRef,
   type Notifications,
@@ -39,7 +40,7 @@ import {
   screenSettings,
   VIEWS_OFF,
 } from '../protocol.ts'
-import { agentSettingsOf } from '../protocol/host.ts'
+import { agentOffText, agentSettingsOf } from '../protocol/host.ts'
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
@@ -85,6 +86,13 @@ export { readProjectFile }
 // session's as its status changing): a row whose derived fields alone moved (Session.replySeq, activeAt, said).
 export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M], clients?: boolean) => void
 
+// What runs an agent: its settings path (none: hostd's PATH lookup), or an ACP agent's command, which its entry alone has.
+const exeOf = (h: HostSettings, a: AgentId): { binary?: string; own?: OwnAgent } => {
+  const s = agentSettingsOf(h, a)
+  if (isAgent(a)) return { binary: s?.binary }
+  if (!s?.command) throw new HostError('refused', agentOffText(a))
+  return { own: { name: s.name ?? a, command: s.command } }
+}
 const isTrusted = (l: { mode: TrustMode; trust: Trust }) => l.mode !== 'unsafe' && l.trust.state === 'trusted'
 
 // AgentSettings.compactAt in tokens; full: above any window, and the agent caps it at the model's.
@@ -432,7 +440,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         }),
         used,
       ),
-      binary: ag.binary,
+      ...exeOf(l.host, a),
       model: s.model,
       effort: s.effort,
       ...(s.fast && { fast: true }),
@@ -889,13 +897,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const used: Record<string, string> = {}
       return {
         env: secrets.resolve(envOver({ shared: shared().env, host: h, agent: a }), used),
-        binary: agentSettingsOf(h, a)?.binary,
+        ...exeOf(h, a),
         secrets: used,
         trusted: false,
       }
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
-    exe: (a: AgentId) => agentSettingsOf(host(), a)?.binary ?? which(traitsOf(a).exe) ?? undefined,
+    exe: (a: AgentId) =>
+      agentSettingsOf(host(), a)?.binary
+      ?? agentSettingsOf(host(), a)?.command?.[0]
+      ?? which(traitsOf(a).exe)
+      ?? undefined,
     syncTrackers(p: Params<'tracker.sync'>) {
       if (p.trackers === null) drop('trackers')
       else put('trackers', parse(syncedTrackers, p.trackers, 'trackers'))

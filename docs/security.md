@@ -84,6 +84,10 @@ The human can change the mode of a chat that already runs. An agent cannot: its 
 A chat that goes on with another agent keeps its mode. If the new agent refuses to start in `bypass` as root, the mode
 becomes `ask`.
 
+An agent of your own, over ACP, decides itself when it asks. duckdock puts it in its mode that asks, if it has one, and
+answers its questions by the chat's mode. An agent that does not ask runs its tools unasked in an `ask` chat too.
+Such an agent names its tools in free text, so no permission comes from that text (`src/adapters/acp-generic.ts`).
+
 Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.
 
@@ -130,6 +134,10 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 - duckdock lists a project's own MCP servers only when you trust the project.
 - Antigravity runs the hooks, MCP servers and plugins of a repository's own `.agents` folder without a question.
   duckdock starts no Antigravity chat in a project with such a folder until you trust the project.
+- It cannot add an agent. An agent of your own is a command that runs as you, so only the host's settings name it. A
+  paired device cannot write that command.
+- duckdock does not know which files of a repository an agent of your own runs. It starts no chat of such an agent until
+  you trust the project.
 - Trust does not cover git. The filters and hooks of the repository's git setup run in each project. See
   [hosts.md](hosts.md#what-git-runs-from-the-repository).
 

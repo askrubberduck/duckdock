@@ -14,6 +14,7 @@ const FIELDS: Partial<Record<Method, string[]>> = {
     'patch.box.auto',
     'patch.mcp',
     'patch.agents.*.env',
+    'patch.agents.*.command', // a program that gets the agent's variables
     'patch.decision.*.url',
     'patch.decision.*.key',
     'patch.typesafe.url', // a client before 0.14.0: decision.typesafe's (settings-layers.ts typesafeShim)

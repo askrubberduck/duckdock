@@ -15,6 +15,7 @@ export const limits = {
   factoryCiMs: 30 * 60_000, // how long a PR's CI may run before the line says that it is late
   modelsTtl: 10 * 60_000,
   modelsTimeout: 60_000,
+  acpStartMs: 60_000, // how long an agent over ACP may say nothing at its start (adapters/acp.ts); a cold one took 10 s
   usageTtl: 60_000,
   autoUpdateMs: 5 * 60_000, // how often hostd asks whether to update its tools now (auto-update.ts); read at start
   automationTickMs: 10_000, // how often the schedules and the running chats are looked at (automation.ts); read at start

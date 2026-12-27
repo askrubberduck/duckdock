@@ -18,6 +18,7 @@ import {
   READ_DENIED_TOOLS,
   HostError,
   HOOK_MS,
+  type OwnAgent,
   ROUTE_MS,
   agentOffText,
   midTurn,
@@ -382,10 +383,10 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   }
 
   const RESTARTS = 'project trust changed: the agent restarts with it'
-  // What an agent's env comes from, hashed (it holds secret values): its env and binary, every settings layer's and
+  // What an agent's env comes from, hashed (it holds secret values): its env and binary (its command), every settings layer's and
   // the secrets' part in them.
-  const envKeyOf = (x: { env: Record<string, string>; binary?: string }) =>
-    sha256(JSON.stringify([x.env, x.binary ?? null]))
+  const envKeyOf = (x: { env: Record<string, string>; binary?: string; own?: OwnAgent }) =>
+    sha256(JSON.stringify([x.env, x.binary ?? x.own ?? null]))
   // The settings this agent's env comes from moved since its start. A start that fails now (a broken secrets.json)
   // moves nothing: the agent keeps running on what it has.
   const envMoved = (s: Session, l: Live) => {
@@ -641,7 +642,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
       if (!to) return
       const plans = s.agentOpen
-        ? traitsOf(to).plan && planOn(settings.effective(s.workspace.projectId).plan) && { plan: true }
+        ? traitsOf(to).plan === true && planOn(settings.effective(s.workspace.projectId).plan) && { plan: true }
         : planning({ agent: s.agent, ...opts }) && planPicks(to) // a started chat plans on, or not, as it did
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
       Object.assign(opts, plans)

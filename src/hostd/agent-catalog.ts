@@ -69,10 +69,10 @@ export function createAgentCatalog(o: {
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
     const path = project === undefined ? home : db.project(project)?.path
     if (!path) throw new Error(`no project ${project}`)
-    const { env, binary, secrets, trusted } = settings.listEnv(agent, project)
+    const { env, binary, own, secrets, trusted } = settings.listEnv(agent, project)
     const cwd = trusted ? path : home
-    const key = sha256(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
-    return { env, binary, secrets, cwd, untrusted: !trusted, key }
+    const key = sha256(JSON.stringify([agent, own ?? binary, cwd, trusted, Object.entries(env).sort()]))
+    return { env, binary, own, secrets, cwd, untrusted: !trusted, key }
   }
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
   // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
@@ -105,11 +105,11 @@ export function createAgentCatalog(o: {
     if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`)
   }
   function agentModels(p: Params<'agent.models'>): Models | Promise<Models> {
-    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const { env, binary, own, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
     const hit = modelCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
     return modelRuns.run(key, () =>
-      timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+      timed(p.agent, (signal) => lister(p.agent)({ binary, own, env, cwd, signal, untrusted })).then(
         (l) => {
           const r = { ...l, fetchedAt: Date.now() }
           modelCache.set(key, r)
@@ -127,11 +127,11 @@ export function createAgentCatalog(o: {
   const commandCache = ttlCache<Commands>(Infinity, 200)
   const commandRuns = flights<Commands>()
   function agentCommands(p: Params<'agent.commands'>): Commands | Promise<Commands> {
-    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const { env, binary, own, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
     const hit = commandCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
     const run = commandRuns.run(key, () =>
-      timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+      timed(p.agent, (signal) => commander(p.agent)({ binary, own, env, cwd, signal, untrusted })).then(
         (commands) => {
           // ponytail: an agent whose list really empties keeps its old one until a kits change clears the cache
           const r = {

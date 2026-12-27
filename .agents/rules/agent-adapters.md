@@ -26,6 +26,9 @@ paths:
 - A subagent has one call: the call that started it. Its steps and progress (`parent`), its task (`tool`) and its end
   name that call, also after it gets more work. The conformance suite checks this (`resub`).
 
+- An agent over ACP needs no code: the host's settings name its command, and `src/adapters/acp-generic.ts` reads its
+  modes, models and way to resume from its own answers. Never add a fact of one such agent there.
+
 ## Add an agent
 
 1. Add its name to `AGENTS` (`src/protocol/base.ts`). `bun run typecheck` then lists each place below.

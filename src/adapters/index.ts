@@ -10,8 +10,8 @@ export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
   grok: async () => (await import('./grok.ts')).module,
 }
 
-export const moduleOf = (a: AgentId): Promise<AgentModule> =>
-  isAgent(a) ? modules[a]() : Promise.reject(new Error(`unknown agent ${a}`))
+export const moduleOf = async (a: AgentId): Promise<AgentModule> =>
+  isAgent(a) ? modules[a]() : (await import('./acp-generic.ts')).module
 
 // An agent's chats as hostd starts them. Its fork loads the module first: one without a fork fails, and the chat
 // takes the transcript instead (sessions-agent.ts nativeFork).

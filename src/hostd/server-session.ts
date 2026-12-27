@@ -9,6 +9,7 @@ import type { createFactory } from './factory.ts'
 import { eventBytes, fit, HEAVY } from './limits.ts'
 import type { Remote } from './remote.ts'
 import type { createReview } from './review.ts'
+import { listed } from './server-host.ts'
 import type { Handlers, Sock } from './server.ts'
 import type { Sessions } from './sessions.ts'
 import type { createTrackers } from './trackers.ts'
@@ -46,7 +47,7 @@ export function sessionHandlers({
     'session.fork': (p) => sessions.fork(p, checkModel),
     'session.return': sessions.return,
     'session.import': sessions.import,
-    'session.list': sessions.list,
+    'session.list': (_, s) => listed(sessions.list(), s),
     // never a relay; the human's own send
     'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })),
     'session.queue': sessions.queue,
