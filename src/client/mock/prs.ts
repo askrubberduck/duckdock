@@ -1,5 +1,5 @@
 // The demo project's pull requests, as GitHub keeps them, and the pr.* calls.
-import { FORGES, forgeCan, HostError, isPrJob, NOT_PR_JOB, rerunPicks } from '../../protocol.ts'
+import { checksSum, FORGES, forgeCan, HostError, isPrJob, NOT_PR_JOB, rerunPicks } from '../../protocol.ts'
 import type { Method, PrCheck, PrDetail, ProjectId } from '../../protocol.ts'
 import type { Deps, Handlers, Seed } from './index.ts'
 import { DEMO_PRS, NO_GH, rid } from './seed.ts'
@@ -104,6 +104,10 @@ export function createPrs(cx: Deps, { demo }: Seed) {
             ? structuredClone(DEMO_PRS).map((y) => ({
                 ...y,
                 forge: kind,
+                // as hostd: the row's checks agree with the view's, a rerun's pending ones too
+                ...(y.state === 'open' && {
+                  checks: checksSum(cx.call(host, 'pr.view', { project: x.id, number: y.number }).checks),
+                }),
                 ...(kind === 'gitlab' && { url: `https://gitlab.com/me/legacy/-/merge_requests/${y.number}` }),
               }))
             : [],

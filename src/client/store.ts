@@ -18,6 +18,7 @@ import {
   type SessionStatus,
   type SetupState,
   type Workspace,
+  checksSum,
   sameTicket,
   type WorkspaceMode,
   type WorkspaceId,
@@ -705,6 +706,21 @@ export async function loadPrs(client: Pick<Client, 'call'>, host: string, projec
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }))
   scope.emit('lists.prs', { k, n, r }).catch(() => {})
   return peekPrs(host, project) ?? r
+}
+
+// One PR in full. The listing's row owns the PR's status: if the view's checks differ, the listing is read again (hostd
+// makes the two agree).
+export async function loadPrView(
+  client: Pick<Client, 'call'>,
+  host: string,
+  project: ProjectId,
+  number: number,
+  refresh = false,
+) {
+  const v = await client.call(host, 'pr.view', { project, number, ...(refresh && { refresh }) })
+  const row = peekPrs(host, project)?.prs.find((p) => p.number === number && p.state === 'open')
+  if (row && !v.error && checksSum(v.checks) !== row.checks) void loadPrs(client, host, project)
+  return v
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
