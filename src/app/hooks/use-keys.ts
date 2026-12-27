@@ -180,6 +180,20 @@ export function useKeys(
         (e.preventDefault(), retry())
     }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener('keydown', menuKey)
+    return () => (window.removeEventListener('keydown', onKey, true), window.removeEventListener('keydown', menuKey))
   })
+}
+
+// ⇧F10 on a focused element opens its right-click menu: the key sends the element the contextmenu that a mouse sends, at
+// its lower left. After the element's own handlers, so one with its own ⇧F10 (a Work card) keeps it. A text field keeps
+// the key for its own menu.
+export function menuKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.key !== 'F10' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
+  const el = document.activeElement
+  if (!(el instanceof HTMLElement) || el === document.body || el.matches('input, textarea, [contenteditable]')) return
+  const r = el.getBoundingClientRect()
+  // only a menu of ours takes the key: without one the browser keeps its own
+  const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom })
+  if (!el.dispatchEvent(ev)) e.preventDefault()
 }

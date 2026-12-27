@@ -219,7 +219,8 @@ export function Menu({
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null)
   const radio = items.some((x) => x?.checked !== undefined)
 
-  const live = items.flatMap((x, i) => (x && !x.disabled ? [i] : []))
+  // the rows that the arrows visit: an off row with its own buttons too, for the buttons
+  const live = items.flatMap((x, i) => (x && (!x.disabled || x.end) ? [i] : []))
   const openSub = (i: number) => setOpen({ i, at: rows.current[i]!.getBoundingClientRect() })
   // A context menu can appear under a stationary pointer. Only motion expresses hover intent.
   const submenu = open && items[open.i]
@@ -232,6 +233,9 @@ export function Menu({
   const hover = (i: number) => {
     if (pending.current?.row === i || (open?.i === i && idx === i)) return
     cancelHover()
+    // the old row hides its buttons: the keys stay the menu's
+    const el = document.activeElement
+    if (i !== idx && el?.closest('.mi-end')) el.closest<HTMLElement>('.menu')?.focus()
     setIdx(i)
     const item = items[i]
     if (!open && (!item?.sub || item.disabled)) return
@@ -273,8 +277,21 @@ export function Menu({
       onKeyDown={(e) => {
         e.stopPropagation()
         cancelHover()
-        const k = e.key
-        if (k === 'ArrowDown' || k === 'ArrowUp') {
+        const k = e.key,
+          menu = e.currentTarget,
+          // a row's own buttons (its `end`): → goes into them, ← and → move along them, ← at the first goes back to the row
+          ends = [...(rows.current[idx]?.querySelectorAll<HTMLElement>('.mi-end button') ?? [])],
+          at = ends.indexOf(document.activeElement as HTMLElement)
+        if (at >= 0 && (k === 'Enter' || k === ' ')) return // the button's own click
+        if (
+          (k === 'ArrowRight' || k === 'ArrowLeft')
+          && !items[idx]?.sub
+          && (at >= 0 || (k === 'ArrowRight' && ends[0]))
+        ) {
+          const to = ends[at + (k === 'ArrowRight' ? 1 : -1)]
+          if (to || at === 0) (to ?? menu).focus()
+        } else if (k === 'ArrowDown' || k === 'ArrowUp') {
+          if (at >= 0) menu.focus()
           const n = live.indexOf(idx)
           setIdx(live[k === 'ArrowDown' ? (n + 1) % live.length : n <= 0 ? live.length - 1 : n - 1] ?? -1)
           setMoved(true)
@@ -329,7 +346,10 @@ export function Menu({
             {it.aside && <span className="mi-aside">{it.aside}</span>}
             {it.kbd && <kbd>{it.kbd}</kbd>}
             {it.end && (
-              <span onClick={(e) => (e.stopPropagation(), (e.target as Element).closest?.('button') && close())}>
+              <span
+                className="mi-end"
+                onClick={(e) => (e.stopPropagation(), (e.target as Element).closest?.('button') && close())}
+              >
                 {it.end}
               </span>
             )}
