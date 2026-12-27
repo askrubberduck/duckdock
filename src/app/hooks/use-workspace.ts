@@ -46,12 +46,14 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     shelfOp({ t: 'chat.order', ws: wsKey, keys: ks })
   }
   const cur = chats.find((r) => r.key === state.selected)
-  const chatTabs = chats.filter((c) => tabbed(c.session, c === cur, pinnedChat(c.key))) // children.ts tabbed
-  // the chats in their own panes (layout.ts chatPane): a child only pinned or with no parent here, else beside its parent
-  const tops = chatTabs.flatMap((c) => {
-    const p = parentOf(c.session)
-    return !p || pinnedChat(c.key) || !chats.some((x) => x.key === key(c.host.name, p)) ? [chatPane(c.key)] : []
+  // the chats with a tab (children.ts tabbed), each in a pane of its own (tops, layout.ts chatPane): a child only pinned or
+  // with no parent here. Another child opens beside its parent (use-children.ts) and has no tab, the open one too.
+  const chatTabs = chats.filter((c) => {
+    const p = parentOf(c.session),
+      pin = pinnedChat(c.key)
+    return tabbed(c.session, c === cur, pin) && (!p || pin || !chats.some((x) => x.key === key(c.host.name, p)))
   })
+  const tops = chatTabs.map((c) => chatPane(c.key))
   return {
     wsKey,
     bare,

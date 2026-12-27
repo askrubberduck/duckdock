@@ -564,8 +564,8 @@ export const tabRow = (
           </Tab>,
         ]),
       ]
-        // one order, the group's, which a drag sets; pinned chats first. A tab with no pane of its own (a child beside
-        // its parent) keeps its place after the tab before it (a stable sort).
+        // one order, the group's, which a drag sets; pinned chats first. A tab out of that order (one moved to the
+        // column, while a closed drawer leaves it here) keeps its place after the tab before it (a stable sort).
         .map(([p, el]) => {
           const i = order?.indexOf(p) ?? -1,
             k = chatOf(p)
