@@ -379,6 +379,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
     foreman: look,
     leading,
+    spent,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem {

@@ -108,8 +108,12 @@ paths:
   itself.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.
-- Only `foreman.model = false` stops the lessons of failed runs. No level does. A lesson is a proposal: the human
-  approves it.
+- The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory-causes.ts`). Only
+  `foreman.model = false` stops it. No level does. Its dollars are the foreman's: past half of a day's limit it waits.
+- A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
+  whole task. A yes puts that task on the line. It becomes a check or a rule of the project, never a text in a prompt.
+- A failure counts from the human's last no, or from the landing of the last change against its cause. While that
+  change is on the line, hostd asks nothing.
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` is the human's alone, never an agent's.

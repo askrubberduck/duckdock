@@ -1,10 +1,12 @@
-import { OPEN_LESSON, talkMove } from '../protocol.ts'
+import { talkMove } from '../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type DecisionRow,
   type AdviceRow,
   type RuledRow,
   type SpecRow,
+  type CauseRow,
+  type FailureRow,
   type LessonRow,
   type TicketRow,
   type SearchRow,
@@ -15,7 +17,7 @@ import {
   type Run,
   type StoreCtx,
 } from './factory-store-rows.ts'
-import { type Bind, sqlIn } from './schema.ts'
+import { type Bind } from './schema.ts'
 
 // The line's memory: search, tickets, lessons, the decision journal.
 export function journalStore({ raw, whereOf }: StoreCtx) {
@@ -95,7 +97,52 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     setSeq: (project: string, n: number) =>
       raw.query('INSERT OR REPLACE INTO factory_seq (project, n) VALUES (?, ?)').run(project, n),
 
-    // factory_lessons: lessons, their search and their log.
+    // factory_causes, factory_failures: why reviews failed.
+    cause: (id: number) => raw.query<CauseRow, Bind>('SELECT * FROM factory_causes WHERE id = ?').get(id),
+    // The last to fail first.
+    causesOf: (project: string) =>
+      raw
+        .query<CauseRow, Bind>(`
+          SELECT * FROM factory_causes c
+          WHERE project = ?
+          ORDER BY (SELECT max(ts) FROM factory_failures WHERE cause = c.id) DESC, id DESC
+        `)
+        .all(project),
+    causesProposed: (project: string | undefined) => {
+      const w = whereOf(project)
+      return raw
+        .query<CauseRow, Bind>(`
+          SELECT * FROM factory_causes
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
+          ORDER BY id
+        `)
+        .all(...w[1])
+    },
+    putCause: (project: string, name: string, now: number) =>
+      Number(
+        raw
+          .query('INSERT INTO factory_causes (project, name, ts, updated_at) VALUES (?, ?, ?, ?)')
+          .run(project, name, now, now).lastInsertRowid,
+      ),
+    // The run's failure for the cause: the last round's words.
+    putFailure: (cause: number, r: Run, x: Pick<FailureRow, 'title' | 'what' | 'quote'>, now: number) =>
+      raw
+        .query(`
+          INSERT OR REPLACE INTO factory_failures (cause, project, key, run, title, what, quote, ts)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(cause, r.project, r.key, r.run, x.title, x.what, x.quote, now),
+    failuresOf: (cause: number) =>
+      raw.query<FailureRow, Bind>('SELECT * FROM factory_failures WHERE cause = ? ORDER BY ts').all(cause),
+    // The project's verdicts, oldest first.
+    judged: (project: string) =>
+      raw
+        .query<Pick<VerdictRow, 'key' | 'pass' | 'ts'>, Bind>(
+          'SELECT key, pass, ts FROM factory_verdicts WHERE project = ? ORDER BY ts, rowid',
+        )
+        .all(project),
+
+    // factory_lessons: lessons and their log.
     lesson: (id: number, project: string) =>
       raw.query<LessonRow, Bind>('SELECT * FROM factory_lessons WHERE id = ? AND project = ?').get(id, project),
     lessonsOf: (project: string) =>
@@ -113,53 +160,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           ORDER BY id
         `)
         .all(project, n),
-    openLessons: (project: string) =>
-      raw
-        .query<LessonRow, Bind>(`
-          SELECT * FROM factory_lessons
-          WHERE project = ? AND state IN (${sqlIn(OPEN_LESSON)})
-          ORDER BY id
-        `)
-        .all(project),
-    lessonsMatching: (match: string, project: string) =>
-      raw
-        .query<LessonRow, Bind>(`
-          SELECT l.* FROM factory_lessons_fts f
-          JOIN factory_lessons l ON l.id = f.rowid
-          WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN (${sqlIn(OPEN_LESSON)})
-        `)
-        .all(match, project),
-    // One a builder named, past proposed.
-    namedLesson: (id: number, project: string) =>
-      raw
-        .query<LessonRow, Bind>("SELECT * FROM factory_lessons WHERE id = ? AND project = ? AND state != 'proposed'")
-        .get(id, project),
-    // A proposed one and its search row: its id.
-    putLesson: (r: Run, text: string, now: number) => {
-      const id = Number(
-        raw
-          .query(`
-            INSERT INTO factory_lessons (project, text, state, key, run, ts, updated_at)
-            VALUES (?, ?, 'proposed', ?, ?, ?, ?)
-          `)
-          .run(r.project, text, r.key, r.run, now, now).lastInsertRowid,
-      )
-      raw.query('INSERT INTO factory_lessons_fts (rowid, text) VALUES (?, ?)').run(id, text)
-      return id
-    },
-    setLessonText: (id: number, text: string) =>
-      raw.query('UPDATE factory_lessons_fts SET text = ? WHERE rowid = ?').run(text, id),
-    listLessons: (project: string | undefined) => {
-      const w = whereOf(project)
-      return raw
-        .query<LessonRow, Bind>(`
-          SELECT * FROM factory_lessons
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
-          ORDER BY id
-        `)
-        .all(...w[1])
-    },
-
     // factory_decisions: the journal.
     // The human's own verdict on a matter.
     journalHuman: (
@@ -252,12 +252,15 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             .join(', ')} WHERE id = ?`,
         )
         .run(...Object.values(f), id),
-    // The foreman's dollars: its advice and what it wrote for tickets.
+    putCauseUsd: (project: string, usd: number, now: number) =>
+      raw.query('INSERT INTO factory_cause_usd (project, usd, ts) VALUES (?, ?, ?)').run(project, usd, now),
+    // The foreman's dollars: its advice, what it wrote for tickets and the causes that it named.
     adviceUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(
           `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
-            + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2) AS n`,
+            + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2)
+            + (SELECT coalesce(sum(usd), 0) FROM factory_cause_usd WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
     specOn: (project: string, key: string, desc: string) =>

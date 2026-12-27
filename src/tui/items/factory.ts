@@ -1,4 +1,4 @@
-import { doAct, enqueueAll } from '../../client/factory-act.ts'
+import { answerCause, doAct, enqueueAll } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -16,6 +16,8 @@ import {
   signoffText,
 } from '../../client/factory-screen.ts'
 import {
+  causeCount,
+  causeSince,
   doneToday,
   feedQuestion,
   goingOn,
@@ -486,10 +488,9 @@ const offOf = (x: OffLine, a: FactoryActions, now: number): Pop => ({
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
-// What waits for you on no item: a chat opens; a lesson is answered; broken settings say why.
+// What waits for you on no item: a chat opens; a repeated cause is answered; broken settings say why.
 function openOther(e: ScreenOther, a: FactoryActions, now: number) {
   if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
-  const project = e.project
   const pop = (acts: [string, string, () => Promise<unknown>][], o: Partial<Extract<Pop, { k: 'choose' }>> = {}) =>
     a.setPop({
       k: 'choose',
@@ -500,26 +501,30 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
       opts: Object.fromEntries(acts.map(([k, , f]) => [k, () => a.run(f().then(reload(a, e.host)))])),
       ...o,
     })
-  if (e.what === 'lesson') {
-    const l = e.lesson,
-      rule = (verdict: 'approve' | 'reject', text?: string) =>
-        a.call(e.host, 'factory.lesson', { project, id: l.id, verdict, ...(text && { text }) }).then(reload(a, e.host))
-    // approved in its own words, the text edited first (as the app's field)
-    const approve = () =>
+  if (e.what === 'cause') {
+    const c = e.cause,
+      send = (x: Parameters<typeof answerCause>[3]) => answerCause(a.call, e.host, c, x).then(reload(a, e.host))
+    const own = () =>
       a.setPop({
         k: 'rename',
-        text: `${e.key}: ${t('factory.lessonText')}`,
-        q: l.text,
-        save: (x) =>
-          x.trim()
-            ? rule('approve', x.trim() !== l.text ? x.trim() : undefined).then(() => a.setPop(closeBoth))
-            : Promise.reject(new Error(t('factory.lessonText'))),
+        text: t('factory.feed.own'),
+        q: '',
+        save: (x) => send({ do: 'ask', text: x.trim() }).then(() => a.setPop(closeBoth)),
       })
     return pop([], {
-      card: t('factory.lessonText'),
-      doc: l.text,
-      hint: `y ${t('factory.approve')} · n ${t('factory.reject')}`,
-      opts: { y: approve, n: () => a.run(rule('reject')) },
+      text: c.question,
+      card: t(`factory.cause.form.${c.form}`),
+      doc: [
+        c.change,
+        [causeCount(c), causeSince(c)].filter(Boolean).join('. '),
+        c.fails
+          .map((f) => `- ${f.title}: ${f.what}${f.quote ? `\n  > ${f.quote.replace(/\s+/g, ' ')}` : ''}`)
+          .join('\n'),
+        `${t('factory.cause.task')}:`,
+        c.task,
+      ].join('\n\n'),
+      hint: `y ${t('factory.cause.make')} · n ${t('factory.cause.decline')} · a ${t('factory.feed.own')}`,
+      opts: { y: () => a.run(send({ do: 'make' })), n: () => a.run(send({ do: 'decline' })), a: own },
     })
   }
   pop([])

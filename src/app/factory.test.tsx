@@ -181,13 +181,12 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
   const client = { tickets: mockTickets(), call } as never
   const counts: FactoryCounts[] = []
   const opened: string[] = []
-  let tick = 0 // the lessons read again
   const m = await mount(client, {
     onCounts: (n) => counts.push(n),
     openTicket: (k) => opened.push(k),
     extra: () => [
       EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
-      Lessons({ client, host: 'local', project: asProjectId('p1'), tick, act: (p) => p }),
+      Lessons({ client, host: 'local', project: asProjectId('p1'), act: (p) => p }),
     ],
   })
   const card = () => html(m.drawer())
@@ -208,7 +207,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'ENG-166',
         'ENG-167',
         'FP-2',
-        'L3',
+        'Dependency changes that the task does not need',
       ]),
     )
     expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 3, first: { host: 'local', id: 'p1' } })
@@ -397,21 +396,12 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await gone('ENG-167')
     })
 
-    // a proposed lesson: ⌘↵ in a field outside the Factory is not its; the text edited, ⌘↵ approves it with the edit;
-    // the other rejected; the project's Lessons by state
-    await step('the lessons', async () => {
-      const lesson = (id: number) =>
-        m.find((e) => e.props['data-lesson'] === id && all(e.props.children).some((x) => x.type === 'input'))
-      await m.open('L3')
-      expect(html(lesson(3))).toContain('untrusted')
-      const field = () => all(lesson(3)).find((e) => e.type === 'input')!
-      expect(field().props.value).toBe(
-        'Keep an old route as a 301 for one release before removing it: clients cache the old URL.',
-      )
-      await act(async () =>
-        field().props.onChange({ target: { value: 'Keep an old route as a 301 for one release.' } }),
-      )
-      await m.settle()
+    // a repeated cause: ⌘↵ in a field outside the Factory is not its; ⌘↵ makes its task, on the text shown; the other
+    // declined; the project's Lessons, one retired
+    await step('the repeated causes', async () => {
+      const cause = (id: number) => m.find((e) => e.props['data-cause'] === id)
+      await m.open('Dependency changes that the task does not need')
+      expect(html(cause(1))).toContain('Deps: reason') // the whole task, to read before the yes
       const outside = { tagName: 'INPUT', closest: () => null, matches: () => true } // a sidebar rename
       await act(
         async () =>
@@ -422,22 +412,20 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
           ),
       )
       await m.settle()
-      expect(sent('factory.lesson')).toEqual([])
+      expect(sent('factory.cause')).toEqual([])
       ;(await key('Enter', { metaKey: true }), await m.settle())
-      expect(sent('factory.lesson')).toEqual([
-        { project: 'p1', id: 3, verdict: 'approve', text: 'Keep an old route as a 301 for one release.' },
-      ])
-      await m.open('L4')
-      await m.press('Reject', lesson(4))
-      expect(sent('factory.lesson').at(-1)).toEqual({ project: 'p1', id: 4, verdict: 'reject' })
-      expect([lesson(3), lesson(4)]).toEqual([undefined, undefined])
-      await gone('L3', 'L4')
-      await act(async () => (tick++, m.v.redraw()))
+      expect(sent('factory.cause')).toEqual([{ project: 'p1', id: 1, at: expect.any(Number), do: 'make' }])
+      await m.open('An old address removed at once')
+      const no = all(cause(2)).find((e) => e.type === 'button' && html(e).includes('Not needed'))!
+      await act(async () => no.props.onClick())
       await m.settle()
+      expect(sent('factory.cause').at(-1)).toMatchObject({ id: 2, do: 'decline' })
+      expect([cause(1), cause(2)]).toEqual([undefined, undefined])
+      await gone('Dependency changes that the task does not need', 'An old address removed at once')
       const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
-      expect(group('active')).toContain('L3</b> Keep an old route as a 301 for one release.')
-      expect(group('retired')).toContain('L2</b> Mock the session store in router tests.')
-      expect(group('retired')).toContain('L4</b> Never touch the CSV export&#x27;s columns.')
+      await m.press('Retire', m.v.extra)
+      await m.settle() // the list read again
+      expect(group('retired')).toContain('L1</b> Run the login e2e suite')
     })
 
     // Esc closes the open card
@@ -896,7 +884,7 @@ test("the strip's button answers what it shows: a project's step after the PR si
       ...(r as Result<'factory.list'>),
       items: [own],
       projects: { [p1]: lineProject() },
-      lessons: [],
+      causes: [],
     }
   }) as never
   const counts: FactoryCounts[] = []
@@ -953,7 +941,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
         row('DD-8', { from: 'merge', to: 'window' }), // long ago
       ],
       events: [],
-      lessons: [],
+      causes: [],
     }
   }) as never
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'feed' })
@@ -1105,7 +1093,7 @@ test('the strip: an approval opens its chat, broken settings open their project'
       ...l,
       items: [],
       projects: { [p1]: lineProject({ settingsError: 'line 2: dup key' }) },
-      lessons: [],
+      causes: [],
     }
   }) as never
   const opened: string[] = []

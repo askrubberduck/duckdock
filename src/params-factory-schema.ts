@@ -149,5 +149,6 @@ export const FACTORY_PARAMS = {
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.providerResume': P({ key: str }),
   'factory.lessons': P(project),
-  'factory.lesson': P({ ...project, id: num, verdict: oneOf(['approve', 'reject', 'retire']), text: str.optional() }),
+  'factory.lesson': P({ ...project, id: num, verdict: oneOf(['retire']) }),
+  'factory.cause': P({ ...project, id: num, at: num, do: oneOf(['make', 'decline', 'ask']), text: str.optional() }),
 } satisfies Partial<Record<Method, z.ZodType>>

@@ -904,6 +904,8 @@ The factory has five views: Foreman, Floor, Board, Lessons and Line.
 
 - **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
   option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
+  cause: a `--border-strong` fill. Passed: a `--border-strong` edge. After a change landed, a second row starts.
 - **Floor** (`.stations`): six columns, min 150px; three at 1100px, one at 600px. A station (`.stn`) has a 2px top
   rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts. A halted line is grey at
   opacity 0.6.

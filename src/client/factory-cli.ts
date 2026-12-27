@@ -1,9 +1,11 @@
 // `duckdock factory`: the factory line of one host (factory.* in protocol.ts). enqueue names a ticket: hostd reads it
 // (text, kind, criteria, blockers), the human having read it in the tracker.
+import { t } from '../i18n/index.ts'
 import {
   AGENTS,
   type AgentKind,
   type FactoryAct,
+  type FactoryCause,
   type FactoryItem,
   type FactoryLesson,
   type FactoryLineView,
@@ -24,6 +26,7 @@ import {
 import { HIDDEN } from '../settings-schema.ts'
 import { termText } from './board.ts'
 import { decisionLine } from './decisions.ts'
+import { causeCount } from './feed.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
@@ -40,7 +43,9 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
        duckdock factory [--host H] lessons <project>
-       duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
+       duckdock factory [--host H] lesson <project> <id> retire
+       duckdock factory [--host H] causes <project>
+       duckdock factory [--host H] cause <project> <id> make|decline
        duckdock factory [--host H] report [project] [--days N]
        duckdock factory [--host H] route [project]
        line shows the line, or the way of one ticket on it. With an error in the settings it exits with 1.
@@ -149,6 +154,17 @@ export const lineNotes = (v: FactoryLineView) => ({
     ...v.errors.map((e) => `error: ${e}`),
   ].map(clean),
 })
+
+// A repeated cause that waits for the human: its number, question and count, the change, the failures and the whole task.
+const causeText = (c: FactoryCause) =>
+  [
+    `${c.id}  ${c.question}  (${causeCount(c)})`,
+    `  ${t(`factory.cause.form.${c.form}`)}: ${c.change}`,
+    ...c.fails.map((f) => `  ${f.key}  ${f.what}`),
+    ...c.task.split('\n').map((x) => `  | ${x}`),
+  ]
+    .map(clean)
+    .join('\n')
 
 // A lesson line: its number, state, counts, source and text.
 const lessonLine = (l: FactoryLesson) =>
@@ -291,22 +307,17 @@ export async function main(argv: string[]) {
       console.log(decisionLine(d))
   } else if (cmd === 'lessons' && !rest.length)
     for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
-  else if (
-    cmd === 'lesson'
-    && rest.length >= 2
-    && /^\d+$/.test(rest[0]!)
-    && (rest[1] === 'approve' || rest[1] === 'reject' || rest[1] === 'retire')
-  ) {
+  else if (cmd === 'lesson' && rest.length === 2 && /^\d+$/.test(rest[0]!) && rest[1] === 'retire')
     console.log(
-      lessonLine(
-        await call('factory.lesson', {
-          project: pid(project),
-          id: Number(rest[0]),
-          verdict: rest[1],
-          ...(rest.length > 2 && { text: rest.slice(2).join(' ') }),
-        }),
-      ),
+      lessonLine(await call('factory.lesson', { project: pid(project), id: Number(rest[0]), verdict: 'retire' })),
     )
+  else if (cmd === 'causes' && !rest.length)
+    for (const c of (await call('factory.list', { project: pid(project) })).causes) console.log(causeText(c))
+  else if (cmd === 'cause' && rest.length === 2 && (rest[1] === 'make' || rest[1] === 'decline')) {
+    const c = (await call('factory.list', { project: pid(project) })).causes.find((x) => `${x.id}` === rest[0])
+    if (!c) throw new Error(`no cause ${rest[0]} waits for you in this project`)
+    const r = await call('factory.cause', { project: c.project, id: c.id, at: c.updatedAt, do: rest[1] })
+    if (r.key) console.log(r.key)
   } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
     await act(rest[0]!, { do: RESOLVE[rest[1]!]! })
   else fail()

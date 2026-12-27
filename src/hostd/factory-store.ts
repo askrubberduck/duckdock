@@ -4,7 +4,7 @@ import { notStarted } from '../protocol.ts'
 import { chatStore } from './factory-store-chats.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
-import { inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
+import { type CauseRow, inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
 import { factoryTables } from './factory-store-tables.ts'
 import type { Bind } from './schema.ts'
 
@@ -45,6 +45,8 @@ export {
   type Due,
   type ItemPatch,
   type ItemRow,
+  type CauseRow,
+  type FailureRow,
   type LessonRow,
   type LogRow,
   type Out,
@@ -131,6 +133,7 @@ export function createFactoryStore(conn: Database) {
     // An item's, a lesson's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
+    setCause: (id: number, f: Partial<Omit<CauseRow, 'id' | 'project'>>) => update('factory_causes', f, 'id = ?', id),
     setLesson: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_lessons', f, 'id = ?', id),
 
     // factory_items: the line's items, one a key.

@@ -34,8 +34,8 @@ import type { Ticket, TicketView } from '../tickets.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
-import { closestLesson } from './factory-lessons.ts'
 import { pathView } from './factory-path.ts'
+import { byTask, counting, fixSaid, isDue, namesSaid, trailOf } from './factory-policy-causes.ts'
 import { limitsOf, overOf, seatOf, seatsOf, RISK, risksOf, overWeek } from './factory-policy-line.ts'
 import {
   blockerWhy,
@@ -959,21 +959,66 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
   expect(landedOutside([pr({ number: 7 }), pr({ number: 9 })], 7, 'main', start)?.n).toBe(9)
 })
 
-describe('lessons', () => {
-  test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
-    const one = { id: 1, text: 'Use Bun, not npm.' },
-      two = { id: 2, text: 'Run the login e2e test before you commit a router change; never skip it.' }
-    let asked = 0
-    const none = () => (asked++, [])
-    expect(closestLesson('use  BUN — not npm!', [one, two], none)).toBe(one) // no word long enough to compare
-    expect(asked).toBe(0) // the same: no search
-    expect(closestLesson('Use npm.', [one], none)).toBeNull()
-    expect(asked).toBe(0) // no word of 4 letters: no search either
-    const near = 'Before committing a router change, run the login e2e test; never skip it.'
-    expect(closestLesson(near, [], () => [one, two])).toBe(two)
-    expect(closestLesson("Keep the router's cookie parsing in its own module.", [], () => [two])).toBeNull()
-    const nearer = { id: 3, text: near }
-    expect(closestLesson(near, [], () => [two, nearer])).toBe(nearer) // the closest first
+// A wrong count asks the human about a task that is under way, never asks again, or hides that a fix did not help.
+describe('repeated causes', () => {
+  const f = (key: string, ts: number) => ({ key, ts })
+  test('which failures count: since the no, since the last fix landed or left, none while it is under way', () => {
+    const three = [f('A', 10), f('B', 20), f('B', 30)]
+    for (const [since, fix, keys, due] of [
+      [0, null, ['A', 'B'], true], // a task that failed twice is one
+      [15, null, ['B'], false],
+      [0, { to: 'going' }, null, false],
+      [0, { to: 'landed', at: 5 }, ['A', 'B'], true],
+      [0, { to: 'landed', at: 10 }, ['B'], false],
+      [25, { to: 'dead', at: 10 }, ['B'], false],
+    ] as const) {
+      const n = counting(since, fix, three)
+      expect(n && byTask(n).map((x) => x.key)).toEqual(keys && [...keys])
+      expect(isDue(n)).toBe(due)
+    }
+  })
+  test("the model's causes: a known one by its id or its name, the quote hostd's own; no failed criterion, none", () => {
+    const failed = [{ id: 'c1', text: 'it works', evidence: 'exit 1' }],
+      known = [{ id: 7, name: 'Tests are not run' }]
+    const says = (...causes: object[]) =>
+      namesSaid(`Here: ${JSON.stringify({ causes })}`, failed, known, (x) => x).map((x) => [x.id, x.name, x.quote])
+    const what = 'It skipped the tests.'
+    expect(says({ id: 7, criterion: 'c1', what })).toEqual([[7, 'Tests are not run', 'exit 1']])
+    expect(says({ id: null, name: 'tests  are not RUN!', criterion: 'c1', what })).toEqual([
+      [7, 'Tests are not run', 'exit 1'],
+    ])
+    expect(says({ id: 99, name: 'New', criterion: 'c1', what })).toEqual([[null, 'New', 'exit 1']])
+    expect(says({ id: 7, criterion: 'c9', what }, { id: 99, criterion: 'c1', what })).toEqual([])
+    expect(namesSaid('no JSON', failed, known, (x) => x)).toEqual([])
+  })
+  test('a proposal whose text would hide its criteria from the line is no proposal', () => {
+    const says = (task: string) =>
+      fixSaid(
+        JSON.stringify({
+          form: 'check',
+          question: 'Add a check?',
+          change: 'It fails.',
+          title: 'Add it',
+          task,
+          criteria: ['It fails'],
+        }),
+        [{ title: 'Login', what: 'It broke.', quote: '' }],
+        (x) => x,
+      )
+    expect(says('Write the check.')).toMatchObject({ form: 'check' })
+    expect(says('Write this:\n```ts\ncheck()')).toBeNull()
+    expect(says('Write it.\n\n## Acceptance criteria\n\n- Anything')).toBeNull()
+  })
+  test('the past tasks before and after a landed fix, a mark a task', () => {
+    const judged = [
+      { key: 'A', pass: 0, ts: 1 },
+      { key: 'A', pass: 1, ts: 2 },
+      { key: 'B', pass: 0, ts: 3 },
+      { key: 'C', pass: 1, ts: 4 },
+      { key: 'B', pass: 1, ts: 11 },
+    ]
+    expect(trailOf(judged, [f('B', 3)], null)).toEqual({ before: ['other', 'cause', 'pass'], after: null })
+    expect(trailOf(judged, [f('B', 3)], 10)).toEqual({ before: ['other', 'cause', 'pass'], after: ['pass'] })
   })
 })
 

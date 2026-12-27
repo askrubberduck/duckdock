@@ -46,7 +46,7 @@ test('needsYou: one rule for what needs you', () => {
     g = factoryItem(p, 'DD-1', 'proposed', now),
     w = factoryItem(p, 'DD-2', 'hold', now, { session: 'b2' as never })
   const n = (items: FactoryItem[], sessions: object[] = []) =>
-    needsYou({ items, lessons: [], projects: {} }, sessions as never)
+    needsYou({ items, causes: [], projects: {} }, sessions as never)
   expect(n([g])).toBe(1) // ready: the human's go
   expect(n([factoryItem(p, 'DD-1', 'proposed', now, { why: NOT_READY })])).toBe(0) // not ready: its author's
   const chats = [
@@ -56,11 +56,11 @@ test('needsYou: one rule for what needs you', () => {
   ]
   expect(n([], chats)).toBe(2) // each chat waiting for an approval
   expect(n([w], chats)).toBe(2) // DD-2 and c1: b2 is DD-2's own chat
-  expect(needsYou({ items: [], lessons: [{ id: 1 }], projects: {} })).toBe(1) // a proposed lesson
+  expect(needsYou({ items: [], causes: [{ id: 1 }], projects: {} })).toBe(1) // a repeated cause
   // settings that do not read: each project counts once
   const bad = { [p]: { settingsError: 'x' }, [asProjectId('p2')]: { settingsError: 'y' } }
-  expect(factoryCounts({ items: [g], lessons: [], projects: bad })).toEqual({ needs: 3, gate: 1 })
-  expect(factoryCounts({ items: [g, w], lessons: [], projects: {} }, chats as never)).toEqual({
+  expect(factoryCounts({ items: [g], causes: [], projects: bad })).toEqual({ needs: 3, gate: 1 })
+  expect(factoryCounts({ items: [g, w], causes: [], projects: {} }, chats as never)).toEqual({
     needs: 3,
     gate: 1,
   })
@@ -85,7 +85,7 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     factoryItem(project, key, 'window', now, { releaseWhy: because('R5', { sha: 'abc1234' }) })
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
   const busy = factoryItem(p, 'DD-5', 'hold', now, { busy: true })
-  const n = (items: FactoryItem[], o: object = {}) => needsYou({ items, lessons: [], projects: {}, ...o })
+  const n = (items: FactoryItem[], o: object = {}) => needsYou({ items, causes: [], projects: {}, ...o })
   expect(n([merge])).toBe(1)
   expect(n([signed])).toBe(0) // signed: the rule's
   expect(n(rel, { projects: { [p]: { signoff: 'abc1234' }, [q]: { signoff: 'def5678' } } })).toBe(2) // one a project
@@ -97,7 +97,7 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     { role: 'builder' as const, seat: 0, session: asSessionId(id), agent: 'claude' as const },
   ]
   const chat = [{ id: 'b6', status: 'needs-approval' }] as never
-  expect(needsYou({ items: [{ ...merge, chats: built('b6') }], lessons: [], projects: {} }, chat)).toBe(1)
+  expect(needsYou({ items: [{ ...merge, chats: built('b6') }], causes: [], projects: {} }, chat)).toBe(1)
   // ...but a release's sign-off is the project's one entry: its items' chats awaiting approval count each
   const chats2 = [
     { id: 'r2', status: 'needs-approval' },
@@ -108,7 +108,7 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     { ...rel[0]!, chats: built('r2') },
     { ...rel[1]!, chats: built('r3') },
   ]
-  expect(needsYou({ items: relChats, lessons: [], projects }, chats2)).toBe(3)
+  expect(needsYou({ items: relChats, causes: [], projects }, chats2)).toBe(3)
   const you = (i: FactoryItem) => fmtText(i, { now }).includes('YOU')
   expect([you(merge), you(signed), you(rel[0]!), you(busy)]).toEqual([true, false, false, false])
 })

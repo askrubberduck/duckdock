@@ -5,7 +5,7 @@
 // foreman's feed first, factory-feed.tsx) and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory-metrics.tsx; M too). Then
 // the YOU strip, on each view but the feed, whose cards say the same: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
-// merge's accept M5/M6, a project's release to sign off, a lesson), a line of its question and
+// merge's accept M5/M6, a project's release to sign off, a repeated cause), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
@@ -250,7 +250,7 @@ export function Factory({
   const chatOf = (host: string, i: FactoryItem, id: SessionId | null | undefined = builderOf(i)?.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
-  // The forms (factory-needs.tsx): a proposed lesson, a waiting item. A busy
+  // The forms (factory-needs.tsx): a repeated cause, a waiting item. A busy
   // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
@@ -280,11 +280,20 @@ export function Factory({
         const n = formNeed(i)
         return n ? [{ p, i, k, n }] : []
       }),
-      proposed: projects.flatMap((p) =>
-        (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })),
-      ),
+      causes: projects.flatMap((p) => p.r.causes.filter((c) => c.project === p.id).map((c) => ({ p, c }))),
     },
-    { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where },
+    {
+      openChat,
+      act,
+      send,
+      sendNoted,
+      resolve,
+      chatOf,
+      prim,
+      note,
+      where,
+      openItem: (k) => (byK.has(k) ? () => setOpen(k) : undefined),
+    },
   )
   // A project's release sign-off, on the candidate it shows.
   const signoff = (p: FactoryProject) => ({
@@ -553,7 +562,7 @@ export function Factory({
     return parts.length ? parts : null
   }
 
-  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a lesson,
+  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a repeated cause,
   // a chat's approval, broken settings…): as many as Needs you counts; a one-click act as its button where it needs no words, else Answer, opening its card.
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
   const mine = s.yous.map((x) => byK.get(x.k)!)
@@ -618,7 +627,7 @@ export function Factory({
         where: p ? where(p) : e.host,
         btn,
         open: btn.act,
-        ...(e.what === 'lesson' && { ts: e.lesson.ts }),
+        ...(e.what === 'cause' && { ts: e.cause.updatedAt }),
       }
     }),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
@@ -1041,7 +1050,6 @@ export function Factory({
                       client={client}
                       host={p.host}
                       project={p.id}
-                      tick={lists[p.host]?.lessons?.length ?? 0}
                       act={(x) => act(p.host, x)}
                     />
                   </section>

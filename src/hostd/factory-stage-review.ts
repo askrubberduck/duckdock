@@ -222,11 +222,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o
-    // its lesson, from the item as it failed
-    void mods().lessonFrom(
+    // its causes, from the item as it failed
+    void mods().causeOf(
       { ...r },
       whyText(what),
-      `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
+      { failed, notes: v.notes },
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
     patch(r, { doc: null }) // failed: never judged again, parked and queued again or not

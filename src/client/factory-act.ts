@@ -2,9 +2,11 @@ import { t } from '../i18n/index.ts'
 import {
   adviceFor,
   type FactoryAct,
+  type FactoryCause,
   type FactoryItem,
   HostError,
   isKind,
+  type Params,
   type ProjectId,
   type Session,
   waitIdOf,
@@ -50,6 +52,19 @@ export const orStale = <T>(
     for (const p of [undefined, at.project]) void readFactory(call, host, p).catch(() => {})
     throw new HostError('stale', t('factory.stale', { key: at.key }))
   })
+// The human's answer to a repeated cause, on the text that they read.
+export const answerCause = (
+  call: Client['call'],
+  host: string,
+  c: Pick<FactoryCause, 'project' | 'id' | 'updatedAt' | 'name'>,
+  a: Pick<Params<'factory.cause'>, 'do' | 'text'>,
+) =>
+  orStale(
+    call,
+    host,
+    { project: c.project, key: c.name },
+    call(host, 'factory.cause', { project: c.project, id: c.id, at: c.updatedAt, ...a }),
+  )
 // Puts tickets on the line one after another, each as the human's own enqueue; those refused, skipped or not ready are
 // told in one error.
 export async function enqueueAll(call: Client['call'], host: string, project: ProjectId, keys: readonly string[]) {

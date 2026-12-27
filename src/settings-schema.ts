@@ -276,7 +276,7 @@ const tasks = z.record(
   TABLE,
 )
 const gateModel = z.union([z.literal(false), gateConfig])
-// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice and no lessons.
+// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice and no causes of failed reviews.
 const foremanLevel = (k: ForemanKind) => oneOf(levelsOf(k))
 const foremanModel = z.union([
   z.literal(false),
@@ -350,7 +350,7 @@ const factoryWriteRule = z.strictObject(
 // within it, else it waits; false: no cap. The human's acts are never capped.
 // goal: the project's, in each builder's task.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
-// model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
+// model: unset, claude's default (it names the causes of failed reviews too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
 // levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
 // (checkProject).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source

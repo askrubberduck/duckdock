@@ -172,7 +172,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
   // transaction.
-  const putFp = (from: ItemRow, prompt: string, kind: string, done: string, by: string) => {
+  const putFp = (from: Pick<ItemRow, 'project' | 'key'>, prompt: string, kind: string, done: string, by: string) => {
     const key = fpKey(from.project)
     store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now())
     log({ project: from.project, key, run: 1 }, null, 'proposed', by)
@@ -556,6 +556,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const sameAs = (project: ProjectId, prompt: string, but = '') =>
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
+  // A task that the human read whole and said yes to (a repeated cause's, from: a task that failed for it): its key, queued;
+  // within the caller's transaction.
+  const putMade = (project: ProjectId, from: string, prompt: string) => {
+    const same = sameAs(project, prompt)
+    if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
+    const key = putFp({ project, key: from }, prompt, 'code', 'commits', 'a repeated cause'),
+      w = { by: 'the human' }
+    go(must(project, key), because('by', w), {}, w)
+    store.journalHuman(must(project, key), 'gate', titleOf(prompt), 'go', null, null, '', Date.now())
+    return key
+  }
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
   // first, queued: the human's go; this one deferred after it). kind: set with the verdict.
   async function gate(p: GateCall): Promise<FactoryItem> {
@@ -833,5 +844,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     recheck,
     sync,
     fpKey,
+    putMade,
   }
 }

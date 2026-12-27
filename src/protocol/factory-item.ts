@@ -92,20 +92,20 @@ export const stepChatOf = (
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
-// What the Factory's counts read while it is closed (factory.counts): factory.list's items, lessons and
+// What the Factory's counts read while it is closed (factory.counts): factory.list's items, causes and
 // projects cut to the fields that lane.ts factoryCounts and serve's needsOf read. A factory.list result
 // is one too.
 type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
 export interface FactoryCounted {
   items: CountedItem[]
-  lessons: Pick<FactoryLesson, 'id'>[]
+  causes: Pick<FactoryCause, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
   items: FactoryItem[]
-  lessons: Pick<FactoryLesson, 'id'>[]
+  causes: Pick<FactoryCause, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }): FactoryCounted => ({
   items: r.items.map((i) => ({
@@ -119,7 +119,7 @@ export const counted = (r: {
     chats: i.chats,
     ...(i.review && { review: i.review }),
   })),
-  lessons: r.lessons.map((l) => ({ id: l.id })),
+  causes: r.causes.map((c) => ({ id: c.id })),
   projects: Object.fromEntries(
     Object.entries(r.projects).map(([id, { signoff, settingsError }]) => [
       id,
@@ -195,17 +195,36 @@ export interface FactoryRoute {
   minN: number
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
 }
-// A lesson of a project's line (factory.lessons): worded by the foreman's model (factory.foreman.model) from
-// hostd's facts of a review's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
-// once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
-// MAX_LESSON characters, a model's from agents' evidence (the human may edit it): untrusted. helped, harmed: the kept or
-// accepted, the escaped runs whose builder named it ("lessons: L3, L7" in a commit, or a document's last message). A
-// retired one left the prompt: harmed > helped with harmed >= 2, the human's reject or retire. source: the run it came from.
+// A cause that made the reviews of several tasks fail, with the change that the foreman's model proposes against it
+// (factory.cause): form, a check that the project runs or a rule for its agents; task: the text of the task that a yes
+// puts on the line. All words are a model's from agents' evidence: untrusted. was: the form of an earlier change that landed (landed: when)
+// and did not stop it. fails: the tasks that count, one entry each, oldest first; quote: the reviewer's evidence. trail:
+// the last tasks that a review judged, oldest first; after: those past the landed change. updatedAt: which text it is.
+export type CauseMark = 'cause' | 'other' | 'pass' // failed for it, failed for another cause, passed
+export interface FactoryCause {
+  id: number
+  project: ProjectId
+  name: string
+  question: string
+  form: 'check' | 'rule'
+  change: string
+  task: string
+  was: 'check' | 'rule' | null
+  landed: number | null
+  fails: { key: string; title: string; what: string; quote: string; ts: number }[]
+  trail: { before: CauseMark[]; after: CauseMark[] | null }
+  ts: number
+  updatedAt: number
+}
+// A lesson of a project's line (factory.lessons): approved by the human, numbered, counted and retired by hostd alone.
+// id: never given again (L<id> in a builder's prompt). helped, harmed: the kept or accepted, the escaped runs whose
+// builder named it ("lessons: L3, L7" in a commit, or a document's last message). A retired one left the prompt: harmed >
+// helped with harmed >= 2, or the human's retire. source: the run it came from.
 export interface FactoryLesson {
   id: number
   project: ProjectId
   text: string
-  state: 'proposed' | 'active' | 'retired'
+  state: 'active' | 'retired'
   helped: number
   harmed: number
   cut: boolean // active, but past the newest MAX_LESSONS: no builder gets it
@@ -213,9 +232,7 @@ export interface FactoryLesson {
   ts: number
   updatedAt: number
 }
-export const MAX_LESSON = 500,
-  MAX_LESSONS = 15 // a lesson's characters; active ones in a builder's prompt, the newest
-export const OPEN_LESSON: readonly FactoryLesson['state'][] = ['proposed', 'active'] // not retired: deduped against
+export const MAX_LESSONS = 15 // active ones in a builder's prompt, the newest
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
