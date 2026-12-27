@@ -226,13 +226,16 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
   await checkpoint(dir, 's-4-end', tmpdir())
   const fourth = await diffRefs(dir, 's-4-start', 's-4-end', async () => ['refs/heads/main'])
   expect(fourth.stat.map((d) => d.path)).toEqual(['own4.txt', 'own5.txt'])
-  // a commit of others on the same file, which the turn merged, is no squash of the turn's
+  // a commit of others on the same file, which the turn merged, is no squash of the turn's; nor is one it picked
   await checkpoint(dir, 's-5-start', tmpdir())
   writeFileSync(join(dir, 'theirs.txt'), 'mine\n')
   g('add', '.')
   g('commit', '-qm', 'try')
   g('revert', '--no-edit', 'HEAD')
   moved('theirs.txt')
+  moved('picked.txt')
+  await Bun.sleep(1100) // git's times have whole seconds
+  g('cherry-pick', 'main')
   g('merge', '-q', '--no-edit', 'main')
   await checkpoint(dir, 's-5-end', tmpdir())
   const fifth = await diffRefs(dir, 's-5-start', 's-5-end', async () => ['refs/heads/main'])

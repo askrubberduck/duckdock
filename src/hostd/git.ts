@@ -389,20 +389,20 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
   })
 }
 
-// The commits made in this worktree since then (unix seconds), newest first, as HEAD's reflog names them:
-// "<action>: <subject>". Its other entries came from elsewhere (a checkout, a fast-forward, a rebase's start, reset and
+// The commits made in this worktree since then (unix seconds), each with its time, newest first, as HEAD's reflog
+// names them: "<action>: <subject>". Its other entries came from elsewhere (a checkout, a fast-forward, a rebase's start, reset and
 // finish).
 // shortcut: they last as long as the reflog (90 days, the worktree's life); store them at a turn's end if old turns matter.
 async function madeSince(dir: string, then: number) {
   const log = await tryGit(dir, ['log', '-g', '--date=unix', '--format=%H %gd %gs', 'HEAD'])
-  return new Set(
+  return new Map(
     (log ?? '').split('\n').flatMap((l) => {
       const [, sha, at, act = '', rest = ''] = /^(\w+) HEAD@\{(\d+)\} (.*?)(?:: (.*))?$/.exec(l) ?? []
       const made =
         (/^(commit|cherry-pick|revert|am)( \([a-z-]+\))?$/.test(act) && rest !== 'fast-forward')
         || /\((?!start|reset|finish|abort)[a-z-]+\)$/.test(act)
         || rest.startsWith('Merge made by')
-      return sha && made && Number(at) >= then ? [sha] : []
+      return sha && made && Number(at) >= then ? [[sha, Number(at)] as const] : []
     }),
   )
 }
@@ -423,19 +423,32 @@ async function replay(dir: string, from: string, was: string, line: string[]): P
 // Whether commit c, on parent, is what a forge made of one of these commits: its branch squashed (their merge has c's
 // tree) or the commit itself rebased. A commit that has c already is no source of it.
 async function landedAs(dir: string, c: string, parent: string, mine: string[]) {
-  const tree = await tryGit(dir, ['rev-parse', `${c}^{tree}`])
-  for (const m of mine) {
-    const same =
-      (await tryGit(dir, ['merge-tree', '--write-tree', parent, m])) === tree
-      || (await mergeTree(dir, `${m}^`, parent, m)) === tree
-    if (tree && same && (await tryGit(dir, ['merge-base', '--is-ancestor', c, m])) === null) return true
-  }
-  return false
+  if (!mine.length) return false
+  const [tree, after] = await Promise.all([
+    tryGit(dir, ['rev-parse', `${c}^{tree}`]),
+    tryGit(dir, ['rev-list', '--ancestry-path', ...mine, `^${c}`]),
+  ])
+  const has = new Set(after?.split('\n'))
+  const pairs = mine.filter((m) => !has.has(m)).map((m) => `${parent} ${m}\n${m}^ -- ${parent} ${m}\n`)
+  const { stdout } = await runFile(['git', 'merge-tree', '--write-tree', '--stdin'], {
+    cwd: dir,
+    stdin: pairs.join(''),
+    timeoutMs: gitLimits.shortMs,
+  })
+  return !!tree && stdout.includes(`1\0${tree}\0`) // "1": a merge with no conflict
 }
 
 // The files that each commit of a git log range changes.
 async function filesOf(dir: string, range: string[]) {
-  const log = await tryGit(dir, ['log', '--no-renames', '--name-only', '--format=%x01%H', ...range])
+  const log = await tryGit(dir, [
+    'log',
+    '-c',
+    '--no-show-signature',
+    '--no-renames',
+    '--name-only',
+    '--format=%x01%H',
+    ...range,
+  ])
   return new Map(
     (log ?? '')
       .split('\x01')
@@ -461,10 +474,12 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
   const log =
     at && (await tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--timestamp', '--parents', at, `^${hx}`]))
   if (!log) return a
-  const own = await madeSince(dir, Number(then))
+  const made = await madeSince(dir, Number(then))
+  const own = new Set(made.keys())
   // shortcut: the 20 newest commits; compare patch ids if turns make more after the landed one
   const mine = [...own].slice(0, 20)
-  // only a commit whose files the turn's branch all changed can be that branch: the merges that tell cost more
+  // only a commit whose files the turn's branch all changed can be that branch: the merges that tell cost more.
+  // shortcut: a file that the base renamed meanwhile fails this; map the base's renames if it shows up
   const [theirs, ours] = mine.length
     ? await Promise.all([filesOf(dir, [at, `^${hx}`]), filesOf(dir, [...mine, hx!, `^${at}`])])
     : []
@@ -485,7 +500,12 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
       && !own.has(c!)
       && Number(time) >= Number(then)
       && maybe(c!)
-      && (await landedAs(dir, c!, was, mine))
+      && (await landedAs(
+        dir,
+        c!,
+        was,
+        mine.filter((m) => made.get(m)! <= Number(time)), // a later one is a copy of c, not its source
+      ))
     )
       own.add(c!)
     if (own.has(c!)) over.add(c!)
