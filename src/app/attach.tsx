@@ -23,7 +23,7 @@ import {
   MAX_FILE_BYTES,
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
-import type { TextBox } from './chip-text.tsx'
+import { pastedText, type TextBox } from './chip-text.tsx'
 import { imeKey, MAC } from './keys.ts'
 import type { PlanToggle } from './perm-plan.tsx'
 import { ChipView } from './quote.tsx'
@@ -203,7 +203,7 @@ export function useAttachments(
   const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
     if (!k) return
     const fs = pastedFiles(e.clipboardData)
-    const s = e.clipboardData.getData('text/plain')
+    const s = pastedText(e.clipboardData)
     const marker = e.clipboardData.getData(DRAFT_COPY)
     const to = k
     const copy = copied
