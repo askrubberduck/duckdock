@@ -68,22 +68,35 @@ To use `host add` from source, build the host binaries first: `bun install --os=
 
 ## Quick start
 
-`local` is always present. Add any host you can reach over SSH without a password prompt:
+Start on this computer. You need no server.
+
+**Desktop app (macOS)**
+
+1. Open duckdock. If no agent is signed in, click **Sign in** on the start card.
+2. Click **Add…** and select a repository.
+3. Type a task and press Enter. The chat gets its own git worktree.
+
+**TUI (macOS, Linux)**
+
+1. Run `duckdock`.
+2. Press `H` to install missing tools and sign in to an agent.
+3. Press `a` to add a project. Press `n` to create a workspace and start a chat.
+
+### Add an SSH host
+
+Chats on a remote host keep running after you close the client. Add any host that you can reach over SSH without a
+password prompt:
 
 ```bash
 duckdock host add buildbox                 # alias from ~/.ssh/config
 duckdock host add ssh://me@buildbox:2222   # writes the Host block for you
-duckdock
 ```
 
-In the TUI:
+Then install its tools and sign in there: `H` in the TUI, or the host's settings in the app.
 
-1. Press `H` to install missing host tools (`claude`, `codex`, `opencode`, `antigravity`, `grok`, `gh`, `glab`, `git`,
-   `tmux`) and log in. In the app, use host settings, Settings › Agents and Settings › Git.
-2. Press `a` to add a project.
-3. Press `n` to create a workspace and start a chat.
+### Keys
 
-Press `^k` for the command palette, `/` for slash commands, `?` in an empty composer for keybindings, and `!` to run a
+In the TUI, press `^k` for the command palette, `/` for slash commands, `?` in an empty composer for keybindings, and `!` to run a
 shell command. In an unsafe project, permission mode defaults to `ask`. Every agent except opencode starts in plan mode.
 
 ## Security and privacy
