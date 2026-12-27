@@ -652,7 +652,7 @@ html:is(.phone, .tablet) .run-details {
 .term-log .xterm {
   padding: var(--sp-1) var(--sp-2);
 } /* on xterm's own element: FitAddon subtracts its padding */
-/* the dock: a group of setup, run and terminal tabs (layout/main-area.tsx), a phone's under its panel (dock.tsx Dock) */
+/* the dock: a group of setup, run and terminal tabs (layout/main-area.tsx), a phone's in its panel's place (dock.tsx Dock) */
 .dock {
   position: relative;
   flex: 1;

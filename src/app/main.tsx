@@ -14,7 +14,7 @@ import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
-import { chatPane, isPanel, panelPane } from '../client/layout.ts'
+import { chatPane, isPanel } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { portUrl } from '../client/ports.ts'
@@ -309,10 +309,10 @@ function App({ client }: { client: WsClient }) {
     pick !== undefined && changes.choose(pick),
     path && changes.show(path),
     phone
-      ? (panes.show(panelPane('changes')), drawers.close())
+      ? drawers.close()
       : showPanel(
           'changes',
-        ), // a phone's right pane hides the main area
+        ), // a phone's right pane hides the main area, and keeps its own tab
     at && (!task || repo || path) && openChanges(at.host, at.ws)
   )
   // As a task's chat names a path: its repository's first, which the panel then shows.
