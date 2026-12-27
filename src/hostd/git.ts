@@ -434,11 +434,13 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
     }
   }
   let from = a
+  const done = [hx!] // what from has already: a commit that two tips share comes in once
   for (const tip of tips) {
-    const was = await tryGit(dir, ['merge-base', hx!, tip])
+    const was = await tryGit(dir, ['merge-base', tip, ...done])
     const tree = was && (await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, from, tip]))
     if (!tree) return a
     from = tree
+    done.push(tip)
   }
   return from
 }

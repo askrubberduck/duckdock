@@ -198,6 +198,12 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
   writeFileSync(join(dir, 'own3.txt'), 'mine\n')
   g('add', '.')
   g('commit', '-qm', 'own3')
+  // main adds a file and takes it back, and old grows from between the two
+  moved('gone.txt')
+  o('checkout', '-q', 'old')
+  o('merge', '-q', '--no-edit', 'main')
+  o('checkout', '-q', 'main')
+  o('revert', '--no-edit', 'HEAD')
   o('merge', '-q', '--no-ff', '--no-edit', 'work2')
   o('merge', '-q', '--no-ff', '--no-edit', 'old')
   g('merge', '-q', '--ff-only', 'main')
