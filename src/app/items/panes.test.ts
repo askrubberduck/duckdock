@@ -23,7 +23,7 @@ test('the keys and the files go to one composer: the focused chat pane, else App
 })
 
 // A tab's menu (panes-split.html 3) over the cases: a group's tab, the last tab of a group (a dock terminal), a phone.
-test("a tab's menu: split while its group keeps a tab, move to the other groups, close", () => {
+test("a tab's menu: keep a preview, split while its group keeps a tab, move in its row and to the other groups, close", () => {
   const two: Layout = {
     dir: 'row',
     at: [0.5, 0.5],
@@ -36,11 +36,21 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
   const acts = {
     split: (p: string, d: string) => void calls.push(`split ${p} ${d}`),
     move: (p: string, to: string) => void calls.push(`move ${p} ${to}`),
+    put: (p: string, to: string, after: boolean) => void calls.push(`put ${p} ${after ? 'after' : 'before'} ${to}`),
+    keep: (p: string) => void calls.push(`keep ${p}`),
     close: (p: string) => void calls.push(`close ${p}`),
   }
-  const menu = (pane: string, o: { phone?: boolean; tree?: Layout } = {}) => {
+  const menu = (pane: string, o: { phone?: boolean; tree?: Layout; pin?: string } = {}) => {
     const items = paneMenu(
-      { tree: o.tree ?? two, phone: !!o.phone, title: (p) => p, closable: pane === 't1' },
+      {
+        tree: o.tree ?? two,
+        phone: !!o.phone,
+        title: (p) => p,
+        closable: pane === 't1',
+        preview: pane === 't1',
+        row: (own) => own,
+        pinned: (p) => p === o.pin,
+      },
       acts,
       pane,
     )
@@ -50,8 +60,11 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
     )
   }
   expect(menu('t1')).toEqual([
+    ['Keep open', false, null],
     ['Split right', false, null],
     ['Split down', false, null],
+    ['Move left', false, null],
+    ['Move right', true, null], // the row's last tab
     [
       'Move to',
       false,
@@ -74,17 +87,25 @@ test("a tab's menu: split while its group keeps a tab, move to the other groups,
       ],
     ],
   ])
-  expect(menu('t1', { phone: true })).toEqual([['Close tab', false, null]])
-  expect(menu('chat:h/a', { tree: { panes: ['chat:h/a', 't1'], active: 'chat:h/a' } })).toEqual([
+  expect(menu('t1', { phone: true })).toEqual([
+    ['Keep open', false, null],
+    ['Close tab', false, null],
+  ])
+  expect(menu('chat:h/a', { tree: { panes: ['chat:h/a', 't1'], active: 'chat:h/a' }, pin: 'chat:h/a' })).toEqual([
     ['Split right', false, null],
     ['Split down', false, null],
+    ['Move left', true, null],
+    ['Move right', true, null], // a pinned chat stays before the rest
   ])
   expect(calls).toEqual([
+    'keep t1',
     'split t1 row',
     'split t1 col',
+    'put t1 before chat:h/a',
     'move t1 term:1',
     'close t1',
     'move term:1 chat:h/a',
+    'keep t1',
     'close t1',
     'split chat:h/a row',
     'split chat:h/a col',

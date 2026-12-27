@@ -1,6 +1,6 @@
 // A pane's tab as the menus and the folded column show it: its name, its tab menu.
 import { artName } from '../../client/artifacts.ts'
-import { chatPane, dockKind, isSide } from '../../client/layout.ts'
+import { chatOf, chatPane, dockKind, isDock, isSide } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import { childOf, panelOf } from '../hooks/panes-area.ts'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
@@ -30,10 +30,17 @@ export const titleOf =
     return t('cmd.newChat')
   }
 
+// A chat's tab put beside another chat's: the shelf's chat order too.
+export const orderTab = (a: Pick<MainAreaActions, 'orderChat'>, pane: string, to: string, after: boolean) => {
+  const k = chatOf(pane),
+    at = chatOf(to)
+  if (k && at) a.orderChat(k, at, after)
+}
+
 // A tab's menu (items/panes.ts).
 export function paneMenuOf(
   m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops' | 'panel'>,
-  a: Pick<MainAreaActions, 'panes' | 'tabs'>,
+  a: Pick<MainAreaActions, 'panes' | 'tabs' | 'bar' | 'orderChat'>,
 ): (pane: string) => MenuItems {
   const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)
   const canClose = (p: string) => !m.tops.has(p) && !isSide(p)
@@ -45,6 +52,10 @@ export function paneMenuOf(
     if (ids.length) a.tabs.closeTab(...ids)
     for (const p of ps) if (!tab(p) && childOf(p) && !m.tops.has(p)) a.panes.drop(p)
   }
+  const pinned = (p: string) => {
+    const k = chatOf(p)
+    return k !== undefined && a.bar.pinnedChat(k)
+  }
   return (pane) =>
     paneMenu(
       {
@@ -54,9 +65,21 @@ export function paneMenuOf(
         // a column pane is there while its workspace has it; a terminal's tab ends it (its ×)
         closable: canClose(pane),
         canClose,
+        preview: !!tab(pane)?.preview,
+        // the tabs its row shows, in its order (panes/bar.tsx tabRow): pinned chats first, no hidden dock tab
+        row: (own) => {
+          const shown = own.filter((p) => !isDock(p) || m.dock.tabs.includes(p))
+          return [...shown.filter(pinned), ...shown.filter((p) => !pinned(p))]
+        },
+        pinned,
       },
       {
         ...a.panes,
+        put: (p, to, after) => (orderTab(a, p, to, after), a.panes.putTab(p, to, after)),
+        keep: (p) => {
+          const x = tab(p)
+          if (x) a.bar.pinTab(x.id)
+        },
         close: (p) => closeMany([p]),
         closeMany,
       },

@@ -5,8 +5,9 @@ import { factoryItem, lineProject } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { chatRows, groups } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId } from '../../ids.ts'
+import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
 import { setLinks } from '../models.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -83,6 +84,8 @@ function sidebarDeps(did: unknown[][]): SidebarMenuDeps {
     setRenaming: rec('setRenaming'),
     addTo: rec('addTo'),
     putWs: rec('putWs'),
+    orderProject: rec('orderProject'),
+    orderWs: rec('orderWs'),
     newGroup: rec('newGroup'),
     ungroup: rec('ungroup'),
     editGroup: rec('editGroup'),
@@ -115,6 +118,54 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
   did.length = 0
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
+})
+
+test('Move up and Move down put a project and a workspace past the next row; an end disables its own', () => {
+  const p = { ...h.projects[0]!, layout: 'workspaces' as const },
+    base = h.workspaces.find((x) => x.mode === 'worktree' && !x.archivedAt)!,
+    ws = ['a', 'b', 'c', 'old'].map((id, rank) => ({
+      ...base,
+      id: asWorkspaceId(id),
+      projectId: p.id,
+      rank,
+      archivedAt: id === 'old' ? 1 : undefined,
+    })),
+    ps = [p, ...['p2', 'p3'].map((id) => ({ ...p, id: asProjectId(id), path: `/${id}`, origin: null }))].map(
+      (x, rank) => ({ ...x, approvedOrigin: null, git: false, rank }),
+    ),
+    one: HostState = { ...h, projects: ps, workspaces: ws, sessions: [] },
+    was = state.hosts
+  state.hosts = [one]
+  try {
+    const gs = groups([one], h.name),
+      steps = (menu: (d: SidebarMenuDeps) => MenuItems) => {
+        const did: unknown[][] = [],
+          sub = menu(sidebarDeps(did)).find((x) => x?.label === t('menu.move'))!.sub!
+        for (const l of [t('menu.moveUp'), t('menu.moveDown')]) {
+          const x = sub.find((y) => y?.label === l)!
+          if (!x.disabled) x.act!()
+        }
+        return did.map((x) => x.slice(-2))
+      }
+    expect(gs.map((g) => steps((d) => sidebarMenus(d).groupMenu(g)))).toEqual([
+      [[gs[1]!.key, true]],
+      [
+        [gs[0]!.key, false],
+        [gs[2]!.key, true],
+      ],
+      [[gs[1]!.key, false]],
+    ])
+    expect(ws.slice(0, 3).map((w) => steps((d) => sidebarMenus(d).wsMenu(one, w)))).toEqual([
+      [[key(h.name, 'b'), true]],
+      [
+        [key(h.name, 'a'), false],
+        [key(h.name, 'c'), true],
+      ],
+      [[key(h.name, 'b'), false]], // the archived one has no row
+    ])
+  } finally {
+    state.hosts = was
+  }
 })
 
 test("a worktree chat's row moves its workspace to another host; a subchat's does not", () => {
@@ -186,7 +237,7 @@ test("a queued ticket's menu moves it in its project's queue without a drag; an 
   for (const [i, before, off] of cases) {
     const did: (string | null)[] = []
     const m = rankMenu({ items: [...items, run], i }, { rank: (b) => void did.push(b) })
-    expect(labels(m)).toEqual([t('factory.moveUp'), t('factory.moveDown'), t('factory.moveTop'), null])
+    expect(labels(m)).toEqual([t('menu.moveUp'), t('menu.moveDown'), t('factory.moveTop'), null])
     expect(m.map((x) => x?.disabled)).toEqual([...off, undefined])
     for (const x of m) if (x && !x.disabled) x.act!()
     expect(did).toEqual(before.filter((_, n) => !off[n]))

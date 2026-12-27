@@ -33,7 +33,7 @@ import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { paneBodies } from './pane-bodies.tsx'
-import { paneMenuOf, termKey, titleOf } from './pane-menu.ts'
+import { orderTab, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
 import { sideStrip } from './side-strip.tsx'
 import { Drop, PaneHosts, Slot, SplitGuard, SplitView } from './split.tsx'
 
@@ -116,9 +116,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
     overTab: a.panes.overTab,
     // a chat beside a chat: the shelf's chat order too
     dropTab: (to, after) => {
-      const k = m.dragged && chatOf(m.dragged),
-        at = chatOf(to)
-      if (k && at) a.orderChat(k, at, after)
+      if (m.dragged) orderTab(a, m.dragged, to, after)
       a.panes.dropTab(to, after)
     },
   }

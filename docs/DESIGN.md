@@ -1152,6 +1152,9 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 - Lists move with the arrow keys and show the target as `--hover` (`.is-hover`).
 - Hover actions (row actions, the tab close, post acts) also show on `:focus-within`.
 - ⇧F10 on a focused element opens its right-click menu. A text field keeps the key.
+- What a drag orders, a menu orders too. A sidebar row has Move up and Move down under Move. A queued ticket has them
+  in its menu. A tab has Move left, Move right and Move to. A preview tab has Keep open.
+- In the Spend chart, ← and → go along the columns and show each one's values. Home and End go to the ends.
 - In a menu, → goes into a row's own buttons, ← and → move along them, and ← at the first goes back to the row.
 - A whole row is one button (`.hit` / `.hit-main`). Its focus ring draws on the row's frame.
 - Keys show as plain text (§7.1 kbd). The keymap dialog has a row a key: the act at the left, the key at the right.

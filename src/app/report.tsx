@@ -154,6 +154,13 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
   const [renameErr, setRenameErr] = useState('') // kept apart: a refetch clears err
   const [tick, setTick] = useState(0) // a refetch: scanning, or a rename
   const [naming, setNaming] = useState<{ key: string; name: string } | null>(null)
+  // the chart's focus and arrows show the columns' tooltips, as a hover does
+  const showBar = (svg: Element, to: (n: number, count: number) => number) => {
+    const gs = [...svg.querySelectorAll('[data-bar]')],
+      n = gs.findIndex((g) => Number((g as SVGElement).dataset.bar) === tip?.i),
+      g = gs[Math.min(gs.length - 1, Math.max(0, to(n < 0 ? gs.length - 1 : n, gs.length)))] as SVGElement | undefined
+    if (g) setTip({ i: Number(g.dataset.bar), at: g.getBoundingClientRect() })
+  }
   const [iso, setIso] = useState<string | null>(null) // the legend key isolated in the chart; "": other
   const [sel, setSel] = useState<string | null>(null) // a table row's key
   const [tip, setTip] = useState<{ i: number; at: DOMRect } | null>(null)
@@ -549,6 +556,19 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
                   viewBox={`0 0 ${W} ${H}`}
                   role="img"
                   aria-label={t('report.chart')}
+                  tabIndex={0}
+                  onFocus={(e) => e.currentTarget.matches(':focus-visible') && showBar(e.currentTarget, (n) => n)}
+                  onBlur={() => setTip(null)}
+                  onKeyDown={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.altKey) return
+                    const to = {
+                      ArrowLeft: (n: number) => n - 1,
+                      ArrowRight: (n: number) => n + 1,
+                      Home: () => 0,
+                      End: (_: number, count: number) => count - 1,
+                    }[e.key]
+                    if (to) (e.preventDefault(), showBar(e.currentTarget, to))
+                  }}
                 >
                   {/* the bars as text, for a screen reader */}
                   <desc>
@@ -582,7 +602,9 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
                     return (
                       <g
                         key={b.period}
+                        className={tip?.i === i ? 'on' : undefined}
                         {...(b.parts.length && {
+                          'data-bar': i,
                           onMouseEnter: (e) => setTip({ i, at: e.currentTarget.getBoundingClientRect() }),
                           onMouseLeave: () => setTip(null),
                         })}

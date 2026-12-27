@@ -10,7 +10,7 @@ import { lastChatOf } from '../../client/layout-domain.ts'
 import { notify, run } from '../../client/notices.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { scope } from '../../client/scope.ts'
-import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
+import { addToHost, landing, placeOf, wsOrder, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
   chatMark,
   folderWs,
@@ -26,7 +26,7 @@ import { reposIn, rowWs } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
+import { type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
@@ -282,6 +282,32 @@ export function workspaceActs(deps: WorkspaceDeps) {
     shelfOp({ t: 'place', key: k, where: to, ...(at !== undefined && { at }) }),
     deps.flashWs(k)
   )
+  // Project k before or after project to in the sidebar's list (gs). Each host keeps the order of its projects
+  // (project.order); another host's projects keep theirs.
+  const orderProject = (gs: Group[], k: string, to: string, after: boolean) => {
+    const ks = gs.map((g) => g.key).filter((x) => x !== k)
+    ks.splice(ks.indexOf(to) + (after ? 1 : 0), 0, k)
+    const on = ks.flatMap((x) => gs.find((g) => g.key === x)!.on).filter((x) => x.h.connected)
+    for (const host of new Set(on.map((x) => x.h.name)))
+      void run(deps.call(host, 'project.order', { ids: on.filter((x) => x.h.name === host).map((x) => x.p.id) }))
+  }
+  // Workspace d before or after k, a workspace of h's project. In a pin or group it takes that place among all the
+  // place's members (every host's); in a project, among the host's workspaces of that project (workspace.order).
+  const orderWs = (h: HostState, project: ProjectId, d: string, k: string, after: boolean) => {
+    const s = shelf(),
+      to = placeOf(s, k)
+    if (to !== null) {
+      const ms = (to === 'pin' ? s.pins : s.groups.find((g) => g.id === to)!.members).filter((m) => m !== d)
+      return putWs(d, to, ms.indexOf(k) + (after ? 1 : 0))
+    }
+    const mine = h.workspaces.filter((w) => w.projectId === project).sort(wsOrder),
+      dw = mine.find((w) => key(h.name, w.id) === d)
+    if (placeOf(s, d) !== null) putWs(d, null)
+    if (!dw) return // another host's or project's: back to its own project only
+    const ids = mine.filter((w) => w !== dw).map((w) => w.id)
+    ids.splice(ids.findIndex((id) => key(h.name, id) === k) + (after ? 1 : 0), 0, dw.id)
+    void run(deps.call(h.name, 'workspace.order', { project, ids }))
+  }
   const editGroup = (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) =>
     shelfOp({ t: 'group.edit', id, ...p })
   const goNav = (d: -1 | 1) => {
@@ -324,6 +350,8 @@ export function workspaceActs(deps: WorkspaceDeps) {
     ungroup,
     deleteGroup,
     putWs,
+    orderProject,
+    orderWs,
     editGroup,
   }
 }
