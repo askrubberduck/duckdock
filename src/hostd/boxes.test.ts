@@ -68,7 +68,7 @@ async function setup(far: boolean, more: BoxSettings = {}) {
 const shOf =
   (b: BoxAt) =>
   (cmd: string, ms = 30_000, signal?: AbortSignal) =>
-    b.exec(['sh', '-c', `${cmd} 2>&1`], { ms, signal })
+    b.exec(['sh', '-c', `exec 2>&1; ${cmd}`], { ms, signal }) // every command's stderr, in its place
 
 // The break: code in a sandbox reaches the host, its private network or a cloud's metadata.
 test('a sandbox goes to public addresses alone', () => {
