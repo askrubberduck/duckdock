@@ -3,10 +3,15 @@
 import { z } from 'zod'
 
 import { MAX_SLOTS } from './client/models.ts'
-import { agentConfig } from './settings-schema.ts'
+import { type AgentId, AGENTS, isAgentId } from './protocol/base.ts'
+import { agentConfig, rule } from './settings-schema.ts'
 
 // The shape of an AgentConfig, its model set; unknown keys dropped, not refused (another client's prefs.json).
-const slot = z.object({ ...agentConfig.shape, model: z.string().min(1) })
+const slot = z.object({
+  ...agentConfig.shape,
+  agent: rule<AgentId>(AGENTS.join(', '), isAgentId),
+  model: z.string().min(1),
+})
 export type Slot = z.infer<typeof slot>
 export const loadout = z.array(slot).max(MAX_SLOTS)
 export const clipboardFiles = z.object({

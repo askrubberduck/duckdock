@@ -9,7 +9,7 @@ import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
 import type { Foreman } from '../client/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
-import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
+import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { omittedOf, todoCount } from '../client/steps.ts'
 import {
@@ -51,7 +51,7 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
-  type AgentKind,
+  type AgentId,
   type BgTask,
   type Session,
   type SessionEvent,
@@ -366,7 +366,7 @@ function TurnFooter({
   )
 }
 
-export const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />
+export const AgentMark = ({ agent }: { agent: AgentId }) => <i className={`agent-mark a-${agent}`} />
 
 // The chats on screen by key, each opening a tool's card it holds (openTool): a subchat copies its parent's tool ids.
 const openers = new Map<Key, (id: string) => boolean>()
@@ -446,7 +446,7 @@ export function Chat({
   k: Key
   events: SessionEvent[]
   loading?: boolean // the session has events, none read yet: a spinner, not the new chat's hero
-  agent: AgentKind
+  agent: AgentId
   status: SessionStatus
   ws: string
   dir: string
@@ -694,7 +694,7 @@ export function Chat({
                 )}
                 {src && (
                   <LinkRow
-                    text={t('handoff.from', { title: src.title, agent: src.agent ? AGENT_NAME[src.agent] : '?' })}
+                    text={t('handoff.from', { title: src.title, agent: src.agent ? agentName(src.agent) : '?' })}
                     open={src.open}
                   />
                 )}
@@ -702,7 +702,7 @@ export function Chat({
                 {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>
-                      {AGENT_NAME[agent]}
+                      {agentName(agent)}
                       {ws && (
                         <>
                           {' '}
@@ -710,7 +710,7 @@ export function Chat({
                         </>
                       )}
                     </b>
-                    <span className="xs muted">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</span>
+                    <span className="xs muted">{t('chat.start', { agent: agentName(agent), dir })}</span>
                   </div>
                 )}
                 {turns.map(({ turn, shown, prev }, n) => {

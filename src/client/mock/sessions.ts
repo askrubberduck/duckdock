@@ -1,6 +1,6 @@
 // The demo's chats: their events and timers, composed from the modules sessions-*.ts, and the session.* calls.
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { traitsOf } from '../../agents.ts'
 import { REVIEW_STOP, stopOf } from '../../protocol.ts'
 import type { AgentEvent, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Seed } from './index.ts'
@@ -92,8 +92,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, seed: Seed) {
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
     derive(s, arr)
     emit({ type: 'event', host, event: ev })
-    if (e.type === 'turn_end' && host === 'local' && AGENT_TRAITS[s.agent].usage === 'plan')
-      mods().liveUsage(host, s.agent)
+    if (e.type === 'turn_end' && host === 'local' && traitsOf(s.agent).usage === 'plan') mods().liveUsage(host, s.agent)
     emit(row(host, s))
     if (e.type === 'status' && e.status === 'error') pauseQueue(host, s)
     if (e.type === 'status' && e.status === 'idle') drain(host, s)

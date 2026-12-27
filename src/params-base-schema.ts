@@ -6,7 +6,9 @@ import { HANDLE } from './ducks.ts'
 import { KIT_NAME, isVaultFile } from './kit-schema.ts'
 import {
   AGENTS,
+  type AgentId,
   type AgentKind,
+  isAgentId,
   BOARD_CHAT_KINDS,
   CHANNEL_NAME,
   FACTORY_NOTES,
@@ -80,8 +82,12 @@ export const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 export const num = typed(z.number, 'a number')
 export const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
 export const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(', ')}` })
-// agent.models, agent.commands, agent.usage say it as they always did.
+// agent.usage says it as it always did; so do agent.models and agent.commands (listedChatAgent).
 export const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${String(i.input)}` })
+// A chat's agent: agent, or one over ACP. session.create and session.configure check that the host
+// has it (agentOn); a listing of one it lacks answers with an error.
+export const chatAgent = z.custom<AgentId>(isAgentId, { error: `one of ${AGENTS.join(', ')}` })
+export const listedChatAgent = z.custom<AgentId>(isAgentId, { error: (i) => `: unknown agent ${String(i.input)}` })
 export const permission = oneOf(PERMISSIONS)
 export const ticketKey = typed(
   (e) => z.string(e),
@@ -160,7 +166,7 @@ export type RelayPost = z.infer<typeof relayPost>
 export const relayChat = z.object({
   id: sessionId,
   handle: handle.optional(),
-  agent,
+  agent: chatAgent,
   title: upTo(500),
   // role: a 0.13 host's
   kind: z.preprocess((k) => (k === 'role' ? 'reviewer' : k), z.enum(BOARD_CHAT_KINDS)),
@@ -280,7 +286,7 @@ export type MovedTree = z.infer<typeof movedTree>
 export const moveMeta = z.object({
   ...taskMeta.shape,
   ...movedBranch,
-  fork: z.object({ session: sessionId, at: num, agent, model: str.optional(), title: str }).optional(),
+  fork: z.object({ session: sessionId, at: num, agent: chatAgent, model: str.optional(), title: str }).optional(),
 })
 export type MoveMeta = z.infer<typeof moveMeta>
 export const keys30 = rule<string[]>(

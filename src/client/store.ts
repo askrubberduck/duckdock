@@ -5,7 +5,7 @@ import {
   LIVE_CAP,
   midTurn,
   settled,
-  type AgentKind,
+  type AgentId,
   type BgTask,
   type ContextUsage,
   type Params,
@@ -41,7 +41,7 @@ import {
   type Target,
 } from './events.ts'
 import { bindHosts } from './host-domain.ts'
-import { AGENT_NAME, shortModel } from './look.ts'
+import { shortModel, agentName } from './look.ts'
 import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
@@ -228,7 +228,7 @@ function switchedTo({ session, from, to }: ModelSwitch) {
   const name = to.model
     ? (listedName(models, to.model) ?? shortModel(to.model))
     : (models?.find((m) => m.isDefault)?.name ?? t('common.default'))
-  return from.agent === to.agent ? name : `${AGENT_NAME[to.agent]} · ${name}`
+  return from.agent === to.agent ? name : `${agentName(to.agent)} · ${name}`
 }
 // What changed under the chat, as its line: its branch, its host, its agent's stop, its context, its model.
 type SwitchType = 'branch_switch' | 'moved' | 'agent_stopped' | 'cleared' | 'rewound' | 'model_switch'
@@ -743,7 +743,7 @@ export async function newChat(
     mode: WorkspaceMode
     branch?: string
     pr?: number
-    agent: AgentKind
+    agent: AgentId
     permission?: PermissionMode
     prompt?: string
     model?: string

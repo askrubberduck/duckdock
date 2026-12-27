@@ -9,6 +9,7 @@ import {
   ownerOnForge,
   int,
   listedAgent,
+  listedChatAgent,
   noOther,
   nonNeg,
   num,
@@ -73,8 +74,8 @@ export const HOST_PARAMS = {
   'host.load': P({ on: bool }),
   'host.here': P({ on: bool }),
   'git.signing': P({}),
-  'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
-  'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
+  'agent.models': P({ agent: listedChatAgent, project: projectId.optional(), ...refresh }),
+  'agent.commands': P({ agent: listedChatAgent, project: projectId.optional(), ...refresh }),
   'agent.usage': P({ agent: listedAgent, ...refresh }),
   'agent.login': P({
     agent: listedAgent,

@@ -3,7 +3,7 @@
 import { inText } from '../client/automation-when.ts'
 import { autoNeeds, type AutoRow } from '../client/automations.ts'
 import { useSlowTick } from '../client/clock.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { urgentChat } from '../client/sidebar.ts'
 import {
@@ -109,7 +109,7 @@ export function WsPeek({
         <div className="peek-head">
           {s && (
             <span>
-              {m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {AGENT_NAME[s.agent]}
+              {m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {agentName(s.agent)}
               {active ? ` · ${ago(Date.now() - active)}` : ''}
             </span>
           )}

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The sidebar's Archived section: every project's archived workspaces and chats, folded by default.
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { archivedRows, type Group } from '../client/sidebar.ts'
 import { ago, key, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -56,7 +56,7 @@ export function SideArchive({
               {...menuOn(menu)}
               title={
                 s
-                  ? `${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`
+                  ? `${s.title}\n${agentName(s.agent)} · ${h.name} · ${w.branch ?? wsLabel(w)}`
                   : `${h.name} · ${w.branch} · ${w.dir}`
               }
             >

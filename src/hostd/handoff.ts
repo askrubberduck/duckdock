@@ -7,7 +7,7 @@ import {
   liveEvents,
   ranModel,
   type AgentEvent,
-  type AgentKind,
+  type AgentId,
   type DiffStat,
   type NativeAt,
   type SessionEvent,
@@ -274,7 +274,7 @@ export const transcript = (events: AgentEvent[], budget = HANDOFF_BUDGET) => con
 // task: a subchat's own task (session.start history), the text the history of the chat that started it. status: git
 // status --short, null: no git repo, undefined: no line (a subchat in a workspace of its own).
 export function handoffText(o: {
-  agent: AgentKind
+  agent: AgentId
   model?: string
   events: (AgentEvent & { seq?: number })[]
   status?: string | null

@@ -1,5 +1,5 @@
 // Containers that chats run commands in, as both frontends say them, and the choice of one for a chat.
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type BoxEngineState, type BoxList, type BoxRow, HostError, isKind, type Session } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
@@ -64,8 +64,7 @@ export async function boxesNow(
 export const isBoxAt = (to: string | PeerHost, host: string, now: BoxesNow) =>
   typeof to === 'string' ? to === host : now[host] ? now[host].machine === to.machine : (to.host ?? 'local') === host
 // Whether the chat takes a choice: its agent has the tool, and the lab is on or a choice is there.
-export const boxesOn = (s: Pick<Session, 'agent' | 'box'>) =>
-  AGENT_TRAITS[s.agent].longMcp && (labOn('boxes') || !!s.box)
+export const boxesOn = (s: Pick<Session, 'agent' | 'box'>) => traitsOf(s.agent).longMcp && (labOn('boxes') || !!s.box)
 // Whether the host picked is one of this client's and is down.
 export const boxDown = ({ to }: BoxPick, hosts: HostState[], now: BoxesNow) =>
   !!to && hosts.some((h) => isBoxAt(to, h.name, now) && !h.connected)

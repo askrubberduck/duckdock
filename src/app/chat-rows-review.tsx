@@ -4,11 +4,11 @@
 import { createContext, useContext, useState } from 'react'
 
 import {
-  AGENT_NAME,
   FINDING_GLYPH,
   findingNote,
   reviewMeta as meta,
   reviewVerdict as verdictOf,
+  agentName,
 } from '../client/look.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type Review } from '../protocol.ts'
@@ -37,7 +37,7 @@ export function ReviewCard({ v, link }: { v: Review; link?: Link }) {
       <div className="rev-head">
         <span className="hrow gap-3 flex-wrap">
           <b className={tone}>{verdictOf(last)}</b>
-          <b>{t('review.by', { agent: AGENT_NAME[last.agent] })}</b>
+          <b>{t('review.by', { agent: agentName(last.agent) })}</b>
           <span className="meta">{meta(last)}</span>
         </span>
         {l?.open && (

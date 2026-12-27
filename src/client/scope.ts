@@ -4,6 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
+import { isAgent } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -11,6 +12,7 @@ import {
   agentOn,
   isKind,
   silentSource,
+  type AgentId,
   type AgentKind,
   type AgentOption,
   type AgentUsage,
@@ -382,7 +384,8 @@ export const needStatus = (call: Client['call'], host: string) => {
 }
 // agent.usage of a host's agent (hostd caches it 60 s; refresh: past the cache), kept by the domain's keepUsage; a
 // failure is a reading with its error. usage notifications land there too (store.connect).
-export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
+export function loadUsage(call: Client['call'], host: string, agent: AgentId, refresh = false) {
+  if (!isAgent(agent)) return Promise.resolve<AgentUsage>({ windows: [], fetchedAt: Date.now() }) // it tells none
   return call(host, 'agent.usage', { agent, ...(refresh && { refresh }) })
     .catch((e: unknown): AgentUsage => ({ windows: [], error: msg(e), fetchedAt: Date.now() }))
     .then((u) => (scope.emit('hosts.usage', { host, agent, u, at: Date.now() }).catch(report), u))
@@ -393,8 +396,8 @@ export function loadUsage(call: Client['call'], host: string, agent: AgentKind, 
 // microtask.
 export { LIST_RETRY, LIST_TTL }
 const listing = new Map<string, number>() // "host/agent/project" -> the read asked and not answered yet
-const keyOf = (agent: AgentKind, project?: ProjectId) => `${agent}/${project ?? ''}`
-export function loadModels(call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at = Date.now()) {
+const keyOf = (agent: AgentId, project?: ProjectId) => `${agent}/${project ?? ''}`
+export function loadModels(call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at = Date.now()) {
   const key = keyOf(agent, project),
     f = `${host}/${key}`,
     x = scope.read('hosts').by[host]?.models[key]
@@ -426,7 +429,7 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
 // The listing as shown (asking: read again): null while one is under way and none landed; undefined: never asked.
 export function peekModels(
   host: string,
-  agent: AgentKind,
+  agent: AgentId,
   project?: ProjectId,
 ): { models: ModelInfo[]; options?: AgentOption[]; error?: string; asking?: true } | null | undefined {
   const x = scope.read('hosts').by[host]?.models[keyOf(agent, project)]
@@ -442,7 +445,7 @@ export function peekModels(
   }
 }
 // A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
-export const modelsOf = (call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at?: number) => (
+export const modelsOf = (call: Client['call'], host: string, agent: AgentId, project?: ProjectId, at?: number) => (
   loadModels(call, host, agent, project, at),
   peekModels(host, agent, project)?.models ?? []
 )

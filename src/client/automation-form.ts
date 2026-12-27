@@ -1,5 +1,5 @@
 // The automation's form: its fields, the automation that they make, the sentence under them, and the templates.
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf, builtIn } from '../agents.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import { asAutomationId } from '../ids.ts'
 import {
@@ -166,7 +166,7 @@ export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
 // A container gets the files that git sees, so only a repository's commands go into one, and a chat's need an agent that
 // can call it. The form keeps the pick meanwhile.
 export const canBox = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot'>) =>
-  placeOf(f) === 'repo' && (f.act === 'run' || (f.act === 'chat' && AGENT_TRAITS[f.slot.agent].longMcp))
+  placeOf(f) === 'repo' && (f.act === 'run' || (f.act === 'chat' && traitsOf(f.slot.agent).longMcp))
 export const boxOf = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot' | 'box'>): BoxPick =>
   canBox(f) ? f.box : {}
 // Whether an edit leaves alone where the commands run, and for which hosts and places.
@@ -229,10 +229,10 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         ? {
             kind: 'chat',
             prompt: text,
-            agent,
+            agent: builtIn(agent),
             permission: f.permission,
             ...(canReply(f) && f.reply && { reply: true }),
-            ...(f.plan && AGENT_TRAITS[agent].plan && { plan: true }),
+            ...(f.plan && traitsOf(agent).plan && { plan: true }),
             ...(model && { model }),
             ...(effort && { effort }),
             ...(fast && { fast }),

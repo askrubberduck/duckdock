@@ -2,7 +2,7 @@
 import { ttlCache } from '../../cache.ts'
 import type {
   AgentEvent,
-  AgentKind,
+  AgentId,
   DockSettings,
   HostSettings,
   HubLines,
@@ -77,7 +77,7 @@ export type Ctx = Deps & {
   sharedOf(host: string): Map<string, { at: number; sha: string }>
   fromHub(host: string): void // throws on a hub's member
   relay(hub: string, member: string): void // the hub's shared settings to a member that joined it
-  liveUsage(host: string, agent: AgentKind): void
+  liveUsage(host: string, agent: AgentId): void
   letGo(host: string, to: string): void // factory.ts: a removed host's keys not started
   hubMembers(host: string): string[] // hub.ts: none, no hub
   joinedTo(hub: string): string[] // the connected members that took its join

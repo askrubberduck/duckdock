@@ -6,7 +6,7 @@ import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'
 import { modelsOf, setPrefs, useDomainValue } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { type AgentKind, type ProjectId } from '../../protocol.ts'
+import { type AgentId, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
 import { formProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
@@ -30,7 +30,7 @@ export function useLoadout(m: LoadoutModel) {
   function modelTarget(back?: FormPop): { host: string; project?: ProjectId; slot: Slot } | undefined {
     if (back) {
       const v = back.values
-      const agent = v.agent as AgentKind
+      const agent = v.agent as AgentId
       return {
         host: v.host ?? '',
         project: formProject(back),

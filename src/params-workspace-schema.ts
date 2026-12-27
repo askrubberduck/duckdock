@@ -56,7 +56,7 @@ const webUrl = typed(
 const movedChat = z.object({
   id: sessionId,
   handle: str.optional(),
-  agent,
+  agent, // a built-in one: only such a chat moves
   permission,
   title: str,
   createdAt: int,

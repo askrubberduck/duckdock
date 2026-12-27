@@ -12,7 +12,7 @@ import {
   waiting,
 } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
-import { AGENT_NAME } from './look.ts'
+import { agentName } from './look.ts'
 import {
   bgEnd,
   callRuns,
@@ -380,7 +380,7 @@ function serviceLine(i: Item, titleOf: TitleOf): string {
   if (i.k === 'notice') return noticeLine(i.e).text
   if (i.k === 'switch') return switchLine(i.e)
   if (i.k !== 'handoff' || i.e.type !== 'handoff') return ''
-  return t('handoff.to', { title: titleOf(i.e.to, i.e.session) || i.e.to, agent: AGENT_NAME[i.e.agent] })
+  return t('handoff.to', { title: titleOf(i.e.to, i.e.session) || i.e.to, agent: agentName(i.e.agent) })
 }
 // A group's head, the app's and the TUI's: what its steps did (foldHead), or how many service lines and the last one.
 export const groupLine = (g: Group, titleOf: TitleOf): ReturnType<typeof foldHead> =>

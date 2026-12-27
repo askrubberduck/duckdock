@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import { readHost, useViewReads } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import {
-  type AgentKind,
+  type AgentId,
   defaultPermissionOf,
   type PermissionMode,
   PERMISSIONS,
@@ -37,7 +37,7 @@ export const hasReviewer = (v: Pick<SettingsView, 'app' | 'host'> | null) =>
 // The permission a chat gets when session.create omits it. null until the host settings load.
 export const defaultPerm = (
   v: Pick<SettingsView, 'app' | 'host'> | null,
-  agent: AgentKind,
+  agent: AgentId,
   unsafe: boolean,
 ): PermissionMode | null => (v || unsafe ? defaultPermissionOf(v?.app, v?.host, agent, unsafe) : null)
 // Each permission's shield: bypass off, ask checked, auto alert.

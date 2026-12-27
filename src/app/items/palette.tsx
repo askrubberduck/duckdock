@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { labsTyped } from '../../client/labs.ts'
-import { AGENT_NAME, prRole, prWords } from '../../client/look.ts'
+import { prRole, prWords, agentName } from '../../client/look.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
 import { holderOf } from '../../client/prs.ts'
@@ -127,7 +127,7 @@ export function paletteItems(
               label: hitPath(x),
               title: x.session.title,
               context: `${x.project.name} / ${wsLabel(x.ws)} · ${x.host.name}`,
-              aside: AGENT_NAME[x.session.agent],
+              aside: agentName(x.session.agent),
               asideSub: ago(now - x.at),
               glyph: (
                 <MarkGlyph

@@ -3,10 +3,11 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { builtIn } from '../../agents.ts'
 import { writerAt } from '../../hostd/handoff.ts'
 import { asSessionId, asWorkspaceId } from '../../ids.ts'
 import { AGENTS, agentOn, HostError, landRepos, liveEvents, midTurn, originKey, secretNames } from '../../protocol.ts'
-import type { AgentKind, BlobInfo, MovedChat, Session, TaskMeta, Workspace } from '../../protocol.ts'
+import type { AgentId, BlobInfo, MovedChat, Session, TaskMeta, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
 import { isWorktree, notArchived, type Rows } from './workspaces-core.ts'
@@ -75,7 +76,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
     o: Pick<MovedChat, 'title' | 'events'> = { title: s.title, events: mods().events(s.id) },
   ) => ({
     id: s.id,
-    agent: s.agent,
+    agent: builtIn(s.agent),
     permission: s.permission,
     createdAt: s.createdAt,
     opts: { ...(s.parent && { parent: s.parent }) },
@@ -176,7 +177,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       if (f) {
         const c = chats[0]
         if (chats.length !== 1 || c!.id !== f.session) throw new Error('a copy carries its one chat')
-        const on = (a: AgentKind) => agentOn(mods().hostOf(host), a)
+        const on = (a: AgentId) => agentOn(mods().hostOf(host), a)
         const agent = on(c!.agent) ? c!.agent : AGENTS.find(on)
         if (!agent) throw new HostError('refused', 'every agent is turned off on this host') // before a workspace is made
         const w = cx.call(host, 'workspace.create', { project: x.id, mode: 'worktree' })

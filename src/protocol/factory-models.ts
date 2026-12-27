@@ -1,7 +1,7 @@
 // The factory's classes and the models it picks: builder and reviewers. Free of zod and node imports: the app bundles it.
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, traitsOf } from '../agents.ts'
 import type { AgentConfig, FactorySettings, TaskRow } from '../settings-schema.ts'
-import { AGENTS, type AgentKind } from './base.ts'
+import { AGENTS, type AgentId, type AgentKind } from './base.ts'
 import { taskPick, taskRows, type SpawnBounds } from './board.ts'
 import { FACTORY_DEFAULTS } from './factory-line.ts'
 import { because } from './factory-why.ts'
@@ -121,4 +121,4 @@ export const FACTORY_CLASS = 'standard',
   FACTORY_PROTECTED_CLASS = 'deep'
 export type FactoryClassBy = 'default' | 'protected' | 'human'
 // The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
-export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')
+export const otherAgent = (a: AgentId): AgentKind => (traitsOf(a).anthropic ? 'codex' : 'claude')

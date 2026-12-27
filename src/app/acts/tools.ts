@@ -205,6 +205,7 @@ export function toolActs(deps: ToolDeps) {
   // starts that server again. A failed one keeps its tab, as a login's.
   async function mcpLogin(host: string, s: Session, server: string) {
     if (isRemote) return notify(t('devices.refused', { what: `${s.agent} mcp login` }), 'error') // a terminal tab
+    if (!isAgent(s.agent)) return
     const argv = await hostMcpLoginArgv(deps.call, host, s.agent, s.workspace.dir, server)
     const id = openTab({
       k: null,

@@ -30,7 +30,7 @@ import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key,
 import { planHead } from '../client/tools.ts'
 import { type Item, type Ev, type Tool, lineAsk, callOf, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { locale, t, tn } from '../i18n/index.ts'
-import { type AgentKind, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
+import { type AgentId, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
 import { AttChip } from './attach.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
 import { str } from './chat-composer.tsx'
@@ -617,7 +617,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
 }
 
 // The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
-export type Link = (id: string) => { title: string; agent?: AgentKind; status?: SessionStatus; open?: () => void }
+export type Link = (id: string) => { title: string; agent?: AgentId; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="trans-line">

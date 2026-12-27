@@ -2,7 +2,7 @@
 // The automation's form (automations.tsx): when, where and what to do, with one sentence of what will happen.
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import {
   type AutoForm,
   automationOf,
@@ -35,6 +35,7 @@ import {
   type AutomationId,
   automationOn,
   BOT_KINDS,
+  AGENTS,
   BOTS,
   DUCK_EVENTS,
   FORGE_AUTHORS,
@@ -259,7 +260,7 @@ export function AutomationForm({
   }
   // as a chat's composer has it: the glyph, ⇧Tab and the word beside the model
   const plan: PlanToggle | undefined =
-    f.act === 'chat' && AGENT_TRAITS[f.slot.agent].plan ? { on: f.plan, set: (on) => put({ plan: on }) } : undefined
+    f.act === 'chat' && traitsOf(f.slot.agent).plan ? { on: f.plan, set: (on) => put({ plan: on }) } : undefined
   const exec = (x: AutoForm['exec'], set: (x: AutoForm['exec']) => void, label: string) =>
     byScripts(place, x) ? (
       scripts.length || x.scripts.length ? (
@@ -588,6 +589,7 @@ export function AutomationForm({
                 <ModelMenu
                   call={client.call}
                   host={at}
+                  agents={AGENTS}
                   value={f.slot}
                   set={(slot) => put({ slot })}
                 />

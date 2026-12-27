@@ -1,3 +1,4 @@
+import { builtIn } from '../agents.ts'
 import {
   AGENTS,
   because,
@@ -374,7 +375,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
           JSON.stringify(criteria),
           settings.redact(p.notes ?? '', sessions.secrets(id)),
           {
-            agent: s.agent,
+            agent: builtIn(s.agent),
             model: db.lastEvent(id, 'turn_end')?.model ?? mods().reportedOf(r.project, s.agent, s.model ?? null),
           },
         )

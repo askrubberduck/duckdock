@@ -9,7 +9,7 @@ import {
   type SessionId,
   type UsageLimit,
   type FactoryWhy,
-  type AgentKind,
+  type AgentId,
   type Advice,
   type Wait,
   type WaitBy,
@@ -56,7 +56,7 @@ export interface WaitFacts extends Pick<
   watch: string | null
   blocked: boolean
   waitUntil: number | null
-  limit: (UsageLimit & { session: SessionId; agent: AgentKind }) | null // of the chat it runs or waits on now
+  limit: (UsageLimit & { session: SessionId; agent: AgentId }) | null // of the chat it runs or waits on now
   merges: boolean // its project has a [factory.merge] rule
   mergeWhy: FactoryWhy | null
   releaseWhy: FactoryWhy | null

@@ -3,7 +3,7 @@
 // is its own. A miss (it wrote more of the cache than it read: the cache had lapsed) or a failure stops them till
 // the next turn.
 import { addTokens, zeroTokens } from '../adapters/turn-usage.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { settled, type Account, type Session, type SessionId, type TurnUsage } from '../protocol.ts'
 import type { createAgent } from './sessions-agent.ts'
 import { bgCount, type Live } from './sessions-live.ts'
@@ -31,7 +31,7 @@ export function createKeepWarm(
     if (!w || w.busy || w.pings >= WARM_PINGS || now < w.at + w.ttl - d.limits.warmLeadMs) return
     if (l.ending || l.asks.size || l.shells?.size || bgCount(l)) return
     const s = d.db.get(id)
-    if (!s?.keepWarm || !AGENT_TRAITS[s.agent].keepWarm || !settled(s.status)) return
+    if (!s?.keepWarm || !traitsOf(s.agent).keepWarm || !settled(s.status)) return
     if (s.archivedAt || s.workspace.archivedAt) return
     w.busy = true
     void (async () => {

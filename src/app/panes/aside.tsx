@@ -3,7 +3,7 @@
 // None is a message of the chat. The newest shows open, the older fold into a row each.
 import { useState } from 'react'
 
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -86,7 +86,7 @@ export function AsideCard({
       head={
         <>
           <span className="decision-role">⑂ {t('btw.title')}</span>
-          <span className="muted">{AGENT_NAME[s.agent]}</span>
+          <span className="muted">{agentName(s.agent)}</span>
         </>
       }
       aside={

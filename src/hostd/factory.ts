@@ -21,6 +21,7 @@ import {
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
   type AgentConfig,
+  type AgentId,
   type AgentKind,
   type AgentUsage,
   type FactoryItem,
@@ -223,9 +224,9 @@ export type Ctx = Deps & {
   parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
-  accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
+  accountOf(agent: AgentId, project: ProjectId, id?: SessionId): Promise<Account>
   outsOf(c: FactoryConfig, project: ProjectId, agents?: readonly AgentKind[]): Promise<Set<AgentKind>>
-  outFor(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Out | null>
+  outFor(agent: AgentId, project: ProjectId, id?: SessionId): Promise<Out | null>
   outNow(agent: AgentKind, project: ProjectId): boolean
   markOut(id: SessionId, project: ProjectId, err: string, resetAt?: number | null): Promise<void>
   clearOut(key: string, by?: string | null): Promise<void>

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: an item's verdict.
 import type { ScreenProject } from '../client/factory-screen.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryItem, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
@@ -13,7 +13,7 @@ export const ItemVerdict = ({ v, by }: { v: NonNullable<FactoryItem['verdict']>;
   <Verdict
     criteria={v.criteria}
     notes={v.notes}
-    by={by && `${AGENT_NAME[by.agent]} ${by.model ?? t('common.default')}`}
+    by={by && `${agentName(by.agent)} ${by.model ?? t('common.default')}`}
     open
   />
 )

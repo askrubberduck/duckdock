@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapterOf, loginOf, modules } from '../adapters/index.ts'
+import { adapterOf, loginOf, modules, moduleOf } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { remoteBin } from '../client/hosts.ts'
@@ -18,6 +18,7 @@ import {
   BOT_KINDS,
   type AdapterFactory,
   type AgentLogin,
+  type AgentId,
   type AgentKind,
   chatKind,
   type HostSettings,
@@ -151,11 +152,11 @@ const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
   home: string,
-  factory: (a: AgentKind) => AdapterFactory = adapterOf,
+  factory: (a: AgentId) => AdapterFactory = adapterOf,
   onShutdown = () => {},
-  lister: (a: AgentKind) => ListModels = (a) => async (o) => (await modules[a]()).listModels(o),
+  lister: (a: AgentId) => ListModels = (a) => async (o) => (await moduleOf(a)).listModels(o),
   usager: (a: AgentKind) => ListUsage = (a) => async (o) => (await modules[a]()).usage(o),
-  commander: (a: AgentKind) => ListCommands = (a) => async (o) => (await modules[a]()).listCommands(o),
+  commander: (a: AgentId) => ListCommands = (a) => async (o) => (await moduleOf(a)).listCommands(o),
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
   loginer: (a: AgentKind) => AgentLogin | undefined = loginOf,
   folderEnds: Partial<FolderEnds> = {}, // a test's own
@@ -585,7 +586,7 @@ export async function startServer(
     settings,
     scripts,
     blobs,
-    usage: (agent, e) => liveUsage(agent, e),
+    usage: (agent, e) => isAgent(agent) && liveUsage(agent, e),
     mcp: { ...trackers, servers: relay.specs },
     remote: {
       started: (id, a) => remote?.started(id, a),

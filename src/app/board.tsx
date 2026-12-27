@@ -31,7 +31,7 @@ import {
   useBoardPage,
 } from '../client/board.ts'
 import { titleOf } from '../client/lane.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state, ticketIdOf } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -277,7 +277,7 @@ export function Board({
         <h1 className="title trunc">{viewed?.title || f.id}</h1>
         {viewed && (
           <span className="xs muted">
-            {f.id} · {AGENT_NAME[viewed.agent]} · {t(`status.${viewed.status}`)}
+            {f.id} · {agentName(viewed.agent)} · {t(`status.${viewed.status}`)}
           </span>
         )}
       </>

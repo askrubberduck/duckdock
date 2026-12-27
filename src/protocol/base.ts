@@ -9,6 +9,10 @@ export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === 'string' ? DU
 
 export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity', 'grok'] as const
 export type AgentKind = (typeof AGENTS)[number]
+// Any agent a chat may run: a built-in one, or one over ACP from the host's settings (agents."acp:<id>").
+export type AgentId = AgentKind | `acp:${string}`
+export const isAgentId = (v: unknown): v is AgentId =>
+  typeof v === 'string' && ((AGENTS as readonly string[]).includes(v) || /^acp:[a-z0-9][a-z0-9._-]{0,63}$/.test(v))
 // A host's tools: its source-control ones (protocol/forge.ts SCM_TOOLS), the rest, and the agents.
 export type Tool = ScmTool | 'tmux' | 'chrome' | 'adb' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 // task: a folder of duckdock's own, with one worktree of each of its repositories inside (Workspace.parent)

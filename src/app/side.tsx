@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import type { AutoRow } from '../client/automations.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import {
   type ArchivedRow,
@@ -539,7 +539,7 @@ export function Sidebar({
         onClick={open}
         {...pressKeys(open)}
         {...menuOn(() => chatRowMenu(r))}
-        title={`${title}\n${AGENT_NAME[s.agent]} · ${t(`status.${s.status}`)}`}
+        title={`${title}\n${agentName(s.agent)} · ${t(`status.${s.status}`)}`}
       >
         <span className="lead grow">
           <MarkGlyph

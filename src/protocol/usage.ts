@@ -1,6 +1,6 @@
 // Tokens, accounts, plans and usage reports. Free of zod and node imports: the app bundles it.
 import type { ProjectId } from '../params-schema.ts'
-import type { AgentKind } from './base.ts'
+import type { AgentId } from './base.ts'
 
 // chat: the conversation; mcp: MCP tools; system: the agent's prompt and own tools; memory: its memory files; skills:
 // skills and custom agents.
@@ -30,7 +30,7 @@ export interface TurnUsage {
   costUsd?: number
 } // costUsd: the agent's own (opencode)
 // A usage row's maker: an agent, or TypeSafe (a gate model's calls, never a chat).
-export type UsageAgent = AgentKind | 'typesafe'
+export type UsageAgent = AgentId | 'typesafe'
 export interface Account extends AccountPlan {
   id: string
   agent: UsageAgent

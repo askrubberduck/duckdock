@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import {
   listNotes,
   searchable,
@@ -31,7 +31,7 @@ const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void)
   group,
   label: hitPath(x.x),
   title: hitPath(x.x), // project › workspace › chat: hits of same-titled chats differ
-  aside: AGENT_NAME[x.x.session.agent],
+  aside: agentName(x.x.session.agent),
   asideSub: `${x.archived ? `${t('side.archivedTag')} · ` : ''}${ago(Date.now() - x.m.ts)}`,
   glyph: (
     <MarkGlyph

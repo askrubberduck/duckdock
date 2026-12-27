@@ -19,6 +19,7 @@ import {
   FACTORY_KINDS,
   FACTORY_CLASSES,
   type FactoryItem,
+  type AgentId,
   type AgentKind,
   whyText,
   type FactoryReview,
@@ -405,7 +406,7 @@ export const backoff = (waits: number, now: number) => now + Math.min(5 * 2 ** w
 export const buildersIn = (c: FactoryConfig) =>
   [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent)
 // An out provider stands for a chat of agent on account: its own, or either one not known (unknown) when read.
-export const covers = (e: Pick<Out, 'agent' | 'account'>, agent: AgentKind, account: string) =>
+export const covers = (e: Pick<Out, 'agent' | 'account'>, agent: AgentId, account: string) =>
   e.agent === agent && (e.account === account || e.account === 'unknown' || account === 'unknown')
 // Whether a new chat of agent may be on an out one, at once: its account as last known (none yet: maybe).
 export const maybeOut = (outs: Out[], agent: AgentKind, account: string | undefined) =>

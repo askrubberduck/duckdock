@@ -1,10 +1,9 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { modules } from '../adapters/index.ts'
+import { moduleOf } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import {
-  AGENT_TRAITS,
   agentSwitchCheck,
   boxCheck,
   boxSet,
@@ -12,6 +11,7 @@ import {
   permissionCheck,
   planning,
   planPicks,
+  traitsOf,
 } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
@@ -28,7 +28,7 @@ import {
   type AgentPermission,
   type PermissionMode,
   type NativeMcp,
-  type AgentKind,
+  type AgentId,
   type Params,
   type ProjectId,
   type Session,
@@ -61,7 +61,7 @@ type Port = {
   safeCheckpoint: (id: SessionId, name: string) => Promise<unknown>
   callsEnd: (l: Live) => void
   liveSession: (id: SessionId) => Session
-  secretsOf: (a: AgentKind, project: ProjectId, o: object) => Record<string, string>
+  secretsOf: (a: AgentId, project: ProjectId, o: object) => Record<string, string>
   dropAsks: (id: SessionId, l: Live) => void
   dropLimit: (id: SessionId) => void
 }
@@ -110,16 +110,10 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // ordinary failure and the id stays. Asked with the host layers' env, not a project's. An agent whose sessions
   // cannot be read (importer.session null) is not asked: its own resume failure (resume: true) says the session is gone.
   // starts: the failed adapter's start (Live.starts); one started since makes the failure moot, its id is the row's now.
-  async function resumeFailed(
-    id: SessionId,
-    agent: AgentKind,
-    agentSessionId: string,
-    message: string,
-    starts: number,
-  ) {
+  async function resumeFailed(id: SessionId, agent: AgentId, agentSessionId: string, message: string, starts: number) {
     const kept = await import('../adapters/import.ts')
       .then(async (m) =>
-        (await (await import('../adapters/index.ts')).modules[agent]()).importer.session
+        (await (await import('../adapters/index.ts')).moduleOf(agent)).importer.session
           ? m.agentSession(agent, agentSessionId, settings.listEnv(agent), false)
           : null,
       )
@@ -139,7 +133,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
 
   // duckdock's MCP server for the chat's agent, with a fresh token, and the project's servers beside it.
   const mcpFor = (s: Session, trusted: boolean, inFeed: boolean) => {
-    const labs = settings.nativeOn(s.workspace.projectId) && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
+    const labs = settings.nativeOn(s.workspace.projectId) && (traitsOf(s.agent).longMcp ? 'wait' : 'start')
     const screen = settings.screenOn() && settings.screen().agents
     const server = mcp?.spec(
       s.id,
@@ -213,7 +207,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       // human's settings wins. None for a process chats share (sharedServer): its env is no one chat's.
       const shared = !!settings.host().permissions?.codexServer
       const script =
-        server && !(shared && AGENT_TRAITS[s.agent].sharedServer) && browserCmd(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
+        server && !(shared && traitsOf(s.agent).sharedServer) && browserCmd(s.id, server.env.DUCKDOCK_MCP_TOKEN!)
       // gh splits BROWSER into words and Python on ':' as well: a path with a space or a colon gets none
       const browser = script && /^[\w./-]+$/.test(script) ? { BROWSER: script } : undefined
       // only with duckdock's MCP server: the hook calls hostd with that server's token
@@ -255,9 +249,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         resume: resumed ?? undefined,
         ...(o.handoffFrom && { forked: true }),
         // a paid suggestion only where the human writes: no reviewer's, read-only or factory chat
-        ...(AGENT_TRAITS[s.agent].suggest === 'paid'
-          && !readsOnly(o)
-          && !o.factoryKey && { suggest: settings.suggest }),
+        ...(traitsOf(s.agent).suggest === 'paid' && !readsOnly(o) && !o.factoryKey && { suggest: settings.suggest }),
         ...(hook && { subagent: { check: (x) => mods().subagentAsk(s.id, x), hook } }),
         // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
         spawned: (pid) => (agentPid(pid), scripts.track(pid)),
@@ -350,7 +342,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     natives.delete(s.id)
     rmSync(mcpFile(s.id), { force: true })
     try {
-      const add = (await modules[s.agent]()).nativeMcp
+      const add = (await moduleOf(s.agent)).nativeMcp
       if (!add) return undefined
       const { trusted } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
       const { server, servers } = mcpFor(s, trusted, !mods().feedOff(s))
@@ -579,8 +571,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   }
   // A chat keeps its permission as its agent changes: never a wider one. ask where the new agent refuses to start in
   // bypass (its CLI as root, AGENT_TRAITS rootBypass).
-  const keptPermission = (s: Session, to: AgentKind, env: Record<string, string>) => {
-    const v = AGENT_TRAITS[to].rootBypass
+  const keptPermission = (s: Session, to: AgentId, env: Record<string, string>) => {
+    const v = traitsOf(to).rootBypass
     return s.permission === 'bypass' && v && process.getuid?.() === 0 && (env[v] ?? process.env[v]) !== '1'
       ? 'ask'
       : s.permission
@@ -649,12 +641,12 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
       if (!to) return
       const plans = s.agentOpen
-        ? AGENT_TRAITS[to].plan && planOn(settings.effective(s.workspace.projectId).plan) && { plan: true }
+        ? traitsOf(to).plan && planOn(settings.effective(s.workspace.projectId).plan) && { plan: true }
         : planning({ agent: s.agent, ...opts }) && planPicks(to) // a started chat plans on, or not, as it did
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
       Object.assign(opts, plans)
-      if (!AGENT_TRAITS[to].keepWarm) delete opts.keepWarm
-      if (!AGENT_TRAITS[to].longMcp) delete opts.box // as boxCheck: the chat shows where its commands run
+      if (!traitsOf(to).keepWarm) delete opts.keepWarm
+      if (!traitsOf(to).longMcp) delete opts.box // as boxCheck: the chat shows where its commands run
     }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)
@@ -669,7 +661,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       else if (p.fast) opts.fast = true
       if (p.plan === null || p.plan === false) delete opts.plan
       else if (p.plan) {
-        if (!AGENT_TRAITS[agent].plan) throw new Error(`${agent} has no plan mode`)
+        if (!traitsOf(agent).plan) throw new Error(`${agent} has no plan mode`)
         opts.plan = true
       }
       if (p.readOnly === false) {
@@ -691,7 +683,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
     const opts = db.sessionOpts(s.id)
     change(opts)
-    if (AGENT_TRAITS[agent].providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
+    if (traitsOf(agent).providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
       throw new Error(`${agent} model must be provider/model, got ${opts.model}`)
     const v = settings.spawn(agent, s.workspace.projectId, opts)
     await check(agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)

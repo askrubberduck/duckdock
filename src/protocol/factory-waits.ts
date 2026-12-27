@@ -1,6 +1,6 @@
 // What a factory item waits for, and who holds it. Free of zod and node imports: the app bundles it.
 import type { AskOption, SessionId } from '../params-schema.ts'
-import type { AgentKind } from './base.ts'
+import type { AgentId } from './base.ts'
 import type { Advice } from './factory-foreman.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { Question, UsageLimit } from './session.ts'
@@ -25,7 +25,7 @@ interface WaitData {
   go: { advice?: Advice } // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.
-  outage: { agent: AgentKind | null; session?: SessionId; limit?: UsageLimit }
+  outage: { agent: AgentId | null; session?: SessionId; limit?: UsageLimit }
   blockers: { keys: string[]; off: string[] } // blockedBy, not all cleared yet; off: open tickets that nobody put on the line
   // a [factory.merge] fact (M1–M9) or the merge queue, null: none read yet. sign: the human may accept its sha
   merge: { why: FactoryWhy | null; sign?: true }

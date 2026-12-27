@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Lifetime } from '../lifetime.ts'
@@ -255,7 +255,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // MCP client waits for it.
   const boxFor = (s: Session) => {
     const c = choiceOf(s)
-    return c && !c.auto && mayRun(s, c) && AGENT_TRAITS[s.agent].longMcp ? c : undefined
+    return c && !c.auto && mayRun(s, c) && traitsOf(s.agent).longMcp ? c : undefined
   }
 
   // The project's image with its default branch's files and setup run. From the default branch alone: what a chat writes on

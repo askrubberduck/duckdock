@@ -1,7 +1,6 @@
 // A chat's life: created, forked, rewound, imported, renamed, archived, released and removed.
 
 import {
-  AGENT_TRAITS,
   agentSwitchCheck,
   boxCheck,
   boxDefault,
@@ -11,6 +10,7 @@ import {
   permissionCheck,
   planning,
   planPicks,
+  traitsOf,
 } from '../../agents.ts'
 import { renamed } from '../../ducks.ts'
 import { writerAt } from '../../hostd/handoff.ts'
@@ -32,7 +32,7 @@ import {
   handoffTitle,
   waiting,
 } from '../../protocol.ts'
-import type { AgentKind, ProjectId, Session } from '../../protocol.ts'
+import type { AgentId, ProjectId, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
@@ -77,7 +77,7 @@ export function createLifecycle(
     for (const c of subchatsOf(host, s.id)) endTui(host, c)
   }
   // An import without a workspace goes to the demo's own, whose project the host can lack.
-  const permOf = (host: string, agent: AgentKind, project: ProjectId) =>
+  const permOf = (host: string, agent: AgentId, project: ProjectId) =>
     defaultPermissionOf(
       mods().dockOf(host),
       mods().hostOf(host),
@@ -119,7 +119,7 @@ export function createLifecycle(
       const box = p.box ?? boxDefault(p.agent, mods().hostOf(host))
       if (boxSet(box)) s.box = box
       if (
-        AGENT_TRAITS[p.agent].plan
+        traitsOf(p.agent).plan
         && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
       )
         s.plan = true
@@ -216,7 +216,7 @@ export function createLifecycle(
       return [...gone, ...archived]
         .filter((s) => s.workspace.id === w.id && s.agent === p.agent && s.agentSessionId)
         .map((s) => ({
-          agent: s.agent,
+          agent: p.agent,
           agentSessionId: s.agentSessionId!,
           title: s.title,
           at: s.createdAt,
@@ -280,15 +280,15 @@ export function createLifecycle(
       if (p.agent && p.agent !== s.agent) {
         if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
         const plans = s.agentOpen
-          ? AGENT_TRAITS[p.agent].plan
+          ? traitsOf(p.agent).plan
             && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan) && {
               plan: true,
             }
           : planning(s) && planPicks(p.agent)
         for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
         Object.assign(s, plans)
-        if (!AGENT_TRAITS[p.agent].keepWarm) delete s.keepWarm
-        if (!AGENT_TRAITS[p.agent].longMcp) delete s.box
+        if (!traitsOf(p.agent).keepWarm) delete s.keepWarm
+        if (!traitsOf(p.agent).longMcp) delete s.box
         // a started chat keeps its title and its permission, never a wider one
         if (s.agentOpen) {
           s.title = handoffTitle(s, p.agent)
@@ -298,7 +298,7 @@ export function createLifecycle(
         s.status = 'idle'
         delete s.context
         clearLimit(s)
-        if (!AGENT_TRAITS[s.agent].remote) delete s.remote // hostd ends the mirror too
+        if (!traitsOf(s.agent).remote) delete s.remote // hostd ends the mirror too
       } else if (p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
         if (p[k] === null) delete s[k]

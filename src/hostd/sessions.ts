@@ -7,7 +7,7 @@ import type {
   AdapterFactory,
   AdapterStart,
   AgentEvent,
-  AgentKind,
+  AgentId,
   DiffStat,
   Params,
   PostId,
@@ -68,7 +68,7 @@ type Mcp = {
   servers?(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] // mcp-relay.ts
 }
 export type Check = (
-  agent: AgentKind,
+  agent: AgentId,
   project: ProjectId,
   model?: string,
   effort?: string,
@@ -78,12 +78,12 @@ export type Check = (
 export type Deps = {
   db: Db
   home: string
-  factory: (a: AgentKind) => AdapterFactory
+  factory: (a: AgentId) => AdapterFactory
   event: (e: SessionEvent) => void
   settings: Settings
   scripts: Scripts
   blobs: Blobs
-  usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void
+  usage: (agent: AgentId, e: Extract<AdapterEvent, { type: 'usage' }>) => void
   mcp?: Mcp
   done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
   // Remote Control's owner (remote.ts): an agent started, a link lost.
@@ -160,7 +160,7 @@ export type Ctx = Deps & {
   resetAgent(id: SessionId): void // agent_session_id cleared with the live chat's kept id
   stopShells(id: SessionId): void
   newId(): SessionId
-  secretsOf(a: AgentKind, project: ProjectId, o: object): Record<string, string>
+  secretsOf(a: AgentId, project: ProjectId, o: object): Record<string, string>
   eventAt(s: Session, seq: number, max: number): void
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number

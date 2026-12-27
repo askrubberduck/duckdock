@@ -18,6 +18,9 @@ paths:
 - Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`), in the agent's adapter module, or in a per-agent table.
   Such a table is in the module that owns the operation. Never put these facts in an `agent === '…'` branch.
   `AGENT_TRAITS` is zod- and node-free, because hostd and the clients read it.
+- A chat's agent is an `AgentId`: a built-in one (`AgentKind`), or one over ACP (`acp:<id>`). Read its facts with
+  `traitsOf`, its name with `agentName`, its module with `moduleOf`, its settings with `agentSettingsOf`. Index a table
+  only by an `AgentKind`.
 - A table of every agent is a full `Record<AgentKind, …>`, with `null` for "none". Never use `Partial`: a new agent
   must get a type error there.
 - A subagent has one call: the call that started it. Its steps and progress (`parent`), its task (`tool`) and its end

@@ -1,6 +1,6 @@
 import { policyOf } from '../../client/factory-keys.ts'
 import { type Capacity, FAC_ON, type FacOn } from '../../client/factory-reads.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { AGENT_NAME, agentName } from '../../client/look.ts'
 import { configName, configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
 import { modelsOf } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
@@ -170,11 +170,11 @@ export function modelPickItems(
         ]
       : []),
     ...(p.slots ?? [])
-      .filter((s) => p.agents.includes(s.agent))
+      .filter((s) => p.agents.some((a) => a === s.agent))
       .map((s) =>
         row(
           configOf(s),
-          `★ ${AGENT_NAME[s.agent]} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`,
+          `★ ${agentName(s.agent)} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`,
         ),
       ),
     ...p.agents.flatMap((a) => {

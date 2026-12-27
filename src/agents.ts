@@ -2,7 +2,8 @@
 // that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as src/protocol/: the app
 // bundles it.
 import type { MsgKey } from './i18n/index.ts'
-import type { AgentKind, BoxChoice, HostSettings, Session } from './protocol.ts'
+import type { AgentId, AgentKind, BoxChoice, HostSettings, Session } from './protocol.ts'
+import { agentSettingsOf } from './protocol/host.ts'
 import { HostError } from './protocol/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
@@ -400,28 +401,78 @@ export const AGENT_TRAITS = {
   },
 } satisfies Record<AgentKind, AgentTraits>
 
+// An agent over ACP (`acp:<id>`): duckdock knows nothing of it beforehand, so it gets no feature that rests on a fact of
+// its own. What it can do comes from its own answers at start.
+const ACP_TRAITS: AgentTraits = {
+  exe: '',
+  homeEnv: '',
+  homeDir: null,
+  anthropic: false,
+  plan: false,
+  reviews: false,
+  transcripts: false,
+  commands: true,
+  steersCommand: false,
+  steersMidTurn: false,
+  narrowsNextTurn: false,
+  autoTitle: false,
+  providers: false,
+  usage: null,
+  console: '',
+  deviceLogin: false,
+  hostLogin: false,
+  loginWays: { console: false, sso: false },
+  loginPolicy: false,
+  needsV2: false,
+  rootBypass: null,
+  key: null,
+  kit: null,
+  longMcp: false,
+  sharedServer: false,
+  subagentTakes: null,
+  plugins: null,
+  markets: null,
+  capture: false,
+  kitNote: null,
+  install: { cask: null, script: [], update: null },
+  latest: null,
+  loginFields: [],
+  mcpLogin: null,
+  setup: null,
+  adv: { base: null, keys: [] },
+  balance: false,
+  keepWarm: false,
+  compactAt: false,
+  compactNote: false,
+  remote: false,
+  channel: false,
+  suggest: null,
+}
+// A chat's agent's traits. AGENT_TRAITS itself is for the built-in ones.
+export const traitsOf = (a: AgentId): AgentTraits => (isAgent(a) ? AGENT_TRAITS[a] : ACP_TRAITS)
+
 // A new chat keeps warm by its agent's setting on its host (HostSettings.agents), an agent that can only; off by default.
-export const keepWarmDefault = (a: AgentKind, host: HostSettings | undefined) =>
-  AGENT_TRAITS[a].keepWarm && host?.agents?.[a]?.keepWarm === true
+export const keepWarmDefault = (a: AgentId, host: HostSettings | undefined) =>
+  traitsOf(a).keepWarm && agentSettingsOf(host, a)?.keepWarm === true
 // session.configure's keepWarm (hostd and the mock): it changes alone, and only on an agent that can keep warm.
-export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
+export const keepWarmCheck = (a: AgentId, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
-  if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
+  if (p.keepWarm && !traitsOf(a).keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
 // Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
 type AnyBox = { host?: unknown; sandbox?: boolean; auto?: unknown }
 export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.auto) // {}: as ever
 // A new chat's, by its host's own setting: only for a chat that the human starts without a choice.
-export const boxDefault = (a: AgentKind, host: HostSettings | undefined): BoxChoice | undefined =>
-  AGENT_TRAITS[a].longMcp && host?.box?.auto ? { auto: host.box.auto } : undefined
-export const boxCheck = (a: AgentKind, box: AnyBox | undefined) => {
-  if (boxSet(box) && !AGENT_TRAITS[a].longMcp)
+export const boxDefault = (a: AgentId, host: HostSettings | undefined): BoxChoice | undefined =>
+  traitsOf(a).longMcp && host?.box?.auto ? { auto: host.box.auto } : undefined
+export const boxCheck = (a: AgentId, box: AnyBox | undefined) => {
+  if (boxSet(box) && !traitsOf(a).longMcp)
     throw new HostError('refused', `${a} runs its commands on the chat's host alone`)
 }
 
 // session.compact's note (hostd and the mock): only for an agent whose compaction takes one.
-export const compactCheck = (a: AgentKind, p: { note?: string }) => {
-  if (p.note && !AGENT_TRAITS[a].compactNote)
+export const compactCheck = (a: AgentId, p: { note?: string }) => {
+  if (p.note && !traitsOf(a).compactNote)
     throw new HostError('refused', `${a} takes no instructions for a compaction; send /compact alone`)
 }
 export const compactText = (note?: string) => (note ? `/compact ${note}` : '/compact') // its turn's user text
@@ -469,8 +520,8 @@ export const agentSwitchCheck = (s: Parameters<typeof agentHeld>[0], p: { permis
 // session.remote's on (hostd and the mock); off is never refused.
 export const REMOTE_CLAUDE_ONLY = 'only a Claude chat can use it; open this chat in the duckdock remote panel'
 // open: its agent has not read the chat's history (a fork, a rewind, a move): the next message from duckdock brings it.
-export const remoteCheck = (a: AgentKind, p: { on: boolean }, open: boolean) => {
-  if (p.on && !AGENT_TRAITS[a].remote) throw new HostError('refused', `Remote Control: ${REMOTE_CLAUDE_ONLY}`)
+export const remoteCheck = (a: AgentId, p: { on: boolean }, open: boolean) => {
+  if (p.on && !traitsOf(a).remote) throw new HostError('refused', `Remote Control: ${REMOTE_CLAUDE_ONLY}`)
   if (p.on && open)
     throw new HostError(
       'refused',
@@ -480,18 +531,24 @@ export const remoteCheck = (a: AgentKind, p: { on: boolean }, open: boolean) => 
 
 // The chat's agent plans and changes nothing: duckdock's plan mode, or the agent's own pick for it.
 export const planning = (s: Pick<Session, 'agent' | 'plan' | 'options'>) => {
-  const { planPick }: AgentTraits = AGENT_TRAITS[s.agent]
+  const { planPick }: AgentTraits = traitsOf(s.agent)
   return !!s.plan || Object.entries(planPick ?? {}).some(([id, v]) => s.options?.[id] === v)
 }
 
 // What puts an agent in its plan mode, as session opts: duckdock's, or its own pick.
-export const planPicks = (a: AgentKind): Pick<Session, 'plan' | 'options'> => {
-  const { plan, planPick }: AgentTraits = AGENT_TRAITS[a]
+export const planPicks = (a: AgentId): Pick<Session, 'plan' | 'options'> => {
+  const { plan, planPick }: AgentTraits = traitsOf(a)
   return plan ? { plan: true } : { ...(planPick && { options: { ...planPick } }) }
 }
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.
 export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS, t)
+
+// The factory, reviews and the task matrix run built-in agents alone: a chat of theirs has one.
+export const builtIn = (a: AgentId): AgentKind => {
+  if (isAgent(a)) return a
+  throw new HostError('refused', `${a} runs only plain chats`)
+}
 
 // The agents a kit installs for (kit.toml agents): those it puts files for.
 export const KIT_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((a) => AGENT_TRAITS[a].kit)
@@ -500,7 +557,7 @@ export const PLUGIN_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((
 
 // Whether a queued message can be sent right now: either the agent accepts mid-turn steering or no turn is running.
 export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>
-  AGENT_TRAITS[s.agent].steersMidTurn || !midTurn(s.status)
+  traitsOf(s.agent).steersMidTurn || !midTurn(s.status)
 // The human's send mid-turn goes into the running turn: the steer setting is on (turn.ts steersOn), the agent takes one,
 // and no queued message waits before it (waiting: those not on their way, this send not counted). One on its way (a
 // steer) does not hold it: hostd sends it at that steer's commit. hostd's queue, the mock and the composer's hint.

@@ -22,7 +22,7 @@ const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({
 })
 
 type Row = Pick<KitPlugin, 'agent' | 'name' | 'marketplace'>
-const traitsOf = (a: AgentKind): NonNullable<AgentTraits['plugins']> => AGENT_TRAITS[a].plugins!
+const pluginsOf = (a: AgentKind): NonNullable<AgentTraits['plugins']> => AGENT_TRAITS[a].plugins!
 
 export function createKitPlugins(o: {
   raw: Database
@@ -55,7 +55,7 @@ export function createKitPlugins(o: {
       cli = o.plugins.cli(p.agent)
     if (!cli) return o.steps.pass(name, x)
     await o.plugins.listed(p.agent)
-    const tr = traitsOf(p.agent)
+    const tr = pluginsOf(p.agent)
     await tool(name, x, {
       there: () => there(p),
       retry,
@@ -97,7 +97,7 @@ export function createKitPlugins(o: {
     sweep: async (wanted: readonly KitPlugin[], say: (s: string) => void) => {
       let ok = true
       for (const r of q.all.all()) {
-        const tr = traitsOf(r.agent)
+        const tr = pluginsOf(r.agent)
         const same = (p: KitPlugin) =>
           p.agent === r.agent && p.name === r.name && (!!tr.dir || p.marketplace === r.marketplace)
         if (wanted.some(same)) continue

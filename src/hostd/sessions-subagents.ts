@@ -4,6 +4,7 @@ import {
   canSubchat,
   spawnPick,
   taskPick,
+  type AgentId,
   type AgentKind,
   type Session,
   type SessionId,
@@ -23,7 +24,7 @@ type Port = {
   runningFor: (from: Session, but?: string) => number
   inBudget: (b: SpawnBounds, id: SessionId) => void
   agentsOn: () => AgentKind[]
-  runsOf: (from: Session, gone: AgentKind[]) => { out: Set<AgentKind>; author: { agent: AgentKind; model?: string } }
+  runsOf: (from: Session, gone: AgentKind[]) => { out: Set<AgentId>; author: { agent: AgentId; model?: string } }
 }
 
 // The agent's own subagent starts: the bounds check, the task route, and session.subagent.
@@ -63,7 +64,7 @@ export function createSubagents(cx: Deps, mods: () => Ctx, p: Port) {
     const now = (m: string) => (x.aliases && Object.hasOwn(x.aliases, m) ? x.aliases[m]! : m) // an alias: its id now
     const fits = (m: string | undefined) =>
       m === undefined
-        ? ((c) => !!c && c.model === undefined)(spawnPick(b, { agent }))
+        ? ((c) => !!c && c.model === undefined)(spawnPick<{ agent: AgentId; model?: string }>(b, { agent }))
         : [
             m,
             ...b.agents

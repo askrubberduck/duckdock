@@ -5,7 +5,7 @@ import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { placeOf } from '../../client/handoff.ts'
 import { installOf, logText } from '../../client/installs.ts'
-import { AGENT_NAME, clock } from '../../client/look.ts'
+import { clock, agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
 import { todoCount } from '../../client/steps.ts'
@@ -171,7 +171,7 @@ export function popupView(m: PopupViewModel) {
         return t('tui.helpTitle', { panel: ctx === 'chats' ? t('tui.chatView') : t(`tui.p.${ctx}`) })
       case 'models': {
         const tg = modelTarget(p.back)
-        return `${t('models.model')} · ${tg ? `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
+        return `${t('models.model')} · ${tg ? `${agentName(tg.slot.agent)} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
       }
       case 'add':
         return `${t('modal.addProject')} · ${ADD_MODES.map((x) => (x === (p.mode ?? 'folder') ? `[${t(`tui.add.mode.${x}`)}]` : t(`tui.add.mode.${x}`))).join(' ')}`
@@ -180,7 +180,7 @@ export function popupView(m: PopupViewModel) {
       case 'host':
         return t('tui.hostTitle', { host: p.host! })
       case 'usage':
-        return cur ? t('tui.usageTitle', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name }) : t('tui.k.log')
+        return cur ? t('tui.usageTitle', { agent: agentName(cur.session.agent), host: cur.host.name }) : t('tui.k.log')
       case 'todos': {
         const todos = cur?.session.todos
         return `${t('todos.title')}${todos?.length ? ` ${todoCount(todos).done}/${todos.length}` : ''}`

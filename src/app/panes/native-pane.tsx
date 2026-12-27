@@ -4,7 +4,7 @@
 // attaches again.
 import { useEffect, useRef, useState } from 'react'
 
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { clear, notify } from '../../client/notices.ts'
 import { t } from '../../i18n/index.ts'
@@ -25,7 +25,7 @@ export function NativePane({
 }) {
   const host = row.host.name,
     s = row.session,
-    agent = AGENT_NAME[s.agent]
+    agent = agentName(s.agent)
   const [argv, setArgv] = useState<string[] | null>(null)
   const [dropped, setDropped] = useState(false)
   const [attach, setAttach] = useState(0) // each Reconnect: a new attach

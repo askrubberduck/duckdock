@@ -2,7 +2,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
-import { AGENT_TRAITS, keepWarmDefault } from '../agents.ts'
+import { keepWarmDefault, traitsOf } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { type ForgeCx, forgeOf } from '../forges.ts'
 import {
@@ -16,6 +16,7 @@ import {
   layoutOf,
   repoKey,
   TRACKER_SECRETS,
+  type AgentId,
   type AgentKind,
   type DockSettings,
   type HostSettings,
@@ -38,6 +39,7 @@ import {
   screenSettings,
   VIEWS_OFF,
 } from '../protocol.ts'
+import { agentSettingsOf } from '../protocol/host.ts'
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
@@ -402,7 +404,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
   // values by name, never sent anywhere; hostd redacts them from agent output.
   function spawn(
-    a: AgentKind,
+    a: AgentId,
     projectId: ProjectId,
     s: {
       env?: Record<string, string>
@@ -414,7 +416,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
   ) {
     const l = strict(projectId)
-    const ag = l.host.agents?.[a] ?? {},
+    const ag = agentSettingsOf(l.host, a) ?? {},
       eff = effective(l.host, l.gated, l.local, l.app, l.repo)
     const used: Record<string, string> = {}
     return {
@@ -436,7 +438,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.fast && { fast: true }),
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
-      ...(ag.compactAt && AGENT_TRAITS[a].compactAt && { compactAt: COMPACT_TOKENS[ag.compactAt] }),
+      ...(ag.compactAt && traitsOf(a).compactAt && { compactAt: COMPACT_TOKENS[ag.compactAt] }),
       instructions:
         [STYLE_TEXT[eff.style ?? STYLE_DEFAULT], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
         || undefined,
@@ -544,7 +546,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The matrix in a project, null while its spawn.tasks is off.
     tasksOf: (projectId: ProjectId) => (tasksOn(projectId) ? taskRows(gatedOf(projectId).tasks) : null),
     host, // the host layer alone: settings.get({}).host without the rest
-    agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
+    agentOn: (a: AgentId) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
     // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
@@ -874,26 +876,26 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     archivedDays: () => app().archivedDays,
     // The shell a project's commands run in (scripts, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
-    defaultPermission: (a: AgentKind, projectId: string) =>
+    defaultPermission: (a: AgentId, projectId: string) =>
       defaultPermissionOf(app(), host(), a, modeOf(projectId) === 'unsafe'),
     // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.
-    keepWarm: (a: AgentKind) => keepWarmDefault(a, host()),
+    keepWarm: (a: AgentId) => keepWarmDefault(a, host()),
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.
-    listEnv(a: AgentKind, projectId?: ProjectId) {
+    listEnv(a: AgentId, projectId?: ProjectId) {
       if (projectId !== undefined) return spawn(a, projectId, {})
       const h = host()
       const used: Record<string, string> = {}
       return {
         env: secrets.resolve(envOver({ shared: shared().env, host: h, agent: a }), used),
-        binary: h.agents?.[a]?.binary,
+        binary: agentSettingsOf(h, a)?.binary,
         secrets: used,
         trusted: false,
       }
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
-    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe) ?? undefined,
+    exe: (a: AgentId) => agentSettingsOf(host(), a)?.binary ?? which(traitsOf(a).exe) ?? undefined,
     syncTrackers(p: Params<'tracker.sync'>) {
       if (p.trackers === null) drop('trackers')
       else put('trackers', parse(syncedTrackers, p.trackers, 'trackers'))

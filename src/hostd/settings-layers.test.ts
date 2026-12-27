@@ -88,7 +88,7 @@ async function repoHosts() {
   return { a, b, pa, pb }
 }
 
-test('an agent turned off on the host: host.status says so, session.create is refused, an open chat goes on', async () => {
+test('an agent turned off on the host: host.status says so, session.create is refused, as for an unknown one; an open chat goes on', async () => {
   // host.status runs each tool's --version it finds on PATH, up to 15 s each: this in-process hostd would wait on this
   // machine's CLIs. PATH: git, and /bin for the sh that runs it.
   const bin = await temp(),
@@ -105,6 +105,15 @@ test('an agent turned off on the host: host.status says so, session.create is re
     const e = await h.call('session.create', { workspace: ws.id, agent: 'claude' }).catch((x) => x)
     expect(isKind(e, 'refused')).toBe(true)
     expect(e.message).toBe('claude is turned off on this host')
+    // one over ACP that its settings do not name starts nothing, and no chat goes on with it
+    for (const [m, p] of [
+      ['session.create', { workspace: ws.id, agent: 'acp:gemini' }],
+      ['session.configure', { session: open.id, agent: 'acp:gemini' }],
+    ] as const) {
+      const x = await h.call(m, p).catch((x) => x)
+      expect(isKind(x, 'refused')).toBe(true)
+      expect(x.message).toBe('acp:gemini is not set up on this host')
+    }
     await h.call('session.send', { session: open.id, text: 'still here' })
     await h.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
     expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBeUndefined()

@@ -3,7 +3,7 @@
 import { hostname } from 'node:os'
 
 import type { Inbound, Outbound, Place } from '../bot-port.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { langOf, locale, type MsgKey, t } from '../i18n/index.ts'
 import {
   type Automation,
@@ -144,7 +144,7 @@ export function createBotTalk(o: {
       late = key === cardOf(d) && d.taken - d.at > LATE && say(d.kind, 'bot.late', { at: clock(d.kind, d.taken) })
     const by = [
       nameOf(d.project!),
-      s && [AGENT_NAME[s.agent], s.model].filter(Boolean).join(', '),
+      s && [agentName(s.agent), s.model].filter(Boolean).join(', '),
       hostname().split('.')[0],
     ]
     mail.put(d.kind, key, d.place, {

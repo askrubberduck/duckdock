@@ -6,6 +6,7 @@ import {
   MAX_SEND,
   P,
   agent,
+  chatAgent,
   blob,
   chars,
   files,
@@ -35,7 +36,7 @@ export const SESSION_PARAMS = {
     .extend({
       ...rid,
       workspace: workspaceId,
-      agent,
+      agent: chatAgent,
       permission: permission.optional(),
       prompt: str.optional(),
       images: images.optional(),
@@ -51,7 +52,7 @@ export const SESSION_PARAMS = {
     .refine((p) => !p.from === !p.handed, { error: 'from and handed go together' }),
   'session.configure': P({
     ...session,
-    agent: agent.optional(), // the chat goes on with it
+    agent: chatAgent.optional(), // the chat goes on with it
     permission: permission.optional(), // with agent: only while Session.agentOpen
     model: orNull('a non-empty string', nonEmpty200).optional(),
     effort: orNull('a non-empty string', nonEmpty200).optional(),

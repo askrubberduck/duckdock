@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ymd } from '../client/accounts.ts'
-import { AGENT_NAME, TYPESAFE_NAME, usd } from '../client/look.ts'
+import { TYPESAFE_NAME, usd, agentName } from '../client/look.ts'
 import { msg } from '../client/store.ts'
 import {
   accountKey,
@@ -361,7 +361,7 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
               options={[
                 { value: '', label: t('report.allAccounts') },
                 ...uniq((m?.accounts ?? []).map((a) => a.agent)).flatMap((ag) => {
-                  const agName = ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]
+                  const agName = ag === 'typesafe' ? TYPESAFE_NAME : agentName(ag)
                   return [
                     { value: ag, label: t('report.allOf', { agent: agName }), aside: agName },
                     ...m!.accounts

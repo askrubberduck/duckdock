@@ -1,16 +1,16 @@
 import { useRef } from 'react'
 
-import { AGENT_TRAITS, isAgent } from '../../agents.ts'
+import { builtIn, isAgent, traitsOf } from '../../agents.ts'
 import { fromChat, startHandoff } from '../../client/handoff.ts'
 import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { AGENT_NAME, agentName } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
 import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
 import { newChat, placeWs, select, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
+import { AGENTS, PERMISSIONS, type AgentId } from '../../protocol.ts'
 import { type Pop, type FormPop, type ChatAt, type HandoffTo, type KitAt } from '../items/pop.ts'
 import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, textRows, wsId, rowOf, findProject } from '../nav.ts'
 import { type Field } from '../popup.tsx'
@@ -69,7 +69,7 @@ export function useForm(m: FormModel) {
     } // default: omitted, hostd decides
     const picked = m.values.agent
     const plan =
-      picked !== undefined && isAgent(picked) && AGENT_TRAITS[picked].plan
+      picked !== undefined && isAgent(picked) && traitsOf(picked).plan
         ? [{ key: 'plan', label: t('chat.plan'), choices: [t('common.default'), t('tui.on'), t('tui.off')] }]
         : [] // as permission
     if (m.kind === 'import') return [host, agent, { key: 'id', label: t('common.sessionId') }, permission]
@@ -86,7 +86,7 @@ export function useForm(m: FormModel) {
     const model = {
       key: 'model',
       label: t('models.model'),
-      shown: `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}`,
+      shown: `${agentName(tg.slot.agent)} · ${slotLabel(tg.host, tg.slot, tg.project)}`,
     }
     // The first message: multi-line, with the composer's keys and slash menu.
     const prompt = {
@@ -246,7 +246,7 @@ export function useForm(m: FormModel) {
   const making = useRef(false) // or make the kit twice
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
-    const agent = v('agent') as AgentKind
+    const agent = v('agent') as AgentId
     const perm = PERMISSIONS.find((x) => t(`perm.${x}`) === v('permission')),
       permission = perm ? { permission: perm } : {}
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
@@ -255,7 +255,7 @@ export function useForm(m: FormModel) {
       ...(v('model') && { model: v('model') }),
       ...(v('effort') && { effort: v('effort') }),
       ...(v('fast') && { fast: true }),
-      ...(AGENT_TRAITS[agent].plan
+      ...(traitsOf(agent).plan
         && v('plan') !== t('common.default')
         && v('plan') && { plan: v('plan') === t('tui.on') }),
     }
@@ -302,7 +302,7 @@ export function useForm(m: FormModel) {
       s = await call(host, 'session.create', { workspace: id, agent, ...permission, ...opts })
     } else if (m.kind === 'import') {
       if (!v('id')) throw new Error(t('tui.idRequired'))
-      s = await call(v('host'), 'session.import', { agent, ...permission, agentSessionId: v('id') })
+      s = await call(v('host'), 'session.import', { agent: builtIn(agent), ...permission, agentSessionId: v('id') })
     } else if (v('workspace') === NEW()) {
       if (!v('path')) throw new Error(t('tui.pathRequired'))
       const pr = v('pr').replace(/^#/, '')

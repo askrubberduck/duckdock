@@ -1,6 +1,6 @@
 // The human's answers to a chat's asks: an approval, a plan, a question (hostd's sessions-asks.ts).
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { traitsOf } from '../../agents.ts'
 import { approveCheck, CODEX_PLAN, implementPlan, MAX_QUEUED, handOffOk, HostError, planOf } from '../../protocol.ts'
 import { commandOf } from '../../rules.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -116,7 +116,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Turn
         const n = qOf(s.id).length
         send(host, atts)
         const q = qOf(s.id).length > n ? qOf(s.id).at(-1) : undefined
-        if (q && AGENT_TRAITS[s.agent].steersMidTurn)
+        if (q && traitsOf(s.agent).steersMidTurn)
           void Promise.resolve()
             .then(() => cx.call(host, 'session.queue', { session: s.id, id: q.id, action: 'steer' }))
             .catch(() => {}) // busy: it waits in the queue, as hostd's

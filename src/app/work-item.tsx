@@ -25,7 +25,7 @@ import {
   stationWord,
   outcomeText,
 } from '../client/lane.ts'
-import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd, when } from '../client/look.ts'
+import { CRITERION_LOOK, REVIEW_ROLE, spent, usd, when, agentName } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { forgeName } from '../client/prs.ts'
 import { peekLists } from '../client/scope.ts'
@@ -178,7 +178,7 @@ export function Item({
         />
         <span className="name trunc">{s.title || s.id}</span>
         <span className="muted">
-          {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
+          {agentName(s.agent)} · {t(`status.${s.status}`)}
         </span>
         <Icon
           name="chevronRight"

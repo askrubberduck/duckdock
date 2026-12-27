@@ -1,3 +1,4 @@
+import { builtIn } from '../agents.ts'
 import {
   because,
   midTurn,
@@ -190,7 +191,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const asked = s.model ?? null
         bindings.bind(r, 'builder', 0, s.id)
         patch(r, {
-          builder_agent: s.agent,
+          builder_agent: builtIn(s.agent),
           builder_asked: asked,
           builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
         })
@@ -363,7 +364,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         direct ? (patch(r, f), judged || log(r, 'build', 'build', why), true) : advance(r, outcome, why, f)
       const text = db.lastEvent(now.id, 'assistant_text')?.text ?? '',
         model = db.lastEvent(now.id, 'turn_end')?.model ?? null
-      const told = () => claim() && (store.talk(r, 'done', { text, agent: now.agent, model }), true)
+      const told = () => claim() && (store.talk(r, 'done', { text, agent: builtIn(now.agent), model }), true)
       if (!once(judged ? claim : told)) return
       if (!direct) return mods().step(r)
       return (await mods().unreviewed(r, c, false)) ? mods().onward(r) : undefined

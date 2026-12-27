@@ -214,7 +214,7 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
 
 test('compact is refused while the chat works; unsafe asks before it is set', async () => {
   const d = demo()
-  const u = await d.mock.call('local', 'agent.usage', { agent: d.cur.session.agent })
+  const u = await d.mock.call('local', 'agent.usage', { agent: 'claude' })
   const usage = usageItems(
     {
       cur: d.cur,

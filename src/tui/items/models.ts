@@ -1,5 +1,5 @@
-import { AGENT_TRAITS, permissionFixed } from '../../agents.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { permissionFixed, traitsOf } from '../../agents.ts'
+import { agentName } from '../../client/look.ts'
 import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
 import { agentsOff, modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
@@ -30,13 +30,13 @@ export function modelItems(
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
-  const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.includes(s.agent)) : []
+  const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.some((a) => a === s.agent)) : []
   const other = back || !cur ? undefined : otherAgent(cur.host, cur.session),
     reread = back || !cur ? undefined : rereadNote(cur.session)
   const row = (s: Slot, star: boolean): Item => ({
     id: `${star ? '★' : ''}${s.agent}\0${s.model}\0${s.effort ?? ''}\0${s.fast ? 'fast' : ''}`, // two slots of a model differ
     cur: same(s, now) || undefined,
-    left: `${star ? '★' : ' '} ${AGENT_NAME[s.agent]} · ${slotLabel(host, s, project)}`,
+    left: `${star ? '★' : ' '} ${agentName(s.agent)} · ${slotLabel(host, s, project)}`,
     right: same(s, now) ? '✓' : '',
     ...pick(s),
   })
@@ -61,7 +61,7 @@ export function modelItems(
           },
         ]
       : []),
-    ...(!back && cur && AGENT_TRAITS[slot.agent].plan
+    ...(!back && cur && traitsOf(slot.agent).plan
       ? [
           {
             id: 'plan',
@@ -79,13 +79,15 @@ export function modelItems(
           return {
             id: `permission/${p}`,
             left: `${t('common.permission')}: ${t(`perm.${p}`)}`,
-            right: on ? '✓' : late && AGENT_TRAITS[slot.agent].narrowsNextTurn ? t('perm.nextTurn') : '',
+            right: on ? '✓' : late && traitsOf(slot.agent).narrowsNextTurn ? t('perm.nextTurn') : '',
             keep: true,
             run: () => run(call(host, 'session.configure', { session: cur.session.id, permission: p })),
           }
         })
       : []),
-    ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : !off.includes(s.agent))).map((s) => row(s, true)),
+    ...(slots ?? [])
+      .filter((s) => (fixed ? s.agent === fixed : !off.some((a) => a === s.agent)))
+      .map((s) => row(s, true)),
     // a running chat's own agent stays though off: its chat goes on
     ...(fixed ? [fixed] : AGENTS.filter((a) => !off.includes(a))).flatMap((a) =>
       modelsOf(call, host, a, project).map((m) =>
