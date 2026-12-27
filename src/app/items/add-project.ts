@@ -1,9 +1,9 @@
 // Add project's lists (add-project.tsx): the Folder tab's rows, the Clone tab's sources and another host's projects.
 // The dialog's PickList picks them; a row carries no act.
-import { originOf, repoDir, type Group } from '../../client/sidebar.ts'
+import { originOf, type Group } from '../../client/sidebar.ts'
 import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { ghShorthand, originKey, type Result } from '../../protocol.ts'
+import { ghShorthand, originKey, originName, type Result } from '../../protocol.ts'
 import { MOD } from '../keys.ts'
 import type { PickItem } from '../ui/menu.tsx'
 
@@ -48,7 +48,7 @@ export type FromRow = PickItem & {
   ids?: string[] // "select all": what it checks
 }
 // The git projects of host from with an approved origin (what addToHost clones), "select all" first. One in a group
-// that is on host already is there by its origin: badged and off. Each clones to root/repoDir(origin): one whose folder
+// that is on host already is there by its origin: badged and off. Each clones to root/originName(origin): one whose folder
 // a checked one takes already is badged and off too, and "select all" takes one a folder.
 export const fromRows = ({
   host,
@@ -64,7 +64,15 @@ export const fromRows = ({
   const found = all.flatMap((g) => {
     const p = g.on.find((x) => x.h.name === from)?.p
     return p?.git && p.approvedOrigin
-      ? [{ g, p, origin: p.approvedOrigin, dir: repoDir(p.approvedOrigin), here: g.on.some((x) => x.h.name === host) }]
+      ? [
+          {
+            g,
+            p,
+            origin: p.approvedOrigin,
+            dir: originName(p.approvedOrigin),
+            here: g.on.some((x) => x.h.name === host),
+          },
+        ]
       : []
   })
   const owner = new Map<string, string>() // a folder -> the checked row that takes it

@@ -195,14 +195,6 @@ export const everywhere = (hosts: HostState[], g: Group) =>
 
 // Where "Add to host…" clones, as the move dialog does.
 export const cloneDir = (name: string) => `~/code/${name}`
-// The folder a clone of src (a git URL, an scp form, owner/repo) goes to: its last segment without .git.
-export const repoDir = (src: string) =>
-  src
-    .trim()
-    .replace(/[/\\]+$/, '')
-    .replace(/\.git$/, '')
-    .split(/[/:\\]/)
-    .pop() ?? ''
 
 // Set the group's project up on host: a clone of its origin into path (default: cloneDir of its name), or null when
 // there is none to clone (the caller asks for a folder there instead).
