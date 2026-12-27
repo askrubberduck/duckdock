@@ -488,6 +488,7 @@ html:is(.phone, .tablet) .run-row {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 html:is(.phone, .tablet) .run-details {
+  grid-template-columns: 16px 8px minmax(0, 1fr) fit-content(34%); /* the name takes what the state leaves */
   min-height: 44px;
 }
 .right .pane-group > .bar > .tabs {
@@ -663,10 +664,10 @@ html:is(.phone, .tablet) .run-details {
   min-height: var(--h-tab);
 }
 /* folded (⌘J, a group's chevron: use-panes.ts foldDock): its tab row alone; the terminals stay mounted */
-:is(.dock, .pane-group).min > :not(.bar) {
+.pane-group.min > :not(.bar) {
   display: none;
 }
-:is(.dock, .pane-group).min > .bar > .fold svg {
+.pane-group.min > .bar > .fold svg {
   transform: rotate(180deg);
 }
 /* the right column folded (⌘D, panes-split.html 6d): each group's tab labels on their side */

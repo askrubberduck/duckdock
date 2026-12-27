@@ -348,13 +348,13 @@ async function render() {
           wsRow: { host: { name: 'local' }, ws } as never,
           project: undefined,
           dock: d,
-          dockFolded: false,
+          dockOn: true,
           behind: false,
           column: createElement('div', { className: 'panel' }),
           strip: false,
           width: undefined,
         },
-        { closeSide() {}, size() {}, foldDock() {} },
+        { closeSide() {}, size() {} },
       ),
     )
   const sub = html(

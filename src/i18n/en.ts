@@ -185,6 +185,7 @@ export const en = {
   'history.kind.reviewer': 'reviewer',
   'tab.close': 'Close tab',
   'tab.diff': 'Diff',
+  'tab.details': 'Details',
   'tab.chat': 'Chat',
   'pane.splitRight': 'Split right',
   'pane.splitDown': 'Split down',

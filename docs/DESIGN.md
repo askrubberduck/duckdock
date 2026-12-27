@@ -864,6 +864,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 
 ### 7.5 Dock, panel and PR
 
+- A phone's head has the tabs Chat, Diff, Details and Run. Details is the panel. Run is the dock: scripts, ports and
+  terminals. One screen shows the panel or the dock, never both.
 - A dock group: tab row at `--h-tab`, then its body. Tabs: Run, terminals, files (mono, max 28ch), previews (italic).
 - Run list (`.run-row`): `--h-lg` rows. Scripts come first. A row's run button is an icon.
 - Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground.

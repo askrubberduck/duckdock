@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The right column, shown or hidden as one, its bodies mounted while hidden: its groups, or their strip, under the PR's
-// head; a tablet's drawer; a phone's pane over its dock.
+// head; a tablet's drawer; a phone's pane, the panel or the dock.
 import type { ReactNode } from 'react'
 
 import { wsLabel } from '../../client/store.ts'
@@ -21,7 +21,7 @@ export type SidePaneModel = {
   wsRow: WsRow | undefined
   project: Project | undefined
   dock: ReturnType<typeof useDock>
-  dockFolded: boolean // a phone's dock folded (use-panes.ts dockFolded)
+  dockOn: boolean // a phone's pane shows the dock, else the panel (use-panes.ts dockOn)
   behind: boolean
   column: ReactNode // its groups or their strip (layout/main-area.tsx side)
   strip: boolean
@@ -31,7 +31,6 @@ export type SidePaneModel = {
 export type SidePaneActions = {
   closeSide: () => void
   size: (width?: number) => void
-  foldDock: (on: boolean) => void
 }
 
 export const sidePane = (
@@ -45,21 +44,22 @@ export const sidePane = (
     wsRow,
     project,
     dock,
-    dockFolded,
+    dockOn,
     behind,
     column,
     strip,
     width,
     phead,
   }: SidePaneModel,
-  { closeSide, size, foldDock }: SidePaneActions,
+  { closeSide, size }: SidePaneActions,
 ) => {
-  const head = phone && columnShown ? wsRow : undefined // a phone's pane of its own: its bar, the panel over the dock
-  const at = head && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
+  const head = phone && columnShown ? wsRow : undefined // a phone's pane of its own: its bar, the panel or the dock
+  const docked = head && dockOn ? head : undefined
+  const at = docked && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
   const shown = !!wsRow && (!!head || (!!column && (columnShown || strip))) // a tree with no column: none
   return (
     <aside
-      className={`right${strip ? ' strip' : ''}${at ? ' term-full' : ''}`}
+      className={`right${strip ? ' strip' : ''}${docked ? ' dock-only' : ''}${at ? ' term-full' : ''}`}
       inert={behind}
       aria-label={strip ? t('panel.folded') : undefined}
       style={{ width: head || strip ? undefined : width, display: shown ? 'flex' : 'none' }}
@@ -92,16 +92,14 @@ export const sidePane = (
         </div>
       )}
       {column && <Boundary key={wsKey}>{column}</Boundary>}
-      {head && (
+      {docked && (
         <Dock
           client={client}
           d={dock}
-          host={head.host.name}
-          ws={head.ws}
+          host={docked.host.name}
+          ws={docked.ws}
           ports={ports}
           tick={tick}
-          min={dockFolded}
-          fold={foldDock}
         />
       )}
     </aside>

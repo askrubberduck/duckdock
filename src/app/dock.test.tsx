@@ -259,23 +259,6 @@ test("⌘R's run and stop reveal the Run tab, then refresh", async () => {
   m.done()
 })
 
-test("a phone's dock folded: its terminals stay mounted, its Terms tab unfolds it", async () => {
-  const m = await mount(w1)
-  await act(async () => await m.d.add())
-  const asked: boolean[] = []
-  const tree = () =>
-    Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, min: true, fold: (on) => asked.push(on) })
-  expect(all(tree()).filter((e) => e.props.argv)).toHaveLength(1)
-  // folded, its Terms tab opens it (it shows no pane of the tree to reveal)
-  await act(async () =>
-    all(tree())
-      .find((e) => e.type === Tab && e.key === 'terms')!
-      .props.onClick(),
-  )
-  expect(asked).toEqual([false])
-  m.done()
-})
-
 // Catches: ⌘D twice opening a dock that ⌘J folded; ⌘D hiding a chat dragged into the column.
 test("⌘D folds the column's chatless groups over their own folds; a chat in it stays open", () => {
   const g = (p: string, fold?: true): Group => ({ panes: [p], active: p, ...(fold && { fold }) })

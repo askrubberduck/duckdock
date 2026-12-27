@@ -68,7 +68,6 @@ export function useDockPanel({
   const showPanel = (x: PanelTab) => {
     const p = panelPane(x)
     if (panes.inMain(p)) return panes.setView(p)
-    if (phone && typeof dock.tab === 'number') dock.show('terms', false) // it covers the panel there
     panes.show(p)
     unfoldSide()
   }

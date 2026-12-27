@@ -1228,7 +1228,7 @@ summary > .plan-head {
 .title {
   text-wrap: balance;
 }
-.xs.muted {
+.xs.muted:not(.trunc) {
   text-wrap: pretty;
 }
 .setting-row:has(:focus-visible) {
