@@ -96,7 +96,15 @@ export function boxPort(open: () => Promise<End>): BoxPort {
     image: (image) => call({ op: 'image', image }),
     leave: () => call({ op: 'leave' }),
     async place(a, signal) {
-      const s = await open()
+      const s = await new Promise<End>((got, fail) => {
+        const cut = () => fail(signal.reason)
+        signal.addEventListener('abort', cut, { once: true })
+        if (signal.aborted) return cut()
+        // one that opens past signal goes at once
+        open()
+          .then((x) => (signal.aborted ? x.kill() : got(x)), fail)
+          .finally(() => signal.removeEventListener('abort', cut))
+      })
       begin(s, { op: 'place', ...a }, signal)
       const { there } = await new Promise<Answers['place']>((answered, fail) => {
         const gone = () => fail(new HostError('disconnected', 'the host gave no answer'))

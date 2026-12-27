@@ -38,9 +38,10 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import type { PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
+import { heavyTables } from './heavy-log.ts'
 import { ensureHome } from './home.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
@@ -280,6 +281,7 @@ export function openDb(home: string) {
   table(db, 'CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
   usageTables(db)
+  heavyTables(db)
   chatSearchTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
   db.run('CREATE INDEX IF NOT EXISTS events_type ON events(session_id, type)') // a chat's events of a type
@@ -720,6 +722,7 @@ export function openDb(home: string) {
         `remote:${id}`,
         `factory:${id}`,
       )
+      db.query('DELETE FROM heavy_runs WHERE project = ?').run(id)
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
     deleteSettings: (scope: keyof Scopes) => (
@@ -756,13 +759,16 @@ export function openDb(home: string) {
     // The other hosts that open chats run their commands on.
     boxHosts: () =>
       db
-        .query<{ host: string }, []>(
-          `SELECT DISTINCT json_extract(s.opts, '$.box.host') AS host FROM sessions s
+        .query<{ box: string }, []>(
+          `SELECT DISTINCT json_extract(s.opts, '$.box') AS box FROM sessions s
            JOIN workspaces w ON w.id = s.workspace_id
-           WHERE host IS NOT NULL AND s.chat_archived_at IS NULL AND s.chat_moved_to IS NULL AND w.archived_at IS NULL`,
+           WHERE box IS NOT NULL AND s.chat_archived_at IS NULL AND s.chat_moved_to IS NULL AND w.archived_at IS NULL`,
         )
         .all()
-        .map((r) => JSON.parse(r.host) as PeerHost),
+        .flatMap((r) => {
+          const { host, auto = [] } = JSON.parse(r.box) as BoxChoice
+          return host ? [host] : auto
+        }),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>
       JSON.parse(

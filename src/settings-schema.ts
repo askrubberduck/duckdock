@@ -535,8 +535,18 @@ export const peerHost = z.strictObject(
 )
 export type PeerHost = z.infer<typeof peerHost>
 // Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
-// trusts, on either.
-export const boxChoice = z.strictObject({ host: peerHost.optional(), sandbox: z.literal(true).optional() }, TABLE)
+// trusts, on either. auto: alone, the other hosts that its heavy commands may go to by themselves (hostd/heavy.ts); from a
+// hostd before 0.15.0 never.
+export const boxChoice = z
+  .strictObject(
+    {
+      host: peerHost.optional(),
+      sandbox: z.literal(true).optional(),
+      auto: z.array(peerHost).min(1).max(30).optional(),
+    },
+    TABLE,
+  )
+  .refine((x) => !x.auto || (!x.host && !x.sandbox), 'auto goes with no host and no sandbox')
 export type BoxChoice = z.infer<typeof boxChoice>
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)

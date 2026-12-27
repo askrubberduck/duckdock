@@ -424,7 +424,12 @@ export function claudeOptions(
     resume: opts.resume,
     // replaces the child's env, so spread ours first. ENABLE_PROMPT_SUGGESTION: the CLI drops suggestions past the plan's
     // usage warning (75%) without it; the human's env, hostd's or a layer's, still overrides it
-    env: { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true', ...process.env, ...opts.env },
+    env: {
+      CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true',
+      ...process.env,
+      ...opts.env,
+      ...(opts.heavy && { CLAUDE_ENV_FILE: opts.heavy.envFile }), // read before each command of its shell
+    },
     model: opts.model,
     effort: opts.effort as EffortLevel | undefined, // validated by the CLI
     ...(opts.options?.agent && { agent: opts.options.agent }),

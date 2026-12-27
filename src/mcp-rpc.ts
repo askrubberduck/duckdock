@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 
 import { lineBuffer, rpcLine } from './lines.ts'
-import { ALIVE, type Method, type Params, type Result, rpcError } from './protocol.ts'
+import { ALIVE, HostError, type Method, type Params, type Result, rpcError } from './protocol.ts'
 
 export type Rpc = ReturnType<typeof hostd>
 
@@ -38,7 +38,7 @@ export function hostd(path: string) {
       x.on('close', () => {
         clearTimeout(silence)
         if (s === c) s = null
-        const e = new Error('duckdock hostd closed the connection')
+        const e = new HostError('unknown', 'duckdock hostd closed the connection')
         rej(e) // closed before it connected; a no-op after
         fail(e)
       })

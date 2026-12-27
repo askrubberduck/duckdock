@@ -15,13 +15,18 @@ const KEY_PROVIDER = {
 // codex: AGENT_TRAITS key) goes through a provider of duckdock's own: app-server reads no key from env for its built-in
 // one, and ~/.codex/auth.json keeps its ChatGPT login.
 export const codexConfig = (
-  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers' | 'env' | 'readOnly'>,
+  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers' | 'env' | 'readOnly' | 'heavy'>,
   off: string[] = [],
 ): Record<string, unknown> | null =>
-  opts.effort || opts.mcp || off.length || opts.env?.CODEX_API_KEY
+  opts.effort || opts.mcp || opts.heavy || off.length || opts.env?.CODEX_API_KEY
     ? {
         ...(opts.effort && { model_reasoning_effort: opts.effort }),
         ...(opts.env?.CODEX_API_KEY && KEY_PROVIDER),
+        // the thread's own, so on a shared app-server too
+        ...(opts.heavy && {
+          allow_login_shell: false,
+          'shell_environment_policy.set.PATH': `${opts.heavy.dir}:${opts.env?.PATH ?? process.env.PATH ?? ''}`,
+        }),
         ...(opts.mcp && {
           ...Object.fromEntries(Object.entries(opts.servers ?? {}).map(([n, x]) => [`mcp_servers.${n}`, x])),
           'mcp_servers.duckdock': {

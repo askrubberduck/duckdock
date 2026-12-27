@@ -409,8 +409,10 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
   if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
 // Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
-export const boxCheck = (a: AgentKind, box: { host?: unknown; sandbox?: boolean } | undefined) => {
-  if ((box?.host || box?.sandbox) && !AGENT_TRAITS[a].longMcp)
+type AnyBox = { host?: unknown; sandbox?: boolean; auto?: unknown }
+export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.auto) // {}: as ever
+export const boxCheck = (a: AgentKind, box: AnyBox | undefined) => {
+  if (boxSet(box) && !AGENT_TRAITS[a].longMcp)
     throw new HostError('refused', `${a} runs its commands on the chat's host alone`)
 }
 

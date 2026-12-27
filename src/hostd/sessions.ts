@@ -33,9 +33,10 @@ import type { Db, ProjectRow, QueuedRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
-import { createSessionBox } from './sessions-box.ts'
+import { createSessionBox, type QuickEnd, type QuickRun } from './sessions-box.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createFiles } from './sessions-files.ts'
+import { createSessionHeavy } from './sessions-heavy.ts'
 import { createPeers } from './sessions-peers.ts'
 import { createProjects } from './sessions-projects.ts'
 import { createReferences } from './sessions-refs.ts'
@@ -223,6 +224,10 @@ export type Ctx = Deps & {
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-box.ts: where the chats' commands run.
   boxFor(s: Session): BoxChoice | undefined // sessions-agent.ts: its agent has box_run
+  boxWay(s: Session): 'tool' | 'auto' | undefined // sessions-agent.ts: what its agent gets of the choice
+  boxAuto(s: Session): PeerHost[] | undefined // sessions-heavy.ts: where its heavy programs may go; none: not on «Auto»
+  boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> // sessions-heavy.ts
+  filesNow(s: Session): Promise<string | null> // its workspace's files, as one word; null: a merge is under way
   boxPicked(c: BoxChoice | undefined): void // sessions-agent.ts, sessions-starts.ts: a chat's choice
   boxStop(id: SessionId): void // sessions-peers.ts: the human stopped the chat's turn, its command there ends
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
@@ -335,6 +340,7 @@ export function createSessions({
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
   const { api: box, boxSweep, ...bx } = createSessionBox(deps, mods)
+  const { api: heavy } = createSessionHeavy(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -346,6 +352,7 @@ export function createSessions({
     ...diff,
     ...artifacts,
     ...box,
+    ...heavy,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
     boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's

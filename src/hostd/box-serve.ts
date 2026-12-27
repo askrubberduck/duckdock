@@ -12,7 +12,7 @@ import { parse } from '../settings-schema.ts'
 import type { BoxExec, BoxNeed } from './box-docker.ts'
 import type { BoxHost, Owner } from './box-host.ts'
 import { imageBytes } from './image-pull.ts'
-import { type End, taker } from './splice.ts'
+import { type End, taker, toFile } from './splice.ts'
 
 const text = new TextEncoder()
 
@@ -53,9 +53,7 @@ export function createBoxServe(o: {
   async function spooled<T>(bytes: AsyncIterable<Uint8Array>, f: (file: string) => Promise<T>) {
     const file = join(o.home, 'tmp', `box-${randomBytes(6).toString('hex')}`)
     try {
-      const w = Bun.file(file).writer()
-      for await (const b of bytes) (void w.write(b), await w.flush())
-      await w.end()
+      await toFile(file, bytes)
       return await f(file)
     } finally {
       await rm(file, { force: true })
