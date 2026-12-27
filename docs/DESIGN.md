@@ -1146,6 +1146,8 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 - An approval takes `y`, `n` and `a`. In Settings, ⌘F searches and ⌘S saves.
 - Lists move with the arrow keys and show the target as `--hover` (`.is-hover`).
 - Hover actions (row actions, the tab close, post acts) also show on `:focus-within`.
+- ⇧F10 on a focused element opens its right-click menu. A text field keeps the key.
+- In a menu, → goes into a row's own buttons, ← and → move along them, and ← at the first goes back to the row.
 - A whole row is one button (`.hit` / `.hit-main`). Its focus ring draws on the row's frame.
 - Keys show as plain text (§7.1 kbd). The keymap dialog has a row a key: the act at the left, the key at the right.
 - Focus is a `--fg` outline (§7.1). Never remove it, except for mouse focus through `:focus:not(:focus-visible)`.
