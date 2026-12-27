@@ -102,6 +102,7 @@ export function navActs(m: NavActsModel) {
     tabNext: () => tabStep(1),
     tab: (id) => void tabTo(steps[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
     showMain: () => setFocus('main'),
+    viewMain: () => setFocus('main'),
     changesTab: () => (w ? focusOn('changes') : false),
     scriptsTab: () => (w ? focusOn('scripts') : false),
     next: () => cycle(),

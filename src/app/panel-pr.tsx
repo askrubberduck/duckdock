@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { PrAction, prMain, prVerdict, StackBlock, type PrActs } from './pr-parts.tsx'
+import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { SplitAction } from './ui/ui.tsx'
@@ -42,7 +43,16 @@ export function PrHead({
   if (!pr)
     return (
       <div className="topbar chrome">
-        <span className="xs muted mono trunc">{branch}</span>
+        {branch ? (
+          <button
+            type="button"
+            className="btn ghost sm mono trunc"
+            title={t('ports.copy')}
+            onClick={() => copy(branch)}
+          >
+            {branch}
+          </button>
+        ) : null}
       </div>
     )
   const m = prMain({ ...pr, checks: sum }, ws, stack),

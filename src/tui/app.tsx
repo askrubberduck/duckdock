@@ -874,7 +874,7 @@ export function App({ deps }: { deps: AppDeps }) {
         : pct
           ? `${pct}%`
           : t('tui.scrollTop'),
-    below && view === 'chats' ? t('tui.newBelow', { n: below }) : '',
+    below && view === 'chats' ? `${t('tui.newBelow', { n: below })} · M-G` : '',
     mainW,
   )
   const crumb = chatsHead({ at: nav.at, cur: nav.cur }) // the chats layout: no chat tabs

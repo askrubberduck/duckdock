@@ -36,6 +36,11 @@ type KeysActions = {
   pickChat: WorkspaceActs['pickChat']
   pickSlot: ChatActs['pickSlot']
   nextWaiting: ChatActs['nextWaiting']
+  nextUnread: ChatActs['nextUnread']
+  stepTab: (d: -1 | 1) => void
+  closeActiveTab: () => boolean
+  navBack: () => void
+  navForward: () => void
   cmd: (id: string) => Cmd
 }
 // The keys' reads of the chat whose pane has the focus (panes/chat-pane.tsx): its composer and what waits in it.
@@ -61,7 +66,24 @@ export type ChatKeys = {
 // answer what waits in the chat whose composer has the focus.
 export function useKeys(
   { onChanges, screen, dialog, wsOrder, cmds, ...m }: KeysModel,
-  { setScreen, setDialog, setCompose, setBox, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
+  {
+    setScreen,
+    setDialog,
+    setCompose,
+    setBox,
+    call,
+    toChat,
+    pickWs,
+    pickChat,
+    pickSlot,
+    nextWaiting,
+    nextUnread,
+    stepTab,
+    closeActiveTab,
+    navBack,
+    navForward,
+    cmd,
+  }: KeysActions,
   chat: () => ChatKeys | undefined,
 ) {
   useEffect(() => {
@@ -140,7 +162,7 @@ export function useKeys(
       const n = keyChar(e)
       if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {
         const o = t.closest?.('.q-card') ? null : document.querySelectorAll<HTMLElement>('.q-card button.q-opt')[+n - 1]
-        if (o) return (e.preventDefault(), o.click())
+        if (o) return (e.preventDefault(), o.focus(), o.click())
       }
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       // a comment box's Esc is its own; so is a field's and an open comment box's in the PR tab
@@ -148,10 +170,24 @@ export function useKeys(
         (onChanges && editable) || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
       if (e.key === 'Escape' && view !== 'chat') return own ? undefined : toChat()
       if (e.key === 'Escape' && compose && cur) return (setCompose(false), setBox(null))
+      if (mod && !e.altKey && !ov && e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+        stepTab(e.code === 'BracketLeft' ? -1 : 1)
+        return e.preventDefault()
+      }
+      if (mod && !e.altKey && !e.shiftKey && !ov && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+        if (e.code === 'BracketLeft') navBack()
+        else navForward()
+        return e.preventDefault()
+      }
+      if (mod && !e.altKey && !e.shiftKey && !ov && k === 'w' && closeActiveTab()) return e.preventDefault()
       if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
+      if (mod && e.altKey && e.key === 'ArrowUp') return (nextUnread(), e.preventDefault())
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)
-        const all = rows()
+        const all = rows().filter(
+          (x) => !x.session.archivedAt && !x.session.parent && (!cur || x.host.name === cur.host.name),
+        )
+        if (!all.length) return
         const i = all.findIndex((x) => x.key === state.selected) + (e.key === 'ArrowUp' ? -1 : 1)
         const r = all[(i + all.length) % all.length]
         if (r) pickChat(r.host.name, r.session)

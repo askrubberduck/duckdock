@@ -730,7 +730,7 @@ export function PickList<T extends PickItem>({
           if (e.defaultPrevented) return
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
-            setIdx(Math.max(0, Math.min(shown.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1))))
+            if (shown.length) setIdx((i + (e.key === 'ArrowUp' ? -1 : 1) + shown.length) % shown.length)
           } else if (e.key === 'Enter' && !imeKey(e.nativeEvent) && sel && !sel.disabled) {
             e.preventDefault()
             onPick(sel)

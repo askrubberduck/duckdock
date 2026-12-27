@@ -58,6 +58,21 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
     setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
   }
 
+type NavEntry = { host: string; wsId: string; sessionId?: string }
+const navStack: NavEntry[] = []
+let navAt = -1
+let navJumping = false
+
+const pushNav = (e: NavEntry) => {
+  if (navJumping) return
+  const cur = navStack[navAt]
+  if (cur && cur.host === e.host && cur.wsId === e.wsId && cur.sessionId === e.sessionId) return
+  navStack.splice(navAt + 1)
+  navStack.push(e)
+  if (navStack.length > 50) navStack.shift()
+  navAt = navStack.length - 1
+}
+
 export function workspaceActs(deps: WorkspaceDeps) {
   const hostOf = (host: string) => state.hosts.find((h) => h.name === host)
   // A task's worktree (a branch or a PR that it holds) opens its task, on that repository.
@@ -65,6 +80,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     const wsId = rowWs(hostOf(host), id)
     if (wsId !== id) deps.setRepo(key(host, id))
     const k = key(host, wsId)
+    pushNav({ host, wsId })
     leaveWork()
     deps.picked()
     deps.setWsSel(k)
@@ -90,6 +106,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.toChat()
   }
   function pickChat(host: string, s: Session) {
+    pushNav({ host, wsId: s.workspace.id, sessionId: s.id })
     leaveWork()
     deps.picked()
     deps.setWsSel(key(host, s.workspace.id))
@@ -267,9 +284,28 @@ export function workspaceActs(deps: WorkspaceDeps) {
   )
   const editGroup = (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) =>
     shelfOp({ t: 'group.edit', id, ...p })
+  const goNav = (d: -1 | 1) => {
+    const next = navAt + d
+    if (next < 0 || next >= navStack.length) return
+    const e = navStack[next]!
+    navAt = next
+    navJumping = true
+    try {
+      const h = hostOf(e.host)
+      const s = e.sessionId ? h?.sessions.find((x) => x.id === e.sessionId) : undefined
+      if (s) pickChat(e.host, s)
+      else pickWs(e.host, e.wsId)
+    } finally {
+      navJumping = false
+    }
+  }
+  const navBack = () => goNav(-1)
+  const navForward = () => goNav(1)
   return {
     pickWs,
     pickChat,
+    navBack,
+    navForward,
     switchHost,
     switchPr,
     createWs,

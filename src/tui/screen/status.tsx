@@ -128,10 +128,18 @@ export function statusView(m: StatusViewModel) {
         />
       </box>
     ) : null
+  const errCut = note.n?.level === 'error' && width(left) > cols
+  const errTail = errCut ? ' · /log · esc' : ''
   const line = (
     <TextLine>
-      <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>{cut(left, cols)}</span>
-      <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
+      <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>
+        {cut(left, cols - width(errTail))}
+      </span>
+      {errTail ? (
+        <span fg={C.dim}>{errTail}</span>
+      ) : (
+        <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
+      )}
     </TextLine>
   )
   return {

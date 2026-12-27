@@ -230,17 +230,50 @@ export function Files({
   menu: RowMenu
 }) {
   const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
+  const [q, setQ] = useState('')
+  const ql = q.trim().toLowerCase()
   useEffect(() => {
     const cause = `load:files:${host}/${ws.id}`
     if (failed) notify(failed, 'error', { cause })
     else clear(cause)
   }, [failed, list])
+  const filtered = list && ql ? list.files.filter((p) => p.toLowerCase().includes(ql)) : null
   return (
     <div className="files">
+      {list && list.files.length > 0 && (
+        <div className="panel-filter">
+          <input
+            className="input mono"
+            type="search"
+            value={q}
+            placeholder={t('filter.files')}
+            aria-label={t('filter.files')}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))}
+          />
+        </div>
+      )}
       {!list ? (
         <Loading />
       ) : !list.files.length ? (
         <Empty>{t('panel.noFiles')}</Empty>
+      ) : filtered ? (
+        filtered.length ? (
+          filtered.map((path) => (
+            <button
+              key={path}
+              type="button"
+              className="row list-row mono trunc hit"
+              title={path}
+              onClick={() => open({ path })}
+              onDoubleClick={() => open({ path }, true)}
+            >
+              {path}
+            </button>
+          ))
+        ) : (
+          <Empty>{t('panel.noFiles')}</Empty>
+        )
       ) : (
         <TreeView
           t={tree(list.files)}

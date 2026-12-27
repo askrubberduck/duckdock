@@ -4,6 +4,7 @@ import { ASK_GLYPH, hostLook } from '../client/look.ts'
 import type { Ask, Mark } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
+import { draftOf, useDraftValue } from './drafts.ts'
 import { Icon } from './ui/icons.tsx'
 
 // A host's dot class and status word: the host switcher and the host card.
@@ -60,6 +61,25 @@ export function MarkGlyph({
       ) : (
         <span className="dot fg" />
       )}
+    </span>
+  )
+}
+
+// Quiet pencil marker when a chat or workspace holds an unsent draft.
+export function DraftMark({ k }: { k: string }) {
+  const has = useDraftValue(() => !!draftOf(k).trim())
+  if (!has) return null
+  return (
+    <span
+      className="muted flex-none"
+      role="img"
+      title={t('draft.unsent')}
+      aria-label={t('draft.unsent')}
+    >
+      <Icon
+        name="pencil"
+        size={10}
+      />
     </span>
   )
 }

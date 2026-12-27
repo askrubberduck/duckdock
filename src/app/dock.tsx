@@ -327,10 +327,19 @@ export function ScriptRow({
           )}
           {/* its URLs open as a chat's do (markdown.tsx), a remote dev server's through its host */}
           {log ? (
-            <LogView
-              text={log}
-              onLink={(url) => links.host(url, host)}
-            />
+            <>
+              <div className="hrow justify-end gap-1">
+                <IconButton
+                  icon="copy"
+                  label={t('log.copy')}
+                  onClick={() => copy(log)}
+                />
+              </div>
+              <LogView
+                text={log}
+                onLink={(url) => links.host(url, host)}
+              />
+            </>
           ) : (
             <div className="muted">{t('panel.noOutput')}</div>
           )}

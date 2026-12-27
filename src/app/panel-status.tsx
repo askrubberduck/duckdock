@@ -6,12 +6,13 @@ import type { GitOp } from '../client/git-ops-domain.ts'
 import { AGENT_NAME, gitRefusal, syncState, usd } from '../client/look.ts'
 import { notify, clear } from '../client/notices.ts'
 import { runGit, useGitBusy } from '../client/scope.ts'
-import { ago, state, msg } from '../client/store.ts'
+import { ago, key, select, state, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind, type Workspace, type WorkspaceStatus } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { prefs } from './prefs.ts'
+import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Stat, Loading } from './ui/ui.tsx'
 
@@ -67,12 +68,15 @@ function Sync({
         <div className="banner warn vstack items-start">
           <div>{t(conflicts.length ? 'git.opConflicts' : 'git.op', { op: st.op, n: conflicts.length })}</div>
           {conflicts.map((f) => (
-            <div
+            <button
               key={f}
-              className="mono"
+              type="button"
+              className="link mono trunc"
+              title={t('ports.copy')}
+              onClick={() => copy(f)}
             >
               {f}
-            </div>
+            </button>
           ))}
           <button
             className="btn sm"
@@ -85,7 +89,18 @@ function Sync({
         </div>
       )}
       <Ctx label={t('common.branch')}>
-        {st.branch ?? t('git.detached')}
+        {st.branch ? (
+          <button
+            type="button"
+            className="link mono trunc"
+            title={t('ports.copy')}
+            onClick={() => copy(st.branch!)}
+          >
+            {st.branch}
+          </button>
+        ) : (
+          t('git.detached')
+        )}
         {up && <span className="muted"> → {up}</span>}
       </Ctx>
       {st.branch !== null && st.upstream !== undefined && <Ctx label={t('git.sync')}>{state}</Ctx>}
@@ -94,8 +109,15 @@ function Sync({
           label={t('git.head')}
           title={st.head.sha.slice(0, 7) + ' ' + st.head.subject + ' · ' + ago(Date.now() - st.head.at)}
         >
-          <span className="muted">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
-          <span className="muted">· {ago(Date.now() - st.head.at)}</span>
+          <button
+            type="button"
+            className="link mono muted"
+            title={t('ports.copy')}
+            onClick={() => copy(st.head!.sha)}
+          >
+            {st.head.sha.slice(0, 7)}
+          </button>{' '}
+          {st.head.subject} <span className="muted">· {ago(Date.now() - st.head.at)}</span>
         </Ctx>
       )}
       {st.origin && (
@@ -217,7 +239,14 @@ export function Status({
           label={t('panel.dir')}
           title={ws.dir}
         >
-          {ws.dir}
+          <button
+            type="button"
+            className="link mono trunc"
+            title={t('ports.copy')}
+            onClick={() => copy(ws.dir)}
+          >
+            {ws.dir}
+          </button>
         </Ctx>
         {(st.baseBranch ?? st.baseSha) && (
           <>
@@ -250,9 +279,11 @@ export function Status({
         {ss.map((s) => {
           const cost = prefs().showCost ? st.sessions.find((x) => x.id === s.id)?.costUsd : undefined
           return (
-            <div
+            <button
               key={s.id}
-              className="ctx-row xs"
+              type="button"
+              className="ctx-row xs hit"
+              onClick={() => select(key(host, s.id))}
             >
               <span
                 className="trunc"
@@ -264,7 +295,7 @@ export function Status({
                 {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
                 {prefs().showCost ? ` · ${cost == null ? '—' : usd(cost)}` : ''}
               </span>
-            </div>
+            </button>
           )
         })}
       </div>

@@ -1145,9 +1145,10 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 
 ## 10. Keyboard
 
-- The rail's search and ⌘K open the palette. Outside a Mac, ⌘ is Ctrl and ⌥ is Alt.
-- ⌘1…9 picks a workspace. ⌥↑ and ⌥↓ switch the chat. ⌘⌥↓ goes to the next approval. Esc goes back.
-- An approval takes `y`, `n` and `a`. In Settings, ⌘F searches and ⌘S saves.
+- The rail's search and ⌘K open the palette (`>` filters actions, `#` PRs, `@` chats and workspaces). Outside a Mac, ⌘ is Ctrl and ⌥ is Alt.
+- ⌘1…9 picks a workspace. ⌥↑ and ⌥↓ switch visible chats on the current host. ⌘⇧[ and ⌘⇧] switch tabs in the focused group, ⌘W closes a non-chat tab, and ⌘[ / ⌘] move back and forward.
+- ⌘⌥↓ goes to the next approval and ⌘⌥↑ to the next unread chat. Esc goes back or leaves the composer for a pending decision.
+- An approval takes `y`, `n` and `a`. In Settings, ⌘F searches with ↑↓ and ⌘S saves. In All changes, ⌘F searches diffs.
 - Lists move with the arrow keys and show the target as `--hover` (`.is-hover`).
 - Hover actions (row actions, the tab close, post acts) also show on `:focus-within`.
 - ⇧F10 on a focused element opens its right-click menu. A text field keeps the key.

@@ -23,6 +23,7 @@ import {
   msg,
   rows,
   type Key,
+  unreadAfter,
   waitingAfter,
   state,
   compactOf,
@@ -642,6 +643,10 @@ export function chatActs(deps: ChatDeps) {
     const r = waitingAfter(state.selected).find((x) => x.key !== state.selected)
     if (r) deps.pickChat(r.host.name, r.session)
   }
+  function nextUnread() {
+    const r = unreadAfter(state.selected).find((x) => x.key !== state.selected)
+    if (r) deps.pickChat(r.host.name, r.session)
+  }
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
   // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
@@ -688,6 +693,7 @@ export function chatActs(deps: ChatDeps) {
     chatSel,
     busy,
     nextWaiting,
+    nextUnread,
     interrupt,
     review,
   }

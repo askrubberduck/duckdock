@@ -99,7 +99,9 @@ export const KEYS: Binding[] = [
   { id: 'tabNext', ctx: LISTS, keys: ['right'], label: 'tui.k.tabNext' },
   // The composer: it always types; these keys are its own (the textarea's, or route's), in its hint.
   { id: 'send', ctx: ['chats'], keys: ['return'], label: 'tui.k.send', footer: true },
-  { id: 'newline', ctx: ['chats'], keys: ['ctrl+j'], label: 'tui.k.newline' },
+  { id: 'newline', ctx: ['chats'], keys: ['ctrl+j'], show: 'S-enter ^j', label: 'tui.k.newline' },
+  { id: 'paste', ctx: ['chats'], keys: ['ctrl+v'], label: 'tui.k.paste' },
+  { id: 'planMode', ctx: ['chats'], keys: ['shift+tab'], label: 'tui.k.planMode' },
   { id: 'editDraft', ctx: ['chats'], keys: ['ctrl+g'], label: 'tui.k.editDraft' }, // $VISUAL on this machine // in ? only: the 80-column footer keeps ^k and tab mid-turn
   { id: 'commands', ctx: ['chats'], keys: ['/'], label: 'tui.k.commands', footer: true },
   { id: 'shellMode', ctx: ['chats'], keys: ['!'], label: 'tui.k.shellMode' },
@@ -115,7 +117,9 @@ export const KEYS: Binding[] = [
   { id: 'tabNext', ctx: ['chats'], keys: ['right', 'meta+]'], label: 'tui.k.tabNext' },
   { id: 'tab', ctx: ['chats'], keys: DIGITS.map((d) => `meta+${d}`), label: 'tui.k.tab', show: 'M-1-9' },
   // The chat's commands: / and the palette.
-  { id: 'model', ctx: ['chats'], keys: [], label: 'tui.k.model', desc: 'tui.d.model' },
+  { id: 'model', ctx: ['chats'], keys: ['meta+m'], show: 'M-m', label: 'tui.k.model', desc: 'tui.d.model' },
+  { id: 'retry', ctx: ['chats'], keys: ['meta+r'], show: 'M-r', label: 'chat.retry', desc: 'tui.d.retry' },
+  { id: 'copyLast', ctx: ['chats'], keys: ['meta+y'], show: 'M-y', label: 'tui.k.copyLast', desc: 'tui.d.copyLast' },
   { id: 'run', ctx: ['chats'], keys: [], label: 'box.chip' },
   { id: 'usage', ctx: ['chats'], keys: [], label: 'tui.k.usage', desc: 'tui.d.usage' },
   { id: 'todos', ctx: ['chats'], keys: [], label: 'tui.k.todos', desc: 'tui.d.todos' },
@@ -150,7 +154,7 @@ export const KEYS: Binding[] = [
   // session.deliver on the open chat's oldest message still waiting for its user.
   { id: 'deliver', ctx: ['chats'], keys: [], label: 'msg.deliver', desc: 'tui.d.deliver' },
   { id: 'discard', ctx: ['chats'], keys: [], label: 'msg.discard', desc: 'tui.d.discard' },
-  { id: 'queue', ctx: ['chats'], keys: [], label: 'queue.title', desc: 'queue.cmd' },
+  { id: 'queue', ctx: ['chats'], keys: ['meta+q'], show: 'M-q', label: 'queue.title', desc: 'queue.cmd' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'automations', ctx: G, keys: [], label: 'auto.title', desc: 'tui.d.auto' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
@@ -180,7 +184,7 @@ export const KEYS: Binding[] = [
   { id: 'search', ctx: ['chats', 'global'], keys: ['ctrl+f'], label: 'tui.k.search', desc: 'tui.d.search' },
   // tab: between the workspaces list and the main view (the composer, or the changes' or scripts' list).
   { id: 'next', ctx: ['chats', 'global'], keys: ['tab'], label: 'tui.k.next', footer: true },
-  { id: 'prev', ctx: G, keys: ['shift+tab'], label: 'tui.k.prev' },
+  { id: 'prev', ctx: LISTS, keys: ['shift+tab'], label: 'tui.k.prev' },
   // Straight to a tab (^d in the composer only with nothing typed: else it deletes).
   { id: 'changesTab', ctx: G, keys: ['ctrl+d'], label: 'tui.p.changes', desc: 'tui.d.changesTab' },
   { id: 'scriptsTab', ctx: G, keys: ['ctrl+s'], label: 'tui.p.scripts', desc: 'tui.d.scriptsTab' },
@@ -189,8 +193,23 @@ export const KEYS: Binding[] = [
   { id: 'scrollDown', ctx: ['main', 'global'], keys: ['J', 'pagedown'], label: 'tui.k.scrollDown', footer: true },
   { id: 'scrollUp', ctx: ['main', 'global'], keys: ['K', 'pageup'], label: 'tui.k.scrollUp', footer: true },
   // As in less: g the oldest loaded (the top loads the page before), G the newest and following again.
-  { id: 'top', ctx: ['main'], keys: ['g', 'home'], label: 'tui.k.top', desc: 'tui.d.top' },
-  { id: 'bottom', ctx: ['main'], keys: ['G', 'end'], label: 'tui.k.bottom', desc: 'tui.d.bottom' },
+  { id: 'top', ctx: ['main', 'chats'], keys: ['g', 'home', 'meta+g'], label: 'tui.k.top', desc: 'tui.d.top' },
+  {
+    id: 'bottom',
+    ctx: ['main', 'chats'],
+    keys: ['G', 'end', 'meta+G', 'meta+shift+g'],
+    label: 'tui.k.bottom',
+    desc: 'tui.d.bottom',
+  },
+  { id: 'viewMain', ctx: ['chats', 'changes', 'scripts'], keys: ['meta+v'], label: 'tui.k.viewMain' },
+  {
+    id: 'nextUnread',
+    ctx: ['chats', 'ws', 'global'],
+    keys: ['meta+u', 'u'],
+    show: 'M-u',
+    label: 'tui.k.nextUnread',
+    desc: 'tui.d.nextUnread',
+  },
   // From a list: back to the composer.
   { id: 'back', ctx: G, keys: ['escape'], label: 'tui.k.back' },
   { id: 'log', ctx: G, keys: [], label: 'tui.k.log', desc: 'tui.d.log' }, // the palette's activity row, /log
@@ -201,6 +220,9 @@ export const KEYS: Binding[] = [
 // duckdock's own / commands in the composer (besides /compact), by the binding each runs; its desc (else label) describes it.
 export const SLASH: Record<string, string> = {
   model: 'model',
+  plan: 'planMode',
+  retry: 'retry',
+  copy: 'copyLast',
   run: 'run',
   usage: 'usage',
   todos: 'todos',

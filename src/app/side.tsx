@@ -53,7 +53,7 @@ import type { HostTerms } from './hooks/use-host-terms.ts'
 import { SideTerms } from './host-terms.tsx'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
-import { MarkGlyph } from './marks.tsx'
+import { DraftMark, MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
 import { TaskBadge } from './panel-task.tsx'
 import { TicketBadge } from './panel-ticket.tsx'
@@ -564,6 +564,7 @@ export function Sidebar({
               {title}
             </span>
           )}
+          <DraftMark k={k} />
         </span>
         {onHost(h)}
         <span className="ws-end">

@@ -21,6 +21,7 @@ import { underKeyboard } from './term-keyboard.ts'
 import { panelText, TermPanel } from './term-panel.tsx'
 import { touchScroll } from './term-touch.ts'
 import { Icon } from './ui/icons.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
@@ -148,12 +149,13 @@ function tmuxAnswers(term: Terminal) {
 
 // The search line over a terminal: Enter the next match up, Shift+Enter down, Esc back to the terminal.
 function Find({ search, close }: { search: SearchAddon; close: () => void }) {
+  const [q, setQ] = useState('')
   const [at, setAt] = useState({ i: -1, n: 0 })
   useEffect(() => {
     const s = search.onDidChangeResults((r) => setAt({ i: r.resultIndex, n: r.resultCount }))
     return () => (s.dispose(), search.clearDecorations())
   }, [])
-  const go = (q: string, down: boolean, incremental = false) => {
+  const go = (val: string, down: boolean, incremental = false) => {
     const c = getComputedStyle(document.documentElement)
     const v = (n: string) => c.getPropertyValue(n).trim()
     const o = {
@@ -165,26 +167,48 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
         activeMatchColorOverviewRuler: v('--ansi-3'),
       },
     }
-    if (down) search.findNext(q, o)
-    else search.findPrevious(q, o)
+    if (down) search.findNext(val, o)
+    else search.findPrevious(val, o)
   }
   return (
     <div className="term-find">
       <input
         autoFocus
         className="input mono"
+        value={q}
         aria-label={t('term.find')}
         placeholder={t('term.find')}
-        onChange={(e) => go(e.target.value, false, true)}
+        onChange={(e) => (setQ(e.target.value), go(e.target.value, false, true))}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') go(e.currentTarget.value, e.shiftKey)
+          if (e.key === 'Enter') go(q, e.shiftKey)
           else if (e.key === 'Escape') close()
           else return
           e.preventDefault()
           e.stopPropagation()
         }}
       />
-      {at.i >= 0 && <span className="muted">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
+      {q && (
+        <span className="muted mono">
+          {at.i >= 0 ? t('term.found', { i: at.i + 1, n: at.n }) : t('term.found', { i: 0, n: 0 })}
+        </span>
+      )}
+      <IconButton
+        icon="arrowUp"
+        label={t('nav.prev')}
+        disabled={!q || !at.n}
+        onClick={() => go(q, false)}
+      />
+      <IconButton
+        icon="arrowDown"
+        label={t('nav.next')}
+        disabled={!q || !at.n}
+        onClick={() => go(q, true)}
+      />
+      <IconButton
+        icon="x"
+        label={t('settings.close')}
+        onClick={close}
+      />
     </div>
   )
 }

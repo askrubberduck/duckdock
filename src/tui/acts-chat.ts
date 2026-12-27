@@ -1,8 +1,10 @@
 import { homedir } from 'node:os'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import { readBack, takenBack } from '../client/attach.ts'
 import { boxesOn } from '../client/box.ts'
 import { chatFile, exportChat } from '../client/chat-md.ts'
+import { retryOf, retrySend } from '../client/chat-turns.ts'
 import { archiveFinished, type ChildRow } from '../client/child-list.ts'
 import { asidesOf, parentOf, reviewedOf } from '../client/children.ts'
 import { handoffOf } from '../client/handoff.ts'
@@ -17,6 +19,7 @@ import {
   canInterrupt,
   canResume,
   pendingApproval,
+  unreadAfter,
   state,
   key,
   msg,
@@ -341,6 +344,30 @@ export function chatActs(m: ChatActsModel) {
     lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
     turnDiff: () => turnLive() && focusOn('changes'),
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
+    planMode: () => {
+      if (!cur || !AGENT_TRAITS[cur.session.agent].plan) return false
+      void run(call(cur.host.name, 'session.configure', { session: cur.session.id, plan: !cur.session.plan }))
+    },
+    retry: () => {
+      if (!cur) return false
+      const failed = cur.session.status === 'error' ? retryOf(state.events.get(cur.key) ?? []) : undefined
+      if (!failed) return notify(t('tui.retry.none'))
+      void run(retrySend(call, cur.host.name, failed))
+    },
+    copyLast: () => {
+      if (!cur) return false
+      const evs = state.events.get(cur.key) ?? []
+      let text = ''
+      for (let i = evs.length - 1; i >= 0; i--) {
+        const e = evs[i]!
+        if (e.type === 'assistant_text' && e.text.trim()) {
+          text = e.text
+          break
+        }
+      }
+      if (!text) return notify(t('tui.copy.none'))
+      copyOut(text)
+    },
     run: () =>
       cur && boxesOn(cur.session) ? setPop({ k: 'menu', kind: 'box', q: '', idx: 0, title: t('box.chip') }) : false,
     forkTab: () => turnsPick('chat'),
@@ -415,6 +442,11 @@ export function chatActs(m: ChatActsModel) {
       if (k) return p ? approveAt({ key: k, p }) : (pickChat(k), focusOn('composer'))
       // M-! in an empty composer too: shell mode
       return focusRef.current === 'composer' && !inputRef.current?.plainText ? compose('!') : notify(t('tui.ap.none'))
+    },
+    nextUnread: () => {
+      const r = unreadAfter(state.selected).find((x) => x.key !== state.selected)
+      if (r) return (pickChat(r.key), focusOn('composer'))
+      notify(t('tui.unread.none'))
     },
   }
   return { review, copyTo, planTo, lostHere, dump, usageLimit, resumeLimit, openQueue, openSubs, queueAct, ACT }

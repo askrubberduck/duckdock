@@ -231,7 +231,10 @@ export function useKeys(m: KeysModel) {
         }
       }
       if (slashKey(id)) return true
-      if (id === 'down' && !ta?.plainText && runLines.length) return (openRun(), true)
+      if (id === 'down' && !ta?.plainText) {
+        if (runLines.length) return (openRun(), true)
+        if ((cur?.session.queue?.length ?? 0) > 0) return (ACT.queue!(), true)
+      }
       return (id === 'up' || id === 'down') && histKey(id === 'up')
     }
     const ctx = ctxOf(focusRef.current),

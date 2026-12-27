@@ -36,6 +36,15 @@ export function paneMenuOf(
   a: Pick<MainAreaActions, 'panes' | 'tabs'>,
 ): (pane: string) => MenuItems {
   const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)
+  const canClose = (p: string) => !m.tops.has(p) && !isSide(p)
+  const closeMany = (ps: string[]) => {
+    const ids = ps.flatMap((p) => {
+      const x = tab(p)
+      return x ? [x.id] : []
+    })
+    if (ids.length) a.tabs.closeTab(...ids)
+    for (const p of ps) if (!tab(p) && childOf(p) && !m.tops.has(p)) a.panes.drop(p)
+  }
   return (pane) =>
     paneMenu(
       {
@@ -43,15 +52,13 @@ export function paneMenuOf(
         phone: m.phone,
         title: titleOf(m),
         // a column pane is there while its workspace has it; a terminal's tab ends it (its ×)
-        closable: !m.tops.has(pane) && !isSide(pane),
+        closable: canClose(pane),
+        canClose,
       },
       {
         ...a.panes,
-        close: (p) => {
-          const x = tab(p)
-          if (x) a.tabs.closeTab(x.id)
-          else if (childOf(p) && !m.tops.has(p)) a.panes.drop(p)
-        },
+        close: (p) => closeMany([p]),
+        closeMany,
       },
       pane,
     )

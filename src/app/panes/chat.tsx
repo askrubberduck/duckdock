@@ -11,7 +11,7 @@ import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
-import { canResume, wsLabel, tilde } from '../../client/store.ts'
+import { canResume, openApprovals, wsLabel, tilde } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -566,9 +566,10 @@ export const chatBody = (
                   </TicketScope>
                 </QuestionShown.Provider>
                 {pending && (
-                  <ApprovalStrip
-                    key={pending.id}
-                    ask={pending}
+                  <PendingApprovals
+                    key={cur.key}
+                    chatKey={cur.key}
+                    latest={pending}
                     approve={approve}
                     plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
                     waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
@@ -732,6 +733,48 @@ export const tabNote = (x: TermTab | undefined) =>
       )}
     </div>
   )
+
+function PendingApprovals({
+  chatKey,
+  latest,
+  approve,
+  plan,
+  waiting,
+  stopped,
+}: {
+  chatKey: Row['key']
+  latest: Ev<'approval_request'>
+  approve: ComponentProps<typeof ApprovalStrip>['approve']
+  plan?: ComponentProps<typeof ApprovalStrip>['plan']
+  waiting?: ComponentProps<typeof ApprovalStrip>['waiting']
+  stopped?: ComponentProps<typeof ApprovalStrip>['stopped']
+}) {
+  const { events } = useTranscript(chatKey)
+  const list = openApprovals(events, latest)
+  const [pick, setPick] = useState<string | null>(null)
+  const i = pick ? list.findIndex((a) => a.id === pick) : list.length - 1
+  const at = i >= 0 ? i : list.length - 1
+  const ask = list[at] ?? latest
+  return (
+    <ApprovalStrip
+      key={ask.id}
+      ask={ask}
+      approve={approve}
+      plan={plan}
+      waiting={waiting}
+      more={
+        list.length > 1
+          ? {
+              i: at,
+              n: list.length,
+              step: (d) => setPick(list[(at + d + list.length) % list.length]!.id),
+            }
+          : undefined
+      }
+      stopped={stopped}
+    />
+  )
+}
 
 // The open chat's transcript and row, read here (chat:k, row:k): a reply re-renders the chat, not App. pending: an
 // approval waits, so no message shows as held.
