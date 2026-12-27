@@ -66,7 +66,6 @@ import { createForeman } from './factory-foreman.ts'
 import { createGate } from './factory-gate.ts'
 import { createHuman } from './factory-human.ts'
 import { createJournal } from './factory-journal.ts'
-import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
@@ -77,6 +76,7 @@ import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-po
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createSeats } from './factory-seats.ts'
 import { createShown } from './factory-shown.ts'
+import { createSimilar } from './factory-similar.ts'
 import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
 import { createReview } from './factory-stage-review.ts'
@@ -237,7 +237,6 @@ export type Ctx = Deps & {
   pastLimit(r: ItemRow, s: Session): Promise<void>
   builderOf(r: Pick<ItemRow, 'project' | 'kind' | 'class'>, c: FactoryConfig): (AgentConfig & { why?: string }) | null
   blocksOf(r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>): {
-    lessons: string
     instruction: string
     kind: string
     why: string
@@ -288,11 +287,9 @@ export type Ctx = Deps & {
   setWait(r: ItemRow, wait: FactoryWhy | null, head?: string): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
   mergeHeads(): Partial<Record<ProjectId, string>> // whose turn it is to merge, read once a poll
-  // factory-lessons.ts: lessons, and the search of past tasks.
-  lessonsBlock(project: ProjectId): string
+  // factory-similar.ts: the search of past tasks.
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
   indexEnd(r: ItemRow | RunRow, to: string, reason: string | null): void
-  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
   // factory-causes.ts: why reviews fail, and the change proposed against a repeated cause.
   causeOf(
     r: ItemRow | RunRow,
@@ -541,7 +538,7 @@ export function createFactory({
   const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const mg = createMerge(deps, mods)
-  const { api: lessons, ...ls } = createLessons(deps)
+  const ls = createSimilar(deps)
   const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
@@ -633,7 +630,6 @@ export function createFactory({
     ...journal,
     ...release,
     ...cut,
-    ...lessons,
     ...causes,
     ...foreman,
     ...metrics,

@@ -10,7 +10,7 @@ import type { Bind } from './schema.ts'
 
 // The factory line's tables (factory.ts): the facade. Callers import from here. Its parts: factory-store-rows (types and
 // decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
-// -journal (search, tickets, lessons, decisions). Own data: rows are typed, never checked.
+// -journal (search, tickets, causes, decisions). Own data: rows are typed, never checked.
 export {
   adviceOf,
   alreadyOf,
@@ -47,7 +47,6 @@ export {
   type ItemRow,
   type CauseRow,
   type FailureRow,
-  type LessonRow,
   type LogRow,
   type Out,
   type ProviderWas,
@@ -130,11 +129,10 @@ export function createFactoryStore(conn: Database) {
       if (!r) throw new Error(`no factory item ${key} in project ${project}`)
       return r
     },
-    // An item's, a lesson's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
+    // An item's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     setCause: (id: number, f: Partial<Omit<CauseRow, 'id' | 'project'>>) => update('factory_causes', f, 'id = ?', id),
-    setLesson: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_lessons', f, 'id = ?', id),
 
     // factory_items: the line's items, one a key.
     ...lineStore(ctx),

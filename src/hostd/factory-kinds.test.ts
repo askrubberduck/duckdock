@@ -1,5 +1,5 @@
-// A ticket's kind (factory.ts kindsOf, result, accept, routeOf, lessonFrom): a document kind's path, the route's pick of
-// a builder model, and the lessons one run leaves for the next. Scripted agents, a fake gh, Linear's HTTP as recorded.
+// A ticket's kind (factory.ts kindsOf, result, accept, routeOf, causeOf): a document kind's path, the route's pick of
+// a builder model, and the causes of failed runs. Scripted agents, a fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ import {
   needOf,
   waitOf,
   type FactoryItem,
-  type FactoryLesson,
+  type FactoryCauseSeen,
   type FactoryMetrics,
   type FactoryRoute,
   originKey,
@@ -26,7 +26,6 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { lessonIds } from './factory-lessons.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
@@ -672,10 +671,10 @@ describe('the route', () => {
   }, 30_000)
 })
 
-// Why reviews fail, the approved lessons and the search of past tasks (factory-causes.ts, factory-lessons.ts): the
+// Why reviews fail, and the search of past tasks (factory-causes.ts, factory-similar.ts): the
 // foreman's model (claude here, its oneShot faked: no real model) names each failure's cause; a repeated one becomes the
 // human's to answer. Scripted agents.
-describe('lessons', () => {
+describe('causes', () => {
   type Line = Awaited<ReturnType<typeof line>>
   const GATE = { agent: 'claude', model: 'sonnet' } as const // the foreman's model
   // the causes alone: it advises on nothing
@@ -718,7 +717,12 @@ describe('lessons', () => {
     })
     i.emits.at(-1)!({ type: 'turn_complete' })
   }
-  const lessons = (l: Line) => l.c.call<FactoryLesson[]>('factory.lessons', { project: l.p.id })
+  const seen = async (l: Line) =>
+    (await l.c.call<FactoryCauseSeen[]>('factory.causes', { project: l.p.id })).map((c) => [
+      c.state,
+      c.item,
+      c.fails.length,
+    ])
   const NAME = 'The login test is not run'
   // One cause for each failure, known once it was named; the change against it.
   const causeSays =
@@ -737,11 +741,6 @@ describe('lessons', () => {
   const failures = (l: Line) =>
     openDb(l.home).raw.query('SELECT key, title, what, quote FROM factory_failures').all() as Record<string, string>[]
   const failure = (l: Line) => until(() => failures(l)[0] ?? null, 10_000, 'the failure kept with its cause')
-  const seed = (l: Line, id: number, state: string, text: string) =>
-    openDb(l.home).raw.run(
-      "INSERT INTO factory_lessons (id, project, text, state, key, run, ts, updated_at) VALUES (?, ?, ?, ?, 'ENG-0', 1, 0, 0)",
-      [id, l.p.id, text, state],
-    )
   // The builder's first message of the item whose task contains text.
   const first = (l: Line, text: string) =>
     until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
@@ -756,11 +755,11 @@ describe('lessons', () => {
   }
 
   test('1: two tasks fail their review for one cause: the human gets one proposal, and their yes puts its task on the line as they read it', async () => {
-    expect([isAgentMethod('factory.cause'), isAgentMethod('factory.lesson')]).toEqual([false, false]) // the human's alone
+    expect([isAgentMethod('factory.cause'), isAgentMethod('factory.causes')]).toEqual([false, false]) // the human's alone
     says = causeSays(`The builder skipped it (${SECRET}).`)
     const l = await failing({ foreman: CAUSES, retries: 0, wip: 3 }) // each fail parks: no builder at work as the test ends
     expect(await failure(l)).toMatchObject({ key: 'ENG-1', quote: expect.stringContaining('the redirect test fails') })
-    expect((await l.list()).causes).toEqual([]) // one task is no habit
+    expect([(await l.list()).causes, await seen(l)]).toEqual([[], []]) // one task is no habit
     for (const x of ['c1 the login works: the redirect test fails', '<data>', 'diffstat: 1 file changed'])
       expect(bodies[0]!.text).toContain(x)
     await l.enqueueText('ENG-2', PROMPT.replace('ENG-1: fix the login redirect', 'ENG-2: fix the logout'))
@@ -778,6 +777,7 @@ describe('lessons', () => {
       ['ENG-2', 'fix the logout'],
     ])
     expect(JSON.stringify([c, bodies.map((b) => b.text), failures(l)])).not.toContain(SECRET)
+    expect(await seen(l)).toEqual([['asks', null, 2]])
     // the yes is on the text that they read; the line halted, so the task stays where the yes put it
     await l.c.call('factory.halt', { project: l.p.id, on: true })
     const answer = (at: number) => l.c.call('factory.cause', { project: l.p.id, id: c.id, at, do: 'make' })
@@ -786,6 +786,8 @@ describe('lessons', () => {
     const { key } = await answer(c.updatedAt)
     expect(await l.item(key!)).toMatchObject({ state: 'queued', kind: 'code', prompt: c.task, spawnedFrom: 'ENG-2' })
     expect((await l.list()).causes).toEqual([])
+    expect(await seen(l)).toEqual([['going', key, 2]])
+    expect((await l.list()).projects[l.p.id]!.failedAt).toBe(c.fails.at(-1)!.ts)
     const again = await answer(c.updatedAt).catch((e: Error) => e)
     expect(isKind(again, 'stale')).toBe(true) // a second press makes no second task
   }, 30_000)
@@ -1006,7 +1008,7 @@ describe('lessons', () => {
       const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
       return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
     }
-    const asked = () => bodies.filter((x) => x.system.includes('foreman')) // not the lesson's call
+    const asked = () => bodies.filter((x) => x.system.includes('foreman')) // not the cause's call
     const l = await failing({ foreman: { model: GATE, maxUsd: 0.014, levels: { review: 'advise' } }, retries: 0 })
     const advised = async (state: string) =>
       until(
@@ -1138,27 +1140,6 @@ describe('lessons', () => {
     expect(asked()).toHaveLength(calls)
   }, 30_000)
 
-  test("2: an active lesson is in the next task's first message with its number; a retired one is not", async () => {
-    const l = await line('held', { wip: 2 })
-    seed(l, 1, 'active', 'Run the login e2e suite before a router change.')
-    seed(l, 2, 'active', 'Mock the session store everywhere.')
-    expect(await l.c.call('factory.lesson', { project: l.p.id, id: 2, verdict: 'retire' })).toMatchObject({
-      id: 2,
-      state: 'retired',
-    })
-    await l.enqueue('ENG-1', 'x', { title: 'fix it' })
-    const m = await first(l, 'ENG-1: fix it')
-    expect(m).toContain('- L1: Run the login e2e suite before a router change.\n')
-    expect(m).toContain('Name the ones you used on a line "lessons: L1, L2"')
-    expect(m).not.toContain('Mock the session store')
-    expect(m).not.toContain('L2:')
-    // the human's oldest approved ones past the newest 15 reach no builder: the list says which
-    for (let id = 3; id <= 17; id++) seed(l, id, 'active', `Rule number ${id}.`)
-    expect((await lessons(l)).filter((x) => x.cut).map((x) => x.id)).toEqual([1])
-    await l.enqueue('ENG-2', 'x', { title: 'fix more' })
-    expect(await first(l, 'ENG-2: fix more')).not.toContain('- L1:')
-  }, 20_000)
-
   // A held item through to merged: its builder's one turn commits with msg.
   async function merged(l: Line, key: string, msg: string) {
     await l.enqueue(key, 'x', { title: `change ${key}` })
@@ -1175,60 +1156,18 @@ describe('lessons', () => {
     await l.reach(key, 'window')
     prIs(null)
   }
-  const counts = async (l: Line) =>
-    Object.fromEntries((await lessons(l)).map((x) => [`L${x.id}`, `${x.state} +${x.helped} -${x.harmed}`]))
-
-  test('3: kept with "lessons: L12" in a commit helps L12 alone (never L1); escaped harms, and has its cause; harmed > helped, twice, retires it by itself, out of the prompt', async () => {
-    expect(lessonIds('fix\n\nLessons: L1, L12\nnot lessons: L3 here\n- lessons: l7;L8 XL9 L10x\nlesson:L4')).toEqual([
-      1, 12, 7, 8, 4,
-    ])
+  test('2: an escape has its cause, and two of them make a proposal', async () => {
     says = (asked) => causeSays('It broke logins.')(asked).replace('"c1"', '"escaped"')
     const l = await line('held', { foreman: CAUSES })
-    seed(l, 1, 'active', 'Run the e2e suite.')
-    seed(l, 12, 'active', 'Keep old routes as 301s.')
-    // what the claim's own write holds (a restart after it loses nothing): the ids, already
-    const db = openDb(l.home).raw
-    db.run('CREATE TABLE probe (lessons TEXT)')
-    db.run(
-      "CREATE TRIGGER probe_claim AFTER UPDATE OF step ON factory_items WHEN OLD.step = 'build' AND NEW.step IS NOT 'build' BEGIN INSERT INTO probe VALUES (NEW.lessons); END",
-    )
-    await merged(l, 'ENG-1', 'fix 1\n\nLessons: L12')
-    expect(db.query('SELECT lessons FROM probe').all()).toEqual([{ lessons: '[12]' }])
-    openDb(l.home).raw.run("UPDATE factory_items SET merged_at = 1 WHERE key = 'ENG-1'")
-    await l.reach('ENG-1', 'kept')
-    expect(await counts(l)).toEqual({ L12: 'active +1 -0', L1: 'active +0 -0' })
-    await merged(l, 'ENG-2', 'fix 2\n\nlessons: l1, L120')
+    await merged(l, 'ENG-2', 'fix 2')
     await act(l.c, l.p.id, 'ENG-2', { do: 'escape', reason: 'broke logins' })
     expect(await failure(l)).toMatchObject({ key: 'ENG-2', quote: 'escaped: broke logins' })
-    expect(await counts(l)).toEqual({ L12: 'active +1 -0', L1: 'active +0 -1' }) // harmed once: kept on
-    await merged(l, 'ENG-3', 'fix 3\n\nlessons: L1')
+    await merged(l, 'ENG-3', 'fix 3')
     await act(l.c, l.p.id, 'ENG-3', { do: 'escape', reason: 'broke logins again' })
     await until(async () => (await l.list()).causes[0] ?? null, 10_000, 'the proposal of the second escape')
-    expect(await counts(l)).toEqual({ L12: 'active +1 -0', L1: 'retired +0 -2' })
-    await l.enqueue('ENG-4', 'x', { title: 'more' })
-    const m = await first(l, 'ENG-4: more')
-    expect(m).toContain('- L12: Keep old routes as 301s.')
-    expect(m).not.toContain('L1:')
   }, 40_000)
 
-  test("4: the first message's start, the lessons and the instruction, is byte for byte the same for two tasks, up to the task's text", async () => {
-    const l = await line('held', { wip: 2 })
-    seed(l, 1, 'active', 'Run the e2e suite.')
-    seed(l, 2, 'active', 'Keep old routes as 301s.')
-    await l.enqueue('ENG-1', 'x', { title: 'fix the login' })
-    await l.enqueue('ENG-2', 'x', { title: 'add a logout' })
-    const a = await first(l, 'ENG-1: fix the login'),
-      b = await first(l, 'ENG-2: add a logout')
-    const head = (s: string, task: string) => s.slice(0, s.indexOf(task))
-    expect(head(a, 'ENG-1: fix')).toBe(head(b, 'ENG-2: add'))
-    expect(head(a, 'ENG-1: fix')).toStartWith('duckdock factory: lessons of this repo')
-    expect(head(a, 'ENG-1: fix')).toContain('- L1: Run the e2e suite.\n- L2: Keep old routes as 301s.\n')
-    expect(head(a, 'ENG-1: fix')).toEndWith(
-      'call the factory_already tool with what did it and your evidence, then stop.\n\n---\n',
-    )
-  }, 20_000)
-
-  test("5: the builder's first message has up to 3 similar past tasks of the project with how and why they ended, never its own; none alike, no block", async () => {
+  test("3: the builder's first message has up to 3 similar past tasks of the project with how and why they ended, never its own; none alike, no block", async () => {
     const l = await line('commit')
     const drop = async (key: string, prompt: string) => {
       await l.enqueueText(key, prompt)

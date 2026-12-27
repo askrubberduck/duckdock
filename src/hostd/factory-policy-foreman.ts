@@ -164,7 +164,7 @@ const DOES: Record<AdvisedAct, string> = {
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
 }
-// The foreman's model, claude's default when unset: its advice, and the lessons of failed runs. null: off.
+// The foreman's model, claude's default when unset: its advice, and the causes of failed runs. null: off.
 export const foremanModel = (f: FactorySettings['foreman']) =>
   f?.model === false ? null : (f?.model ?? { agent: 'claude' as const })
 export const FOREMAN_SYSTEM =

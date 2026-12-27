@@ -35,7 +35,7 @@ import type { Ticket, TicketView } from '../tickets.ts'
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
 import { pathView } from './factory-path.ts'
-import { byTask, counting, fixSaid, isDue, namesSaid, trailOf } from './factory-policy-causes.ts'
+import { byTask, counting, fixSaid, isDue, namesSaid, standing, trailOf } from './factory-policy-causes.ts'
 import { limitsOf, overOf, seatOf, seatsOf, RISK, risksOf, overWeek } from './factory-policy-line.ts'
 import {
   blockerWhy,
@@ -1008,6 +1008,23 @@ describe('repeated causes', () => {
     expect(says('Write the check.')).toMatchObject({ form: 'check' })
     expect(says('Write this:\n```ts\ncheck()')).toBeNull()
     expect(says('Write it.\n\n## Acceptance criteria\n\n- Anything')).toBeNull()
+  })
+  test('how a cause stands: what landed holds under a no, a dropped change and a new proposal', () => {
+    const c = { state: 'open', form: null, was: null, landed: null, question: 'Add it?', item: null } as const
+    const ruled = { ...c, form: 'check', was: 'rule', landed: 5, item: 'B' } as const // a rule landed, then a check was made
+    for (const [row, fix, want] of [
+      [c, null, ['declined', null, null]],
+      [{ ...c, question: null }, null, ['open', null, null]],
+      [{ ...c, form: 'rule', item: 'A' }, { to: 'dead', at: 9 }, ['open', null, null]],
+      [{ ...c, form: 'rule', item: 'A' }, { to: 'landed', at: 9 }, ['landed', 'rule', 9]],
+      [{ ...ruled, state: 'proposed', item: 'A' }, { to: 'landed', at: 5 }, ['asks', 'rule', 5]],
+      [ruled, { to: 'going' }, ['going', 'rule', 5]],
+      [ruled, { to: 'dead', at: 9 }, ['landed', 'rule', 5]],
+      [ruled, { to: 'landed', at: 9 }, ['landed', 'check', 9]],
+    ] as const) {
+      const x = standing(row, fix)
+      expect([x.state, x.form, x.landed]).toEqual([...want])
+    }
   })
   test('the past tasks before and after a landed fix, a mark a task', () => {
     const judged = [

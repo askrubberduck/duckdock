@@ -25,7 +25,6 @@ import {
   prNumber,
   walkOf,
 } from '../protocol.ts'
-import { lessonIds } from './factory-lessons.ts'
 import { lineFacts, overOf, retryLeft } from './factory-policy-line.ts'
 import { defectOf, failedSame, goneOf } from './factory-policy-verdict.ts'
 import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
@@ -47,8 +46,7 @@ import {
   type ItemRow,
 } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { gitLimits, gitRun } from './git.ts'
-import { runFile } from './proc.ts'
+import { gitRun } from './git.ts'
 
 // The build stage: a run's start (its worktree, its builder chat), its builder's
 // turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
@@ -72,7 +70,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     hold,
     judge,
     raw,
-    resultOf,
     sessions,
     stepsIn,
     patch,
@@ -212,7 +209,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     })
     return v.state === 'open' ? prNumber(url) : null
   }
-  // A new builder chat's first message: made as it goes, on the lessons and the likes of then.
+  // A new builder chat's first message: made as it goes, on the likes of then.
   const briefOf = (r: ItemRow) => {
     const b = blocksOf(r),
       moved = chainOf(r).at(-1)!.why
@@ -221,7 +218,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       : r.sha && store.prOf(r)
         ? `duckdock factory: another agent did this task. Its work is on this branch, and its PR is open: ${store.prOf(r)}\nDo not start over. ${dueOf(r).length ? 'Read the branch, change nothing yet, then stop. The next message says what is left to do.' : 'Compare the branch with the task below and finish what is missing.'}\n\n---\n`
         : ''
-    return b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
+    return b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
   }
   // The line told the chat its task: its first message (the human may have spoken to it before).
   const briefed = (id: SessionId) => {
@@ -293,18 +290,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
     if (seq <= mark && (db.lastEvent(s.id, 'user')?.seq ?? 0) > mark) return // judged, its answer sent: a second trigger
     if (seq <= mark && halted(r.project)) return // judged: what is left of it waits for the halt to end
-    const st = await sessions.workspaceStatus({ id: r.workspace! }),
-      dir = db.workspace(r.workspace!)?.dir
-    // The candidate's commit messages, for the lessons its builder named: read before the claim, stored with it.
-    const msgs =
-      !isDoc(r) && st.ahead && dir
-        ? (
-            await runFile(['git', 'log', '--format=%B', `${st.baseSha}..${st.head?.sha}`], {
-              cwd: dir,
-              timeoutMs: gitLimits.shortMs,
-            })
-          ).stdout
-        : ''
+    const st = await sessions.workspaceStatus({ id: r.workspace! })
     const diff = await mods().diffAt(r, st, st.head?.sha) // what its line's when reads
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
@@ -336,8 +322,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (same)
         return void once(() => transition(r, 'hold', because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') })))
       patch(r, diff)
-      // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
-      // commits, a document's in its last message (or the document).
+      // The candidate: what held and revert are traced back to.
       // done already (factory_already, no commits): the base is the candidate; commits made it a usual one
       const already = !isDoc(at) && !st.ahead ? alreadyOf(at) : null
       const why = already
@@ -351,11 +336,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           criteria: null, // its round opens there (openRound)
           check_out: null,
           ...(at.already && !already && { already: null }),
-          lessons: JSON.stringify(
-            lessonIds(
-              isDoc(at) ? `${db.lastEvent(now.id, 'assistant_text')?.text ?? ''}\n${resultOf(at) ?? ''}` : msgs,
-            ),
-          ),
         }
       // No step judges it: it goes from its build to its PR, or a document to the human. Cut short (a restart, a halt), the turn is judged but the
       // item still builds: the tick judges it again (owed).

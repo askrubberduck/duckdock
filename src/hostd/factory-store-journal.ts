@@ -7,7 +7,6 @@ import {
   type SpecRow,
   type CauseRow,
   type FailureRow,
-  type LessonRow,
   type TicketRow,
   type SearchRow,
   type SeqRow,
@@ -19,7 +18,7 @@ import {
 } from './factory-store-rows.ts'
 import { type Bind } from './schema.ts'
 
-// The line's memory: search, tickets, lessons, the decision journal.
+// The line's memory: search, tickets, causes, the decision journal.
 export function journalStore({ raw, whereOf }: StoreCtx) {
   return {
     // factory_talk: what is said on a run, as it is said.
@@ -134,6 +133,10 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .run(cause, r.project, r.key, r.run, x.title, x.what, x.quote, now),
     failuresOf: (cause: number) =>
       raw.query<FailureRow, Bind>('SELECT * FROM factory_failures WHERE cause = ? ORDER BY ts').all(cause),
+    failedAt: (project: string) =>
+      raw
+        .query<{ ts: number | null }, Bind>('SELECT max(ts) AS ts FROM factory_failures WHERE project = ?')
+        .get(project)!.ts,
     // The project's verdicts, oldest first.
     judged: (project: string) =>
       raw
@@ -142,24 +145,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         )
         .all(project),
 
-    // factory_lessons: lessons and their log.
-    lesson: (id: number, project: string) =>
-      raw.query<LessonRow, Bind>('SELECT * FROM factory_lessons WHERE id = ? AND project = ?').get(id, project),
-    lessonsOf: (project: string) =>
-      raw.query<LessonRow, Bind>('SELECT * FROM factory_lessons WHERE project = ? ORDER BY id DESC').all(project),
-    // The newest n active, in id order.
-    activeLessons: (project: string, n: number) =>
-      raw
-        .query<Pick<LessonRow, 'id' | 'text'>, Bind>(`
-          SELECT * FROM (
-            SELECT id, text FROM factory_lessons
-            WHERE project = ? AND state = 'active'
-            ORDER BY id DESC
-            LIMIT ?
-          )
-          ORDER BY id
-        `)
-        .all(project, n),
     // factory_decisions: the journal.
     // The human's own verdict on a matter.
     journalHuman: (

@@ -6,8 +6,8 @@ import {
   type AgentKind,
   type FactoryAct,
   type FactoryCause,
+  type FactoryCauseSeen,
   type FactoryItem,
-  type FactoryLesson,
   type FactoryLineView,
   type FactoryMetrics,
   type FactoryRoute,
@@ -26,7 +26,7 @@ import {
 import { HIDDEN } from '../settings-schema.ts'
 import { termText } from './board.ts'
 import { decisionLine } from './decisions.ts'
-import { causeCount } from './feed.ts'
+import { causeCount, causeNow } from './feed.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
@@ -42,8 +42,6 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
        duckdock factory [--host H] resume <project>
-       duckdock factory [--host H] lessons <project>
-       duckdock factory [--host H] lesson <project> <id> retire
        duckdock factory [--host H] causes <project>
        duckdock factory [--host H] cause <project> <id> make|decline
        duckdock factory [--host H] report [project] [--days N]
@@ -166,15 +164,9 @@ const causeText = (c: FactoryCause) =>
     .map(clean)
     .join('\n')
 
-// A lesson line: its number, state, counts, source and text.
-const lessonLine = (l: FactoryLesson) =>
-  [
-    `L${l.id}`,
-    l.cut ? `${l.state} (not sent)` : l.state,
-    `+${l.helped} -${l.harmed}`,
-    `${l.source.key}#${l.source.run}`,
-    l.text,
-  ].join('\t')
+// A cause that waits for nothing: its number, how it stands, its count and name.
+const seenText = (c: FactoryCauseSeen) =>
+  [`${c.id}`, causeNow(c).text, causeCount(c), c.item ?? '-', clean(c.name)].join('\t')
 
 export async function main(argv: string[]) {
   let host = 'local'
@@ -305,15 +297,11 @@ export async function main(argv: string[]) {
       ...(q.words.length && { query: q.words.join(' ') }),
     }))
       console.log(decisionLine(d))
-  } else if (cmd === 'lessons' && !rest.length)
-    for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
-  else if (cmd === 'lesson' && rest.length === 2 && /^\d+$/.test(rest[0]!) && rest[1] === 'retire')
-    console.log(
-      lessonLine(await call('factory.lesson', { project: pid(project), id: Number(rest[0]), verdict: 'retire' })),
-    )
-  else if (cmd === 'causes' && !rest.length)
+  } else if (cmd === 'causes' && !rest.length) {
     for (const c of (await call('factory.list', { project: pid(project) })).causes) console.log(causeText(c))
-  else if (cmd === 'cause' && rest.length === 2 && (rest[1] === 'make' || rest[1] === 'decline')) {
+    for (const c of await call('factory.causes', { project: pid(project) }))
+      if (c.state !== 'asks') console.log(seenText(c))
+  } else if (cmd === 'cause' && rest.length === 2 && (rest[1] === 'make' || rest[1] === 'decline')) {
     const c = (await call('factory.list', { project: pid(project) })).causes.find((x) => `${x.id}` === rest[0])
     if (!c) throw new Error(`no cause ${rest[0]} waits for you in this project`)
     const r = await call('factory.cause', { project: c.project, id: c.id, at: c.updatedAt, do: rest[1] })

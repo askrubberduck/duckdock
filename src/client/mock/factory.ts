@@ -59,12 +59,12 @@ import type {
   FactoryAct,
   FactoryWhy,
   FactoryCause,
+  FactoryCauseSeen,
   FactoryCounted,
   FactoryDecision,
   FactoryEvent,
   FactoryHalt,
   FactoryItem,
-  FactoryLesson,
   FactoryLog,
   Place,
   LineProject,
@@ -84,6 +84,11 @@ import type { Ctx, Deps, Handlers } from './index.ts'
 import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
 import { mockListed, mockView } from './tickets.ts'
 
+// A cause as hostd's list has it, past its proposal.
+const seenOf = (
+  { id, project, name, fails, trail }: FactoryCause,
+  x: Pick<FactoryCauseSeen, 'state' | 'form' | 'landed'> & { item?: string },
+): FactoryCauseSeen => ({ id, project, name, fails, trail, item: null, ...x })
 const HUMAN = because('by', { by: 'the human' })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
@@ -99,8 +104,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fDecisions: FactoryDecision[] = [],
-    fLessons: FactoryLesson[] = [],
     fCauses: FactoryCause[] = [],
+    fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
   const weekOf = (p: ProjectId) =>
@@ -159,7 +164,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       line: stepsIn(i),
     })
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fLessons, fCauses, fTalk)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -909,12 +914,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       mockOut.splice(n, 1)
       return {}
     },
-    'factory.lessons': (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
-    'factory.lesson': (_, p) => {
-      const l = fLessons.find((x) => x.id === p.id && x.project === p.project)
-      if (l?.state !== 'active') throw new Error(`no active lesson ${p.id}`)
-      return Object.assign(l, { state: 'retired' as const, updatedAt: Date.now() })
-    },
+    'factory.causes': (_, p) =>
+      [...fCauses.map((c) => seenOf(c, { state: 'asks', form: c.was, landed: c.landed })), ...fSeen].filter(
+        (c) => c.project === p.project,
+      ),
     'factory.cause': (_, p) => {
       const n = fCauses.findIndex((x) => x.id === p.id && x.project === p.project),
         c = fCauses[n]
@@ -926,8 +929,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         return {}
       }
       fCauses.splice(n, 1)
-      if (p.do === 'decline') return {}
+      // a no leaves an earlier change as it stands
+      if (p.do === 'decline') {
+        fSeen.unshift(seenOf(c, { state: c.was ? 'landed' : 'declined', form: c.was, landed: c.landed }))
+        return {}
+      }
       const key = fpNext()
+      fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
       fItems.push(
         lineItem(c.project, key, 'queued', Date.now(), {
           prompt: c.task,

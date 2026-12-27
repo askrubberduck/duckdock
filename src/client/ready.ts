@@ -62,7 +62,6 @@ export const briefParts = (
         text: x.text,
       }))
   return [
-    ...b('lessons'),
     ...b('instruction'),
     ...b('kind'),
     ...b('why'),

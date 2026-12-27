@@ -1,4 +1,13 @@
-import { landed, isDead, HostError, placeOf, type FactoryCause, type Params, type ProjectId } from '../protocol.ts'
+import {
+  landed,
+  isDead,
+  HostError,
+  placeOf,
+  type FactoryCause,
+  type FactoryCauseSeen,
+  type Params,
+  type ProjectId,
+} from '../protocol.ts'
 import { backendOf } from './decide.ts'
 import {
   byTask,
@@ -10,6 +19,7 @@ import {
   isDue,
   namesAsk,
   namesSaid,
+  standing,
   trailOf,
   type Failed,
   headOf,
@@ -134,6 +144,21 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
       updatedAt: c.updated_at,
     }
   }
+  // As the human's list has it, not redacted yet; one task's is no habit: not in it.
+  const seenOf = (c: CauseRow, judged: ReturnType<typeof store.judged>): FactoryCauseSeen | null => {
+    const rows = store.failuresOf(c.id),
+      fails = byTask(rows)
+    if (!isDue(rows)) return null
+    const now = standing(c, fixOf(c))
+    return {
+      id: c.id,
+      project: c.project,
+      name: c.name,
+      fails: fails.map(({ key, title, what, quote, ts }) => ({ key, title, what, quote, ts })),
+      ...now,
+      trail: trailOf(judged, rows, now.landed),
+    }
+  }
   const open = (p: { project: ProjectId; id: number; at: number }): CauseRow => {
     const c = store.cause(p.id)
     if (!c || c.project !== p.project) throw new Error(`no cause ${p.id} in project ${p.project}`)
@@ -143,6 +168,13 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
+      causes: (p: Params<'factory.causes'>): FactoryCauseSeen[] => {
+        const judged = store.judged(p.project)
+        const seen = store.causesOf(p.project).flatMap((c) => seenOf(c, judged) ?? [])
+        // in one call: a call reads the secrets' files
+        const said = settings.redactStored(seen.map(({ name, fails }) => ({ name, fails })))
+        return seen.map((c, i) => ({ ...c, ...said[i]! }))
+      },
       // The human's answer to a proposed cause, on the text that they read (at): make its task, decline it, or have the
       // model word it again by their words.
       async cause(p: Params<'factory.cause'>): Promise<{ key?: string }> {
@@ -157,7 +189,13 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
           return { key }
         }
         if (p.do === 'decline') {
-          store.setCause(c.id, { state: 'open', since: Date.now(), form: c.was }) // was: the landed one's stays
+          // was: the landed one's stays; a task gone from the line made nothing
+          store.setCause(c.id, {
+            state: 'open',
+            since: Date.now(),
+            form: c.was,
+            ...(fixOf(c)?.to === 'dead' && { item: null }),
+          })
           return {}
         }
         const said = p.text?.trim()

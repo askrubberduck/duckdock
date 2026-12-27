@@ -216,23 +216,15 @@ export interface FactoryCause {
   ts: number
   updatedAt: number
 }
-// A lesson of a project's line (factory.lessons): approved by the human, numbered, counted and retired by hostd alone.
-// id: never given again (L<id> in a builder's prompt). helped, harmed: the kept or accepted, the escaped runs whose
-// builder named it ("lessons: L3, L7" in a commit, or a document's last message). A retired one left the prompt: harmed >
-// helped with harmed >= 2, or the human's retire. source: the run it came from.
-export interface FactoryLesson {
-  id: number
-  project: ProjectId
-  text: string
-  state: 'active' | 'retired'
-  helped: number
-  harmed: number
-  cut: boolean // active, but past the newest MAX_LESSONS: no builder gets it
-  source: { key: string; run: number }
-  ts: number
-  updatedAt: number
+// A cause that two tasks or more failed for, in the project's list (factory.causes). state: asks, its proposal waits for
+// the human; going, its change is on the line (item); landed, that change is in the project; declined, the human said
+// no; open, nothing was made against it. form, landed: the last change that landed, and when: the
+// trail starts anew from it. fails: every task that failed for it.
+export interface FactoryCauseSeen extends Pick<FactoryCause, 'id' | 'project' | 'name' | 'landed' | 'fails' | 'trail'> {
+  state: 'asks' | 'going' | 'landed' | 'declined' | 'open'
+  form: FactoryCause['form'] | null
+  item: string | null
 }
-export const MAX_LESSONS = 15 // active ones in a builder's prompt, the newest
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
@@ -271,10 +263,10 @@ export interface FactoryFact {
 }
 // brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
-// (with why) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
+// (with why) and similar: instruction (the line's), kind (the kind's own
 // instruction, the owner's), why (the epic it serves and the project's goal), similar (past tasks like it); an empty
 // one left out. ready: every fact ok but blockers.
-export const READY_BLOCKS = ['lessons', 'instruction', 'kind', 'why', 'similar'] as const
+export const READY_BLOCKS = ['instruction', 'kind', 'why', 'similar'] as const
 export interface FactoryReadyRow {
   key: string
   title: string

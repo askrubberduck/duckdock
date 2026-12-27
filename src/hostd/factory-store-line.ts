@@ -420,9 +420,9 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         .query(`
           INSERT INTO factory_runs (
             project, key, run, phase, step, end, spent, ts, reason, workspace, pr_base, merged_at, kind,
-            accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec
+            accepted_by, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -439,7 +439,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           old.merged_at,
           old.kind,
           old.accepted_by,
-          old.lessons,
           old.prompt,
           old.done,
           old.builder_agent,

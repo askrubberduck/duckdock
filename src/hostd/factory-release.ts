@@ -443,7 +443,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs.
-  // Its lessons credited with it (credit); an escape has its cause (causeOf).
+  // An escape has its cause (causeOf).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
     const decides = (p: Place) => hasWindow(p) && (p === 'window' || to === 'escaped')
@@ -460,10 +460,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         },
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
-    const ended = (r: ItemRow | RunRow) => mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
-      raw.transaction(() => (transition(now, to, why, {}, w), ended(now)))()
+      transition(now, to, why, {}, w)
       return void cause()
     }
     if (!decides(placeOf(r))) return
@@ -472,7 +471,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!store.setRunEnd(r, to)) return false
         log(r, placeOf(r), to, why, w)
         mods().indexEnd(r, to, reason)
-        ended(r)
         return true
       })()
     )

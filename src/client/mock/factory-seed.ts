@@ -1,15 +1,15 @@
-// The demo factory line's seed (p1): its items, journal, events, decisions and lessons as it starts.
+// The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, loggedAs, atGate, hasPr, placeOf } from '../../protocol.ts'
 import type {
   FactoryDecision,
   FactoryEvent,
-  FactoryLesson,
   FactoryLog,
   Place,
   FactoryVerdict,
   CauseMark,
   FactoryCause,
+  FactoryCauseSeen,
   Talk,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
@@ -20,8 +20,8 @@ export function seedFactory(
   fLog: FactoryLog[],
   fEvents: FactoryEvent[],
   fDecisions: FactoryDecision[],
-  fLessons: FactoryLesson[],
   fCauses: FactoryCause[],
+  fSeen: FactoryCauseSeen[],
   fTalk: Map<string, Talk[]>,
 ) {
   const at = Date.now() - 40 * 60_000,
@@ -337,23 +337,6 @@ export function seedFactory(
       }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000 })),
   )
-  // the line's lessons: one active with its counts, one retired by its harm
-  const lesson = (id: number, state: FactoryLesson['state'], text: string, helped = 0, harmed = 0): FactoryLesson => ({
-    id,
-    project: asProjectId('p1'),
-    text,
-    state,
-    helped,
-    harmed,
-    cut: false,
-    source: { key: 'ENG-157', run: 1 },
-    ts: at,
-    updatedAt: at,
-  })
-  fLessons.push(
-    lesson(1, 'active', 'Run the login e2e suite before committing a router change: unit tests miss redirects.', 3, 0),
-    lesson(2, 'retired', 'Mock the session store in router tests.', 0, 2),
-  )
   // two repeated causes of failed reviews for the human: a new one, and one that came back after its rule
   const DAY = 86_400_000
   const trail = (s: string) => [...s].map((x): CauseMark => (x === 'C' ? 'cause' : x === 'x' ? 'other' : 'pass'))
@@ -443,6 +426,84 @@ export function seedFactory(
       'Keep a list of the moved routes. A test asks for each one and expects a redirect.',
       'A removed redirect fails the test.',
     ),
+  )
+  // and those past an answer: the change holds, too few tasks since, a no
+  const seen = (
+    c: Pick<FactoryCauseSeen, 'id' | 'name' | 'state' | 'form' | 'landed' | 'fails' | 'trail'>,
+  ): FactoryCauseSeen => ({ ...c, project: asProjectId('p1'), item: null })
+  fSeen.push(
+    seen({
+      id: 3,
+      name: 'A stale answer shown after the filter changed',
+      state: 'landed',
+      form: 'check',
+      landed: at - 12 * DAY,
+      fails: [
+        fail(
+          'ENG-140',
+          20,
+          'Filter the ticket list',
+          'The list showed the answer of the first filter.',
+          'Type fast: the old rows come back.',
+        ),
+        fail(
+          'ENG-144',
+          15,
+          'Search in the archive',
+          'The search showed an older answer.',
+          'The slow request wins over the new one.',
+        ),
+      ],
+      trail: { before: trail('..x....C...x.....C..'), after: trail('...x.........') },
+    }),
+    seen({
+      id: 4,
+      name: 'A test that passes without the fix',
+      state: 'landed',
+      form: 'rule',
+      landed: at - 2 * DAY,
+      fails: [
+        fail(
+          'ENG-148',
+          8,
+          'Round the invoice total',
+          'The new test passed on the old code.',
+          'I reverted the fix, and the test still passes.',
+        ),
+        fail(
+          'ENG-152',
+          5,
+          'Keep the time zone in the export',
+          'The new test passed on the old code.',
+          'The test checks no time zone.',
+        ),
+      ],
+      trail: { before: trail('x....x..C.....C.....'), after: trail('...') },
+    }),
+    seen({
+      id: 5,
+      name: 'A text that only one language has',
+      state: 'declined',
+      form: null,
+      landed: null,
+      fails: [
+        fail(
+          'ENG-139',
+          22,
+          'Rename the export button',
+          'The Russian text stayed as it was.',
+          'ru.ts has the old label.',
+        ),
+        fail(
+          'ENG-146',
+          13,
+          'Add a hint to the login form',
+          'The hint has no Russian text.',
+          'The key is missing in ru.ts.',
+        ),
+      ],
+      trail: { before: trail('.C.....x....C...x...'), after: null },
+    }),
   )
   fLog.push(
     ...[

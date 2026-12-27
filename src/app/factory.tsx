@@ -60,6 +60,7 @@ import {
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
+import { Causes } from './factory-cause.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { feedView, QuestionForm } from './factory-feed.tsx'
 import {
@@ -75,7 +76,6 @@ import {
 } from './factory-floor.tsx'
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
-import { Lessons } from './factory-lessons.tsx'
 import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { formNeed, inboxOf } from './factory-needs.tsx'
@@ -96,7 +96,7 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'feed' | 'floor' | 'board' | 'lessons' | 'line'
+export type FactoryView = 'feed' | 'floor' | 'board' | 'causes' | 'line'
 // What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
 export interface FactoryCounts {
   needs: number
@@ -801,7 +801,7 @@ export function Factory({
             className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
           >
-            {(['feed', 'floor', 'board', 'lessons', 'line'] as const).map((v) => (
+            {(['feed', 'floor', 'board', 'causes', 'line'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
@@ -1035,22 +1035,27 @@ export function Factory({
             })
           ) : lining ? (
             lineScreen(line, () => lineP && openProject(lineP.host, lineP.id))
-          ) : fv === 'lessons' ? (
-            // each project's lessons on the line, its name over them in All
+          ) : fv === 'causes' ? (
+            // each project's causes on the line, its name over them in All
             <div className="vstack gap-4">
               {projects
                 .filter((p) => p.config)
                 .map((p) => (
                   <section
                     key={`${p.host}/${p.id}`}
-                    data-lessons-of={p.id}
+                    data-causes-of={p.id}
                   >
                     {projects.length > 1 && <h2 className="section-label">{where(p)}</h2>}
-                    <Lessons
+                    <Causes
                       client={client}
                       host={p.host}
                       project={p.id}
-                      act={(x) => act(p.host, x)}
+                      rev={p.r}
+                      open={(key) => {
+                        const k = `${p.host}/${p.id}/${key}`
+                        return byK.has(k) ? () => setOpen(k) : undefined
+                      }}
+                      answer={(id) => (setPicked(`${p.host}/${p.id}/cause/${id}`), go('feed'))}
                     />
                   </section>
                 ))}
