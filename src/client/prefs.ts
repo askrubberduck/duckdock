@@ -90,8 +90,9 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
     profile: oneOf(BROWSER_PROFILES, p.browserProfile, 'host'),
   }
 }
-export const readLabs = (file = PREFS): Lab[] =>
-  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs)
+// undefined: never set here, or a file that does not read. The hosts then keep theirs (conn.ts).
+export const readLabs = (file = PREFS): Lab[] | undefined =>
+  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : undefined))(prefs(file).labs)
 // The TUI chat's status line (tui keys.ts statusSegs): its fields in order, the drop order when it does not fit.
 // "statusLine": unknown names drop; missing or empty is the default, the line as it was before the list.
 export const STATUS_FIELDS = [
@@ -127,7 +128,7 @@ export type Links = {
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) => {
   const same = (a: Lab[], b: Lab[]) => JSON.stringify(sharedLabs(a)) === JSON.stringify(sharedLabs(b))
-  if (v.labs && dockCopied(join(dirname(file), 'dock.json')) && !same(v.labs, readLabs(file)))
+  if (v.labs && dockCopied(join(dirname(file), 'dock.json')) && !same(v.labs, readLabs(file) ?? []))
     throw new Error(t('settings.dockCopy'))
   writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }

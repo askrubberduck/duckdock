@@ -21,8 +21,7 @@ let synced: SyncedTrackers | null = null
 const offers: boolean[] = [],
   answers: any[] = [],
   issued: string[] = [],
-  docks: DockSettings[] = [],
-  labs: unknown[] = []
+  docks: DockSettings[] = []
 let sock: Socket<{ buf: string }> | undefined
 let lag = 0 // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
@@ -46,7 +45,6 @@ const handlers: Record<string, (p: any) => unknown> = {
     { status: 200, headers: {}, body: p.path === '/user' ? '{"login":"me","id":1}' : '[]' }
   ),
   'settings.dock': (p) => (docks.push(p.dock), {}),
-  'settings.labs': (p) => (labs.push(p), {}),
 }
 const server = Bun.listen<{ buf: string }>({
   unix: join(home, 'hostd.sock'),
@@ -285,10 +283,9 @@ test("a hub's member gets no app layer from a client; the hub does, and the edit
   dock = { branchPrefix: 'member/' }
   say('member', { hub: { name: 'h', connected: true } })
   await until(() => me().member?.name)
-  const n = [docks.length, labs.length]
+  const n = docks.length
   expect(await client.dockChanged!()).toEqual([])
-  expect([docks.length, labs.length]).toEqual(n as [number, number])
-  expect(labs.at(-1)).toHaveProperty('views', false) // a hostd before 0.14.0 reads none as on
+  expect(docks.length).toBe(n)
 
   say('member', { hub: null })
   say('hub', { members: ['m'] })
