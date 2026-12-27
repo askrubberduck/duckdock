@@ -40,6 +40,9 @@ export type FolderMachine = {
   hollow: boolean
   notes: string[]
 }
+// A file in conflict between the center and one machine. sha: that version's, none if it is no plain file.
+export type FolderConflict = { path: string; versions: { host: string; sha?: string }[] }
+export type FolderProblem = { path: string; host: string; error: string }
 export type FolderRow = {
   name: string
   f: GroupFolder
@@ -47,6 +50,8 @@ export type FolderRow = {
   machines: FolderMachine[]
   sum: { role: Role; word: string } | null // null: no machine is known yet
   note: string // what the row tells first: the permission that it waits for, else its conflicts
+  conflicts: FolderConflict[]
+  problems: FolderProblem[]
   me: MachineId | null // this computer may join it
   copyOn: string // the center, if it keeps a copy without taking part; '': it does not
 }
@@ -107,15 +112,18 @@ function foldersView(
   const me = o.here?.machine,
     hub = o.src !== 'local',
     inGroup = (id: GroupId) => !o.joins && o.group.local === id
+  const hostOf = (r: Status['rows'][number]) =>
+    r.machine === me ? 'local' : r.center ? o.src : (r.host ?? r.name ?? '')
   const row = (id: GroupId, name: string, f: GroupFolder): FolderRow => {
     const all = o.rows.filter((r) => r.group === id && r.folder === name)
     // the hub knows a machine once it has joined it
     if (me && o.joins && f.own?.[me] && !all.some((r) => r.machine === me))
       all.push({ group: id, folder: name, machine: me, name: 'local', state: 'offline', conflicts: 0 })
-    const states: FolderState[] = []
+    const states: FolderState[] = [],
+      named = all.some((r) => r.conflictFiles)
     const machines = all.map((r): FolderMachine => {
       const mine = r.machine === me,
-        host = mine ? 'local' : r.center ? o.src : (r.host ?? r.name ?? ''),
+        host = hostOf(r),
         path = folderOn(f, r.machine),
         away = !!o.group[host] && o.group[host] !== id,
         open = mine ? o.here?.folders.find((x) => x.group === id && x.folder === name) : undefined,
@@ -124,7 +132,7 @@ function foldersView(
         is = waits ? 'waiting' : open?.error ? 'error' : open?.installing ? 'installing' : r.state
       states.push(is)
       const notes = {
-        conflicts: t('folders.conflictsHint'),
+        conflicts: named ? '' : t('folders.conflictsHint'),
         paused: t('folders.pausedHint'),
         error: error ?? '',
         waiting: mine ? t('folders.allowHint', { path }) : t('folders.allowThere', { host }),
@@ -161,6 +169,21 @@ function foldersView(
           }
         : null,
       note: waits?.word ?? (conflicts ? folderWord({ state: 'conflicts', conflicts }) : ''),
+      conflicts: all.flatMap((r) =>
+        (r.conflictFiles ?? []).map((x) => ({
+          path: x.path,
+          versions: [
+            { host: o.src, sha: x.center },
+            { host: hostOf(r), sha: x.there },
+          ],
+        })),
+      ),
+      // one of the center's shows in the pair of each machine
+      problems: all
+        .flatMap((r) =>
+          (r.problemFiles ?? []).map((x) => ({ path: x.path, error: x.error, host: x.center ? o.src : hostOf(r) })),
+        )
+        .filter((x, i, xs) => xs.findIndex((y) => y.path === x.path && y.host === x.host) === i),
       me: me && !hubbed() && !f.own?.[me] && !inGroup(id) ? me : null,
       copyOn: all.length && !all.some((r) => r.center) ? o.src : '',
     }
@@ -193,6 +216,9 @@ export const ownOf = (m: FolderMachine, typed: string): Own | null => {
   const path = cleaned(typed)
   return path ? { path } : m.out ? {} : null
 }
+
+// A file's own pattern for the folder's ignore: from its root, its name taken as it is.
+export const ignoreOf = (path: string) => `/${path.replace(/[\\*?[\]{}]/g, '\\$&')}`
 
 export type FolderEdit = { path?: string; ignore?: string[]; own?: Record<MachineId, Own | null> }
 const edited = (f: GroupFolder, e: FolderEdit): GroupFolder => {

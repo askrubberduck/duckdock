@@ -4,6 +4,7 @@ import {
   type FolderMachine,
   type FolderRow,
   type Folders,
+  ignoreOf,
   ownOf,
 } from '../../client/folders.ts'
 import { groupList, groupName, groupRows, toggleGroup } from '../../client/kit-look.ts'
@@ -235,6 +236,35 @@ function folderItems(id: GroupId, r: FolderRow, { hub }: Folders, a: GroupsActio
         p: () => own(m),
         ...(m.out && { x: () => void a.run(a.folders.leave(id, r.name, m.machine)) }),
         ...(m.allow && { y: () => void a.run(a.folders.allow(id, r.name)) }),
+      },
+    })),
+    ...r.conflicts.map((x): Item => ({
+      lines: [
+        [[x.path, C.text]],
+        [[`  ${t('folders.conflict')} · ${x.versions.map((v) => v.host).join(' · ')}`, C.warn]],
+        [[`  ${t('folders.conflictsHint')}`, C.dim]],
+      ],
+      left: x.path,
+      right: '',
+      id: `conflict ${x.versions[1]!.host} ${x.path}`,
+      keep: true,
+      keys,
+    })),
+    ...r.problems.map((x): Item => ({
+      lines: [
+        [
+          [x.path, C.text],
+          [`  ${t('tui.folders.exclude')}`, C.accent],
+        ],
+        [[`  ${x.host}: ${x.error}`, C.err]],
+      ],
+      left: x.path,
+      right: '',
+      id: `problem ${x.host} ${x.path}`,
+      keep: true,
+      keys: {
+        ...keys,
+        i: () => void a.run(a.folders.save(id, r.name, { ignore: [...(r.f.ignore ?? []), ignoreOf(x.path)] })),
       },
     })),
     ...(r.me

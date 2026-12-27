@@ -30,6 +30,12 @@ export type OpenFolder = AllowedFolder & { error?: string; installing?: true }
 // machine that joined the hub calls itself; center: the center's own.
 // installing: Mutagen installs on that machine, or on the center, now.
 export type FolderState = 'error' | 'installing' | 'paused' | 'waiting' | 'offline' | 'conflicts' | 'synced' | 'syncing'
+// A file that both the center and this machine changed: each keeps its own. center, there: the SHA-1 of each one's
+// version, both only if both are plain files.
+export type ConflictFile = { path: string; center?: string; there?: string }
+// A file that cannot sync, and why. center: the one on the center.
+export type ProblemFile = { path: string; error: string; center?: true }
+export const MAX_FOLDER_FILES = 20 // that a row names of each kind; the counts tell of all
 export type FolderSync = {
   group: GroupId
   folder: string
@@ -40,6 +46,8 @@ export type FolderSync = {
   state: FolderState
   conflicts: number
   error?: string
+  conflictFiles?: ConflictFile[] // before 0.15.0 a center names no files
+  problemFiles?: ProblemFile[]
 }
 
 // The center's own row, unless it has an error itself, from its folder's other rows. It tells of the machines that sync

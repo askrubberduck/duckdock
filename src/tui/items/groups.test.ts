@@ -27,6 +27,8 @@ const row = (x: Partial<FolderRow> = {}): FolderRow => ({
   machines: [machine('vps'), machine('local', { out: true, allow: true, notes: ['why'] })],
   sum: { role: 'ok', word: '1 / 2 hosts' },
   note: '',
+  conflicts: [],
+  problems: [],
   me: null,
   copyOn: 'hub',
   ...x,

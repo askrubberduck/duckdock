@@ -11,6 +11,7 @@ import {
   type FolderMachine,
   type FolderRow,
   type Folders,
+  ignoreOf,
   ownOf,
 } from '../client/folders.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -147,6 +148,7 @@ export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; ac
   const [drop, setDrop] = useState(false)
   const path = draft.path ?? r.f.path,
     ignore = (r.f.ignore ?? []).join('\n'),
+    lines = (draft.ignore ?? ignore).split('\n'),
     owns = r.machines.filter((m) => (draft.own?.[m.machine] ?? m.own) !== m.own),
     e: FolderEdit = {
       ...(path !== r.f.path && { path }),
@@ -258,6 +260,47 @@ export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; ac
             ))}
           </tbody>
         </table>
+      )}
+      {!!r.conflicts.length && (
+        <div className="vstack gap-2">
+          <b>{t('folders.conflicts')}</b>
+          {r.conflicts.map((x) => (
+            <div key={`${x.versions[1]!.host}/${x.path}`}>
+              <div className="mono folder-file">{x.path}</div>
+              <div className="xs muted">{x.versions.map((v) => v.host).join(' · ')}</div>
+            </div>
+          ))}
+          <span className="xs muted">{t('folders.conflictsHint')}</span>
+        </div>
+      )}
+      {!!r.problems.length && (
+        <div className="vstack gap-2">
+          <b>{t('folders.problems')}</b>
+          {r.problems.map((x) => (
+            <div
+              key={`${x.host}/${x.path}`}
+              className="hrow"
+            >
+              <div className="grow">
+                <div className="mono folder-file">{x.path}</div>
+                <div className="xs muted">
+                  {x.host}: {x.error}
+                </div>
+              </div>
+              {!lines.includes(ignoreOf(x.path)) && (
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() =>
+                    setDraft({ ...draft, ignore: [...lines.filter((l) => l.trim()), ignoreOf(x.path)].join('\n') })
+                  }
+                >
+                  {t('folders.exclude')}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
       {r.me && (
         <div>
