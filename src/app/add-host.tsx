@@ -42,29 +42,6 @@ export function AddHost({
   close: () => void
   open: (host: string, tab: 'host' | 'agents') => void
 }) {
-  const [n, setN] = useState(0)
-  return (
-    <AddHostForm
-      key={n}
-      client={client}
-      close={close}
-      open={open}
-      again={() => setN((x) => x + 1)}
-    />
-  )
-}
-
-function AddHostForm({
-  client,
-  close,
-  open,
-  again,
-}: {
-  client: WsClient
-  close: () => void
-  open: (host: string, tab: 'host' | 'agents') => void
-  again: () => void
-}) {
   const [list] = useLoad(() => client.sshAliases(), [])
   const [keys] = useLoad(() => client.sshKeys(), [])
   const [mode, setMode] = useState<'config' | 'new'>('config')
@@ -85,7 +62,6 @@ function AddHostForm({
   const [login, setLogin] = useState<string[] | null>(null)
   const [toSsh, setToSsh] = useState(false)
   const [prep, setPrep] = useState(false)
-  const [added, setAdded] = useState(false) // added without preparing: its own screen
   const isNew = mode === 'new',
     aliases = list ?? []
   const file = keyFile ?? `${aliasOf(raw) || 'server-1'}_ed25519`,
@@ -150,7 +126,8 @@ function AddHostForm({
       .then(
         () => {
           setBusy(false)
-          setAdded(true)
+          close()
+          notify(t('prep.added'), 'ok', { act: { label: t('prep.toHost'), run: () => open(name, 'host') } })
           // a root login's pick, once the host is up; the host page shows it then
           if (root && pick !== 'user')
             void whenUp(client, name)
@@ -188,46 +165,6 @@ function AddHostForm({
         toHost={() => (close(), open(name, 'host'))}
         toAgents={() => (close(), open(name, 'agents'))}
       />
-    )
-  if (added)
-    return (
-      <Dialog
-        className="wizard"
-        aria-labelledby="add-host-t"
-        onClose={close}
-      >
-        <header className="topbar">
-          <span className="trunc">
-            <b id="add-host-t">{t('host.title')}</b>{' '}
-            <span className="meta">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
-          </span>
-          <DialogX />
-        </header>
-        <div className="wiz-body">
-          <div className="spread">
-            <b>{t('prep.added')}</b>
-            <span className="xs ok">{t('host.addedHostd')}</span>
-          </div>
-          <p className="muted">{t('host.addedNote')}</p>
-        </div>
-        <footer className="wiz-foot">
-          <span />
-          <span className="hrow gap-2">
-            <button
-              className="btn ghost"
-              onClick={again}
-            >
-              {t('host.again')}
-            </button>
-            <button
-              className="btn solid"
-              onClick={() => (close(), open(name, 'host'))}
-            >
-              {t('prep.toHost')}
-            </button>
-          </span>
-        </footer>
-      </Dialog>
     )
   const ql = q.trim().toLowerCase(),
     shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ''}@${a.hostname ?? ''}`.toLowerCase().includes(ql))
