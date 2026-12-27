@@ -14,6 +14,7 @@ import {
   BOT_KINDS,
   type BotKind,
   midTurn,
+  originName,
   RUN_ACTIVE,
   type SessionEvent,
   type SessionId,
@@ -75,14 +76,7 @@ export function pieces(text: string, max: number): string[] {
   return [...out, rest]
 }
 
-const nameOf = (p: AutomationPlace, parts = 1) =>
-  p.kind === 'repo'
-    ? p.origin
-        .replace(/\.git$/, '')
-        .split(/[/:]/)
-        .slice(-parts)
-        .join('/')
-    : ''
+const nameOf = (p: AutomationPlace, parts = 1) => (p.kind === 'repo' ? originName(p.origin, parts) : '')
 // Its name among the others: with its owner where two are alike.
 const nameIn = (p: AutomationPlace, all: readonly AutomationPlace[]) =>
   nameOf(p, all.some((x) => x !== p && nameOf(x) === nameOf(p)) ? 2 : 1)

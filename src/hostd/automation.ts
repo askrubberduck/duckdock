@@ -54,7 +54,8 @@ export function createAutomations(
     for (const r of store.active())
       if (!r.session) store.set(r.id, { state: 'skipped', skip: 'hold', ended: Date.now() })
   }
-  const specOf = (id: Automation['id']) => store.all().find((k) => k.spec.id === id)?.spec
+  const specs = () => store.all().map((k) => k.spec),
+    specOf = (id: Automation['id']) => specs().find((a) => a.id === id)
   // later: what tells of the event goes out first, and may be in a transaction
   const fired = (a: Automation, e: AutomationEvent, places: AutomationPlace[]) =>
     queueMicrotask(() => {
@@ -156,13 +157,7 @@ export function createAutomations(
   const watch = createWatch({
     ...o,
     store,
-    listeners: (e) =>
-      down || !settings.automationsOn()
-        ? []
-        : store
-            .all()
-            .map((k) => k.spec)
-            .filter(hears(e)),
+    listeners: (e) => (down || !settings.automationsOn() ? [] : specs().filter(hears(e))),
     fire: fired,
   })
 
@@ -171,13 +166,7 @@ export function createAutomations(
     mail,
     sessions,
     redact: (s) => settings.redact(s),
-    automation: (kind) =>
-      settings.automationsOn()
-        ? store
-            .all()
-            .map((k) => k.spec)
-            .find((a) => a.on && botOf(a)?.bot === kind)
-        : undefined,
+    automation: (kind) => (settings.automationsOn() ? specs().find((a) => a.on && botOf(a)?.bot === kind) : undefined),
     begin(a, e, place) {
       fire(a, e, [place])
       queueMicrotask(() => !down && (changed(), pump()))
@@ -212,10 +201,10 @@ export function createAutomations(
     // reads unknown after.
     stop: () => void (down = true),
     // Off or on: the human's word for the host holds as long as the automation is here.
-    boxHosts: () => store.all().flatMap(({ spec }) => boxOf(spec.action, o.machine()).host ?? []),
+    boxHosts: () => specs().flatMap((a) => boxOf(a.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.
     forget() {
-      for (const { spec } of store.all()) store.remove(spec.id)
+      for (const { id } of specs()) store.remove(id)
     },
     handlers: {
       // A new schedule, or one turned on again, starts from now: no time before it was missed.
@@ -244,10 +233,9 @@ export function createAutomations(
         const now = Date.now(),
           on = settings.automationsOn()
         return {
-          automations: store
-            .all()
-            .filter(({ spec }) => p.id === undefined || spec.id === p.id)
-            .map(({ spec: a }): AutomationHere => {
+          automations: specs()
+            .filter((a) => p.id === undefined || a.id === p.id)
+            .map((a): AutomationHere => {
               const next = Math.min(...(on && a.on ? times(a, (s) => nextDue(s, now)) : []))
               const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
                 looked = Math.min(...looks.map((x) => x?.at ?? Infinity)),

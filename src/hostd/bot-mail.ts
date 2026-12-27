@@ -11,7 +11,7 @@ import { type Bind, table } from './schema.ts'
 import type { secretStore } from './secrets.ts'
 
 const DAY = 86_400_000
-export const BOT_KEEP = 7 * DAY // how far back a bot reads what it missed
+const KEEP = 7 * DAY // how far back a bot reads what it missed
 const FIND = 90 * DAY // how long a reply finds the dialog of the message that it is to
 const LINK_MS = 10 * 60_000
 const LINK_TRIES = 5
@@ -42,7 +42,6 @@ type OutRow = {
   at: number
   error: string | null
 }
-export type Sent = { key: string; place: Place; message?: string; error?: string }
 type Line = {
   port: BotPort
   health: BotHealth
@@ -183,7 +182,7 @@ export function createBotMail(o: {
   async function catchUp(kind: BotKind, l: Line) {
     const r = rowOf(kind)
     if (!r?.dm || !r.linked) return
-    const since = Math.max(r.linked, Date.now() - BOT_KEEP)
+    const since = Math.max(r.linked, Date.now() - KEEP)
     const threads = db
       .query<{ thread: string }, Bind>(
         `SELECT place ->> 'thread' AS thread FROM bot_out
@@ -368,9 +367,9 @@ export function createBotMail(o: {
     done: (kind: BotKind, id: string) =>
       void db.query('UPDATE bot_in SET done = 1 WHERE kind = ? AND id = ?').run(kind, id),
     // The message that a button is on.
-    sent(kind: BotKind, message: string): Sent | null {
+    sent(kind: BotKind, message: string) {
       const r = db.query<OutRow, Bind>('SELECT * FROM bot_out WHERE kind = ? AND message = ?').get(kind, message)
-      return r && { key: r.key, place: JSON.parse(r.place) as Place, message }
+      return r && { key: r.key, place: JSON.parse(r.place) as Place }
     },
     // When the human pressed this button on the message of this key.
     pressed: (kind: BotKind, key: string, button: string) =>

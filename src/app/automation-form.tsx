@@ -22,7 +22,7 @@ import {
 } from '../client/automation-form.ts'
 import { autoActs, type Automations, useForgeItems } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
-import { hostsText, itemRef, placeText, type Repo, sameRepo } from '../client/automations.ts'
+import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { botLack, hasBot } from '../client/bots.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
@@ -45,6 +45,7 @@ import {
   FORGES,
   isKind,
   isPrEvent,
+  itemRef,
   type MachineId,
   type RunItem,
   type SessionId,

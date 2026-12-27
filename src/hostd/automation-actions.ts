@@ -6,6 +6,7 @@ import {
   type Automation,
   type AutomationExec,
   type AutomationRun,
+  itemRef,
   type MachineId,
   type Project,
   type ProjectId,
@@ -168,12 +169,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     try {
       if (p.git) await begins(r, w.dir)
       const s = await sessions.create({ ...opts, box, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
-        title:
-          r.source === 'bot'
-            ? titleOf(r.text ?? a.name)
-            : r.item
-              ? `${a.name} · ${r.item.kind === 'release' ? r.item.id : `#${r.item.id}`}`
-              : a.name,
+        title: r.source === 'bot' ? titleOf(r.text ?? a.name) : r.item ? `${a.name} · ${itemRef(r.item)}` : a.name,
         automation: true,
       })
       return { chat: { session: s.id, workspace: w.id } }

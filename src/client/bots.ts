@@ -106,7 +106,7 @@ export const healthText = (b: Bot) =>
       : t('bots.refused', { name: BOTS[b.kind].name })
 
 // An automation's bot on its host. null: its source is no bot, or the host has not answered.
-export type AutoBot = { kind: BotKind; host: string; bot?: Bot; lack?: BotLack }
+type AutoBot = { kind: BotKind; host: string; bot?: Bot; lack?: BotLack }
 export function autoBot(a: Pick<Automation, 'sources'>, host: string | undefined, bots: HostBots): AutoBot | null {
   const kind = botOf(a)?.bot,
     has = host ? bots[host] : undefined

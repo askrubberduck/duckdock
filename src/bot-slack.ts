@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 
 // Slack's side of a messenger bot: the Web API to write, Socket Mode to listen, so the host opens no port.
-import { BotError, type BotPort, type Inbound, type Outbound, type Place } from './bot-port.ts'
+import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound, type Place } from './bot-port.ts'
 import {
   slackAny,
   slackError,
@@ -17,7 +17,6 @@ import {
 
 // mutable for tests
 export const slack = { api: 'https://slack.com/api', pingMs: 15_000, deadMs: 45_000 }
-const ANSWER_MS = 20_000
 // Slack's errors that only new tokens or a new install end, and those that pass by themselves.
 const TOKEN =
   /^(?:invalid_auth|not_authed|account_inactive|token_(?:revoked|expired)|missing_scope|not_allowed_token_type|app_access_restricted|team_access_not_granted|access_denied|enterprise_is_restricted|two_factor_setup_required)$/
@@ -88,31 +87,24 @@ const contentOf = (m: Outbound, simple = false) => ({
 
 export function slackBot(bot: string, app: string): BotPort {
   async function call<S extends z.ZodType>(method: string, schema: S, args: Record<string, string> = {}, token = bot) {
-    const unsure = (why: string) => new BotError('later', `slack: ${method}: ${why}`, { unsure: true })
-    const r = await fetch(`${slack.api}/${method}`, {
+    const what = `slack: ${method}`
+    const { r, j, fail, as } = await ask(what, `${slack.api}/${method}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: new URLSearchParams(args),
-      redirect: 'error', // the token goes nowhere else
-      signal: AbortSignal.timeout(ANSWER_MS),
-    }).catch((e: Error) => {
-      throw unsure(e.message)
     })
     if (r.status === 429)
-      throw new BotError('later', `slack: ${method}: rate limit`, {
+      throw new BotError('later', `${what}: rate limit`, {
         afterMs: (Number(r.headers.get('retry-after')) || 1) * 1000,
       })
-    const j: unknown = await r.json().catch(() => null),
-      said = slackError.safeParse(j).data
-    if (!said) throw unsure(`${r.status} ${r.statusText}`)
+    const said = slackError.safeParse(j).data
+    if (!said) throw fail(`${r.status} ${r.statusText}`)
     if (!said.ok) {
       const why = said.error ?? 'refused'
-      if (LATER.test(why)) throw unsure(why)
-      throw new BotError(TOKEN.test(why) ? 'token' : 'message', `slack: ${method}: ${why}`)
+      if (LATER.test(why)) throw fail(why)
+      throw new BotError(TOKEN.test(why) ? 'token' : 'message', `${what}: ${why}`)
     }
-    const got = schema.safeParse(j)
-    if (!got.success) throw new BotError('message', `slack: ${method}: an answer of another shape`)
-    return got.data
+    return as(schema)
   }
   const open = () => call('apps.connections.open', slackOpen, {}, app)
 

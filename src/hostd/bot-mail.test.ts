@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
-import { createBotMail, mailPace } from './bot-mail.ts'
+import { mailTo } from './bot-mail-fixture.ts'
+import { mailPace } from './bot-mail.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { secretStore } from './secrets.ts'
 import { fakeSlack } from './slack-fixture.ts'
@@ -20,22 +21,7 @@ test('only the linked account is heard, each message once, whatever the connecti
     tokens = secretStore(await temp(), 'bots.json')
   let broken = false
   const heard: string[] = []
-  const make = () => {
-    const mail = createBotMail({
-      db,
-      tokens,
-      redact: (s) => s,
-      changed() {},
-      got(kind) {
-        for (const e of mail.undone(kind)) {
-          if (broken) return
-          heard.push(e.kind === 'message' ? e.text : e.button)
-          mail.done(kind, e.id)
-        }
-      },
-    })
-    return mail
-  }
+  const make = () => mailTo(db, tokens, (e) => !broken && heard.push(e.kind === 'message' ? e.text : e.button))
   let mail = make()
   const live = () => until(() => mail.list()[0]?.health === 'live', 10_000, 'a live bot')
   try {

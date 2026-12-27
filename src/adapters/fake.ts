@@ -63,6 +63,11 @@ export const fake: AdapterFactory = async ({
       emit({ type: 'cleared' })
       return emit({ type: 'turn_complete', costUsd: 0 })
     }
+    // "!sleep": the turn goes on till it is interrupted or its hostd stops
+    if (text === '!sleep') {
+      await new Promise<unknown>((r) => questions.set(id, r))
+      return emit({ type: 'turn_complete' })
+    }
     if (text === '!exit') return emit({ type: 'exit', message: 'fake died' })
     // "!todos <json>": the agent's task list, these items
     if (text.startsWith('!todos ')) {
