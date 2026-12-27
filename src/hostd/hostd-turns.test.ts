@@ -607,7 +607,7 @@ test("Session.turnStat: the running turn's files after an edit or a shell call, 
 })
 
 // A turn's commits on the base branch are its own, not what a rebase brought in.
-test('a running turn that commits on the base branch keeps its files', async () => {
+test('a turn that commits on the base branch keeps its files, running and ended', async () => {
   const c = await client((await start(await temp())).path)
   const dir = await repo()
   const m = await chat(c, dir, 'folder')
@@ -616,9 +616,14 @@ test('a running turn that commits on the base branch keeps its files', async () 
   await until(() => lastM()?.turnStat?.stat.length === 1)
   await git(dir, ['add', '.'])
   await commit(dir, 'own')
-  expect((await c.call('workspace.diff', { id: m.workspace.id, sessionId: m.id, turn: 1 })).stat).toEqual([
-    { path: 'fake.txt', added: 1, removed: 0 },
-  ])
+  const own = [{ path: 'fake.txt', added: 1, removed: 0 }]
+  const files = async () => (await c.call('workspace.diff', { id: m.workspace.id, sessionId: m.id, turn: 1 })).stat
+  expect(await files()).toEqual(own)
+  const events = () => c.call<SessionEvent[]>('session.events', { session: m.id, since: 0 })
+  const q = (await events()).findLast((e) => e.type === 'question')!
+  await c.call('session.answer', { session: m.id, id: q.id, answers: [['yes']] })
+  await waitStatus(c, m.id, 'idle')
+  expect(await files()).toEqual(own)
 })
 
 test('an agent stopped with background work says why in the chat', async () => {
