@@ -283,8 +283,8 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     if (from) return diffWorking(w.dir, from, join(home, 'tmp'), at)
     return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), () => baseRefs(w), at)
   }
-  // The base branch's refs that a turn's diff leaves out; none on the base branch itself: its commits are the turn's own.
-  // shortcut: the branch checked out now, not at the turn; keep it with the checkpoint if old turns read wrong after a switch.
+  // The base branch's refs, whose moves a turn's diff leaves out; none on the base branch itself: what a turn merges there is
+  // its work, pushed or not, and a pull's files count too.
   async function baseRefs(w: Workspace) {
     const [b, base] = await Promise.all([mods().checkedOut(w.dir), baseOf(w)])
     return base && b !== base.name ? [base.local, base.origin].filter((r) => r !== null) : []
