@@ -87,6 +87,17 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   `ErrorKind` (`src/protocol/rpc.ts`). hostd throws a `HostError` with the kind. The wire and each transport
   carry it. The mock throws it too. Match only the text of an external tool (git, gh, ssh stderr).
 
+## Documents about code
+
+- Before a document changes an RPC method, a right or the protocol between the hub and its members, find every caller:
+  hub, CLI, TUI, app, serve, the agent's MCP tools and helper commands. For each one, say what breaks and what replaces
+  it. Follow the route through the bridge too.
+- Read the function that a statement is about, not only its name. If the statement is about an input that the code accepts
+  or refuses, run the code on that input.
+- Check both pairs with the previous minor release: the old side with the new one, and the new side with the old one.
+  `factory.*` is exempt ("Code rules").
+- A restriction ships no earlier than the method that its callers need in its place.
+
 ## One owner per rule
 
 - A rule lives in one place, and each side imports it. Two copies drift: one gets a fix, the other does not. Before
