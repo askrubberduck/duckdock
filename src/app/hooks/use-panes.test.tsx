@@ -6,6 +6,7 @@ import { act, useState } from 'react'
 import { chatPane } from '../../client/layout.ts'
 import { scope } from '../../client/scope.ts'
 import { asWorkspaceId } from '../../ids.ts'
+import { tabsOf } from './panes-area.ts'
 import { useDockPanel } from './use-dock-panel.ts'
 import { usePanes, type Panes } from './use-panes.ts'
 
@@ -100,5 +101,36 @@ test("a phone's right pane shows the part asked for last, in its workspace only"
   expect(await marked(() => go('w2'))).toBe('panel') // another workspace's dock was not asked for
   expect(await marked(files)).toBe('panel')
   expect(await marked(() => go('w1'))).toBe('run') // back: its own mark, whatever the other one was asked for
+  s.renderer.destroy()
+})
+
+// The keys once moved the focus alone, the shown tab kept, and by the tree's order: past a pinned chat, onto a hidden dock tab.
+test('⌘⇧[ and ⌘⇧] step the tabs as the row shows them', async () => {
+  const [a, b] = [chatPane('local/a'), chatPane('local/b')]
+  const panes = [a, 'dock:ports', 't1', b]
+  await scope.emit('layouts.set', { 'local/w': { tree: { panes, active: b }, focus: b, chat: b } })
+  let p!: Panes
+  const layout = { phone: false, tablet: false, rightOpen: true, drawers: {} as never, setUnfold: () => {} }
+  const tab = { id: 1, title: ['tab.diff'] } as never
+  function Probe() {
+    p = usePanes({
+      wsKey: 'local/w',
+      wsRow: undefined,
+      tabs: [tab],
+      wsTabs: [tab],
+      tops: [a, b],
+      layout,
+      late: { restore: () => null, leave: () => {} },
+    })
+    return <text>x</text>
+  }
+  const s = await testRender(<Probe />, { width: 10, height: 1 })
+  const seen = []
+  for (const d of [1, 1, 1, -1] as const) {
+    await act(async () => p.stepTab(d, (ps) => tabsOf(ps, [], (k) => k === 'local/b')))
+    await act(async () => void (await s.renderOnce()))
+    seen.push(p.pane)
+  }
+  expect(seen).toEqual([a, 't1', b, 't1'])
   s.renderer.destroy()
 })

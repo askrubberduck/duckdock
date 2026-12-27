@@ -1,8 +1,8 @@
 // A pane's tab as the menus and the folded column show it: its name, its tab menu.
 import { artName } from '../../client/artifacts.ts'
-import { chatOf, chatPane, dockKind, isDock, isSide } from '../../client/layout.ts'
+import { chatOf, chatPane, dockKind, isSide } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
-import { childOf, panelOf } from '../hooks/panes-area.ts'
+import { childOf, panelOf, tabsOf } from '../hooks/panes-area.ts'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import { paneMenu } from '../items/panes.ts'
 import { childTab } from '../panes/sub.tsx'
@@ -66,11 +66,7 @@ export function paneMenuOf(
         closable: canClose(pane),
         canClose,
         preview: !!tab(pane)?.preview,
-        // the tabs its row shows, in its order (panes/bar.tsx tabRow): pinned chats first, no hidden dock tab
-        row: (own) => {
-          const shown = own.filter((p) => !isDock(p) || m.dock.tabs.includes(p))
-          return [...shown.filter(pinned), ...shown.filter((p) => !pinned(p))]
-        },
+        row: (own) => tabsOf(own, m.dock.tabs, a.bar.pinnedChat),
         pinned,
       },
       {

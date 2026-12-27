@@ -11,6 +11,7 @@ import {
   fold,
   groupOf,
   groups,
+  isDock,
   isPanel,
   isSide,
   open,
@@ -53,6 +54,16 @@ export function paneGone(p: string) {
     && !!es
     && !es.some((e) => e.type === 'tool_call' && e.id === c.call)
   )
+}
+
+// A group's panes as its tab row shows them (panes/bar.tsx tabRow): pinned chats first, no hidden dock tab.
+export function tabsOf(panes: string[], dockTabs: string[], pinnedChat: (k: Key) => boolean) {
+  const shown = panes.filter((p) => !isDock(p) || dockTabs.includes(p))
+  const pinned = (p: string) => {
+    const k = chatOf(p)
+    return k !== undefined && pinnedChat(k)
+  }
+  return [...shown.filter(pinned), ...shown.filter((p) => !pinned(p))]
 }
 
 // The focus once was's tree became tree; none stays none.
