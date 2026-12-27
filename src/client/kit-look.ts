@@ -356,7 +356,7 @@ export function kitScriptLook(s: KitScript | undefined) {
   }
 }
 
-// A line diff of two texts (install.sh in the approval): ' ' kept, '-' gone, '+' new. LCS: the scripts are short.
+// A line diff of two texts (install.sh in the approval, a folder's file in conflict): ' ' kept, '-' gone, '+' new. LCS: the texts are short.
 export function lineDiff(a: string, b: string): { op: ' ' | '-' | '+'; line: string }[] {
   const x = a ? a.split('\n') : [],
     y = b ? b.split('\n') : []

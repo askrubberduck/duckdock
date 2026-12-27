@@ -1,7 +1,7 @@
 // The host groups' folders that sync between machines: what each machine opened, the center's pass and its rows.
 import { centerIs } from '../../hostd/library-marks.ts'
 import { centerRow, folderPathOk, foldersOn, HostError, nested } from '../../protocol.ts'
-import type { AllowedFolder, FolderSync, GroupId, Params } from '../../protocol.ts'
+import type { AllowedFolder, FolderSync, GroupId, Params, Result } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { expand, mockLimits } from './seed.ts'
 
@@ -70,21 +70,51 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
       }))
     })
   }
+  // A folder with a path that ends in /clash has a file in conflict from the start, for the screens and their tests:
+  // each version until one goes aside, by center, group and folder.
+  const CLASH = 'plans/line.md'
+  type Version = Result<'folders.file'> & { text: string; sha: string }
+  const clashes = new Map<string, Map<string, Version>>()
+  const clashOf = (center: string, x: { group: GroupId; folder: string; path: string; host: string }) => {
+    if (x.host === center || !x.path.endsWith('/clash')) return
+    const k = `${x.group}/${x.folder}`,
+      version = (n: string, text: string): Version => ({ sha: n.repeat(40), size: text.length, at: Date.now(), text })
+    if (!clashes.has(k))
+      clashes.set(
+        k,
+        new Map([
+          [center, version('a', '# Line\n\nBuild, then review.\n')],
+          [x.host, version('b', '# Line\n\nPlan, build, then review.\n')],
+        ]),
+      )
+    const v = clashes.get(k)!,
+      [here, there] = [v.get(center), v.get(x.host)]
+    return here && there && { path: CLASH, center: here.sha, there: there.sha }
+  }
+  const versionOf = (host: string, p: Params<'folders.file'>) => {
+    const all = clashes.get(`${p.group}/${p.folder}`),
+      v = p.file === CLASH ? all?.get(host) : undefined
+    if (!all || !v) throw new HostError('absent', `${p.file} is not in the folder on this machine`)
+    if (v.sha !== p.sha) throw new HostError('stale', `${p.file} changed on this machine: look at it again`)
+    return { all, v }
+  }
   const partKey = (x: { host: string; group: GroupId; folder: string }) => `${x.host}/${x.group}/${x.folder}`
   const rowsOf = (hub: string) => {
     const errorOf = (host: string, group: GroupId, folder: string) => {
       const error = opened.get(hub)?.get(partKey({ host, group, folder }))?.error
       return error && `${host === hub ? 'the center' : host}: ${error}`
     }
-    const rows = (partsOf(hub) ?? []).map(({ group, folder, machine, host, off, joins, center }): FolderSync => {
+    const rows = (partsOf(hub) ?? []).map(({ group, folder, path, machine, host, off, joins, center }): FolderSync => {
       const isOpen = foldersOf(host).some((x) => x.group === group && x.folder === folder)
       const error = errorOf(host, group, folder) ?? errorOf(hub, group, folder)
+      const clash = isOpen && !off ? clashOf(hub, { group, folder, path, host }) : undefined
       return {
         group,
         folder,
         machine,
         ...(center ? { center: true } : joins ? { name: host } : { host }),
-        conflicts: 0,
+        conflicts: clash ? 1 : 0,
+        ...(clash && { conflictFiles: [clash] }),
         ...(error && { error }),
         state: error
           ? 'error'
@@ -96,9 +126,11 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
                 ? 'offline'
                 : installing(host) || installing(hub)
                   ? 'installing'
-                  : isOpen
-                    ? 'synced'
-                    : 'syncing',
+                  : clash
+                    ? 'conflicts'
+                    : isOpen
+                      ? 'synced'
+                      : 'syncing',
       }
     })
     for (const r of rows)
@@ -151,6 +183,14 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
         ...(group && { group }),
         folders: foldersOf(host).map((f) => ({ ...f, ...(installing(host) && { installing: true as const }) })),
       }
+    },
+    'folders.file': (host, p) => {
+      const { sha: _, ...file } = versionOf(host, p).v
+      return file
+    },
+    'folders.aside': (host, p) => {
+      versionOf(host, p).all.delete(host)
+      return { path: `~/.duckdock/folder-aside/${p.file.split('/').at(-1)}` }
     },
     'folders.hosts': (host, { hosts }) => (folderHosts.set(host, hosts), syncFolders(host), {}),
     'folders.status': (host) => ({

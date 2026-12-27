@@ -92,7 +92,8 @@ flowchart LR
 ```
 
 - The archive never has the vault in it.
-- If two machines change one file of a synced folder, the conflict waits for you.
+- If two machines change one file of a synced folder, the conflict waits for you. You choose the version to keep in
+  duckdock. The other one leaves the folder and stays on its host.
 
 ## Where a chat's commands run
 

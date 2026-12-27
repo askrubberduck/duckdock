@@ -12,6 +12,15 @@ const folder = { group: groupId, folder: folderName },
   opening = chars(1, 100), // AllowedFolder's id
   error = chars(1, 2000).optional(),
   installing = z.literal(true).optional(),
+  version = {
+    ...folder,
+    file: rule<string>(
+      'a path in the folder',
+      (v) =>
+        isStr(v) && v.length <= 4096 && !v.includes('\0') && v.split('/').every((x) => !!x && x !== '.' && x !== '..'),
+    ),
+    sha: rule<string>('a SHA-1', (v) => isStr(v) && /^[0-9a-f]{40}$/.test(v)),
+  },
   alias = rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v))
 
 export const FOLDER_PARAMS = {
@@ -25,6 +34,8 @@ export const FOLDER_PARAMS = {
   'folders.hub': P({ hub: alias.nullable() }),
   'folders.allow': P({ ...folder, path: folderPath.nullable() }),
   'folders.allowed': P({}),
+  'folders.file': P(version),
+  'folders.aside': P(version),
   'folders.hosts': P({
     hosts: z.array(P({ host: alias, off: z.literal(true).optional() }), { error: 'a list of hosts' }).max(1000),
   }),

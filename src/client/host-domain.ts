@@ -235,6 +235,8 @@ export const bindHosts = (c: Client['call'] | undefined) => void ((call = c), (n
 let noAllowed = false
 export const readAllowed = async (call: Client['call']) =>
   noAllowed ? undefined : call('local', 'folders.allowed', {}).catch((e) => void (noAllowed ||= isKind(e, 'refused')))
+// Nor may it settle a folder's conflict.
+export const settlesFolders = () => !noAllowed
 export const readFolders = async (call: Client['call'], host: string): Promise<FoldersLoad> => {
   const [status, here] = await Promise.all([
     call(host, 'folders.status', {}),

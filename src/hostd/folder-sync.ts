@@ -533,6 +533,15 @@ export function createFolderSync(o: {
       return !!p && isThere(p)
     },
     check: refresh,
+    // The center's own copy of a folder that it takes no part in, if it keeps one. Any other is one of here.
+    async copy(x: Name) {
+      const g = center()
+      if (!g || foldersOn(g, o.me(), o.here.group()).some((y) => key(y) === key(x))) return
+      await refresh()
+      const { real, error } = copyOf(x)
+      if (error) throw new Error(error)
+      return real
+    },
     // An answer of places: the copies here, and the center's side of each pair. A pair whose folder vanished leaves the
     // gate, should the push that a new id makes not read the library.
     seen(path: string, at: Place) {

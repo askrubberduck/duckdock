@@ -65,6 +65,7 @@ import { createCheckpoints } from './checkpoints.ts'
 import { openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
+import { createFolderFiles } from './folder-files.ts'
 import { createFolderHost } from './folder-host.ts'
 import { createFolderLink, type FolderEnds } from './folder-link.ts'
 import { createPlaces } from './folder-place.ts'
@@ -1205,6 +1206,11 @@ export async function startServer(
     'heavy.start': sessions.heavyStart,
     'heavy.end': sessions.heavyEnd,
     ...folderHost.handlers,
+    ...createFolderFiles({
+      home,
+      root: async (x) => (await centerOf.copy(x)) ?? folderHost.root(x),
+      redact: (s) => settings.redact(s),
+    }),
     ...auto.handlers,
     ...botHandlers({ mail, talk: auto.talk }),
     ...folderHandlers({ db, centerOf, folders }),
