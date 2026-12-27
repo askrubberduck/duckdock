@@ -241,7 +241,13 @@ export function slackBot(bot: string, app: string): BotPort {
         return out
       }
       const all = await from('conversations.history', {})
-      for (const ts of threads) all.push(...(await from('conversations.replies', { ts })))
+      for (const ts of threads)
+        all.push(
+          ...(await from('conversations.replies', { ts }).catch((e) => {
+            if (e instanceof BotError && /thread_not_found/.test(e.message)) return [] // the others are there
+            throw e
+          })),
+        )
       return all.toSorted((a, b) => a.at - b.at)
     },
     send: ({ channel, thread }, m) =>
