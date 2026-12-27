@@ -14,7 +14,7 @@ import {
   type HostGroups,
   type MachineId,
   originKey,
-  type RunItem,
+  originName,
   type RunState,
   RUN_ACTIVE,
   RUN_RAN,
@@ -227,12 +227,7 @@ export const placeText = (p: AutomationPlace, repos: readonly Repo[]) =>
     ? t('auto.place.own')
     : p.kind === 'folder'
       ? p.path
-      : (repos.find((r) => sameRepo(r.origin, p.origin))?.name
-        ?? p.origin
-          .replace(/\.git$/, '')
-          .split(/[/:]/)
-          .pop()!)
-export const itemRef = (x: Pick<RunItem, 'kind' | 'id'>) => (x.kind === 'release' ? x.id : `#${x.id}`)
+      : (repos.find((r) => sameRepo(r.origin, p.origin))?.name ?? originName(p.origin))
 // The heading of its task: a bot's own task comes from the messenger.
 export const taskHead = (a: Pick<Automation, 'action' | 'sources'>) =>
   t(botOf(a) ? 'auto.guide' : `auto.task.${a.action.kind}`)

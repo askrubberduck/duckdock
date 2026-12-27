@@ -7,7 +7,7 @@ import { planOf, type Question, type SessionEvent } from '../protocol.ts'
 export type AskEvent = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
 export type AskEnd = Extract<SessionEvent, { type: 'approval_resolved' | 'answered' }>
 type Say = (k: MsgKey, vars?: Record<string, string | number>) => string
-export type AskRoom = { maxText: number; maxCode: number; approve: boolean; by: Place['by'] }
+type AskRoom = { maxText: number; maxCode: number; approve: boolean; by: Place['by'] }
 
 // A character that shows nothing, or turns the order of those beside it, shows as its code.
 const visible = (s: string) =>

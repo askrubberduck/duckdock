@@ -13,6 +13,7 @@ import {
   type ForgeSource,
   HostError,
   type ItemKind,
+  itemRef,
   kindsOf,
   originKey,
   type Params,
@@ -107,7 +108,7 @@ export function createForge(o: {
   // text: its first line names the item in the journal; the rest is for the agent.
   function told(p: Project, x: ForgeItem) {
     const all = [
-      `${p.name} ${x.kind === 'release' ? x.id : `#${x.id}`} · ${x.title.replace(/\s+/g, ' ').trim()}`,
+      `${p.name} ${itemRef(x)} · ${x.title.replace(/\s+/g, ' ').trim()}`,
       x.url,
       `Author: ${x.author}`,
       x.pr && `Branch: ${x.pr.head}, into ${x.pr.base}\nCommit: ${x.pr.sha}`,

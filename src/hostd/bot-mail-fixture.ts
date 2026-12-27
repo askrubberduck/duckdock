@@ -1,0 +1,22 @@
+import type { Database } from 'bun:sqlite'
+
+import type { Inbound } from '../bot-port.ts'
+import { createBotMail } from './bot-mail.ts'
+import type { secretStore } from './secrets.ts'
+
+// A bot's mail whose messages go to take in turn. false: nobody deals with it, as if hostd died there.
+export function mailTo(db: Database, tokens: ReturnType<typeof secretStore>, take: (e: Inbound) => unknown) {
+  const mail = createBotMail({
+    db,
+    tokens,
+    redact: (s) => s,
+    changed() {},
+    got(kind) {
+      for (const e of mail.undone(kind)) {
+        if (take(e) === false) return
+        mail.done(kind, e.id)
+      }
+    },
+  })
+  return mail
+}

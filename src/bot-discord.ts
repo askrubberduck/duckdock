@@ -2,7 +2,7 @@ import type { z } from 'zod'
 
 // Discord's side of a messenger bot: the REST API to write, the Gateway to listen, so the host opens no port. A direct
 // channel has no threads: a dialog there is a chain of replies. On a server it is a thread that the bot opens.
-import { BotError, type BotPort, type Inbound, type Outbound, type Place } from './bot-port.ts'
+import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound, type Place } from './bot-port.ts'
 import {
   discordAny,
   discordError,
@@ -20,7 +20,6 @@ import {
 
 // mutable for tests
 export const discord = { api: 'https://discord.com/api/v10' }
-const ANSWER_MS = 20_000
 const EPOCH = 1_420_070_400_000 // of its ids, which hold their time
 const MAX = 2000 // characters of a message
 const PAGE = 100
@@ -88,9 +87,8 @@ export function discordBot(token: string): BotPort {
     schema: S,
     body?: object,
   ): Promise<z.infer<S>> {
-    const what = `discord: ${method} ${path.replace(/\/interactions\/.*/, '/interactions').replace(/\?.*/, '')}`,
-      unsure = (why: string) => new BotError('later', `${what}: ${why}`, { unsure: true })
-    const r = await fetch(`${discord.api}${path}`, {
+    const what = `discord: ${method} ${path.replace(/\/interactions\/.*/, '/interactions').replace(/\?.*/, '')}`
+    const { r, j, fail, as } = await ask(what, `${discord.api}${path}`, {
       method,
       headers: {
         Authorization: `Bot ${token}`,
@@ -98,25 +96,18 @@ export function discordBot(token: string): BotPort {
         ...(body && { 'Content-Type': 'application/json' }),
       },
       ...(body && { body: JSON.stringify(body) }),
-      redirect: 'error', // the token goes nowhere else
-      signal: AbortSignal.timeout(ANSWER_MS),
-    }).catch((e: Error) => {
-      throw unsure(e.message)
     })
-    const j: unknown = await r.json().catch(() => null)
     if (!r.ok) {
       const said = discordError.safeParse(j).data
       if (r.status === 429)
         throw new BotError('later', `${what}: rate limit`, {
           afterMs: (said?.retry_after ?? (Number(r.headers.get('retry-after')) || 1)) * 1000,
         })
-      if (r.status >= 500) throw unsure(`${r.status} ${r.statusText}`)
+      if (r.status >= 500) throw fail(`${r.status} ${r.statusText}`)
       const why = `${what}: ${said?.message ?? `${r.status} ${r.statusText}`}`
       throw new Refused(r.status === 401 ? 'token' : 'message', why, said?.code ?? undefined)
     }
-    const got = schema.safeParse(j)
-    if (!got.success) throw new BotError('message', `${what}: an answer of another shape`)
-    return got.data
+    return as(schema)
   }
 
   function messageOf(m: DiscordMessage, dm: boolean): Inbound | null {

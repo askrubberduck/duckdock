@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import type { Inbound } from '../bot-port.ts'
-import { createBotMail, mailPace } from './bot-mail.ts'
+import { mailTo } from './bot-mail-fixture.ts'
+import { mailPace } from './bot-mail.ts'
 import { fakeDiscord } from './discord-fixture.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { secretStore } from './secrets.ts'
@@ -20,18 +21,7 @@ test('Discord: a reply finds its dialog, a channel gets a thread, a cut loses no
   const discord = fakeDiscord(),
     db = new Database(':memory:'),
     heard: Inbound[] = []
-  const mail = createBotMail({
-    db,
-    tokens: secretStore(await temp(), 'bots.json'),
-    redact: (s) => s,
-    changed() {},
-    got(kind) {
-      for (const e of mail.undone(kind)) {
-        heard.push(e)
-        mail.done(kind, e.id)
-      }
-    },
-  })
+  const mail = mailTo(db, secretStore(await temp(), 'bots.json'), (e) => heard.push(e))
   const next = async (n: number) => (await until(() => heard.length >= n), heard[n - 1]!)
   try {
     await expect(mail.connect('discord', { DISCORD_BOT_TOKEN: 'x' }, 'en')).rejects.toThrow(/401/)

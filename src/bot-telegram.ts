@@ -3,7 +3,7 @@ import type { z } from 'zod'
 // Telegram's side of a messenger bot: the Bot API, with long polls to listen, so the host opens no port. Telegram keeps
 // what came for a day, till the next poll says that it is here. In the bot's private chat alone: a dialog there is a chain
 // of replies, or a topic where the human turned them on.
-import { BotError, type BotPort, type Inbound, type Outbound } from './bot-port.ts'
+import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound } from './bot-port.ts'
 import {
   telegramAny,
   telegramMe,
@@ -16,7 +16,6 @@ import {
 
 // mutable for tests
 export const telegram = { api: 'https://api.telegram.org' }
-const ANSWER_MS = 20_000
 const POLL_S = 50
 const FILES = ['photo', 'document', 'audio', 'video', 'voice', 'video_note', 'rich_message'] as const
 
@@ -91,29 +90,25 @@ export function telegramBot(token: string): BotPort {
     args: object = {},
     { ms = ANSWER_MS, signal }: { ms?: number; signal?: AbortSignal } = {},
   ): Promise<z.infer<S>> {
-    const clean = (why: string) => `telegram: ${method}: ${why.replaceAll(token, '…')}`, // the address holds the token
-      unsure = (why: string) => new BotError('later', clean(why), { unsure: true })
+    const what = `telegram: ${method}`,
+      clean = (s: string) => s.replaceAll(token, '…') // the address holds the token
     if (!/^\d+:[\w-]+$/.test(token)) throw new BotError('token', 'telegram: this is not a token of a bot')
-    const r = await fetch(`${telegram.api}/bot${token}/${method}`, {
+    const init = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-      redirect: 'error', // the token goes nowhere else
       signal: AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]),
-    }).catch((e: Error) => {
-      throw unsure(e.message)
-    })
-    const said = telegramSaid.safeParse(await r.json().catch(() => null)).data
-    if (!said || r.status >= 500) throw unsure(said?.description ?? `${r.status} ${r.statusText}`)
+    }
+    const { r, j, fail, as } = await ask(what, `${telegram.api}/bot${token}/${method}`, init, clean)
+    const said = telegramSaid.safeParse(j).data
+    if (!said || r.status >= 500) throw fail(said?.description ?? `${r.status} ${r.statusText}`)
     if (!said.ok) {
-      const why = clean(said.description ?? 'refused')
+      const why = `${what}: ${clean(said.description ?? 'refused')}`
       if (r.status === 429) throw new BotError('later', why, { afterMs: (said.parameters?.retry_after ?? 1) * 1000 })
       if (r.status === 409) throw new BotError('later', why) // somebody else listens with this token
       throw new BotError(r.status === 401 || r.status === 404 ? 'token' : 'message', why)
     }
-    const got = schema.safeParse(said.result)
-    if (!got.success) throw new BotError('message', clean('an answer of another shape'))
-    return got.data
+    return as(schema, said.result)
   }
 
   function messageOf(x: unknown): Inbound | null {

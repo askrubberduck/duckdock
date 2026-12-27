@@ -1,3 +1,5 @@
+import type { z } from 'zod'
+
 // A messenger's port: what duckdock needs of one, the same of each. Implemented in bot-<messenger>.ts, listed in bots.ts,
 // used by hostd/bot-mail.ts alone.
 
@@ -5,8 +7,8 @@
 // it, or replies to a message of the dialog, where the messenger has no threads.
 export type Place = { channel: string; thread: string; by: 'write' | 'mention' | 'reply' }
 // What came in. id: the same each time the messenger delivers it again. dm: in the bot's own channel with user. to: the
-// message that it goes on from, where the messenger does not tell the dialog's place: the mail finds it by that id. code: it carries the link's code and is
-// never a task. A port drops what bots wrote, edits, and what the bot was not told.
+// message that it goes on from, where the messenger does not tell the dialog's place: the mail finds it by that id. code:
+// it carries the link's code and is never a task. A port drops what bots wrote, edits, and what the bot was not told.
 export type Inbound = { id: string; user: string; at: number; place: Place; dm: boolean } & (
   | { kind: 'message'; text: string; to?: string; files?: true; code?: true }
   | { kind: 'press'; message: string; button: string } // message: the id that send gave
@@ -27,6 +29,26 @@ export class BotError extends Error {
     this.afterMs = o.afterMs
     this.unsure = o.unsure ?? false
   }
+}
+
+export const ANSWER_MS = 20_000
+// One request of a port. The token goes nowhere else: no redirect is followed. j: the answer's JSON, null if it is none.
+// fail: the error of a request that may have worked all the same. as: the answer in its shape. clean: takes a secret out
+// of an error's text.
+export async function ask(what: string, url: string, init: RequestInit, clean = (s: string) => s) {
+  const fail = (why: string) => new BotError('later', `${what}: ${clean(why)}`, { unsure: true })
+  const r = await fetch(url, { signal: AbortSignal.timeout(ANSWER_MS), ...init, redirect: 'error' }).catch(
+    (e: Error) => {
+      throw fail(e.message)
+    },
+  )
+  const j: unknown = await r.json().catch(() => null)
+  const as = <S extends z.ZodType>(schema: S, x = j): z.infer<S> => {
+    const got = schema.safeParse(x)
+    if (!got.success) throw new BotError('message', `${what}: an answer of another shape`)
+    return got.data
+  }
+  return { r, j, fail, as }
 }
 
 export interface BotPort {

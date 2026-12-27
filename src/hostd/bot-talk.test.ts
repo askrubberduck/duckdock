@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
@@ -50,7 +51,17 @@ async function rig(names: string[], action: Partial<Extract<Automation['action']
     action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: '', ...action },
   }
   await c.call('automation.sync', { automations: [a] })
-  return { slack, home, s, c, a }
+  // Slack shows a message before hostd hears its id: a tap in between is on no message, which no human is quick enough for.
+  const known = async (p: Posted) => {
+    const db = new Database(join(home, 'state.db'), { readonly: true })
+    try {
+      await until(() => db.query('SELECT 1 FROM bot_out WHERE message = ?').get(p.ts))
+    } finally {
+      db.close()
+    }
+  }
+  const press = async (...x: Parameters<typeof slack.press>) => (await known(x[0]), slack.press(...x))
+  return { slack, home, s, c, a, known, press }
 }
 const chats = (c: Client) => c.call<Session[]>('session.list')
 const shown = (p: Posted) => JSON.stringify(p.blocks)
@@ -58,17 +69,17 @@ const inThread = (slack: ReturnType<typeof fakeSlack>, thread: string) => slack.
 
 // Else a task goes to the wrong project or chat, runs twice, or its answer is lost.
 test('a thread is one chat: the project by a button, the answer, what the human adds, a stop, a restart', async () => {
-  const { slack, home, s, c, a } = await rig(['app', 'site'], { prompt: 'Be brief.' })
+  const { slack, home, s, c, a, known, press } = await rig(['app', 'site'], { prompt: 'Be brief.' })
   try {
     const at = slack.say('fix the login')
     const pick = await slack.posted((p) => p.thread === at && /In which project/.test(p.text))
-    slack.press(pick, 'site')
+    await press(pick, 'site')
     const card = await slack.posted((p) => p.thread === at && /Done/.test(p.text))
     const said = await slack.posted((p) => p.thread === at && /echo/.test(p.text))
     expect(said.text).toContain('Be brief.\n\nfix the login')
     expect(shown(card)).toMatch(/site · Claude Code/)
     expect(shown(pick)).not.toContain('button')
-    slack.press({ ...pick, blocks: [{ elements: [{ text: { text: 'app' }, value: 'p0' }] }] }, 'app') // too late
+    await press({ ...pick, blocks: [{ elements: [{ text: { text: 'app' }, value: 'p0' }] }] }, 'app') // too late
     const [chat] = await chats(c)
     expect([(await chats(c)).length, chat!.title, chat!.workspace.archivedAt]).toEqual([1, 'fix the login', undefined])
 
@@ -84,18 +95,20 @@ test('a thread is one chat: the project by a button, the answer, what the human 
     )
     slack.say('!edit x', { thread: at })
     const go = await slack.posted((p) => p.thread === at && /Go on\?/.test(p.text))
-    slack.press(go, 'yes')
+    await press(go, 'yes')
     await until(() => /Your answer: yes/.test(shown(go)))
+    await until(() => !inThread(slack, at).some((p) => /Working|Waits for you/.test(p.text))) // the next card is another
     slack.say('!edit y', { thread: at })
     const waits = await slack.posted((p) => p.thread === at && /Waits for you/.test(p.text))
-    slack.press(waits, 'Stop')
+    await press(waits, 'Stop')
     await until(() => /You stopped it/.test(waits.text))
     expect(inThread(slack, at).some((p) => p.text.includes('from the desk'))).toBe(false)
     expect((await chats(c)).length).toBe(1)
 
     // hostd starts again: nothing is said twice, and the thread is still that chat
-    slack.say('!sleep 60', { thread: at })
+    slack.say('!sleep', { thread: at })
     const cut = await slack.posted((p) => p.thread === at && /Working/.test(p.text))
+    await known(cut) // else it is sent again
     await s.stop()
     const c2 = await client((await start(home)).path)
     await labs(c2) // the harness starts without
@@ -121,7 +134,7 @@ test('a thread is one chat: the project by a button, the answer, what the human 
 
 // Else an agent acts on the word of a stranger, or on one that the human gave for something else or did not see whole.
 test('an approval counts only from the human, for what the message shows whole; the first answer wins', async () => {
-  const { slack, c, a } = await rig(['app'], { permission: 'ask' })
+  const { slack, c, a, press } = await rig(['app'], { permission: 'ask' })
   const ask = (n: number) =>
     until(() => slack.posts.filter((p) => /Needs your approval/.test(p.text))[n], 10_000, 'an ask')
   try {
@@ -130,10 +143,10 @@ test('an approval counts only from the human, for what the message shows whole; 
       [chat] = await chats(c),
       status = async () => (await chats(c)).find((x) => x.id === chat!.id)!.status
     expect(shown(first)).toContain('push it\\\\u202e\\\\u200b')
-    slack.press(first, 'Allow', 'UEVE')
+    await press(first, 'Allow', 'UEVE')
     await until(() => !slack.owed.size)
     expect(await status()).toBe('needs-approval')
-    slack.press(first, 'Allow')
+    await press(first, 'Allow')
     await until(() => /You allowed it/.test(shown(first)))
     expect(shown(first)).not.toContain('button')
 
@@ -141,7 +154,7 @@ test('an approval counts only from the human, for what the message shows whole; 
     const stale = structuredClone(first)
     slack.say('second', { thread: at })
     const second = await ask(1)
-    slack.press({ ...stale, blocks: second.blocks }, 'Allow')
+    await press({ ...stale, blocks: second.blocks }, 'Allow')
     await until(() => !slack.owed.size)
     expect(await status()).toBe('needs-approval')
     const es = await c.call<SessionEvent[]>('session.events', { session: chat!.id, since: 0 }),
@@ -175,14 +188,14 @@ test('an approval counts only from the human, for what the message shows whole; 
     const long = await ask(2)
     expect(shown(long)).toContain('cannot show the whole action')
     expect(() => slack.press(long, 'Allow')).toThrow('no button')
-    slack.press(long, 'Decline')
+    await press(long, 'Decline')
     await until(() => /You declined it/.test(shown(long)))
     slack.say('third', { thread: at })
     const third = await ask(3)
     await c.call('automation.sync', {
       automations: [{ ...a, sources: [{ kind: 'bot', bot: 'slack', approve: false }] }],
     })
-    slack.press(third, 'Allow')
+    await press(third, 'Allow')
     await until(() => /Answer in duckdock/.test(shown(third)))
     expect(await status()).toBe('needs-approval')
   } finally {

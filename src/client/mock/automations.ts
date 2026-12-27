@@ -13,6 +13,7 @@ import {
   forgeMark,
   type ForgeSource,
   HostError,
+  itemRef,
   kindsOf,
   type MachineId,
   originKey,
@@ -101,7 +102,10 @@ const ITEMS: readonly (Pick<ForgeItem, 'kind' | 'id' | 'title' | 'labels' | 'me'
   failed?: boolean
 })[] = [
   {
-    ...{ origin: DEMO.origin, kind: 'pr', id: '42', title: 'Log every request' },
+    origin: DEMO.origin,
+    kind: 'pr',
+    id: '42',
+    title: 'Log every request',
     labels: ['duck'],
     me: true,
     team: true,
@@ -159,7 +163,7 @@ const itemOf = ({ origin, base = 'main', failed = false, ...x }: (typeof ITEMS)[
     },
   }),
 })
-const textOf = (project = '', x: ForgeItem) => `${project} ${x.kind === 'release' ? x.id : `#${x.id}`} · ${x.title}`
+const textOf = (project = '', x: ForgeItem) => `${project} ${itemRef(x)} · ${x.title}`
 const briefOf = ({ kind, id, title, url }: ForgeItem): RunItem => ({ kind, id, title, url })
 const fitting = (s: ForgeSource, repos: readonly string[]) =>
   ITEMS.filter((x) => repos.some((r) => originKey(r) === originKey(x.origin)) && kindsOf(s.event).includes(x.kind))

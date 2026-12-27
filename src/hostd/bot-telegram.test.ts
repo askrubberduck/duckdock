@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import type { Inbound } from '../bot-port.ts'
-import { createBotMail, mailPace } from './bot-mail.ts'
+import { mailTo } from './bot-mail-fixture.ts'
+import { mailPace } from './bot-mail.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { secretStore } from './secrets.ts'
 import { fakeTelegram, TELEGRAM_TOKEN } from './telegram-fixture.ts'
@@ -21,21 +22,7 @@ test('Telegram: each message once and in order, a reply finds its dialog, a comm
     db = new Database(':memory:'),
     tokens = secretStore(await temp(), 'bots.json'),
     heard: Inbound[] = []
-  const make = () => {
-    const mail = createBotMail({
-      db,
-      tokens,
-      redact: (s) => s,
-      changed() {},
-      got(kind) {
-        for (const e of mail.undone(kind)) {
-          heard.push(e)
-          mail.done(kind, e.id)
-        }
-      },
-    })
-    return mail
-  }
+  const make = () => mailTo(db, tokens, (e) => heard.push(e))
   let mail = make()
   const next = async (n: number) => (await until(() => heard.length >= n), heard[n - 1]!)
   try {

@@ -9,7 +9,7 @@ import { cloneDir } from '../client/sidebar.ts'
 import { state, msg, tilde } from '../client/store.ts'
 import { moveTargets, taskTrees } from '../client/task-folder.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type Project, type ProjectId, secretNames, type Session, type Workspace } from '../protocol.ts'
+import { originName, type Project, type ProjectId, secretNames, type Session, type Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
@@ -95,16 +95,7 @@ export function MoveModal({
       setHow(task || matches.length ? 'match' : origin ? 'clone' : 'add')
       setPick(matches.length === 1 ? matches[0]!.id : '')
       setUrl(origin ?? '')
-      setPath(
-        p && !p.git
-          ? tilde(host, p.path)
-          : cloneDir(
-              origin
-                ?.replace(/\.git$/, '')
-                .split(/[/:]/)
-                .pop() || movingName(what),
-            ),
-      )
+      setPath(p && !p.git ? tilde(host, p.path) : cloneDir((origin && originName(origin)) || movingName(what)))
     })
     return () => void (live = false)
   }, [to])

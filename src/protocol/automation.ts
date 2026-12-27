@@ -1,12 +1,20 @@
 // Automations: a source's event makes one run in each place of each host. Free of zod and node imports: the app
 // bundles it.
-import type { Automation, AutomationId, AutomationPlace, ForgeSource } from '../params-automation-schema.ts'
+import type {
+  Automation,
+  AutomationAction,
+  AutomationId,
+  AutomationPlace,
+  AutomationSource,
+  ForgeSource,
+} from '../params-automation-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { GroupId, MachineId } from '../settings-schema.ts'
 import { HostError } from './rpc.ts'
 
 export type {
   Automation,
+  AutomationAction,
   AutomationExec,
   AutomationId,
   AutomationPlace,
@@ -74,6 +82,7 @@ export type ForgeItem = {
 export type RunItem = Pick<ForgeItem, 'kind' | 'id' | 'title' | 'url'> & {
   pr?: Pick<NonNullable<ForgeItem['pr']>, 'head' | 'base' | 'crossRepo'>
 }
+export const itemRef = (x: Pick<RunItem, 'kind' | 'id'>) => (x.kind === 'release' ? x.id : `#${x.id}`)
 // What of an item the source has not told yet: '' while the item is not its, else a mark that changes when the event
 // comes again.
 export function forgeMark(s: ForgeSource, x: ForgeItem): string {
@@ -114,10 +123,9 @@ export type RunState = 'queued' | 'starting' | 'running' | 'ok' | 'error' | 'ski
 export const RUN_ACTIVE = ['queued', 'starting', 'running'] as const satisfies readonly RunState[]
 export const RUN_RAN = ['ok', 'error', 'unknown'] as const satisfies readonly RunState[] // it ended, and was not skipped
 // Why a run was skipped. overlap: the place's last one still runs or waits for the human (an event's: RUN_QUEUE of
-// them do); nothing: the check found no
-// work; waits: a message now would answer for the human, or give up the wait for its agent's limit; place: this host
-// has no such repository, folder or chat; hold: hostd started with the human's hold; gone, off: the automation left
-// this host, or was turned off (the Labs too), while the run was queued.
+// them do); nothing: the check found no work; waits: a message now would answer for the human, or give up the wait for
+// its agent's limit; place: this host has no such repository, folder or chat; hold: hostd started with the human's hold;
+// gone, off: the automation left this host, or was turned off (the Labs too), while the run was queued.
 export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off'
 export type AutomationRun = AutomationEvent & {
   id: number // grows: a newer run's is greater
@@ -151,6 +159,13 @@ export const RUN_QUEUE = 20 // the runs of a place that events may have under wa
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
 
 export const MAX_AUTOMATIONS = 500
+// The one kind of place that it may have, on one host; undefined: any, on any hosts. A forge's event, a bot's task and a
+// ticket are in a repository, each host would tell of a forge's event, and a message goes to a chat of one host.
+export const fixedPlace = (
+  source: AutomationSource['kind'] | undefined,
+  act: AutomationAction['kind'],
+): 'repo' | 'own' | undefined =>
+  source === 'forge' || source === 'bot' || act === 'ticket' ? 'repo' : act === 'send' ? 'own' : undefined
 // Whether a host takes part: machine is its library's id, group its host group (groups.ts groupOf).
 export const automationOn = (a: Pick<Automation, 'hosts' | 'draft'>, machine: MachineId, group: GroupId) =>
   !a.draft

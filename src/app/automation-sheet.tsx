@@ -16,7 +16,6 @@ import {
   type HostRun,
   hostsText,
   howText,
-  itemRef,
   nextText,
   placeText,
   type Repo,
@@ -30,7 +29,7 @@ import { AUTO_LOOK } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { botOf, type Session, type SessionId } from '../protocol.ts'
+import { botOf, itemRef, type Session, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { BotNotice } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
@@ -65,6 +64,8 @@ const Word = ({ k, children }: { k: AutoState; children?: ReactNode }) => (
     {children ?? t(`auto.state.${k}`)}
   </span>
 )
+// Its last run did not end well: the notice has the button that runs it again.
+const failed = (k: AutoState) => k === 'hold' || k === 'error' || k === 'unknown'
 const chatOf = (host: string, id?: SessionId) =>
   id && state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
@@ -105,8 +106,7 @@ export function AutomationSheet({
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
     bot = autoBot(a, row.hosts[0], autos.bots),
     next = bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
-    how = howText(a),
-    again = row.state === 'hold' || row.state === 'error' || row.state === 'unknown' // the notice runs it
+    how = howText(a)
   return (
     <article className="au-sheet">
       <button
@@ -157,7 +157,7 @@ export function AutomationSheet({
         ) : (
           !a.draft
           && !botOf(a)
-          && !again && (
+          && !failed(row.state) && (
             <button
               type="button"
               className="btn"
@@ -279,7 +279,7 @@ function Notice({
       </div>
     )
   }
-  if (k !== 'hold' && k !== 'error' && k !== 'unknown') return null
+  if (!failed(k)) return null
   return (
     <div className={`au-notice ${AUTO_LOOK[k].role}`}>
       <div className="grow">

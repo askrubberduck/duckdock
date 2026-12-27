@@ -194,7 +194,7 @@ const StepRow = ({ n, at, title, children }: { n: number; at: Step; title: strin
 
 // Three steps: make the app, give its tokens, link the human's account by a code. Each shows from what the host says of
 // the bot, so a dialog opened again goes on where it was. host: a fixed one; none: the human picks it.
-export function BotDialog({
+function BotDialog({
   client,
   bots,
   kind,

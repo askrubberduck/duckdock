@@ -4,7 +4,14 @@ import { z } from 'zod'
 
 import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { DUCK_EVENTS, FORGE_AUTHORS, FORGE_EVENTS, isPrEvent, MAX_AUTOMATIONS } from './protocol/automation.ts'
+import {
+  DUCK_EVENTS,
+  fixedPlace,
+  FORGE_AUTHORS,
+  FORGE_EVENTS,
+  isPrEvent,
+  MAX_AUTOMATIONS,
+} from './protocol/automation.ts'
 import { BOT_KINDS } from './protocol/bot.ts'
 import { bool, groupId, intRange, isStr, machineId, peerHost, rule, str } from './settings-schema.ts'
 
@@ -112,6 +119,7 @@ const action = z.discriminatedUnion(
   ],
   { error: 'an action' },
 )
+export type AutomationAction = z.infer<typeof action>
 
 export const automation = z
   .strictObject(
@@ -138,11 +146,7 @@ export const automation = z
   )
   .refine(
     (a) => {
-      const from = a.sources[0]?.kind,
-        place =
-          from === 'forge' || from === 'bot'
-            ? 'repo'
-            : { send: 'own', ticket: 'repo', chat: null, run: null }[a.action.kind]
+      const place = fixedPlace(a.sources[0]?.kind, a.action.kind)
       return (
         !place || (a.hosts.kind === 'machines' && a.hosts.ids.length === 1 && a.places.every((p) => p.kind === place))
       )

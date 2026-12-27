@@ -9,6 +9,7 @@ import {
   type AutomationSource,
   type BotKind,
   type DuckEvent,
+  fixedPlace,
   type ForgeAuthor,
   type ForgeEvent,
   type ForgeSource,
@@ -132,13 +133,8 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     check: a.check ? execForm(a.check) : null,
   }
 }
-// A message goes to one chat and a ticket to one host's line, each host would tell of a forge's event, and a bot is on
-// one host: the form asks for one.
-export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) =>
-  f.source === 'forge' || f.source === 'bot' || f.act === 'send' || f.act === 'ticket'
-// A forge's event and a bot's task are in repositories, a message needs no place, and a ticket a repository: the form asks for none.
-export const placeOf = (f: Pick<AutoForm, 'source' | 'act' | 'place'>) =>
-  f.source === 'forge' || f.source === 'bot' || f.act === 'ticket' ? 'repo' : f.act === 'send' ? 'own' : f.place
+export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) => !!fixedPlace(f.source, f.act)
+export const placeOf = (f: Pick<AutoForm, 'source' | 'act' | 'place'>) => fixedPlace(f.source, f.act) ?? f.place
 // The forge's source as the form has it so far.
 export const gitSource = (f: Pick<AutoForm, 'git' | 'who' | 'branch' | 'label'>): ForgeSource => {
   const branch = isPrEvent(f.git) && f.branch?.trim(),
