@@ -56,8 +56,9 @@ export function paneMenuOf(
     const k = chatOf(p)
     return k !== undefined && a.bar.pinnedChat(k)
   }
-  return (pane) =>
-    paneMenu(
+  return (pane) => {
+    const d = m.dock.mine.find((y) => termKey(y) === pane)
+    const base = paneMenu(
       {
         tree: m.l.tree,
         phone: m.phone,
@@ -81,4 +82,17 @@ export function paneMenuOf(
       },
       pane,
     )
+    if (!d) return base
+    const extra: MenuItems = [
+      ...(d.ended ? [{ label: t('term.restart'), act: () => m.dock.restart(d) }] : []),
+      {
+        label: t('term.rename'),
+        act: () => {
+          const v = window.prompt(t('term.renamePrompt'), m.dock.nameOf(d))
+          if (v !== null) m.dock.rename(d, v)
+        },
+      },
+    ]
+    return [...extra, null, ...base]
+  }
 }

@@ -860,7 +860,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - The permission chip (`.perm-chip`) opens the same menu in a new chat and in an open one. In an open chat it has no row
   for the default. A chat that keeps its permission shows it as a label.
 - `.dock-note` says that a new chat bypasses permissions, or that no reviewer checks its automatic mode.
-- Over the composer: the queue (`.queue`, rows on `--composer-text-x`), the work tray (`.tray`) and a pinned
+- Over the composer: the queue (`.queue`, rows on `--composer-text-x`, with move up/down, Resume and Clear all), the work tray (`.tray`) and a pinned
   decision. A press on the tray opens the tasks (`.tasks-pop`, up to `--composer-max` and 60vh).
 - The placeholder says what Enter does now: send, send at once or queue. No other key hint shows.
 
@@ -870,7 +870,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   terminals. One screen shows the panel or the dock, never both.
 - A dock group: tab row at `--h-tab`, then its body. Tabs: Run, terminals, files (mono, max 28ch), previews (italic).
 - Run list (`.run-row`): `--h-lg` rows. Scripts come first. A row's run button is an icon.
-- Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground.
+- Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground. An exited dock terminal shows a banner with Restart; its tab menu also offers Rename.
 - Lists in the dock (changes, checks, files, artifacts): the highlight reaches both edges. Text starts at 12px.
 - Changes: one row a file. A row has a state dot (`FILE_ROLE`: A `--ok`, M `--warn`, D `--err`, R `--fg`), the name, the
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.

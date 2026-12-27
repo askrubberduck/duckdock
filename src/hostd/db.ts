@@ -687,6 +687,24 @@ export function openDb(home: string) {
         .query<QueuedDbRow, Bind>('DELETE FROM queued_messages WHERE session_id = ? RETURNING *')
         .all(session)
         .map(toQueued),
+    moveQueue(session: SessionId, id: string, dir: -1 | 1): boolean {
+      const rows = db
+        .query<{ id: string; ord: number }, Bind>(
+          'SELECT id, ord FROM queued_messages WHERE session_id = ? ORDER BY ord',
+        )
+        .all(session)
+      const i = rows.findIndex((r) => r.id === id),
+        j = i + dir
+      if (i < 0 || j < 0 || j >= rows.length) return false
+      const a = rows[i]!,
+        b = rows[j]!
+      db.transaction(() => {
+        db.query('UPDATE queued_messages SET ord = -1 WHERE session_id = ? AND id = ?').run(session, a.id)
+        db.query('UPDATE queued_messages SET ord = ? WHERE session_id = ? AND id = ?').run(a.ord, session, b.id)
+        db.query('UPDATE queued_messages SET ord = ? WHERE session_id = ? AND id = ?').run(b.ord, session, a.id)
+      })()
+      return true
+    },
     queuedSessions: (): SessionId[] =>
       db
         .query<{ session_id: SessionId }, []>('SELECT DISTINCT session_id FROM queued_messages')

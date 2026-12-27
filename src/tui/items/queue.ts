@@ -36,6 +36,10 @@ export function queueItems(
           ...(canSteer && { s: () => act(q.id, 'steer') }),
           e: () => act(q.id, 'edit'),
           d: () => act(q.id, 'delete'),
+          ...(xs.length > 1 && i > 0 && !xs[i - 1]?.sending && { K: () => act(q.id, 'up') }),
+          ...(xs.length > 1 && i < xs.length - 1 && !xs[i + 1]?.sending && { J: () => act(q.id, 'down') }),
+          ...(cur.session.queuePaused && { r: () => act('', 'resume') }),
+          ...((xs.length > 1 || cur.session.queuePaused) && { C: () => act('', 'clear') }),
         },
       }),
     }

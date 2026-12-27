@@ -475,17 +475,32 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
 export const termPane = (
   x: OpenTerm,
   on: boolean,
-  { client, d }: { client: WsClient; d: Pick<Docked, 'nameOf' | 'close' | 'end' | 'seen'> },
+  { client, d }: { client: WsClient; d: Pick<Docked, 'nameOf' | 'close' | 'end' | 'restart' | 'seen'> },
 ): Pick<Pane, 'title' | 'render'> => ({
   title: d.nameOf(x),
   render: () => (
-    <Term
-      client={client}
-      host={x.host}
-      argv={tmuxNew(termName(x.id, x.n), x.dir)}
-      active={on}
-      onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
-      onSettle={d.seen}
-    />
+    <>
+      {x.ended && (
+        <div className="banner warn flat">
+          <span className="grow">{t('term.ended')}</span>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => d.restart(x)}
+          >
+            {t('term.restart')}
+          </button>
+        </div>
+      )}
+      <Term
+        key={x.run ?? 0}
+        client={client}
+        host={x.host}
+        argv={tmuxNew(termName(x.id, x.n), x.dir)}
+        active={on}
+        onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
+        onSettle={d.seen}
+      />
+    </>
   ),
 })

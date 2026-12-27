@@ -5583,4 +5583,13 @@ export const en = {
   'tui.retry.none': 'No failed turn to retry',
   'log.copy': 'Copy log',
   'filter.files': 'Filter files…',
+  'queue.moveUp': 'Move up',
+  'queue.moveDown': 'Move down',
+  'queue.resume': 'Resume',
+  'queue.clearAll': 'Clear all',
+  'queue.clearAsk': 'Remove all queued messages?',
+  'term.ended': 'Terminal exited',
+  'term.restart': 'Restart',
+  'term.rename': 'Rename terminal',
+  'term.renamePrompt': 'Terminal tab name (empty resets):',
 } as const
