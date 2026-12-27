@@ -113,5 +113,6 @@ export const claudeAnswered = obj({
 export const npmManifest = obj({
   version: s,
   description: s.nullish(),
+  bin: z.union([s, z.record(z.string(), s)]).nullish(),
   repository: z.union([s, obj({ url: s.nullish() })]).nullish(),
 })

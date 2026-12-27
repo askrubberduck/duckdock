@@ -92,11 +92,12 @@ async function isPublic(path: string, pkg: string, get: typeof fetch) {
 export const readChannel = async (t: Tool | AcpId, env: Record<string, string | undefined>): Promise<AgentChannel> =>
   (isAgent(t) && (await modules[t]()).channel?.(env)) || { channel: 'latest' }
 
-// get: tests' fetch; tag: each tool's channel (readChannel, with hostd's last write failure). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
+// registry: the ACP registry's version of an agent that the catalog installed. get: tests' fetch; tag: each tool's channel (readChannel, with hostd's last write failure). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
 export async function toolUpdates(
   tools: Partial<Record<Tool | AcpId, ToolStatus | null>>,
   tag: (t: Tool | AcpId) => Promise<AgentChannel>,
   get: typeof fetch = fetch,
+  registry?: (a: AcpId, via: ToolStatus['via']) => Promise<string | undefined>,
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
   const latest: Partial<Record<Tool | AcpId, string>> = {},
     channels: Partial<Record<AgentKind, AgentChannel>> = {},
@@ -135,7 +136,14 @@ export async function toolUpdates(
     // tool when one compares.
     const source = isAgent(t) ? AGENT_TRAITS[t].latest : undefined
     if (!s || source === null || t === 'git' || t === 'tmux') continue
-    if (s.via?.by === 'brew') {
+    if (isAcpId(t) && (s.via?.by === 'uv' || s.via?.by === 'archive'))
+      asks.push(
+        ask(
+          t,
+          Promise.resolve(registry?.(t, s.via)).then((v) => v ?? ''),
+        ),
+      )
+    else if (s.via?.by === 'brew') {
       let real = ''
       try {
         real = realpathSync(s.path)
@@ -205,13 +213,14 @@ export async function toolUpdates(
 export function createUpdates(
   find: () => Promise<Parameters<typeof toolUpdates>[0]>,
   tag: Parameters<typeof toolUpdates>[1],
+  registry: Parameters<typeof toolUpdates>[3],
 ) {
   const cache = ttlCache<Promise<Result<'tool.updates'>>>(3600_000, 1)
   const ask = (p: Params<'tool.updates'>) => {
     const prev = cache.peek('updates')
     const v = cache.once('updates', p.refresh, () =>
       find()
-        .then((tools) => toolUpdates(tools, tag))
+        .then((tools) => toolUpdates(tools, tag, fetch, registry))
         .then((r) => ({ ...r, fetchedAt: Date.now() })),
     )
     void v.then(

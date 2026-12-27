@@ -38,6 +38,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { claudeAuthCheck } from './accounts.ts'
+import { npmVersion, unpacked, uvTool } from './acp-registry.ts'
 import { authProbe } from './auth-probe.ts'
 import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from './proc.ts'
 import { toolPath } from './tool-path.ts'
@@ -266,7 +267,7 @@ export async function findTools(s: HostSettings, refresh = false): Promise<HostS
 }
 
 // An agent over ACP, found by its settings' command. Null: not there.
-export async function findAcp(s: HostSettings, a: AcpId, refresh = false): Promise<ToolStatus | null> {
+export async function findAcp(home: string, s: HostSettings, a: AcpId, refresh = false): Promise<ToolStatus | null> {
   const exe = s.agents?.[a]?.command?.[0],
     path = exe && which(exe)
   if (!path) return null
@@ -274,18 +275,27 @@ export async function findAcp(s: HostSettings, a: AcpId, refresh = false): Promi
   try {
     real = realpathSync(path)
   } catch {}
+  const own = unpacked(home, a, path)
+  if (own) return { path, version: own, via: { by: 'archive' } }
   if (launches(path) || launches(real)) return { path, version: null }
+  const uv = uvTool(real)
+  if (uv) return { path, version: uv.version, via: { by: 'uv', pkg: uv.pkg } }
   // npm's own global folder alone: the update of a copy that bun, pnpm or a project has would install a second one
-  const via = viaOf(path),
-    ours = via?.by !== 'npm' || real.includes(`/lib/node_modules/${via.pkg}/`)
-  return { path, version: await toolVersion(a, path, refresh), ...(via && ours && { via }) }
+  const via = viaOf(path)
+  if (via?.by === 'npm' && real.includes(`/lib/node_modules/${via.pkg}/`))
+    return { path, version: npmVersion(real, via.pkg), via }
+  return { path, version: await toolVersion(a, path, refresh), ...(via?.by === 'brew' && { via }) }
 }
-export const findAllAcp = async (s: HostSettings, refresh = false): Promise<NonNullable<HostStatus['acp']>> =>
+export const findAllAcp = async (
+  home: string,
+  s: HostSettings,
+  refresh = false,
+): Promise<NonNullable<HostStatus['acp']>> =>
   Object.fromEntries(
     await Promise.all(
       Object.keys(s.agents ?? {})
         .filter(isAcpId)
-        .map(async (a) => [a, await findAcp(s, a, refresh)] as const),
+        .map(async (a) => [a, await findAcp(home, s, a, refresh)] as const),
     ),
   )
 
@@ -364,6 +374,7 @@ const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) =>
 
 // agentEnv: an agent's env as its chats get it, secrets resolved.
 export async function hostStatus(
+  home: string,
   s: HostSettings,
   env: () => Record<string, string>,
   agentEnv: (a: AgentKind) => Record<string, string>,
@@ -374,7 +385,7 @@ export async function hostStatus(
   try {
     forgeEnv = env() // GH_TOKEN or GITLAB_TOKEN may be a secret, as for pr.list
   } catch {}
-  const acpP = findAllAcp(s, refresh)
+  const acpP = findAllAcp(home, s, refresh)
   const tools = await findTools(s, refresh)
   // Each forge CLI whose port hostd has: its login, its version among the facts.
   const forgesP = Promise.all(

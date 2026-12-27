@@ -17,6 +17,7 @@ function rig(termMs?: number) {
     reload: async () => {},
     updated: async () => {},
     tag: async () => 'latest',
+    acp: async () => null,
     exec: (argv) => new Promise((end) => runs.push({ argv, end })),
     termMs,
   })

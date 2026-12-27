@@ -8,6 +8,7 @@ import type {
   AgentUsage,
   GitSigning,
   HostInfo,
+  CatalogAgent,
   HostOp,
   HostProcs,
   HostStatus,
@@ -64,6 +65,9 @@ export interface HostMethods {
     fetchedAt: number
     error?: string
   }
+  // The agents over ACP that tool.install takes by their id: the public registry's, but the built-in agents' wrappers.
+  // Cached 1 h. An installed one is in the host's settings, as the human's own.
+  'agent.catalog': { agents: CatalogAgent[]; fetchedAt: number }
   'host.system': HostSystem
   'host.procs': HostProcs
   'host.ports': { ports: WorkspacePort[] }

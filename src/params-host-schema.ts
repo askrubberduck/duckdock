@@ -63,6 +63,7 @@ export const HOST_PARAMS = {
   }),
   'host.status': P(refresh),
   'tool.updates': P(refresh),
+  'agent.catalog': P(refresh),
   'host.system': P({}),
   'host.procs': P({}),
   'host.ports': P({}),

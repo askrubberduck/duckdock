@@ -31,6 +31,10 @@ paths:
 - `findAcp` (`src/hostd/host-status.ts`) finds its version and its installer by the command. A command that only launches
   the agent (`npx`, `docker`) has neither: an update would replace the launcher.
 
+- The catalog (`src/hostd/acp-registry.ts`) reads the public ACP registry and installs an agent into the host's settings,
+  as an entry like the human's own. Nothing else may ask whether an agent came from the catalog: `ToolStatus.via` says how
+  it updates. If you add a built-in agent, add the registry's wrapper of it to `BUILT_IN` there.
+
 ## Add an agent
 
 1. Add its name to `AGENTS` (`src/protocol/base.ts`). `bun run typecheck` then lists each place below.

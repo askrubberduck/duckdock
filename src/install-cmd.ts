@@ -184,7 +184,7 @@ const GVISOR = (hidden?: boolean) =>
 
 // Not a Tool: host.status does not look for it, its state is the containers' engine's (box.list).
 export type Installable = Tool | 'gvisor'
-// What the host's queue takes: an agent over ACP is the human's own install, so duckdock only updates it.
+// What the host's queue takes: an agent over ACP from the catalog too (hostd/acp-registry.ts).
 export type Updatable = Installable | AcpId
 // A program that only starts an agent (`npx pkg`, `docker run …`, a version manager's shim): its version and its package
 // are not the agent's.
@@ -210,6 +210,59 @@ export const INSTALLABLE = [
 export const INSTALLS = [...INSTALLABLE, 'gvisor'] as const satisfies readonly Installable[]
 export const hasInstall = (t: string): t is Installable => (INSTALLS as readonly string[]).includes(t)
 export const installable = (t: string): t is Tool => (INSTALLABLE as readonly string[]).includes(t)
+
+// A script of its own in front, in a subshell: its exec and exit end it alone.
+const first = (has: string, script: string) => `command -v ${has} >/dev/null || ( ${script} ) || exit $?`
+// The catalog's agents over ACP. npm and uv come first where the host has none; $2: a file for the folder where the
+// package's program is.
+export const npmAgentCmd = (spec: string, out: string, { hidden }: Hidden = {}) =>
+  quiet(
+    [
+      'sh',
+      '-c',
+      `${BREW_PATH}; ${first('npm', `set -- npm; ${PKG(hidden)}`)}; ${npmPrefix()}; npm i -g "$1" && npm root -g > "$2"`,
+      'sh',
+      spec,
+      out,
+    ],
+    hidden,
+  )
+export const uvAgentCmd = (spec: string, out: string, { hidden }: Hidden = {}) =>
+  quiet(
+    [
+      'sh',
+      '-c',
+      `${BREW_PATH}; PATH=$HOME/.local/bin:$PATH; ${first(
+        'uv',
+        `if command -v brew >/dev/null; then exec brew install uv; fi; set -- https://astral.sh/uv/install.sh uv sh; ${RUN_URL}`,
+      )}; uv tool install "$1" && uv tool dir --bin > "$2"`,
+      'sh',
+      spec,
+      out,
+    ],
+    hidden,
+  )
+// $1 the archive (or the program itself), $2 its sha256 or none, $3 the version's folder, $4 the program in it. The
+// folder appears whole or not at all.
+const ARCHIVE = [
+  'set -e',
+  'u=$1; mkdir -p "${3%/*}"; t=$(mktemp -d "${3%/*}/.new.XXXXXX"); trap \'rm -rf "$t"\' EXIT; mkdir "$t/x"',
+  'echo "duckdock: $u"; if command -v curl >/dev/null; then curl -fsSL "$u" -o "$t/f"; elif command -v wget >/dev/null; then wget -qO "$t/f" "$u"; else echo "duckdock: downloading needs curl or wget"; exit 1; fi',
+  'if [ -n "$2" ]; then echo "$2  $t/f" > "$t/sum"; if command -v sha256sum >/dev/null; then sha256sum -c "$t/sum"; else shasum -a 256 -c "$t/sum"; fi; fi',
+  'case ${u%%\\?*} in *.zip) if command -v unzip >/dev/null; then unzip -q "$t/f" -d "$t/x"; elif command -v python3 >/dev/null; then python3 -m zipfile -e "$t/f" "$t/x"; else echo "duckdock: this archive needs unzip"; exit 1; fi ;; *.tar.*|*.tgz) tar xf "$t/f" -C "$t/x" ;; *) mv "$t/f" "$t/x/$4" ;; esac',
+  '[ -f "$t/x/$4" ] || { echo "duckdock: the archive has no $4"; exit 1; }',
+  'chmod -R u+w "$t/x"; chmod +x "$t/x/$4"; rm -rf "$3"; mv "$t/x" "$3"',
+].join('; ')
+export const archiveCmd = (url: string, sha256: string, dir: string, cmd: string) => [
+  'sh',
+  '-c',
+  ARCHIVE,
+  'sh',
+  url,
+  sha256,
+  dir,
+  cmd,
+]
 
 // An agent's install (AgentTraits.install): its cask with Homebrew there, else its vendor's script.
 // One that must be v2 (needsV2) warns over a v1 first.
