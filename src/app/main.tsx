@@ -37,7 +37,7 @@ import { startApp } from './boot.tsx'
 import { DraftCopy } from './drafts.ts'
 import type { FactoryCounts } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
-import { childOf, childPane, panelOf } from './hooks/panes-area.ts'
+import { childOf, childPane, panelOf, tabsOf } from './hooks/panes-area.ts'
 import { composingOf } from './hooks/use-chat.ts'
 import { ownerOf, SLOT, useChildren } from './hooks/use-children.ts'
 import { useChipGo } from './hooks/use-chip-go.ts'
@@ -1157,7 +1157,7 @@ function App({ client }: { client: WsClient }) {
       pickSlot,
       nextWaiting,
       nextUnread,
-      stepTab: panes.stepTab,
+      stepTab: (d) => panes.stepTab(d, (ps) => tabsOf(ps, dock.tabs, pinnedChat)),
       closeActiveTab,
       navBack,
       navForward,

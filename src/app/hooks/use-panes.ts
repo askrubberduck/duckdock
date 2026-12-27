@@ -228,12 +228,14 @@ export function usePanes({
       const c = cur.current
       if ((c.focus !== pane || c.side) && c.side !== pane && groupOf(c.tree, pane)) focusOn(c, pane)
     },
-    stepTab(d: -1 | 1) {
+    // the focused group's next or previous tab; row: its panes as its tab row shows them (panes-area.ts tabsOf)
+    stepTab(d: -1 | 1, row: (panes: string[]) => string[]) {
       const c = cur.current,
-        g = groupOf(c.tree, c.focus)
-      if (!g || g.panes.length < 2) return
-      const i = g.panes.indexOf(g.active)
-      focusOn(c, g.panes[(i + d + g.panes.length) % g.panes.length]!)
+        g = groupOf(c.tree, c.focus),
+        tabs = g ? row(g.panes) : []
+      if (!g || tabs.length < 2) return
+      const p = tabs[(tabs.indexOf(g.active) + d + tabs.length) % tabs.length]!
+      focusOn({ ...c, tree: open(c.tree, p) }, p)
     },
     split: (pane: string, dir: Split['dir']) =>
       focusOn({ ...cur.current, tree: split(cur.current.tree, pane, dir) }, pane),
