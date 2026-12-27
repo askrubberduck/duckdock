@@ -283,12 +283,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     if (from) return diffWorking(w.dir, from, join(home, 'tmp'), at)
     return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), () => baseRefs(w), at)
   }
-  // The base branch's refs that a turn's diff leaves out; none on the base branch itself: its commits are the turn's own.
-  // shortcut: the branch checked out now, not at the turn; keep it with the checkpoint if old turns read wrong after a switch.
-  async function baseRefs(w: Workspace) {
-    const [b, base] = await Promise.all([mods().checkedOut(w.dir), baseOf(w)])
-    return base && b !== base.name ? [base.local, base.origin].filter((r) => r !== null) : []
-  }
+  const baseRefs = (w: Workspace) => baseOf(w).then((b) => (b ? [b.local, b.origin].filter((r) => r !== null) : []))
   // The trees a chat of w edits: a task's repositories, each path under its folder there (at), else w itself.
   const partsOf = (w: Workspace) =>
     w.mode === 'task' ? db.treesOf(w.id).map((x) => ({ w: x, at: `${relative(w.dir, x.dir)}/` })) : [{ w, at: '' }]
