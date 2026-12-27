@@ -138,7 +138,7 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 A chat can run its commands in a container, on its own host or on another one. An automation can run
 its command, or the commands of its chat, in the same ways. The agent itself stays on the chat's host. The human chooses
 the host and the sandbox for each chat and each automation.
-The README's "Commands in a container" section tells how to use it. The **source** is the chat's host. The **executor** is
+See [Commands in a container](containers.md) for how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
 Each container (`src/hostd/box-docker.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
