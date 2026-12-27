@@ -407,17 +407,44 @@ async function madeSince(dir: string, then: number) {
   )
 }
 
-// Tree from with commit c's change since its parent was; null: a conflict.
+// Tree from with what changed from commit was to commit c; null: a conflict.
 const mergeTree = (dir: string, was: string, from: string, c: string) =>
   tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, from, c])
 
-// Whether commit c, on parent, is a squash of one of these branch tips: the merge that a forge squashes gives c's tree.
-// shortcut: the 20 newest tips; compare patch ids if turns make more after the landed one.
-async function squashOf(dir: string, c: string, parent: string, mine: string[]) {
+// Tree from with a line of commits on top of was; one that conflicts stays out. Halves, so a long line takes few merges.
+async function replay(dir: string, from: string, was: string, line: string[]): Promise<string> {
+  const tree = await mergeTree(dir, was, from, line.at(-1)!)
+  if (tree || line.length === 1) return tree ?? from
+  const half = line.length >> 1
+  const first = await replay(dir, from, was, line.slice(0, half))
+  return replay(dir, first, line[half - 1]!, line.slice(half))
+}
+
+// Whether commit c, on parent, is what a forge made of one of these commits: its branch squashed (their merge has c's
+// tree) or the commit itself rebased. A commit that has c already is no source of it.
+async function landedAs(dir: string, c: string, parent: string, mine: string[]) {
   const tree = await tryGit(dir, ['rev-parse', `${c}^{tree}`])
-  for (const m of mine.slice(0, 20))
-    if (tree && (await tryGit(dir, ['merge-tree', '--write-tree', parent, m])) === tree) return true
+  for (const m of mine) {
+    const same =
+      (await tryGit(dir, ['merge-tree', '--write-tree', parent, m])) === tree
+      || (await mergeTree(dir, `${m}^`, parent, m)) === tree
+    if (tree && same && (await tryGit(dir, ['merge-base', '--is-ancestor', c, m])) === null) return true
+  }
   return false
+}
+
+// The files that each commit of a git log range changes.
+async function filesOf(dir: string, range: string[]) {
+  const log = await tryGit(dir, ['log', '--no-renames', '--name-only', '--format=%x01%H', ...range])
+  return new Map(
+    (log ?? '')
+      .split('\x01')
+      .slice(1)
+      .map((x) => {
+        const [c, ...files] = x.split('\n').filter(Boolean)
+        return [c!, files] as const
+      }),
+  )
 }
 
 // Checkpoint a (a ref) with what the base brought in until HEAD was hy (a rebase or merge onto a moved base): a diff from
@@ -435,19 +462,40 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
     at && (await tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--timestamp', '--parents', at, `^${hx}`]))
   if (!log) return a
   const own = await madeSince(dir, Number(then))
-  const mine = [...own]
+  // shortcut: the 20 newest commits; compare patch ids if turns make more after the landed one
+  const mine = [...own].slice(0, 20)
+  // only a commit whose files the turn's branch all changed can be that branch: the merges that tell cost more
+  const [theirs, ours] = mine.length
+    ? await Promise.all([filesOf(dir, [at, `^${hx}`]), filesOf(dir, [...mine, hx!, `^${at}`])])
+    : []
+  const branch = new Set([...(ours?.values() ?? [])].flat())
+  const maybe = (c: string) => {
+    const files = theirs?.get(c)
+    return !!files?.length && files.every((f) => branch.has(f))
+  }
   const over = new Set<string>() // the turn's commits here and what is on top of them
   const tips = new Set<string>() // the newest of the others: several, where a merge that joined them is over
-  const later: [string, string][] = [] // the others' on top of the turn's, each with its parent
+  const later: { was: string; line: string[] }[] = [] // the others' on top of the turn's
   for (const l of log.split('\n').filter(Boolean)) {
     const [time, c, ...parents] = l.split(' ')
     const [was, second] = parents
-    if (was && !second && !own.has(c!) && Number(time) >= Number(then) && (await squashOf(dir, c!, was, mine)))
+    if (
+      was
+      && !second
+      && !own.has(c!)
+      && Number(time) >= Number(then)
+      && maybe(c!)
+      && (await landedAs(dir, c!, was, mine))
+    )
       own.add(c!)
     if (own.has(c!)) over.add(c!)
     else if (parents.some((x) => over.has(x))) {
       over.add(c!)
-      if (was && !second) later.push([was, c!])
+      if (was && !second) {
+        const run = later.at(-1)
+        if (run?.line.at(-1) === was) run.line.push(c!)
+        else later.push({ was, line: [c!] })
+      }
     } else {
       for (const x of parents) tips.delete(x)
       tips.add(c!)
@@ -462,7 +510,7 @@ export async function pastBase(dir: string, a: string, hy: string | null, base: 
     from = tree
     done.push(tip)
   }
-  for (const [was, c] of later) from = (await mergeTree(dir, was, from, c)) || from
+  for (const { was, line } of later) from = await replay(dir, from, was, line)
   return from
 }
 
