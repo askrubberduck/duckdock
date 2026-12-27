@@ -20,8 +20,9 @@ export interface AgentTraits {
   homeDir: string | null
   // Runs Anthropic's models: the other family (otherAgent) is codex, else claude.
   anthropic: boolean
-  // It has a plan mode: it reads and plans, and changes nothing until it ends.
-  plan: boolean
+  // It has a plan mode: it reads and plans, and changes nothing until it ends. 'asked': some such agents have none, so
+  // only the human's own pick turns it on, never the default; the chat's start says that the agent has none.
+  plan: boolean | 'asked'
   // Or the pick that is its plan mode: AgentOption id -> value id (planning).
   planPick?: Record<string, string>
   // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
@@ -408,7 +409,7 @@ const ACP_TRAITS: AgentTraits = {
   homeEnv: '',
   homeDir: null,
   anthropic: false,
-  plan: false,
+  plan: 'asked',
   reviews: false,
   transcripts: false,
   commands: true,

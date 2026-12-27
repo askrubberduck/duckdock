@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path'
 
 import { z } from 'zod'
 
-import { AGENT_TRAITS } from './agents.ts'
+import { AGENT_TRAITS, isAgent } from './agents.ts'
 import { validAlias } from './client/sshconfig.ts'
 import {
   AGENTS,
@@ -22,6 +22,8 @@ import {
   PERMISSIONS,
   SCREEN_AGENTS,
   STYLES,
+  isAgentId,
+  type AgentId,
   type AgentKind,
   type ForemanKind,
   type Style,
@@ -183,6 +185,12 @@ const agentSettings = table({
   limitMode,
   channel,
   binary: str, // executable path; default: PATH lookup
+  name: upTo(100), // an ACP agent's, for the human
+  // an ACP agent's server as argv, run without a shell, as the human (never from a project's file)
+  command: rule<string[]>(
+    'a list of non-empty strings',
+    (v) => Array.isArray(v) && !!v.length && v.every((x) => isStr(x) && !!x),
+  ),
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission (protocol.ts defaultPermissionOf)
   compactAt: oneOf(COMPACT_AT), // where it compacts on its own (AGENT_TRAITS compactAt), from its next start; default: the agent's own
@@ -190,6 +198,20 @@ const agentSettings = table({
   env,
 })
 export type AgentSettings = z.infer<typeof agentSettings>
+// A host's agents: a built-in one by its kind, one over ACP by `acp:<id>`, which its name and command make an agent.
+const agentId = rule<AgentId>(`one of ${AGENTS.join(', ')} or acp:<id>`, isAgentId)
+const BUILT_IN = ['binary', 'limitMode', 'channel', 'compactAt', 'keepWarm'] as const,
+  OVER_ACP = ['name', 'command'] as const
+const hostAgents = z.partialRecord(agentId, agentSettings, TABLE).superRefine((agents, ctx) => {
+  for (const [a, x] of Object.entries(agents)) {
+    if (!x) continue
+    const own = !isAgent(a),
+      no = (own ? BUILT_IN : OVER_ACP).find((k) => x[k] !== undefined)
+    if (no) ctx.addIssue({ code: 'custom', path: [a, no], message: `: ${a} has no such setting` })
+    for (const k of own ? OVER_ACP : [])
+      if (x[k] === undefined) ctx.addIssue({ code: 'custom', path: [a, k], message: 'set for an agent over ACP' })
+  }
+})
 
 export const agentConfig = z.strictObject(
   { agent: agentKind, model: str.optional(), effort: str.optional(), fast: bool.optional() },
@@ -554,7 +576,7 @@ export type BoxChoice = z.infer<typeof boxChoice>
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)
   group: groupId,
-  agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
+  agents: hostAgents,
   env,
   branchPrefix, // default "duckdock/"
   shell: str, // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh

@@ -132,7 +132,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !traitsOf(p.agent).plan) throw new Error(`${p.agent} has no plan mode`)
-      if (traitsOf(p.agent).plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
+      if (plan ?? (traitsOf(p.agent).plan === true && planOn(settings.effective(w.projectId).plan)))
         Object.assign(opts, { plan: true })
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)

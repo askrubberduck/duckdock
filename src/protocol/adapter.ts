@@ -92,8 +92,14 @@ export interface SlashCommand {
   description: string
   argumentHint?: string
 }
+// An agent over ACP as the host's settings name it: its name for the human, and its ACP server's argv.
+export interface OwnAgent {
+  name: string
+  command: string[]
+}
 export interface AdapterStart {
   cwd: string
+  own?: OwnAgent // an agent over ACP (`acp:<id>`), present exactly for one
   permission: AgentPermission
   env?: Record<string, string> // merged and secret-resolved; added on top of hostd's own env
   binary?: string
@@ -234,6 +240,7 @@ export type WarmStart = Omit<AdapterStart, 'emit' | 'beforeTool' | 'subagent' | 
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
 export type ListModels = (o: {
   binary?: string
+  own?: OwnAgent // as AdapterStart's
   env?: Record<string, string>
   cwd: string
   signal?: AbortSignal

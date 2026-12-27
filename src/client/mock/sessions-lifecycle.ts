@@ -119,8 +119,9 @@ export function createLifecycle(
       const box = p.box ?? boxDefault(p.agent, mods().hostOf(host))
       if (boxSet(box)) s.box = box
       if (
-        traitsOf(p.agent).plan
-        && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
+        p.plan
+        ?? (traitsOf(p.agent).plan === true
+          && planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
       )
         s.plan = true
       s.permission = p.permission ?? permOf(host, p.agent, w.projectId)
@@ -280,7 +281,7 @@ export function createLifecycle(
       if (p.agent && p.agent !== s.agent) {
         if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
         const plans = s.agentOpen
-          ? traitsOf(p.agent).plan
+          ? traitsOf(p.agent).plan === true
             && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan) && {
               plan: true,
             }

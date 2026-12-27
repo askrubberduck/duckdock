@@ -489,6 +489,7 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
     { env: { A: '1' } },
     { mcp: { a: { command: 'sh', repos: [] } } },
     { agents: { claude: { env: { ANTHROPIC_BASE_URL: x } } } },
+    { agents: { 'acp:own': { name: 'Own', command: ['sh'] } } },
     { decision: { typesafe: { url: x } } },
     { decision: { typesafe: { key: 'DUCKDOCK_JIRA_TOKEN' } } },
     { typesafe: { url: x } },

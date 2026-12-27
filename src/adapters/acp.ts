@@ -5,9 +5,12 @@ import {
   acpResult,
   acpUpdateParams,
   type AcpModel,
+  type AcpConfigOption,
   type AcpPromptResult,
+  type AcpSession,
   type AcpUpdate,
 } from '../external-acp-schema.ts'
+import { limits } from '../hostd/limits.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,
@@ -112,12 +115,12 @@ export function mapAcpUpdate(
   label: string,
   name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
-  own: Pick<AcpHooks, 'toolOutput' | 'tasks'> & {
+  own: Pick<AcpHooks, 'toolOutput' | 'tasks' | 'calls'> & {
     onCall?: (u: AcpToolCall, first?: AcpNamedTool) => void
   } = {}, // first: at a call's first update
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
-  const u = parse(acpUpdateParams, params, `${label} session/update`).update
+  let u = parse(acpUpdateParams, params, `${label} session/update`).update
   switch (u.sessionUpdate) {
     // each chunk also as it comes (a delta of the block), the block whole at its flush; a block of blanks so far sends
     // nothing (its flush shows nothing to replace it), then all it held with its first word
@@ -144,7 +147,9 @@ export function mapAcpUpdate(
     case 'session_info_update':
       return u.title ? [{ type: 'title', title: u.title }] : []
     case 'current_mode_update':
-      return [{ type: 'plan', on: u.currentModeId === 'plan' }]
+      return [{ type: 'plan', on: isPlanMode(u.currentModeId) }]
+    case 'config_option_update':
+      return [] // read by the adapter (AcpHooks.facts)
     case 'plan':
       return [...flushAcp(st), ...todosOf(u.entries)]
     case 'available_commands_update':
@@ -154,6 +159,11 @@ export function mapAcpUpdate(
         ...(c.input?.hint && { argumentHint: c.input.hint }),
       }))
       return []
+  }
+  if (own.calls) {
+    const known = own.calls.update(u)
+    if (!known) return []
+    u = known
   }
   const out = flushAcp(st),
     id = u.toolCallId
@@ -239,11 +249,29 @@ export interface AcpAsk {
   plan(plan: string, done: (a: { allow: boolean; message?: string } | null) => void): void
 }
 
+// ACP's ids for a plan mode: its short one, or its address with the id after the #.
+export const isPlanMode = (id: string) => /(^|#)plan$/.test(id)
+
+// What a session says of its modes and models. option: the config option that sets it (session/set_config_option);
+// none: session/set_mode, session/set_model. plan, work: the modes' ids, none where the agent has no such mode.
+export interface AcpFacts {
+  modes: { plan?: string; work?: string; now?: string; option?: string }
+  models: { listed: AcpModel[]; now?: string; option?: string }
+}
+// An agent whose calls come in parts. update: a call's update with all said of the call so far; undefined: its first
+// one, whose input is still to come. ask: a permission's call, completed the same way.
+export interface AcpCalls {
+  update(u: AcpToolCall): AcpToolCall | undefined
+  ask(c: Omit<AcpToolCall, 'sessionUpdate'>): Omit<AcpToolCall, 'sessionUpdate'>
+}
+
 // An ACP agent's own parts. name: its errors' prefix; label: its CLI in messages; argv: its ACP server; meta:
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
 // session/set_config_option configId of the effort; model: an agent whose effort is part of its model id (no effort then);
-// modes: its plan and work modes' ids; planNotes:
-// its plan proposals; quota: its text that ends a turn out of quota; broken: its text that ends a turn because the
+// modes: its plan and work modes' ids, or facts: they and its models as each session says them, its work mode then set at
+// every start; resume: how it takes a session back (undefined: it cannot), session/resume by default; signIn: an error
+// that means a sign-in is due, as the human reads it; preface: a text beside each process's first prompt; title: the
+// agent's name of the session as the chat shows it; planNotes: its plan proposals; quota: its text that ends a turn out of quota; broken: its text that ends a turn because the
 // process cannot run another (the turn is an exit, not a turn_complete); limitReset: when a limit with no reset of its own
 // ends (null: unknown); env: over the chat's own; edits: it
 // asks before each edit (edit-guard.ts): plan mode asks the human for each, bypass or not (else it refuses them), one that
@@ -259,7 +287,13 @@ interface AcpHooks {
   toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, unwrapped?: AcpNamedTool) => AcpTool
   effort?: string
   model?: AcpModelIds
-  modes: { plan: string; work: string }
+  modes?: { plan: string; work: string }
+  facts?: (r: Pick<AcpSession, 'modes' | 'models' | 'configOptions'>) => AcpFacts
+  resume?: () => 'session/resume' | 'session/load' | undefined
+  signIn?: (e: Error) => Error | undefined
+  preface?: (o: AdapterStart) => string | undefined
+  title?: (title: string) => string
+  calls?: AcpCalls
   planNotes?: (st: AcpState) => AcpPlanNotes
   quota?: RegExp
   broken?: RegExp
@@ -300,8 +334,22 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
   let ended: string | null = null, // why the agent is gone
     stopped = false,
     up = false // the session is ours: an exit from here on is an exit event
+  const why = () => errTail.trim().split('\n').at(-1)
   const call = (method: string, params: unknown) =>
-    ended ? Promise.reject(new Error(ended)) : rpc.call(method, params)
+    ended ? Promise.reject(new Error(ended)) : rpc.call(method, params).finally(alive)
+  // A start with no message from the agent for limits.acpStartMs ends: a hung agent would hold the chat for good.
+  let silence: Timer | undefined,
+    starting = true
+  const alive = () => {
+    clearTimeout(silence)
+    if (!starting || stopped) return
+    silence = setTimeout(() => {
+      const last = why()
+      ended = `no answer for ${limits.acpStartMs / 1000} s${last ? `: ${last}` : ''}`
+      rpc.fail(ended)
+      void killHard()
+    }, limits.acpStartMs)
+  }
 
   const st = newAcpState(acpServers(opts).map((s) => s.name))
   const guard = h.edits && editGuard(h.edits)
@@ -312,17 +360,36 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     agentModel: string | undefined, // the id the agent runs (h.model's id of model and effort)
     listed: AcpModel[] = [],
     effort = opts.effort,
-    plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
+    plan = !!opts.plan || !!opts.readOnly, // read-only: plan mode, its writes refused
+    replaying = false, // session/load sends the chat so far again
+    preface = h.preface?.(opts)
+  let prefaced = false // the running prompt has it
+  let facts: AcpFacts = { modes: h.modes ?? {}, models: { listed: [] } }
   let wanted = plan // the mode the human is in or asked for; the agent's own word ends no plan of one that asks (h.edits)
   let modes = 0
   const setMode = (on: boolean) => {
     wanted = on
-    const n = ++modes
-    return call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work }).catch((e: Error) => {
+    const n = ++modes,
+      m = facts.modes,
+      id = on ? m.plan : m.work
+    const set = id
+      ? m.option
+        ? call('session/set_config_option', { sessionId, configId: m.option, value: id })
+        : call('session/set_mode', { sessionId, modeId: id })
+      : on
+        ? Promise.reject(new Error(`${h.name} has no plan mode; turn plan mode off in this chat`))
+        : m.plan
+          ? Promise.reject(new Error(`${h.name} names no mode to work in after its plan mode`))
+          : Promise.resolve() // no modes at all
+    return set.catch((e: Error) => {
       if (n === modes) wanted = plan // no later switch
       throw e
     })
   }
+  const setModel = (id: string) =>
+    facts.models.option
+      ? call('session/set_config_option', { sessionId, configId: facts.models.option, value: id })
+      : call('session/set_model', { sessionId, modelId: id })
   const planOff = () => notes.reset()
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
@@ -339,7 +406,13 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     askId = (id: number | string) => `${run}:${JSON.stringify(id)}`
   const asked = new Map<string, (a: string[][] | null) => void>() // its questions open in the chat
 
-  const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
+  const received = () => {
+    if (!heard) return
+    heard.resolve()
+    heard = null
+    if (prefaced) preface = undefined
+    opts.emit({ type: 'turn_started' })
+  }
   const notePlan = (u: AcpToolCall) => {
     if (!h.planNotes || !plan || opts.readOnly || (u.kind !== 'edit' && kindOf(toolOf(toolName(u), u).name) !== 'edit'))
       return
@@ -360,29 +433,53 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     if (!prompting) for (const x of told()) opts.emit(x) // after its turn: no turn's end tells it
     if (!cancelling) void adapter.interrupt()
   }
+  // An agent with facts says its mode, by itself or after duckdock set it. Only the human ends a plan, and its work mode is
+  // the one that asks: another that it takes goes back.
+  const onMode = (id: string | undefined) => {
+    if (id === undefined || starting) return // at its start: before duckdock set the chat's
+    if (isPlanMode(id)) return void (plan || onPlan(true))
+    const back = wanted || !!opts.readOnly
+    if (!back && plan) onPlan(false)
+    if (back || (facts.modes.work && id !== facts.modes.work))
+      void setMode(back).catch((x: Error) => opts.emit(fail(x.message)))
+  }
+  const onPlan = (on: boolean) => {
+    if (!on && (opts.readOnly || (h.edits && wanted)))
+      // plan mode stays, whatever the agent switched
+      return void setMode(true).catch((x: Error) => opts.emit(fail(x.message)))
+    plan = wanted = on
+    if (!plan) planOff()
+    opts.emit({ type: 'plan', on })
+  }
   function onUpdate(params: unknown) {
+    const kind = acpPeek.safeParse(params).data?.update?.sessionUpdate
+    if (replaying && kind !== 'available_commands_update') return
+    if (kind === 'config_option_update' || (h.facts && kind === 'current_mode_update')) {
+      const u = h.facts && acpUpdateParams.safeParse(params).data?.update
+      if (u?.sessionUpdate === 'config_option_update')
+        onMode(h.facts!({ configOptions: u.configOptions as AcpConfigOption[] }).modes.now)
+      else if (u?.sessionUpdate === 'current_mode_update') onMode(u.currentModeId)
+      return
+    }
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
-    if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
+    if (TURN.has(kind)) received()
     let es: AdapterEvent[]
     try {
       es = mapAcpUpdate(params, st, h.label, toolName, notePlan, {
         toolOutput: h.toolOutput,
         tasks: h.tasks,
+        calls: h.calls,
         onCall: (u, first) => guard?.call(u, first, editCall(u, first?.name), now()),
       })
     } catch (e) {
       return opts.emit(fail((e as Error).message))
     }
     for (const e of es) {
-      if (e.type === 'plan' && !e.on && (opts.readOnly || (h.edits && wanted))) {
-        // plan mode stays, whatever the agent switched
-        void setMode(true).catch((x: Error) => opts.emit(fail(x.message)))
+      if (e.type === 'plan') {
+        onPlan(e.on)
         continue
       }
-      if (e.type === 'plan') {
-        plan = wanted = e.on
-        if (!plan) planOff()
-      }
+      if (e.type === 'title' && h.title) e.title = h.title(e.title)
       opts.emit(e)
       checkEdit(e)
     }
@@ -390,13 +487,16 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
   function onPermission(id: number | string, params: unknown) {
     const r = parse(acpResult.permission, params, `${h.label} session/request_permission`),
       aid = `${r.toolCall.toolCallId}:${askId(id)}`,
-      named = toolOf(toolName(r.toolCall), r.toolCall),
+      asking = h.calls?.ask(r.toolCall) ?? r.toolCall,
+      named = toolOf(toolName(asking), asking),
       { name: tool, input } = named,
-      editTool = editCall(r.toolCall, tool)
+      editTool = editCall(asking, tool),
+      leaves = !!h.facts && plan && asking.kind === 'switch_mode' // it ends its plan
     // "always" and "never" go as once where the agent offers only allow_once and reject_once (it remembers nothing).
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
       const allow = d === 'allow' || d === 'always'
+      if (leaves && allow) onPlan((wanted = false))
       guard?.approval(r.toolCall.toolCallId, allow ? 'allowed' : 'refused')
       const o =
         d
@@ -417,7 +517,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       opts.emit(fail(`refused an edit that ${hidden}`))
       return reply('deny')
     }
-    const human = plan && editTool
+    const human = plan && (editTool || leaves)
     if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })
@@ -456,6 +556,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     chatter: true, // not a message: the agent's own chatter
     error: (method, m) => new Error(`${h.label} ${method}: ${m ?? 'failed'}`),
     request: (id, method, params) => {
+      alive()
       if (method !== 'session/request_permission') {
         try {
           if (!h.request?.(method, params, askOf(`ask:${askId(id)}`), (result) => write({ id, result }))) return false
@@ -473,6 +574,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       }
     },
     notification: (method, params) => {
+      alive()
       if (method === 'session/update') onUpdate(params)
       else if (h.textEnd?.(method, params)) for (const e of flushAcp(st)) opts.emit(e)
     },
@@ -484,8 +586,8 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
   void exitOf(p).then(async (code) => {
     await Promise.race([read.catch(() => {}), Bun.sleep(1000)])
     gone?.()
-    const why = errTail.trim().split('\n').at(-1)
-    ended = `${h.label} exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
+    const last = why()
+    ended ??= `${h.label} exited${code === null ? '' : ` with ${code}`}${last ? `: ${last}` : ''}`
     rpc.fail(ended)
     for (const m of [asks, asked]) m.clear() // none to answer
     if (up && !stopped) {
@@ -495,50 +597,71 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     guard?.clear()
   })
   const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
+  // A process that ignores SIGTERM is killed after ms.
+  const killHard = async (ms = 2000) => {
+    kill()
+    if (await Promise.race([exitOf(p).then(() => true), Bun.sleep(ms).then(() => false)])) return
+    killGroup(p.pid, 'SIGKILL', () => p.kill('SIGKILL'))
+    await exitOf(p)
+  }
 
   // Initialised lazily (as claude.ts), so session.create and session.send return at once instead of blocking on the
   // agent and its MCP servers; a startup or resume failure arrives as an exit event.
   const ready = (async () => {
     try {
+      alive()
       const init = await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
       h.initialized?.(init)
       if (stopped) return
       const meta = h.meta(opts)
       const params = { cwd: opts.cwd, mcpServers: acpServers(opts), ...(meta && { _meta: meta }) }
-      // session/resume, not session/load: it takes the session back without replaying it as updates
+      // session/resume before session/load: it takes the session back without replaying it as updates
+      const how = h.resume ? h.resume() : 'session/resume'
+      if (opts.resume && !how)
+        throw Object.assign(new Error(`${h.name} cannot take an earlier session back`), { resume: true })
+      replaying = !!opts.resume && how === 'session/load'
       const r = opts.resume
         ? parse(
             acpResult.session,
-            // resume: the agent answered that it cannot (an unknown id); one that exited said nothing of the session
-            await call('session/resume', { sessionId: opts.resume, ...params }).catch((e: Error) =>
-              Promise.reject(ended ? e : Object.assign(e, { resume: true })),
-            ),
-            `${h.label} session/resume`,
+            // resume: the agent answered that it cannot (an unknown id); one that exited said nothing of the session,
+            // nor did one that waits for a sign-in
+            (await call(how!, { sessionId: opts.resume, ...params }).catch((e: Error) =>
+              Promise.reject(ended ? e : (h.signIn?.(e) ?? Object.assign(e, { resume: true }))),
+            )) ?? {}, // session/load may answer null
+            `${h.label} ${how}`,
           )
         : parse(acpResult.session, await call('session/new', params), `${h.label} session/new`)
+      replaying = false
       if (stopped) return
       sessionId = r.sessionId ?? sessionId
       if (!sessionId) throw new Error(`${h.label} session/new: no sessionId`)
-      listed = r.models?.availableModels ?? []
-      const current = r.models?.currentModelId ?? undefined
+      facts = h.facts?.(r) ?? {
+        modes: h.modes ?? {},
+        models: { listed: r.models?.availableModels ?? [], now: r.models?.currentModelId ?? undefined },
+      }
+      listed = facts.models.listed
+      const current = facts.models.now
       const want = model && (h.model ? h.model.id(model, effort, listed) : model)
-      if (want && want !== current) await call('session/set_model', { sessionId, modelId: want })
+      if (want && want !== current) await setModel(want)
       agentModel = want ?? current
       model ??= current
       if (model && h.model) model = h.model.of(model, listed)
       if (stopped) return
       if (effort && h.effort) await call('session/set_config_option', { sessionId, configId: h.effort, value: effort })
       if (stopped) return
-      if (plan || opts.resume) await setMode(plan)
+      if (plan || opts.resume || (h.facts && facts.modes.work !== facts.modes.now)) await setMode(plan)
       if (stopped) return
       up = true
     } catch (e) {
       if (stopped) return
       stopped = true
-      kill()
-      const err = e as Error & { resume?: unknown }
+      void killHard()
+      const err: Error & { resume?: unknown } = h.signIn?.(e as Error) ?? (e as Error)
       opts.emit({ type: 'exit', message: err.message, ...(opts.resume && err.resume === true && { resume: true }) })
-      throw e
+      throw err
+    } finally {
+      starting = false
+      clearTimeout(silence)
     }
   })()
   ready.catch(() => {}) // callers chain on it; its failure emitted exit above
@@ -547,7 +670,11 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     const failure = limitOrError(`${h.name}: ${err.message}`, {
       confirmed: err instanceof RpcReplyError && err.code === 429,
     })
-    if (failure.type !== 'usage_limit' || failure.resetAt !== null) return failure
+    if (failure.type !== 'usage_limit') {
+      const due = h.signIn?.(err)
+      return due ? fail(due.message) : failure
+    }
+    if (failure.resetAt !== null) return failure
     try {
       const resetAt = await h.limitReset(opts, model)
       return resetAt === null ? failure : { ...failure, resetAt }
@@ -609,7 +736,10 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
             heard?.reject(new Error(`${h.name}: the turn ended before ${h.label} took the text`))
             heard = null
           }
-          turn = call('session/prompt', { sessionId, prompt: acpPrompt(text, images) })
+          // after the human's text, which an agent may name the session by; a command goes alone
+          prefaced = !!preface && !/^\/[\w.:-]+(\s|$)/.test(text)
+          const beside = prefaced ? [{ type: 'text' as const, text: preface }] : []
+          turn = call('session/prompt', { sessionId, prompt: [...acpPrompt(text, images), ...beside] })
             .then(async (r) => {
               const result = parse(acpResult.prompt, r, `${h.label} session/prompt`),
                 { stopReason, usage: u } = result
@@ -634,12 +764,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
                 endPrompt()
                 stopped = true
                 waiting = 0 // an interrupt meanwhile has no send to end: the exit ends the turn
-                kill()
-                // SIGTERM only: a process that ignores it is killed after 2s
-                if ((await Promise.race([exitOf(p).then(() => true), Bun.sleep(2000).then(() => false)])) === false) {
-                  killGroup(p.pid, 'SIGKILL', () => p.kill('SIGKILL'))
-                  await exitOf(p)
-                }
+                await killHard()
                 return done(...told(), { type: 'exit', message: `${h.name}: ${broken}` })
               }
               // an agent may end a turn out of quota with its own text block (agy: "⚠ Individual quota reached. …")
@@ -706,7 +831,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       if (!up) throw new Error(ended ?? `${h.name}: stopped`)
       const target = h.model ? (c.model ?? model) : c.model // an effort of its own model's id: that model again
       const want = target && (h.model ? h.model.id(target, c.effort, listed) : target)
-      if (want && want !== agentModel) await call('session/set_model', { sessionId, modelId: want })
+      if (want && want !== agentModel) await setModel(want)
       if (want) agentModel = want
       if (c.model) model = h.model?.of(c.model, listed) ?? c.model
       if (c.effort && c.effort !== effort && h.effort)
@@ -724,10 +849,10 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     },
     async stop() {
       stopped = true
+      clearTimeout(silence)
       closeAsks(false)
       if (up && !ended) await Promise.race([call('session/close', { sessionId }).catch(() => {}), Bun.sleep(1000)])
-      kill()
-      await exitOf(p)
+      await killHard(5000)
     },
   }
   return adapter

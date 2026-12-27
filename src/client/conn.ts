@@ -626,7 +626,8 @@ export function createClient(
         memberNoted = false
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         // A hub's link (via) reads only the chats: its archive watches their turns (archive-run.ts).
-        info = await rpc('host.bootstrap', via ? { chatsOnly: true } : {}, (r) => {
+        // acp: this client reads chats of agents over ACP
+        info = await rpc('host.bootstrap', { acp: true, ...(via && { chatsOnly: true }) }, (r) => {
           treesNoted = memberNoted = false // a trees or member notification before the reply is older
           set({ sessions: r.sessions, projects: r.projects, workspaces: r.workspaces })
         })

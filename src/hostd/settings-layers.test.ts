@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { adapterOf } from '../adapters/index.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
   type AdapterFactory,
@@ -19,6 +20,7 @@ import {
   permissionsOf,
   type Project,
   type Session,
+  type SessionEvent,
   type SettingsView,
   type Trust,
   type Workspace,
@@ -27,7 +29,7 @@ import { dockInput, dockSettings, parse } from '../settings-schema.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, commit, repo, settingsEnv, start, temp } from './hostd-harness.ts'
+import { cleanup, client, commit, repo, settingsEnv, start, temp, waitStatus } from './hostd-harness.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import {
   checkHost,
@@ -123,6 +125,54 @@ test('an agent turned off on the host: host.status says so, session.create is re
   } finally {
     process.env.PATH = path
   }
+})
+
+// Catches: an agent that a repository's file adds (its command would run on the host); a client before 0.15.0 that breaks on
+// a chat it cannot read; a chat whose agent is gone that hangs in place of its reason, or takes the chat's history away.
+test("an agent over ACP is the host's settings' alone: its chat runs, an older client hears nothing of it, and without it a send says why", async () => {
+  const id = 'acp:own',
+    fakeAcp = join(import.meta.dir, '../adapters/fixtures/fake-acp.ts')
+  expect(() => checkProject({ agents: { [id]: { name: 'Own', command: ['x'] } } })).toThrow('project.agents')
+  for (const [agents, why] of [
+    [{ [id]: { name: 'Own' } }, `host.agents.${id}.command must be set`],
+    [{ [id]: { name: 'Own', command: 'x --acp' } }, 'must be a list of non-empty strings'],
+    [{ [id]: { name: 'Own', command: ['x'], binary: '/x' } }, 'has no such setting'],
+    [{ claude: { command: ['x'] } }, 'has no such setting'],
+    [{ own: { name: 'Own', command: ['x'] } }, 'own'],
+  ] as const)
+    expect(() => checkHost({ agents })).toThrow(why)
+
+  const h = await hostd(adapterOf(id)),
+    old = await client(join(h.home, 'hostd.sock'))
+  const listed = async (c: Pick<typeof old, 'call'>, p: object) =>
+    (await c.call<{ sessions: Session[] }>('host.bootstrap', p)).sessions.length
+  await listed(old, {})
+  await listed(h, { acp: true })
+  await h.call('settings.setHost', {
+    patch: { agents: { [id]: { name: 'Own', command: [process.execPath, fakeAcp] } } },
+  })
+  const project = await h.call<Project>('project.add', { path: await repo() })
+  await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: id, prompt: 'hi' })
+  expect(s.plan).toBeFalsy() // plan mode is on by default, but not every such agent has one
+  await waitStatus(h, s.id, 'idle')
+  const texts = async () =>
+    (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).flatMap((e) =>
+      e.type === 'assistant_text' ? [e.text] : e.type === 'error' ? [e.message] : [],
+    )
+  expect(await texts()).toEqual(['done'])
+  expect([await listed(old, {}), await listed(h, { acp: true })]).toEqual([0, 1])
+  expect(await old.call('session.list')).toEqual([])
+  expect(old.notes.filter((n) => n.method === 'session')).toEqual([])
+  expect(h.notes.some((n) => n.method === 'session' && n.params.id === s.id)).toBe(true)
+
+  // a running agent goes on, as with one turned off; one to start does not
+  const next = await h.call<Session>('session.create', { workspace: ws.id, agent: id })
+  await h.call('settings.setHost', { patch: { agents: { [id]: null } } })
+  const e = await h.call('session.send', { session: next.id, text: 'more' }).catch((x) => x)
+  expect(e.message).toBe(`${id} is not set up on this host`)
+  expect(await texts()).toEqual(['done'])
 })
 
 test('adapter gets the env with secrets resolved, agent settings, prompt; missing secret errors name it', async () => {

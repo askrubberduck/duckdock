@@ -40,7 +40,7 @@ import { ISSUE_TRACKERS } from './tickets-shared.ts'
 const stamp = rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) // an archive's
 export const HOST_PARAMS = {
   'host.info': P({}),
-  'host.bootstrap': P({ chatsOnly: bool.optional() }),
+  'host.bootstrap': P({ chatsOnly: bool.optional(), acp: bool.optional() }),
   'host.shutdown': P({ force: bool.optional(), hold: bool.optional() }),
   'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
   'fs.mkdir': P({ path: str }),

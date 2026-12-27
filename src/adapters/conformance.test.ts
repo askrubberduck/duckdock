@@ -6,11 +6,11 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import type { Adapter, AdapterEvent, AdapterStart, AgentKind, ApprovalDecision } from '../protocol.ts'
+import type { Adapter, AdapterEvent, AdapterStart, AgentId, AgentKind, ApprovalDecision } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { modules } from './index.ts'
+import { moduleOf } from './index.ts'
 
 afterEach(cleanup)
 
@@ -29,7 +29,7 @@ interface Rig {
   ask: Turn & { verdicts: (log: Log) => string[]; allow: string; deny: string; runs: boolean }
   // a bypass chat narrowed to ask reached the agent; absent: the adapter alone answers its asks
   narrowed?: (log: Log) => boolean
-  plan?: Turn & { offer: 'ask' | 'proposal'; modes: (log: Log) => string[]; want: string[] }
+  plan?: Turn & { offer: 'ask' | 'proposal' | 'none'; modes: (log: Log) => string[]; want: string[] }
   interrupted: (log: Log) => boolean // the interrupt reached the agent
   hangSend: string // what an interrupted turn's send settles as: 'took', or its rejection
   // a turn whose subagent ends, gets more work and ends again; null: the adapter ties no steps to a subagent, with why
@@ -54,7 +54,53 @@ const sh = async (dir: string, name: string, body: string) => {
   return join(dir, name)
 }
 
-const RIGS: Record<AgentKind, Rig> = {
+// An agent over ACP that duckdock knows nothing of, its fake in the shapes of a recorded one.
+const overAcp = (as: 'gemini' | 'kimi', name: string, o: Pick<Rig, 'ask' | 'plan' | 'resumed'>): Rig => ({
+  logVar: 'FAKE_ACP_LOG',
+  spawned: 'fake-acp.ts',
+  start: async () => ({ own: { name, command: [as, 'acp'] }, trusted: true }),
+  env: { FAKE_ACP_AS: as },
+  prompted: (log, text) => log.some((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === text),
+  starts: (log) => log.filter((m) => m.method === 'initialize').length,
+  opens: true,
+  interrupted: (log) => log.some((m) => m.method === 'session/cancel'),
+  hangSend: `${name}: the turn ended before ${name} took the text`,
+  resub: null, // ACP ties no steps to a subagent
+  bad: { text: 'bad', error: `${name}: ${name} session/update.update.toolCallId must be a string` },
+  died: [
+    { type: 'turn_started' },
+    { type: 'delta', kind: 'thinking', id: '0:h', chunk: 'The' },
+    { type: 'thinking', text: 'The' },
+    { type: 'exit', message: `${name} exited with 3` },
+  ],
+  diedSend: 'took', // it thought: it took it
+  ...o,
+})
+const verdicts = (log: Log) => log.filter((m) => m.answer).map((m) => m.result.outcome.optionId)
+
+const RIGS: Record<AgentKind | 'acp:gemini' | 'acp:kimi', Rig> = {
+  // its older modes and models; it takes a session back by session/load, which says the chat again
+  'acp:gemini': overAcp('gemini', 'Gemini CLI', {
+    ask: { text: 'edit', verdicts, allow: 'proceed_once', deny: 'cancel', runs: false },
+    plan: {
+      text: 'plan',
+      offer: 'none',
+      modes: (log) => log.filter((m) => m.method === 'session/set_mode').map((m) => m.params.modeId),
+      want: ['plan', 'default'],
+    },
+    resumed: (log, id) => log.some((m) => m.method === 'session/load' && m.params.sessionId === id),
+  }),
+  // its modes and models as config options; it starts in a mode that asks nothing
+  'acp:kimi': overAcp('kimi', 'Kimi Code', {
+    ask: { text: 'edit', verdicts, allow: 'approve_once', deny: 'reject', runs: false },
+    plan: {
+      text: 'plan',
+      offer: 'none',
+      modes: (log) => log.filter((m) => m.method === 'session/set_config_option').map((m) => m.params.value),
+      want: ['plan', 'default'],
+    },
+    resumed: (log, id) => log.some((m) => m.method === 'session/resume' && m.params.sessionId === id),
+  }),
   claude: {
     logVar: 'FAKE_CLAUDE_LOG',
     start: async (dir) => ({
@@ -225,11 +271,12 @@ const RIGS: Record<AgentKind, Rig> = {
   },
 }
 
-const AGENTS = Object.keys(RIGS) as AgentKind[]
+type Rigged = keyof typeof RIGS & AgentId
+const AGENTS = Object.keys(RIGS) as Rigged[]
 
 // A chat of agent on its fake: got, its events; log, what the fake got; turn, a send to its turn_complete.
 async function chat(
-  agent: AgentKind,
+  agent: Rigged,
   o: Partial<AdapterStart> & { answer?: ApprovalDecision; env?: Record<string, string> } = {},
 ) {
   const rig = RIGS[agent],
@@ -245,7 +292,7 @@ async function chat(
   let a!: Adapter
   try {
     a = await (
-      await modules[agent]()
+      await moduleOf(agent)
     ).start({
       cwd: tmpdir(),
       permission: 'bypass',
@@ -361,7 +408,7 @@ for (const permission of ['ask', 'bypass'] as const)
 // 3. A plan chat tells the agent plan mode before its first turn; the plan is offered (an ExitPlanMode approval, or the
 // turn's proposal); its acceptance tells the agent the work mode. Catches: a plan chat that edits (never in plan mode),
 // an approved plan left in plan mode, a work turn sent before the mode switch.
-for (const agent of AGENTS.filter((a) => AGENT_TRAITS[a].plan))
+for (const agent of AGENTS.filter((a) => traitsOf(a).plan))
   test(`${agent}: a plan chat plans, then works once its plan is accepted`, async () => {
     const plan = RIGS[agent].plan!
     const c = await chat(agent, { plan: true, env: plan.env })
@@ -377,7 +424,8 @@ for (const agent of AGENTS.filter((a) => AGENT_TRAITS[a].plan))
         c.a.approve(ask.id, 'allow')
         await until(() => c.got.some((e) => e.type === 'turn_complete'))
       } else {
-        expect((await c.turn(plan.text)).at(-1)).toHaveProperty('proposal')
+        const end = (await c.turn(plan.text)).at(-1)
+        expect(end && 'proposal' in end).toBe(plan.offer === 'proposal')
         expect((await c.turn('go', true)).at(-1)).not.toHaveProperty('proposal')
       }
       expect(plan.modes(await c.log())).toEqual(plan.want)
