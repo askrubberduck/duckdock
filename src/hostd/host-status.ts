@@ -1,5 +1,5 @@
 // A host's status: host.status (tools, agents' login state, gh) and host.info, from the CLIs' own status commands.
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -10,10 +10,13 @@ import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { claudePlugins } from '../external-plugin-schema.ts'
 import { FORGE_PORTS } from '../forges.ts'
+import { launches } from '../install-cmd.ts'
 import { sha256 } from '../kit.ts'
 import {
+  type AcpId,
   AGENTS,
   agentOn,
+  isAcpId,
   isV1,
   NEEDS_V2,
   VERSION,
@@ -262,6 +265,30 @@ export async function findTools(s: HostSettings, refresh = false): Promise<HostS
   return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
 }
 
+// An agent over ACP, found by its settings' command. Null: not there.
+export async function findAcp(s: HostSettings, a: AcpId, refresh = false): Promise<ToolStatus | null> {
+  const exe = s.agents?.[a]?.command?.[0],
+    path = exe && which(exe)
+  if (!path) return null
+  let real = path
+  try {
+    real = realpathSync(path)
+  } catch {}
+  if (launches(path) || launches(real)) return { path, version: null }
+  // npm's own global folder alone: the update of a copy that bun, pnpm or a project has would install a second one
+  const via = viaOf(path),
+    ours = via?.by !== 'npm' || real.includes(`/lib/node_modules/${via.pkg}/`)
+  return { path, version: await toolVersion(a, path, refresh), ...(via && ours && { via }) }
+}
+export const findAllAcp = async (s: HostSettings, refresh = false): Promise<NonNullable<HostStatus['acp']>> =>
+  Object.fromEntries(
+    await Promise.all(
+      Object.keys(s.agents ?? {})
+        .filter(isAcpId)
+        .map(async (a) => [a, await findAcp(s, a, refresh)] as const),
+    ),
+  )
+
 // An agent's LoginPolicy (its module's loginPolicy), kept a minute per binary and env, as its chats get them; a failed
 // read (a missing secret, an old CLI) is none, asked again next time. Not asked in tests (authProbe).
 const policies = ttlCache<Promise<LoginPolicy | null>>(60_000, 100)
@@ -347,6 +374,7 @@ export async function hostStatus(
   try {
     forgeEnv = env() // GH_TOKEN or GITLAB_TOKEN may be a secret, as for pr.list
   } catch {}
+  const acpP = findAllAcp(s, refresh)
   const tools = await findTools(s, refresh)
   // Each forge CLI whose port hostd has: its login, its version among the facts.
   const forgesP = Promise.all(
@@ -409,6 +437,7 @@ export async function hostStatus(
     loginReads: Object.fromEntries(AGENTS.flatMap((a, i) => (current[i]!.read ? [[a, current[i]!.read]] : []))),
     tools,
     agents,
+    acp: await acpP,
     forges,
   }
 }

@@ -28,6 +28,8 @@ paths:
 
 - An agent over ACP needs no code: the host's settings name its command, and `src/adapters/acp-generic.ts` reads its
   modes, models and way to resume from its own answers. Never add a fact of one such agent there.
+- `findAcp` (`src/hostd/host-status.ts`) finds its version and its installer by the command. A command that only launches
+  the agent (`npx`, `docker`) has neither: an update would replace the launcher.
 
 ## Add an agent
 

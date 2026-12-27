@@ -18,7 +18,7 @@ import { loadUpdates } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
-import type { Installable } from '../../install-cmd.ts'
+import type { Updatable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { hostBrowsing } from '../models.tsx'
@@ -101,12 +101,12 @@ export function toolActs(deps: ToolDeps) {
   // or the terminal tab (installTerm) where sudo can ask. App hands opSteps to followOps once.
   const log = (k: string) => deps.setDialog({ k: 'installLog', key: k })
   const opSteps: Steps = { log, term: (host, tool, up) => void run(installTerm(host, tool, up)) }
-  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) =>
+  const install = (host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) =>
     void run(hidden(deps.client, host, tool, up))
   // The old way, in a terminal tab (sudo and installer prompts work there), at the head of the host's queue (terminal).
   // Then hostd says whether the tool is there; a failed run keeps its tab, which says why. A closed tab kills its run,
   // and its exit (serve's pty.exit) ends the op.
-  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+  async function installTerm(host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) {
     const k = up ? 'update' : 'install'
     let id = -1
     const { r, code } = await terminal(

@@ -1,20 +1,25 @@
 // tool.updates: each found tool's newest version, asked the way it was installed (ToolStatus.via).
 import { realpathSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { modules } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
+import { npmManifest } from '../external-schema.ts'
 import {
+  type AcpId,
   type AgentChannel,
   type AgentKind,
   AGENTS,
+  isAcpId,
   type Params,
   type Result,
   type Tool,
   type ToolStatus,
   VERSION,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import { runFile } from './proc.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
@@ -53,27 +58,55 @@ export function newer(latest: string, installed?: string | null) {
 const why = (e: unknown) =>
   (e as Error)?.name === 'TimeoutError' ? 'timed out' : String((e as Error)?.message ?? e).slice(0, 100)
 
+type Manifest = ReturnType<typeof npmManifest.parse>
+// owner/name, whichever way the manifest writes the address.
+const repoOf = ({ repository: r }: Manifest) =>
+  (typeof r === 'string' ? r : r?.url)
+    ?.toLowerCase()
+    .replace(/(\.git)?(#.*)?\/?$/, '')
+    .split(/[/:]/)
+    .slice(-2)
+    .join('/')
+// Whether the package at path is the public registry's one of that name. npm does not record where a global package came
+// from, and one from git, a file or a private registry can share its name with a stranger's: that one must never take its
+// place. So the registry has the installed version, and it names the same repository (none: the same description).
+async function isPublic(path: string, pkg: string, get: typeof fetch) {
+  const real = realpathSync(path),
+    dir = `/node_modules/${pkg}/`,
+    f = join(real.slice(0, real.indexOf(dir)), dir, 'package.json')
+  const mine = parse(npmManifest, JSON.parse(await readFile(f, 'utf8')), f)
+  const r = await get(`https://registry.npmjs.org/${pkg}/${mine.version}`, {
+    headers: UA,
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (r.status === 404) return false
+  if (!r.ok) throw new Error(`npm registry: HTTP ${r.status}`)
+  const theirs = parse(npmManifest, await r.json(), pkg),
+    repo = repoOf(mine)
+  return repo ? repo === repoOf(theirs) : !!mine.description && mine.description === theirs.description
+}
+
 // The release channel, as its npm dist-tag, that a tool's own update follows (AgentModule.channel): claude's stable
 // channel serves an older version than latest, and an offer of latest never installs. env: the one the agent's chats
 // get, where its config is.
-export const readChannel = async (t: Tool, env: Record<string, string | undefined>): Promise<AgentChannel> =>
+export const readChannel = async (t: Tool | AcpId, env: Record<string, string | undefined>): Promise<AgentChannel> =>
   (isAgent(t) && (await modules[t]()).channel?.(env)) || { channel: 'latest' }
 
 // get: tests' fetch; tag: each tool's channel (readChannel, with hostd's last write failure). Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
 export async function toolUpdates(
-  tools: Partial<Record<Tool, ToolStatus | null>>,
-  tag: (t: Tool) => Promise<AgentChannel>,
+  tools: Partial<Record<Tool | AcpId, ToolStatus | null>>,
+  tag: (t: Tool | AcpId) => Promise<AgentChannel>,
   get: typeof fetch = fetch,
 ): Promise<Omit<Result<'tool.updates'>, 'fetchedAt'>> {
-  const latest: Partial<Record<Tool, string>> = {},
+  const latest: Partial<Record<Tool | AcpId, string>> = {},
     channels: Partial<Record<AgentKind, AgentChannel>> = {},
     errs: string[] = []
-  const ask = (t: Tool, p: Promise<string>) =>
+  const ask = (t: Tool | AcpId, p: Promise<string>) =>
     p.then(
       (v) => void (newer(v, tools[t]?.version) && (latest[t] = v)),
       (e) => void errs.push(`${t}: ${why(e)}`),
     )
-  const dist = async (t: Tool, pkg: string) => {
+  const dist = async (t: Tool | AcpId, pkg: string) => {
     const [{ channel: tg }, r] = await Promise.all([
       tag(t),
       get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, {
@@ -95,9 +128,9 @@ export async function toolUpdates(
       const v = /\/tag\/v?([^/]+)$/.exec(r.headers.get('location') ?? '')?.[1]
       return v ?? Promise.reject(new Error(`github: no latest release (HTTP ${r.status})`))
     })
-  const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>() // brew binary → its tools
+  const brews = new Map<string, [Tool | AcpId, { pkg: string; cask: boolean }][]>() // brew binary → its tools
   const asks: Promise<void>[] = []
-  for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
+  for (const [t, s] of Object.entries(tools) as [Tool | AcpId, ToolStatus | null][]) {
     // ponytail: an agent without a source (AgentTraits.latest), git and tmux (the distro's) are not checked; add a source per
     // tool when one compares.
     const source = isAgent(t) ? AGENT_TRAITS[t].latest : undefined
@@ -113,8 +146,16 @@ export async function toolUpdates(
         const brew = join(prefix, 'bin/brew')
         brews.set(brew, [...(brews.get(brew) ?? []), [t, s.via]])
       }
-    } else if (s.via?.by === 'npm') asks.push(ask(t, dist(t, s.via.pkg)))
-    else if (source?.npm) asks.push(ask(t, dist(t, source.npm)))
+    } else if (s.via?.by === 'npm') {
+      const { pkg } = s.via,
+        known = isAcpId(t) ? isPublic(s.path, pkg, get) : Promise.resolve(true)
+      asks.push(
+        ask(
+          t,
+          known.then((yes) => (yes ? dist(t, pkg) : '')),
+        ),
+      )
+    } else if (source?.npm) asks.push(ask(t, dist(t, source.npm)))
     else if (t === 'gh') asks.push(ask(t, ghRelease()))
   }
   for (const [brew, ts] of brews) {

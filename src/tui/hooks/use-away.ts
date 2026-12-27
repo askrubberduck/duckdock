@@ -24,7 +24,7 @@ import { flushSeen } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
-import type { Installable } from '../../install-cmd.ts'
+import type { Updatable } from '../../install-cmd.ts'
 import { type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
@@ -273,9 +273,9 @@ export function useAway(m: AwayModel) {
   // way (installTerm). Its steps go to followOps once.
   const log = (k: string) => setPop({ k: 'log', key: k })
   useEffect(() => followOps(client, { log, term: (host, tool, up) => void run(installTerm(host, tool, up)) }), [])
-  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => hidden(client, host, tool, up)
+  const install = (host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) => hidden(client, host, tool, up)
   // The same in this terminal (sudo prompts work), the TUI suspended, at the head of the host's queue (terminal).
-  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+  async function installTerm(host: string, tool: Updatable, up?: { via?: ToolStatus['via'] }) {
     const k = up ? 'update' : 'install'
     const { r, code } = await terminal(client, host, tool, !!up, async (argv) => {
       let code = -1

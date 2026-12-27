@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { channel } from '../adapters/claude-channel.ts'
+import { updateCmd } from '../install-cmd.ts'
 import type { AgentChannel, ToolStatus } from '../protocol.ts'
+import { findAllAcp } from './host-status.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-updates-'))
@@ -147,6 +149,58 @@ test('tool.updates: one brew run per prefix, npm and GitHub fetched, only newer 
     'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags',
     'https://registry.npmjs.org/-/package/@openai/codex/dist-tags',
   ])
+})
+
+test('an agent over ACP: its own npm package is offered and updated, never the launcher that starts it', async () => {
+  const at = (f: string) => join(dir, 'bin', f),
+    pkg = '@google/gemini-cli',
+    npm = 'usr/lib/node_modules/npm'
+  tool('gemini-acp', `usr/lib/node_modules/${pkg}/dist/index.js`, '#!/bin/sh\n[ "$*" = --version ] && echo 0.74.0\n')
+  tool('npx', `${npm}/bin/npx-cli.js`, '#!/bin/sh\necho 10.9.0\n')
+  tool('by-hand', 'opt/agent/run', '#!/bin/sh\necho 1.0.0\n')
+  tool('shim', 'opt/homebrew/Cellar/mise/2026.12.5/bin/mise', '#!/bin/sh\necho 0.74.0\n')
+  tool('bun-acp', `home/.bun/install/global/node_modules/${pkg}/index.js`, '#!/bin/sh\necho 0.74.0\n')
+  tool('mine', 'usr/lib/node_modules/my-agent/index.js', '#!/bin/sh\necho 1.0.0\n')
+  const manifest = (p: string, m: object) =>
+    writeFileSync(join(dir, `usr/lib/node_modules/${p}/package.json`), JSON.stringify(m))
+  manifest(pkg, { version: '0.74.0', repository: 'google-gemini/gemini-cli' })
+  manifest('my-agent', { version: '1.0.0', repository: 'github:me/my-agent' })
+  const acp = await findAllAcp({
+    agents: {
+      'acp:gemini': { name: 'Gemini', command: [at('gemini-acp'), '--acp'] },
+      'acp:launched': { name: 'Launched', command: [at('npx'), '-y', pkg, '--acp'] },
+      'acp:by-hand': { name: 'By hand', command: [at('by-hand')] },
+      'acp:shim': { name: 'Shim', command: [at('shim'), '--acp'] },
+      'acp:bun': { name: 'Bun', command: [at('bun-acp')] },
+      'acp:mine': { name: 'Mine', command: [at('mine')] },
+      'acp:gone': { name: 'Gone', command: [at('nowhere')] },
+    },
+  })
+  expect(acp).toEqual({
+    'acp:gemini': { path: at('gemini-acp'), version: '0.74.0', via: { by: 'npm', pkg } },
+    'acp:launched': { path: at('npx'), version: null },
+    'acp:by-hand': { path: at('by-hand'), version: '1.0.0' },
+    'acp:shim': { path: at('shim'), version: null },
+    'acp:bun': { path: at('bun-acp'), version: '0.74.0' },
+    'acp:mine': { path: at('mine'), version: '1.0.0', via: { by: 'npm', pkg: 'my-agent' } },
+    'acp:gone': null,
+  })
+  // a stranger's my-agent on the registry, first with the same version, then without it: never an offer
+  let strangers = Response.json({ version: '1.0.0', repository: { url: 'git+https://github.com/other/my-agent.git' } })
+  const get = (async (u: string) =>
+    u.endsWith('/dist-tags')
+      ? Response.json({ latest: '99.0.0' })
+      : u.endsWith('/my-agent/1.0.0')
+        ? strangers
+        : Response.json({
+            version: '0.74.0',
+            repository: { type: 'git', url: 'git+https://github.com/google-gemini/gemini-cli.git' },
+          })) as typeof fetch
+  expect(await toolUpdates(acp, latest, get)).toEqual({ latest: { 'acp:gemini': '99.0.0' } })
+  strangers = new Response('', { status: 404 })
+  expect(await toolUpdates(acp, latest, get)).toEqual({ latest: { 'acp:gemini': '99.0.0' } })
+  const cmd = (a: keyof typeof acp) => updateCmd(a, acp[a]?.via)?.slice(-2) ?? null
+  expect([cmd('acp:gemini'), cmd('acp:launched'), cmd('acp:by-hand')]).toEqual([[pkg, 'latest'], null, null])
 })
 
 test("claude's channel: user settings, then the managed file, then its drop-ins in name order (managed: duckdock's cannot win); latest when unset", () => {

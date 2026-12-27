@@ -2,7 +2,7 @@
 import type { HostGpu } from '../external-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
-import type { AgentId, AgentKind, Tool } from './base.ts'
+import type { AcpId, AgentId, AgentKind, Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
@@ -101,6 +101,9 @@ export interface AgentUsage {
 export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>
   agents: Record<AgentKind, AgentAuth>
+  // The agents over ACP that the host's settings name; null: the command is not there. version null: unknown, as where
+  // the command only launches the agent (npx). Absent from a hostd before 0.15.0.
+  acp?: Partial<Record<AcpId, ToolStatus | null>>
   forges: Partial<Record<ForgeKind, ForgeAuth>> // each forge whose port has a CLI
 }
 // Live host CPU, memory and GPU load alongside duckdock's own tree share.
@@ -196,7 +199,7 @@ export const TERMINAL_MS = 30 * 60_000 // a terminal run's hold on its host's qu
 export type HostOp = {
   key: string
   kind: 'install' | 'update' | 'kit'
-  tool?: Tool | 'gvisor' // gvisor: the sandboxes' (install-cmd.ts)
+  tool?: Tool | 'gvisor' | AcpId // gvisor: the sandboxes' (install-cmd.ts)
   kit?: string
   state: 'queued' | 'running' | 'terminal' | 'ok' | 'failed' | 'missing' | 'password'
   code?: number

@@ -3,7 +3,7 @@ import type { SessionId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentChannel, AgentProvider, SlashCommand } from './adapter.ts'
 import type { ArchiveFile, ArchiveStatus } from './archive.ts'
-import type { AgentKind, Tool } from './base.ts'
+import type { AcpId, AgentKind, Tool } from './base.ts'
 import type {
   AgentUsage,
   GitSigning,
@@ -59,7 +59,7 @@ export interface HostMethods {
   // channels: the release channel that each agent's own update follows, read back from its config, and the last
   // failure to write the human's; none from an older hostd.
   'tool.updates': {
-    latest: Partial<Record<Tool, string>>
+    latest: Partial<Record<Tool | AcpId, string>>
     channels?: Partial<Record<AgentKind, AgentChannel>>
     fetchedAt: number
     error?: string
