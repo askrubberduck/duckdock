@@ -14,7 +14,7 @@ import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
-import { chatPane, isPanel, panelPane } from '../client/layout.ts'
+import { chatPane, isPanel } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { portUrl } from '../client/ports.ts'
@@ -309,10 +309,10 @@ function App({ client }: { client: WsClient }) {
     pick !== undefined && changes.choose(pick),
     path && changes.show(path),
     phone
-      ? (panes.show(panelPane('changes')), drawers.close())
+      ? drawers.close()
       : showPanel(
           'changes',
-        ), // a phone's right pane hides the main area
+        ), // a phone's right pane hides the main area, and keeps its own tab
     at && (!task || repo || path) && openChanges(at.host, at.ws)
   )
   // As a task's chat names a path: its repository's first, which the panel then shows.
@@ -827,15 +827,15 @@ function App({ client }: { client: WsClient }) {
     menuOn,
     wsMenu,
     chatMenu: chatTabMenu,
-    // Diff: All changes in the main area (phone.html screen 4); Files: the panel's list; Run: the dock
+    // Diff: All changes in the main area (phone.html screen 4); Details: the panel at its last tab; Run: the dock
     phoneTab: (x) =>
       x === 'screen'
         ? showScreen()
         : x === 'changes'
           ? showChanges()
           : x === 'run'
-            ? (showRun(), panes.foldDock(false), unfoldSide())
-            : showPanel(x),
+            ? showRun()
+            : (panes.foldDock(true), unfoldSide()),
     back: () => (drawers.close(), setView('chat')),
   }
   // Every chat pane's view: the selected chat's here, a child's in its pane (chatPanes).
@@ -1044,6 +1044,7 @@ function App({ client }: { client: WsClient }) {
     panel: panelView,
   }
   const area = mainArea(mainAreaModel, mainAreaActs)
+  const dockOn = panes.dockOn || !area.side // no panel: the dock
   const sidePaneModel: SidePaneModel = {
     client,
     columnShown: panes.columnShown,
@@ -1054,17 +1055,16 @@ function App({ client }: { client: WsClient }) {
     wsRow,
     project,
     dock,
-    dockFolded: panes.dockFolded,
+    dockOn,
     behind,
     column: area.side,
     strip: panes.strip,
     width: l.width,
-    phead: phone && phoneHead(barModel, barActs, panes.phoneTab(l)),
+    phead: phone && phoneHead(barModel, barActs, dockOn ? 'run' : 'panel'),
   }
   const sidePaneActs: SidePaneActions = {
     closeSide: drawers.close,
     size: panes.sizeSide,
-    foldDock: (on) => panes.foldDock(on),
   }
   const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
   const boardsModel: BoardsModel = { client, autos, screen, nav: drawers.drawer ? sideToggle : undefined }

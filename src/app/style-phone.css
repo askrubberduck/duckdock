@@ -203,7 +203,8 @@ html:is(.phone, .tablet) .uptoast {
 html:is(.phone, .tablet).kb .uptoast,
 .phone-back,
 html.phone .app.phone.pane-side > .main,
-html.phone aside.right.term-full > .panel,
+html.phone aside.right.dock-only > .panel,
+html.phone aside.right:not(.dock-only) > .phead > .pr-badge,
 html.phone aside.right.term-full > .dock > .bar,
 html.phone .dock-foot .hint,
 html.phone .box-chip > :is(.box-pre, .box-name),
@@ -314,7 +315,7 @@ html.phone .app:not(.pane-side) > aside.right {
 html.phone .app.phone > .main {
   min-width: 0;
 }
-/* the right column a pane of its own: full width, the panel over the dock, half and half (a folded dock: its tab row) */
+/* the right column a pane of its own: full width, the panel or the dock (side.tsx dockOn) */
 html.phone .app.phone.pane-side > aside.right {
   flex: 1;
   width: auto;
@@ -336,14 +337,9 @@ html.phone .phone-side-bar > .tt {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* the dock under the panel (dock.tsx Dock): they share the pane; folded, its tab row alone */
-html.phone .app.pane-side .panel + .dock {
-  min-height: 96px;
-  border-top: 1px solid var(--border);
-}
-html.phone .app.pane-side .panel + .dock.min {
-  flex: none;
-  min-height: 0;
+/* its tab names the scripts already */
+html.phone .dock > .scripts > .section-label:first-child {
+  display: none;
 }
 /* a finger up or down scrolls the terminal (term-touch.ts), not the page */
 html:is(.phone, .tablet) .term {

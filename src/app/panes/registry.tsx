@@ -384,7 +384,7 @@ type DockCtx = Pick<Parameters<typeof Dock>[0], 'client' | 'd' | 'host' | 'ws' |
 export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: DockCtx): Record<DockKind, Pane> {
   return {
     run: {
-      title: t('dock.run'),
+      title: phone ? t('dock.scripts') : t('dock.run'), // a phone's head has Run over it
       listed: true,
       render: () =>
         host

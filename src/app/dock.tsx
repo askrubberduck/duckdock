@@ -154,13 +154,11 @@ type DockProps = {
   ws?: Workspace
   ports?: WorkspacePort[]
   tick: number
-  min?: boolean // folded to its tab row (the tree's dock group: use-panes.ts dockFolded)
-  fold?: (on: boolean) => void // folded (on) or opened: its fold button, a tab picked
 }
 
-// A phone's dock, under the panel in the column's pane: Run, Ports and its terminals as a list, one over the whole
-// pane. Hidden without a workspace: the terminals in it stay mounted. It folds down to its tab row (a tab unfolds it).
-export function Dock({ client, d, host, ws, ports = [], tick, min = false, fold }: DockProps) {
+// A phone's dock, in the panel's place in the column's pane: Scripts, Ports and its terminals as a list, one over the
+// whole pane. Hidden without a workspace: the terminals in it stay mounted.
+export function Dock({ client, d, host, ws, ports = [], tick }: DockProps) {
   const open = !!ws
   const may = terminals()
   const p = dockPanes({ client, d, host, ws, ports, tick, phone: true, may })
@@ -168,22 +166,16 @@ export function Dock({ client, d, host, ws, ports = [], tick, min = false, fold 
   const tab = (typeof d.tab === 'number' ? may : p[d.tab].listed) ? d.tab : 'run'
   return (
     <div
-      className={`dock${min ? ' min' : ''}`}
+      className="dock"
       style={{ display: open ? 'flex' : 'none' }}
     >
       <div className="bar">
-        <IconButton
-          icon="chevronDown"
-          className="fold"
-          label={t(min ? 'pane.unfold' : 'pane.fold')}
-          onClick={() => fold?.(!min)}
-        />
         <Tabs>
           {DOCK_ORDER.filter((k) => p[k].listed).map((k) => (
             <Tab
               key={k}
               on={tab === k}
-              onClick={() => (d.show(k), min && fold?.(false))}
+              onClick={() => d.show(k)}
             >
               {p[k].title}
             </Tab>
@@ -200,7 +192,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, min = false, fold 
       {typeof tab !== 'number' && <Fragment key={tab}>{p[tab].render()}</Fragment>}
       {(may ? d.terms : []).flatMap((x) => {
         if (!x.opened) return []
-        const on = open && !min && tab === x.tid && d.mine.includes(x)
+        const on = open && tab === x.tid && d.mine.includes(x)
         return (
           <Boundary
             key={x.tid}

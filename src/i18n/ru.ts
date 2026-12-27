@@ -185,6 +185,7 @@ export const ru: Record<keyof typeof en, string> = {
   'history.kind.reviewer': 'ревьюер',
   'tab.close': 'Закрыть вкладку',
   'tab.diff': 'Дифф',
+  'tab.details': 'Детали',
   'tab.chat': 'Чат',
   'pane.splitRight': 'Разделить вправо',
   'pane.splitDown': 'Разделить вниз',

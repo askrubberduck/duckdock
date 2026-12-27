@@ -91,7 +91,7 @@ export function usePanes({
   // the right column hidden: its group's focus mark goes (kept so: the effect below), the main area's focus stays
   const hid = !!early.side && !columnShown
   if (hid) early = { ...early, side: undefined }
-  // a phone's pane shows the panel over the dock: whether a workspace's dock was asked for last (phoneTab)
+  // a phone's pane shows the panel or the dock: whether a workspace's dock was asked for last (dockOn)
   const [dockAt, setDockAt] = useState<Record<string, boolean>>({})
   const askDock = (on: boolean) => setDockAt((m) => ({ ...m, [k]: on }))
   const cur = useRef(early)
@@ -160,18 +160,14 @@ export function usePanes({
       commit({ ...cur.current, strip: open ? undefined : true })
       if (open) layout.setUnfold(true)
     },
-    // ⌘J: the dock groups folded or opened; pane: its group's own (its chevron, a phone's dock)
+    // ⌘J: the dock groups folded or opened; pane: its group's own (its chevron). A phone's: the panel in the dock's
+    // place, or the dock.
     foldDock(on?: boolean, pane?: string) {
+      if (phone) return askDock(!(on ?? !!dockAt[k]))
       const gs = (l: Layout) => (pane ? groups(l).filter((g) => g.panes.includes(pane)) : dockGroups(l))
-      askDock(!(on ?? !folded(gs(cur.current.tree))))
       foldIn(gs, on)
     },
-    dockFolded: folded(dockGroups(early.tree)),
-    // the tab a phone's head marks for the right pane: Run for the dock, else the panel's own (the head may not have it)
-    phoneTab(l: WsLayout) {
-      const side = areaOf(l, true).side
-      return dockAt[k] || !side ? 'run' : panelOf(groups(side)[0]!.active)
-    },
+    dockOn: !!dockAt[k], // a phone's right pane: the dock, else the panel
     inMain: (p: string) => !!groupOf(areaOf(cur.current, phone).main, p), // not in the right column, nor out of the tree
     canSplit: !phone && (groupOf(early.tree, early.focus)?.panes.length ?? 0) > 1,
     // Shows v in its group, focused; a pane not in the tree opens in the focused group (a column pane: in its home).

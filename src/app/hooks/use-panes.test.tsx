@@ -37,8 +37,8 @@ test('the New workspace screen ignores a child pane kept in the shared layout, a
   s.renderer.destroy()
 })
 
-// A phone's right pane shows the panel over the dock at once, so its head marked the panel's tab for a press on Run too.
-test("a phone's head marks the part of the right pane asked for last, in its workspace only", async () => {
+// A phone's right pane once showed the panel over the dock at once: a press on Run left Files marked and half the screen.
+test("a phone's right pane shows the part asked for last, in its workspace only", async () => {
   let p!: Panes, d!: ReturnType<typeof useDockPanel>
   let go = (_: string) => {}
   const layout = {
@@ -81,21 +81,24 @@ test("a phone's head marks the part of the right pane asked for last, in its wor
   const marked = async (f: () => unknown) => {
     await act(async () => void (await f()))
     await act(async () => void (await s.renderOnce()))
-    return p.phoneTab(p.final(d.dock, { has: () => true, tabs: ['changes', 'checks', 'files'] }))
+    p.final(d.dock, { has: () => true, tabs: ['changes', 'checks', 'files'] })
+    return p.dockOn ? 'run' : 'panel'
   }
   const files = () => d.showPanel('files')
-  expect(await marked(files)).toBe('files')
+  expect(await marked(files)).toBe('panel')
   expect(await marked(d.showRun)).toBe('run')
-  expect(await marked(files)).toBe('files')
+  expect(await marked(files)).toBe('panel')
   expect(await marked(() => d.dock.run('dev'))).toBe('run') // a script started
-  expect(await marked(() => p.show('panel:checks'))).toBe('checks') // the panel's own tab: none of the head's
+  expect(await marked(() => p.show('panel:checks'))).toBe('panel')
   expect(await marked(() => d.dock.add())).toBe('run') // a terminal opened: it covers the pane
-  expect(await marked(files)).toBe('files') // from outside it, though the dock goes back to its list
+  expect(await marked(files)).toBe('panel')
   expect(await marked(() => d.dock.show('terms'))).toBe('run')
-  expect(await marked(() => p.foldDock(true))).toBe('files') // the dock folded: the panel alone
+  expect(await marked(() => p.foldDock(true))).toBe('panel') // ⌘J
+  expect(await marked(() => p.foldDock())).toBe('run')
+  expect(await marked(files)).toBe('panel')
   expect(await marked(d.showRun)).toBe('run')
-  expect(await marked(() => go('w2'))).not.toBe('run') // another workspace's dock was not asked for
-  expect(await marked(files)).toBe('files')
+  expect(await marked(() => go('w2'))).toBe('panel') // another workspace's dock was not asked for
+  expect(await marked(files)).toBe('panel')
   expect(await marked(() => go('w1'))).toBe('run') // back: its own mark, whatever the other one was asked for
   s.renderer.destroy()
 })

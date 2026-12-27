@@ -34,7 +34,6 @@ import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
-import type { PanelTab } from './registry.tsx'
 export type BarModel = {
   view: string
   renaming: string | null
@@ -80,13 +79,13 @@ export type BarActions = {
   dragPane?: (pane: string | null) => void // a tab dragged onto a group (layout/split.tsx dragTab)
   overTab?: (to: string, after: boolean) => void // a dragged pane over a tab (usePanes overTab)
   dropTab?: (to: string, after: boolean) => void // a dragged pane dropped beside a tab (usePanes dropTab)
-  phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: the right pane at Diff, Files or Run; the screen
+  phoneTab?: (x: Exclude<PhoneTab, 'chat'>) => void // a phone's head: Diff, the right pane's Details (the panel) or Run (the dock), the screen
   back?: () => void // a phone's head: back to the chat from the right pane
 }
 
 const WIDTHS = ['narrow', 'medium', 'full'] as const
 const WIDTH_ICON = { narrow: 'widthNarrow', medium: 'widthMedium', full: 'widthFull' } as const
-type PhoneTab = 'chat' | 'changes' | 'files' | 'run' | 'screen'
+type PhoneTab = 'chat' | 'changes' | 'panel' | 'run' | 'screen'
 // Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
 const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
   const added = changes.sum('added'),
@@ -95,8 +94,8 @@ const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
 }
 
 // A phone's head (phone.html .phead): the menu, the host's dot, the workspace and its host, its PR, its menu; then one
-// tab row: Chat (its sheet), Diff with the +/− lines, Files, Run, an open screen. The main area and the right pane share it.
-export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | undefined) => {
+// tab row: Chat (its sheet), Diff with the +/− lines, Details, Run, an open screen. The main area and the right pane share it.
+export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
   const { nav, wsRow, chats, cur, composing, chatsView, thePr } = m
   const { wsMenu, pickChat, newChat, phoneTab, back, closeTab } = a
   if (!wsRow) return null
@@ -117,7 +116,7 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | 
             title={hostSt(wsRow.host).word}
           />
           <span className="trunc">{wsLabel(wsRow.ws)}</span>
-          <span className="meta">{wsRow.host.name}</span>
+          <span className="meta trunc">{wsRow.host.name}</span>
         </span>
         {thePr && <PrBadge pr={thePr} />}
         <MenuButton
@@ -161,10 +160,10 @@ export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | 
           ) : null}
         </Tab>
         <Tab
-          on={on === 'files'}
-          onClick={() => phoneTab?.('files')}
+          on={on === 'panel'}
+          onClick={() => phoneTab?.('panel')}
         >
-          {t('panel.tab.files')}
+          {t('tab.details')}
         </Tab>
         <Tab
           on={on === 'run'}
@@ -203,7 +202,7 @@ export const mainBar = (m: BarModel, a: BarActions, row: ReactNode = tabRow(m, a
     return phoneHead(
       m,
       a,
-      activeTab?.changes ? 'changes' : activeTab?.file ? 'files' : activeTab?.screen ? 'screen' : 'chat',
+      activeTab?.changes ? 'changes' : activeTab?.file ? 'panel' : activeTab?.screen ? 'screen' : 'chat',
     )
   return (
     <>
