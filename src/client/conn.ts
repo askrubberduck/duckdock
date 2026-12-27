@@ -429,10 +429,11 @@ export function createClient(
       await rpc('tracker.answer', { id: a.id, ...r }).catch(() => {})
     }
 
-    // What this client has to send: the app layer (undefined: no readable file) and the Labs hostd acts on.
+    // What this client has to send: the app layer (undefined: no readable file) and the Labs hostd acts on (undefined: none set).
     const toSend = () => {
       const d = dock!(),
-        labs = sharedLabs(readLabs())
+        on = readLabs(),
+        labs = on && sharedLabs(on)
       return {
         d,
         labs,
@@ -450,7 +451,7 @@ export function createClient(
       set({ dockWait: on || undefined })
       emit({ type: 'hosts', host: name })
     }
-    // Both, whole, on each connect and change, with or without a readable dock.json; neither of a moved panel's copy (null). A hub's member gets neither: its hub
+    // Both, whole, on each connect and change, each if set here; neither of a moved panel's copy (null). A hub's member gets neither: its hub
     // sends them. dockError: the last push's failure, none when it went through.
     let dockError: string | undefined
     const syncDock = latest(async () => {
@@ -462,10 +463,12 @@ export function createClient(
       waits(sha)
       if (hubPlaced(state)) return
       let labsOk = true
-      const labsSent = rpc('settings.labs', labs).catch((e: unknown) => {
-        labsOk = false
-        log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`)
-      })
+      const labsSent =
+        labs
+        && rpc('settings.labs', labs).catch((e: unknown) => {
+          labsOk = false
+          log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`)
+        })
       // a missing or unparseable file wipes nothing
       if (!d) log?.(`${name}: no readable dock.json: app settings not sent`)
       else
