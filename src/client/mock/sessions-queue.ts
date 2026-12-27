@@ -79,8 +79,32 @@ export function createQueue(cx: Deps, c: Core, t: Turns, later: Later) {
     'session.queue': (host, p) => {
       const { s } = find(host, p.session)
       if (shelved(s)) throw new Error(`chat ${s.title} is archived; restore it first`)
-      const q = qOf(s.id).find((x) => x.id === p.id)
+      if (p.action === 'clear') {
+        clearQueue(host, s)
+        return {}
+      }
+      if (p.action === 'resume') {
+        if (pausedQueues.delete(s.id)) {
+          syncQueue(host, s)
+          drain(host, s)
+        }
+        return {}
+      }
+      const xs = qOf(s.id)
+      const idx = xs.findIndex((x) => x.id === p.id)
+      const q = xs[idx]
       if (!q) throw new HostError('stale', 'the queued message is gone')
+      if (p.action === 'up' || p.action === 'down') {
+        const j = idx + (p.action === 'up' ? -1 : 1)
+        const target = xs[j]
+        if (!target) return {}
+        if (delivering.get(s.id) === q.id || delivering.get(s.id) === target.id)
+          throw new HostError('busy', 'a queued message is on its way')
+        xs[idx] = target
+        xs[j] = q
+        syncQueue(host, s)
+        return {}
+      }
       if (p.action !== 'steer') {
         takeQueued(host, s, q.id)
         if (p.action === 'delete') return {}

@@ -241,8 +241,30 @@ export function createMessageQueue({
   // finds it gone and sends nothing.
   function queue(p: Params<'session.queue'>): Result<'session.queue'> | Promise<{}> {
     const s = liveSession(p.session)
-    const row = db.queued(s.id).find((x) => x.id === p.id)
+    if (p.action === 'clear') {
+      clear(s.id)
+      return {}
+    }
+    if (p.action === 'resume') {
+      if (paused.delete(s.id)) {
+        notify(s.id)
+        drain(s.id)
+      }
+      return {}
+    }
+    const rows = db.queued(s.id)
+    const idx = rows.findIndex((x) => x.id === p.id)
+    const row = rows[idx]
     if (!row) throw new HostError('stale', 'the queued message is gone')
+    if (p.action === 'up' || p.action === 'down') {
+      const dir = p.action === 'up' ? -1 : 1
+      const target = rows[idx + dir]
+      if (!target) return {}
+      if (delivering.get(s.id) === row.id || delivering.get(s.id) === target.id)
+        throw new HostError('busy', 'a queued message is on its way')
+      if (db.moveQueue(s.id, row.id, dir)) notify(s.id)
+      return {}
+    }
     if (p.action === 'steer') {
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
       if (!canSteerQueued({ agent: s.agent, status: sendStatus(s) }))

@@ -20,6 +20,8 @@ export interface OpenTerm extends TermPlace {
   n: number // its number in the place, the session name's
   ended?: boolean // its program ended with an error: the tab stays to be read, the terminal is gone
   opened: boolean // shown here once: mounted and attached; another of the host's list is its tab alone
+  run?: number // incremented on restart to remount Term
+  label?: string // human-set tab title
 }
 
 const DYING_MS = 5000
@@ -58,6 +60,7 @@ export function useTermList(
   }, [list, at?.host, at?.id, again])
   const rowOf = (x: OpenTerm) => (here(x) ? list?.find((y) => y.n === x.n) : undefined)
   const nameOf = (x: OpenTerm) => {
+    if (x.label) return x.label
     const l = rowOf(x)
     return l ? termLabel(list!, l) : t('tab.shell', { id: x.n })
   }
@@ -88,6 +91,14 @@ export function useTermList(
     end(x: OpenTerm) {
       setDying(id(x), Date.now() + DYING_MS)
       setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
+    },
+    restart(x: OpenTerm) {
+      setGone(id(x), null)
+      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: false, run: (y.run ?? 0) + 1 } : y)))
+    },
+    rename(x: OpenTerm, label: string) {
+      const nextLabel = label.trim() || undefined
+      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, label: nextLabel } : y)))
     },
     // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
     close(x: OpenTerm, exited = false) {

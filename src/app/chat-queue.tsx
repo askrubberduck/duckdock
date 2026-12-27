@@ -80,6 +80,32 @@ export function QueueStrip({
           <b>{`${t('queue.title')} · ${total}`}</b>{' '}
           <span className={`qm-hint${importantHint ? ' important warn' : ''}`}>· {hint}</span>
         </span>
+        {(paused || items.length > 1) && (
+          <span className="hstack gap-1 flex-none">
+            {paused && items.length > 0 && (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={disabled || delivering}
+                title={disabled ? offline : undefined}
+                onClick={() => onAct('', 'resume')}
+              >
+                {t('queue.resume')}
+              </button>
+            )}
+            {(items.length > 1 || (paused && items.length > 0)) && (
+              <button
+                type="button"
+                className="btn ghost sm danger"
+                disabled={disabled || delivering}
+                title={disabled ? offline : undefined}
+                onClick={() => onAct('', 'clear')}
+              >
+                {t('queue.clearAll')}
+              </button>
+            )}
+          </span>
+        )}
       </div>
       <div className="qm-list">
         {items.map((item, idx) => {
@@ -124,6 +150,22 @@ export function QueueStrip({
                 )}
               </span>
               <span className="hstack flex-none">
+                {items.length > 1 && (
+                  <>
+                    <IconButton
+                      icon="arrowUp"
+                      label={t('queue.moveUp')}
+                      disabled={off || idx === 0 || !!items[idx - 1]?.sending}
+                      onClick={() => onAct(item.id, 'up')}
+                    />
+                    <IconButton
+                      icon="arrowDown"
+                      label={t('queue.moveDown')}
+                      disabled={off || idx === items.length - 1 || !!items[idx + 1]?.sending}
+                      onClick={() => onAct(item.id, 'down')}
+                    />
+                  </>
+                )}
                 {canSteer && (
                   <button
                     type="button"

@@ -598,10 +598,10 @@ export function chatActs(deps: ChatDeps) {
     const r = deps.cur
     if (!r) return
     const k = r.key
-    if (action === 'delete')
+    if (action === 'delete' || action === 'clear')
       return deps.setDialog({
         k: 'confirm',
-        text: t('queue.deleteAsk'),
+        text: t(action === 'clear' ? 'queue.clearAsk' : 'queue.deleteAsk'),
         act: () => run(deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action })),
       })
     return run(

@@ -5597,4 +5597,13 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.retry.none': 'Нет неудавшегося хода для повтора',
   'log.copy': 'Скопировать лог',
   'filter.files': 'Фильтр файлов…',
+  'queue.moveUp': 'Переместить выше',
+  'queue.moveDown': 'Переместить ниже',
+  'queue.resume': 'Продолжить',
+  'queue.clearAll': 'Очистить все',
+  'queue.clearAsk': 'Удалить все сообщения из очереди?',
+  'term.ended': 'Терминал завершился',
+  'term.restart': 'Перезапустить',
+  'term.rename': 'Переименовать терминал',
+  'term.renamePrompt': 'Имя вкладки терминала (пустое сбрасывает):',
 }

@@ -304,11 +304,11 @@ export function chatActs(m: ChatActsModel) {
           if (await lost) notify(tn('queue.droppedAtts', await lost))
         }),
       )
-    // its delete asks first, over the queue's list: the list shows the queue as it is now
-    if (action !== 'delete') return void go()
+    // its delete/clear asks first, over the queue's list: the list shows the queue as it is now
+    if (action !== 'delete' && action !== 'clear') return void go()
     setPop((p) => ({
       k: 'choose',
-      text: t('queue.deleteAsk'),
+      text: t(action === 'clear' ? 'queue.clearAsk' : 'queue.deleteAsk'),
       at: Date.now(),
       opts: { y: () => (setPop((q) => q?.up ?? null), go()) },
       ...(p && { up: p }),

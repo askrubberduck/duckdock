@@ -101,7 +101,12 @@ export const SESSION_PARAMS = {
     images: images.optional(),
     files: files.optional(),
   }),
-  'session.queue': P({ ...rid, ...session, id: str, action: oneOf(['delete', 'edit', 'steer']) }),
+  'session.queue': P({
+    ...rid,
+    ...session,
+    id: str,
+    action: oneOf(['delete', 'edit', 'steer', 'up', 'down', 'resume', 'clear']),
+  }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
   'session.file': P({ ...session, id: str }), // files.read checks the name
   'session.shell': P({

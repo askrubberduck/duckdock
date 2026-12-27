@@ -112,6 +112,8 @@ export function useDock(
       if (tid) show(tid)
     },
     end: terminalsOf.end,
+    restart: terminalsOf.restart,
+    rename: terminalsOf.rename,
     nameOf: terminalsOf.nameOf,
     rowOf: terminalsOf.rowOf,
     close: terminalsOf.close,
