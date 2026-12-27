@@ -1,4 +1,4 @@
-import { AGENT_TRAITS, boxCheck } from '../agents.ts'
+import { AGENT_TRAITS, boxCheck, boxSet } from '../agents.ts'
 import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -165,7 +165,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.history && { history: true }),
         ...(link?.as && { as: link.as }),
         ...(link?.alone && { alone: true }),
-        ...((p.box?.host || p.box?.sandbox) && { box: p.box }),
+        ...(boxSet(p.box) && { box: p.box }),
       }) // send titles it
       mods().boxPicked(p.box)
       if (link?.alone) db.setFeedOff(id, true)

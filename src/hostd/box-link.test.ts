@@ -1,4 +1,5 @@
 // Commands on another host: the connection (box-link.ts, mux.ts) over real hostds, their bridges and sockets.
+import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -300,6 +301,82 @@ test.skipIf(!docker)(
       await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way back')
       expect(await open.run('cat a.txt')).toMatchObject({ output: '3\n' })
     } finally {
+      await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()
+    }
+  },
+  180_000,
+)
+
+// The breaks: a command that began on another host runs again here, or one that this host alone can run fails the chat.
+test.skipIf(!docker)(
+  '«Auto»: a heavy program goes to the host where it ends first, with its own exit code, and never twice',
+  async () => {
+    const was = process.env.PATH,
+      bin = await temp()
+    writeFileSync(join(bin, 'pytest'), '#!/bin/sh\necho "here $CI"; exit $(cat code)\n', { mode: 0o755 })
+    process.env.PATH = `${bin}:${was}`
+    // the same program there: it says what it got, and ends as the workspace's file tells it
+    const there = 'echo "there $CI"; echo err >&2; sleep $(cat nap); exit $(cat code)'
+    const at = '$HOME/.duckdock-tools/node_modules/.bin'
+    const setup = `mkdir -p ${at}; printf '#!/bin/sh\\n%s\\n' '${there}' >${at}/pytest; chmod +x ${at}/pytest`
+    const { server, mac, w, chat } = await chats({ code: '0\n', nap: '0\n' }, { image: 'alpine:3.23', setup })
+    await mac.c.call('settings.setHost', { patch: { box: { memory: 1, max: 2, battery: true } } })
+    await grant(mac, server.id, 'server')
+    await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
+    try {
+      const s = await chat({ box: { auto: [{ machine: mac.id, name: 'mac' }] } })
+      const env = join(server.home, 'hooks', `${s.id}.heavy/env.sh`)
+      const shell = async (cmd: string) => {
+        const p = Bun.spawn(['sh', '-c', `. '${env}'; ${cmd}`], {
+          ...{ cwd: w.dir, env: process.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+        })
+        const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()])
+        return { out, err, code: await p.exited }
+      }
+      // as if each run here took minutes and one there did not, however busy this machine is
+      const slow = (known = true) => {
+        const db = new Database(join(server.home, 'state.db'))
+        db.run("UPDATE heavy_runs SET ms = 600000 WHERE host = ''")
+        if (!known)
+          db.run(
+            `INSERT INTO heavy_runs (project, session, cmd, class, host, at, ms, code, crowd)
+             SELECT project, session, cmd, class, ?, at, 1000, 0, 1 FROM heavy_runs`,
+            [mac.id],
+          )
+        db.close()
+      }
+      const cmd = 'true && CI=1 pytest -q'
+      const home = { out: 'here 1\n', err: '', code: 0 }
+      expect(await shell(cmd)).toEqual(home)
+      slow(false)
+      expect(await shell(cmd)).toEqual(home) // nothing waits for the container
+      // docker refuses a list for a moment while a container comes or goes
+      const state = () =>
+        mac.c.call<BoxList>('box.list', {}).then(
+          (l) => l.boxes.map((b) => b.state).join(),
+          () => '',
+        )
+      await until(async () => (await state()) === 'idle', 90_000, 'the container')
+      slow()
+      expect(await shell(cmd)).toEqual({
+        out: 'there 1\n',
+        err: expect.stringMatching(/^duckdock: pytest -q ran on mac, \d+ s\nerr\n$/),
+        code: 0,
+      })
+      writeFileSync(join(w.dir, 'code'), '3\n')
+      const red = { ...home, code: 3 }
+      expect(await shell(cmd)).toEqual(red) // a failure there is tried here
+      slow()
+      expect(await shell(`${cmd} 2>&1 | tail -1; ${cmd}`)).toMatchObject({ out: 'err\nthere 1\n', code: 3 })
+      writeFileSync(join(w.dir, 'nap'), '60\n')
+      const lost = shell(cmd)
+      await until(async () => (await state()) === 'run', 20_000, 'the command')
+      await Bun.sleep(2000)
+      process.kill(Number(pids('server').at(-1)), 'SIGKILL')
+      expect(await lost).toMatchObject({ out: '', err: expect.stringContaining('does not run it again'), code: 1 })
+      expect(await shell(cmd)).toEqual(red) // out of reach: here
+    } finally {
+      process.env.PATH = was
       await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()
     }
   },

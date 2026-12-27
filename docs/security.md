@@ -186,6 +186,20 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
+"Auto" in a chat (`src/hostd/sessions-heavy.ts`):
+
+- It stands for the hosts that the human let in with that choice. The rules for another host apply to each of them.
+- A wrapper on the `PATH` of the agent's shell gives test and check programs to the chat's host. The agent's own
+  permissions apply first, because the shell starts the wrapper.
+- The chat's host decides what may leave. It takes the class of the program from its own list, never from the wrapper.
+  The wrapper has the token of its chat and no more.
+- Such a program runs in a container outside a sandbox: the project's files and `.env` go there without a question for
+  each command. A chat that only reads and a chat in plan mode send nothing.
+- The variables that the command line sets go too. Those that the shell had before it with the same value, paths, the
+  values of stored secrets and names that look secret stay. A program with a secret in its arguments stays too.
+- What the program writes to files stays there. The output comes back.
+- After the program starts on another host, duckdock never runs it again by itself if the connection ends.
+
 **Known limits:**
 
 - The agent stays on the host, with your files and logins.

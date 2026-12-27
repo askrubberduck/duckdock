@@ -7,6 +7,10 @@ import { bool, isStr, machineId, peerHost, rule } from './settings-schema.ts'
 
 // A container, by its owner's own word.
 const name = rule<string>('a name', (v) => isStr(v) && /^[\w][\w.-]{0,199}$/.test(v))
+const dir = rule<string>(
+  'an absolute path',
+  (v) => isStr(v) && /^\/[^\0]{1,4095}$/.test(v) && !v.split('/').includes('..'),
+)
 const one = { machine: machineId.optional(), name }
 export const BOX_PARAMS = {
   'box.join': P({ machine: machineId }),
@@ -28,16 +32,21 @@ export const BOX_PARAMS = {
       .optional(),
     fresh: bool.describe('true: begin with a new container, without what earlier commands left there').optional(),
   }),
+  'heavy.start': P({
+    ...token,
+    name: chars(1, 100),
+    args: z.array(z.string().max(100_000)).max(5000),
+    cwd: dir,
+    env: z.record(z.string(), z.string()),
+    merged: bool.optional(), // its stderr is its stdout
+  }),
+  'heavy.end': P({ ...token, id: chars(1, 100), code: z.number().int(), ms: z.number().min(0) }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 // The first line of a stream to the host that runs the commands (hostd/box-serve.ts): what the chat's host asks. The
 // names are its own: the other one gives each container and image a name that no other one has (hostd/box-docker.ts).
 const op = <O extends string, S extends z.ZodRawShape>(o: O, s: S) => P({ op: z.literal(o), ...s })
 const image = chars(1, 300),
-  dir = rule<string>(
-    'an absolute path',
-    (v) => isStr(v) && /^\/[^\0]{1,4095}$/.test(v) && !v.split('/').includes('..'),
-  ),
   size = z.number().int().min(0),
   part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size })
 const imageParts = P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) })

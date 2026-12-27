@@ -6,8 +6,8 @@ import { isObj } from '../settings-schema.ts'
 // name's) that a paired device may not write through a call that it may send.
 const FIELDS: Partial<Record<Method, string[]>> = {
   'group.put': ['env', 'mcp'],
-  'session.create': ['env', 'box.host'],
-  'session.configure': ['box.host'],
+  'session.create': ['env', 'box.host', 'box.auto'],
+  'session.configure': ['box.host', 'box.auto'],
   'settings.setLocal': ['patch.env'],
   'settings.setHost': [
     'patch.env',

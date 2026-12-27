@@ -48,6 +48,7 @@ export type BoxList = {
   limits: BoxLimits
   from: PeerHost[]
   boxes: BoxRow[]
+  auto?: true // its chats can be on «Auto»; absent: a hostd before 0.15.0
 }
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this

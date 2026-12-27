@@ -194,3 +194,10 @@ export function socketEnd(x: Socket) {
     kill: () => x.destroy(),
   }
 }
+
+// All of bytes, as they come, into file.
+export async function toFile(file: string, bytes: AsyncIterable<Uint8Array>) {
+  const w = Bun.file(file).writer()
+  for await (const b of bytes) (void w.write(b), await w.flush())
+  await w.end()
+}

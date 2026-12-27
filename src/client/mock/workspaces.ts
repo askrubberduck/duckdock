@@ -11,11 +11,7 @@ import { createPrs } from './prs.ts'
 import { createScripts } from './scripts.ts'
 import { DEMO_PRS, newPort, rid, workspace } from './seed.ts'
 import { createTransfer } from './transfer.ts'
-import { createRows, isWorktree, notArchived, ofTask } from './workspaces-core.ts'
-
-const noAgents = () => {
-  throw new Error('no agents in mock mode')
-}
+import { createRows, isWorktree, noAgents, notArchived, ofTask } from './workspaces-core.ts'
 
 export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const { H, ws, proj, emit } = cx

@@ -62,6 +62,7 @@ import { dockInput, knownDock, parse, quoted } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { MOCK_REMOTES } from './projects.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
+import { noAgents } from './workspaces-core.ts'
 
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
   const { proj, emit } = cx
@@ -323,6 +324,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       ),
       from: grants.get(host) ?? [],
       boxes: boxesOf(host),
+      auto: true,
     }),
     'box.stop': (host, p) => {
       for (const b of boxesOf(host))
@@ -336,9 +338,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       l.splice(0, l.length, ...l.filter((b) => b.name !== p.name || b.machine !== p.machine))
       return {}
     },
-    'box.run': () => {
-      throw new Error('no agents in mock mode')
-    },
+    'box.run': noAgents,
+    'heavy.start': noAgents,
+    'heavy.end': noAgents,
     'host.bootstrap': (host, p) => ({
       ...cx.call(host, 'host.info', {}),
       projects: p.chatsOnly ? [] : cx.call(host, 'project.list', {}),

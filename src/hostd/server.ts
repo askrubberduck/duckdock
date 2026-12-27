@@ -242,6 +242,7 @@ export async function startServer(
     relay.closed(s)
     member.closed(s)
     folders.closed(s)
+    sessions.heavyClosed(s)
     presence()
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
@@ -1174,6 +1175,8 @@ export async function startServer(
     }),
     ...folders.handlers,
     ...boxes.handlers,
+    'heavy.start': sessions.heavyStart,
+    'heavy.end': sessions.heavyEnd,
     ...folderHost.handlers,
     ...auto.handlers,
     ...botHandlers({ mail, talk: auto.talk }),

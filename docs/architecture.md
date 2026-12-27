@@ -123,6 +123,8 @@ flowchart LR
 ```
 
 - The container has no network of its own host. The chat's host makes each connection.
+- In a chat on "Auto", the agent uses its own shell. hostd times each test and check program. It runs the program on
+  another host if that is faster by the times of earlier runs, and here if not.
 - A sandbox is a stricter container, for code that you do not trust. See
   [Commands in containers](security.md#commands-in-containers).
 

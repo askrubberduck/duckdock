@@ -72,6 +72,7 @@ export function createBoxes<S>(o: {
         machine: o.machine(),
         hostname: hostname().replace(/\.(local|lan)$/, ''),
         from: get(),
+        auto: true,
         ...(await boxes.list(refresh)),
       }),
       'box.stop': async (p: Params<'box.stop'>) => (await boxes.stop(p.machine ?? OWN, p.name), {}),

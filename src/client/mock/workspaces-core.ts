@@ -4,6 +4,9 @@ import type { SessionId, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps } from './index.ts'
 
 // hostd's refusals of a workspace that is archived, one worktree of a task, or no worktree.
+export const noAgents = () => {
+  throw new Error('no agents in mock mode')
+}
 export const notArchived = (w: Workspace) => {
   if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
 }

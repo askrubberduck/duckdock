@@ -7,6 +7,7 @@ import {
   AGENT_TRAITS,
   agentSwitchCheck,
   boxCheck,
+  boxSet,
   keepWarmCheck,
   permissionCheck,
   planning,
@@ -41,6 +42,7 @@ import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
 import { readsOnly } from './db.ts'
 import { nativeCut } from './handoff.ts'
+import { makeShim } from './heavy-shim.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
@@ -223,7 +225,14 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           server.env.DUCKDOCK_MCP_TOKEN!,
           settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? ROUTE_MS + HOOK_MS : HOOK_MS,
         )
+      // «Auto»: wrappers of the heavy programs, first on the PATH of the agent's shell (heavy-shim.ts).
+      const env = { ...process.env, ...start.env }
+      const heavy =
+        server
+        && mods().boxWay(s) === 'auto'
+        && makeShim(shimDir(s.id), askWith(s.id, server.env.DUCKDOCK_MCP_TOKEN!), env)
       const plain = (l.opts = {
+        ...(heavy && { heavy }),
         ...(server && { mcp: server }),
         ...(servers && { servers }),
         ...(readsOnly(o) && { disallowedTools: READ_DENIED_TOOLS, readOnly: true }),
@@ -305,10 +314,12 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     hookFile = (id: SessionId) => join(hooks, `${id}.json`)
   const browserFile = (id: SessionId) => join(hooks, `${id}.browser`),
     askFile = (id: SessionId) => join(hooks, `${id}.open.json`),
-    mcpFile = (id: SessionId) => join(hooks, `${id}.mcp.json`)
+    mcpFile = (id: SessionId) => join(hooks, `${id}.mcp.json`),
+    shimDir = (id: SessionId) => join(hooks, `${id}.heavy`)
   const dropHook = (id: SessionId) => {
     natives.delete(id)
-    for (const f of [hookFile(id), browserFile(id), askFile(id), mcpFile(id)]) rmSync(f, { force: true })
+    for (const f of [hookFile(id), browserFile(id), askFile(id), mcpFile(id), shimDir(id)])
+      rmSync(f, { force: true, recursive: true })
   }
   {
     // hostd's start: the files of chats gone meanwhile
@@ -320,7 +331,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         return [] // none made yet
       }
     })()
-    for (const f of files) if (!ids.has(f.split('.')[0]!)) rmSync(join(hooks, f), { force: true })
+    for (const f of files) if (!ids.has(f.split('.')[0]!)) rmSync(join(hooks, f), { force: true, recursive: true })
   }
   // ms: how long the hook waits for hostd: a routed start (spawn.native duckdock) may ask a classifier first.
   function subagentHook(id: SessionId, token: string, ms: number) {
@@ -364,10 +375,14 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // A chat's BROWSER: one executable (a consumer may run BROWSER as one program: the node open package, an older
   // Python), a script that runs `duckdock open --ask <file>`. The token goes in that file, as the hook's: never in the
   // env of each process the agent starts, nor in argv. One path per chat; a start writes its token.
-  function browserCmd(id: SessionId, token: string) {
-    const script = browserFile(id)
+  function askWith(id: SessionId, token: string) {
     mkdirSync(hooks, { recursive: true, mode: 0o700 })
     writeFileSync(askFile(id), JSON.stringify({ token, home: cx.home }), { mode: 0o600 })
+    return askFile(id)
+  }
+  function browserCmd(id: SessionId, token: string) {
+    const script = browserFile(id)
+    askWith(id, token)
     writeFileSync(script, `#!/bin/sh\nexec ${[...self(), 'open', '--ask', askFile(id)].map(quoted).join(' ')} "$@"\n`, {
       mode: 0o700,
     })
@@ -614,14 +629,14 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
       boxCheck(s.agent, p.box)
       const opts = db.sessionOpts(s.id),
-        had = !!mods().boxFor(s)
-      if (p.box.host || p.box.sandbox) opts.box = p.box
+        had = mods().boxWay(s)
+      if (boxSet(p.box)) opts.box = p.box
       else delete opts.box
       db.setSessionOpts(s.id, opts)
       mods().boxPicked(opts.box)
       // The next command goes there. The tool itself comes and goes with the agent's start: before its next turn.
       const l = lives.get(s.id)
-      if (l?.adapter && !!mods().boxFor(s) !== had) l.restart = true
+      if (l?.adapter && mods().boxWay(s) !== had) l.restart = true
       broadcast('session', must(s.id))
       return must(s.id)
     }
