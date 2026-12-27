@@ -189,4 +189,19 @@ test("turn diff: a rebase onto a moved base counts the turn's own edits only", a
   expect(
     (await diffRefs(dir, 's-2-start', 's-2-end', async () => ['refs/heads/main'])).stat.map((d) => d.path),
   ).toEqual(['own2.txt'])
+  // merge commits land the turn's branch, then one older than the turn's start: only the turn's file counts
+  g('checkout', '-qb', 'work2')
+  o('checkout', '-qb', 'old', 'main~2')
+  moved('old.txt')
+  o('checkout', '-q', 'main')
+  await checkpoint(dir, 's-3-start', tmpdir())
+  writeFileSync(join(dir, 'own3.txt'), 'mine\n')
+  g('add', '.')
+  g('commit', '-qm', 'own3')
+  o('merge', '-q', '--no-ff', '--no-edit', 'work2')
+  o('merge', '-q', '--no-ff', '--no-edit', 'old')
+  g('merge', '-q', '--ff-only', 'main')
+  await checkpoint(dir, 's-3-end', tmpdir())
+  const third = await diffRefs(dir, 's-3-start', 's-3-end', async () => ['refs/heads/main'])
+  expect(third.stat.map((d) => d.path)).toEqual(['own3.txt'])
 })

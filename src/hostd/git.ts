@@ -390,7 +390,7 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
 }
 
 // The commits made in this worktree since checkpoint a, as HEAD's reflog names them: "<action>: <subject>". Its other
-// entries came from elsewhere (a checkout, a fast-forward, a rebase's start and finish).
+// entries came from elsewhere (a checkout, a fast-forward, a rebase's start, reset and finish).
 // shortcut: they last as long as the reflog (90 days, the worktree's life); store them at a turn's end if old turns matter.
 async function madeSince(dir: string, a: string) {
   const [from, log] = await Promise.all([
@@ -401,7 +401,8 @@ async function madeSince(dir: string, a: string) {
     (log ?? '').split('\n').flatMap((l) => {
       const [, sha, at, act = '', rest = ''] = /^(\w+) HEAD@\{(\d+)\} (.*?)(?:: (.*))?$/.exec(l) ?? []
       const made =
-        /^(commit|cherry-pick|revert|am)\b|\((?!start|finish|abort)[a-z]+\)$/.test(act)
+        (/^(commit|cherry-pick|revert|am)( \([a-z-]+\))?$/.test(act) && rest !== 'fast-forward')
+        || /\((?!start|reset|finish|abort)[a-z-]+\)$/.test(act)
         || rest.startsWith('Merge made by')
       return sha && made && Number(at) >= Number(from) ? [sha] : []
     }),
@@ -411,28 +412,35 @@ async function madeSince(dir: string, a: string) {
 // Checkpoint a (a ref) with what the base brought in until HEAD was hy (a rebase or merge onto a moved base): a diff from
 // it counts the turn's own edits only. A checkpoint's parent is HEAD when it was taken. base: the base branch's refs
 // here, asked only once HEAD moved; none, a base that did not move, or a conflict: a itself. A commit that the turn made
-// stays its own on the base branch too, made there or landed since (DD-253).
+// stays its own once the base has it (DD-253).
 // ponytail: a conflict counts the base's commits too, and so do those made on top of the turn's landed ones; resolve it by
 // hand only if it shows up.
 export async function pastBase(dir: string, a: string, hy: string | null, base: () => Promise<string[]>) {
   const hx = await tryGit(dir, ['rev-parse', '-q', '--verify', `${a}^`])
   const refs = hx && hy && hx !== hy ? await base() : []
-  if (!refs.length) return a
-  const [was, at] = await Promise.all([hx!, hy!].map((h) => tryGit(dir, ['merge-base', h, ...refs])))
-  if (!was || !at || was === at) return a
-  // The newest commit of the base without the turn's own under it: parents come first
-  const [own, log] = await Promise.all([
-    madeSince(dir, a),
-    tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--parents', at, `^${hx}`]),
-  ])
-  let now = log ? was : at
-  for (const l of log?.split('\n').filter(Boolean) ?? []) {
+  const at = refs.length ? await tryGit(dir, ['merge-base', hy!, ...refs]) : null
+  // parents come first
+  const log = at && (await tryGit(dir, ['rev-list', '--topo-order', '--reverse', '--parents', at, `^${hx}`]))
+  if (!log) return a
+  const own = await madeSince(dir, a)
+  const over = new Set<string>() // the turn's commits here and what is on top of them
+  const tips = new Set<string>() // the newest of the others: several, where a merge that joined them is over
+  for (const l of log.split('\n').filter(Boolean)) {
     const [c, ...parents] = l.split(' ')
-    if (own.has(c!) || parents.some((x) => own.has(x))) own.add(c!)
-    else now = c!
+    if (own.has(c!) || parents.some((x) => over.has(x))) over.add(c!)
+    else {
+      for (const x of parents) tips.delete(x)
+      tips.add(c!)
+    }
   }
-  if (was === now) return a
-  return (await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, a, now])) || a
+  let from = a
+  for (const tip of tips) {
+    const was = await tryGit(dir, ['merge-base', hx!, tip])
+    const tree = was && (await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, from, tip]))
+    if (!tree) return a
+    from = tree
+  }
+  return from
 }
 
 // Checkpoint from to checkpoint to, less what the base brought in between (pastBase).
