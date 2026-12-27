@@ -946,6 +946,23 @@ test("pr.rerun: gh run rerun by the check's job or run url, else each failed Act
   // run 11's unit started its new attempt and failed: its real state
   fixture(checks('2026-10-01T00:30:00Z'))
   expect((await states(true))[0]).toBe('fail')
+
+  // the listing says what the view says: a rerun pending in both, then a newer listing outdates the cached view
+  const one = (conclusion: string, startedAt?: string) => {
+    const statusCheckRollup = [run('unit', conclusion, 'https://github.com/o/r/actions/runs/11/job/22', startedAt)]
+    return { open: [ghPr(8, 'feat-b', 'main', { statusCheckRollup })], view: { 8: { body: '', statusCheckRollup } } }
+  }
+  const listed = async (refresh?: boolean) =>
+    (await call<Result<'pr.list'>>('pr.list', { project: p.id, refresh })).prs.map((x) => x.checks)
+  fixture(one('FAILURE'))
+  expect(await listed(true)).toEqual(['fail'])
+  await call('pr.rerun', { project: p.id, number: 8 })
+  expect(await states()).toEqual(['pending'])
+  expect(await listed()).toEqual(['pending'])
+  expect(await listed(true)).toEqual(['pending']) // gh still lists the old attempt
+  fixture(one('SUCCESS', '2026-10-01T00:30:00Z'))
+  expect(await listed(true)).toEqual(['pass'])
+  expect(await states()).toEqual(['pass'])
 })
 
 test("workspace.diff base: vs where HEAD left a stack's lower branch or the default branch; uncommitted work counts", async () => {

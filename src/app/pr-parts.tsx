@@ -20,11 +20,10 @@ import {
 } from '../client/prs.ts'
 import { useGitBusy } from '../client/scope.ts'
 import { stopSync, syncKey, syncPlace, useStackSync } from '../client/stack-sync.ts'
-import { wsLabel } from '../client/store.ts'
+import { loadPrView, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
-  checksSum,
   type PrDetail,
   type ProjectId,
   type PullRequest,
@@ -100,13 +99,11 @@ export function prMain(
 export function PrAction({
   pr,
   m,
-  sum,
   acts,
   long,
 }: {
   pr: PullRequest
   m: PrMain
-  sum: PullRequest['checks']
   acts: Pick<PrActs, 'ready' | 'merge' | 'mergeStack' | 'archive' | 'forge'>
   long?: boolean
 }) {
@@ -125,7 +122,7 @@ export function PrAction({
   const why = m.hold ? holdWords(m.hold, true) : m.why && t(`pr.why.${m.why}`)
   return (
     <button
-      className={`btn sm${m.act === 'merge' && !why && sum !== 'pending' ? ' solid' : ''}`}
+      className={`btn sm${m.act === 'merge' && !why && pr.checks !== 'pending' ? ' solid' : ''}`}
       disabled={!!why}
       title={why || full}
       onClick={() =>
@@ -416,7 +413,7 @@ function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: Pu
 }
 
 // The PR's status in one line (the panel's head, the PR tab's merge box): an icon (spin: a spinner), its role
-// class, the words. sum: the checks as the view read them; failed: how many failed.
+// class, the words. failed: how many checks failed.
 const STATUS_ICON: Record<PrStatus, IconName | 'spin'> = {
   draft: 'pullRequest',
   merged: 'gitMerge',
@@ -429,14 +426,10 @@ const STATUS_ICON: Record<PrStatus, IconName | 'spin'> = {
   blocked: 'minus',
   ready: 'check',
 }
-export function prVerdict(pr: PullRequest, sum: PullRequest['checks'], failed: number) {
-  const p = { ...pr, checks: sum },
-    s = prStatus(p)
-  return [STATUS_ICON[s], PR_STATUS_ROLE[s], prWords(p, failed)] as const
+export function prVerdict(pr: PullRequest, failed: number) {
+  const s = prStatus(pr)
+  return [STATUS_ICON[s], PR_STATUS_ROLE[s], prWords(pr, failed)] as const
 }
-
-// The checks in one word: once read, the view's own decide (a rerun's running one), not the list's older summary.
-export const viewSum = (pr: PullRequest, v: PrDetail | null) => (v && !v.error ? checksSum(v.checks) : pr.checks)
 
 // The PR's view, read again on a tick, a retry (again), a refresh (past hostd's cache) or a list row that moved (its
 // checks, its update). The shown view stays while it reads again: the tab keeps its scroll.
@@ -457,9 +450,7 @@ export function usePrView(
       const force = retried.current !== fresh || hard.current !== acts.hard
       hard.current = acts.hard
       retried.current = fresh
-      return pr && project
-        ? client.call(host, 'pr.view', { project, number: pr.number, ...(force && { refresh: true }) })
-        : Promise.resolve(null)
+      return pr && project ? loadPrView(client, host, project, pr.number, force) : Promise.resolve(null)
     },
     // nothing to read: a tick reads nothing again
     [host, project, pr?.number, pr && tick, fresh, pr && acts.hard, pr?.checks, pr?.updatedAt, scope],

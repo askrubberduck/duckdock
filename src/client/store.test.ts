@@ -23,6 +23,7 @@ import {
   waitingAfter,
   waits,
   loadPrs,
+  loadPrView,
   loadTickets,
   connect,
   lastActive,
@@ -750,6 +751,25 @@ test('loadPrs: a listing answering after a newer request is dropped, so a refres
   replies[0]!(list(true)) // the poll begun before it, late
   await old
   expect((peekPrs('h', asProjectId('p'))!.prs[0] as { draft: boolean }).draft).toBe(false)
+})
+
+test("loadPrView: a view whose checks differ reads the listing again, so a PR's badge and its panel agree", async () => {
+  let checks = 'pass'
+  const asked: string[] = []
+  const client = {
+    call: async (_: string, m: string) => {
+      asked.push(m)
+      if (m === 'pr.list') return { prs: [{ number: 1, state: 'open', checks }], fetchedAt: 0 }
+      return { checks: [{ name: 'ci', state: 'pending' }] }
+    },
+  } as unknown as Client
+  const p = asProjectId('p-view')
+  await loadPrs(client, 'h', p)
+  checks = 'pending' // hostd's listing after the view
+  await loadPrView(client, 'h', p, 1)
+  await until(() => peekPrs('h', p)!.prs[0]!.checks === 'pending')
+  await loadPrView(client, 'h', p, 1) // they agree: no third listing
+  expect(asked).toEqual(['pr.list', 'pr.view', 'pr.list', 'pr.view'])
 })
 
 test('loadTickets: a listing answering after a newer request is dropped, so a filter change is never undone', async () => {

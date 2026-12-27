@@ -10,7 +10,7 @@ import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { offLab } from '../../client/slash.ts'
 import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
-import { removeProjectText, removeWsText, msg, wsLabel, state, key, tilde } from '../../client/store.ts'
+import { loadPrView, removeProjectText, removeWsText, msg, wsLabel, state, key, tilde } from '../../client/store.ts'
 import { moveTargets } from '../../client/task-folder.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -345,7 +345,7 @@ export function useWsOps(m: WsOpsModel) {
     const got = (x: { v?: Result<'pr.view'>; err?: string }) => setPrView((p) => (p?.for === f ? { ...p, ...x } : p))
     setPrView({ for: f, n: pr.number })
     setPop({ k: 'menu', kind: 'checks', q: '', idx: 0 })
-    call(at.h.name, 'pr.view', { project: w.projectId, number: pr.number }).then(
+    loadPrView({ call }, at.h.name, w.projectId, pr.number).then(
       (v) => got({ v }),
       (e) => got({ err: msg(e) }),
     )

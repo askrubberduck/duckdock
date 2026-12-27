@@ -50,7 +50,6 @@ const head = (stack: PullRequest[], at: number, st?: Partial<WorkspaceStatus>) =
       host="local"
       ws={ws}
       pr={stack[at]}
-      sum={stack[at]!.checks}
       failed={0}
       stack={stack}
       st={st as WorkspaceStatus}

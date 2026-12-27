@@ -19,7 +19,7 @@ import { PrHead } from './panel-pr.tsx'
 import { TaskBack, TaskHead, type TaskPanel } from './panel-task.tsx'
 import type { TicketView } from './panel-ticket.tsx'
 import { PANEL_ORDER, panelPanes, type PanelTab } from './panes/registry.tsx'
-import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
+import { type PrActs, usePrView } from './pr-parts.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -136,7 +136,7 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
 export type PanelView = NonNullable<ReturnType<typeof usePanel>>
 
 // The right column's head: the PR's, a task's or the way back to it from one repository, over its groups (layout/main-area.tsx).
-export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed, st, task }: PanelView) => (
+export const panelHead = ({ host, ws, pr, thePr, stack, branch, failed, st, task }: PanelView) => (
   <LinkHost.Provider value={host}>
     {task?.at && (
       <TaskBack
@@ -151,7 +151,6 @@ export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed, st, t
         host={host}
         ws={ws}
         pr={thePr}
-        sum={thePr ? viewSum(thePr, v) : null}
         failed={failed}
         stack={stack}
         st={st}

@@ -3,6 +3,7 @@
 // the host env (GH_TOKEN may be a secret).
 import { flights, ttlCache } from '../cache.ts'
 import {
+  checksSum,
   forgeCan,
   FORGES,
   HostError,
@@ -44,8 +45,11 @@ export function createPrs(o: {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const hit = prCache.peek(proj.id) // live by fetchedAt, against today's limits
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
-    return prRuns.run(proj.id, () => {
+    // one under way (a refresh) is newer than the cached one: join it
+    if (hit && !p.refresh && !prRuns.has(proj.id) && Date.now() - hit.fetchedAt < limits.prsTtl)
+      return withViews(proj.id, hit)
+    const run = prRuns.run(proj.id, () => {
+      const fetchedAt = Date.now() // its start: a check may end while it reads
       const g = gen(proj.id)
       let secrets: Record<string, string> = {}
       return (async () => {
@@ -60,15 +64,33 @@ export function createPrs(o: {
             sessions
               .autoArchive(proj.id, prs)
               .catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`))
-            return { prs, fetchedAt: Date.now() }
+            return { prs, fetchedAt }
           },
           (e) => {
-            return { prs: [], error: failure(e, secrets), fetchedAt: Date.now() }
+            return { prs: [], error: failure(e, secrets), fetchedAt }
           },
         )
         .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
     })
+    return run.then((r) => withViews(proj.id, r))
   }
+  // A listing whose open PRs' checks agree with their cached views: the later read decides, so a PR has one status
+  // everywhere. A view with the same checks adds pr.rerun's pending ones. A view that the listing outdates is dropped, at
+  // the latest prsTtl after it. The view stands till then where the listing knows less: a forge that lists no checks
+  // (null), or a PR of more than 100 (gh pr list reads the first 100).
+  const withViews = (id: ProjectId, r: Prs): Prs => ({
+    ...r,
+    prs: r.prs.map((x) => {
+      const k = `${id}#${x.number}`,
+        v = x.state === 'open' ? viewCache.peek(k) : undefined
+      if (!v || v.error) return x
+      const age = r.fetchedAt - v.fetchedAt,
+        less = x.checks === null || v.checks.length > 100
+      const old = age > 0 && (age >= limits.prsTtl || (!less && x.checks !== checksSum(v.checks)))
+      if (old) return (viewCache.delete(k), x)
+      return { ...x, checks: checksSum(rerunning(k, v).checks) }
+    }),
+  })
 
   // pr.view: per project and PR, cached as pr.list (the UIs ask on open and on refresh).
   type View = Result<'pr.view'>
@@ -93,13 +115,14 @@ export function createPrs(o: {
     const hit = viewCache.peek(k) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return rerunning(k, hit)
     const run = viewRuns.run(k, () => {
+      const fetchedAt = Date.now()
       const h = settings.hostEnv()
       const g = gen(proj.id)
       const { f, cx } = on(proj, h.env)
       return f
         .view(cx, p.number)
         .then(
-          (v) => ({ ...v, fetchedAt: Date.now() }),
+          (v) => ({ ...v, fetchedAt }),
           (e): View => ({
             title: '',
             author: '',
@@ -114,7 +137,7 @@ export function createPrs(o: {
             files: [],
             viewer: '',
             error: failure(e, h.secrets),
-            fetchedAt: Date.now(),
+            fetchedAt,
           }),
         )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))

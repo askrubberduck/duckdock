@@ -15,7 +15,7 @@ import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, type NoteEdit, Write } from './pr-activity.tsx'
 import { Checks, ChecksMeta } from './pr-checks.tsx'
-import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
+import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -61,7 +61,6 @@ export function PrFull({
       (ok) => ok && (setDraft(''), act('pr.close', {})),
     )
   const checks = v?.checks ?? []
-  const sum = viewSum(pr, v)
   const ok = !!v && !v.error
   const failed = checks.filter((c) => c.state === 'fail')
   const approved = v?.reviewers.filter((r) => r.state === 'approved') ?? []
@@ -86,7 +85,6 @@ export function PrFull({
         v={v}
         host={host}
         ws={ws}
-        sum={sum}
         stack={stack}
         acts={acts}
         act={act}
@@ -147,7 +145,6 @@ export function PrFull({
               <MergeBox
                 pr={pr}
                 v={v}
-                sum={sum}
                 acts={acts}
                 act={act}
               />
@@ -246,7 +243,6 @@ function Head({
   v,
   host,
   ws,
-  sum,
   stack,
   acts,
   act,
@@ -258,7 +254,6 @@ function Head({
   v: PrDetail | null
   host: string
   ws: Workspace
-  sum: PullRequest['checks']
   stack: PullRequest[] | null
   acts: PrActs
   act: Do
@@ -298,8 +293,7 @@ function Head({
       <span className="hstack flex-none">
         <PrAction
           pr={pr}
-          m={prMain({ ...pr, checks: sum }, ws, stack)}
-          sum={sum}
+          m={prMain(pr, ws, stack)}
           acts={acts}
           long
         />
@@ -350,20 +344,8 @@ function Head({
 }
 
 // The verdict (Update branch when the base moved on), in one row; the main action is in the bar.
-function MergeBox({
-  pr,
-  v,
-  sum,
-  acts,
-  act,
-}: {
-  pr: PullRequest
-  v: PrDetail
-  sum: PullRequest['checks']
-  acts: PrActs
-  act: Do
-}) {
-  const [icon, role, words] = prVerdict(pr, sum, v.checks.filter((c) => c.state === 'fail').length)
+function MergeBox({ pr, v, acts, act }: { pr: PullRequest; v: PrDetail; acts: PrActs; act: Do }) {
+  const [icon, role, words] = prVerdict(pr, v.checks.filter((c) => c.state === 'fail').length)
   return (
     <div className="info-strip">
       <span className="hstack gap-2">

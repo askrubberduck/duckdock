@@ -15,13 +15,12 @@ import { SplitAction } from './ui/ui.tsx'
 
 // The PR in one row (pr-panel.html): its number (opens its tab; the arrow: the forge) and the verdict in words at the
 // left, the main action and ⋯ at the right. ⋯: the forge, refresh, a stack's sync. Under it, the stack's block (pr-stack.html); a
-// layer below that holds the stack's merge gives the words. sum, failed: the checks' (viewSum). No PR: the branch, so
+// layer below that holds the stack's merge gives the words. failed: how many checks failed. No PR: the branch, so
 // the tabs under it never move.
 export function PrHead({
   host,
   ws,
   pr,
-  sum,
   failed,
   stack,
   st,
@@ -32,7 +31,6 @@ export function PrHead({
   host: string
   ws: Workspace
   pr?: PullRequest
-  sum: PullRequest['checks']
   failed: number
   stack: PullRequest[] | null
   st?: WorkspaceStatus | null // the workspace's: a rebase under way shows in the stack block
@@ -55,8 +53,8 @@ export function PrHead({
         ) : null}
       </div>
     )
-  const m = prMain({ ...pr, checks: sum }, ws, stack),
-    [, own, ownWords] = prVerdict(pr, sum, failed),
+  const m = prMain(pr, ws, stack),
+    [, own, ownWords] = prVerdict(pr, failed),
     role = m.hold ? (m.hold.why === 'behind' ? 'gh-attention' : prRole(m.hold.pr)) : own,
     words = m.hold ? holdWords(m.hold) : ownWords,
     openGh = (p: PullRequest) => links.git(p.url, host)
@@ -85,7 +83,6 @@ export function PrHead({
         <PrAction
           pr={pr}
           m={m}
-          sum={sum}
           acts={acts}
         />
         <MenuButton
