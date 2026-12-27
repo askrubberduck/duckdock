@@ -563,7 +563,7 @@ test('a refusal reaches the app as one (ws.ts), any other error as sent', async 
 
 test('one host that never answers factory.counts does not stop pushes of the others', async () => {
   const host = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }) as HostState
-  const list = { items: [item({ ...stand('proposed') })], decisions: [], lessons: [], projects: {} }
+  const list = { items: [item({ ...stand('proposed') })], decisions: [], causes: [], projects: {} }
   const client = {
     hosts: () => [host('hung'), host('mac')],
     call: (h: string) =>

@@ -110,6 +110,58 @@ button.tok {
   white-space: pre-wrap;
   margin: var(--sp-2) 0 0;
 }
+/* the last tasks that a review judged, a mark each: failed for the card's cause, for another one, passed */
+.trail,
+.trail-key,
+.trail-key > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.trail-key {
+  gap: var(--sp-3);
+}
+.trail-key > span {
+  gap: var(--sp-1);
+}
+:is(.trail, .trail-key) i {
+  flex: none;
+  width: 9px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+}
+.trail-key i {
+  width: 7px;
+  height: 12px;
+}
+:is(.trail, .trail-key) i[data-mark="other"] {
+  background: var(--border-strong);
+}
+:is(.trail, .trail-key) i[data-mark="cause"] {
+  border-color: var(--err);
+  background: var(--err);
+}
+.fac-fails {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fac-fails > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.fac-fails > li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.fac-fails .link {
+  text-align: left;
+  font-weight: 600;
+  white-space: normal;
+}
 /* a ticket that needs nothing: its title and cost, then what happens */
 .fac-rows {
   list-style: none;

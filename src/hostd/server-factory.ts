@@ -44,5 +44,6 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.providerResume': line.providerResume,
     'factory.lessons': line.lessons,
     'factory.lesson': line.lesson,
+    'factory.cause': line.cause,
   } satisfies Partial<Handlers>
 }

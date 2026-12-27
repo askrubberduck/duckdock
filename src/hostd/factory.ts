@@ -25,7 +25,7 @@ import {
   type AgentKind,
   type AgentUsage,
   type FactoryItem,
-  type FactoryLesson,
+  type FactoryCause,
   type FactoryNext,
   type FactoryNote,
   type FactoryRelease,
@@ -58,6 +58,7 @@ import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
 import { createAnswers } from './factory-answers.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
+import { createCauses } from './factory-causes.ts'
 import { createChats } from './factory-chats.ts'
 import { createCut } from './factory-cut.ts'
 import { createEngine } from './factory-engine.ts'
@@ -71,6 +72,7 @@ import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
+import type { Failed } from './factory-policy-causes.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createSeats } from './factory-seats.ts'
@@ -86,7 +88,7 @@ import {
   type Due,
   type ItemPatch,
   type ItemRow,
-  type LessonRow,
+  type CauseRow,
   type Out,
   type RunRow,
 } from './factory-store.ts'
@@ -255,9 +257,12 @@ export type Ctx = Deps & {
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
+  putMade(project: ProjectId, from: string, prompt: string): string
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
+  // factory-foreman.ts: whether its dollars of the day are used, with more, at a share of them.
+  spent(project: ProjectId, more?: number, share?: number): boolean
   // factory-journal.ts: the journal, the week cap's count.
   weekSpent(project: ProjectId): number
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
@@ -287,14 +292,15 @@ export type Ctx = Deps & {
   lessonsBlock(project: ProjectId): string
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
   indexEnd(r: ItemRow | RunRow, to: string, reason: string | null): void
-  lessonFrom(
+  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
+  // factory-causes.ts: why reviews fail, and the change proposed against a repeated cause.
+  causeOf(
     r: ItemRow | RunRow,
     what: string,
-    facts: string,
+    facts: { failed: Failed[]; notes: string },
     stat: { dir?: string; args: string[] } | null,
   ): Promise<void>
-  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
-  lessonOf(l: LessonRow): FactoryLesson
+  causeView(c: CauseRow): FactoryCause
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
@@ -536,6 +542,7 @@ export function createFactory({
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps)
+  const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
@@ -565,6 +572,7 @@ export function createFactory({
     ...ct,
     ...mg,
     ...ls,
+    ...cs,
     ...m,
     ...fm,
   }
@@ -626,6 +634,7 @@ export function createFactory({
     ...release,
     ...cut,
     ...lessons,
+    ...causes,
     ...foreman,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.

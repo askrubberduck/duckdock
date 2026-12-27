@@ -26,7 +26,26 @@ export function AskForeman({
   label?: string
   draft?: string // whose words they are: a draft to one never goes to another
 }) {
-  const k = draftKey(i, draft)
+  return (
+    <OwnWords
+      k={draftKey(i, draft)}
+      label={label}
+      ask={ask}
+    />
+  )
+}
+// The human's own words, one line; k: whose draft it is; wait: what the send waits for, said while it runs.
+export function OwnWords({
+  k,
+  label,
+  ask,
+  wait,
+}: {
+  k: string
+  label: string
+  ask: (text: string) => Promise<unknown>
+  wait?: string
+}) {
   const [text, setText] = useState(() => keptAnswer(k)?.typed[0] ?? ''),
     [busy, setBusy] = useState(false)
   useKeepAnswer(k, () => (text ? { i: 0, picked: [], typed: [text] } : null))
@@ -59,6 +78,7 @@ export function AskForeman({
       >
         {t('foreman.send')}
       </button>
+      {busy && wait && <span className="meta">{wait}</span>}
     </form>
   )
 }

@@ -1,7 +1,18 @@
 // The foreman's feed under its questions, for the app and the TUI: the tickets that go on without the human, in plain
 // words, and those that got done today. No codes, no keys.
-import { t } from '../i18n/index.ts'
-import { baseOf, isReviewFail, needOf, needsHuman, perKind, placeOf, waitOf, type FactoryItem } from '../protocol.ts'
+import { locale, t } from '../i18n/index.ts'
+import {
+  baseOf,
+  type CauseMark,
+  type FactoryCause,
+  type FactoryItem,
+  isReviewFail,
+  needOf,
+  needsHuman,
+  perKind,
+  placeOf,
+  waitOf,
+} from '../protocol.ts'
 import type { ScreenOther, ScreenTok } from './factory-screen.ts'
 import { foremanOf } from './foreman.ts'
 import { titleOf, trimDollars } from './lane.ts'
@@ -38,7 +49,23 @@ export function feedQuestion(i: FactoryItem): string {
 }
 export const signoffQuestion = (tag: string) => t('factory.feed.q.signoff', { tag })
 export const otherQuestion = (e: Pick<ScreenOther, 'what' | 'q'>) =>
-  e.what === 'lesson' ? t('factory.feed.q.lesson') : e.what === 'approval' ? t('factory.feed.q.approval') : e.q
+  e.what === 'approval' ? t('factory.feed.q.approval') : e.q
+
+// A repeated cause's card (FactoryCause), for the app and the TUI: how many of the last tasks failed for it.
+export function causeCount(c: Pick<FactoryCause, 'trail'>) {
+  const of = (marks: readonly CauseMark[]) => ({ k: marks.filter((m) => m === 'cause').length, n: marks.length })
+  const { k, n } = of(c.trail.before)
+  if (!c.trail.after) return t('factory.cause.last', { k, n })
+  const x = of(c.trail.after)
+  return t('factory.cause.again', { k, n, k2: x.k, n2: x.n })
+}
+// What stands against it since when, if it came back.
+export const causeSince = (c: Pick<FactoryCause, 'was' | 'landed'>) =>
+  c.was && c.landed
+    ? t(`factory.cause.since.${c.was}`, {
+        date: new Date(c.landed).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }),
+      })
+    : ''
 
 export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string }
 

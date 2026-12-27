@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import {
   repoKey,
   type FactoryItem,
-  type FactoryLesson,
+  type FactoryCause,
   type Project,
   type ProjectId,
   type Result,
@@ -88,14 +88,14 @@ export const signoffText = (p: Pick<ScreenProject, 'releases' | 'signoff'>) =>
 // its name; q: its question.
 export type ScreenOther = { k: string; host: string; project: ProjectId; name: string; key: string; q: string } & (
   | { what: 'settings' }
-  | { what: 'lesson'; lesson: FactoryLesson }
+  | { what: 'cause'; cause: FactoryCause }
   | { what: 'approval'; chat: ScreenChat }
 )
 
 // A host's list cut to one project, as owedOf takes it.
 const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
   items: r.items.filter((i) => i.project === id),
-  lessons: r.lessons.filter((l) => l.project === id),
+  causes: r.causes.filter((c) => c.project === id),
   projects: r.projects[id] ? { [id]: r.projects[id] } : {},
 })
 
@@ -155,9 +155,9 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
         const id = c.workspace.projectId
         return { ...at(id), what: 'approval', k: `${host}/${id}/chat/${c.id}`, q: c.title, chat: c }
       }),
-      ...x.lessons.map((l): ScreenOther => {
-        const q = t('factory.lessonFrom', { key: l.source.key })
-        return { ...at(l.project), what: 'lesson', k: `${host}/L${l.id}`, key: `L${l.id}`, q, lesson: l }
+      ...x.causes.map((c): ScreenOther => {
+        const k = `${host}/${c.project}/cause/${c.id}`
+        return { ...at(c.project), key: c.name, what: 'cause', k, q: c.question, cause: c }
       }),
       ...x.settings.map((id): ScreenOther => {
         const q = t('factory.settingsBroken', { error: r.projects[id]!.settingsError! })

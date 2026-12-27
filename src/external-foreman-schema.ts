@@ -6,6 +6,19 @@ import { str as s } from './settings-schema.ts'
 
 // What the foreman's model writes for a ticket that lacks it (hostd/factory-foreman.ts): its kind and its criteria.
 export const foremanSpec = obj({ kind: s, criteria: z.array(s) })
+// Why a review failed (hostd/factory-causes.ts): each cause, a known one's id or a new name, and the criterion that shows it.
+export const causeNames = obj({
+  causes: z.array(obj({ id: n.nullish(), name: s.nullish(), criterion: s, what: s })),
+})
+// The change that stops a repeated cause, and the task that makes it. none: no change does.
+export const causeFix = obj({
+  form: z.enum(['check', 'rule', 'none']),
+  question: s.nullish(),
+  change: s.nullish(),
+  title: s.nullish(),
+  task: s.nullish(),
+  criteria: z.array(s).nullish(),
+})
 // The foreman model's answer (hostd/factory-foreman.ts): what it advises, why, the numbers of the facts it rests on; the
 // criterion to change (its id) and the new text; its answer to the
 // human, when they said something. question, label, other: the same as one plain question with two answers (Advice.say);

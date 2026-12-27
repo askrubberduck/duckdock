@@ -5,6 +5,7 @@ import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
   FactoryItem,
+  FactoryCause,
   FactoryLesson,
   FactoryLog,
   FactoryMetrics,
@@ -54,8 +55,8 @@ export interface FactoryMethods {
   // now, with kind busy (the hub asks again). Only the hub's connection, with its epoch (hub.join).
   'factory.release': FactoryItem
   // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
-  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. lessons: those
-  // proposed (the human's to approve). providers: the host's out ones. A fact of one project goes into LineProject, one
+  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. causes: those
+  // proposed (the human's to answer). providers: the host's out ones. A fact of one project goes into LineProject, one
   // of the host into host: the factory notification (server.ts factorySeen) then sees it.
   'factory.list': {
     items: FactoryItem[]
@@ -63,7 +64,7 @@ export interface FactoryMethods {
     host: { wip: number | null; next: FactoryNext }
     log: FactoryLog[]
     events: FactoryEvent[]
-    lessons: FactoryLesson[]
+    causes: FactoryCause[]
     providers: ProviderOut[]
   }
   // factory.list cut to what its counts read (FactoryCounted): no log, events or verdicts. The closed Factory's
@@ -147,8 +148,11 @@ export interface FactoryMethods {
   'factory.decisions': FactoryDecision[]
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
-  // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
-  // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
+  // The project's lessons (FactoryLesson), newest first. lesson: the human retires an active one. Never an agent's.
   'factory.lessons': FactoryLesson[]
   'factory.lesson': FactoryLesson
+  // The human's answer to a proposed cause (FactoryCause), on the text that they read (at: its updatedAt; changed since:
+  // kind stale). make: its task goes on the line, key; decline: asked again once two more tasks fail for it; ask: worded
+  // again by the human's words (text). Never an agent's.
+  'factory.cause': { key?: string }
 }

@@ -58,6 +58,7 @@ import type {
   ActId,
   FactoryAct,
   FactoryWhy,
+  FactoryCause,
   FactoryCounted,
   FactoryDecision,
   FactoryEvent,
@@ -99,6 +100,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fDecisions: FactoryDecision[] = [],
     fLessons: FactoryLesson[] = [],
+    fCauses: FactoryCause[] = [],
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
   const weekOf = (p: ProjectId) =>
@@ -157,7 +159,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       line: stepsIn(i),
     })
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fLessons, fTalk)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fLessons, fCauses, fTalk)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -221,6 +223,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     if (verdict === 'drop' && i.own) i.own = i.own.filter((x) => x.id !== d.criterion)
     Object.assign(i, { dispute: null, updatedAt: Date.now() })
   }
+  const fpNext = () => `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
   // The gate's fields that go with a verdict.
   const gateKind = (i: LineItem, a: { kind?: string; blockedBy?: string[] }) => {
     if ((a.kind || a.blockedBy) && !i.key.startsWith('FP-'))
@@ -290,7 +293,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${i.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
         )
-      const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
+      const key = fpNext()
       fItems.push({
         ...i,
         key,
@@ -426,7 +429,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               ? 'full'
               : 'empty',
         },
-        lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
+        causes: fCauses.filter((c) => ids.includes(c.project)),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         projects: Object.fromEntries(
           all.map((id): [ProjectId, LineProject] => {
@@ -907,15 +910,43 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'factory.lessons': (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
-    'factory.lesson': (host, p) => {
+    'factory.lesson': (_, p) => {
       const l = fLessons.find((x) => x.id === p.id && x.project === p.project)
-      if (!l || l.state !== (p.verdict === 'retire' ? 'active' : 'proposed'))
-        throw new Error(`no lesson ${p.id} to ${p.verdict}`)
-      return Object.assign(l, {
-        state: p.verdict === 'approve' ? 'active' : 'retired',
-        ...(p.text?.trim() && { text: p.text.trim() }),
-        updatedAt: Date.now(),
+      if (l?.state !== 'active') throw new Error(`no active lesson ${p.id}`)
+      return Object.assign(l, { state: 'retired' as const, updatedAt: Date.now() })
+    },
+    'factory.cause': (_, p) => {
+      const n = fCauses.findIndex((x) => x.id === p.id && x.project === p.project),
+        c = fCauses[n]
+      if (!c || c.updatedAt !== p.at) throw new HostError('stale', 'this proposal is answered or has changed')
+      if (p.do === 'ask') {
+        // hostd's model words it again; the demo has none and shows the human's words
+        if (!p.text?.trim()) throw new Error('say what to change')
+        fCauses[n] = { ...c, change: p.text.trim(), updatedAt: Math.max(Date.now(), c.updatedAt + 1) }
+        return {}
+      }
+      fCauses.splice(n, 1)
+      if (p.do === 'decline') return {}
+      const key = fpNext()
+      fItems.push(
+        lineItem(c.project, key, 'queued', Date.now(), {
+          prompt: c.task,
+          source: 'agent',
+          spawnedFrom: c.fails.at(-1)!.key,
+          why: HUMAN,
+        }),
+      )
+      fLog.push({
+        project: c.project,
+        key,
+        run: 1,
+        ts: Date.now(),
+        from: 'proposed',
+        to: 'queued',
+        reason: whyText(HUMAN),
+        by: 'the human',
       })
+      return { key }
     },
   } satisfies Partial<Handlers>
   return {

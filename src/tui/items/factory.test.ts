@@ -30,7 +30,7 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   events: [],
   projects: { [p1]: lineProject({ config: {} }) },
   host: { wip: 3, next: 'empty' },
-  lessons: [],
+  causes: [],
   providers: [],
   ...o,
 })
@@ -79,14 +79,28 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
-// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a lesson and a chat
+// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a repeated cause and a chat
 // awaiting an approval too. The strip has an entry for each, folded to its first and +N.
 test("the board's YOU: Needs you whole, an entry each", async () => {
-  const lesson = { id: 1, project: p1, text: 'pin it', source: { key: 'DD-7' } }
+  const trail = { before: ['cause', 'pass'], after: null }
+  const cause = {
+    id: 1,
+    project: p1,
+    name: 'Loose versions',
+    question: 'Pin it?',
+    form: 'check',
+    change: 'It is pinned.',
+    fails: [],
+    task: 'Pin it',
+    updatedAt: 5,
+  }
   const fac = {
     box: list([factoryItem(p1, 'DD-1', 'hold', 0)], {
       projects: { [p1]: lineProject({ config: {} }) },
-      lessons: [lesson, { ...lesson, id: 2 }] as never,
+      causes: [
+        { ...cause, trail },
+        { ...cause, trail, id: 2, question: 'Test it?', task: 'Test it' },
+      ] as never,
     }),
   }
   const pops: Pop[] = [],
@@ -110,8 +124,8 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const all = [
     expect.stringMatching(/^YOU DD-1 · resolve/),
     'YOU p1 · approval fix it',
-    expect.stringMatching(/^YOU L1 · lesson lesson proposed from DD-7/),
-    expect.stringMatching(/^YOU L2 · lesson/),
+    'YOU Loose versions · cause Pin it?',
+    'YOU Loose versions · cause Test it?',
   ]
   expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
@@ -153,12 +167,13 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   await rows[0]!.run!()
   expect(tabs).toEqual(['box/c1'])
   await rows[1]!.run!()
+  await opts()['a']!()
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('pin the version')
+  await rows[1]!.run!()
   await opts()['y']!()
-  const r = pops.at(-1) as Extract<Pop, { k: 'rename' }>
-  expect(r.q).toBe('pin it')
-  await r.save('pin the version')
   expect(calls.filter(([, k]) => k !== 'factory.list')).toEqual([
-    ['box', 'factory.lesson', { project: p1, id: 1, verdict: 'approve', text: 'pin the version' }],
+    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'ask', text: 'pin the version' }],
+    ['box', 'factory.cause', { project: p1, id: 1, at: 5, do: 'make' }],
   ])
 })
 

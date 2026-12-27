@@ -349,12 +349,14 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         'factory_results',
         'factory_decisions',
         'factory_chats',
+        'factory_failures',
       ])
         raw.query(`UPDATE ${t} SET key = ? WHERE project = ? AND key = ? AND run = ?`).run(key, r.project, r.key, r.run)
       for (const c of ['blocked_by', 'gate_by'])
         raw
           .query(`UPDATE factory_items SET ${c} = replace(${c}, ?, ?) WHERE project = ? AND ${c} IS NOT NULL`)
           .run(JSON.stringify(r.key), JSON.stringify(key), r.project) // who waits for it waits for its new key
+      raw.query('UPDATE factory_causes SET item = ? WHERE project = ? AND item = ?').run(key, r.project, r.key)
     },
     // The key's newest held run: its item's, else one its key was enqueued again over.
     heldOf: (project: string, key: string) =>

@@ -13,6 +13,7 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryKind,
+  type FactoryCause,
   type FactoryLesson,
   type EndId,
   type Phase,
@@ -254,6 +255,32 @@ export type SpecRow = {
   kind: string
   criteria: string // a JSON list
   usd: number
+  ts: number
+}
+export type CauseRow = {
+  id: number
+  project: ProjectId
+  name: string
+  state: 'open' | 'proposed'
+  form: FactoryCause['form'] | null
+  question: string | null
+  change: string | null
+  task: string | null
+  item: string | null
+  was: FactoryCause['form'] | null
+  landed: number | null
+  since: number
+  ts: number
+  updated_at: number
+}
+export type FailureRow = {
+  cause: number
+  project: ProjectId
+  key: string
+  run: number
+  title: string
+  what: string
+  quote: string
   ts: number
 }
 export type LessonRow = {

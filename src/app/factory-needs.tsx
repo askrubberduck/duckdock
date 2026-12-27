@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-// Factory's answer forms: one entry per proposed lesson and waiting item, its body the
+// Factory's answer forms: one entry per repeated cause and waiting item, its body the
 // form the human answers it with (the YOU strip's and the ticket card's).
-import type { ReactNode, Dispatch, SetStateAction } from 'react'
+import type { ReactNode } from 'react'
 
 import { doAct } from '../client/factory-act.ts'
 import { askForeman, foremanOf } from '../client/foreman.ts'
@@ -28,15 +28,15 @@ import {
   type WaitKind,
   type FactoryAct,
   type FactoryItem,
-  type FactoryLesson,
+  type FactoryCause,
   type Session,
   type SessionId,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
+import { causeForm } from './factory-cause.tsx'
 import { AmendAct, ForemanCard } from './factory-foreman.tsx'
-import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, type FactoryProject } from './factory-parts.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
@@ -54,11 +54,10 @@ type NeedsModel = {
   notes: Record<string, string>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
-  proposed: { p: FactoryProject; l: FactoryLesson }[]
+  causes: { p: FactoryProject; c: FactoryCause }[]
 }
 type NeedsActions = {
   openChat: (host: string, s: Session) => void
-  setNotes: Dispatch<SetStateAction<Record<string, string>>>
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
   send: (host: string, i: FactoryItem, a: FactoryAct) => Promise<void>
   sendNoted: (host: string, k: string, i: FactoryItem, a: FactoryAct) => Promise<void>
@@ -67,6 +66,7 @@ type NeedsActions = {
   prim: (f: () => unknown) => () => unknown
   note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
+  openItem: (k: string) => (() => void) | undefined
 }
 
 // The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, the
@@ -76,25 +76,24 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
 export const inboxOf = (
-  { client, notes, going, needs, proposed }: NeedsModel,
-  { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where }: NeedsActions,
+  { client, notes, going, needs, causes }: NeedsModel,
+  { openChat, act, send, sendNoted, resolve, chatOf, prim, note, where, openItem }: NeedsActions,
 ): NeedEntry[] => [
-  ...proposed.map(({ p, l }) => ({
-    k: `${p.host}/L${l.id}`,
-    key: `L${l.id}`,
+  ...causes.map(({ p, c }) => ({
+    k: `${p.host}/${c.project}/cause/${c.id}`,
+    key: c.name,
     where: where(p),
-    attr: { 'data-lesson': l.id },
-    why: t('factory.lessonFrom', { key: l.source.key }),
+    attr: { 'data-need': `cause/${c.id}` },
+    why: c.question,
     body: () =>
-      lessonActs(
+      causeForm({
         client,
-        p.host,
-        l,
-        (q) => act(p.host, q),
-        notes[`${p.host}/L${l.id}`] ?? l.text,
-        (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })),
+        host: p.host,
+        c,
+        act: (q) => act(p.host, q),
         prim,
-      ),
+        open: (key) => openItem(`${p.host}/${p.id}/${key}`),
+      }),
   })),
   ...needs.map(({ p, i, k, n: need }) => ({
     k,

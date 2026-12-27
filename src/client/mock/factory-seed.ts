@@ -8,6 +8,8 @@ import type {
   FactoryLog,
   Place,
   FactoryVerdict,
+  CauseMark,
+  FactoryCause,
   Talk,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
@@ -19,6 +21,7 @@ export function seedFactory(
   fEvents: FactoryEvent[],
   fDecisions: FactoryDecision[],
   fLessons: FactoryLesson[],
+  fCauses: FactoryCause[],
   fTalk: Map<string, Talk[]>,
 ) {
   const at = Date.now() - 40 * 60_000,
@@ -334,7 +337,7 @@ export function seedFactory(
       }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000 })),
   )
-  // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
+  // the line's lessons: one active with its counts, one retired by its harm
   const lesson = (id: number, state: FactoryLesson['state'], text: string, helped = 0, harmed = 0): FactoryLesson => ({
     id,
     project: asProjectId('p1'),
@@ -350,8 +353,96 @@ export function seedFactory(
   fLessons.push(
     lesson(1, 'active', 'Run the login e2e suite before committing a router change: unit tests miss redirects.', 3, 0),
     lesson(2, 'retired', 'Mock the session store in router tests.', 0, 2),
-    lesson(3, 'proposed', 'Keep an old route as a 301 for one release before removing it: clients cache the old URL.'),
-    lesson(4, 'proposed', "Never touch the CSV export's columns."),
+  )
+  // two repeated causes of failed reviews for the human: a new one, and one that came back after its rule
+  const DAY = 86_400_000
+  const trail = (s: string) => [...s].map((x): CauseMark => (x === 'C' ? 'cause' : x === 'x' ? 'other' : 'pass'))
+  const fail = (key: string, days: number, title: string, what: string, quote: string) => ({
+    key,
+    title,
+    what,
+    quote,
+    ts: at - days * DAY,
+  })
+  const cause = (
+    c: Pick<FactoryCause, 'id' | 'name' | 'question' | 'change' | 'was' | 'landed' | 'fails' | 'trail'>,
+    title: string,
+    text: string,
+    criteria: string,
+  ): FactoryCause => ({
+    ...c,
+    project: asProjectId('p1'),
+    form: 'check',
+    task: [
+      title,
+      text,
+      `## Why\n\n${c.fails.map((f) => `- ${f.title}: ${f.what}`).join('\n')}`,
+      `## Acceptance criteria\n\n- ${criteria}`,
+    ].join('\n\n'),
+    ts: at,
+    updatedAt: at,
+  })
+  fCauses.push(
+    cause(
+      {
+        id: 1,
+        name: 'Dependency changes that the task does not need',
+        question: 'Builders change dependencies that the task does not need. Add a check?',
+        change: 'A branch fails the check if it changes the shared dependencies and gives no reason.',
+        was: null,
+        landed: null,
+        fails: [
+          fail(
+            'ENG-151',
+            9,
+            'Export invoices as CSV',
+            'The builder also updated the router.',
+            'The router update is outside this ticket.',
+          ),
+          fail(
+            'ENG-157',
+            2,
+            'Log in by an email link',
+            'The builder replaced a package for an audit warning.',
+            'package.json gets an override that this ticket does not need.',
+          ),
+        ],
+        trail: { before: trail('...x...x..x......C.xx..x....x..x...x...C'), after: null },
+      },
+      'Check changes of the shared dependencies',
+      'Add a script to the check command. It fails if the branch changes the lockfile and no commit message has a line "Deps: reason".',
+      'A changed lockfile without the line fails the check, and with the line it passes.',
+    ),
+    cause(
+      {
+        id: 2,
+        name: 'An old address removed at once',
+        question: 'Old addresses still stop working after a move. Replace the rule with a check?',
+        change: 'The tests ask for each old address and fail if it does not lead to the new one.',
+        was: 'rule',
+        landed: at - 5 * DAY,
+        fails: [
+          fail(
+            'ENG-158',
+            2,
+            'Rename the billing page',
+            'The builder removed the old address.',
+            'Saved links to the old page now fail.',
+          ),
+          fail(
+            'ENG-160',
+            1,
+            'Move the settings page',
+            'The old address gives an error page.',
+            'The old route answers 404.',
+          ),
+        ],
+        trail: { before: trail('.x..C....x.C..x....C...x....C..x........'), after: trail('...C..x....C...') },
+      },
+      'Test that old addresses lead to the new ones',
+      'Keep a list of the moved routes. A test asks for each one and expects a redirect.',
+      'A removed redirect fails the test.',
+    ),
   )
   fLog.push(
     ...[

@@ -443,25 +443,28 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs.
-  // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
+  // Its lessons credited with it (credit); an escape has its cause (causeOf).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
     const decides = (p: Place) => hasWindow(p) && (p === 'window' || to === 'escaped')
     const now = get(r.project, r.key),
       sha = GIT_SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
-    const lesson = () =>
+    const cause = () =>
       to === 'escaped'
-      && void mods().lessonFrom(
+      && void mods().causeOf(
         r,
         'escaped',
-        `escaped: ${reason ?? 'reverted'}`,
+        {
+          failed: [{ id: 'escaped', text: 'the merged work holds', evidence: `escaped: ${reason ?? 'reverted'}` }],
+          notes: '',
+        },
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
     const ended = (r: ItemRow | RunRow) => mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
       raw.transaction(() => (transition(now, to, why, {}, w), ended(now)))()
-      return void lesson()
+      return void cause()
     }
     if (!decides(placeOf(r))) return
     if (
@@ -473,7 +476,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return true
       })()
     )
-      lesson()
+      cause()
   }
   // A project's remote fetched, and its default branch read, once a poll (fetched, heads: by dir).
   // o: the project's remote (settings.remote).
