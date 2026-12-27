@@ -4036,7 +4036,7 @@ export const en = {
   'factory.ready.criteriaFix': 'none: the foreman writes them, you check them',
   'factory.ready.criteriaAdd': 'add an “Acceptance criteria” list to the description',
   'factory.ready.kind': 'Kind known',
-  'factory.ready.kindFix': '“{kind}” is no kind of this project: the foreman picks one, else code',
+  'factory.ready.kindFix': '“{kind}” is no kind of this project: change the ticket’s kind, or do it yourself',
   'factory.ready.blockers': 'Blockers closed',
   'factory.ready.none': 'none',
   'factory.ready.line': 'Not on the line yet',

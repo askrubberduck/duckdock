@@ -859,6 +859,8 @@ describe('the gate read', () => {
       'epic',
       'ENG-1 is an epic: go puts its open tickets on, each on its own',
     ])
+    // the human's own task (WKS-22) never goes to a builder as code
+    expect(fact(() => readOf(kinds, view(body.replace('code', 'owner'))))?.[0]).toBe('kind')
     expect(fact(() => readOf(kinds, view('Kind: code\n\nno list')))).toEqual([
       'criteria',
       'ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',

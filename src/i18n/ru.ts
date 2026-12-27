@@ -4055,7 +4055,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.ready.criteriaFix': 'нет: их напишет мастер, вы проверите',
   'factory.ready.criteriaAdd': 'добавьте в описание список «Acceptance criteria»',
   'factory.ready.kind': 'Вид известен',
-  'factory.ready.kindFix': 'вида «{kind}» нет в этом проекте: его выберет мастер, иначе код',
+  'factory.ready.kindFix': 'вида «{kind}» нет в этом проекте: смените вид задачи или сделайте её сами',
   'factory.ready.blockers': 'Блокеры закрыты',
   'factory.ready.none': 'нет',
   'factory.ready.line': 'Ещё не на линии',

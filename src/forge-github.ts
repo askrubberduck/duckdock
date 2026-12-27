@@ -213,8 +213,9 @@ export const githubForge: ForgePort = {
   },
   // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
   // another base's.
+  // verbose: with several commits too, the PR's text has their whole messages, which its reviewer judged.
   async create(cx, head) {
-    const out = await run(cx, ['pr', 'create', '--draft', '--fill', '--head', head, ...on(cx)]).catch((e) => {
+    const out = await run(cx, ['pr', 'create', '--draft', '--fill-verbose', '--head', head, ...on(cx)]).catch((e) => {
       const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? '')?.[1]
       if (!url) throw e
       return url
