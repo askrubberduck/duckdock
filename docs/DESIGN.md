@@ -536,7 +536,7 @@ The factory's toast fades out in 300ms.
 | `msg-in` (160ms, 8px up) · `dock-sent` (200ms) | a sent message arrives · the composer lets it go |
 | `ffLift` (900ms) · `ffStamp` (700ms) · `ffDrop` (500ms) | a factory item starts to wait for the human · is new · its chip lands |
 | `ffFill` (2s) | the factory's progress bar (`.lp`) while a stage runs |
-| `splash-*` | the launch logo and word |
+| `splash-*` | the launch logo and word; its line after 1s · it fades (180ms) once the app shows, on a paired device with its open chat ready |
 
 `prefers-reduced-motion: reduce` stops every movement. A live mark (spinner, running dot, sweep, progress fill,
 skeleton) runs `pulse` in place, 2s a cycle. Colour and opacity changes still animate. Animations pause while

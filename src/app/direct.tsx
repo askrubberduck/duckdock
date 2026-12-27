@@ -58,23 +58,16 @@ const glyph = (name: 'x' | 'phone' | 'refresh' | 'server') => (
   </span>
 )
 
-// After 300 ms: most connections take less, and the splash stays till then.
-function Connecting() {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    const tm = setTimeout(setOn, 300, true)
-    return () => clearTimeout(tm)
-  }, [])
-  return on ? (
-    <Screen>
-      <Hero
-        icon={<span className="spin" />}
-        title={t('direct.connecting')}
-        note={t('direct.connectingNote')}
-      />
-    </Screen>
-  ) : null
-}
+// A line on the launch splash, which stays till a screen of its own takes the page.
+const Connecting = () => (
+  <p
+    className="splash-note muted"
+    role="status"
+  >
+    <span className="spin" />
+    {t('direct.connecting')}
+  </p>
+)
 // Reads the link from the clipboard: the QR opens Safari, never the app on the Home Screen.
 function Paste({ take, solid }: { take: (link: string) => void; solid?: boolean }) {
   const [bad, setBad] = useState(false)

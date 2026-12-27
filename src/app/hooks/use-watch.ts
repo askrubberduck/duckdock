@@ -9,12 +9,22 @@ import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { key, type Key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { Result } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import type { LeaveScreen, Screen, SetScreen } from '../overlay.ts'
 import { prefs, prefsMarks } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
 import { toldErrors } from './use-ws-events.ts'
+
+// The factory's wire gets no compatibility, and the page may be of another build than its machine's hostd: an answer it
+// cannot read counts 0, as a failed one, and never takes the app down.
+function countsOf(r: Result<'factory.counts'> | null, host: string | undefined) {
+  try {
+    if (r) return factoryCounts(r, state.hosts.find((x) => x.name === host)?.sessions)
+  } catch {}
+  return { needs: 0, gate: 0 }
+}
 
 export function useWatch({
   client,
@@ -65,9 +75,7 @@ export function useWatch({
   const facClosed = facLab && screen?.k !== 'factory'
   const counts = useFactoryCounts(client, connected, facClosed)
   // the sums as numbers: the selection is a new array each render, the effect runs only as a sum changes
-  const ns = counts.map((r, i) =>
-      r ? factoryCounts(r, state.hosts.find((x) => x.name === connected[i])?.sessions) : { needs: 0, gate: 0 },
-    ),
+  const ns = counts.map((r, i) => countsOf(r, connected[i])),
     needs = ns.reduce((s, n) => s + n.needs, 0),
     gate = ns.reduce((s, n) => s + n.gate, 0)
   useEffect(() => void (facClosed && setFacN((f) => ({ ...f, needs, gate }))), [facClosed, needs, gate])

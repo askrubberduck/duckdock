@@ -1316,9 +1316,16 @@ summary > .plan-head {
 /* ================= App additions: parts the design does not draw ================= */
 
 /* The launch (index.html): the logo, its bill slides in, then the word; ~0.9 s. The delay keeps a fast start blank.
-   The app fades in when it replaces it. Reduced motion shows the last frame at once. */
+   A layer over #root, so what loads there does not show: it fades once #root holds a whole screen (the app with its chat,
+   hooks/use-ready.ts; the pairing; an error). Reduced motion shows the last frame at once. */
 .splash {
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-lightbox);
+  background: var(--bg);
+  transition:
+    opacity 180ms ease-out,
+    visibility 0s 180ms;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1337,8 +1344,20 @@ summary > .plan-head {
   font-weight: 600;
   animation: splash-word 360ms ease-out 520ms both;
 }
-#root > :not(.splash) {
-  animation: splash-fade 180ms ease-out;
+#root:has(> :is(.app.ready, .pair-screen, .pad)) + .splash {
+  opacity: 0;
+  visibility: hidden;
+}
+/* its line under the logo (direct.tsx Connecting), once the wait is long */
+.splash-note {
+  position: fixed;
+  inset: calc(50% + 56px) 0 auto;
+  z-index: calc(var(--z-lightbox) + 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  animation: splash-note 180ms ease-out 1s both;
 }
 @keyframes splash-in {
   from {
@@ -1357,7 +1376,7 @@ summary > .plan-head {
     transform: translateX(-6px);
   }
 }
-@keyframes splash-fade {
+@keyframes splash-note {
   from {
     opacity: 0;
   }

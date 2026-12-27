@@ -24,7 +24,10 @@ const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
 
 // What fails throws: the human's proxy answers 502 while serve --remote is down.
 async function who(token?: string | null): Promise<Who> {
-  const r = await fetch('/pair', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const r = await fetch('/pair', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: AbortSignal.timeout(10_000), // a machine asleep answers nothing
+  })
   if (!r.ok) throw new Error(`GET /pair: ${r.status}`)
   return r.json()
 }
@@ -68,7 +71,7 @@ export async function remoteBoot(render: (el: ReactNode) => void, start: (token:
 
 // The screens' parts. The name, then the title with the state's glyph in its colour, the note under it.
 export const Hero = ({ icon, title, note }: { icon?: ReactNode; title: string; note: string }) => (
-  <div className="hrow gap-3">
+  <div className="vstack gap-3">
     <span className="mono strong">duckdock</span>
     <div>
       <h1 className="title hrow gap-2">

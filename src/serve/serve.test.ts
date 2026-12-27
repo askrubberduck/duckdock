@@ -6,11 +6,12 @@ import { join } from 'node:path'
 
 import { findBrowsers } from '../client/browser.ts'
 import { takeFrom } from '../client/dock-take.ts'
+import { linkLimits } from '../client/link.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
 import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
 import type { ClientUpdate } from '../client/types.ts'
-import { createWsClient, wsLimits } from '../client/ws.ts'
+import { createWsClient } from '../client/ws.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { SCREEN_FRAME, screenFrames, type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { alive, sh, until } from '../test-hostd.ts'
@@ -71,8 +72,8 @@ test('admission: token and origin', async () => {
 // Counts the sockets ws.ts opens while fn runs, its backoff at a tenth.
 async function counting(fn: () => Promise<void>) {
   const WS = globalThis.WebSocket,
-    retryMs = wsLimits.retryMs
-  wsLimits.retryMs = 25
+    retryMs = linkLimits.retryMs
+  linkLimits.retryMs = 25
   let opens = 0
   globalThis.WebSocket = class extends WS {
     constructor(...a: ConstructorParameters<typeof WS>) {
@@ -84,7 +85,7 @@ async function counting(fn: () => Promise<void>) {
     await fn()
   } finally {
     globalThis.WebSocket = WS
-    wsLimits.retryMs = retryMs
+    linkLimits.retryMs = retryMs
   }
   return opens
 }
@@ -166,15 +167,15 @@ test('a seq gap closes the page: it reconnects and folds rows onto the new snaps
       },
     },
   })
-  const retryMs = wsLimits.retryMs
-  wsLimits.retryMs = 25
+  const retryMs = linkLimits.retryMs
+  linkLimits.retryMs = 25
   try {
     const c = await connect(`ws://127.0.0.1:${fake.port}/`)
     await until(() => opens === 2 && c.connected() && c.hosts()[0]?.connected)
     expect(c.hosts()[0]!.sessions.map((x) => x.title)).toEqual(['a', 'b'])
     c.disconnect()
   } finally {
-    wsLimits.retryMs = retryMs
+    linkLimits.retryMs = retryMs
     void fake.stop(true)
   }
 })

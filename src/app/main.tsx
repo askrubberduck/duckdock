@@ -53,6 +53,7 @@ import { useOpeners } from './hooks/use-openers.ts'
 import { useOverlay } from './hooks/use-overlay.ts'
 import { usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
+import { useReady } from './hooks/use-ready.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useWatch } from './hooks/use-watch.ts'
@@ -263,6 +264,7 @@ function App({ client }: { client: WsClient }) {
       if (chat) select(chat)
     },
   )
+  const ready = useReady(settled, cur)
   const { connected } = useHostSync({ screen, wsRow, call, settled })
 
   useEffect(() => {
@@ -1171,7 +1173,7 @@ function App({ client }: { client: WsClient }) {
   return (
     <ChipGo.Provider value={goChip}>
       <div
-        className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${panes.columnShown ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
+        className={`app${ready ? ' ready' : ''}${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${panes.columnShown ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
       >
         {drawers.scrim && (
           <div
