@@ -7,6 +7,7 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TYPES, waiting } from '../protocol.ts'
 import type {
   AgentEvent,
+  AgentId,
   AgentKind,
   AllowedFolder,
   DistTag,
@@ -80,7 +81,7 @@ type WorkspaceRow = WorkspaceCols & {
 type SessionRow = {
   id: SessionId
   workspace_id: WorkspaceId
-  agent: AgentKind
+  agent: AgentId
   agent_session_id: string | null
   status: SessionStatus
   permission: PermissionMode
@@ -535,7 +536,7 @@ export function openDb(home: string) {
     setTitle: (id: SessionId, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),
     // session.configure's agent. The agent it leaves keeps its session as an earlier one of the chat: its transcript is
     // still the chat's (usage-scan, archive).
-    setAgent: db.transaction((id: SessionId, agent: AgentKind, permission: PermissionMode, title: string) => {
+    setAgent: db.transaction((id: SessionId, agent: AgentId, permission: PermissionMode, title: string) => {
       db.query(`
         INSERT OR IGNORE INTO agent_sessions (agent, agent_session, session_id)
         SELECT agent, agent_session_id, id FROM sessions WHERE id = ? AND agent <> ? AND agent_session_id IS NOT NULL
@@ -630,7 +631,7 @@ export function openDb(home: string) {
       return changes > 0
     }),
     // The kinds removed chats of agent had, by agent session (absent: 'chat').
-    kinds: (agent: AgentKind) =>
+    kinds: (agent: AgentId) =>
       new Map(
         db
           .query<{ agent_session: string; kind: ChatKind }, Bind>(

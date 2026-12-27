@@ -14,6 +14,7 @@ import {
   taskRows,
   type AgentConfig,
   type TaskRow,
+  type AgentId,
   type AgentKind,
   type Params,
   type Review,
@@ -53,11 +54,11 @@ const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f
 // The reviewer: the other family of the two that run read-only (claude without write tools, codex in its read-only
 // sandbox); opencode and antigravity have no read-only mode (agy's plan mode is no sandbox), so they never review. A chat runs Anthropic's models when
 // its agent is claude or its model names them (an opencode anthropic/…, say); then codex reviews, else claude.
-const otherOf = (agent: AgentKind, model: string | undefined): AgentKind =>
+const otherOf = (agent: AgentId, model: string | undefined): AgentKind =>
   anthropicRun(agent, model) ? 'codex' : 'claude'
 // The matrix's review row over it: its first model that may review and that the row's family lets.
 const pickOf = async (
-  agent: AgentKind,
+  agent: AgentId,
   model: string | undefined,
   row: TaskRow,
   on: (a: AgentKind) => boolean,
@@ -78,7 +79,7 @@ const pickOf = async (
   return r && 'pick' in r ? r.pick : { agent: otherOf(agent, model) }
 }
 
-const tableOf = (r: ReviewRound, agent: AgentKind) =>
+const tableOf = (r: ReviewRound, agent: AgentId) =>
   [
     `duckdock review r${r.round} at ${r.sha} by ${agent}: ${r.pass ? 'APPROVE' : 'REJECT'}`,
     '',

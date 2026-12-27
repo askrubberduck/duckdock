@@ -1,10 +1,11 @@
 // The stages' decides (engine v2): what an item's stage does next on the facts its read gathered. Each is pure, takes
 // now as a parameter, and returns the step; factory-engine.ts and the factory-stage-*.ts modules read the facts and
 // apply the step through the machine.
+import { builtIn } from '../agents.ts'
 import {
   because,
   type AgentConfig,
-  type AgentKind,
+  type AgentId,
   type FactoryWhy,
   type SessionId,
   baseOf,
@@ -96,11 +97,11 @@ export const reviewOf = (
 export const authorOf = (
   r: Pick<ItemRow, 'builder_agent' | 'builder_model' | 'builder_asked' | 'pick_agent' | 'pick_model'>,
   rule: 'picked' | 'wrote',
-  chat: { agent: AgentKind } | null,
+  chat: { agent: AgentId } | null,
 ): AgentConfig | null => {
   if (rule === 'wrote' && (chat || r.builder_agent)) {
     const model = r.builder_model ?? r.builder_asked
-    return { agent: chat?.agent ?? r.builder_agent!, ...(model && { model }) }
+    return { agent: chat ? builtIn(chat.agent) : r.builder_agent!, ...(model && { model }) }
   }
   const [agent, model] = r.builder_agent ? [r.builder_agent, r.builder_model] : [r.pick_agent, r.pick_model]
   // effort and fast: its last chat's (factory-stage-build.ts start)

@@ -1,7 +1,7 @@
 // The open chat's /btw cards over its composer, as the app's (panes/aside.tsx): the older asides a row each, the
 // newest open with its question, the tail of hostd's reply (Session.reply) and its tip. A bare /btw gives its keys.
 import { asidesOf } from '../../client/children.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { key, type Key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -26,7 +26,7 @@ export function asideLines(host: HostState, parent: SessionId, w: number, to: Ke
     .slice(-REPLY_ROWS)
   return [
     ...older.map((x) => ({ k: x.id, fg: C.dim, text: cut(`┃ ⑂ ${x.title.trim() || x.id}`, w - 8), from: from(x) })),
-    { k: 'head', fg: C.text, text: cut(`┃ ⑂ ${t('btw.title')} · ${AGENT_NAME[s.agent]}`, w - 8), from: from(s) },
+    { k: 'head', fg: C.text, text: cut(`┃ ⑂ ${t('btw.title')} · ${agentName(s.agent)}`, w - 8), from: from(s) },
     { k: 'q', fg: C.dim, text: cut(`┃ ${s.title.trim() || s.id}`, w) },
     ...reply.map((l, i) => ({ k: `r${i}`, fg: C.text, text: cut(`┃ ${l}`, w) })),
     { k: 'tip', fg: C.dim, text: cut(`┃ ${t('btw.tip')} /btw`, w) },

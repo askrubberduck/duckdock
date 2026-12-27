@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve as absolute } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
 import { grokResult } from '../external-acp-schema.ts'
 import {
@@ -13,7 +13,7 @@ import {
   type ClaudeAuthStatus,
 } from '../external-auth-schema.ts'
 import { sha256 } from '../kit.ts'
-import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
+import { nextMonthly, type Account, type AccountPlan, type AgentId, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { agentHome, claudeJson, runFile, userHome, vendorData, which } from './proc.ts'
 
@@ -231,9 +231,10 @@ const resolve = (agent: AgentKind, env: Env, o: Opts) =>
   RESOLVE[agent].resolve(agent, env, o, { id: 'unknown', agent, kind: 'other' })
 
 // Only a cached agent's account (RESOLVE) is kept, 60 s. A failure (unknown) is never kept, so a transient error doesn't pin the account; a re-login shows within the TTL.
-export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promise<Account> {
+export function resolveAccount(agent: AgentId, env: Env, o: Opts = {}): Promise<Account> {
   // The agent's default home is the var unset: claude keys its keychain login on whether CLAUDE_CONFIG_DIR is set,
   // so set to ~/.claude it reports no login.
+  if (!isAgent(agent)) return Promise.resolve({ id: 'unknown', agent, kind: 'other' }) // nothing says who it is
   const v = AGENT_TRAITS[agent].homeEnv,
     dir = env[v],
     def = AGENT_TRAITS[agent].homeDir

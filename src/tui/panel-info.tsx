@@ -1,5 +1,5 @@
 import { artName } from '../client/artifacts.ts'
-import { AGENT_NAME, gitOpWord, RELEASED_GLYPH, prWords, syncState, usd } from '../client/look.ts'
+import { gitOpWord, RELEASED_GLYPH, prWords, syncState, usd, agentName } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, stackSum } from '../client/prs.ts'
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../client/scope.ts'
@@ -258,7 +258,7 @@ export function WsInfo({
             {'  '}
             <span fg={fg}>{g}</span> {s.id} {s.title}{' '}
             <span fg={C.dim}>
-              {AGENT_NAME[s.agent]}
+              {agentName(s.agent)}
               {cost ? ` · ${usd(cost)}` : ''}
             </span>
           </text>

@@ -2,7 +2,7 @@
 // keeps the link (Adapter.remoteOn) and reads its own login: hostd sees no token and sends nothing. What hostd holds
 // is the switch (sessions.remote: the link's id and page), the agent that runs for it (no idle stop), and a link lost.
 // What the human does on claude.ai comes back as the agent's events (sessions-turns.ts said).
-import { AGENT_TRAITS, REMOTE_CLAUDE_ONLY, remoteCheck } from '../agents.ts'
+import { REMOTE_CLAUDE_ONLY, remoteCheck, traitsOf } from '../agents.ts'
 import type { Lifetime } from '../lifetime.ts'
 import {
   type Adapter,
@@ -92,7 +92,7 @@ export function createRemote(db: Db, chats: Chats) {
       if (down) break
       const s = db.get(id)
       if (!s) continue
-      if (!AGENT_TRAITS[s.agent].remote) {
+      if (!traitsOf(s.agent).remote) {
         off(id, REMOTE_CLAUDE_ONLY) // the chat went on with another agent
         continue
       }

@@ -7,7 +7,7 @@ import { artName } from '../../client/artifacts.ts'
 import { checkOf, checkTitle } from '../../client/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
-import { AGENT_NAME, tabRole } from '../../client/look.ts'
+import { tabRole, agentName } from '../../client/look.ts'
 import { ago, askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ProjectId, PullRequest, Session } from '../../protocol.ts'
@@ -460,7 +460,7 @@ export const tabRow = (
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
               className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
-              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${AGENT_NAME[c.session.agent]} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${agentName(c.session.agent)} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               {...drag}
               onClick={() => pickChat(c.host.name, c.session)}
               {...menuOn(() => chatItems(c))}

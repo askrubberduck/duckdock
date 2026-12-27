@@ -1,9 +1,9 @@
 import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
-import { AGENT_TRAITS, boxDefault } from '../../agents.ts'
+import { boxDefault, isAgent, traitsOf } from '../../agents.ts'
 import { type BoxPick, pickOf } from '../../client/box.ts'
 import { chatAt } from '../../client/complete.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { run } from '../../client/notices.ts'
 import { peekStatus } from '../../client/scope.ts'
@@ -137,7 +137,7 @@ export function useChat({
       : cur && {
           session: cur.session.id,
           btw: canSubchat(cur.session),
-          note: AGENT_TRAITS[cur.session.agent].compactNote,
+          note: traitsOf(cur.session.agent).compactNote,
         },
     dest: composing
       ? project && { project: project.id, ...(wsRow && { ws: wsRow.ws.id }) }
@@ -156,7 +156,7 @@ export function useChat({
   // serve is gone. Unknown status counts as installed.
   const sendAgent = composing ? agent : cur?.session.agent
   const st = host && peekStatus(host.name)
-  const missing = !!st && !!sendAgent && !st.tools[sendAgent]
+  const missing = !!st && !!sendAgent && isAgent(sendAgent) && !st.tools[sendAgent]
   const offline = !client.connected(),
     hostDown = !!host && !host.connected
 
@@ -176,7 +176,7 @@ export function useChat({
     : hostDown
       ? t('chat.sendHostDown', { host: host!.name })
       : noSend
-        ? t('loadout.notInstalled', { agent: AGENT_NAME[sendAgent!], host: host!.name })
+        ? t('loadout.notInstalled', { agent: agentName(sendAgent!), host: host!.name })
         : undefined
   return {
     composing,

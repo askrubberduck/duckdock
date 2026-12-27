@@ -1,8 +1,8 @@
 // The board: posts, channels, tags, refs, peers, subchats and their bounds. Free of zod and node imports: the app bundles it.
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, traitsOf } from '../agents.ts'
 import type { AskOption, ChannelId, ProjectId, RelayAuthor, RelayChat, SessionId } from '../params-schema.ts'
 import type { AgentConfig, SpawnSettings, TaskRow } from '../settings-schema.ts'
-import type { AgentKind } from './base.ts'
+import type { AgentId, AgentKind } from './base.ts'
 import { type Session, liveIn } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
@@ -206,15 +206,16 @@ export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSett
           : 'as-is',
   }
 }
-const allows = (e: AgentConfig, c: AgentConfig) =>
+type ChatConfig = Omit<AgentConfig, 'agent'> & { agent: AgentId }
+const allows = (e: AgentConfig, c: ChatConfig) =>
   e.agent === c.agent
   && (e.model === undefined || e.model === c.model)
   && (e.effort === undefined || e.effort === c.effort)
   && (e.fast || !c.fast)
 // What a start asking for want runs: want itself, else want with what an allowed entry of its agent sets; null: outside
 // the bounds.
-export function spawnPick(b: SpawnBounds, want: AgentConfig): AgentConfig | null {
-  const fits = (c: AgentConfig) => b.agents.every((l) => l.some((e) => allows(e, c)))
+export function spawnPick<C extends ChatConfig>(b: SpawnBounds, want: C): C | null {
+  const fits = (c: C) => b.agents.every((l) => l.some((e) => allows(e, c)))
   const more = b.agents.flat().flatMap((e) => (e.agent === want.agent ? [{ ...e, ...want }] : []))
   return [want, ...more].find(fits) ?? null
 }
@@ -243,13 +244,18 @@ export const taskRows = (own: Record<string, TaskRow> = {}): Record<string, Task
     ]),
   )
 // Whether an agent's config runs Anthropic's models: claude, or a model that names them (an opencode anthropic/…, say).
-export const anthropicRun = (agent: AgentKind, model?: string) =>
-  /claude|anthropic/i.test(model ?? '') || AGENT_TRAITS[agent].anthropic
+export const anthropicRun = (agent: AgentId, model?: string) =>
+  /claude|anthropic/i.test(model ?? '') || traitsOf(agent).anthropic
 // What a task runs: its first model that is on, in the bounds, not out (not installed, signed out, out of usage) and, if it says so, of another family
 // than the author's; else why there is none.
 export function taskPick(
   row: TaskRow,
-  x: { bounds: SpawnBounds; on: readonly AgentKind[]; out: ReadonlySet<AgentKind>; author: AgentConfig },
+  x: {
+    bounds: SpawnBounds
+    on: readonly AgentKind[]
+    out: ReadonlySet<AgentId>
+    author: Pick<ChatConfig, 'agent' | 'model'>
+  },
 ): { pick: AgentConfig } | { why: string } {
   const all: AgentConfig[] = row.models?.length ? row.models : x.on.map((agent) => ({ agent }))
   const on = all.filter((c) => x.on.includes(c.agent))

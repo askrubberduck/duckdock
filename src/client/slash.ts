@@ -2,7 +2,7 @@
 // agent's list as hostd gives it, kept to show while a fresh one loads.
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
+import type { AgentId, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
 import { labsTyped, type Lab } from './labs.ts'
 import { labOn } from './scope.ts'
 import type { Client } from './types.ts'
@@ -63,7 +63,7 @@ export function slashAt(text: string, at: number): { q: string; from: number; to
 
 // A chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before there is a
 // session).
-export type SlashSrc = { session: SessionId } | { agent: AgentKind; project?: ProjectId }
+export type SlashSrc = { session: SessionId } | { agent: AgentId; project?: ProjectId }
 export const slashKey = (host: string, src: SlashSrc) =>
   `${host}/${'session' in src ? src.session : `${src.agent}/${src.project ?? ''}`}`
 const kept = ttlCache<SlashCommand[]>(Infinity, 500) // shown while a fresh list loads

@@ -4,7 +4,7 @@
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { AGENT_NAME } from '../client/look.ts'
+import { AGENT_NAME, agentName } from '../client/look.ts'
 import {
   agentGap,
   agentWaits,
@@ -40,7 +40,7 @@ import {
 import { changed, msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
+import { AGENTS, type AgentId, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
 import { ALT, imeKey, MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
@@ -118,7 +118,7 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
     needStatus(call, host)
     for (const a of new Set(slots.map((s) => s.agent))) loadModels(call, host, a, project)
   }, [host, on, up, project, slots.map((s) => s.agent).join()])
-  return (s: Slot, keep?: AgentKind) =>
+  return (s: Slot, keep?: AgentId) =>
     host ? unavailable(s, host, peekStatus(host), peekModels(host, s.agent, project), keep) : null
 }
 
@@ -149,7 +149,7 @@ function effortItems(m: ModelInfo | undefined, effort: string, set: (e: string) 
 const effortWord = (e: string) =>
   !e ? t('models.effortAuto') : e === 'medium' ? 'Med' : e.charAt(0).toUpperCase() + e.slice(1)
 // The agent's colour square before a model's name (the design's prov-dot).
-const ProvDot = ({ agent, lg }: { agent: AgentKind; lg?: boolean }) => (
+const ProvDot = ({ agent, lg }: { agent: AgentId; lg?: boolean }) => (
   <span className={`prov-dot ${agent}${lg ? ' lg' : ''}`} />
 )
 
@@ -165,7 +165,7 @@ type ModelPick = {
   project?: ProjectId
   value: Slot
   set: (s: Slot) => void
-  fixed?: AgentKind
+  fixed?: AgentId
   other?: OtherAgent
   reread?: string
   editLoadout?: () => void
@@ -247,7 +247,7 @@ type Row = {
   label: string
   slot?: Slot
   act?: () => void
-  agent?: AgentKind
+  agent?: AgentId
   on: boolean
   aside?: string
   kbd?: string
@@ -274,14 +274,14 @@ function MenuPanel({
 }: {
   anchor: DOMRect
   close: () => void
-  why: (s: Slot, keep?: AgentKind) => string | null
+  why: (s: Slot, keep?: AgentId) => string | null
   installed: AgentKind[]
   m: ModelInfo | undefined
 } & ModelPick) {
   const [q, setQ] = useState('')
   const [idx, setIdx] = useState(-1)
   useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])
-  const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
+  const slots = loadout().filter((s) => !agents || agents.some((a) => a === s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
   const away = (s: Slot) => (fixed && s.agent !== fixed ? other : undefined)
   const row = (s: Slot, i?: number): Row => {
@@ -296,7 +296,7 @@ function MenuPanel({
       aside: reason ?? (to && t(OTHER_AGENT[to])),
       off: !!reason || agentWaits(to),
       kbd: i === undefined ? undefined : `${SLOT_KEY}${i + 1}`,
-      group: i === undefined ? AGENT_NAME[s.agent] : t('models.workingSet'),
+      group: i === undefined ? agentName(s.agent) : t('models.workingSet'),
     }
   }
   const f = q.trim().toLowerCase()

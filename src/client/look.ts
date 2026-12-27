@@ -1,10 +1,12 @@
 // How a state reads in both clients: which states exist, their words, and each one's colour role. The TUI draws text
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
+import { isAgent } from '../agents.ts'
 import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
 import type {
   AgentEvent,
   AgentAuth,
+  AgentId,
   AgentKind,
   ContextPart,
   ContextUsage,
@@ -71,6 +73,7 @@ export const AGENT_NAME: Record<AgentKind, string> = {
   antigravity: 'Antigravity',
   grok: 'Grok',
 }
+export const agentName = (a: AgentId) => (isAgent(a) ? AGENT_NAME[a] : a.slice('acp:'.length))
 // TypeSafe's name: a gate's model, a usage row's maker beside the agents.
 export const TYPESAFE_NAME = 'TypeSafe'
 

@@ -5,7 +5,7 @@ import { t } from '../i18n/index.ts'
 import { liveEvents } from '../protocol.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { artName } from './artifacts.ts'
-import { AGENT_NAME } from './look.ts'
+import { agentName } from './look.ts'
 import { allEvents, switchLine } from './store.ts'
 import { toolArg, toolLabel } from './tools.ts'
 import { callOf, groupTurns, omittedIn, toolName, type Ev, type Item } from './transcript.ts'
@@ -95,7 +95,7 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       const e = i.e
       return e.type === 'forked'
         ? forkedFrom(e, m)
-        : quote(`↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: AGENT_NAME[e.agent] })}`)
+        : quote(`↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: agentName(e.agent) })}`)
     }
     case 'switch':
       return quote(switchLine(i.e))
@@ -193,7 +193,7 @@ export async function exportChat(host: Pick<HostState, 'name' | 'sessions'>, s: 
   const md = chatMarkdown(
     {
       title: s.title,
-      agent: AGENT_NAME[s.agent],
+      agent: agentName(s.agent),
       model: s.model,
       host: host.name,
       workspace: s.workspace.name,

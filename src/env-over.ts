@@ -1,5 +1,6 @@
 // Free of zod and node: hostd, the app and the TUI import it.
-import type { AgentKind, HostSettings } from './protocol.ts'
+import type { AgentId, HostSettings } from './protocol.ts'
+import { agentSettingsOf } from './protocol/host.ts'
 
 // The env layers of a process, lowest first; the one owner of their order.
 type Env = Record<string, string>
@@ -7,7 +8,7 @@ export const envOver = (l: {
   process?: Record<string, string | undefined>
   shared?: Env // dock.env as it runs here (repoEnv's)
   host?: Pick<HostSettings, 'env' | 'agents'>
-  agent?: AgentKind
+  agent?: AgentId
   repo?: Env
   file?: Env
   local?: Env
@@ -17,7 +18,7 @@ export const envOver = (l: {
     ...l.process,
     ...l.shared,
     ...l.host?.env,
-    ...(l.agent && l.host?.agents?.[l.agent]?.env),
+    ...(l.agent && agentSettingsOf(l.host, l.agent)?.env),
     ...l.repo,
     ...l.file,
     ...l.local,

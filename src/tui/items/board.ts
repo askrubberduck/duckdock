@@ -1,3 +1,4 @@
+import { isAgent } from '../../agents.ts'
 import {
   chatViewName,
   foldQuiet,
@@ -119,7 +120,7 @@ export function viewsOf(side: Side, name: string): View[] {
         (c.handle ? '▟ ' : '')
         + chatViewName(c)
         + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
-      fg: c.feedOff ? C.dim : (C[`agent-${c.agent}`] ?? C.text),
+      fg: c.feedOff ? C.dim : isAgent(c.agent) ? C[`agent-${c.agent}`] : C.text,
       n: c.unread,
     })),
     ...side.archived.map((c) => ({

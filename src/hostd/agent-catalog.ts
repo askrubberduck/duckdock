@@ -12,6 +12,7 @@ import {
   withCharge,
   type Account,
   type AdapterEvent,
+  type AgentId,
   type AgentKind,
   type AgentLogin,
   type AgentProvider,
@@ -38,16 +39,16 @@ export function createAgentCatalog(o: {
   settings: Settings
   broadcast: Broadcast
   hostAccount: (a: AgentKind) => Promise<Account>
-  lister: (a: AgentKind) => ListModels
+  lister: (a: AgentId) => ListModels
   usager: (a: AgentKind) => ListUsage
-  commander: (a: AgentKind) => ListCommands
+  commander: (a: AgentId) => ListCommands
   loginer: (a: AgentKind) => AgentLogin | undefined
   redact: Settings['redact']
   failure: (e: unknown, secrets: Record<string, string>) => string // an error's text, redacted and capped
 }) {
   const { db, home, settings, broadcast, hostAccount, lister, usager, commander, loginer, redact, failure } = o
   // Runs f, aborting it when it takes longer than modelsTimeout.
-  const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const timed = <T>(agent: AgentId, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const ac = new AbortController()
     let timer: Timer | undefined
     const timeout = new Promise<never>((_, fail) => {
@@ -64,7 +65,7 @@ export function createAgentCatalog(o: {
   // Its ttl is the listing's fetchedAt against limits.modelsTtl, read at each call; the cache bounds the keys.
   const modelCache = ttlCache<Models>(Infinity, 200)
   const modelRuns = flights<Models>()
-  const listing = (agent: AgentKind, project?: ProjectId) => {
+  const listing = (agent: AgentId, project?: ProjectId) => {
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
     const path = project === undefined ? home : db.project(project)?.path
     if (!path) throw new Error(`no project ${project}`)
@@ -76,7 +77,7 @@ export function createAgentCatalog(o: {
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
   // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
   async function checkModel(
-    agent: AgentKind,
+    agent: AgentId,
     project: ProjectId,
     model?: string,
     effort?: string,
@@ -146,7 +147,7 @@ export function createAgentCatalog(o: {
     return hit && !p.refresh ? hit : run
   }
   // A chat's own list (session.commands) as its project's listing, for the next new chat's composer.
-  const noteCommands = (agent: AgentKind, project: ProjectId, commands: SlashCommand[]) =>
+  const noteCommands = (agent: AgentId, project: ProjectId, commands: SlashCommand[]) =>
     void (commands.length && commandCache.set(listing(agent, project).key, { commands, fetchedAt: Date.now() }))
 
   // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its

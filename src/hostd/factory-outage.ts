@@ -1,6 +1,8 @@
+import { builtIn } from '../agents.ts'
 import {
   midTurn,
   type Account,
+  type AgentId,
   type AgentKind,
   type ProjectId,
   type Session,
@@ -30,7 +32,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
   const known = new Map<string, Account>()
-  const accountOf = async (agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account> => {
+  const accountOf = async (agent: AgentId, project: ProjectId, id?: SessionId): Promise<Account> => {
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
     const chatAccount = () => {
       const { env, binary } = settings.spawn(agent, project, {})
@@ -44,7 +46,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     return a
   }
   // The out provider a chat (or a new one in project) of agent runs on. Throws once hostd stops: no caller goes on.
-  const outFor = async (agent: AgentKind, project: ProjectId, id?: SessionId) => {
+  const outFor = async (agent: AgentId, project: ProjectId, id?: SessionId) => {
     if (!store.providersOut().some((x) => x.agent === agent)) return null
     const a = await accountOf(agent, project, id)
     if (cx.down) throw new Error('hostd stopping')
@@ -109,7 +111,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     const now = Date.now(),
       reset = resetAt && resetAt > now ? resetAt : null
     const fresh = outEntry(
-      { key, agent: s.agent, account: a.id, ...(who && { label: who }), project, reset_at: reset, err },
+      { key, agent: builtIn(s.agent), account: a.id, ...(who && { label: who }), project, reset_at: reset, err },
       store.providerWas(key),
       now,
     )

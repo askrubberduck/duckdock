@@ -1,6 +1,6 @@
 // What a chat does besides its turns: shell, compact, tasks, interrupt, and the reads of its events.
 
-import { AGENT_TRAITS, compactCheck, compactText, remoteCheck } from '../../agents.ts'
+import { compactCheck, compactText, remoteCheck, traitsOf } from '../../agents.ts'
 import { midTurn, runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { BgTask, MessageHit, Session } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
@@ -89,7 +89,7 @@ export function createTools(cx: Deps, c: Core, q: Queue, t: Turns, s: Send, late
     },
     'session.commands': (host, p) => {
       const { s } = find(host, p.session)
-      if (!AGENT_TRAITS[s.agent].commands || s.status === 'released') return { commands: [] }
+      if (!traitsOf(s.agent).commands || s.status === 'released') return { commands: [] }
       return {
         commands: [
           { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { traitsOf } from '../../agents.ts'
 import { boxesOn } from '../../client/box.ts'
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import {
@@ -15,7 +15,7 @@ import {
 import { msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type AgentKind } from '../../protocol.ts'
+import { canSubchat, type AgentId } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
 import { formProject, isShell, wsChoices } from '../nav.ts'
@@ -77,7 +77,7 @@ export function useSlash(m: SlashModel) {
   const ask: { host: string; src: SlashSrc } | undefined = formSlash
     ? {
         host: formSlash.values.host!,
-        src: { agent: formSlash.values.agent as AgentKind, ...(formProj && { project: formProj }) },
+        src: { agent: formSlash.values.agent as AgentId, ...(formProj && { project: formProj }) },
       }
     : cur && { host: cur.host.name, src: { session: cur.session.id } }
   const slashSrc = ask && keyOf(ask.host, ask.src)
@@ -103,7 +103,7 @@ export function useSlash(m: SlashModel) {
   // /remote (name and binding alike) only on a chat that takes it: hostd refuses it on another agent's.
   const hidden = (name: string, q: string) =>
     unlisted(name, q)
-    || (name === 'remote' && !!cur && !AGENT_TRAITS[cur.session.agent].remote)
+    || (name === 'remote' && !!cur && !traitsOf(cur.session.agent).remote)
     || (name === 'run' && !(cur && boxesOn(cur.session)))
   const own = () =>
     Object.entries(SLASH).flatMap(([name, id]) => (hidden(name, slashQ ?? '') ? [] : [{ name, description: desc(id) }]))
@@ -120,7 +120,7 @@ export function useSlash(m: SlashModel) {
           ? undefined
           : {
               btw: !!cur && canSubchat(cur.session),
-              note: !!cur && AGENT_TRAITS[cur.session.agent].compactNote,
+              note: !!cur && traitsOf(cur.session.agent).compactNote,
               extra: own(),
             },
       ))

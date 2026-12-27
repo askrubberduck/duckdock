@@ -1,4 +1,4 @@
-import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent } from '../agents.ts'
+import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, type MsgKey, t, tn } from '../i18n/index.ts'
@@ -8,7 +8,7 @@ import {
   providerOf,
   type HostSettings,
   type AgentConfig,
-  type AgentKind,
+  type AgentId,
   type AgentUsage,
   type GateConfig,
   type HostStatus,
@@ -19,7 +19,7 @@ import {
   type UsageWindow,
   liveEvents,
 } from '../protocol.ts'
-import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd } from './look.ts'
+import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from './look.ts'
 import { type Call } from './move.ts'
 import type { HostState } from './types.ts'
 
@@ -28,8 +28,8 @@ export type { Slot }
 export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
 // Why an agent runs no new chat on a host, as its status says; null: it does, or no status yet. keep: as unavailable's.
-export const agentGap = (agent: AgentKind, st: HostStatus | null | undefined, keep?: AgentKind) =>
-  !st
+export const agentGap = (agent: AgentId, st: HostStatus | null | undefined, keep?: AgentId) =>
+  !st || !isAgent(agent)
     ? null
     : !st.tools[agent]
       ? ('notInstalled' as const)
@@ -45,22 +45,23 @@ export function unavailable(
   host: string,
   st: HostStatus | null | undefined,
   list: { models: ModelInfo[]; error?: string } | null | undefined,
-  keep?: AgentKind,
+  keep?: AgentId,
 ): string | null {
   const gap = agentGap(s.agent, st, keep)
-  if (gap) return t(`loadout.${gap}`, { agent: AGENT_NAME[s.agent], host })
+  if (gap) return t(`loadout.${gap}`, { agent: agentName(s.agent), host })
   if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
   return null
 }
-// An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back.
-export const slotOf = ({ agent, model, effort, fast }: AgentConfig): Slot => ({
+// An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back: a setting's agent is a
+// built-in one.
+export const slotOf = ({ agent, model, effort, fast }: AgentConfig | Slot): Slot => ({
   agent,
   model: model ?? '',
   ...(effort && { effort }),
   ...(fast && { fast }),
 })
 export const configOf = ({ agent, model, effort, fast }: Slot): AgentConfig => ({
-  agent,
+  agent: builtIn(agent),
   ...(model && { model }),
   ...(effort && { effort }),
   ...(fast && { fast }),
@@ -106,7 +107,7 @@ export const agentWaits = (o: OtherAgent | undefined) => !!o && o !== 'digest' &
 // What another model of its own agent costs a chat: it reads the whole context again, without the cache. undefined: the
 // size is unknown.
 export const rereadNote = (c: Pick<Session, 'agent' | 'context'>) =>
-  c.context && t('models.reread', { agent: AGENT_NAME[c.agent], size: ctxSize(c.context.used) })
+  c.context && t('models.reread', { agent: agentName(c.agent), size: ctxSize(c.context.used) })
 // A pick in a chat, the app's and the TUI's: in place, or in the new chat it returns.
 export async function pickModel(call: Call, h: HostState, c: Session, s: Slot, events?: SessionEvent[]) {
   if (s.agent !== c.agent && otherAgent(h, c) === 'newChat') return handOff(call, h.name, c, s, events)

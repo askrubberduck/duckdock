@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
-import { AGENT_TRAITS, type AgentTraits, planning } from '../agents.ts'
+import { type AgentTraits, planning, traitsOf, isAgent } from '../agents.ts'
 import {
   AGENTS,
   canSubchat,
@@ -424,15 +424,15 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   // ponytail: a workspace's dir is the home one's name (.claude; opencode's ~/.config one's): its own .opencode is not
   // read.
   function ownAgent(from: Session, name: string): string {
-    const k: AgentTraits['kit'] = AGENT_TRAITS[from.agent].kit,
-      root = k?.agents && settings.kits.root(from.agent)
+    const k: AgentTraits['kit'] = traitsOf(from.agent).kit,
+      root = k?.agents && isAgent(from.agent) && settings.kits.root(from.agent)
     if (!k?.agents) throw new HostError('refused', `${from.agent} has no agents of its own`)
     // the workspace's agents dir must stay in the workspace (a repo's own links); the host's is the human's, its links
     // (dotfiles) trusted
     const ws = mods().dirOf(from.workspace)
     const dirs: { dir: string; base?: string }[] = [
       {
-        dir: join(ws, k.dir ?? AGENT_TRAITS[from.agent].homeDir ?? join('.config', k.config ?? ''), k.agents),
+        dir: join(ws, k.dir ?? traitsOf(from.agent).homeDir ?? join('.config', k.config ?? ''), k.agents),
         base: ws,
       },
       ...(root ? [{ dir: join(root, k.agents) }] : []),
@@ -731,7 +731,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async wait(p: Params<'session.wait'>): Promise<Result<'session.wait'>> {
       const { from, c } = childFor(p)
       if (!settings.nativeOn(from.workspace.projectId)) throw new HostError('refused', LAB_OFF)
-      if (!AGENT_TRAITS[from.agent].longMcp)
+      if (!traitsOf(from.agent).longMcp)
         throw new HostError('refused', `${from.agent} stops a tool call before a wait ends: end your turn instead`)
       if (c.child?.own)
         throw new HostError('refused', 'the human writes to this subchat now: session_read shows what it did')

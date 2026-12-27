@@ -2,7 +2,7 @@
 // An agent's plan usage: the settings row and the context chip.
 import { useEffect, type ReactNode } from 'react'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { useElapsed, useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME, clock, ctxHint, ctxParts, usd } from '../client/look.ts'
 import {
@@ -18,7 +18,7 @@ import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
 import { ctxLevel, ctxPct, tokens } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
+import type { AgentId, AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Link } from './markdown.tsx'
 import { LimitBar, ProviderUsage } from './provider-limits.tsx'
 import { Row } from './settings-kit.tsx'
@@ -33,12 +33,12 @@ import { Confirm, IconButton } from './ui/ui.tsx'
 export function useUsage(
   client: Client,
   host: string,
-  agent: AgentKind,
+  agent: AgentId,
   on: boolean,
 ): [AgentUsage | null, (refresh?: boolean) => void] {
   const up = useUp(host)
   useEffect(() => void (on && loadUsage(client.call, host, agent)), [host, agent, on, up])
-  const u = useDomainValue('hosts', (s) => s.by[host]?.usage[agent] ?? null)
+  const u = useDomainValue('hosts', (s) => (isAgent(agent) && s.by[host]?.usage[agent]) || null)
   return [u, (refresh = false) => void loadUsage(client.call, host, agent, refresh)]
 }
 
@@ -72,7 +72,7 @@ export function ContextChip({
   report?: () => void // the usage report (the usage row)
   client: Client
   host: string
-  agent: AgentKind
+  agent: AgentId
   session?: Session
   open: boolean
   setOpen: (o: boolean) => void

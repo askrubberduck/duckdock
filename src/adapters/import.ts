@@ -1,5 +1,5 @@
-import type { AdapterEvent, AgentEvent, AgentKind, ImportOpts as Opts, Step } from '../protocol.ts'
-import { modules } from './index.ts'
+import type { AdapterEvent, AgentEvent, AgentId, AgentKind, ImportOpts as Opts, Step } from '../protocol.ts'
+import { modules, moduleOf } from './index.ts'
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
@@ -10,8 +10,8 @@ export const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> =>
 // The agent's own session through its own API: its cwd, its name for it, and (history) its conversation as a chat's
 // events, laid out as a send's: each user message, then a turn that ends before the next one. null: the agent has no
 // such session; an unreadable history is an Error in events. o: the agent's binary and env from the host layers.
-export async function agentSession(agent: AgentKind, id: string, o: Opts, history = true) {
-  const read = (await modules[agent]()).importer.session
+export async function agentSession(agent: AgentId, id: string, o: Opts, history = true) {
+  const read = (await moduleOf(agent)).importer.session
   if (!read) throw new Error(`${agent} conversations cannot be read`)
   const found = await read(id, o)
   if (!found) return null
@@ -35,8 +35,8 @@ export async function agentSessions(agent: AgentKind, dir: string, o: Opts) {
 }
 
 // Names the agent's stored session as agentSession reads it; one without a rename stays as it is.
-export async function renameAgentSession(agent: AgentKind, id: string, title: string, o: Opts) {
-  await (await modules[agent]()).importer.rename?.(id, title, o)
+export async function renameAgentSession(agent: AgentId, id: string, title: string, o: Opts) {
+  await (await moduleOf(agent)).importer.rename?.(id, title, o)
 }
 
 export function layout(steps: Step[]): AgentEvent[] {

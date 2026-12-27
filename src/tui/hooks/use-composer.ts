@@ -1,6 +1,7 @@
 import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
+import { isAgent } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import type { takenBack } from '../../client/attach.ts'
 import { boxesOn } from '../../client/box.ts'
@@ -8,7 +9,7 @@ import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf, type Att } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { agentName } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import {
@@ -298,7 +299,7 @@ export function useComposer(m: ComposerModel) {
     const st = peekStatus(cur.host.name),
       shell = isShell(value),
       down = !cur.host.connected,
-      missing = !!st && !st.tools[cur.session.agent] // unknown: installed
+      missing = !!st && isAgent(cur.session.agent) && !st.tools[cur.session.agent] // unknown: installed
     const guard = { shell, sending: isSending(k), down, missing }
     const route = routeSend(value, {
       ...guard,
@@ -311,7 +312,7 @@ export function useComposer(m: ComposerModel) {
     const refused = () => {
       if (down) notify(`✕ ${t('chat.sendHostDown', { host: cur.host.name })}`)
       else if (missing && !shell)
-        notify(`✕ ${t('loadout.notInstalled', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name })}`)
+        notify(`✕ ${t('loadout.notInstalled', { agent: agentName(cur.session.agent), host: cur.host.name })}`)
     }
     if (shell) {
       if (route !== 'shell') return refused()

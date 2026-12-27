@@ -1,4 +1,4 @@
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   CODEX_PLAN,
@@ -394,7 +394,7 @@ export function createAsks(cx: Deps, t: Port) {
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter,
         atts = attsOf(p),
-        midTurn = AGENT_TRAITS[must(p.session).agent].steersMidTurn,
+        midTurn = traitsOf(must(p.session).agent).steersMidTurn,
         told = atts ? [p.message, attsFollow(midTurn)].filter(Boolean).join('\n\n') : p.message
       a.approve(p.id, decision, steer ? undefined : told, p.to || p.stop ? true : undefined)
       if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())

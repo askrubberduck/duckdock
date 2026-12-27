@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS, canSteerQueued, compactCheck, compactText } from '../agents.ts'
+import { canSteerQueued, compactCheck, compactText, traitsOf } from '../agents.ts'
 import { flights } from '../cache.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
@@ -24,7 +24,7 @@ import {
   type Account,
   type AdapterEvent,
   type AgentEvent,
-  type AgentKind,
+  type AgentId,
   type Params,
   type Session,
   type TurnUsage,
@@ -571,7 +571,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (!told) reviewAgain(id, l)
     const s = must(id)
     if (s.title !== s.workspace.name || db.renamed(id)) return
-    if (AGENT_TRAITS[s.agent].autoTitle) {
+    if (traitsOf(s.agent).autoTitle) {
       if (seq !== undefined && ordinaryTitleMessage(e) && !hasOrdinaryMessage(id, seq))
         firstTitle(id, unfenced(e.text), l.secrets)
     } else {
@@ -779,7 +779,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   // A spawn failure (missing secret) surfaces where the agent starts.
-  const secretsOf = (a: AgentKind, project: ProjectId, o: object) => {
+  const secretsOf = (a: AgentId, project: ProjectId, o: object) => {
     try {
       return settings.spawn(a, project, o).secrets
     } catch {
@@ -1112,7 +1112,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const tagged = own && !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, own) : ''
       const ctx = [context ?? [note(), bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
       const kept = tagged ? ctx : context
-      const steers = AGENT_TRAITS[s.agent].steersCommand
+      const steers = traitsOf(s.agent).steersCommand
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
       // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
@@ -1225,7 +1225,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await configuring.get(p.session)?.catch(() => {}) // as send: never start the agent a configure leaves
       const s = liveSession(p.session)
       const running = lives.get(s.id)?.adapter
-      if (!AGENT_TRAITS[s.agent].commands || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed)))
+      if (!traitsOf(s.agent).commands || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed)))
         return { commands: [] }
       const a = await (running ?? adapterFor(s, true)).catch(() => ((live(s.id).quietFailed = true), null))
       return { commands: (await a?.commands?.()) ?? [] }

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { readBack, takenBack } from '../client/attach.ts'
 import { boxesOn } from '../client/box.ts'
 import { chatFile, exportChat } from '../client/chat-md.ts'
@@ -345,7 +345,7 @@ export function chatActs(m: ChatActsModel) {
     turnDiff: () => turnLive() && focusOn('changes'),
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
     planMode: () => {
-      if (!cur || !AGENT_TRAITS[cur.session.agent].plan) return false
+      if (!cur || !traitsOf(cur.session.agent).plan) return false
       void run(call(cur.host.name, 'session.configure', { session: cur.session.id, plan: !cur.session.plan }))
     },
     retry: () => {

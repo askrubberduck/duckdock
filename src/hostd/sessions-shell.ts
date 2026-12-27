@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
-import type { AgentEvent, AgentKind, Params, ProjectId, Result, Session, SessionId } from '../protocol.ts'
+import type { AgentEvent, AgentId, Params, ProjectId, Result, Session, SessionId } from '../protocol.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capRedacted, redactStream } from './redact.ts'
 import type { Live } from './sessions-live.ts'
@@ -18,7 +18,7 @@ type Port = Pick<ReturnType<typeof createOutput>, 'liveOut' | 'outEnd'> & {
   append: (id: SessionId, e: AgentEvent) => unknown
   liveSession: (id: SessionId) => Session
   notReleased: (s: Session) => void
-  secretsOf: (a: AgentKind, project: ProjectId, o: object) => Record<string, string>
+  secretsOf: (a: AgentId, project: ProjectId, o: object) => Record<string, string>
 }
 
 // A chat's shell runs (the `!` shell): their start, output, end and stop, and their text for the next send.

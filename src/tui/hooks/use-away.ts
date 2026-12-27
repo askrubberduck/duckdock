@@ -246,6 +246,7 @@ export function useAway(m: AwayModel) {
   // An MCP server's sign-in (Session.mcp's auth) by the chat's agent CLI, in this terminal in its workspace, its pages
   // opened as the prefs say (relayed); signed in, the running agent starts that server again.
   async function mcpLogin(host: string, s: Session, server: string) {
+    if (!isAgent(s.agent)) return
     const l = later()
     const argv = await hostMcpLoginArgv(call, host, s.agent, s.workspace.dir, server)
     return relayed(l, host, server, async (relay) => {

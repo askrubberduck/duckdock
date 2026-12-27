@@ -1,5 +1,6 @@
 // The scripted turns of the mock's chats, and the answers they get to a command's ask (hostd's sessions-turns.ts).
 
+import { isAgent } from '../../agents.ts'
 import { permissionsOf, CODEX_PLAN, REVIEW_STOP, reviewVerdict, stopOf } from '../../protocol.ts'
 import type { AskReview, FileRef, ImageRef, Risk, Session } from '../../protocol.ts'
 import { decide, ruleText } from '../../rules.ts'
@@ -12,7 +13,7 @@ export function createTurns(cx: Deps, c: Core) {
   const { log, turns, reviews, runAsks, row } = c
   const modelNow = (host: string, id: string) => {
     const s = H(host).sessions.find((x) => x.id === id)
-    return s && (s.model ?? MODELS[s.agent].find((m) => m.isDefault)?.id)
+    return s && (s.model ?? (isAgent(s.agent) ? MODELS[s.agent] : []).find((m) => m.isDefault)?.id)
   }
   // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
   const turn = (

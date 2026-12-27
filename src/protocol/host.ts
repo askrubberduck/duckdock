@@ -2,7 +2,7 @@
 import type { HostGpu } from '../external-schema.ts'
 import type { SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings } from '../settings-schema.ts'
-import type { AgentKind, Tool } from './base.ts'
+import type { AgentId, AgentKind, Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
@@ -52,9 +52,17 @@ export interface LoginPolicy {
   only?: 'login' | 'key'
   workspaces?: string[]
 }
-// An agent the host lets start chats: not turned off in its settings. hostd refuses session.create otherwise.
-export const agentOn = (s: HostSettings | null | undefined, a: AgentKind) => !s?.agents?.[a]?.off
-export const agentOffText = (a: string) => `${a} is turned off on this host`
+const overAcp = (a: string) => a.startsWith('acp:')
+// An agent the host lets start chats: not turned off in its settings, and one over ACP named there. hostd refuses
+// session.create otherwise.
+export const agentOn = (s: HostSettings | null | undefined, a: AgentId) => {
+  const x = agentSettingsOf(s, a)
+  return !x?.off && (!!x || !overAcp(a))
+}
+// An agent's own settings in a layer: the host's, or every host's (dock.json).
+export const agentSettingsOf = <T>(s: { agents?: { [a in AgentId]?: T } } | null | undefined, a: AgentId) =>
+  s?.agents?.[a]
+export const agentOffText = (a: string) => `${a} is ${overAcp(a) ? 'not set up' : 'turned off'} on this host`
 // One plan limit window. label: "5h", "week", "5h:<scope>", "week:<scope>", else "<n>h" / "<n>d" / the provider's name.
 export interface UsageWindow {
   label: string

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { traitsOf } from '../../agents.ts'
 import { readBack, takenBack, uploaded } from '../../client/attach.ts'
 import { type BoxPick, withBox } from '../../client/box.ts'
 import { exportChat } from '../../client/chat-md.ts'
@@ -511,7 +511,7 @@ export function chatActs(deps: ChatDeps) {
         atts = deps.att.atts,
         chips = deps.quotes.save()
       const fast = fastOf(host, m, project),
-        pick = AGENT_TRAITS[m.agent].longMcp ? deps.box : null // as its chip shows
+        pick = traitsOf(m.agent).longMcp ? deps.box : null // as its chip shows
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
@@ -535,7 +535,7 @@ export function chatActs(deps: ChatDeps) {
                 warn: undefined,
                 s: await deps.call(host, 'session.create', {
                   ...chat,
-                  ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
+                  ...(deps.plan && traitsOf(m.agent).plan && { plan: deps.plan === 'on' }),
                   ...up,
                 }),
               }

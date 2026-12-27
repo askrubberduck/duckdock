@@ -3,12 +3,12 @@
 // and the missing-agent banner over it.
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
-import { AGENT_TRAITS, canSteerQueued, permissionFixed, steersNow } from '../../agents.ts'
+import { canSteerQueued, permissionFixed, steersNow, traitsOf, isAgent } from '../../agents.ts'
 import type { BoxPick } from '../../client/box.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
-import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
+import { AGENT_NAME, mcpName, mcpText, agentName } from '../../client/look.ts'
 import { otherAgent, rereadNote } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
 import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
@@ -16,7 +16,7 @@ import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { midTurn, type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
+import { midTurn, type AgentId, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
@@ -38,7 +38,7 @@ import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
   host: HostState | undefined
   bang: boolean
-  sendAgent: AgentKind | undefined
+  sendAgent: AgentId | undefined
   missing: boolean
 }
 type AgentMissingActions = {
@@ -60,7 +60,7 @@ export type ComposerPaneModel = {
   pendingSend?: PendingSend | null
   bang: boolean
   pickSel: Slot
-  agent: AgentKind
+  agent: AgentId
   defPerm: PermissionMode | null
   reviewer: boolean | null
   newPlan: boolean
@@ -112,7 +112,8 @@ export const agentMissing = (
   missing
   && !bang
   && host
-  && sendAgent && (
+  && sendAgent
+  && isAgent(sendAgent) && (
     <div
       className="banner warn agent-missing"
       role="alert"
@@ -155,7 +156,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { client, overlay, phone, perm, wsRow, cur, composing } = m,
     { pickSel, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer, at } = m
   const { setDialog, setPerm, setPlan, setSel, call, setHandoff, settings } = a
-  const planMode = AGENT_TRAITS[agent].plan && !handoff
+  const planMode = traitsOf(agent).plan && !handoff
   return composing && at ? (
     <DraftComposer
       {...composer}
@@ -223,7 +224,9 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           open={overlay?.k === 'usage'}
           setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
           keyHint={kbd('u')!}
-          details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
+          details={() =>
+            settings('agents', { host: at.host.name, ...(isAgent(pickSel.agent) && { agent: pickSel.agent }) })
+          }
         />
       }
     />
@@ -245,7 +248,7 @@ function ChatPerm({ call, row: { host, session: s } }: { call: WsClient['call'];
       value={s.permission}
       set={(permission) => permission && void run(call(host.name, 'session.configure', { session: s.id, permission }))}
       reviewer={reviewer}
-      nextTurn={AGENT_TRAITS[s.agent].narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}
+      nextTurn={traitsOf(s.agent).narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}
     />
   )
 }
@@ -293,11 +296,11 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             : cur.session.suggestion
               ? t('chat.suggestion', { text: cur.session.suggestion })
               : cur.session.plan
-                ? t('chat.planPlaceholder', { agent: AGENT_NAME[cur.session.agent] })
+                ? t('chat.planPlaceholder', { agent: agentName(cur.session.agent) })
                 : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
-      plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
+      plan={traitsOf(cur.session.agent).plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <>
           {cur.session.newSettings && <div className="strip-note trunc">{t('chat.newSettings')}</div>}
@@ -375,7 +378,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         const hint = cur.session.suggestion
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !e.currentTarget.value)
           return (e.preventDefault(), setText(hint), true)
-        if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
+        if (traitsOf(cur.session.agent).plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
       chips={
@@ -427,7 +430,12 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             compact={
               busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
             }
-            details={() => settings('agents', { host: cur.host.name, agent: cur.session.agent })}
+            details={() =>
+              settings('agents', {
+                host: cur.host.name,
+                ...(isAgent(cur.session.agent) && { agent: cur.session.agent }),
+              })
+            }
           />
         )
       }

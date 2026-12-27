@@ -6,7 +6,7 @@ import { type CSSProperties, type ReactNode, createContext, useContext, useState
 import { artName } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
 import { type ContextLine, contextLine, forkLine } from '../client/context.ts'
-import { AGENT_NAME, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
+import { FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook, agentName } from '../client/look.ts'
 import { loopback } from '../client/loopback.ts'
 import { factoryNote, heldNote, originNote, postNote, sentNote } from '../client/note.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
@@ -515,7 +515,7 @@ function ItemBody({
       const l = link?.(i.e.to)
       return (
         <LinkRow
-          text={t('handoff.to', { title: l?.title ?? '', agent: AGENT_NAME[i.e.agent] })}
+          text={t('handoff.to', { title: l?.title ?? '', agent: agentName(i.e.agent) })}
           open={l?.open}
         />
       )

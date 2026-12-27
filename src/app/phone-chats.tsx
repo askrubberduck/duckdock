@@ -3,7 +3,7 @@
 // the chat's mark and title, its model, permission and last activity; a chat that waits for the human has its badge.
 import { Fragment, useState } from 'react'
 
-import { AGENT_NAME } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { ago, chatMark, lastActive } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Row } from './app-types.ts'
@@ -85,7 +85,7 @@ export function PhoneChatSheet({
                         </span>
                         <span className="meta trunc">
                           {[
-                            s.model ?? AGENT_NAME[s.agent],
+                            s.model ?? agentName(s.agent),
                             s.permission,
                             ago(Date.now() - lastActive(c.host.name, s)),
                           ].join(' · ')}

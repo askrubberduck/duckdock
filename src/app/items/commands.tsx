@@ -2,7 +2,7 @@
 // The keymap's commands (Cmd): what each key runs and when it is off; the palette and the Keymap list them too.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { traitsOf } from '../../agents.ts'
 import { wsFeedOff } from '../../client/board.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
@@ -10,7 +10,7 @@ import { placeOf } from '../../client/sidebar.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
+import { canSubchat, type AgentId, type ScriptState, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -49,7 +49,7 @@ type CommandItemsModel = {
   composing: boolean
   lastEnd: Ev<'turn_end'> | undefined
   stoppable: boolean // the open chat's interrupt: a turn, a shell or background work under way (canInterrupt)
-  agent: AgentKind
+  agent: AgentId
   newPlan: boolean
   handoff: Handoff | undefined // the form's plan: its chat starts out of plan mode
   dock: ReturnType<typeof useDock>
@@ -321,7 +321,7 @@ export const commandItems = (
       id: 'remote',
       label: t('cmd.remote'),
       run: () => cur && remote(cur),
-      off: !cur || composing || remoteBusy.has(cur.key) || !AGENT_TRAITS[cur.session.agent].remote,
+      off: !cur || composing || remoteBusy.has(cur.key) || !traitsOf(cur.session.agent).remote,
       keywords: 'claude.ai mirror',
     },
     { id: 'import', key: 'i', label: t('cmd.import'), run: () => setDialog({ k: 'import' }) },
@@ -437,7 +437,7 @@ export const commandItems = (
       bare: `${SHIFT}Tab`,
       label: t('cmd.plan'),
       run: () => (composing ? setPlan(newPlan ? 'off' : 'on') : chatPlan(!cur?.session.plan)),
-      off: !(composing ? AGENT_TRAITS[agent].plan && !handoff : cur && AGENT_TRAITS[cur.session.agent].plan),
+      off: !(composing ? traitsOf(agent).plan && !handoff : cur && traitsOf(cur.session.agent).plan),
       keywords: 'plan mode',
     },
     {

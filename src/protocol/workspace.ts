@@ -2,7 +2,7 @@
 import type { WorkspaceTicket } from '../params-base-schema.ts'
 import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
-import type { AgentKind, WorkspaceMode } from './base.ts'
+import type { AgentId, WorkspaceMode } from './base.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import { SECRET_REF } from './secret-ref.ts'
@@ -142,7 +142,7 @@ export interface WorkspaceStatus {
   ahead: number | null // commits since baseSha; null when it is
   behind: number | null // baseBranch's (origin's copy first) not in HEAD
   dirty: number | null // changed + untracked paths; null outside git
-  sessions: { id: SessionId; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[]
+  sessions: { id: SessionId; agent: AgentId; title: string; status: SessionStatus; costUsd: number }[]
   origin?: string | null // the project's origin URL, credentials stripped; null: none
   // Against the branch's upstream as of the last fetch (git's own refs; workspace.git fetch moves them). upstream: its
   // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached.

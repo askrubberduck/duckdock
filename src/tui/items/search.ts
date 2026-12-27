@@ -1,4 +1,4 @@
-import { AGENT_NAME, MARK_LOOK, markGlyph } from '../../client/look.ts'
+import { MARK_LOOK, markGlyph, agentName } from '../../client/look.ts'
 import {
   authorOf,
   listNotes,
@@ -17,7 +17,7 @@ import { type Cell, type Item, note } from './pop.ts'
 // agent and age. sticky: the host matched it, the menu's filter does not.
 function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
   const m = x.x.mark
-  const right = `${AGENT_NAME[x.x.session.agent]} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
+  const right = `${agentName(x.x.session.agent)} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
   const cells: Cell[] = [
     [`${m ? markGlyph(m, x.x.ask) : ' '} `, m ? C[MARK_LOOK[m].role] : C.dim],
     [hitPath(x.x), C.text],

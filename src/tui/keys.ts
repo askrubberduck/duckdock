@@ -1,6 +1,6 @@
 import { TICK_MS } from '../client/clock.ts'
 import { placeOf } from '../client/handoff.ts'
-import { AGENT_NAME, MARK_LOOK, usd } from '../client/look.ts'
+import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { limitLevel, primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
@@ -10,7 +10,7 @@ import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   VERSION,
-  type AgentKind,
+  type AgentId,
   type ContextUsage,
   type PermissionMode,
   type TodoItem,
@@ -437,15 +437,15 @@ export const ASK_WORD = {
 // Who asks for what: the approval prompt's question. chat: another chat's request, with the key that answers it (key:
 // ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how
 // many others wait besides it.
-export function question(o: { agent: AgentKind; tool: string; input: unknown }): string {
-  const agent = AGENT_NAME[o.agent],
+export function question(o: { agent: AgentId; tool: string; input: unknown }): string {
+  const agent = agentName(o.agent),
     what = summary(o.input)
   return o.tool === 'Bash'
     ? t('tui.ask.run', { agent, what })
     : t('tui.ask.use', { agent, tool: toolLabel(o.tool), what })
 }
 export function asks(o: {
-  agent: AgentKind
+  agent: AgentId
   tool: string
   input: unknown
   text?: string

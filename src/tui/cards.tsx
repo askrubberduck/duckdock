@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react'
 
 import {
-  AGENT_NAME,
   CRITERION_LOOK,
   DISPUTE_GLYPH,
   FINDING_GLYPH,
@@ -9,6 +8,7 @@ import {
   MARK_LOOK,
   reviewMeta,
   reviewVerdict,
+  agentName,
 } from '../client/look.ts'
 import {
   approvalQuestion,
@@ -386,7 +386,7 @@ export function ReviewCard({ v }: { v: Review }) {
     >
       <text fg={C.dim}>
         <span fg={fg}>
-          ◆ {t('review.action')} · {AGENT_NAME[last.agent]} · <b>{verdict(last)}</b>
+          ◆ {t('review.action')} · {agentName(last.agent)} · <b>{verdict(last)}</b>
         </span>
       </text>
       <text fg={C.dim}>

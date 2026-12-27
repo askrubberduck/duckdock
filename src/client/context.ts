@@ -2,7 +2,7 @@
 // parts. Rendering is theirs.
 import { t, tn } from '../i18n/index.ts'
 import type { SessionId } from '../protocol.ts'
-import { AGENT_NAME, ctxSize } from './look.ts'
+import { ctxSize, agentName } from './look.ts'
 import { ctxParts, type Ev, type Item } from './transcript.ts'
 
 export interface ContextLine {
@@ -33,7 +33,7 @@ export function contextLine(i: Extract<Item, { k: 'user' }>, titleOf: TitleOf): 
     ...(i.ctx?.fork ? forkLine(i.ctx.fork, titleOf) : { label: t(head || native ? 'handoff.ctx' : 'mention.ctx') }),
     facts: [
       ...((head || native) && i.ctx?.turns ? [tn('handoff.ctxTurns', i.ctx.turns)] : []),
-      ...(native ? [t('fork.native', { agent: AGENT_NAME[native] })] : []),
+      ...(native ? [t('fork.native', { agent: agentName(native) })] : []),
       ...(context ? [ctxSize(context.length)] : []),
     ],
     parts: [

@@ -1,4 +1,4 @@
-import { AGENT_TRAITS } from '../agents.ts'
+import { traitsOf } from '../agents.ts'
 import { boxesOn } from '../client/box.ts'
 import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
@@ -183,7 +183,7 @@ export function acts(m: ActsModel) {
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
     && (b.id !== 'run' || (!!cur && boxesOn(cur.session)))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
-    && (b.id !== 'remote' || (!!cur && AGENT_TRAITS[cur.session.agent].remote))
+    && (b.id !== 'remote' || (!!cur && traitsOf(cur.session.agent).remote))
     && (b.id === 'approvals'
       ? !!next()
       : b.id === 'changesTab' || b.id === 'scriptsTab'
@@ -201,7 +201,7 @@ export function acts(m: ActsModel) {
                   : b.id === 'subWrite' || b.id === 'subRead'
                     ? !!cur?.session.parent && !!cur.session.readOnly === (b.id === 'subWrite')
                     : b.id === 'keepWarm'
-                      ? !!cur && AGENT_TRAITS[cur.session.agent].keepWarm
+                      ? !!cur && traitsOf(cur.session.agent).keepWarm
                       : b.id === 'restoreWs'
                         ? !!w?.archivedAt || !!at?.s?.archivedAt
                         : b.id === 'removeWs'

@@ -2,10 +2,11 @@
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
-import type { AgentKind } from './base.ts'
+import type { AgentId } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory-item.ts'
 import type { WaitOf } from './factory-waits.ts'
+import { agentSettingsOf } from './host.ts'
 import type { Disputed, TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
@@ -396,20 +397,22 @@ export function permissionsOf(dock: DockSettings | undefined, host: HostSettings
     agentRounds: h?.review?.agentRounds ?? a?.review?.agentRounds ?? REVIEW_AGENT_ROUNDS,
   }
 }
-export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: AgentKind) =>
-  host.agents?.[agent]?.limitMode ?? dock.limitMode ?? 'manual'
+export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: AgentId) =>
+  agentSettingsOf(host, agent)?.limitMode ?? dock.limitMode ?? 'manual'
 // The release channel that duckdock sets for the agent on the host: its own, else every host's; unset (the default):
 // the agent's config decides.
-export const channelOf = (dock: DockSettings, host: HostSettings, agent: AgentKind): ChannelPick =>
-  host.agents?.[agent]?.channel ?? dock.agents?.[agent]?.channel ?? 'unset'
+export const channelOf = (dock: DockSettings, host: HostSettings, agent: AgentId): ChannelPick =>
+  agentSettingsOf(host, agent)?.channel ?? agentSettingsOf(dock, agent)?.channel ?? 'unset'
 // The permission a new chat gets when nobody picks one: ask in an unsafe project, else the host's own, else every host's.
 export const defaultPermissionOf = (
   dock: DockSettings | undefined,
   host: HostSettings | undefined,
-  agent: AgentKind,
+  agent: AgentId,
   unsafe: boolean,
 ): PermissionMode =>
-  unsafe ? 'ask' : (host?.agents?.[agent]?.defaultPermission ?? dock?.agents?.[agent]?.defaultPermission ?? 'bypass')
+  unsafe
+    ? 'ask'
+    : (agentSettingsOf(host, agent)?.defaultPermission ?? agentSettingsOf(dock, agent)?.defaultPermission ?? 'bypass')
 // dock.json for a hostd that refuses it whole for a key it does not know (a repository's sandbox, an agent's default
 // permission): sent again without them. undefined: nothing of that kind in it. Shim: before 0.14.0.
 export const dockBefore014 = (d: DockSettings): DockSettings | undefined => {
@@ -431,7 +434,7 @@ export interface UsageLimit {
   resuming?: true
 }
 
-export type ChatModel = { agent: AgentKind; model?: string }
+export type ChatModel = { agent: AgentId; model?: string }
 
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
@@ -445,7 +448,7 @@ export type AgentEvent =
       type: 'user'
       text: string
       context?: string
-      native?: AgentKind
+      native?: AgentId
       images?: ImageRef[]
       files?: FileRef[]
       relay?: string
@@ -543,7 +546,7 @@ export type AgentEvent =
   // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it
   // began. Clients show the latest retry of a turn only (client/store.ts shownEvents).
   | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
-  | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
+  | { type: 'handoff'; to: SessionId; agent: AgentId } // this chat was continued in session `to` (a fork, a plan's hand-off)
   // workspace.switch; from: null when HEAD was detached. rename: hostd's auto-title renamed the branch, no files changed.
   | { type: 'branch_switch'; from: string | null; to: string; rename?: true }
   // session.configure changed the model or the agent of a chat that has messages. from.model: its choice then, else what
@@ -570,7 +573,7 @@ export type AgentEvent =
   // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept); agent and model:
   // the source's then, the agent that wrote those events. fromHost: a copy from that host (workspace.import of a
   // workspace.export with session): from is a chat there, title its title then; never a native fork.
-  | { type: 'forked'; from: SessionId; at: number; agent: AgentKind; model?: string; fromHost?: string; title?: string }
+  | { type: 'forked'; from: SessionId; at: number; agent: AgentId; model?: string; fromHost?: string; title?: string }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: 'shell'; id: string; command: string }
@@ -607,7 +610,7 @@ export type AgentEvent =
       from?: string
       to?: string
       effort?: string
-      agent?: AgentKind
+      agent?: AgentId
       reason: string
       deny?: string
       usd?: number
@@ -636,7 +639,7 @@ export interface ReviewRound {
   round: number
   sha: string
   reviewer: SessionId
-  agent: AgentKind
+  agent: AgentId
   pass: boolean | null
   criteria: FactoryCriterion[]
   notes: string
@@ -719,7 +722,7 @@ export const chatKind = (o: { reviewer?: boolean; reviewOf?: SessionId; factory?
 
 export interface Session {
   id: SessionId
-  agent: AgentKind
+  agent: AgentId
   agentSessionId: string | null
   status: SessionStatus
   permission: PermissionMode
@@ -865,7 +868,7 @@ export const titleOf = (text: string) => text.trim().split('\n')[0]!.replace(/\s
 
 // A fork's title once its agent changes (session.configure agent): the source's with the new agent appended, replacing
 // the one an earlier change appended ("fix the build · codex", then "fix the build · claude"), so the chats' tabs differ.
-export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom?: string }, agent: AgentKind) {
+export function handoffTitle(src: { title: string; agent: AgentId; handoffFrom?: string }, agent: AgentId) {
   const tag = ` · ${src.agent}`
   return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`
 }

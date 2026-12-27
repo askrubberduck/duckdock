@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import type { GitOp } from '../client/git-ops-domain.ts'
-import { AGENT_NAME, gitRefusal, syncState, usd } from '../client/look.ts'
+import { gitRefusal, syncState, usd, agentName } from '../client/look.ts'
 import { notify, clear } from '../client/notices.ts'
 import { runGit, useGitBusy } from '../client/scope.ts'
 import { ago, key, select, state, msg } from '../client/store.ts'
@@ -292,7 +292,7 @@ export function Status({
                 {s.title || s.id}
               </span>
               <span className="muted flex-none">
-                {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
+                {agentName(s.agent)} · {t(`status.${s.status}`)}
                 {prefs().showCost ? ` · ${cost == null ? '—' : usd(cost)}` : ''}
               </span>
             </button>

@@ -5,7 +5,7 @@
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 
 import { checkOf, checkTitle, parentOf } from '../../client/children.ts'
-import { AGENT_NAME, subMarks } from '../../client/look.ts'
+import { subMarks, agentName } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
 import { callRuns } from '../../client/steps.ts'
 import { key, rows, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
@@ -96,7 +96,7 @@ export function childHead(m: HeadModel, a: HeadActions) {
   const name = m.call
     ? m.what
     : check
-      ? [checkTitle(s, m.parent), AGENT_NAME[s.agent]]
+      ? [checkTitle(s, m.parent), agentName(s.agent)]
       : [s.title.trim() || s.id, subMarks(s)].filter(Boolean)
   const chip = m.call ? (
     <span

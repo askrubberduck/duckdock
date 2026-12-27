@@ -1,4 +1,4 @@
-import { AGENT_TRAITS, boxCheck, boxDefault, boxSet } from '../agents.ts'
+import { AGENT_TRAITS, boxCheck, boxDefault, boxSet, traitsOf } from '../agents.ts'
 import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -9,7 +9,7 @@ import {
   planOn,
   type Adapter,
   type AgentEvent,
-  type AgentKind,
+  type AgentId,
   type Params,
   type Session,
   type SessionId,
@@ -76,7 +76,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
 
   async function insert(
     id: SessionId,
-    agent: AgentKind,
+    agent: AgentId,
     permission: Session['permission'],
     workspace: WorkspaceId,
     title: string,
@@ -131,8 +131,8 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       const { handed } = p,
         src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
-      if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
-      if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
+      if (plan && !traitsOf(p.agent).plan) throw new Error(`${p.agent} has no plan mode`)
+      if (traitsOf(p.agent).plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
         Object.assign(opts, { plan: true })
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)

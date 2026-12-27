@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { builtIn, traitsOf } from '../agents.ts'
 import { movedChats } from '../params-workspace-schema.ts'
 import {
   AGENTS,
@@ -118,7 +118,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         {
           id: s.id,
           ...(s.handle && { handle: s.handle }),
-          agent: s.agent,
+          agent: builtIn(s.agent),
           permission: s.permission,
           title: copied ? forkTitle(s.title) : s.title,
           createdAt: s.createdAt,
@@ -416,7 +416,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         db.setAgent(id, c.agent, was.permission === 'bypass' ? c.permission : was.permission, was.title)
         const { model: _m, effort: _e, fast: _f, options: _o, plan: _p, box: _b, keepWarm, ...own } = db.sessionOpts(id)
         const { env: _env, ...picks } = sessionOptsOf(c.opts)
-        db.setSessionOpts(id, { ...own, ...picks, ...(keepWarm && AGENT_TRAITS[c.agent].keepWarm && { keepWarm }) })
+        db.setSessionOpts(id, { ...own, ...picks, ...(keepWarm && traitsOf(c.agent).keepWarm && { keepWarm }) })
         mods().resetAgent(id)
       } else {
         const from = c.opts.handoffFrom

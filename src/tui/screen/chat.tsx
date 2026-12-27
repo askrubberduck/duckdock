@@ -7,7 +7,7 @@ import { useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { needText } from '../../client/lane.ts'
-import { AGENT_NAME, childChip, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
+import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { chipTag } from '../../client/quotes.ts'
@@ -325,7 +325,7 @@ export function transcriptView(m: TranscriptViewModel) {
       >
         {from && (
           <text fg={C.dim}>
-            ↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ? AGENT_NAME[src.agent] : '?' })}
+            ↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ? agentName(src.agent) : '?' })}
           </text>
         )}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
@@ -922,7 +922,7 @@ export function composerView(m: ComposerViewModel) {
                         : cur.session.suggestion
                           ? t('chat.suggestion', { text: cur.session.suggestion })
                           : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
-                              agent: AGENT_NAME[cur.session.agent],
+                              agent: agentName(cur.session.agent),
                             })
                       : t('tui.composeHint')
               }
@@ -1005,14 +1005,14 @@ export function statusInput(cur: Cur, model: string | undefined, effort: string,
     at = place(chatId(cur.host.name, s.id)),
     spent = spentOf(state.events.get(cur.key) ?? [])
   return {
-    model: model ?? AGENT_NAME[s.agent],
+    model: model ?? agentName(s.agent),
     effort: effort || undefined,
     windows,
     createdAt: s.createdAt,
     context: s.context,
     cost: spent.cost,
     tokens: spent.used,
-    agent: AGENT_NAME[s.agent],
+    agent: agentName(s.agent),
     host: cur.host.name,
     permission: s.permission,
     branch: at && wsInfo(at),

@@ -1,5 +1,5 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, isAgent, traitsOf } from '../../agents.ts'
 import { envOver } from '../../env-over.ts'
 import {
   checkHost,
@@ -32,6 +32,7 @@ import {
   boxLimits,
 } from '../../protocol.ts'
 import type {
+  AgentId,
   AgentKind,
   AgentUsage,
   DockSettings,
@@ -527,7 +528,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'agent.providers': (host, p) =>
       AGENT_TRAITS[p.agent].providers ? providersOf(host, hostSettings.get(host)?.agents?.[p.agent]?.env) : [],
     'agent.commands': (_, p) => ({
-      commands: AGENT_TRAITS[p.agent].commands
+      commands: traitsOf(p.agent).commands
         ? [
             { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
             { name: 'init', description: 'Write an AGENTS.md for this repository' },
@@ -1002,7 +1003,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     fromHub,
     relay,
     // a running chat's rate-limit update
-    liveUsage: (host: string, agent: AgentKind) => {
+    liveUsage: (host: string, agent: AgentId) => {
+      if (!isAgent(agent)) return
       const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)
       const windows = u.windows.map((w) =>
         w.label === '5h' ? { ...w, usedPercent: Math.min(100, (w.usedPercent ?? 0) + 3) } : w,
