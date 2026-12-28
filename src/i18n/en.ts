@@ -435,6 +435,9 @@ export const en = {
   'queue.paused': 'paused',
   'queue.limited': 'waits for limit',
   'queue.steer': 'Send now',
+  'queue.interrupt': 'Interrupt and send',
+  'queue.interruptHint':
+    'The current turn stops, and the agent starts a new one with this message. Open permission requests are declined.',
   'queue.edit': 'Move to composer',
   'queue.delete': 'Remove from queue',
   'queue.deleteAsk': 'Remove the message from the queue? It is not sent, and its text and files are lost.',
@@ -451,7 +454,7 @@ export const en = {
   'queue.empty': 'No queued messages',
   'queue.tuiHint': '/queue',
   'queue.tuiKeys': '↑↓ pick  s send now  e edit  d delete  esc close',
-  'queue.tuiKeysNoSteer': '↑↓ pick  e edit  d delete  esc close',
+  'queue.tuiKeysNoSteer': '↑↓ pick  s interrupt and send  e edit  d delete  esc close',
   'chat.addToChat': 'Add to chat',
   'chat.replyAdded': "Reply added to that chat's message",
   'chat.reply': 'Reply',

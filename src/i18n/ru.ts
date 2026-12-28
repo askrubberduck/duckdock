@@ -438,6 +438,9 @@ export const ru: Record<keyof typeof en, string> = {
   'queue.paused': 'на паузе',
   'queue.limited': 'ждёт лимит',
   'queue.steer': 'Отправить сейчас',
+  'queue.interrupt': 'Прервать и отправить',
+  'queue.interruptHint':
+    'Текущий ход остановится, и агент начнёт новый с этим сообщением. Открытые запросы разрешений отклонятся.',
   'queue.edit': 'Вернуть в поле ввода',
   'queue.delete': 'Удалить из очереди',
   'queue.deleteAsk': 'Удалить сообщение из очереди? Оно не отправится, а его текст и файлы пропадут.',
@@ -455,7 +458,7 @@ export const ru: Record<keyof typeof en, string> = {
   'queue.empty': 'В очереди нет сообщений',
   'queue.tuiHint': '/queue',
   'queue.tuiKeys': '↑↓ выбор  s отправить сейчас  e править  d удалить  esc закрыть',
-  'queue.tuiKeysNoSteer': '↑↓ выбор  e править  d удалить  esc закрыть',
+  'queue.tuiKeysNoSteer': '↑↓ выбор  s прервать и отправить  e править  d удалить  esc закрыть',
   'chat.addToChat': 'Добавить в чат',
   'chat.replyAdded': 'Ответ добавлен в сообщение того чата',
   'chat.reply': 'Ответить',
