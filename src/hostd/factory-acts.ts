@@ -7,8 +7,10 @@ import {
   type FactoryItem,
   type Params,
   placeOf,
+  waitOf,
 } from '../protocol.ts'
-import type { ItemRow } from './factory-store.ts'
+import { wordsIn } from './factory-policy-foreman.ts'
+import { adviceOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // What each of the human's acts does to the row, in the module that owns it (its acts). act has checked the row as it
@@ -33,10 +35,19 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
           if (advised && advised.wait === p.wait) cx.store.setAdvice(advised.id, { did: p.act.do })
           return now()
         }
-      const no = refusalOf(mods().view(r), p.act, p.wait, p.advice)
+      const at = mods().view(r),
+        no = refusalOf(at, p.act, p.wait, p.advice)
       if (no) throw new HostError(no.kind, no.text)
-      const done = run(r, p.act, p.act.do)
-      return done ? done.then(shown) : shown()
+      const done = run(r, p.act, p.act.do),
+        kept = () => {
+          const i = shown(),
+            words = wordsIn(p.act, advised ? adviceOf(advised) : undefined),
+            dispute = p.act.do === 'keep' || p.act.do === 'dropCriterion' ? waitOf(at, 'dispute')?.text : undefined
+          if (words)
+            void mods().keepWords(r, (p.act.do === 'answer' && waitOf(at, 'question')?.text) || dispute || '', words)
+          return i
+        }
+      return done ? done.then(kept) : kept()
     },
   }
 }

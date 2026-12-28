@@ -700,6 +700,7 @@ describe('causes', () => {
   let says: (asked: string) => string = () => '',
     advises: () => string = () => '', // the foreman's answer
     needs: string[] = [], // what it says only the human can give, at a start
+    keeps: (asked: string) => object = () => ({ keep: false }), // whether the human's words are for its memory
     bodies: Parameters<typeof claude.oneShot>[0][] = []
   const real = { ...claude }
   // in beforeAll: this file's other describes keep the real one
@@ -709,12 +710,13 @@ describe('causes', () => {
         ...real,
         oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
           if (o.text.includes('only this human can give')) return { text: JSON.stringify({ needs }), usd: 0 }
+          if (o.system.startsWith('You keep the memory')) return { text: JSON.stringify(keeps(o.text)), usd: 0 }
           bodies.push(o)
           return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
         },
       })),
   )
-  afterEach(() => void ((says = advises = () => ''), (bodies = []), (needs = [])))
+  afterEach(() => void ((says = advises = () => ''), (bodies = []), (needs = []), (keeps = () => ({ keep: false }))))
   afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
   // The reviewer's latest brief answered, fail failing, and its turn ended.
@@ -903,6 +905,27 @@ describe('causes', () => {
     // one live answer to one question: the last
     const live = (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes
     expect(live.filter((n) => !n.gone).map((n) => n.text)).toEqual([`${Q} Next week, token \${secret:API_TOKEN}`])
+    // their words in an act: as they are, and only if they hold for other tasks
+    let read = ''
+    keeps = (text) => ((read += text), { keep: /said:\n<data>\nExports/.test(text) })
+    await act(l.c, l.p.id, 'ENG-2', { do: 'defer', note: `Exports are CSV only (${SECRET}).` })
+    await put('ENG-3')
+    await asked('ENG-3', (f) => f.pick === 'defer')
+    await act(l.c, l.p.id, 'ENG-3', { do: 'defer', note: 'Not this week.' })
+    const last = await until(
+      async () =>
+        ((x) => (x?.task ? x : null))(
+          (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes.find(
+            (n) => n.text.startsWith('Exports'),
+          ),
+        ),
+      10_000,
+      'the words kept',
+    )
+    expect(last).toMatchObject({ kind: 'decision', by: 'human', task: 'ENG-2' })
+    expect(last.text).toBe('Exports are CSV only (${secret:API_TOKEN}).')
+    await until(() => read.includes('Not this week') || null, 10_000, 'the words read')
+    expect((await told()).flat().join()).not.toContain('Not this week')
   }, 30_000)
 
   test("a run starts only on the foreman's criteria that the item showed before the human's go", async () => {

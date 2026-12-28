@@ -26,6 +26,7 @@ export interface Note {
   by: NoteBy
   at: number
   session?: SessionId // the chat that it comes from
+  task?: string // the task whose card the human answered with it: its key
   project?: ProjectId // it holds in this project alone
   until?: number // it holds till then
   ends?: string // it holds till this happens, in words

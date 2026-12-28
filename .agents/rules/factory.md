@@ -124,6 +124,8 @@ paths:
   one: acts that need no words and that a later act undoes. Never add a drop, a merge or an accept to it.
 - The human's answer is a `decision` in the foreman's memory (`notes`, owner `foreman`). The memory enters each case as
   facts (`memoryFacts`). Words of their own are kept only when the model says that they answer the question.
+- The human's words in an act or to the foreman become a `decision` too, when the model says that they hold for other
+  tasks (`keepWords`). hostd stores them as they were said, never the model's words. The foreman's own draft is not one.
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.

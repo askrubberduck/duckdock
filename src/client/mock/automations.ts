@@ -113,6 +113,7 @@ export const seedNotes = (): Record<string, Note[]> => {
     ],
     'local/foreman/p1': [
       n(5, 'decision', 'Does the shop have a test account? Not yet', { by: 'human', at: at(5) }),
+      n(7, 'decision', 'The export is CSV only. Nobody asked for PDF.', { by: 'human', at: at(0.1), task: 'ENG-168' }),
       n(6, 'order', 'Propose no release before January.', { by: 'human', until: Date.now() + 9 * 24 * HOUR }),
     ],
   }

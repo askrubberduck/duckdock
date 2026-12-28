@@ -5608,8 +5608,10 @@ export const en = {
   'notes.off': 'The memory is off. Each run starts from nothing.',
   'notes.turnOn': 'Turn on',
   'notes.none': 'No notes yet',
-  'notes.noneHint': 'No notes yet. The agent adds them, or you write an instruction.',
-  'notes.noneForeman': 'No notes yet. The foreman keeps your answers, or you write an instruction.',
+  'notes.kept': 'The foreman keeps this as your decision.',
+  'notes.forget': 'Forget',
+  'notes.noneHint': 'No notes yet. The agent adds them. You can write an instruction.',
+  'notes.noneForeman': 'No notes yet. The foreman keeps your answers. You can write an instruction.',
   'notes.noneRead': 'No notes yet. You write them: these runs only read.',
   'notes.old': 'Update duckdock on {host}: its version keeps no notes.',
   'auto.memoryOld':

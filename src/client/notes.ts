@@ -24,8 +24,14 @@ import type { Client } from './types.ts'
 const DAY = 86_400_000
 export type Notes = ReturnType<typeof useNotes>
 
-// again: a new value reads them once more (an agent writes them in a run).
-export function useNotes(call: Client['call'], host: string | undefined, owner: NoteOwner | undefined, again = '') {
+// again: a new value reads them once more (an agent writes them in a run). changed: the human changed them here.
+export function useNotes(
+  call: Client['call'],
+  host: string | undefined,
+  owner: NoteOwner | undefined,
+  again = '',
+  changed = () => {},
+) {
   const up = !!host && state.hosts.some((h) => h.name === host && h.connected),
     at = host && owner ? `${host}/${owner.kind}/${owner.id}` : ''
   const [got, setGot] = useState<{ at: string; v?: Result<'notes.list'>; err?: string }>({ at: '' }),
@@ -43,7 +49,7 @@ export function useNotes(call: Client['call'], host: string | undefined, owner: 
     if (n === last.current) setGot((was) => ({ ...(was.at === at && 'err' in x && { v: was.v }), at, ...x }))
   }
   useEffect(() => (void read(), () => void last.current++), [at, up, again])
-  const act = (p: Promise<unknown>) => p.finally(read)
+  const act = (p: Promise<unknown>) => p.finally(() => (changed(), read()))
   const { v, err } = got.at === at ? got : {}
   return {
     up,
@@ -69,6 +75,14 @@ export function notesView(notes: readonly Note[], now = Date.now()) {
     gone: notes.filter((x) => !live.includes(x)).toSorted((a, b) => goneAt(b) - goneAt(a)),
   }
 }
+// The human's words that the foreman kept from a task in the last day, the newest first: each may be forgotten where they
+// were said.
+const JUST = 3
+export const justKept = (notes: readonly Note[], now = Date.now()) =>
+  notes
+    .filter((x) => x.by === 'human' && x.task && noteHolds(x, now) && x.at > now - DAY)
+    .toSorted((a, b) => b.at - a.at)
+    .slice(0, JUST)
 const goneAt = (x: Note) => x.gone ?? x.until ?? 0
 export const ended = (x: Note, now = Date.now()) => !!x.until && x.until <= now
 

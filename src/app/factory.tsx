@@ -37,7 +37,7 @@ import {
   outcomeText,
   titleOf,
 } from '../client/lane.ts'
-import { providerOut } from '../client/look.ts'
+import { placeWord, providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
 import { peekTickets, readSettings } from '../client/scope.ts'
 import { msg, state, ticketIdOf } from '../client/store.ts'
@@ -85,7 +85,7 @@ import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
-import { ForemanMemory } from './notes.tsx'
+import { ForemanMemory, JustKept } from './notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
 
@@ -151,6 +151,8 @@ export function Factory({
   onCounts?: (n: FactoryCounts) => void
 }) {
   const [err, setErr] = useState('')
+  const [noted, setNoted] = useState(0),
+    touched = () => setNoted((n) => n + 1)
   const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
   const notedFor = useRef<Record<string, string | undefined>>({}) // the wait each note was begun for, its id
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by k
@@ -242,6 +244,9 @@ export function Factory({
   const toks: Tok[] = s.toks.map(withPc),
     byK = new Map(toks.map((x) => [x.k, x]))
   const live = asks.live()
+  // When to read a project's memory again: an item moved, hostd logged that it kept something, the human changed one.
+  const notesAt = (p: (typeof projects)[number]) =>
+    `${Math.max(0, ...toks.filter((x) => x.p === p).map((x) => x.i.updatedAt), ...p.log.map((l) => l.ts))}/${noted}`
   const openUsageChat = (k: string) => {
     const tok = toks.find((x) => x.k === k)
     const out = tok && waitOf(tok.i, 'outage'),
@@ -1046,12 +1051,32 @@ export function Factory({
               open: setOpen,
               queueAll: ({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys)),
               now: Date.now(),
+              kept: projects.map((p) => (
+                <JustKept
+                  key={`${p.host}/${p.id}`}
+                  client={client}
+                  p={p}
+                  again={notesAt(p)}
+                  task={(key) => {
+                    const x = toks.find((y) => y.p === p && y.i.key === key)
+                    return (
+                      x && {
+                        title: titleOf(x.i),
+                        word: placeWord(placeOf(x.i), x.i.steps),
+                        open: () => setOpen(x.k),
+                      }
+                    )
+                  }}
+                  changed={touched}
+                />
+              )),
               memory: projects.map((p) => (
                 <ForemanMemory
                   key={`${p.host}/${p.id}`}
                   client={client}
                   p={p}
-                  again={String(Math.max(0, ...toks.filter((x) => x.p === p).map((x) => x.i.updatedAt)))}
+                  again={notesAt(p)}
+                  changed={touched}
                   name={projects.length > 1 ? where(p) || p.name : undefined}
                   openChat={openChat}
                 />
