@@ -1,5 +1,6 @@
 import { bareHost } from '../../client/https-origin.ts'
 import {
+  anywhere,
   devicePlaces,
   deviceWhere,
   type Down,
@@ -12,13 +13,14 @@ import {
   wayOff,
 } from '../../client/look.ts'
 import type { WayId } from '../../client/prefs.ts'
-import { typedDomain, typedPort } from '../../client/remote-access.ts'
+import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.ts'
 import { labOn } from '../../client/scope.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { deviceName, type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
 import type { Device } from '../../serve/devices.ts'
 import type { panel } from '../../serve/panel.ts'
+import { RELAY_HOST } from '../../serve/relay-wire.ts'
 import type { RemoteStatus } from '../../serve/remote-cli.ts'
 import { parse } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
@@ -190,7 +192,19 @@ export function devicesItems(
   ]
   const wrong = st ? troubles(st) : [],
     wrongAt = (k: Trouble['at']) => wrong.filter((x) => x.at === k).flatMap((x) => cause(x, C[x.tone]))
-  const down = st ? panelDown(st) : undefined
+  const down = st ? panelDown(st) : undefined,
+    any = st?.on ? anywhere(st) : undefined
+  const anywhereRows: Item[] = any
+    ? [
+        {
+          left: `${t('devices.anywhere')} · ${t('settings.beta')}`,
+          right: t(any.on ? 'tui.on' : 'tui.off'),
+          ...(any.able ? { keep: true, run: () => void addr({ anywhere: !any.on }).catch(fail) } : { fg: C.dim }),
+        },
+        ...(any.on ? [] : lines(any.hint, C.dim, '  ')),
+        ...wrongAt('anywhere'),
+      ]
+    : []
   const accessRows: Item[] = [
     {
       left: t('devices.access'),
@@ -202,6 +216,7 @@ export function devicesItems(
     ...(down ? cause(down) : []),
     ...(st && !st.on && !list.length ? lines(t('devices.off'), C.dim) : []),
     ...(st?.on ? [{ left: t('devices.where'), right: deviceWhere(at), keep: true, run: () => pickPlace(st) }] : []),
+    ...anywhereRows,
     ...(moving && !moving.missing
       ? [{ left: moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) }), right: '', fg: C.dim }]
       : []),
@@ -289,6 +304,19 @@ export function devicesItems(
                   ),
               }
             : { left: t('devices.host'), right: st.own.host ?? t('devices.host.none'), fg: C.dim },
+          ...(any?.on
+            ? [
+                {
+                  left: t('devices.relay'),
+                  right: bareHost(st.own.relay ?? RELAY_HOST),
+                  keep: true,
+                  run: () =>
+                    prompt(t('devices.relay'), t('devices.relay.hint'), bareHost(st.own.relay ?? ''), (v) =>
+                      addr(typedRelay(v)),
+                    ),
+                },
+              ]
+            : []),
         ]
       : []
   return [...accessRows, ...devices, ...conn]

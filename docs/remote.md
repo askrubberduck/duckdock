@@ -5,8 +5,9 @@ a paired device may do and what the remote panel does not protect against.
 
 Two features let you reach your chats from another device:
 
-- **The remote panel** shows the chats of every agent and does most of what the app does. No duckdock server gets your
-  chats. With your own domain, the service that ends TLS can read them.
+- **The remote panel** shows the chats of every agent and does most of what the app does. No duckdock server can
+  read your chats. With **Access from anywhere**, a relay service sees your addresses and carries the encrypted
+  traffic. With your own domain, the service that ends TLS can read your chats.
 - **Remote Control** shows one Claude chat on claude.ai. See [below](#remote-control-on-claudeai).
 
 ## Turn the panel on and pair a device
@@ -37,8 +38,9 @@ A device reaches the panel in one of two ways, or both:
   device's token. The page itself is static and comes from `app.duckdock.dev`. That site gets none of your data.
   **The page's code runs on the device and holds its token.** You trust the site to serve the right code. If the
   device is outside your networks, do one of these:
+  - Turn on [Access from anywhere](#access-from-anywhere).
   - Use a VPN such as Tailscale on both sides.
-  - Forward the UDP port on your router. Set **External IP** in Settings › Remote access, under Advanced.
+  - Forward the UDP port on your router. Set **External IP** in Settings › Remote access, under Connection.
 - **Own domain** (`proxy`): you use your own HTTPS proxy or tunnel, for example Caddy, Cloudflare Tunnel or ngrok. It
   leads to the port on `127.0.0.1`.
   - **Anyone on the internet who knows the domain reaches this way.** They see the page where a device pairs.
@@ -64,6 +66,61 @@ but a device that connects directly needs a new link. **The move copies your cli
 tokens included.**
 
 A device names itself when it pairs. To change the name, use `duckdock remote rename <id> <name>` or the device's row.
+
+## Access from anywhere
+
+This is a beta feature. It is off by default. While it is on, a device that connects directly reaches the panel from any
+network, with no VPN. To turn it on, use the switch in Settings › Remote access or in `/devices`. The devices stay
+paired and need no new link.
+
+A device first tries this machine's own addresses. After one second it also asks the relay service. At home and in a VPN
+the traffic goes straight to this machine. If a VPN takes longer than the relay to connect, the relay carries that
+connection.
+
+The relay service is a small program on Cloudflare, at `relay.duckdock.dev`. The device and this machine find each other
+there. If no straight way opens between them, the traffic goes through Cloudflare's TURN servers. WebRTC encrypts it from
+the device to this machine.
+
+- **What Cloudflare and the service see:** the IP addresses of the device and of this machine, the time of each
+  connection and the traffic volume.
+- **What they never get:** a chat, a device's token or a pairing code. The device proves that it knows its token, and
+  this machine checks the proof. If this machine says no, the service gives the device nothing.
+- **What each part of the service can do:** it can refuse to connect you. It cannot pair a device or open the panel.
+- While the switch is off, this machine sends nothing to the service. The page on a device still asks the service when
+  this machine does not answer.
+- The service lets in a new device only while a pairing code waits.
+
+The service pays for no traffic, so it has limits: 5 GB a day for one machine, and 900 GB a month for all machines. Past
+a limit the relay stops within minutes. The device and Settings show when it is back. Access over LAN and VPN has no limit.
+
+If the network of this machine blocks outgoing UDP, this way does not work. Use your own domain there.
+
+### Your own relay
+
+You can run the service in your own Cloudflare account. Then the limits are yours, and duckdock's service sees nothing.
+
+1. In the Cloudflare dashboard, open Realtime › TURN and create a TURN key.
+2. Create an API token with the right **Account Analytics: Read**. The service reads the traffic volume with it.
+3. In a clone of this repository, run these commands. Each `secret put` asks for a value:
+
+   ```bash
+   bun install
+   cd relay
+   bun install
+   bunx wrangler deploy
+   bunx wrangler secret put ACCOUNT_ID        # your Cloudflare account's id
+   bunx wrangler secret put TURN_KEY_ID
+   bunx wrangler secret put TURN_KEY_TOKEN
+   bunx wrangler secret put ANALYTICS_TOKEN   # the token from step 2
+   ```
+
+4. Put the address that `deploy` prints into **Own relay** in Settings › Remote access, under Connection.
+5. Connect each paired device one time over LAN or VPN, so that it learns the address. A new device gets it from the QR
+   code.
+
+The limits are `DAY_GB` and `MONTH_GB` in `relay/wrangler.jsonc`. `0` turns a limit off. With both off, the service needs
+no `ANALYTICS_TOKEN`. **Cloudflare bills you for the traffic past its free volume.** To stop the relay at once, run
+`bunx wrangler secret put OFF` with any value.
 
 ## What a paired device may do
 

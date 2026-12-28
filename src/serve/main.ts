@@ -567,13 +567,10 @@ export async function main() {
         return remotePanel.status()
       case 'remote.set':
         return remotePanel.setOn(m.on)
-      case 'remote.addr':
-        return remotePanel.addr({
-          port: m.port,
-          host: m.host,
-          proxy: m.proxy,
-          direct: m.direct,
-        })
+      case 'remote.addr': {
+        const { id: _id, op: _op, ...addr } = m
+        return remotePanel.addr(addr)
+      }
       case 'remote.move':
         if (m.to !== 'local' && !validAlias(m.to)) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
         return remotePanel.move(m.to, log, hubIn(client.hosts()))

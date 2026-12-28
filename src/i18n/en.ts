@@ -4453,6 +4453,17 @@ export const en = {
     'The QR and the link open {host} with this code. The connection is direct: LAN, VPN or the external IP.',
   'devices.via.proxy':
     'The QR and the link open {host} with this code. The connection goes through your proxy, from any network.',
+  'devices.anywhere': 'Access from anywhere',
+  'devices.anywhere.hint': 'Without a VPN, through {host}. It sees IPs and the traffic volume, not the chats.',
+  'devices.anywhere.off': 'First turn on Direct under Connection.',
+  'devices.anywhere.silent': 'The service does not answer. Access over LAN and VPN works.',
+  'devices.anywhere.udp': 'The network of this computer blocks UDP. You need your own domain.',
+  'devices.anywhere.day': 'The {gb} GB for today are used up. Access is back at {time}.',
+  'devices.anywhere.month': 'The shared limit for the month is used up. Access is back on {date}.',
+  'devices.relay': 'Own relay',
+  'devices.relay.hint':
+    'Your service in place of the shared one. Devices learn of it when they connect over LAN or VPN.',
+  'devices.via.anywhere': 'The QR and the link open {host} with this code. The connection works from any network.',
   'devices.viaDirect': 'Connect directly',
   'devices.noDirect': 'The computer has no network address.',
   'devices.conn': 'Connection',
@@ -4464,7 +4475,8 @@ export const en = {
   'devices.proxy.hint':
     'An HTTPS reverse proxy or tunnel to 127.0.0.1:{port}. The sign-in page is public, entry takes a code or a token. Without a domain, direct only.',
   'devices.proxy.bad': 'A domain without a path, for example duck.example.com.',
-  'devices.way.rtcHint': 'WebRTC over LAN or VPN. Always on without a domain.',
+  'devices.way.rtcHint':
+    'WebRTC over LAN and VPN, and from any network with Access from anywhere. Always on without a domain.',
   'devices.host': 'External IP',
   'devices.host.hint': 'For WebRTC behind NAT, with UDP {port} forwarded.',
   'devices.host.none': 'None',

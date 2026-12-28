@@ -46,7 +46,7 @@ import {
   type Place,
   placeOf,
 } from '../protocol.ts'
-import type { RemoteStatus } from '../serve-schema.ts'
+import type { RelayTrouble, RemoteStatus } from '../serve-schema.ts'
 import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
 import { acpName } from './acp.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
@@ -742,7 +742,27 @@ export const servingWays = (st: RemoteStatus): Way[] =>
   st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !w.cause && !w.why) : []
 // What is wrong with a way that is on while the panel runs, beside the setting it is about (at). warn: a device pairs all
 // the same, but the domain was not seen to lead here (front.ts doubt).
-export type Trouble = Down & { at: 'port' | 'proxy' | 'direct'; tone: 'err' | 'warn' }
+export type Trouble = Down & { at: 'port' | 'proxy' | 'direct' | 'anywhere'; tone: 'err' | 'warn' }
+function relayTrouble(r: RelayTrouble) {
+  if (r.kind === 'udp') return t('devices.anywhere.udp')
+  if (r.kind !== 'limit' || r.limit.of === 'off') return t('devices.anywhere.silent')
+  return r.limit.of === 'day'
+    ? t('devices.anywhere.day', { gb: r.limit.gb, time: clock(r.limit.until) })
+    : t('devices.anywhere.month', { date: dayText(r.limit.until) })
+}
+// Access from any network: its row, in both UIs. able: it needs direct access. None: a panel before 0.16.0 has no such.
+export function anywhere(st: RemoteStatus) {
+  const { anywhere: on, relay } = st.own
+  if (on === undefined) return
+  const able = st.ways.some((w) => w.way === 'rtc' && w.on)
+  return {
+    on: on && able,
+    able,
+    hint: able
+      ? t('devices.anywhere.hint', { host: relay ? bareHost(relay) : 'Cloudflare' })
+      : t('devices.anywhere.off'),
+  }
+}
 export const troubles = (st: RemoteStatus): Trouble[] =>
   !st.on || panelDown(st)
     ? []
@@ -759,16 +779,25 @@ export const troubles = (st: RemoteStatus): Trouble[] =>
           ]
         if (d?.kind === 'silent') return [{ at, tone: 'warn', text: t('devices.doubt.silent', { host }) }]
         if (d?.kind === 'other') return [{ at, tone: 'warn', text: t('devices.doubt.other', { host, text: d.text }) }]
+        if (w.relay && w.relay.kind !== 'checking')
+          return [{ at: 'anywhere', tone: 'warn', text: relayTrouble(w.relay) }]
         return []
       })
 // On, and not yet as it should be: the panel or a way of it, or a way in doubt. Asked again until it is (remote-access.ts).
 export const notServing = (st: RemoteStatus) =>
-  !!panelDown(st) || (st.on && st.ways.some((w) => w.on && (w.cause || w.why || w.doubt)))
+  !!panelDown(st) || (st.on && st.ways.some((w) => w.on && (w.cause || w.why || w.doubt || w.relay)))
 // What a code's QR and link do, by its way.
 export const pairNote = (st: RemoteStatus, way: WayId, origin = '') =>
-  t(way === 'proxy' ? 'devices.via.proxy' : st.own.host ? 'devices.via.ip' : 'devices.via.rtc', {
-    host: bareHost(origin),
-  })
+  t(
+    way === 'proxy'
+      ? 'devices.via.proxy'
+      : st.own.anywhere
+        ? 'devices.via.anywhere'
+        : st.own.host
+          ? 'devices.via.ip'
+          : 'devices.via.rtc',
+    { host: bareHost(origin) },
+  )
 
 // Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can
 // (a folder outside git: no bundle to take; a project without an origin). Else every other host, with its project of

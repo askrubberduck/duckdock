@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr, RemoteStatus } from '../serve-schema.ts'
-import { isHttpsOrigin, panelPortOk } from './https-origin.ts'
+import { isHttpsOrigin, isRelayOrigin, panelPortOk } from './https-origin.ts'
 import { notServing } from './look.ts'
 
 const POLL_MS = 3000
@@ -18,11 +18,13 @@ export function typedPort(v: string): RemoteAddr {
   return { port: v ? Number(v) : null }
 }
 // A domain, kept as its origin; a whole origin is taken too.
-export function typedDomain(v: string): RemoteAddr {
-  const proxy = !v || v.includes('://') ? v : `https://${v}`
-  if (proxy && !isHttpsOrigin(proxy)) throw new Error(t('devices.proxy.bad'))
-  return { proxy: proxy || null }
+function origin(v: string, ok = isHttpsOrigin) {
+  const o = !v || v.includes('://') ? v : `https://${v}`
+  if (o && !ok(o)) throw new Error(t('devices.proxy.bad'))
+  return o || null
 }
+export const typedDomain = (v: string): RemoteAddr => ({ proxy: origin(v) })
+export const typedRelay = (v: string): RemoteAddr => ({ relay: origin(v, isRelayOrigin) })
 
 export function useRemoteAccess(status: () => Promise<RemoteStatus>, open: boolean) {
   const [access, put] = useState<RemoteStatus | string | null>(null)

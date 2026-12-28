@@ -57,7 +57,7 @@ async function host(render: () => ReactNode) {
   return {
     find: (f: (e: ReactElement<any>) => boolean) =>
       all(el)
-        .flatMap((e) => [e, ...(e.props.head ? all(e.props.head) : [])])
+        .flatMap((e) => [e, ...[e.props.head, e.props.mark].flatMap((x) => (x ? all(x) : []))])
         .filter(f),
     settle,
     done: () => r.renderer.destroy(),
@@ -276,10 +276,10 @@ test('Settings › Remote access › Connection: the same rows with a domain and
       sent.push(a),
       (st = {
         ...st,
-        own: { proxy: ORIGIN },
+        own: { proxy: ORIGIN, anywhere: true },
         ways: [
           { way: 'proxy', on: true, origin: ORIGIN, doubt: { kind: 'other', text: 'HTTP 502' } },
-          { way: 'rtc', on: a.direct !== false },
+          { way: 'rtc', on: a.direct !== false, relay: { kind: 'silent' } },
         ],
       })
     ),
@@ -317,12 +317,18 @@ test('Settings › Remote access › Connection: the same rows with a domain and
   }
   await save('remote-proxy', 'duck.example.com') // typed as a domain, kept as its origin
   expect([sent, named(p, 'remote-proxy')!.props.value]).toEqual([[{ proxy: ORIGIN }], 'duck.example.com'])
-  expect(troubles(p)).toEqual([t('devices.doubt.other', { host: 'duck.example.com', text: 'HTTP 502' })])
+  expect(troubles(p)).toEqual([
+    t('devices.anywhere.silent'),
+    t('devices.doubt.other', { host: 'duck.example.com', text: 'HTTP 502' }),
+  ])
+  const anywhere = () => (({ checked, disabled }) => [checked, disabled])(named(p, 'remote-anywhere')!.props)
+  expect(anywhere()).toEqual([true, false])
   expect([fields(), badge(p)]).toEqual([[false, false, false, false], ''])
   expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(false)
   await act(async () => named(p, 'remote-direct')!.props.onChange({ target: { checked: false } }))
   await p.settle()
   expect([sent.at(-1), fields()]).toEqual([{ direct: false }, [false, false, false, true]]) // the external IP is direct's
+  expect(anywhere()).toEqual([false, true]) // so is access from anywhere
   p.done()
 })
 
