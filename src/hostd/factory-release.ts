@@ -6,6 +6,7 @@ import { KEY } from '../params-base-schema.ts'
 import {
   originKey,
   because,
+  deadBlockerOf,
   HostError,
   canMove,
   whyText,
@@ -565,7 +566,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
       keys = [...new Set([...links.keys(), ...keysOf(r.gate_by)])]
     }
-    let dead: FactoryWhy | undefined
+    const dead: FactoryWhy[] = []
     // Its ticket as the tracker has it: null when cleared, else what it waits for.
     // todo: those that nobody works on yet.
     const todo = new Set<string>()
@@ -587,7 +588,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const b = get(r.project, k)
       let w = blockerWhy(k, b)
       if (w === 'ticket') w = blockerWhy(k, b, await tracked(k))
-      if (w && typeof w === 'object' && 'dead' in w) dead ??= w.dead
+      if (w && typeof w === 'object' && 'dead' in w) dead.push(w.dead)
       else if (w && typeof w === 'object') why.set(k, w.wait)
       else if (w === 'landed' && settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {})))
       else if (w === 'landed' && b) {
@@ -622,7 +623,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     let now = current(r)
     if (!now?.blocked || now.blocked_by !== r.blocked_by) return
     const parked = placeOf(now) === 'hold' // for a dead blocker (deadBlocked)
-    if (dead) return parked ? undefined : hold(now, dead)
+    if (dead.length) {
+      if (!parked) return hold(now, dead[0]!)
+      const of = deadBlockerOf(whyOf(now.why))
+      if (dead.some((w) => deadBlockerOf(w) === of)) return
+      // the one it was parked for is back, another is dead: a new question
+      transition(now, 'queued', because('blockerBack', { keys: of ?? 'none' }))
+      return hold(must(r.project, r.key), dead[0]!)
+    }
     // Parked for a dead blocker that is not dead any more (done or unlinked in the tracker, back on the line): queued
     // again by itself, still blocked; what follows clears it or says what it waits for.
     if (parked)

@@ -105,6 +105,16 @@ export const advisedFirst = (i: FactoryItem) => {
 }
 const quoteWho = (q: Quote) =>
   [t(`foreman.from.${q.from}`), q.round && t('foreman.round', { n: q.round }), q.id].filter(Boolean).join(' · ')
+const quoteText = ({ text, signal: s }: Quote) => {
+  if (!s) return text
+  const tasks = [...s.tasks.map((x) => `«${x}»`), ...(s.more ? [t('foreman.line.more', { n: s.more })] : [])].join(', ')
+  return [
+    s.code === 'heldBy' && t('foreman.line.heldBy', { of: s.of ?? '' }),
+    tasks && t(s.code === 'heldBy' ? 'foreman.line.same' : 'foreman.line.holds', { tasks }),
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 const actLabel = (i: FactoryItem, a: AdvisedAct) => {
   const own = resolveActs(i).find((x) => x === a)
   return own ? resolveLabel(i, own) : t(`factory.${a as Exclude<AdvisedAct, 'toPr'>}`)
@@ -172,7 +182,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     ...(does && { does: doesOf(i, does) }),
     ...(a.note && { note: a.note }),
     ...(act === 'amend' && { amend: a.amend }),
-    quotes: a.quotes.map((q) => ({ who: quoteWho(q), by: t(`foreman.from.${q.from}`), text: q.text })),
+    quotes: a.quotes.map((q) => ({ who: quoteWho(q), by: t(`foreman.from.${q.from}`), text: quoteText(q) })),
     rest: acts.filter((x) => x !== act),
     talk,
     asks: true,

@@ -18,6 +18,7 @@ import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenT
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import { askForeman, foremanOf } from '../client/foreman.ts'
+import { heldBy } from '../client/held-by.ts'
 import {
   actsFor,
   backlogOf,
@@ -62,7 +63,7 @@ import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { Causes } from './factory-cause.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
-import { feedView, QuestionForm } from './factory-feed.tsx'
+import { feedView, HeldForm, QuestionForm } from './factory-feed.tsx'
 import {
   board as boardView,
   BOARD_UI,
@@ -570,7 +571,8 @@ export function Factory({
     ...mine.map((x): You => {
       const { p, i } = x,
         n = needOf(i),
-        card = () => answer(x.k)
+        held = heldBy(x),
+        card = () => (held ? { label: t('factory.you.open'), act: () => (setPicked(x.k), go('feed')) } : answer(x.k))
       // the one click of what it waits for; a kind that needs words or a choice opens its card
       const btn =
         n
@@ -592,7 +594,7 @@ export function Factory({
         key: i.key,
         pc: x.pc,
         action: x.f.detail,
-        q: questionOf(x),
+        q: held?.question ?? questionOf(x),
         where: where(p),
         btn: btn ?? card(),
         fail: failing(i),
@@ -641,7 +643,26 @@ export function Factory({
   const feedForm = (k: string): ReactNode => {
     const x = byK.get(k),
       y = yous.find((y) => y.k === k)!,
-      f = x && going !== k ? foremanOf(x.i) : null
+      f = x && going !== k ? foremanOf(x.i) : null,
+      h = x && heldBy(x)
+    if (x && h)
+      return (
+        <HeldForm
+          key={k}
+          h={h}
+          prim={prim}
+          open={(i) => setOpen(`${x.p.host}/${x.p.id}/${i.key}`)}
+          send={(a) => {
+            const go = () => act(x.p.host, a.send(client.call))
+            return a.confirm ? ask(k, { text: a.confirm, label: t('factory.drop'), act: go }) : go()
+          }}
+          ask={(text) => {
+            const sent = askForeman(client.call, x.p.host, h.lead, text)
+            void act(x.p.host, sent)
+            return sent
+          }}
+        />
+      )
     if (x && f?.plain)
       return (
         <QuestionForm
@@ -1007,12 +1028,13 @@ export function Factory({
             feedView({
               cards: yous.map((y) => {
                 const x = byK.get(y.k),
+                  h = x && heldBy(x),
                   e = s.others.find((e) => e.k === y.k)
                 return {
                   ...y,
-                  q: x ? feedQuestion(x.i) : e ? otherQuestion(e) : signoffQuestion(y.key),
+                  q: h ? h.question : x ? feedQuestion(x.i) : e ? otherQuestion(e) : signoffQuestion(y.key),
                   title: x && titleOf(x.i),
-                  plain: (x && foremanOf(x.i)?.plain) || undefined,
+                  plain: (!h && x && foremanOf(x.i)?.plain) || undefined,
                   open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
                 }
               }),

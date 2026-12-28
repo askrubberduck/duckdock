@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { type FactoryItem, type Project, type TicketDraft, waitOf } from '../protocol.ts'
+import { factoryScreen } from '../client/factory-screen.ts'
+import { heldBy } from '../client/held-by.ts'
+import { needsYou } from '../client/lane.ts'
+import type { Client } from '../client/types.ts'
+import { deadBlockerOf, type FactoryItem, type Method, type Project, type TicketDraft, waitOf } from '../protocol.ts'
 import { type Ticket } from '../tickets.ts'
 import { git } from './git.ts'
 import {
@@ -96,6 +100,40 @@ describe('blockers and cycles', () => {
       await logged(`blockers cleared (${n === '3' ? 'ENG-1' : 'none'}): back in the queue`)
       await logged(`blockers cleared: ${what}`)
     }, 30_000)
+
+  // Else the human answers the same question once for each task, or a drop of the parked ones parks those behind them.
+  test('3c: one blocker off the line asks one question for all that wait for it; its drop takes them all, its return frees them', async () => {
+    const { c, p, enqueue, reach, list, item } = await rig('hang', { wip: 1 })
+    await enqueue('ENG-1')
+    await reach('ENG-1', 'build')
+    await enqueue('ENG-2', ['ENG-1'])
+    await enqueue('ENG-3', ['ENG-1'])
+    await enqueue('ENG-4', ['ENG-3'])
+    const off = async () => {
+      await act(c, p.id, 'ENG-1', { do: 'stop' })
+      await reach('ENG-1', 'hold')
+      await act(c, p.id, 'ENG-1', { do: 'drop' })
+      for (const k of ['ENG-2', 'ENG-3']) await reach(k, 'hold')
+      const r = await list(),
+        s = factoryScreen({ local: r }, { connected: ['local'], projectsOf: () => [p], sessionsOf: () => [] }, 0)
+      expect([s.yous.length, needsYou(r)]).toEqual([1, 1])
+      return heldBy(s.yous[0]!)!
+    }
+    const call = ((_: string, m: Method, x: object) => c.call(m, x)) as Client['call'],
+      one = await off()
+    expect(one.held.map((i) => i.key).toSorted()).toEqual(['ENG-2', 'ENG-3', 'ENG-4'])
+    await one.answers[1]!.send(call)
+    for (const k of ['ENG-2', 'ENG-3']) await reach(k, 'queued')
+    await reach('ENG-1', 'build')
+    await (await off()).answers[0]!.send(call)
+    for (const k of ['ENG-2', 'ENG-3', 'ENG-4']) expect((await item(k)).state).toBe('dropped')
+    // two off the line hold one task: once the first is back, it asks about the second
+    await enqueue('ENG-5', ['ENG-3', 'ENG-4'])
+    const asks = async (k: string) => until(async () => deadBlockerOf((await item('ENG-5')).why) === k, 10_000, k)
+    await asks('ENG-3')
+    await enqueue('ENG-3')
+    await asks('ENG-4')
+  }, 40_000)
 
   test('4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone, done or canceled, it starts', async () => {
     const { enqueue, why, left, cleared, item, tk } = await rig('hang')

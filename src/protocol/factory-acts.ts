@@ -81,10 +81,11 @@ export const ACTS: Record<ActId, ActRow> = {
   // hasPr: its PR taken over outside the line. Not offered during a dispute (the human, 2026-12-07).
   drop: {
     on: 'hold',
-    from: hasPr,
-    when: (i) => parked.when(i) || hasPr(placeOf(i)),
-    only: 'only a parked item or one with an open PR is dropped',
-    offer: (i) => hasPr(placeOf(i)) || !waitOf(i, 'dispute'),
+    from: (p) => p === 'queued' || hasPr(p),
+    // queued: it waits for another task and goes with it (client/held-by.ts). No screen offers it by itself.
+    when: (i) => parked.when(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
+    only: 'only a parked item, a blocked one or one with an open PR is dropped',
+    offer: (i) => hasPr(placeOf(i)) || (parked.when(i) && !waitOf(i, 'dispute')),
   },
   stop: { from: takesWip, only: 'only an item between its start and its PR is stopped' },
   // an escaped or a held run may be an older one of the key: hostd finds it

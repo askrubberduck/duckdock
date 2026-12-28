@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 
 import { doneToday, goingOn, offLine, offText, type FeedRow, type OffLine } from '../client/feed.ts'
 import type { Foreman, Plain, PlainAnswer } from '../client/foreman.ts'
+import { type HeldAnswer, type HeldBy, shortTitle } from '../client/held-by.ts'
 import { whyLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../protocol.ts'
@@ -23,6 +24,102 @@ type FeedCard = {
   plain?: Plain
   open?: () => void
 }
+
+// What the foreman's advice rests on and what it cost.
+const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; cost?: string }) =>
+  (quotes.length > 0 || cost) && (
+    <details>
+      <summary className="spread">
+        <span>
+          <Chev />
+          {t('factory.feed.why')}
+        </span>
+        <span className="muted">{t('foreman.name')}</span>
+      </summary>
+      {quotes.map((q, n) => (
+        <blockquote key={n}>
+          <span className="xs muted">{q.by}</span>
+          <div>{q.text}</div>
+        </blockquote>
+      ))}
+      {cost && <p className="xs muted">{cost}</p>}
+    </details>
+  )
+const Talk = ({ f }: { f: Foreman }) =>
+  f.talk.map((x, n) => (
+    <div
+      key={n}
+      className="fac-said"
+    >
+      <span className="xs muted">{x.who}</span>
+      <div>{x.text}</div>
+    </div>
+  ))
+
+// One question for all the tasks that one task off the line holds up.
+export const HeldForm = ({
+  h,
+  send,
+  prim,
+  ask,
+  open,
+}: {
+  h: HeldBy
+  send: (a: HeldAnswer) => unknown
+  prim: (f: () => unknown) => () => unknown
+  ask: (text: string) => Promise<unknown>
+  open: (i: FactoryItem) => void // a task's whole card
+}) => (
+  <div
+    className="fac-q"
+    data-held
+  >
+    <p>{h.reason}</p>
+    {h.f && <Talk f={h.f} />}
+    {h.answers.map((a) => (
+      <button
+        key={a.label}
+        className="fac-opt"
+        data-best={a.best || undefined}
+        onClick={a.best ? prim(() => send(a)) : () => send(a)}
+      >
+        <span className="spread">
+          <b>{a.label}</b>
+          {a.best && <span className="accent">{t('factory.feed.best')}</span>}
+        </span>
+        <span className="muted">{a.does}</span>
+      </button>
+    ))}
+    {h.f?.asks && (
+      <AskForeman
+        i={h.lead}
+        ask={ask}
+        label={t('factory.feed.own')}
+      />
+    )}
+    <details>
+      <summary>
+        <Chev />
+        {t('factory.held.list', { n: h.held.length })}
+      </summary>
+      {h.held.map((i) => (
+        <div key={i.key}>
+          <button
+            className="link"
+            title={i.key}
+            onClick={() => open(i)}
+          >
+            {shortTitle(i)}
+          </button>
+        </div>
+      ))}
+    </details>
+    <Why
+      quotes={h.why}
+      cost={h.cost}
+    />
+  </div>
+)
 
 // The foreman's question: its answers as buttons that say what each does, and the human's own words. A ticket at the
 // gate has its text to read too: an agent may have written it.
@@ -76,15 +173,7 @@ export function QuestionForm({
         </p>
       )}
       {f.reason && <p>{f.reason}</p>}
-      {f.talk.map((x, n) => (
-        <div
-          key={n}
-          className="fac-said"
-        >
-          <span className="xs muted">{x.who}</span>
-          <div>{x.text}</div>
-        </div>
-      ))}
+      <Talk f={f} />
       {plain.answers.map((a, n) => (
         <button
           key={n}
@@ -116,24 +205,10 @@ export function QuestionForm({
         />
       )}
       {f.missing && <p className="muted">{f.missing}</p>}
-      {(before.length > 0 || f.cost) && (
-        <details>
-          <summary className="spread">
-            <span>
-              <Chev />
-              {t('factory.feed.why')}
-            </span>
-            <span className="muted">{t('foreman.name')}</span>
-          </summary>
-          {before.map((q, n) => (
-            <blockquote key={n}>
-              <span className="xs muted">{q.by}</span>
-              <div>{q.text}</div>
-            </blockquote>
-          ))}
-          {f.cost && <p className="xs muted">{f.cost}</p>}
-        </details>
-      )}
+      <Why
+        quotes={before}
+        cost={f.cost}
+      />
       {i.prompt && plain.answers.some((a) => a.send.do === 'go') && (
         <details>
           <summary>

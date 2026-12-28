@@ -10,6 +10,7 @@ import {
   type Place,
   type FactoryWhy,
 } from '../protocol.ts'
+import { heldBy } from './held-by.ts'
 import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
 import {
   actsFor,
@@ -457,4 +458,16 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
   ]
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
+})
+
+// What the common question would drop is only what hostd drops with it, and it goes once the blocker is back.
+test('heldBy: a ticket at the gate asks for itself; a blocker back on the line asks nothing', () => {
+  const why = because('blockerDead', { key: 'ENG-1', state: 'dropped' }),
+    parked = ['ENG-2', 'ENG-3'].map((k) => item(k, 'hold', { why, blockedBy: ['ENG-1'], blocked: true })),
+    gate = item('ENG-4', 'proposed', { blockedBy: ['ENG-1'], blocked: true }),
+    ask = (from: Place, ...xs: FactoryItem[]) =>
+      heldBy({ i: xs[0]!, p: { items: [item('ENG-1', from), ...xs] } } as never)?.held.map((i) => i.key) ?? null
+  expect(ask('dropped', ...parked, gate)).toEqual(['ENG-2', 'ENG-3'])
+  expect(ask('dropped', parked[0]!, gate)).toBeNull()
+  expect(ask('queued', ...parked)).toBeNull()
 })

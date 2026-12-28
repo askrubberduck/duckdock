@@ -59,9 +59,6 @@ export const openBlockers = (
     if (l && (!b || isDead(placeOf(b)))) return !blockerCleared(l)
     return b ? !cleared.includes(k) || !landed(placeOf(b), isDoc(b)) : !cleared.includes(k)
   })
-// A park for a blocker that will never land (blockerWhy's dead): prPoll looks again whether it still holds.
-export const DEAD_BLOCKER: readonly string[] = ['blockerDead', 'blockerNoTicket']
-export const deadOf = (w: FactoryWhy | null) => (w && DEAD_BLOCKER.includes(w.code) ? String(w.args?.key ?? '') : null)
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
 // to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
 // the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (the human's). A landed document clears; landed code ('landed') only once its SHA is in the base.

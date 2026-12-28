@@ -47,7 +47,7 @@ const rows: Row[] = [
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
   ['a To PR under way', on('hold', { busy: true }), ['class']],
-  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['class']],
+  ['a blocked one', on('queued', { blocked: true, blockedBy: ['DD-2'] }), ['class', 'drop']],
 ]
 test('the acts by place and wait: hostd takes each with the id of the wait shown, and no other', () => {
   for (const [name, i, want] of rows) {

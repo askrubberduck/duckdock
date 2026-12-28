@@ -280,3 +280,8 @@ export const whyText = (w: FactoryWhy) =>
     : typeof w.args?.text === 'string'
       ? w.args.text
       : JSON.stringify(w)
+
+// The blocker of a park for one that will never land (hostd's blockerWhy); null: parked for something else. hostd's
+// poll looks again whether it still holds.
+export const deadBlockerOf = (w: FactoryWhy | null) =>
+  w?.code === 'blockerDead' || w?.code === 'blockerNoTicket' ? String(w.args.key) : null
