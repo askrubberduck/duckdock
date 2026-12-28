@@ -37,7 +37,8 @@ const sdp = (side: Side, port: number, mid: string, lines: string[]) =>
 // The page's offer as the machine rebuilds it.
 export const pageOffer = (page: Side) => sdp(page, 9, '0', ['a=setup:active', 'a=max-message-size:262144'])
 // The machine's answer as the page writes it, to the offer its browser made: every address is tried at once.
-export function machineAnswer(offer: string, m: { addrs: string[]; port: number; fingerprint: string }) {
+// more: others may follow (addIceCandidate).
+export function machineAnswer(offer: string, m: { addrs: string[]; port: number; fingerprint: string }, more = false) {
   const of = (k: string) => new RegExp(`^a=${k}:(.*)$`, 'm').exec(offer)?.[1]?.trim() ?? ''
   const ufrag = machineUfrag(of('ice-pwd'), fromColons(of('fingerprint').split(' ')[1] ?? ''))
   return sdp({ ufrag, pwd: ufrag, fingerprint: m.fingerprint }, m.port, of('mid'), [
@@ -45,7 +46,7 @@ export function machineAnswer(offer: string, m: { addrs: string[]; port: number;
     'a=setup:passive',
     `a=max-message-size:${PIECE + 1}`,
     ...m.addrs.map((a, i) => `a=candidate:${i + 1} 1 udp ${2130706431 - i} ${a} ${m.port} typ host`),
-    'a=end-of-candidates',
+    ...(more ? [] : ['a=end-of-candidates']),
   ])
 }
 
@@ -70,18 +71,21 @@ export const control = (m: object) => piece(CTL | FIN, new TextEncoder().encode(
 export const SCREEN_CHANNEL = 'screen'
 
 // What the machine tells: who and pair, the panel's /pair answers with its status; open, the panel's socket is this
-// channel from now on (Ask: serve-schema.ts rtcAsk); with the build and the addresses the machine has now; close, that socket closed, and the channel with it.
+// channel from now on (Ask: serve-schema.ts rtcAsk); with the build and the addresses the machine has now, and the meeting service's
+// host (relay-wire.ts) while access from any network is on; close, that socket closed, and the channel with it.
 export type Told =
   | { op: 'who'; status: number; version: string; body: unknown }
   | { op: 'pair'; status: number; body: unknown }
-  | { op: 'open'; version: string; port: number; addrs: string[] }
+  | { op: 'open'; version: string; port: number; addrs: string[]; relay?: string }
   | { op: 'close'; code: number; reason: string }
 
 // What a QR carries, as base64url after "#p=": a version byte, the fingerprint, the port, the pairing code, then the
-// addresses, each its kind (4 or 6) and bytes. QR_BYTES: with https://app.duckdock.dev/#p= before it, the most that
-// qr.ts draws; addresses past it are left out.
-type Invite = { fingerprint: string; port: number; code: string; addrs: string[] }
-const QR_BYTES = 79
+// addresses, each its kind (4 or 6) and bytes. Before them the human's own meeting service: 7, its host's length, the host.
+// QR_BYTES: with https://app.duckdock.dev/#p= before it, a code easy to scan (version 5), and with a service the most
+// that qr.ts draws; addresses past it are left out, but the first.
+type Invite = { fingerprint: string; port: number; code: string; addrs: string[]; relay?: string }
+const QR_BYTES = 79,
+  QR_BYTES_RELAY = 123
 const bytesOf = (b64: string) => [...atob(b64)].map((c) => c.charCodeAt(0))
 function v6Bytes(a: string) {
   const [head = '', tail] = a.split('::')
@@ -92,9 +96,10 @@ function v6Bytes(a: string) {
 }
 export function writeInvite(v: Invite) {
   const b = [1, ...bytesOf(v.fingerprint), v.port >> 8, v.port & 255, ...[...v.code].map((c) => c.charCodeAt(0))]
-  for (const a of v.addrs) {
+  if (v.relay) b.push(7, v.relay.length, ...[...v.relay].map((c) => c.charCodeAt(0)))
+  for (const [i, a] of v.addrs.entries()) {
     const x = a.includes(':') ? [6, ...v6Bytes(a)] : [4, ...a.split('.').map(Number)]
-    if (b.length + x.length <= QR_BYTES) b.push(...x)
+    if (!i || b.length + x.length <= (v.relay ? QR_BYTES_RELAY : QR_BYTES)) b.push(...x)
   }
   return btoa(String.fromCharCode(...b))
     .replace(/\+/g, '-')
@@ -109,7 +114,14 @@ export function readInvite(s: string): Invite | undefined {
     port = b[33]! * 256 + b[34]!,
     addrs: string[] = []
   if (b[0] !== 1 || !port || !/^[A-Z2-9]{8}$/.test(code)) return
-  for (let i = 43; i < b.length;) {
+  let from = 43,
+    relay: string | undefined
+  if (b[43] === 7) {
+    from = 45 + (b[44] ?? 0)
+    relay = String.fromCharCode(...b.slice(45, from))
+    if (!/^[a-z0-9.-]+(:\d+)?$/.test(relay)) return
+  }
+  for (let i = from; i < b.length;) {
     const n = b[i] === 4 ? 4 : 16,
       x = b.slice(i + 1, i + 1 + n)
     if ((b[i] !== 4 && b[i] !== 6) || x.length < n) return
@@ -121,5 +133,11 @@ export function readInvite(s: string): Invite | undefined {
     i += 1 + n
   }
   if (!addrs.length) return
-  return { fingerprint: btoa(String.fromCharCode(...b.slice(1, 33))).replace(/=+$/, ''), port, code, addrs }
+  return {
+    fingerprint: btoa(String.fromCharCode(...b.slice(1, 33))).replace(/=+$/, ''),
+    port,
+    code,
+    addrs,
+    ...(relay && { relay }),
+  }
 }

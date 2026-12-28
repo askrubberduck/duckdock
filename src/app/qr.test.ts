@@ -4,7 +4,7 @@ import { qr } from './qr.ts'
 
 const rows = (m: boolean[][]) => m.map((r) => r.map((b) => (b ? 1 : 0)).join(''))
 
-test('qr: a known code module for module, the version by length, none past version 6', () => {
+test('qr: a known code module for module, the version by length, none past version 8', () => {
   // "A" as zxing-cpp decodes it (version 1, level L, mask 0).
   expect(rows(qr('A')!)).toEqual([
     '111111100101101111111',
@@ -29,9 +29,15 @@ test('qr: a known code module for module, the version by length, none past versi
     '100000101000001000110',
     '111111101110101010111',
   ])
-  // Byte capacities at L: 17, 32, 53, 78, 106, 134.
-  expect([17, 18, 78, 79, 134].map((n) => qr('x'.repeat(n))!.length)).toEqual([21, 25, 33, 37, 41])
-  expect(qr('x'.repeat(135))).toBeUndefined()
+  // Byte capacities at L: 17, 32, 53, 78, 106, 134, 154, 192.
+  expect([17, 18, 78, 79, 134, 154, 192].map((n) => qr('x'.repeat(n))!.length)).toEqual([21, 25, 33, 37, 41, 45, 49])
+  expect(qr('x'.repeat(193))).toBeUndefined()
+  // Versions 7 and 8, as macOS's CIDetector decodes them.
+  const sum = (n: number) => new Bun.CryptoHasher('sha256').update(rows(qr('x'.repeat(n))!).join('')).digest('hex')
+  expect([sum(154), sum(192)]).toEqual([
+    'cbb61d710b0fa22ed5525ba69140e2646bf8453930f87d2ed86a1aef655ffdb6',
+    '47808a9ea0c76cad86929e105673b769f968b2bb2179c3c70017d4fe1d731572',
+  ])
   expect(qr('https://vladimirs-macbook-air.prawn-alligator.ts.net/#pair=KX7PM3QD')!.length).toBe(33) // version 4
 })
 

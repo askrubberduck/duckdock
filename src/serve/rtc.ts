@@ -68,6 +68,7 @@ type Page = {
 
 export async function main([panelPort, udpPort]: string[]) {
   const panel = Number(panelPort),
+    host = relayHost(),
     id = await identity(),
     outer = await bind(Number(udpPort)).catch((e: NodeJS.ErrnoException) => {
       if (e.code !== 'EADDRINUSE') throw e
@@ -150,7 +151,7 @@ export async function main([panelPort, udpPort]: string[]) {
             open() {
               p.pending = false
               clearTimeout(late)
-              tell({ op: 'open', version: VERSION, port: outer.address().port, addrs: addresses() })
+              tell({ op: 'open', version: VERSION, port: outer.address().port, addrs: addresses(), relay: host })
             },
             piece(flags, data) {
               // One that came in several pieces is too large to go unasked.
@@ -232,18 +233,17 @@ export async function main([panelPort, udpPort]: string[]) {
     paths.set(key, path)
     return path
   }
-  const host = relayHost(),
-    meet =
-      host === undefined
-        ? undefined
-        : relay({
-            host,
-            outer,
-            id,
-            panel,
-            shaken: (ufrag) => pages.get(ufrag)?.shaken ?? closed.has(ufrag),
-            tell: (t) => console.log(JSON.stringify({ relay: t })),
-          })
+  const meet =
+    host === undefined
+      ? undefined
+      : relay({
+          host,
+          outer,
+          id,
+          panel,
+          shaken: (ufrag) => pages.get(ufrag)?.shaken ?? closed.has(ufrag),
+          tell: (t) => console.log(JSON.stringify({ relay: t })),
+        })
   outer.on('message', (b, r) => {
     if (meet?.took(b)) return
     const key = `${r.address}|${r.port}`

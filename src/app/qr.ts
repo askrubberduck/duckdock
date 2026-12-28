@@ -1,10 +1,10 @@
-// A QR code (ISO/IEC 18004) of a short text, for Settings › Remote access: byte mode, error correction L, versions 1–6, after
+// A QR code (ISO/IEC 18004) of a short text, for Settings › Remote access: byte mode, error correction L, versions 1–8, after
 // Nayuki's QR Code generator (MIT). No dependency for one picture.
-// ponytail: mask 0 always (any mask is valid; the penalty pick only helps marginal scanners) and version 6 at most
-// (134 bytes, a direct link fits): a longer text gets no QR (undefined). Versions 7+ need the version blocks.
-const EC = [0, 7, 10, 15, 20, 26, 18] // error correction codewords per block, by version
-const BLOCKS = [0, 1, 1, 1, 1, 1, 2]
-const TOTAL = [0, 26, 44, 70, 100, 134, 172] // all codewords
+// ponytail: mask 0 always (any mask is valid; the penalty pick only helps marginal scanners) and version 8 at most
+// (192 bytes, a direct link fits): a longer text gets no QR (undefined). Version 9 has the same rules, 10 a longer count.
+const EC = [0, 7, 10, 15, 20, 26, 18, 20, 24] // error correction codewords per block, by version
+const BLOCKS = [0, 1, 1, 1, 1, 1, 2, 2, 2]
+const TOTAL = [0, 26, 44, 70, 100, 134, 172, 196, 242] // all codewords
 
 // GF(2^8) mod x^8 + x^4 + x^3 + x^2 + 1.
 const mul = (x: number, y: number) => {
@@ -29,7 +29,7 @@ function ecc(data: number[], degree: number) {
 // Rows of modules, true dark; no quiet zone.
 export function qr(text: string): boolean[][] | undefined {
   const bytes = [...new TextEncoder().encode(text)]
-  const ver = [1, 2, 3, 4, 5, 6].find((v) => TOTAL[v]! - EC[v]! * BLOCKS[v]! >= bytes.length + 2) // + mode and count
+  const ver = [1, 2, 3, 4, 5, 6, 7, 8].find((v) => TOTAL[v]! - EC[v]! * BLOCKS[v]! >= bytes.length + 2) // + mode and count
   if (!ver) return
   const cap = TOTAL[ver]! - EC[ver]! * BLOCKS[ver]!,
     ec = EC[ver]!,
@@ -43,7 +43,7 @@ export function qr(text: string): boolean[][] | undefined {
   const data: number[] = []
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0))
   for (let p = 0xec; data.length < cap; p ^= 0xec ^ 0x11) data.push(p)
-  // Equal blocks at L up to version 6, interleaved: their data, then their error correction.
+  // Equal blocks at L up to version 8, interleaved: their data, then their error correction.
   const len = cap / n,
     blocks = Array.from({ length: n }, (_, i) => data.slice(i * len, (i + 1) * len)),
     ecs = blocks.map((b) => ecc(b, ec))
@@ -69,9 +69,24 @@ export function qr(text: string): boolean[][] | undefined {
           d = Math.max(Math.abs(dx), Math.abs(dy))
         if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4)
       }
-  if (ver > 1)
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++) set(size - 7 + dx, size - 7 + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)
+  // Alignment patterns: at each crossing of these but the finders' three.
+  const at = ver < 2 ? [] : ver < 7 ? [6, size - 7] : [6, (size - 1) / 2, size - 7]
+  for (const cy of at)
+    for (const cx of at)
+      if (!(cx === 6 && cy === 6) && !(cx === 6 && cy === size - 7) && !(cx === size - 7 && cy === 6))
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++) set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1)
+  // The version, from 7 up, twice: BCH(18,6).
+  if (ver > 6) {
+    let rem = ver
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25)
+    for (let i = 0; i < 18; i++) {
+      const on = ((((ver << 12) | rem) >>> i) & 1) === 1,
+        a = size - 11 + (i % 3),
+        b = Math.floor(i / 3)
+      ;(set(a, b, on), set(b, a, on))
+    }
+  }
   // Format: level L (01), mask 0, BCH(15,5).
   let rem = 8
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537)

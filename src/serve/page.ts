@@ -4,7 +4,9 @@ import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 
-// The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
+// The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one). origin: whose WebSocket
+// it opens; wss: any, for the static page, as a meeting service may be the human's own. A CSP does not stop WebRTC, so
+// this lets a script send nowhere it could not already.
 export function csp(origin: string | undefined, html = '') {
   const hashes = [...new Set(Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), (m) => m[1]!))].map(
     (s) => `'sha256-${new Bun.CryptoHasher('sha256').update(s).digest('base64')}'`,

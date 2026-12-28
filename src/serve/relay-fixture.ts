@@ -9,7 +9,7 @@ import type { RelayLimit } from '../relay-schema.ts'
 
 export async function relayFixture() {
   const socks = new Set<Sock>(),
-    state = { limit: undefined as RelayLimit | undefined, asked: 0 } // asked: requests of any kind
+    state = { limit: undefined as RelayLimit | undefined, machines: 0, stun: 0 } // what came so far
   const rooms = room({
     sockets: () => [...socks],
     keys: async () => (state.limit ? { limit: state.limit } : { iceServers: [] }),
@@ -18,14 +18,12 @@ export async function relayFixture() {
   const server = Bun.serve<{ sock?: Sock; url: URL }>({
     port: 0,
     hostname: '127.0.0.1',
-    fetch: (req, s) => (
-      state.asked++,
-      s.upgrade(req, { data: { url: new URL(req.url) } }) ? undefined : new Response()
-    ),
+    fetch: (req, s) => (s.upgrade(req, { data: { url: new URL(req.url) } }) ? undefined : new Response()),
     websocket: {
       open(ws) {
         let tag: ReturnType<Sock['tag']>
         const { url } = ws.data
+        if (url.searchParams.get('as') === 'machine') state.machines++
         const sock: Sock = (ws.data.sock = {
           tag: () => tag,
           keep: (t) => void (tag = t),
@@ -46,7 +44,7 @@ export async function relayFixture() {
   })
   const udp = createSocket('udp4')
   udp.on('message', (b, r) => {
-    state.asked++
+    state.stun++
     const m = parseMessage(b)
     if (m?.messageMethod !== methods.BINDING) return
     const re = new Message(methods.BINDING, classes.RESPONSE, m.transactionId)

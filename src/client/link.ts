@@ -11,6 +11,7 @@ export function createLink(o: {
   open: () => SocketLike
   // sleeps: a phone's page, frozen with its socket. The desktop's is not: a new socket would end its terminals.
   sleeps: boolean
+  openMs?: number // a try's longest, else linkLimits'
   up: () => void
   frame: (e: MessageEvent) => void
   down: (code?: number) => void // the open socket is gone
@@ -48,7 +49,7 @@ export function createLink(o: {
     drop()
     const s = (sock = o.open())
     s.binaryType = 'arraybuffer'
-    next = setTimeout(() => lost(), linkLimits.openMs)
+    next = setTimeout(() => lost(), o.openMs ?? linkLimits.openMs)
     s.onopen = () => {
       clearTimeout(next)
       upAt = heard = Date.now()
