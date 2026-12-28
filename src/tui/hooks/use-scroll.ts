@@ -111,15 +111,19 @@ export function useScroll(m: ScrollModel) {
       setFaded(top > 0)
       setPct(b ? scrollPct(b.scrollTop, b.scrollHeight, b.viewport.height) : undefined)
       if (b && !up) seen.current.set(shownChat, tailSeq.current)
-      if (top === 0 && last !== 0 && !cleared.hidden && hasOlder(shownChat)) {
+      if (b && top === 0 && last !== 0 && !cleared.hidden && hasOlder(shownChat)) {
         // The page goes in above: the view keeps its place (once laid out), so the next page waits for the top again.
-        const h = mainRef.current!.scrollHeight
+        const h = b.scrollHeight,
+          first = state.events.get(shownChat)?.[0]?.seq
         void loadOlder(shownChat).then(() => {
           let n = 0
           const keep = () => {
-            const b = mainRef.current
-            if (b && b.scrollHeight !== h) b.scrollTop = b.scrollHeight - h
-            else if (b && n++ < 20) setTimeout(keep, 25)
+            if (mainRef.current !== b) return // another chat
+            if (b.scrollHeight !== h) b.scrollTop = b.scrollHeight - h
+            else if (n++ < 20) return void setTimeout(keep, 25)
+            // the page came and folded into less than a screen: the next one
+            if (state.events.get(shownChat)?.[0]?.seq !== first && b.scrollHeight <= b.viewport.height)
+              ((lastTop.current = -1), look.current())
           }
           keep()
         })

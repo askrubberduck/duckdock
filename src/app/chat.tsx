@@ -608,6 +608,11 @@ export function Chat({
       () => void (state.events.get(k)?.[0]?.seq === first && ((older.current = null), setLiveFor(k))),
     )
   }
+  // a long turn folds into a few lines: older pages come in until the view is full, as nothing there scrolls to them
+  useEffect(() => {
+    const c = el.current
+    if (c?.clientHeight && c.scrollHeight <= c.clientHeight && hasOlder && !cleared.hidden && !target) loadOlder()
+  }, [turns])
   useLayoutEffect(() => {
     const c = el.current
     if (!c || typeof ResizeObserver === 'undefined') return

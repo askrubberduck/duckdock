@@ -134,16 +134,17 @@ export function loadOlder(k: Key): Promise<void> {
   const p =
     loading.get(k)
     ?? readEvents(client, r.host.name, { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
+      .finally(() => loading.delete(k)) // before the bump: its render may load the next page
       .then(
         (evs) => {
           if (state.events.get(k)?.[0]?.seq !== first.seq) return // trimmed meanwhile: the page would leave a gap
           clear(`load:events:${k}`)
           append(k, evs, false)
+          if (k === bottom) floors.set(k, state.events.get(k)!.length)
           bump(`chat:${k}`)
         },
         (err: Error) => void notify(err, 'error', { cause: `load:events:${k}` }),
       )
-      .finally(() => loading.delete(k))
   loading.set(k, p)
   return p
 }
@@ -164,18 +165,22 @@ export async function allEvents(host: string, session: SessionId): Promise<Sessi
   }
   return pages.flat()
 }
-// The chat whose transcript sits at its bottom, as its client says (pinned): past TAIL + PAGE it goes back to TAIL,
-// as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
+// The chat whose transcript sits at its bottom, as its client says (pinned): past its floor + PAGE it goes back to the
+// floor, as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
 let bottom: Key | null = null
+// A chat's floor, else TAIL: its length after a page loaded at its bottom. TAIL events fold into less than a screen
+// there, and a cut back to TAIL would drop the page and load it again, over and over.
+const floors = new Map<Key, number>()
 export function pinned(k: Key, atBottom: boolean) {
   if (atBottom && reaching.has(k)) return // opened at its bottom on the way to a hit: the pages loaded stay
   if (atBottom) ((bottom = k), trim(k) && bump(`chat:${k}`))
   else if (bottom === k) bottom = null
 }
 function trim(k: Key) {
-  const arr = state.events.get(k)
-  if (k !== bottom || !arr || arr.length <= TAIL + PAGE) return false
-  state.events.set(k, arr.slice(-TAIL))
+  const arr = state.events.get(k),
+    floor = floors.get(k) ?? TAIL
+  if (k !== bottom || !arr || arr.length <= floor + PAGE) return false
+  state.events.set(k, arr.slice(-floor))
   return true
 }
 // Chats not selected for EVICT_MS go back to their newest TAIL events.
@@ -194,6 +199,7 @@ function evict() {
     )
       continue
     state.events.set(k, arr.slice(-TAIL))
+    floors.delete(k)
     cut.push(`chat:${k}`)
   }
   if (cut.length) bump(...cut)
@@ -239,7 +245,7 @@ export function attachEvents(client: Client) {
 // resetStore's part: no reads, pages, jump or eviction timer.
 export function resetEvents() {
   clearInterval(evicting)
-  for (const m of [received, loading, lanes, viewed]) m.clear()
+  for (const m of [received, loading, lanes, viewed, floors]) m.clear()
   evicting = current = undefined
   bottom = state.target = null
   reaching.clear()
