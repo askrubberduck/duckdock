@@ -12,7 +12,7 @@ import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import { asMachineId } from '../ids.ts'
-import { foldersAnswer, oldAnswer } from '../params-folders-schema.ts'
+import { foldersAnswer } from '../params-folders-schema.ts'
 import {
   centerRow,
   foldersOn,
@@ -29,12 +29,12 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { FolderEngine, Pair, PairId, PairState } from './folder-engine.ts'
-import { type PairEnd, TOO_OLD } from './folder-link.ts'
+import { type PairEnd } from './folder-link.ts'
 import { isIn, type Opened, type Place, type Places, renewed } from './folder-place.ts'
 
 type Name = { group: GroupId; folder: string }
 type Open = Name & { path: string; id: string; error?: string; installing?: true }
-type Answer = { machine: MachineId; group?: GroupId; folders: Open[]; old?: true }
+type Answer = { machine: MachineId; group?: GroupId; folders: Open[] }
 // mine: the folders that this center wanted there, by key. It closes no other: another center may have opened it.
 type KeptHost = Answer & { mine: string[] }
 type Joined = Omit<Params<'folders.join'>, 'machine'>
@@ -61,7 +61,6 @@ type Row = Name & {
   off?: boolean
   waiting?: boolean // a machine that joined has not opened the folder: its human does that
   up: boolean
-  old?: boolean
   pair?: Pair & { opening: string }
 }
 
@@ -73,7 +72,7 @@ const textOf = (e: unknown) => String((e as Error)?.message ?? e)
 
 // What a row shows: the first that holds. The center's own: centerRow.
 export function stateOf(
-  r: Pick<Row, 'error' | 'installing' | 'off' | 'waiting' | 'up' | 'old'>,
+  r: Pick<Row, 'error' | 'installing' | 'off' | 'waiting' | 'up'>,
   s: { pair?: PairState; halted?: string; engine?: string; installing?: boolean; failed?: string } = {},
 ): Pick<FolderSync, 'state' | 'error'> {
   if (r.error) return { state: 'error', error: r.error }
@@ -81,7 +80,7 @@ export function stateOf(
   if (r.waiting) return { state: 'waiting' }
   if (!r.up) return { state: 'offline' }
   const n = s.pair?.problems,
-    fixed = (r.old && TOO_OLD) || s.halted || s.engine
+    fixed = s.halted || s.engine
   if (!fixed && (r.installing || s.installing)) return { state: 'installing' }
   const error = fixed || s.pair?.error || s.failed || (n && `${n} ${n > 1 ? 'files' : 'file'} could not sync`)
   if (error) return { state: 'error', error }
@@ -187,7 +186,7 @@ export function createFolderSync(o: {
       return { group, folder, machine: me, center: true, up: true, ...(error && { error }) }
     })
     const add = (
-      who: Pick<Row, 'machine' | 'host' | 'name' | 'off' | 'up' | 'old'>,
+      who: Pick<Row, 'machine' | 'host' | 'name' | 'off' | 'up'>,
       { group, folder }: Name,
       side: Side,
       twin?: string,
@@ -224,7 +223,7 @@ export function createFolderSync(o: {
       if (!other) first.set(k.machine, h.host)
       for (const x of foldersOn(g, k.machine, k.group))
         add(
-          { machine: k.machine, host: h.host, off: h.off, up: h.up ?? upNow.has(h.host), old: k.old },
+          { machine: k.machine, host: h.host, off: h.off, up: h.up ?? upNow.has(h.host) },
           x,
           sideOf(k.folders, x, h.host),
           other && `it has the same machine id as ${other}, so only ${other} syncs`,
@@ -258,16 +257,8 @@ export function createFolderSync(o: {
     if (JSON.stringify(was) !== JSON.stringify(now)) o.kept.set(now)
   }
 
-  async function ask(host: string): Promise<Answer> {
-    const from = `the answer of ${host}`
-    try {
-      return parse(foldersAnswer, await o.call(host, 'folders.allowed', {}), from)
-    } catch (e) {
-      if (!isKind(e, 'unknown_method')) throw e
-      const [kit, lib] = await Promise.all([o.call(host, 'kit.status', {}), o.call(host, 'library.state', {})])
-      return { ...parse(oldAnswer, { machine: lib?.id, group: kit?.group }, from), folders: [], old: true }
-    }
-  }
+  const ask = async (host: string): Promise<Answer> =>
+    parse(foldersAnswer, await o.call(host, 'folders.allowed', {}), `the answer of ${host}`)
   // Opens on a machine what it lacks, and closes what this center wants there no more. mine: KeptHost's; it changes
   // before each call, as the answer may not come. What is wanted is read again for each call: the last one took time.
   async function settle(
@@ -378,7 +369,7 @@ export function createFolderSync(o: {
       const k = o.kept.get().hosts?.[host],
         a = fresh.get(host),
         same = k && k.machine === a?.machine
-      if (a) hosts[host] = { ...a, folders: a.old && same ? k.folders : a.folders, mine: same ? k.mine : [] }
+      if (a) hosts[host] = { ...a, mine: same ? k.mine : [] }
       else if (k) hosts[host] = k
       const now = hosts[host]
       if (now && !first.has(now.machine)) first.set(now.machine, host)
@@ -388,7 +379,7 @@ export function createFolderSync(o: {
     await Promise.all([
       ...[...fresh].map(async ([host, a]) => {
         const k = hosts[host]
-        if (!k || a.old || first.get(a.machine) !== host) return
+        if (!k || first.get(a.machine) !== host) return
         const mine = new Set(k.mine)
         try {
           if (await settle(a, mine, host, (p) => o.call(host, 'folders.allow', p))) a = await ask(host)
@@ -580,31 +571,29 @@ export function createFolderSync(o: {
         by = new Map(have.map((s) => [s.id, s])),
         halted = o.kept.get().halted ?? {},
         engine = error && `the center: ${error}`
-      const rows = (g ? look(g) : []).map(
-        ({ off, waiting, old, up, pair, error: e, installing: own, ...r }): FolderSync => {
-          const s = pair && by.get(pair.id),
-            st = stateOf(
-              { error: e, installing: own, off, waiting, old, up },
-              {
-                pair: s,
-                halted: pair && halted[pair.id],
-                engine,
-                installing,
-                failed: pair && waits.get(pair.id)?.error,
-              },
-            )
-          const who = `${r.host ?? r.name}: `,
-            text = st.error && (st.error === e || st.error === engine ? st.error : who + st.error)
-          return {
-            ...r,
-            state: st.state,
-            conflicts: s?.conflicts ?? 0,
-            ...(s?.conflictFiles.length && { conflictFiles: s.conflictFiles }),
-            ...(s?.problemFiles.length && { problemFiles: s.problemFiles }),
-            ...(text && { error: text.replace(/\s+/g, ' ').slice(0, 300) }),
-          }
-        },
-      )
+      const rows = (g ? look(g) : []).map(({ off, waiting, up, pair, error: e, installing: own, ...r }): FolderSync => {
+        const s = pair && by.get(pair.id),
+          st = stateOf(
+            { error: e, installing: own, off, waiting, up },
+            {
+              pair: s,
+              halted: pair && halted[pair.id],
+              engine,
+              installing,
+              failed: pair && waits.get(pair.id)?.error,
+            },
+          )
+        const who = `${r.host ?? r.name}: `,
+          text = st.error && (st.error === e || st.error === engine ? st.error : who + st.error)
+        return {
+          ...r,
+          state: st.state,
+          conflicts: s?.conflicts ?? 0,
+          ...(s?.conflictFiles.length && { conflictFiles: s.conflictFiles }),
+          ...(s?.problemFiles.length && { problemFiles: s.problemFiles }),
+          ...(text && { error: text.replace(/\s+/g, ' ').slice(0, 300) }),
+        }
+      })
       for (const r of rows)
         if (r.center && r.state !== 'error' && r.state !== 'installing')
           Object.assign(r, centerRow(rows.filter((x) => !x.center && key(x) === key(r))))

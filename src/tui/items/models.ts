@@ -32,7 +32,7 @@ export function modelItems(
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
   const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && on.includes(s.agent)) : []
-  const other = back || !cur ? undefined : otherAgent(cur.host, cur.session),
+  const other = back || !cur ? undefined : otherAgent(cur.session),
     reread = back || !cur ? undefined : rereadNote(cur.session)
   const row = (s: Slot, star: boolean): Item => ({
     id: `${star ? '★' : ''}${s.agent}\0${s.model}\0${s.effort ?? ''}\0${s.fast ? 'fast' : ''}`, // two slots of a model differ

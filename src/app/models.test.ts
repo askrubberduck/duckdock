@@ -41,14 +41,12 @@ test('unavailable: not installed, turned off, not signed in, not offered; unknow
 })
 
 test('another agent picked in a chat: a digest at rest, a wait while its work would be lost, a new chat if it keeps its agent', () => {
-  const now = { switchAgent: true } as const,
-    rest = { agentOpen: undefined, kind: 'chat', status: 'idle', bg: undefined, limit: undefined } as const
-  expect(otherAgent(now, rest)).toBe('digest')
-  expect(otherAgent(now, { ...rest, status: 'working' })).toBe('turn')
-  expect(otherAgent(now, { ...rest, bg: 1 })).toBe('background')
-  expect(otherAgent(now, { ...rest, kind: 'reviewer' })).toBe('newChat')
-  expect(otherAgent({}, { ...rest, status: 'working' })).toBe('newChat') // a hostd before 0.14.0
-  expect(otherAgent({}, { ...rest, agentOpen: true })).toBeUndefined()
+  const rest = { agentOpen: undefined, kind: 'chat', status: 'idle', bg: undefined, limit: undefined } as const
+  expect(otherAgent(rest)).toBe('digest')
+  expect(otherAgent({ ...rest, status: 'working' })).toBe('turn')
+  expect(otherAgent({ ...rest, bg: 1 })).toBe('background')
+  expect(otherAgent({ ...rest, kind: 'reviewer' })).toBe('newChat')
+  expect(otherAgent({ ...rest, agentOpen: true })).toBeUndefined()
 })
 
 test("syncLoadout: serve's file is the loadout; edits go to serve", () => {

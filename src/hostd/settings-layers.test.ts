@@ -12,7 +12,6 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import {
   type AdapterFactory,
   type AdapterStart,
-  dockBefore014,
   type DockSettings,
   gateSpec,
   type HostStatus,
@@ -233,11 +232,6 @@ test('adapter gets the env with secrets resolved, agent settings, prompt; missin
   expect([await permission('claude'), await permission('codex')]).toEqual(['ask', 'ask'])
   await h.call('settings.setHost', { patch: { agents: { codex: { defaultPermission: 'bypass' } } } })
   expect(await permission('codex')).toBe('bypass')
-  // a hostd before 0.14.0 refuses the key: it gets the rest
-  expect(dockBefore014({ ...dock, limitMode: 'auto' })).toEqual({
-    agents: { claude: {}, codex: {} },
-    limitMode: 'auto',
-  })
   await h.call('secret.delete', { name: 'TOKEN' })
   await expect(h.call('session.send', { session: s2.id, text: 'x' })).rejects.toThrow(
     'missing secret TOKEN (used by env T)',
@@ -478,7 +472,7 @@ test('settings read again only when moved stay fresh: another connection, a file
   s.setDock({ dock: { repos: { 'github.com/me/x': { env: { NPM_TOKEN: '${secret:NPM}' } } } } })
   expect(s.get({ project: id }).repoMissing).toEqual(['NPM'])
   s.setLabs({ board: true, artifacts: false })
-  expect(s.copy().labs).toEqual({ board: true, artifacts: false, views: false }) // a member before 0.14.0 needs views
+  expect(s.copy().labs).toEqual({ board: true, artifacts: false })
   s.secretSet({ name: 'NPM', value: 'n' })
   expect(s.get({ project: id }).repoMissing).toBeUndefined()
   // a project notice where view() sent it: not from repoLayers, at the next read of the view
@@ -746,8 +740,7 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
   const folder = await a.call<Project>('project.add', { path: await temp() })
   const x = { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true }, plan: true }
   const dock = { branchPrefix: 'app/', plan: false, repos: { 'github.com/me/x': x } }
-  const old = { ...dock, repos: { 'github.com/me/x': { ...x, views: { map: { prompt: 'p' } } } } } // before 0.14.0
-  for (const h of [a, b]) await h.call('settings.dock', { dock: h === a ? old : dock })
+  for (const h of [a, b]) await h.call('settings.dock', { dock })
   // Untrusted: defaults < app < host < local, the repo layer held.
   const held = await a.call<SettingsView>('settings.get', { project: pa.id })
   const base = { ...UNSET, plan: false, branchPrefix: 'app/', scripts: { runMode: 'concurrent' } },
@@ -758,7 +751,6 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
     effective: { branchPrefix: 'app/' },
     under: { repo: { plan: false }, local: { plan: false } },
   })
-  expect(held.repo).not.toHaveProperty('views')
   expect([held.effective.env, held.effective.scripts, held.effective.factory, held.from?.branchPrefix]).toEqual([
     undefined,
     undefined,
@@ -909,14 +901,6 @@ test('a stored factory line that does not parse says so where it applies, refuse
   await git(src, ['remote', 'add', 'origin', 'git@github.com:me/x.git'])
   db.setSettings(`mode:${id}`, { mode: 'trusted' })
   expect(started({ repos: { 'github.com/me/x': { factory: bad } } })[1]).toContain(said)
-})
-
-test('a client before 0.14.0 patches [typesafe] on a host with no decision key: it goes to [decision.typesafe]', async () => {
-  const home = await temp(),
-    s = createSettings(openDb(home), home, () => {})
-  const typesafe = { model: 'jev-2', url: 'https://t.example/v1' }
-  expect(s.setHost({ patch: { typesafe } }).decision).toEqual({ typesafe })
-  expect(s.setHost({ patch: { typesafe: { url: null } } }).decision).toEqual({ typesafe: { model: 'jev-2' } })
 })
 
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {

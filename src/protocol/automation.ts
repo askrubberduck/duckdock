@@ -19,7 +19,6 @@ export type {
   AutomationId,
   AutomationPlace,
   AutomationSource,
-  BotSource,
   ForgeSource,
   Schedule,
 } from '../params-automation-schema.ts'

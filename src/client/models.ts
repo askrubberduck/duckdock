@@ -96,15 +96,11 @@ const switchBy = (c: Pick<Session, 'id' | 'agent'>, s: Slot): Params<'session.co
   fast: s.fast || null,
 })
 // What a pick of another agent does in a chat: digest, the chat goes on and the agent gets its condensed transcript;
-// newChat, a chat that keeps its agent (a factory or review one, any on a hostd before 0.14.0) is handed to a new one
+// newChat, a chat that keeps its agent (a factory or review one) is handed to a new one
 // (handOff); turn, background or released, the pick waits for that. undefined: the agent has read nothing yet.
 export type OtherAgent = 'digest' | 'newChat' | Exclude<AgentHeld, 'kind'>
-export function otherAgent(
-  h: Pick<HostState, 'switchAgent'> | undefined,
-  c: Pick<Session, 'agentOpen' | 'kind' | 'status' | 'bg' | 'limit'>,
-): OtherAgent | undefined {
+export function otherAgent(c: Pick<Session, 'agentOpen' | 'kind' | 'status' | 'bg' | 'limit'>): OtherAgent | undefined {
   if (c.agentOpen) return
-  if (!h?.switchAgent) return 'newChat'
   const held = agentHeld({ ...c, resuming: !!c.limit?.resuming })
   return held === 'kind' ? 'newChat' : (held ?? 'digest')
 }
@@ -122,7 +118,7 @@ export const rereadNote = (c: Pick<Session, 'agent' | 'context'>) =>
   c.context && t('models.reread', { agent: agentName(c.agent), size: ctxSize(c.context.used) })
 // A pick in a chat, the app's and the TUI's: in place, or in the new chat it returns.
 export async function pickModel(call: Call, h: HostState, c: Session, s: Slot, events?: SessionEvent[]) {
-  if (s.agent !== c.agent && otherAgent(h, c) === 'newChat') return handOff(call, h.name, c, s, events)
+  if (s.agent !== c.agent && otherAgent(c) === 'newChat') return handOff(call, h.name, c, s, events)
   await call(h.name, 'session.configure', switchBy(c, s))
 }
 // Another agent's model for a chat that keeps its agent: a new chat on it holding the whole conversation (session.fork

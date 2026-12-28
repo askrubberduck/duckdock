@@ -272,7 +272,7 @@ type ReadOpts = {
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
   kits: (call, host) => call(host, 'kit.status', {}),
-  kitLib: (call, host) => call(host, 'kit.list', { groups: true }),
+  kitLib: (call, host) => call(host, 'kit.list', {}),
   groups: (call, host) => call(host, 'group.list', {}),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),

@@ -19,7 +19,7 @@ import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF
 import { normalize, type Slot } from './models.ts'
 import type { Client } from './types.ts'
 
-export { LABS, type Lab }
+export { type Lab }
 export type { BrowserProfile, OpenLinks, PrefLang }
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), 'duckdock-mock') : CONFIG, 'prefs.json')

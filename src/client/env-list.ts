@@ -368,9 +368,7 @@ export async function saveKey(
     (await call(host, 'secret.list', {})).find((x) => x.name === name && x.from !== 'vault')?.updatedAt
   const was = await shared() // '': none there yet
   // an entry there keeps its groups (none sent); a new one goes to the host's group
-  const there = (await call(src(), 'vault.list', { groups: true })).entries.some(
-    (e) => e.kind === 'secret' && e.name === name,
-  )
+  const there = (await call(src(), 'vault.list', {})).entries.some((e) => e.kind === 'secret' && e.name === name)
   const e = await call(src(), 'vault.set', {
     kind: 'secret',
     name,

@@ -1,6 +1,5 @@
 // Labs: features in testing, their UI hidden until turned on (the app's and the TUI's palette "Labs"); kept in
 // prefs.json (prefs.ts). Apart from prefs.ts, which is node-only, so the app can list them.
-import { VIEWS_OFF } from '../protocol.ts'
 
 export const LABS = ['factory', 'board', 'artifacts', 'browser', 'boxes', 'automations'] as const
 export type Lab = (typeof LABS)[number]
@@ -15,7 +14,6 @@ export const sharedLabs = (on: Lab[]) => ({
   artifacts: on.includes('artifacts'),
   browser: on.includes('browser'),
   automations: on.includes('automations'),
-  ...VIEWS_OFF,
 })
 // What the Labs list shows, in the app and the TUI.
 export const LABS_LISTED = ['factory'] as const satisfies readonly Lab[]

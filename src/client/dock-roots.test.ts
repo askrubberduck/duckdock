@@ -102,7 +102,7 @@ test('two hubs and a prefs.json that does not parse: each hub gets the settings 
     writeFileSync(join(x.cfg, 'prefs.json'), '{"labs":[]}') // all turned off here: said
     await inBunAsync(backend(4000), x.env)
     const off = { board: false, artifacts: false, browser: false, automations: false }
-    for (const h of [x.local, x.box]) expect(h.calls).toContainEqual(['settings.labs', { ...off, views: false }]) // views: a hostd before 0.14.0 reads none as on
+    for (const h of [x.local, x.box]) expect(h.calls).toContainEqual(['settings.labs', off])
   } finally {
     x.stop()
   }

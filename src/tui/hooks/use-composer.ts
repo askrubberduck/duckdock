@@ -306,7 +306,6 @@ export function useComposer(m: ComposerModel) {
       more,
       plan: !!ask && plan !== undefined,
       subchat: canSubchat(cur.session),
-      compactNote: !!cur.host.compactNote,
     })
     // Refused up front, with why, as the app's Send.
     const refused = () => {

@@ -9,7 +9,6 @@ export type SendCtx = {
   missing: boolean // the chat's agent is not on its host: only a shell command goes
   plan: boolean // a plan waits: the text is a comment on it
   subchat: boolean // the chat takes an aside (canSubchat)
-  compactNote: boolean // the chat's host takes a /compact's words (HostState.compactNote), else they go as a message
 }
 // shell: session.shell; btw: an aside asked the rest; compact: session.compact; deny: the plan denied with the text,
 // planning goes on; send: session.send. null: nothing goes, the draft stays.
@@ -26,7 +25,7 @@ export function routeSend(text: string, c: SendCtx): SendRoute | null {
   const q = btwOf(text)
   if (q !== null) return q && c.subchat ? 'btw' : null
   const note = compactOf(text)
-  if (note !== null) return !note || (c.compactNote && !c.more) ? 'compact' : 'send' // a file or a reply goes with a message alone
+  if (note !== null) return !note || !c.more ? 'compact' : 'send' // a file or a reply goes with a message alone
   if (c.plan && !s.startsWith('/')) return 'deny'
   return 'send'
 }

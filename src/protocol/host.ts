@@ -8,14 +8,9 @@ import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
-// Sent with the Labs (settings.labs), by a client and by a hub to its members: a hostd before 0.14.0 reads a missing
-// views as on and starts view agents.
-export const VIEWS_OFF = { views: false } as const
-
 export interface HostInfo {
-  workspaceTickets?: true // a client before 0.14.0 attaches no ticket without it
-  switchAgent?: true // a hostd before 0.14.0 lacks it: a started chat keeps its agent there, a client opens a new chat (handOff)
-  compactNote?: true // a hostd before 0.14.0 lacks it and drops session.compact's note: a client sends the text as a message
+  switchAgent?: true // before 0.16.0 a client opens a new chat for another agent without it
+  compactNote?: true // before 0.16.0 a client sends a /compact's note as a message without it
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing
@@ -131,7 +126,7 @@ export interface HostLoad {
   memAvailable: number // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
   ownMem: number // bytes (duckdock process tree RSS)
   gpu: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
-  // Each absent when hostd cannot read it, and from a hostd before 0.14.0.
+  // Each absent when hostd cannot read it.
   disks?: HostDisk[] // local file systems, / first
   io?: { read: number; write: number } // bytes/s since the previous sample, over the physical disks
   net?: { rx: number; tx: number } // bytes/s since the previous sample, over the physical interfaces

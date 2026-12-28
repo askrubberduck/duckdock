@@ -208,7 +208,7 @@ test('kit.apply refuses a version or exec not its own, and a tar outside the con
   const bad = (files: KitFiles) => put(c, zstdCompressSync(packTar(files)))
   await expect(c.call('kit.put', { token: await bad(kit({ 'skills/../x': '1' })) })).rejects.toThrow('no place')
   await expect(c.call('kit.put', { token: await bad(kit({ 'bin/x': '1' })) })).rejects.toThrow('no place')
-  expect((await c.call<any>('kit.list', { groups: true })).kits.map((k: any) => k.name)).toEqual(['vk-base'])
+  expect((await c.call<any>('kit.list', {})).kits.map((k: any) => k.name)).toEqual(['vk-base'])
 })
 
 test('install.sh makes a kit run its whole version, [tools] alone their hash, text nothing; a raw env value is refused', async () => {
@@ -271,7 +271,7 @@ test('a broken kits.json fails kit.list instead of reading as no kit on any host
   const { c, user } = await rig()
   await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [await mainOf(c)] })
   writeFileSync(join(user, '.duckdock/kits/kits.json'), '{"groups": {"vk-base": [],}}')
-  await expect(c.call('kit.list', { groups: true })).rejects.toThrow('not valid JSON')
+  await expect(c.call('kit.list', {})).rejects.toThrow('not valid JSON')
 })
 
 test('another kits.dir moves the library there; a folder that holds a library is refused, nothing moved', async () => {
@@ -289,10 +289,7 @@ test('another kits.dir moves the library there; a folder that holds a library is
   await expect(c.call('settings.setHost', { patch: { kits: { dir: join(user, '.duckdock') } } })).rejects.toThrow(
     "hostd's own files",
   )
-  expect([(await c.call<any>('kit.list', { groups: true })).dir, existsSync(join(old, 'vk-base.ddkit'))]).toEqual([
-    old,
-    true,
-  ])
+  expect([(await c.call<any>('kit.list', {})).dir, existsSync(join(old, 'vk-base.ddkit'))]).toEqual([old, true])
   const to = join(await temp(), 'kits')
   const move = { from: 'old-hub', id: 'other', move: 'M' },
     self = (await c.call<any>('library.state')).id
@@ -301,7 +298,7 @@ test('another kits.dir moves the library there; a folder that holds a library is
   await c.call('kit.pending', { ...move, op: 'unfreeze' })
   expect(existsSync(to)).toBe(false)
   await c.call('settings.setHost', { patch: { kits: { dir: to } } })
-  const l = await c.call<any>('kit.list', { groups: true })
+  const l = await c.call<any>('kit.list', {})
   expect([l.dir, l.kits.map((k: any) => [k.name, k.groups, !!k.ready]), await mainOf(c)]).toEqual([
     to,
     [['vk-base', [m], true]],
@@ -553,7 +550,7 @@ test('a kit plugin: its edit waits for approval, its apply adds the marketplace 
         .split('\n')
         .filter((l) => l && !l.includes('list')),
     ).toEqual(['plugin marketplace add DietrichGebert/ponytail', 'plugin install ponytail@ponytail'])
-    expect((await c.call<any>('kit.list', { groups: true })).kits[0].tools).toEqual({
+    expect((await c.call<any>('kit.list', {})).kits[0].tools).toEqual({
       plugin: ['ponytail@ponytail', 'ponytail@ponytail'],
     })
   } finally {
@@ -991,11 +988,11 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   await expect(c.call('kit.pending', move)).rejects.toMatchObject({ kind: 'choose' }) // it holds a kit
   const self = (await c.call<any>('library.state')).id
   await c.call('kit.pending', { ...move, self, op: 'freeze' })
-  expect((await c.call<any>('kit.list', { groups: true })).pending).toBe('old-hub')
+  expect((await c.call<any>('kit.list', {})).pending).toBe('old-hub')
   await expect(c.call('kit.assign', { name: 'vk-base', groups: [] })).rejects.toThrow('moves to old-hub')
   await c.call('kit.pending', { ...move, op: 'unfreeze' })
   await roundTrip(c)
-  const l = await c.call<any>('kit.list', { groups: true })
+  const l = await c.call<any>('kit.list', {})
   expect(l.pending).toBeUndefined()
   expect(l.kits).toEqual([
     expect.objectContaining({ name: 'vk-base', groups: [m], ready: { version: a.version, exec: a.exec } }),
@@ -1005,8 +1002,8 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value' })
   await c.call('kit.pending', { from: null })
   expect(existsSync(join(user, '.duckdock/vault/secrets.json'))).toBe(false)
-  expect((await c.call<any>('vault.list', { groups: true })).entries).toEqual([])
-  expect((await c.call<any>('kit.list', { groups: true })).kits).toEqual([])
+  expect((await c.call<any>('vault.list', {})).entries).toEqual([])
+  expect((await c.call<any>('kit.list', {})).kits).toEqual([])
 })
 
 // A group's put makes or changes it; main stays, another's delete takes its kits and vault entries off it.
@@ -1035,8 +1032,8 @@ test('host groups: put makes one, delete refuses main, a deleted group leaves it
   await c.call('group.delete', { id })
   expect([
     Object.keys((await c.call<any>('group.list')).groups),
-    (await c.call<any>('kit.list', { groups: true })).kits[0].groups,
-    (await c.call<any>('vault.list', { groups: true })).entries[0].groups,
+    (await c.call<any>('kit.list', {})).kits[0].groups,
+    (await c.call<any>('vault.list', {})).entries[0].groups,
   ]).toEqual([[m], [m], []])
 })
 
@@ -1208,7 +1205,7 @@ test("kit-sync's shared secrets: a name of duckdock's and a lost value stop no o
   const id = async (h: string) => (await call(h, 'library.state', {})).id
   await call('d', 'kit.pending', { from: 'c', id: await id('c'), move: 'M' })
   const ids = [await id('c'), await id('d')]
-  const z = (await c.call<any>('vault.list', { groups: true })).entries.find((e: { name: string }) => e.name === 'Z')
+  const z = (await c.call<any>('vault.list', {})).entries.find((e: { name: string }) => e.name === 'Z')
   await c.call('vault.delete', { id: z.id })
   await pass(() => c.call('kit.pending', { from: 'd', id: ids[1], move: 'M', self: ids[0], op: 'freeze' }))
   expect(await names()).toEqual(['A', 'B', 'Z'])
@@ -1216,7 +1213,7 @@ test("kit-sync's shared secrets: a name of duckdock's and a lost value stop no o
   await moveLibrary(call, 'c', 'd') // c's vault is erased
   await pass()
   expect(await names()).toEqual(['A', 'B', 'Z'])
-  expect((await d.call<any>('vault.list', { groups: true })).entries.map((e: { name: string }) => e.name)).toEqual([
+  expect((await d.call<any>('vault.list', {})).entries.map((e: { name: string }) => e.name)).toEqual([
     'A',
     'B',
     'DUCKDOCK_OLD',
@@ -1227,7 +1224,7 @@ test("a broken vault.json fails the vault, never reads as empty; a second name f
   const { c, user } = await rig()
   await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't' })
   writeFileSync(join(user, '.duckdock/vault/vault.json'), '{"entries": [{"id": "../../x"}]}')
-  await expect(c.call('vault.list', { groups: true })).rejects.toThrow()
+  await expect(c.call('vault.list', {})).rejects.toThrow()
   symlinkSync(join(user, '.duckdock'), join(user, 'dd'))
   const { files } = await c.call<{ files: { path: string }[] }>('archive.list', { paths: ['~/dd'] })
   expect(files.some((f) => f.path.includes('secrets.json') || f.path.includes('vault'))).toBe(false)
@@ -1240,7 +1237,7 @@ test('a pack with a key is refused, an import of it warns; a dry put writes noth
   const token = await put(c, encodeKit(kit(KEY)))
   const dry = await c.call<any>('kit.put', { token, from: 'import', dry: true })
   expect(dry.warnings).toEqual(['agents/a.md:1 (ghp_…)'])
-  expect((await c.call<any>('kit.list', { groups: true })).kits).toEqual([])
+  expect((await c.call<any>('kit.list', {})).kits).toEqual([])
   const k = await c.call<any>('kit.put', { token, from: 'import', as: 'other' })
   expect(k.name).toBe('other')
   await expect(c.call('kit.get', { name: 'other', export: true })).rejects.toThrow('looks like a key')
@@ -1378,7 +1375,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   }
   // no client ever listed a library on this host: it is another's
   await expect(call('list')).rejects.toMatchObject({ kind: 'hub' })
-  await c.call('kit.list', { groups: true })
+  await c.call('kit.list', {})
 
   // create
   const TOML = 'name = "py"\n'
@@ -1393,7 +1390,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   const approve = async () =>
     c.call<Lib>('kit.approve', {
       name: 'py',
-      exec: (await c.call<any>('kit.review', { name: 'py', items: true })).to.exec,
+      exec: (await c.call<any>('kit.review', { name: 'py' })).to.exec,
     })
   expect((await approve()).ready?.version).toBe(a.version)
 
@@ -1410,7 +1407,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   const next = dirOf('next', { 'skills/y/SKILL.md': '---\nname: y\n---\nyo\n' })
   const b = await call('save', { name: 'py', base: shown.version, folder: next, drop: ['skills/x'] })
   expect(b).toMatchObject({ exec: '', approve: true, groups: [m], parts: { skills: 1 } })
-  expect((await c.call<any>('kit.list', { groups: true })).kits[0]).toMatchObject({
+  expect((await c.call<any>('kit.list', {})).kits[0]).toMatchObject({
     approve: true,
     ready: { version: a.version },
   })
@@ -1420,7 +1417,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   expect(e).toMatchObject({ approve: true, ready: { version: a.version } })
   await expect(c.call('kit.approve', { name: 'py', exec: b.version })).rejects.toMatchObject({ kind: 'stale' })
   await roundTrip(c)
-  expect((await c.call<any>('kit.list', { groups: true })).kits[0]).toMatchObject({
+  expect((await c.call<any>('kit.list', {})).kits[0]).toMatchObject({
     approve: true,
     ready: { version: a.version },
   })

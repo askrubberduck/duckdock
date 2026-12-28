@@ -422,18 +422,6 @@ export const defaultPermissionOf = (
   unsafe
     ? 'ask'
     : (agentSettingsOf(host, agent)?.defaultPermission ?? agentSettingsOf(dock, agent)?.defaultPermission ?? 'bypass')
-// dock.json for a hostd that refuses it whole for a key it does not know (a repository's sandbox, an agent's default
-// permission): sent again without them. undefined: nothing of that kind in it. Shim: before 0.14.0.
-export const dockBefore014 = (d: DockSettings): DockSettings | undefined => {
-  const repos = Object.entries(d.repos ?? {}),
-    agents = Object.entries(d.agents ?? {})
-  if (!repos.some(([, r]) => r.sandbox) && !agents.some(([, a]) => a.defaultPermission)) return undefined
-  return {
-    ...d,
-    ...(d.repos && { repos: Object.fromEntries(repos.map(([k, { sandbox: _, ...r }]) => [k, r])) }),
-    ...(d.agents && { agents: Object.fromEntries(agents.map(([k, { defaultPermission: _, ...a }]) => [k, a])) }),
-  }
-}
 export interface UsageLimit {
   seq: number // the usage_limit history event and the identity checked by both actions
   resetAt: number | null

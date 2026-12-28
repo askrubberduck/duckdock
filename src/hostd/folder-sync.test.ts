@@ -986,8 +986,6 @@ test('a row shows the first state that holds', () => {
     [{ installing: true }, { pair: { ...pair, error: 'cut' }, failed: 'no start' }, 'installing'],
     [{ installing: true }, { installing: true, engine: 'no engine' }, 'error', 'no engine'],
     [{}, { engine: 'no engine', halted: 'emptied' }, 'error', 'emptied'],
-    [{ old: true }, { halted: 'emptied' }, 'error', 'update duckdock there: its version cannot sync folders'],
-    [{ old: true, up: false }, { halted: 'emptied' }, 'offline'],
     [{ up: false, waiting: true }, {}, 'waiting'],
     [{ up: false, waiting: true, off: true }, {}, 'paused'],
     [{ up: false, waiting: true, off: true, error: 'no folder' }, {}, 'error', 'no folder'],

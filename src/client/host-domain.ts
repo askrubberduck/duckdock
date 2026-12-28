@@ -6,7 +6,6 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import { t } from '../i18n/index.ts'
 import type {
   AgentKind,
   Artifact,
@@ -56,7 +55,7 @@ export type HostEntry = {
   termsErr: string
   folders: FoldersLoad | null // readFolders' last answer
   foldersErr: string
-  boxes: Result<'box.list'> | null // box.list's last answer; none from a hostd before 0.14.0
+  boxes: Result<'box.list'> | null // box.list's last answer
   boxesErr: string
   reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
@@ -523,8 +522,7 @@ export const hosts = defineDomain('hosts', [], {
                             ? { f: await readFolders(call, host) }
                             : { b: await call(host, 'box.list', {}) }
             } catch (e) {
-              // a hostd before 0.14.0 has no box.list
-              x = { err: kind === 'boxes' && isKind(e, 'unknown_method') ? t('box.old') : msg(e) }
+              x = { err: msg(e) }
             }
             // a reply to a pair's earlier timer lands nowhere
             if (timers.get(k) !== id) return

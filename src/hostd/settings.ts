@@ -38,7 +38,6 @@ import {
   usesSecret,
   forgeInfo,
   screenSettings,
-  VIEWS_OFF,
 } from '../protocol.ts'
 import { agentOffText, agentSettingsOf } from '../protocol/host.ts'
 import {
@@ -63,7 +62,6 @@ import { BOT_SECRETS, secretLayers, secretStore } from './secrets.ts'
 import { fileKey, readProjectFile, type ProjectFile } from './settings-file.ts'
 import {
   checkHost,
-  typesafeShim,
   checkProject,
   effective,
   fileLayer,
@@ -655,7 +653,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // before: what must be done first, given the settings as they will be (a kits.dir's copy); it throws, nothing is
     // saved. Its end is told whether the save held.
     setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
-      const { v, saved } = checked('host', p.patch, (line) => checkHost(merge(host(), typesafeShim(p.patch)), line))
+      const { v, saved } = checked('host', p.patch, (line) => checkHost(merge(host(), p.patch), line))
       const end = before?.(v)
       try {
         put('host', v)
@@ -675,7 +673,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         artifacts: p.artifacts,
         browser: p.browser ?? browser,
         automations: p.automations ?? automations,
-      }) // not the views that a client sends (VIEWS_OFF)
+      })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
@@ -684,7 +682,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     copy: () => {
       return {
         ...(db.hasSettings('labs') && {
-          labs: { board: false, artifacts: false, ...db.settings('labs'), ...VIEWS_OFF },
+          labs: { board: false, artifacts: false, ...db.settings('labs') },
         }),
         ...(db.hasSettings('dock') && { dock: dock() }),
       }

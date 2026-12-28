@@ -50,9 +50,6 @@ export const foldersAnswer = P({
     .array(P({ ...folder, path: chars(1, 4096), id: opening, error, installing }), { error: 'a list of folders' })
     .max(1000),
 })
-// The same of a 0.10 host: its kit.status and library.state.
-export const oldAnswer = P({ machine: machineId, group: groupId.optional() })
-
 // The hub's folders.open, as the machine takes it.
 export const folderOpen = P({ n, ...folder, opening })
 export type FolderOpen = z.infer<typeof folderOpen>

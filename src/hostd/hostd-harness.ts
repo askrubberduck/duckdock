@@ -989,23 +989,6 @@ export const linearMove = ({ body }: Req, states: object[] = [PROGRESS], id = `u
     : { issue: { id, team: { states: { nodes: states } } } },
 })
 
-// The watch's answer (TypeSafe, one choice question) to its request: the user message, then its choice and how sure;
-// "500" fails the call. 3 credits: $0.003 a call.
-export const watchUser = (body: any) =>
-  `${body.state}\n\n${(Object.values(body.questions)[0] as { instructions: string }).instructions}`
-export function watchReply(body: any, a: { answer: string; p?: number }) {
-  if (a.answer === '500') return new Response('down', { status: 500 })
-  const id = Object.keys(body.questions)[0]!
-  return Response.json(
-    {
-      model: 'gpt-6-sol',
-      answers: { [id]: { type: 'choice', choice: a.answer, probabilities: { [a.answer]: a.p ?? 0.97 } } },
-      usage: { input_tokens: 1000, output_tokens: 100 },
-    },
-    { headers: { 'X-System-One-Credits': '3' } },
-  )
-}
-
 // The PR rig (pr.test.ts, workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
 // branch main. ghFixture, called at a test file's top level (it registers an afterEach; inside a test it would not): gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
 // test gives and returns gh's argv log. PATH and the FAKE_GH_* vars come back after each test.

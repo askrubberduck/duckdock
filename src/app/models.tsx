@@ -61,7 +61,7 @@ import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
-export { MAX_SLOTS, nextEffort, windowLabel, type Slot } from '../client/models.ts'
+export { MAX_SLOTS, nextEffort, type Slot } from '../client/models.ts'
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change (the prefs domain); none set: empty.
