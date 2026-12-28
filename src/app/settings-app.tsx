@@ -162,20 +162,18 @@ export function GeneralPage({
           onChange={(e) => setPrefs({ lineNumbers: e.target.checked })}
         />
       </Row>
-      {!isRemote && ( // serve on this machine gives the page
-        <Row
-          id="htmlFull"
-          title={t('settings.app.htmlFull')}
-          desc={t('settings.app.htmlFullHint')}
-        >
-          <Switch
-            name="htmlFull"
-            aria-label={t('settings.app.htmlFull')}
-            checked={p.htmlFull}
-            onChange={(e) => setPrefs({ htmlFull: e.target.checked })}
-          />
-        </Row>
-      )}
+      <Row
+        id="htmlFull"
+        title={t('settings.app.htmlFull')}
+        desc={t('settings.app.htmlFullHint')}
+      >
+        <Switch
+          name="htmlFull"
+          aria-label={t('settings.app.htmlFull')}
+          checked={p.htmlFull}
+          onChange={(e) => setPrefs({ htmlFull: e.target.checked })}
+        />
+      </Row>
       <Sec
         id="about"
         title={t('settings.about')}

@@ -5,7 +5,8 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import pkg from '../package.json'
-import { csp, HEAD, ICONS, manifest } from '../src/serve/page.ts'
+import { FRAME_PATH } from '../src/client/html-page.ts'
+import { csp, FRAME, FRAME_CSP, HEAD, ICONS, manifest } from '../src/serve/page.ts'
 import { SW } from '../src/serve/push.ts'
 
 const root = join(import.meta.dir, '..'),
@@ -30,6 +31,7 @@ for (const v of versions) {
 }
 writeFileSync(join(out, 'versions.json'), JSON.stringify(versions))
 writeFileSync(join(out, 'manifest.webmanifest'), manifest())
+writeFileSync(join(out, `${FRAME_PATH}.html`), FRAME) // Pages serves it without .html
 for (const [name, file] of Object.entries(ICONS)) cpSync(file, join(out, name))
 // A page of a release no longer here goes to the newest one.
 writeFileSync(join(out, '404.html'), '<!doctype html><meta http-equiv="refresh" content="0;url=/" />')
@@ -60,6 +62,7 @@ self.addEventListener("activate", (e) => {
 const policy = `Content-Security-Policy: ${csp(undefined, html)}`
 if (policy.length > 1900)
   throw new Error('the CSP is too long: Cloudflare Pages drops a header line over 2,000 characters')
+// The frame's CSP after "!", which drops the one from /*: Pages joins the two otherwise.
 writeFileSync(
   join(out, '_headers'),
   `/*
@@ -67,6 +70,9 @@ writeFileSync(
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
+${FRAME_PATH}
+  ! Content-Security-Policy
+  Content-Security-Policy: ${FRAME_CSP}
 `,
 )
 console.log(`${out}: ${versions.join(', ')}`)

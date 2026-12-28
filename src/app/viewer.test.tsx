@@ -21,8 +21,16 @@ test('Viewer: html is sandboxed, its page too', () => {
     <Viewer
       file={text('r.html')}
       source={false}
-      page="http://127.0.0.1:1/html/t/r.html"
+      page={{ url: 'http://127.0.0.1:1/html/t/r.html' }}
     />,
   )
   expect(page).toMatch(/<iframe[^>]* sandbox="allow-scripts"/)
+  const whole = renderToStaticMarkup(
+    <Viewer
+      file={text('r.html')}
+      source={false}
+      page={{ html: '<script>alert(1)</script>' }}
+    />,
+  )
+  expect(whole).toMatch(/<iframe[^>]* sandbox="allow-scripts"/)
 })

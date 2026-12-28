@@ -178,6 +178,7 @@ test('the page: under the CSP; its manifest, icons (DD-50) and service worker', 
   expect(csp).toContain("frame-ancestors 'none'")
   expect(csp).toContain("connect-src 'self' wss://duck.example.com")
   expect(csp).not.toContain("'unsafe-eval'")
+  expect((await fetch(`${base}/frame`)).headers.get('content-security-policy')).toStartWith('sandbox allow-scripts;')
   expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(404) // a bad escape
   const sw = await fetch(`${base}/sw.js`)
   expect(sw.headers.get('content-type')).toStartWith('text/javascript')

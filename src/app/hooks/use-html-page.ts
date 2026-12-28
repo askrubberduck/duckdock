@@ -1,28 +1,53 @@
 import { useEffect, useState } from 'react'
 
-// An HTML file's page from serve (serve/html-page.ts), with its scripts and the files of its folder: whether the tab
-// shows it in place of the safe preview, and its way to the browser.
+// An HTML file whole, with its scripts and the files of its folder: whether the tab shows it in place of the safe
+// preview, and its way to the browser.
+import { wholeHtml } from '../../client/html-page.ts'
 import { notify } from '../../client/notices.ts'
+import type { Client } from '../../client/types.ts'
 import type { WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { prefs } from '../prefs.ts'
+import { isRemote } from '../tauri.ts'
 
 export type HtmlClient = Pick<WsClient, 'openHtml' | 'openUrl'>
+// url: serve's page (serve/html-page.ts); html: the text with its files in it, on a paired device, which has no such page.
+export type HtmlPage = { url: string; html?: undefined } | { html: string; url?: undefined }
 
-// on: an HTML file whose tab shows, in an app that has serve on its own machine.
-export function useHtmlPage(client: HtmlClient, host: string, ws: WorkspaceId, path: string, on: boolean) {
+// on: an HTML file whose tab shows. text: the file as read; none yet: nothing to load.
+export function useHtmlPage(
+  client: HtmlClient & Pick<Client, 'call'>,
+  host: string,
+  ws: WorkspaceId,
+  path: string,
+  on: boolean,
+  text: string | null | undefined,
+) {
   const [own, setOwn] = useState<boolean>() // the tab's choice; none: the setting
-  const [url, setUrl] = useState<string>()
+  const [got, setGot] = useState<{ page: HtmlPage; text: string }>()
   const full = own ?? prefs().htmlFull
-  const open = () => client.openHtml(host, ws, path).then((r) => (setUrl(r.url), r.url))
+  const load = async (): Promise<HtmlPage> =>
+    isRemote
+      ? { html: await wholeHtml((p) => client.call(host, 'workspace.read', { id: ws, path: p, as: 'bytes' }), path) }
+      : { url: (await client.openHtml(host, ws, path)).url }
   useEffect(() => {
-    if (!on || !full || url) return
-    open().catch((e: unknown) => (setOwn(false), notify(e)))
-  }, [on, full, url])
+    // a changed file needs a new html; serve's url gives the new one itself
+    if (!on || !full || text == null || (got && (got.page.url || got.text === text))) return
+    let live = true
+    load().then(
+      (page) => live && setGot({ page, text }),
+      (e: unknown) => live && (setOwn(false), notify(e)),
+    )
+    return () => void (live = false)
+  }, [on, full, text])
   return {
     full,
-    url,
-    toggle: () => setOwn(!full),
-    browse: () => void (url ? Promise.resolve(url) : open()).then((u) => client.openUrl(u)).catch(notify),
+    page: got?.page,
+    toggle: () => (setOwn(!full), setGot(undefined)), // on again reads the files beside it anew
+    browse: () =>
+      void client
+        .openHtml(host, ws, path)
+        .then((r) => client.openUrl(r.url))
+        .catch(notify),
   }
 }
