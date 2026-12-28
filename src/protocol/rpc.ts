@@ -206,6 +206,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'notes.restore',
   // A bot speaks as the human: a device neither makes one nor sees the code that links it.
   'bot.connect',
+  'bot.set',
   'bot.link',
   'bot.remove',
   'host.here', // the Mac's own; a phone tells serve --remote of its page (serve's op here)

@@ -9,7 +9,6 @@ import {
   automationOn,
   type AutomationPlace,
   type AutomationRun,
-  botOf,
   type GroupId,
   type HostGroups,
   type MachineId,
@@ -27,9 +26,8 @@ import { AGENT_NAME, fmtTime } from './look.ts'
 import { ago, waits } from './store.ts'
 import { type HostState, key } from './types.ts'
 
-// A run as it shows. wait: its chat waits for the human; limit: for its agent's limit; unsent: the messenger has not
-// got all that its bot says.
-type RunLook = RunState | 'wait' | 'limit' | 'unsent'
+// A run as it shows. wait: its chat waits for the human; limit: for its agent's limit.
+type RunLook = RunState | 'wait' | 'limit'
 export type HostRun = AutomationRun & { host: string; look: RunLook }
 // An automation's one word. hold: a place stands still after failures; fresh: it never ran.
 export type AutoState = RunLook | 'draft' | 'hold' | 'off' | 'fresh'
@@ -82,7 +80,7 @@ export function lookRuns(host: string, runs: readonly AutomationRun[], hosts: re
   const sessions = hosts.find((h) => h.name === host)?.sessions ?? []
   return runs.map((r) => {
     const s = r.state === 'running' && r.session ? sessions.find((x) => x.id === r.session) : undefined
-    return { ...r, host, look: s && waits(s) ? 'wait' : s?.limit ? 'limit' : r.unsent ? 'unsent' : r.state }
+    return { ...r, host, look: s && waits(s) ? 'wait' : s?.limit ? 'limit' : r.state }
   })
 }
 const isRan = (s: RunState) => RUN_RAN.some((x) => x === s)
@@ -144,10 +142,7 @@ function stateOf(
     }
   const under = first(runs, 'running', 'starting', 'queued', 'limit')
   if (under || !a.on) return under ?? { state: 'off' }
-  return (
-    first(last, 'error', 'unknown', 'unsent', 'ok')
-    ?? (runs[0] ? { state: runs[0].look, why: runs[0] } : { state: 'fresh' })
-  )
+  return first(last, 'error', 'unknown', 'ok') ?? (runs[0] ? { state: runs[0].look, why: runs[0] } : { state: 'fresh' })
 }
 
 // The list's groups, in order; q narrows by name.
@@ -228,9 +223,7 @@ export const placeText = (p: AutomationPlace, repos: readonly Repo[]) =>
     : p.kind === 'folder'
       ? p.path
       : (repos.find((r) => sameRepo(r.origin, p.origin))?.name ?? originName(p.origin))
-// The heading of its task: a bot's own task comes from the messenger.
-export const taskHead = (a: Pick<Automation, 'action' | 'sources'>) =>
-  t(botOf(a) ? 'auto.guide' : `auto.task.${a.action.kind}`)
+export const taskHead = (a: Pick<Automation, 'action'>) => t(`auto.task.${a.action.kind}`)
 const execText = (x: AutomationExec) => ('scripts' in x ? x.scripts.join(', ') : x.command)
 export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>
   x.kind === 'chat'
@@ -262,7 +255,7 @@ export const nextText = ({ state, next, looked }: Pick<AutoRow, 'state' | 'next'
 export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto.blind', { why: blind }) : '')
 // Under its task: what does it, and the check before.
 // by: the helper's name, whose model and permission the chat has.
-export function howText({ action: x, check, sources }: Pick<Automation, 'action' | 'check' | 'sources'>, by?: string) {
+export function howText({ action: x, check }: Pick<Automation, 'action' | 'check'>, by?: string) {
   const box = (x.kind === 'chat' || x.kind === 'run') && boxPickName({ to: x.host, sandbox: x.sandbox }, '')
   const does =
     x.kind === 'chat'
@@ -272,8 +265,6 @@ export function howText({ action: x, check, sources }: Pick<Automation, 'action'
             : [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`)]),
           x.plan && t('chat.planMode'),
           x.reply && t('auto.replies'),
-          botOf({ sources })?.approve && t('auto.approves'),
-          botOf({ sources })?.foreman && t('auto.cards'),
         ]
       : []
   return [...does, box && `${t('box.on')} ${box}`, check && t('auto.checkBy', { what: execText(check) })]

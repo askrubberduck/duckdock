@@ -34,6 +34,7 @@ export interface AutomationMethods {
   // sends to the bot from their account within the time, which links it; a new one ends the last.
   'bot.list': { bots: Bot[] }
   'bot.connect': Bot
+  'bot.set': Bot
   'bot.link': { code: string; until: number }
   'bot.remove': {}
 }

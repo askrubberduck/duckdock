@@ -16,6 +16,7 @@ import {
   HELPER_TEMPLATES,
   helperAt,
   helperEnd,
+  mailNames,
   type HelperForm,
   helperForm,
   helperFrom,
@@ -56,6 +57,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { Messengers } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
 import { Diff } from './kit-approve.tsx'
 import { loadout, ModelMenu } from './models.tsx'
@@ -191,7 +193,9 @@ export function HelpersPage({
                     <strong>{r.x.name}</strong>
                     <small className="muted trunc">{helperTask(r.x)}</small>
                   </span>
-                  <span className={`xs ${spent(r) ? 'warn' : 'muted'}`}>{helperEnd(r)}</span>
+                  <span className={`xs ${spent(r) ? 'warn' : 'muted'}`}>
+                    {(!spent(r) && mailNames(r)) || helperEnd(r)}
+                  </span>
                 </button>
               ))}
             </div>
@@ -226,6 +230,7 @@ export function HelpersPage({
                 key={`${row.host}/${row.x.id}`}
                 client={client}
                 row={row}
+                rows={rows}
                 autos={autos}
                 back={() => show()}
                 edit={() => setEdit({ form: helperForm(row), was: row.x })}
@@ -337,6 +342,7 @@ function NewText({ was, now, close, take }: { was: string; now: string; close: (
 function HelperSheet({
   client,
   row,
+  rows,
   autos,
   back,
   edit,
@@ -347,6 +353,7 @@ function HelperSheet({
 }: {
   client: WsClient
   row: HelperRow
+  rows: readonly HelperRow[]
   autos: readonly AutoRow[] | null
   back: () => void
   edit: () => void
@@ -538,6 +545,12 @@ function HelperSheet({
           <Empty>{t('helper.worksNone')}</Empty>
         )}
       </section>
+      <Messengers
+        client={client}
+        row={row}
+        all={rows.filter((r) => r.host === host)}
+        up={up}
+      />
     </article>
   )
 }

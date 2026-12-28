@@ -95,8 +95,8 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // arguments, which a command may run.
   const withEvent = (text: string, a: Automation, r: AutomationRun) => {
     const [s] = a.sources
-    if (s?.kind === 'bot') return [text, r.text].filter(Boolean).join('\n\n') // the human's own words
-    return r.text && s && s.kind !== 'schedule' && !text.trimStart().startsWith('/')
+    if (r.source === 'bot') return r.text ?? text // the human's own words
+    return r.text && s && s.kind !== 'schedule' && s.kind !== 'bot' && !text.trimStart().startsWith('/')
       ? `${text}\n\n${eventFramed(s.event, r.text, r.source === 'manual')}`
       : text
   }

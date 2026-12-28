@@ -133,7 +133,6 @@ export type AutomationRun = AutomationEvent & {
   place: AutomationPlace
   state: RunState
   skip?: RunSkip
-  unsent?: true // a bot's: something of its dialog did not reach the messenger
   note?: string // the agent's last answer or the output's end; an error's text; redacted
   session?: SessionId
   workspace?: WorkspaceId
@@ -154,6 +153,7 @@ export type AutomationHere = {
 export const RUN_FAILS = 3
 // The human started it themselves: no count of failures and no queue's end holds it.
 export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
+// before 0.16.0: a messenger's bot was an automation (hostd/bot-move.ts).
 export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
 // The bot (helper.ts) whose work it is.
 export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
@@ -161,7 +161,7 @@ export const RUN_QUEUE = 20 // the runs of a place that events may have under wa
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
 
 export const MAX_AUTOMATIONS = 500
-// The one kind of place that it may have, on one host; undefined: any, on any hosts. A forge's event, a bot's task and a
+// The one kind of place that it may have, on one host; undefined: any, on any hosts. A forge's event and a
 // ticket are in a repository, each host would tell of a forge's event, and a message goes to a chat of one host.
 export const fixedPlace = (
   source: AutomationSource['kind'] | undefined,
@@ -187,10 +187,6 @@ export function automationEdits(read: () => Automation[], write: (all: Automatio
     put({ automation: a }: { automation: Automation }) {
       const all = read(),
         had = all.some((x) => x.id === a.id)
-      const bot = botOf(a),
-        host = JSON.stringify(a.hosts),
-        rival = bot && all.find((x) => x.id !== a.id && botOf(x)?.bot === bot.bot && JSON.stringify(x.hosts) === host)
-      if (rival) throw new HostError('refused', `${rival.name} already takes the messages of this bot`)
       if (!had && all.length >= MAX_AUTOMATIONS)
         throw new HostError('refused', `at most ${MAX_AUTOMATIONS} automations`)
       write(had ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])

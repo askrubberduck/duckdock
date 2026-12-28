@@ -5,6 +5,7 @@ import { t, tn } from '../i18n/index.ts'
 import { asHelperId } from '../ids.ts'
 import type {
   AgentId,
+  Bot,
   ForemanKind,
   Helper,
   HelperId,
@@ -24,13 +25,14 @@ import { lastActive, state } from './store.ts'
 import type { Client } from './types.ts'
 
 // today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now.
-// bots: the chats that are a helper's talk in a messenger.
+// bots: the chats that are a helper's talk in a messenger. mail: the messengers of its host, for a page (on).
 export type HelperRow = {
   host: string
   x: Helper
   today: number
   kit?: KitHelper
   bots?: Result<'helper.list'>['bots']
+  mail: readonly Bot[]
 }
 export type Offer = { host: string; k: KitHelper } // a kit's helper that the human has not enabled
 const isFrom = (x: Helper, k: KitHelper) => x.from?.kit === k.kit && x.from.file === k.file
@@ -55,6 +57,15 @@ export function useHelpers(call: Client['call'], active = true, on?: Client['on'
     () => (active && on ? on((u) => void (u.type === 'kits' && !u.library && readHelpers(call, u.host))) : undefined),
     [active, on],
   )
+  useEffect(() => {
+    if (!active || !on) return
+    const read = (h: string) => void readHost(call, h, 'bots').catch(() => {}) // the failure stays with the read
+    live.forEach(read)
+    return on((u) => void (u.type === 'bots' && read(u.host)))
+  }, [active, live.join(), on])
+  const mail = useDomainValue('hosts', (s) =>
+    Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.bots?.v?.bots])),
+  )
   const by = useDomainValue('hosts', (s) =>
     Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.helpers])),
   )
@@ -66,6 +77,7 @@ export function useHelpers(call: Client['call'], active = true, on?: Client['on'
           ...{ host, x, today: v!.today[x.id] ?? 0 },
           kit: v!.kits.find((k) => isFrom(x, k)),
           bots: v!.bots,
+          mail: mail[host] ?? [],
         }))
       })
       .toSorted((a, b) => a.x.name.localeCompare(b.x.name)),
@@ -138,6 +150,12 @@ export const helperEnd = (r: HelperRow) => {
   const n = chatsOf(r).length
   return spent(r) ? t('helper.spentShort') : n ? tn('helper.chats', n) : asks(r.x).length && r.today ? usd(r.today) : ''
 }
+// The messengers that it answers in.
+export const mailOf = (r: HelperRow) => r.mail.filter((b) => b.helper === r.x.id)
+export const mailNames = (r: HelperRow) =>
+  mailOf(r)
+    .map((b) => BOTS[b.kind].name)
+    .join(', ')
 export function helperLine(r: HelperRow) {
   const { x, host, today } = r,
     slot = slotOf(x)
@@ -169,6 +187,7 @@ export const removeText = (r: HelperRow, autos: readonly AutoRow[] | null) => {
   return [
     t('helper.removeAsk', { name: r.x.name }),
     ...(names.length ? [tn('helper.removeAutos', names.length, { names: names.join(', ') })] : []),
+    ...(mailOf(r).length ? [t('helper.removeMail', { names: mailNames(r) })] : []),
     t('helper.removeBack'),
   ].join(' ')
 }

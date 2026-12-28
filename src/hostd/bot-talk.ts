@@ -5,12 +5,13 @@ import { hostname } from 'node:os'
 import type { Inbound, Outbound, Place } from '../bot-port.ts'
 import { agentName, namesHint, trimDollars } from '../client/look.ts'
 import { langOf, locale, type MsgKey, t } from '../i18n/index.ts'
+import { asAutomationId } from '../ids.ts'
 import {
   type Automation,
   type AutomationEvent,
+  type AutomationId,
   type AutomationPlace,
   type AutomationRun,
-  botOf,
   BOT_KINDS,
   type BotKind,
   type Helper,
@@ -48,10 +49,10 @@ type Row = {
   automation: string
   at: number
   taken: number
-  project: string | null // the automation's place; null: the bot asked which
+  project: string | null // null: the bot asked which
   session: SessionId | null
   seen: number // the chat's log up to here is told
-  helper: HelperId | null // whose one lasting talk it is
+  helper: HelperId | null // whose one lasting talk it is; none: a thread from before 0.16.0, a chat of its own
   ours: number // its last turn came from here, so what the agent goes on with by itself is told here too
 }
 type Dialog = Omit<Row, 'place' | 'project'> & { place: Place; project: AutomationPlace | null }
@@ -88,15 +89,20 @@ const nameOf = (p: AutomationPlace, parts = 1) =>
 // Its name among the others: with its owner where two are alike.
 const nameIn = (p: AutomationPlace, all: readonly AutomationPlace[]) =>
   nameOf(p, all.some((x) => x !== p && nameOf(x) === nameOf(p)) ? 2 : 1)
-// A pick's button is on the project, not on its number: the automation may change under it.
+// A pick's button is on the project, not on its number: the bot's projects may change under it.
 const pickId = (p: AutomationPlace) => `p${Bun.hash(JSON.stringify(p)).toString(36)}`
+
+// Whose its runs are in the journal.
+const runsOf = (kind: BotKind) => asAutomationId(`bot-${kind}`)
+// The bot that answers in a messenger to words with no name, and what the human may do there.
+export type BotLine = { helper: Helper; approve: boolean; foreman: boolean }
 
 export function createBotTalk(o: {
   db: Db
   mail: BotMail
   sessions: Sessions
-  automation: (kind: BotKind) => Automation | undefined // the one that hears this bot, turned on
-  begin: (a: Automation, e: AutomationEvent, place: AutomationPlace) => void // its run's row, at once
+  owner: (kind: BotKind) => BotLine | undefined // none: the messenger has no bot, or the bots are off
+  begin: (id: AutomationId, e: AutomationEvent, place: AutomationPlace) => void // its run's row, at once
   redact: (s: string) => string
   run: (automation: string, key: string) => AutomationRun | undefined
   helpers: { all: () => Helper[]; free: (id: HelperId, project: ProjectId) => Helper | 'helper' | 'spent' | 'bots' }
@@ -166,29 +172,24 @@ export function createBotTalk(o: {
   const reply = (kind: BotKind, e: Inbound, m: Outbound) => mail.put(kind, `re:${e.id}`, e.place, m)
   const keyOf = (d: Pick<Dialog, 'task'>) => `bot:${d.task}`
   const helperOf = (id: HelperId | null) => (id ? o.helpers.all().find((x) => x.id === id) : undefined)
-  // Where a task may go: a helper's own projects, else the automation's.
-  const placesOf = (helper: Helper | undefined, a: Automation): AutomationPlace[] =>
-    helper
-      ? o.db
-          .projects()
-          .filter((p) => !p.auto && (helper.projects?.includes(p.id) ?? true))
-          .map((p) => ({ kind: 'folder', path: p.path }))
-      : a.places
+  // Where a helper's talk may go.
+  const placesOf = (helper: Helper): AutomationPlace[] =>
+    o.db
+      .projects()
+      .filter((p) => !p.auto && (helper.projects?.includes(p.id) ?? true))
+      .map((p) => ({ kind: 'folder', path: p.path }))
   const foreman = createBotForeman({
     db,
     mail,
     line: o.line,
     say,
     clock,
-    approve: (kind) => approveOf(o.automation(kind)),
+    approve: (kind) => !!o.owner(kind)?.approve,
   })
 
   const cards = createBotCards({
     ...{ db, mail, line: o.cards, say, clock },
-    on: (kind) => {
-      const a = o.automation(kind)
-      return approveOf(a) && !!botOf(a!)?.foreman
-    },
+    on: (kind) => !!o.owner(kind)?.foreman,
     kinds: () => BOT_KINDS.filter(mail.on),
   })
 
@@ -240,14 +241,16 @@ export function createBotTalk(o: {
   function answer(d: Dialog, turn: number, text: string, title: string) {
     const all = pieces(text, mail.max(d.kind).maxText),
       some = all.slice(0, PIECES),
-      name = helperOf(d.helper)?.name
+      name = helperOf(d.helper)?.name,
+      own = !!d.helper && o.owner(d.kind)?.helper.id === d.helper // it hears words with no name too
     some.forEach((x, i) =>
       mail.put(d.kind, `said:${d.id}:${turn}:${i}`, d.place, {
         text: x,
         ...(i === some.length - 1 && {
           note: [
             all.length > PIECES && say(d.kind, 'bot.rest', { title }),
-            d.place.by === 'reply' // nothing there looks like a thread
+            !own
+              && d.place.by === 'reply' // nothing there looks like a thread
               && (name ? say(d.kind, 'bot.goOnBy', { name }) : say(d.kind, 'bot.goOn.reply')),
           ]
             .filter(Boolean)
@@ -257,11 +260,10 @@ export function createBotTalk(o: {
     )
   }
   // What the agent asks: open, or how it ended if it was shown at all.
-  const approveOf = (a: Automation | undefined) => !!a && !!botOf(a)?.approve
   const askKey = (d: Dialog, id: string) => `ask:${d.id}:${id}`
   const roomOf = ({ kind, place }: Dialog) => ({
     ...mail.max(kind),
-    approve: approveOf(o.automation(kind)),
+    approve: !!o.owner(kind)?.approve,
     by: place.by,
   })
   const sayOf = (kind: BotKind) => (k: MsgKey, vars?: Record<string, string | number>) => say(kind, k, vars)
@@ -277,7 +279,7 @@ export function createBotTalk(o: {
   type Turn = { seq: number; key: string; at: number; open: Map<string, AskEvent>; text: string; error: string }
   function show(d: Dialog) {
     const s = d.session && o.db.get(d.session)
-    if (!s || !mail.on(d.kind)) return
+    if (!s || !mail.on(d.kind) || (d.helper && !helperOf(d.helper))) return // a removed bot says nothing more
     const w = (k: MsgKey, vars?: Record<string, string | number>) => say(d.kind, k, vars),
       waits = new Set(sessions.asks(s.id).map(([id]) => id)),
       asked = new Map<string, AskEvent>()
@@ -362,45 +364,40 @@ export function createBotTalk(o: {
 
   // What the human wrote --------------------------------------------------------------------------------------------
   // was: the words of the task that did not start here before.
-  function begin(kind: BotKind, e: Message, o1: { was?: string; helper?: Helper } = {}) {
-    const a = o.automation(kind),
-      { was, helper } = o1
-    if (!a) return reply(kind, e, { text: say(kind, 'bot.off') })
-    const places = placesOf(helper, a)
-    if (helper) {
-      const { name, maxUsd } = helper
-      if (!places.length) return reply(kind, e, { text: say(kind, 'bot.nowhere', { name }) })
-      const [p] = o.db.projects().filter((x) => places.some((y) => y.kind === 'folder' && y.path === x.path))
-      if (o.helpers.free(helper.id, p!.id) === 'spent')
-        return reply(kind, e, { text: say(kind, 'bot.spent', { name, usd: trimDollars(maxUsd ?? 0) }) })
-    }
+  function begin(kind: BotKind, e: Message, helper: Helper, was?: string) {
+    const places = placesOf(helper),
+      { name, maxUsd } = helper
+    if (!places.length) return reply(kind, e, { text: say(kind, 'bot.nowhere', { name }) })
+    const [first] = o.db.projects().filter((x) => places.some((y) => y.kind === 'folder' && y.path === x.path))
+    if (o.helpers.free(helper.id, first!.id) === 'spent')
+      return reply(kind, e, { text: say(kind, 'bot.spent', { name, usd: trimDollars(maxUsd ?? 0) }) })
     const { lastInsertRowid } = db
       .query(
         'INSERT INTO bot_dialogs (kind, place, task, text, automation, at, taken, helper) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
-        ...([kind, JSON.stringify(e.place), e.id, [was, e.text].filter(Boolean).join('\n\n'), a.id] as const),
-        ...([e.at, Date.now(), helper?.id ?? null] as const),
+        ...([kind, JSON.stringify(e.place), e.id, [was, e.text].filter(Boolean).join('\n\n'), runsOf(kind)] as const),
+        ...([e.at, Date.now(), helper.id] as const),
       )
     const d = find('id = ?', Number(lastInsertRowid))!
-    if (helper) been(kind, d.place, helper.id)
+    been(kind, d.place, helper.id)
     if (e.files) reply(kind, e, { text: say(kind, 'bot.noFiles') })
-    if (places.length === 1) return choose(d, a, places)
+    if (places.length === 1) return choose(d, places)
     mail.put(kind, `pick:${d.id}`, d.place, {
-      text: helper ? say(kind, 'bot.pickBy', { name: helper.name }) : say(kind, 'bot.pick'),
-      ...(helper && { note: say(kind, 'bot.pickNote') }),
+      text: say(kind, 'bot.pickBy', { name }),
+      note: say(kind, 'bot.pickNote'),
       buttons: places.map((p) => ({ id: pickId(p), label: nameIn(p, places) })).slice(0, 25), // the others by their names
     })
   }
-  function choose(d: Dialog, a: Automation, places: AutomationPlace[], p = places[0]!) {
+  function choose(d: Dialog, places: AutomationPlace[], p = places[0]!) {
     db.query('UPDATE bot_dialogs SET project = ? WHERE id = ?').run(JSON.stringify(p), d.id)
     const by = helperOf(d.helper)?.name,
       name = nameIn(p, places)
     if (places.length > 1)
       mail.put(d.kind, `pick:${d.id}`, d.place, {
-        text: by ? say(d.kind, 'bot.projectBy', { by, name }) : say(d.kind, 'bot.project', { name }),
+        text: say(d.kind, 'bot.projectBy', { by: by ?? '', name }),
       })
-    o.begin(a, { source: 'bot', key: keyOf(d), at: d.at, text: d.text }, p)
+    o.begin(runsOf(d.kind), { source: 'bot', key: keyOf(d), at: d.at, text: d.text }, p)
     showRun(find('id = ?', d.id)!)
   }
   // Does what the message says; false: not yet, its chat starts.
@@ -411,49 +408,49 @@ export function createBotTalk(o: {
     if (!e.text) return one(() => e.files && reply(kind, e, { text: say(kind, 'bot.noFiles') }))
     if (Date.now() - e.at > DAY)
       return one(() => reply(kind, e, { text: say(kind, 'bot.old'), note: say(kind, 'bot.oldNote') }))
-    const a = o.automation(kind)
+    const own = o.owner(kind)
+    if (!own) return one(() => reply(kind, e, { text: say(kind, 'bot.off') }))
+    // before 0.16.0: a thread whose chat never began
+    if (d && !d.helper && !d.session) d = null
     // A name counts anywhere but in a project's own chat, whose words may begin so.
     const to = !d || d.helper ? spokenTo(e.text, o.helpers.all()) : undefined
     if (to) e = { ...e, text: to.text }
     // Under a card the words are about it while its question waits, unless they name a helper.
     const card = (!d || d.helper) && !to?.helper ? cards.at(kind, e.place) : null
-    if (a && card && (cards.open(card) || !(to || d))) return cards.message(card, e, to?.foreman)
-    if (a && (to ? to.foreman : !d && foreman.at(kind, e.place)))
-      return db.transaction(() => foreman.message(kind, e))()
-    const helper = to?.helper ?? helperOf(d?.helper ?? null)
-    if (to?.helper) d = talkOf(kind, to.helper.id)
-    if (!d) return one(() => begin(kind, e, { helper }))
-    if (!a) return one(() => reply(kind, e, { text: say(kind, 'bot.off') }))
-    if (!d.helper && a.id !== d.automation) return one(() => reply(kind, e, { text: say(kind, 'bot.gone') }))
+    if (card && (cards.open(card) || !(to || d))) return cards.message(card, e, to?.foreman)
+    if (to ? to.foreman : !d && foreman.at(kind, e.place)) return db.transaction(() => foreman.message(kind, e))()
+    // With no name, words go to whose talk is in this place, else to the messenger's own.
+    const helper = to?.helper ?? (d ? helperOf(d.helper) : own.helper)
+    if (helper && (to || !d)) d = talkOf(kind, helper.id)
+    if (!d) return one(() => begin(kind, e, helper ?? own.helper))
+    if (d.helper && !helper) return one(() => begin(kind, e, own.helper)) // that one is removed
     const moved = JSON.stringify(d.place) !== JSON.stringify(e.place)
     if (!d.project) {
       const now = d,
         { id } = d,
-        places = placesOf(helper, a),
+        places = placesOf(helper!),
         p = places.find((x) => nameIn(x, places).toLowerCase() === e.text.toLowerCase())
       if (moved && !p)
         // asked anew where they look now, with the words before
         return one(() => {
           db.query('DELETE FROM bot_dialogs WHERE id = ?').run(id)
           mail.put(kind, `pick:${id}`, now.place, { text: say(kind, 'bot.pickMoved') })
-          begin(kind, e, { was: now.text, helper })
+          begin(kind, e, helper!, now.text)
         })
       return one(() => {
-        if (p) return choose(now, a, places, p)
+        if (p) return choose(now, places, p)
         db.query('UPDATE bot_dialogs SET text = text || char(10, 10) || ? WHERE id = ?').run(e.text, id) // more of the task
-        reply(kind, e, { text: helper ? say(kind, 'bot.pickBy', { name: helper.name }) : say(kind, 'bot.pick') })
+        reply(kind, e, { text: say(kind, 'bot.pickBy', { name: helper!.name }) })
       })
     }
     if (!d.session) {
       const r = o.run(d.automation, keyOf(d)),
         was = moved ? undefined : d.text
-      return r && (RUN_ACTIVE as readonly string[]).includes(r.state)
-        ? false
-        : one(() => begin(kind, e, { was, helper })) // it did not start: again
+      return r && (RUN_ACTIVE as readonly string[]).includes(r.state) ? false : one(() => begin(kind, e, helper!, was)) // it did not start: again
     }
     const s = o.db.get(d.session)
     if (!s || shelved(s))
-      return one(() => (helper ? begin(kind, e, { helper }) : reply(kind, e, { text: say(kind, 'bot.gone') })))
+      return one(() => (helper ? begin(kind, e, helper) : reply(kind, e, { text: say(kind, 'bot.gone') })))
     // the talk goes on where the human wrote last
     if (moved) db.query('UPDATE bot_dialogs SET place = ? WHERE id = ?').run(JSON.stringify(e.place), d.id)
     if (d.helper) been(kind, e.place, d.helper)
@@ -462,10 +459,10 @@ export function createBotTalk(o: {
       there = id && mail.placeOf(kind, askKey(d, id)),
       apart = !!there && JSON.stringify(there) !== JSON.stringify(e.place), // words from another place are no answer to it
       q = !apart && d.ours && qs && plainQuestion(qs),
-      own = q && q.options.find((x) => x.label.toLowerCase() === e.text.toLowerCase())?.label
-    if (id && q && (own || q.custom)) {
+      option = q && q.options.find((x) => x.label.toLowerCase() === e.text.toLowerCase())?.label
+    if (id && q && (option || q.custom)) {
       mail.done(kind, e.id) // first: an answer that is lost is asked again, one that comes twice answers another question
-      await sessions.answer({ session: s.id, id, answers: [[own || e.text]] })
+      await sessions.answer({ session: s.id, id, answers: [[option || e.text]] })
       return true
     }
     if (apart && helper) reply(kind, e, { text: say(kind, 'bot.waitsThere', { name: helper.name }) })
@@ -481,18 +478,18 @@ export function createBotTalk(o: {
     const on = mail.sent(kind, e.message),
       id = on && /^(?:card|pick|ask):(\d+)/.exec(on.key)?.[1], // the message's own dialog: another may be in its place now
       d = id ? find('kind = ? AND id = ?', kind, Number(id)) : null,
-      a = o.automation(kind)
+      own = o.owner(kind)
     if (!on) return
     if (!d) {
       await cards.press(kind, on, e)
       return foreman.press(kind, on, e.button, e.at)
     }
-    if ((d.helper ? !a : a?.id !== d.automation) && e.button !== 'stop')
-      return reply(kind, e, { text: say(kind, a ? 'bot.gone' : 'bot.off') })
-    if (a && on.key === `pick:${d.id}`) {
-      const places = placesOf(helperOf(d.helper), a),
+    if (!own && e.button !== 'stop') return reply(kind, e, { text: say(kind, 'bot.off') })
+    if (on.key === `pick:${d.id}`) {
+      const helper = helperOf(d.helper),
+        places = helper ? placesOf(helper) : [],
         p = places.find((x) => pickId(x) === e.button)
-      if (!d.project && p) db.transaction(() => choose(d, a, places, p))()
+      if (!d.project && p) db.transaction(() => choose(d, places, p))()
     } else if (e.button === 'stop') {
       const s = d.session && o.db.get(d.session),
         start = s && midTurn(s.status) && o.db.lastEvent(s.id, 'turn_start')
@@ -549,6 +546,11 @@ export function createBotTalk(o: {
     }
   }
 
+  // What nobody dealt with yet. While the bots are off it starts nothing.
+  const rest = () => {
+    for (const kind of BOT_KINDS) if (mail.on(kind) && mail.undone(kind).length) got(kind)
+  }
+
   const due = new Set<SessionId>()
   const later = (id: SessionId) => {
     if (!due.size)
@@ -576,7 +578,7 @@ export function createBotTalk(o: {
     // Words that waited for the foreman's answer go on.
     tick() {
       cards.tick()
-      for (const kind of BOT_KINDS) if (mail.undone(kind).length) got(kind)
+      rest()
     },
     onEvent: (e: SessionEvent) => void (TELLS.has(e.type) && later(e.session)),
     // The journal moved: the dialogs whose chat is not there yet.
@@ -587,14 +589,17 @@ export function createBotTalk(o: {
       for (const d of starts.map(toDialog)) showRun(d)
       foreman.look()
       cards.look()
-      for (const kind of BOT_KINDS) if (mail.undone(kind).length) got(kind)
+      rest()
     },
-    // The bot's run as it goes: one that the human gave to a helper by its name works in its name alone.
-    as(a: Automation, r: AutomationRun): Automation {
-      const d = find("automation = ? AND 'bot:' || task = ?", r.automation, r.key)
-      if (!d?.helper || a.action.kind !== 'chat') return a
-      const { plan: _, ...action } = a.action
-      return { ...a, action: { ...action, prompt: '', helper: d.helper } }
+    // What a run of its does: a chat in the name of the helper that the human wrote to.
+    work(r: AutomationRun): Automation | undefined {
+      const x = helperOf(find("automation = ? AND 'bot:' || task = ?", r.automation, r.key)?.helper ?? null)
+      if (!x) return
+      const { name, permission, id: helper } = x
+      return {
+        ...{ id: r.automation, name, on: true, sources: [], places: [r.place], hosts: { kind: 'all' as const } },
+        action: { kind: 'chat', prompt: '', agent: 'claude', permission, helper }, // the helper's own agent counts
+      }
     },
     // The chats that are a helper's talk in a messenger.
     talks: () =>
@@ -607,7 +612,10 @@ export function createBotTalk(o: {
           .map((x) => [x.session, x.kind]),
       ) as Record<SessionId, BotKind>,
     // Whom the human may write to by name.
-    hint: (lang: string) => namesHint(o.helpers.all()[0]?.name, o.line.projects().length > 0, langOf(lang)),
+    hint: (kind: BotKind, lang: string) => {
+      const own = o.owner(kind)?.helper.id
+      return namesHint(o.helpers.all().find((x) => x.id !== own)?.name, o.line.projects().length > 0, langOf(lang))
+    },
     // A run's chat is there.
     chat({ automation, key }: AutomationRun, session: SessionId) {
       db.query("UPDATE bot_dialogs SET session = ? WHERE automation = ? AND 'bot:' || task = ?").run(
@@ -622,10 +630,6 @@ export function createBotTalk(o: {
       const open = db.query<{ session: SessionId }, Bind>('SELECT session FROM bot_dialogs WHERE session NOT NULL')
       for (const { session } of open.all()) later(session)
       this.look()
-    },
-    unsent: (r: AutomationRun) => {
-      const d = r.source === 'bot' && find("automation = ? AND 'bot:' || task = ?", r.automation, r.key)
-      return !!d && mail.unsent(d.kind, d.place)
     },
     drop(kind: BotKind) {
       for (const x of ['bot_dialogs', 'bot_places']) db.query(`DELETE FROM ${x} WHERE kind = ?`).run(kind)

@@ -3,7 +3,6 @@
 import { nextDue, nextTimes, standsStill } from '../../hostd/automation-policy.ts'
 import { asAutomationId } from '../../ids.ts'
 import {
-  botOf,
   type Automation,
   type AutomationHere,
   type AutomationId,
@@ -349,7 +348,6 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
       const h = of(host),
         a = h.specs.find((x) => x.id === p.id)
       if (!a) throw new HostError('absent', `no automation ${p.id} on this host`)
-      if (botOf(a)) throw new HostError('refused', `${a.name} waits for a message to its bot`)
       const at = Date.now(),
         key = `manual:${p.rid ?? crypto.randomUUID()}`
       if (h.runs.some((r) => r.automation === a.id && r.key === key)) return {}

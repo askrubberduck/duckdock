@@ -1050,9 +1050,6 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
     field each. Under them one muted line says when the event counts and which items match now, as links. The author
     "anyone" adds a `--warn` line. A host without the login, or without `gh` or `glab`, has a `.au-notice.warn`
     in place of the items, with Sign in.
-  - A message to a bot has the messenger as its second select. A line names the bot, and one says how to write to a
-    helper or the foreman by name. A host without a bot that works has
-    a `.au-notice.warn` with the act that ends it: Connect, Continue or New token.
   - Where has the projects and one host. The host's select also has several hosts, groups and all. If more hosts than one
     do a scheduled task, a line says how many runs that makes.
   - A GitHub or GitLab event takes projects on one host, and a chat can reply with a comment: a switch under the task box,
@@ -1062,23 +1059,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
     commands run is the box chip (`BoxChip`), for a project only: a new chat has it beside them, a command under its
     scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
     the choice costs. The switch "Remember past runs" is on for a new automation. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
-  - A bot's automation has no `Seg` and no More: it starts a chat. The task box takes instructions and can stay empty.
-    Under it is the switch "Approvals from the messenger", on by default, with what it means. With the factory on, the
-    switch "The foreman's questions" follows: on for a new bot, disabled without the approvals.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
-- Bots (`bots.tsx`): a section in Settings › Automations, one row a bot: whose it is and where, its `.dot` with the
-  word of its health, and Disconnect. Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its
-  tokens, your account. A step that is done has a check, and a later one is muted. The code is in `--t-lg` mono. The
-  dialog that takes new tokens has only that step.
-- In the messenger, the words of a bot's card begin with its name: "Editor works", "Editor: done in 2 min". The
-  foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
-  buttons go and the note says "You: …" with the time. A bot's page names the messenger of its lasting chat.
-- The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
-  duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
-  a new card in the thread of the first one. The old one loses its buttons.
-- A bot's automation has no Run now. Its line says the health of the bot. What the bot lacks is a `.au-notice.err`. A run
-  whose messages the messenger did not take is Not delivered, in `--warn`.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none
   does, it is a `.meta` with the time to the next run.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
@@ -1113,8 +1095,24 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   chip is a label, and a fold over the chat (`.helper-mem`) has what the bot remembers.
 - An automation's What to do has the select "In the name of" while a bot exists. With one picked, the model, the
   permission and the memory switch go, and the host is the bot's.
+- Messengers (`bots.tsx`) are the last part of a bot's card, and optional. One that is connected has a `.bot-line`: its
+  name, its `.dot` with the word of its health, the account and Disconnect. Under it are the switches "Approvals from the
+  messenger" and, with the factory on, "The foreman's questions": both on at first, the second disabled without the first.
+  What it lacks is a `.au-notice.warn` with Continue or New token. A messenger that another bot has is a muted line that
+  says how to write to this bot there. Each free one has a `.btn.ghost.sm` that connects it. A paired device has none of
+  these controls.
+- Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its tokens, your account. A step that is
+  done has a check, and a later one is muted. The code is in `--t-lg` mono. The dialog that takes new tokens has only
+  that step.
+- The end of a bot's row in the list names its messengers in place of its count of chats. The TUI shows both.
+- In the messenger, the words of a bot's card begin with its name: "Editor works", "Editor: done in 2 min". The
+  foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
+  buttons go and the note says "You: …" with the time.
+- The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
+  duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
+  a new card in the thread of the first one. The old one loses its buttons.
 - TUI (`/bots`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a bot, `e` changes
-  one, `d` deletes it after a question. The projects and the model change only in the app. The new-chat form has the
+  one, `d` deletes it after a question. The projects, the model and the messengers change only in the app. The new-chat form has the
   same field.
 
 ## 8. Status language

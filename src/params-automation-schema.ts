@@ -54,8 +54,7 @@ const forge = z
   )
   .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
   .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
-// what the human writes to the messenger bot of the automation's one host. approve: they may also answer the agent's asks
-// there. foreman: with approve, the factory's questions to them come there too
+// before 0.16.0: a messenger's bot was an automation. hostd makes a bot of it (hostd/bot-move.ts), and no screen shows it.
 const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
 const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool, foreman: bool.optional() }, TABLE)
 const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
@@ -140,11 +139,11 @@ export const automation = z
   )
   .refine((a) => !a.draft || !a.on, { error: 'a draft, which is off' })
   .refine((a) => !a.memory || (a.action.kind === 'chat' && !a.action.helper), {
-    error: 'a memory for an automation that starts a chat in no helper’s name',
+    error: 'a memory for an automation that starts a chat in no bot’s name',
   })
   .refine(
     ({ action: x, hosts: h }) => x.kind !== 'chat' || !x.helper || (h.kind === 'machines' && h.ids.length === 1),
-    { error: 'one host for a helper: it is on that host alone' },
+    { error: 'one host for a bot: it is on that host alone' },
   )
   .refine(
     (a) => {
@@ -218,7 +217,9 @@ export const AUTOMATION_PARAMS = {
     kind: botKind,
     tokens: z.record(z.string(), chars(1, 500), TABLE),
     lang: chars(1, 20),
+    helper: helperId.optional(), // the bot that answers there; none: a client before 0.16.0
   }),
+  'bot.set': P({ kind: botKind, approve: bool, foreman: bool }),
   'bot.link': P({ kind: botKind }),
   'bot.remove': P({ kind: botKind }),
   'automation.agent_draft': P({

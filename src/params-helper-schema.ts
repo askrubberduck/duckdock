@@ -31,7 +31,7 @@ export const helper = z
     },
     { error: 'a table' },
   )
-  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a helper that advises the foreman' })
+  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a bot that advises the foreman' })
 export type Helper = z.infer<typeof helper>
 
 export const HELPER_PARAMS = {

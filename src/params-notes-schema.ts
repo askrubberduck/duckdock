@@ -15,7 +15,7 @@ const owner = z.discriminatedUnion(
     z.strictObject({ kind: z.literal('foreman'), id: projectId }),
     z.strictObject({ kind: z.literal('helper'), id: helperId }),
   ],
-  { error: 'an automation, a foreman or a helper' },
+  { error: 'an automation, a foreman or a bot' },
 )
 export type NoteOwner = z.infer<typeof owner>
 const id = intRange(1, Number.MAX_SAFE_INTEGER)

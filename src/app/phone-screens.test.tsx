@@ -214,7 +214,7 @@ test('Feed, Automations, Factory and Work fit 390 px without horizontal overflow
   const autoHtml = html(
     createElement(AutomationsPage, {
       client: mock as never,
-      autos: { rows: [autoRow as never], err: '', live: true, machines: [], groups: null, bots: {} as never },
+      autos: { rows: [autoRow as never], err: '', live: true, machines: [], groups: null },
       id: autoId,
       setId() {},
       close() {},

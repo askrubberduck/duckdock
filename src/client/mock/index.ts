@@ -32,7 +32,7 @@ import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
-import { createBots } from './bots.ts'
+import { createBots, seedBots } from './bots.ts'
 import { createFactory } from './factory.ts'
 import { createHelpers, EDITOR, seedHelpers } from './helpers.ts'
 import { createHosts } from './hosts.ts'
@@ -236,7 +236,7 @@ export function createMockClient(
     ...hub,
     ...kits,
     ...automations,
-    ...createBots(deps),
+    ...createBots(deps, demo ? seedBots() : undefined),
     ...helperApi,
     ...createNotes(demo ? seedNotes() : undefined),
   }

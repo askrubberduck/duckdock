@@ -1,13 +1,8 @@
-// The messenger bots as both frontends show them: each host's own, their health in words and what one lacks. How to make
+// The messengers that the human's bots answer in, as both frontends show them: the health in words and what one lacks. How to make
 // one is per messenger (botSetup).
-import { useEffect } from 'react'
-
 import { type MsgKey, t } from '../i18n/index.ts'
-import { type Automation, type Bot, botOf, BOTS, type BotKind } from '../protocol.ts'
+import { type Bot, BOTS, type BotKind } from '../protocol.ts'
 import { atText } from './automation-when.ts'
-import { readHost, useDomainValue } from './scope.ts'
-import { state } from './store.ts'
-import type { Client } from './types.ts'
 
 const MANIFEST = {
   display_information: { name: 'duckdock' },
@@ -74,29 +69,10 @@ const BOT_SETUP: { [K in BotKind]: Setup<Token<K>> } = {
 }
 export const botSetup = (kind: BotKind): Setup<string> => BOT_SETUP[kind]
 
-// Each connected host's bots. A host that has not answered has no entry.
-export type HostBots = Record<string, readonly Bot[] | undefined>
-export function useBots({ call, on }: Pick<Client, 'call' | 'on'>, active: boolean): HostBots {
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  useEffect(() => {
-    if (!active) return
-    const read = (h: string) => void readHost(call, h, 'bots').catch(() => {}) // the failure stays with the read
-    live.forEach(read)
-    return on((u) => void (u.type === 'bots' && read(u.host)))
-  }, [active, live.join()])
-  return useDomainValue('hosts', (st) =>
-    Object.fromEntries(state.hosts.map((h) => [h.name, st.by[h.name]?.reads.bots?.v?.bots])),
-  )
-}
-
-// The first messenger that has a bot of the human's: what a new automation begins with.
-export const hasBot = (bots: HostBots) => Object.values(bots).find((b) => b?.length)?.[0]!.kind
-
 // What a bot lacks to work: itself, new tokens or the human's account.
 export type BotLack = 'none' | 'refused' | 'link'
-export const botLack = (b: Bot | undefined): BotLack | undefined =>
-  !b ? 'none' : b.health === 'refused' ? 'refused' : b.account ? undefined : 'link'
-export const lackText = (k: BotLack, kind: BotKind) => t(`bots.lack.${k}`, { name: BOTS[kind].name })
+export const botLack = (b: Bot) => (b.health === 'refused' ? 'refused' : b.account ? undefined : 'link')
+export const lackText = (k: Exclude<BotLack, 'none'>, kind: BotKind) => t(`bots.lack.${k}`, { name: BOTS[kind].name })
 export const lackAct = (k: BotLack) => t(`bots.act.${k}`)
 export const healthText = (b: Bot) =>
   b.health === 'live'
@@ -104,13 +80,3 @@ export const healthText = (b: Bot) =>
     : b.health === 'down'
       ? t('bots.down', { at: atText(b.since) })
       : t('bots.refused', { name: BOTS[b.kind].name })
-
-// An automation's bot on its host. null: its source is no bot, or the host has not answered.
-type AutoBot = { kind: BotKind; host: string; bot?: Bot; lack?: BotLack }
-export function autoBot(a: Pick<Automation, 'sources'>, host: string | undefined, bots: HostBots): AutoBot | null {
-  const kind = botOf(a)?.bot,
-    has = host ? bots[host] : undefined
-  if (!kind || !host || !has) return null
-  const bot = has.find((b) => b.kind === kind)
-  return { kind, host, bot, lack: botLack(bot) }
-}

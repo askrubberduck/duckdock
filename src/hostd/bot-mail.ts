@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto'
 import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../bot-port.ts'
 import { BOT_PORTS } from '../bots.ts'
 import { langOf, t } from '../i18n/index.ts'
-import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, HostError } from '../protocol.ts'
+import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../protocol.ts'
 import { type Bind, table } from './schema.ts'
 import type { secretStore } from './secrets.ts'
 
@@ -31,6 +31,9 @@ type BotRow = {
   dm: string | null
   linked: number | null
   lang: string
+  helper: HelperId | null // the human's bot that answers there
+  approve: number
+  foreman: number
 }
 type OutRow = {
   seq: number
@@ -56,15 +59,17 @@ type Line = {
   missed?: Timer // the next try to read what came while it was away
   until?: number // the messenger takes nothing before
   sends?: boolean
+  anew: boolean // the bots were just turned on: a tap from before has no time of its own in Telegram
 }
 
 export function createBotMail(o: {
   db: Database
   tokens: ReturnType<typeof secretStore>
+  on: () => boolean // the Labs' bots; off, no messenger is listened to
   redact: (s: string) => string
   changed: () => void // a bot's state, or what is unsent
   got: (kind: BotKind) => void // something new in undone
-  hint?: (lang: string) => string | undefined // under the first words after the link
+  hint?: (kind: BotKind, lang: string) => string | undefined // under the first words after the link
 }) {
   const { db } = o
   table(
@@ -78,7 +83,10 @@ export function createBotMail(o: {
       account TEXT,
       dm TEXT,
       linked INTEGER,
-      lang TEXT NOT NULL
+      lang TEXT NOT NULL,
+      helper TEXT,
+      approve INTEGER NOT NULL DEFAULT 1,
+      foreman INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -156,7 +164,8 @@ export function createBotMail(o: {
     if (lines.get(kind) !== l || down) throw new Error('this bot is gone')
     if (l.code && e.kind === 'message' && e.dm && tryCode(kind, l, e)) return
     if (e.kind === 'message' && e.code) return
-    if (e.user !== rowOf(kind)?.account) return
+    const r = rowOf(kind)
+    if (e.user !== r?.account || e.at < (r.linked ?? 0)) return
     const to = e.kind === 'press' ? e.message : e.to,
       place = (to && placeFor(kind, to)) || e.place,
       kept = e.kind === 'message' ? { ...e, place, text: o.redact(e.text) } : { ...e, place }
@@ -179,7 +188,7 @@ export function createBotMail(o: {
       kind,
     )
     const lang = rowOf(kind)?.lang ?? ''
-    put(kind, `link:${e.id}`, e.place, { text: t('bot.linked', undefined, langOf(lang)), note: o.hint?.(lang) })
+    put(kind, `link:${e.id}`, e.place, { text: t('bot.linked', undefined, langOf(lang)), note: o.hint?.(kind, lang) })
     o.changed()
     return true
   }
@@ -221,8 +230,10 @@ export function createBotMail(o: {
       try {
         await l.port.run({
           signal,
+          anew: l.anew,
           accept: (e) => accept(kind, l, e),
           live() {
+            l.anew = false
             wait = mailPace.firstMs
             health(kind, l, 'live')
             pump(kind)
@@ -242,10 +253,10 @@ export function createBotMail(o: {
       wait = Math.min(wait * 2, mailPace.mostMs)
     }
   }
-  function start(kind: BotKind) {
+  function start(kind: BotKind, anew = false) {
     const has = o.tokens.values()
-    if (!rowOf(kind) || BOTS[kind].tokens.some((n) => !has[n])) return
-    const l: Line = { port: BOT_PORTS[kind](has), health: 'down', since: Date.now(), stop: new AbortController() }
+    if (!o.on() || lines.has(kind) || !rowOf(kind) || BOTS[kind].tokens.some((n) => !has[n])) return
+    const l: Line = { port: BOT_PORTS[kind](has), health: 'down', since: Date.now(), stop: new AbortController(), anew }
     lines.set(kind, l)
     void listen(kind, l)
   }
@@ -362,9 +373,12 @@ export function createBotMail(o: {
       name: r.name,
       ...(r.space && { space: r.space }),
       ...(r.account && { account: r.account }),
-      health: l?.health ?? 'refused',
+      health: l?.health ?? (o.on() ? 'refused' : 'down'),
       since: l?.since ?? 0,
       ...(l?.why && { why: l.why }),
+      ...(r.helper && { helper: r.helper }),
+      approve: !!r.approve,
+      foreman: !!r.foreman, // as the human left it: without the approvals owner() has it off
     }
   }
   const drop = (kind: BotKind) =>
@@ -400,11 +414,6 @@ export function createBotMail(o: {
            WHERE i.kind = ? AND o.key = ? AND i.event ->> 'button' = ? ORDER BY i.at LIMIT 1`,
         )
         .get(kind, key, button)?.at,
-    // Something of a dialog did not get there: refused, or still tried again.
-    unsent: (kind: BotKind, place: Place) =>
-      !!db
-        .query('SELECT 1 FROM bot_out WHERE kind = ? AND place = ? AND error NOT NULL LIMIT 1')
-        .get(kind, JSON.stringify(place)),
     // Where a message goes that answers none: the bot's own channel with the human. Its thread is that message.
     home(kind: BotKind): Place | null {
       const r = rowOf(kind)
@@ -429,6 +438,16 @@ export function createBotMail(o: {
       for (const kind of lines.keys()) halt(kind)
       down = true
     },
+    // The Labs' switch moved. What the human wrote while the bots were off starts nothing later.
+    turned() {
+      db.query('UPDATE bot_in SET done = 1').run()
+      if (!o.on()) for (const kind of lines.keys()) halt(kind)
+      else {
+        db.query('UPDATE bots SET linked = ? WHERE linked NOT NULL').run(Date.now())
+        for (const kind of BOT_KINDS) start(kind, true)
+      }
+      o.changed()
+    },
     sweep(now = Date.now()) {
       db.query('DELETE FROM bot_in WHERE done AND at < ?').run(now - FIND)
       db.query('DELETE FROM bot_out WHERE dirty = 0 AND at < ?').run(now - FIND)
@@ -437,7 +456,21 @@ export function createBotMail(o: {
     forget: () => BOT_KINDS.forEach(drop),
 
     list: (): Bot[] => db.query<BotRow, Bind>('SELECT * FROM bots').all().map(view),
+    // The human's bot that answers there, and what they may do there.
+    owner(kind: BotKind) {
+      const r = rowOf(kind)
+      return r?.helper ? { helper: r.helper, approve: !!r.approve, foreman: !!(r.approve && r.foreman) } : undefined
+    },
+    set(kind: BotKind, x: { helper?: HelperId; approve: boolean; foreman: boolean }) {
+      must(kind)
+      db.query('UPDATE bots SET helper = ifnull(?, helper), approve = ?, foreman = ? WHERE kind = ?').run(
+        ...([x.helper ?? null, +x.approve, +x.foreman, kind] as const),
+      )
+      o.changed()
+      return view(must(kind))
+    },
     async connect(kind: BotKind, tokens: Record<string, string>, lang: string): Promise<Bot> {
+      if (!o.on()) throw new HostError('refused', 'the bots are off: turn them on in Labs')
       const names: readonly string[] = BOTS[kind].tokens,
         given = Object.fromEntries(names.map((n) => [n, tokens[n]?.trim() ?? '']))
       if (names.some((n) => !given[n])) throw new HostError('refused', `${BOTS[kind].name} needs ${names.join(', ')}`)

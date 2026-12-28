@@ -330,8 +330,8 @@ html.phone .au-under {
     padding: var(--sp-4);
   }
 }
-/* a messenger bot (bots.tsx): its state in Settings, and the steps that connect one */
-.bot-state,
+/* a messenger on a bot's page (bots.tsx), and the steps that connect one */
+.bot-line,
 .bot-health {
   display: inline-flex;
   flex-wrap: wrap;

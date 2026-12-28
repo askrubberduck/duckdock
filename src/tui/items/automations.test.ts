@@ -44,7 +44,7 @@ test('/automations: what each row offers, and where a key goes', async () => {
   const items = (open?: string, live = true) =>
     automationsItems(
       {
-        autos: { rows, live, err: '', machines: [], groups: null, bots: {} },
+        autos: { rows, live, err: '', machines: [], groups: null },
         ...{ source: 's', hosts, runs: [], wide: 60 },
         ...(open === 'memo' && { memory: { host: name, notes: kept } }),
         open: open ? asAutomationId(open) : undefined,
