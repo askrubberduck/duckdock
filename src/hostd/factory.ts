@@ -100,6 +100,7 @@ import {
 import { createLineTalk } from './factory-talk-line.ts'
 import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
+import type { createHelpers } from './helpers.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { MemoryPort } from './notes.ts'
@@ -118,6 +119,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
+  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory-writes.ts) wraps them.
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
@@ -337,6 +339,7 @@ type FactoryArgs = Pick<
   | 'sessions'
   | 'settings'
   | 'memory'
+  | 'helpers'
   | 'track'
   | 'fileTicket'
   | 'tell'
@@ -354,6 +357,7 @@ export function createFactory({
   sessions,
   settings,
   memory,
+  helpers: advisers,
   track,
   fileTicket,
   tell,
@@ -513,6 +517,7 @@ export function createFactory({
     store,
     settings,
     memory,
+    helpers: advisers,
     sessions,
     track,
     fileTicket,

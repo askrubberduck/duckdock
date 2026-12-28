@@ -23,6 +23,20 @@ import { type Bind } from './schema.ts'
 
 // The line's memory: search, tickets, causes, the decision journal.
 export function journalStore({ raw, whereOf }: StoreCtx) {
+  const before = (a: AdviceRow, has: "state = 'ready'" | 'opinions IS NOT NULL') =>
+    raw
+      .query<AdviceRow, Bind>(`
+        SELECT * FROM factory_advice
+        WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND ${has}
+          AND id > COALESCE((
+            SELECT MAX(d.id) FROM factory_advice d
+            WHERE d.project = factory_advice.project AND d.key = factory_advice.key AND d.run = factory_advice.run
+              AND d.wait = factory_advice.wait AND d.id < ? AND d.did IS NOT NULL
+          ), 0)
+        ORDER BY id DESC
+        LIMIT 1
+      `)
+      .get(a.project, a.key, a.run, a.wait, a.id, a.id)
   return {
     // factory_talk: what is said on a run, as it is said.
     talk: <K extends TalkSaid>(r: Run, kind: K, body: TalkBody<K>) =>
@@ -254,20 +268,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .get(r.project, r.key, r.run),
     // The last one that stood on the wait before the row a, since the human last acted on one (a clarify: the text before
     // it was another): what an answer that fails goes back to.
-    adviceBefore: (a: AdviceRow) =>
-      raw
-        .query<AdviceRow, Bind>(`
-          SELECT * FROM factory_advice
-          WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND state = 'ready'
-            AND id > COALESCE((
-              SELECT MAX(d.id) FROM factory_advice d
-              WHERE d.project = factory_advice.project AND d.key = factory_advice.key AND d.run = factory_advice.run
-                AND d.wait = factory_advice.wait AND d.id < ? AND d.did IS NOT NULL
-            ), 0)
-          ORDER BY id DESC
-          LIMIT 1
-        `)
-        .get(a.project, a.key, a.run, a.wait, a.id, a.id),
+    adviceBefore: (a: AdviceRow) => before(a, "state = 'ready'"),
+    // The helpers' opinions there, of an advice that failed too.
+    opinionsBefore: (a: AdviceRow) => before(a, 'opinions IS NOT NULL')?.opinions,
     putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
         .query<{ id: number }, Bind>(`

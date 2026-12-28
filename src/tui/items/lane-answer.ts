@@ -7,6 +7,7 @@ import {
   type Foreman,
   sendTold,
   type Told,
+  type Views,
 } from '../../client/foreman.ts'
 import { dropAsk, failedReview, needText, titleOf, type PlainAct, type ResolveAct, whyLine } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
@@ -241,6 +242,10 @@ export const answerOpts = (key: string, f: Foreman | null, send: (x: Told) => ()
       return [k, d ? () => sure(setPop, d.text, d.act) : send(x)]
     }),
   )
+export const viewsDoc = (v: Views) =>
+  [v.head, ...v.rows.map((x) => `  ${[x.who, x.pick].filter(Boolean).join(' · ')}: ${x.text}`)]
+    .filter(Boolean)
+    .join('\n')
 // The foreman's advice whole, what it rests on quoted.
 export const foremanDoc = (f: Foreman) =>
   [
@@ -257,6 +262,7 @@ export const foremanDoc = (f: Foreman) =>
     ),
     [f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' '),
     f.missing,
+    f.views?.open && viewsDoc(f.views),
     f.keeps?.reminds && t('foreman.reminds'),
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note
@@ -264,6 +270,8 @@ export const foremanDoc = (f: Foreman) =>
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),
+    f.views && !f.views.open && viewsDoc(f.views),
+    f.views?.cost,
     f.cost,
   ]
     .filter(Boolean)

@@ -8,25 +8,27 @@ import { FOREMAN_KINDS } from './protocol/factory-foreman.ts'
 import { HELPER_CHARS } from './protocol/helper.ts'
 import { bool, str } from './settings-schema.ts'
 
-export const helper = z.strictObject(
-  {
-    id: helperId,
-    name: chars(1, 100),
-    prompt: chars(1, HELPER_CHARS), // what it does and how
-    projects: z.array(projectId).max(100).optional(), // where it works; absent: every project of the host
-    agent: chatAgent,
-    permission,
-    model: str.optional(),
-    effort: str.optional(),
-    fast: bool.optional(),
-    maxUsd: overZero.optional(), // its dollars a day; absent: no limit
-    kinds: z // the kinds of decision that it gives the foreman an opinion on
-      .array(z.enum(FOREMAN_KINDS, { error: `one of ${FOREMAN_KINDS.join(', ')}` }))
-      .max(FOREMAN_KINDS.length)
-      .optional(),
-  },
-  { error: 'a table' },
-)
+export const helper = z
+  .strictObject(
+    {
+      id: helperId,
+      name: chars(1, 100),
+      prompt: chars(1, HELPER_CHARS), // what it does and how
+      projects: z.array(projectId).max(100).optional(), // where it works; absent: every project of the host
+      agent: chatAgent,
+      permission,
+      model: str.optional(),
+      effort: str.optional(),
+      fast: bool.optional(),
+      maxUsd: overZero.optional(), // its dollars a day; absent: no limit
+      kinds: z // the kinds of decision that it gives the foreman an opinion on
+        .array(z.enum(FOREMAN_KINDS, { error: `one of ${FOREMAN_KINDS.join(', ')}` }))
+        .max(FOREMAN_KINDS.length)
+        .optional(),
+    },
+    { error: 'a table' },
+  )
+  .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a helper that advises the foreman' })
 export type Helper = z.infer<typeof helper>
 
 export const HELPER_PARAMS = {

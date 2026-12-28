@@ -62,6 +62,9 @@ send, approve, deliver, trust, merge. hostd refuses them.
   A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
   beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
   its own rights. An agent cannot undo its acts for you.
+- A helper that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
+  It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
+  An opinion is never the proof that an act without you needs.
 - In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.

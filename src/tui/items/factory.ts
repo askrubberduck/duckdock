@@ -79,7 +79,17 @@ import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
+import {
+  answerOpts,
+  askKey,
+  askOpt,
+  draftOf,
+  foremanDoc,
+  headOf,
+  needOpts,
+  resolveOpts,
+  viewsDoc,
+} from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -764,6 +774,7 @@ function heldCard(x: Tok, a: FactoryActions, now: number): Extract<Pop, { k: 'ch
       ...h.answers.map((o, n) => `${n + 1} ${o.label}${o.best ? ` · ${t('factory.feed.best')}` : ''}\n${o.does}`),
       `${t('factory.held.list', { n: h.held.length })}\n${h.held.map((i) => `${i.key}  ${shortTitle(i)}`).join('\n')}`,
       ...(h.f?.talk ?? []).map((y) => `${y.who}:\n${y.text}`),
+      ...h.views.flatMap((v) => [viewsDoc(v), v.cost]),
       ...h.why.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
       h.cost,
     ]
@@ -812,7 +823,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (step) ((doc = i.result ?? ''), (card = step.question ?? titleOf(i)))
   const need = needOf(i)
   const f = foremanOf(i) // the foreman's advice
-  if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
+  if (f?.reason || f?.talk.length || f?.views) ((card = headOf(f)), (doc = foremanDoc(f)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked =

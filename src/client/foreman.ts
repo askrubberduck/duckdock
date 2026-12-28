@@ -1,6 +1,6 @@
 // The foreman's advice on what an item waits for the human for (protocol/factory-foreman.ts), as every screen says it. Its text and its quotes
 // are untrusted: plain text.
-import { t } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import {
   actOfAnswer,
   actsOf,
@@ -38,10 +38,21 @@ export interface Foreman {
   quotes: { who: string; by: string; text: string }[] // by: who alone, with no round nor criterion
   rest: ResolveAct[]
   talk: { who: string; text: string }[]
+  views?: Views
   asks: boolean
   builder?: true // a builder's question: its own options and the human's words go to the builder
   keeps?: { reminds: boolean } // it asks a question of its own: the answer is remembered; reminds: once more, tomorrow
   plain?: Plain
+}
+// What the human's helpers think of the case. head: whether they agree, with each other and with the foreman; open: they do
+// not, so the card shows them unfolded. pick: the act that one would take, in the words of its button; off: not the
+// foreman's. An opinion that did not come says so.
+export interface Views {
+  head?: string
+  open: boolean // shown whole over the options
+  calm: boolean // no difference is known: the words must be read
+  rows: { who: string; pick?: string; text: string; off: boolean }[]
+  cost?: string
 }
 // The matter as one question in plain words, and what the human may press: the advised answer first. None: the
 // foreman reads or answers, nothing to press yet.
@@ -151,6 +162,51 @@ export const doesOf = (i: FactoryItem, a: AdvisedAct) => {
         ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
         : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 }
+// The acts whose words matter: two that pick one of them may still say opposite things.
+const WORDED: readonly AdvisedAct[] = ['answer', 'amend', 'clarify', 'split']
+function viewsOf(i: FactoryItem, a: Advice): Views | undefined {
+  if (!a.opinions?.length) return undefined
+  const label = (x: AdvisedAct) =>
+    (WORDED.includes(x)
+      ? undefined
+      : x === a.act
+        ? a.say?.label
+        : x === a.say?.other?.act
+          ? a.say.other.label
+          : undefined) ?? actLabel(i, x)
+  const sided = a.opinions.filter((x) => x.text && x.act),
+    acts = new Set(sided.map((x) => x.act)),
+    names = new Intl.ListFormat(locale(), { type: 'conjunction' }).format(sided.map((x) => x.name)),
+    apart = acts.size > 1,
+    one = acts.size === 1 ? sided[0]!.act! : undefined,
+    other = !!one && one !== a.act,
+    read = !!one && !other && WORDED.includes(one),
+    usd = a.opinions.reduce((n, x) => n + (x.usd ?? 0), 0)
+  return {
+    open: apart || other || read,
+    calm: read,
+    ...(apart
+      ? { head: t('foreman.views.apart') }
+      : read
+        ? { head: t('foreman.views.read') }
+        : one && {
+            head: tn(
+              !a.act ? 'foreman.views.alone' : other ? 'foreman.views.other' : 'foreman.views.same',
+              sided.length,
+              {
+                names,
+              },
+            ),
+          }),
+    rows: a.opinions.map((x) => ({
+      who: x.name,
+      ...(x.text && { pick: x.act ? label(x.act) : t('foreman.views.none') }),
+      text: x.text ?? t('foreman.views.missing'),
+      off: !!x.act && x.act !== a.act,
+    })),
+    ...(usd > 0 && { cost: t('foreman.views.cost', { usd: `$${usd.toFixed(2)}` }) }),
+  }
+}
 export function foremanOf(i: FactoryItem): Foreman | null {
   const n = needOf(i)
   if (!n || !('advice' in n) || !n.advice) return null
@@ -163,6 +219,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
       ? [{ who: t('foreman.name'), text: t(a.why === 'limit' ? 'foreman.noAnswer.limit' : 'foreman.noAnswer.failed') }]
       : []),
   ]
+  const views = a.state === 'asked' ? undefined : viewsOf(i, a)
   if (a.state !== 'ready') {
     const head = t(
       a.state === 'asked'
@@ -181,6 +238,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
       rest: acts,
       talk,
       asks: a.state !== 'asked',
+      ...(views && { views }),
       // a park says nothing by itself; another wait has its own question to show meanwhile
       ...(a.state === 'asked' && n.kind === 'hold' && { plain: { question: head, answers: [] } }),
     }
@@ -211,6 +269,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     rest: acts.filter((x) => x !== act),
     talk,
     asks: true,
+    ...(views && { views }),
     ...(plain && { plain }),
     ...(builder && { builder }),
     ...(asked && !builder && { keeps: { reminds: Date.now() - (a.at ?? 0) < REMIND_MS } }),

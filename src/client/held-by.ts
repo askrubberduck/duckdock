@@ -4,7 +4,7 @@ import { locale, t, tn } from '../i18n/index.ts'
 import { atGate, deadBlockerOf, type FactoryItem, isDead, needOf, placeOf, waitingOn, waitOf } from '../protocol.ts'
 import { doAct, enqueueAll } from './factory-act.ts'
 import type { ScreenTok } from './factory-screen.ts'
-import { foremanOf, type Foreman } from './foreman.ts'
+import { foremanOf, type Foreman, type Views } from './foreman.ts'
 import { titleOf, whyLine } from './lane.ts'
 import type { Client } from './types.ts'
 
@@ -25,6 +25,7 @@ export interface HeldBy {
   answers: HeldAnswer[]
   why: { by: string; text: string }[]
   cost?: string
+  views: Views[] // the helpers' on each parked one
   f: Foreman | null
 }
 
@@ -114,6 +115,10 @@ export function heldBy({ i: lead, p }: Pick<ScreenTok, 'i' | 'p'>): HeldBy | nul
       }),
     ],
     ...(usd > 0 && { cost: t('foreman.cost', { usd: `$${usd.toFixed(2)}` }) }),
+    views: parked.flatMap((i) => {
+      const v = foremanOf(i)?.views
+      return v ? [{ ...v, head: [shortTitle(i), v.head].filter(Boolean).join(' · ') }] : []
+    }),
     f: foremanOf(lead),
   }
 }

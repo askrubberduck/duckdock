@@ -1,16 +1,17 @@
 /** @jsxImportSource react */
 // The foreman's feed (the Factory screen's first view): a card per thing that waits for the human, one of them open
 // with its answer form, and under them what goes on and got done without the human.
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import { doneToday, goingOn, offLine, offText, type FeedRow, type OffLine } from '../client/feed.ts'
-import { type Foreman, type Plain, type PlainAnswer, starts } from '../client/foreman.ts'
+import { type Foreman, type Plain, type PlainAnswer, starts, type Views } from '../client/foreman.ts'
 import { type HeldAnswer, type HeldBy, shortTitle } from '../client/held-by.ts'
 import { whyLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../protocol.ts'
 import type { Tok } from './factory-floor.tsx'
 import { AskForeman } from './factory-foreman.tsx'
+import { Opinions, Said } from './factory-views.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 
 // title: what it is; q: what it asks, in the foreman's words where it has them; open: its whole card, where it has one.
@@ -26,8 +27,16 @@ type FeedCard = {
 }
 
 // What the foreman's advice rests on and what it cost.
-export const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; cost?: string }) =>
-  (quotes.length > 0 || cost) && (
+export const Why = ({
+  quotes,
+  cost,
+  views = [],
+}: {
+  quotes: { by: string; text: string }[]
+  cost?: string
+  views?: Views[]
+}) =>
+  (quotes.length > 0 || cost || views.length > 0) && (
     <details>
       <summary className="spread">
         <span>
@@ -41,6 +50,12 @@ export const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; 
           <span className="xs muted">{q.by}</span>
           <div>{q.text}</div>
         </blockquote>
+      ))}
+      {views.map((v, n) => (
+        <Fragment key={n}>
+          {!v.open && <Opinions v={v} />}
+          {v.cost && <p className="xs muted">{v.cost}</p>}
+        </Fragment>
       ))}
       {cost && <p className="xs muted">{cost}</p>}
     </details>
@@ -76,6 +91,12 @@ export const HeldForm = ({
   >
     <p>{h.reason}</p>
     {h.f && <Talk f={h.f} />}
+    {h.views.map((v) => (
+      <Said
+        key={v.head}
+        v={v}
+      />
+    ))}
     {h.answers.map((a) => (
       <button
         key={a.label}
@@ -117,6 +138,7 @@ export const HeldForm = ({
     <Why
       quotes={h.why}
       cost={h.cost}
+      views={h.views}
     />
   </div>
 )
@@ -174,6 +196,7 @@ export function QuestionForm({
       )}
       {f.reason && <p>{[f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' ')}</p>}
       <Talk f={f} />
+      <Said v={f.views} />
       {plain.answers.map((a, n) => (
         <button
           key={n}
@@ -209,6 +232,7 @@ export function QuestionForm({
       <Why
         quotes={before}
         cost={f.cost}
+        views={f.views && [f.views]}
       />
       {i.prompt && plain.answers.some((a) => starts(a.send)) && (
         <details>

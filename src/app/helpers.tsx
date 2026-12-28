@@ -5,6 +5,9 @@ import { type ReactNode, useEffect, useState } from 'react'
 
 import type { AutoRow } from '../client/automations.ts'
 import {
+  ADVICE_KINDS,
+  advises,
+  asks,
   autosOf,
   blankHelper,
   chatsOf,
@@ -20,6 +23,7 @@ import {
   type HelperRow,
   type Helpers,
   helperTask,
+  kindName,
   nameTaken,
   projectsOf,
   putHelper,
@@ -32,7 +36,7 @@ import {
 import { dayText } from '../client/look.ts'
 import { type Notes, notesView, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
-import { loadModels } from '../client/scope.ts'
+import { labOn, loadModels } from '../client/scope.ts'
 import { lastActive, msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -327,6 +331,13 @@ function HelperSheet({
         <h3>{t('helper.what')}</h3>
         <div className="au-task-text">{x.prompt}</div>
       </section>
+      {asks(x).length > 0 && (
+        <section>
+          <h3>{t('helper.f.asks')}</h3>
+          <p>{asks(x).join(', ')}</p>
+          <p className="xs muted">{t('helper.asksNote')}</p>
+        </section>
+      )}
       <section className="vstack gap-2">
         <NotesPanel
           notes={notes}
@@ -404,7 +415,7 @@ function HelperDialog({
   const put = (x: Partial<HelperForm>) => setF((y) => ({ ...y, ...x }))
   const reviewer = hasReviewer(useHostSettingsValue(client.call, f.host, f.host)),
     projects = (state.hosts.find((h) => h.name === f.host)?.projects ?? []).filter((p) => !p.auto),
-    whole = helperFrom(f, was),
+    whole = helperFrom(f),
     taken = nameTaken(helpers.rows, f),
     badMax = !!f.max.trim() && !(Number(f.max.trim().replace(',', '.')) > 0)
   const save = () => {
@@ -509,6 +520,19 @@ function HelperDialog({
             <p className="muted">{t('helper.f.noProjects')}</p>
           ))}
       </Part>
+      {labOn('factory') && (
+        <Part label={t('helper.f.asks')}>
+          {advises(f.slot.agent) && (
+            <Toggles
+              label={t('helper.f.asks')}
+              on={f.kinds}
+              options={ADVICE_KINDS.map((k) => ({ value: k, label: kindName(k) }))}
+              onChange={(k) => put({ kinds: f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k] })}
+            />
+          )}
+          <p className="xs muted">{t(advises(f.slot.agent) ? 'helper.f.asksNote' : 'helper.f.asksClaude')}</p>
+        </Part>
+      )}
       <Part label={t('helper.f.max')}>
         <input
           className="input au-min"
@@ -518,7 +542,15 @@ function HelperDialog({
           value={f.max}
           onChange={(e) => put({ max: e.target.value })}
         />
-        <p className={`xs ${badMax ? 'err' : 'muted'}`}>{t(badMax ? 'helper.f.maxBad' : 'helper.f.maxNote')}</p>
+        <p className={`xs ${badMax ? 'err' : 'muted'}`}>
+          {t(
+            badMax
+              ? 'helper.f.maxBad'
+              : labOn('factory') && advises(f.slot.agent) && f.kinds.length
+                ? 'helper.f.maxNoteAsk'
+                : 'helper.f.maxNote',
+          )}
+        </p>
       </Part>
       <div className="dialog-foot au-foot">
         <span

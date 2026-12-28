@@ -637,6 +637,7 @@ export async function startServer(
       save: (w, d, from) => notes.save(w, d, from),
       list: (w) => notes.list(w),
     },
+    helpers,
     track: trackers.move,
     fileTicket: trackers.create,
     tell: trackers.comment,

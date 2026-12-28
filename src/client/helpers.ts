@@ -3,11 +3,21 @@ import { useEffect, useState } from 'react'
 
 import { t, tn } from '../i18n/index.ts'
 import { asHelperId } from '../ids.ts'
-import type { Automation, Helper, HelperId, NoteOwner, PermissionMode, ProjectId, Session } from '../protocol.ts'
+import type {
+  AgentId,
+  Automation,
+  ForemanKind,
+  Helper,
+  HelperId,
+  NoteOwner,
+  PermissionMode,
+  ProjectId,
+  Session,
+} from '../protocol.ts'
 import type { AutoRow } from './automations.ts'
 import { agentName } from './look.ts'
 import { modelLabel, type Slot, slotOf } from './models.ts'
-import { peekModels, readHost, useDomainValue } from './scope.ts'
+import { labOn, peekModels, readHost, useDomainValue } from './scope.ts'
 import { lastActive, state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -65,13 +75,24 @@ export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind =
 export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
   (autos ?? []).filter(({ a }) => actsAs(a) === id)
 
+// What it may advise the foreman on, in the words of the foreman's levels. A broken step and a twin are not asked about:
+// hostd's own facts settle them.
+export const ADVICE_KINDS = ['review', 'question', 'gate', 'dispute', 'hold'] as const satisfies readonly ForemanKind[]
+export const kindName = (k: (typeof ADVICE_KINDS)[number]) => t(k === 'gate' ? 'helper.asksGate' : `foreman.kind.${k}`)
+export const advises = (agent: AgentId) => agent === 'claude' // the foreman's one-shot calls are claude's
+export const asks = (x: Pick<Helper, 'kinds'>) =>
+  labOn('factory') ? ADVICE_KINDS.filter((k) => x.kinds?.includes(k)).map(kindName) : []
+
+const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
 // Its words: what it does in one line; under its name, where and with what it works and what it cost.
-export const helperTask = (x: Pick<Helper, 'prompt'>) => x.prompt.trim().split('\n')[0]!
+export const helperTask = (x: Pick<Helper, 'prompt' | 'kinds'>) => {
+  const n = asks(x).length
+  return n ? tn('helper.asksShort', n) : x.prompt.trim().split('\n')[0]!
+}
 export const helperEnd = (r: HelperRow) => {
   const n = chatsOf(r).length
-  return spent(r) ? t('helper.spentShort') : n ? tn('helper.chats', n) : ''
+  return spent(r) ? t('helper.spentShort') : n ? tn('helper.chats', n) : asks(r.x).length && r.today ? usd(r.today) : ''
 }
-const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
 export function helperLine(r: HelperRow) {
   const { x, host, today } = r,
     slot = slotOf(x)
@@ -95,7 +116,8 @@ export function helperLine(r: HelperRow) {
     .map((s) => `${s}.`)
     .join(' ')
 }
-export const spentText = (r: HelperRow) => t('helper.spent', { max: usd(r.x.maxUsd ?? 0) })
+export const spentText = (r: HelperRow) =>
+  t(asks(r.x).length ? 'helper.spentAsk' : 'helper.spent', { max: usd(r.x.maxUsd ?? 0) })
 export const removeText = (r: HelperRow, autos: readonly AutoRow[] | null) => {
   const names = autosOf(autos, r.x.id).map(({ a }) => a.name)
   return [
@@ -115,6 +137,7 @@ export type HelperForm = {
   slot: Slot
   permission: PermissionMode
   max: string // dollars a day as typed; '': no limit
+  kinds: ForemanKind[] // what it advises the foreman on
 }
 export const HELPER_TEMPLATES = ['editor', 'security', 'product'] as const
 export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPLATES)[number]): HelperForm => ({
@@ -126,12 +149,14 @@ export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPL
   slot,
   permission: 'ask',
   max: '',
+  kinds: [],
 })
 export const helperForm = ({ host, x }: HelperRow): HelperForm => ({
   ...{ id: x.id, host, name: x.name, prompt: x.prompt, permission: x.permission },
   projects: x.projects ?? null,
   slot: slotOf(x),
   max: x.maxUsd === undefined ? '' : String(x.maxUsd),
+  kinds: x.kinds ?? [],
 })
 // What keeps the form from being saved, in words; none: nothing does.
 export const helperLack = (f: HelperForm) =>
@@ -142,9 +167,8 @@ export const helperLack = (f: HelperForm) =>
       : f.projects?.length === 0
         ? t('helper.nowhere')
         : t('helper.f.maxBad')
-// The helper that the form makes; null: something is missing, or the limit is no sum. was: what the form does not
-// show stays.
-export function helperFrom(f: HelperForm, was?: Helper): Helper | null {
+// The helper that the form makes; null: something is missing, or the limit is no sum.
+export function helperFrom(f: HelperForm): Helper | null {
   const name = f.name.trim(),
     prompt = f.prompt.trim(),
     max = f.max.trim().replace(',', '.')
@@ -157,7 +181,7 @@ export function helperFrom(f: HelperForm, was?: Helper): Helper | null {
     ...(effort && { effort }),
     ...(fast && { fast }),
     ...(max && { maxUsd: Number(max) }),
-    ...(was?.kinds && { kinds: was.kinds }),
+    ...(f.kinds.length && advises(agent) && { kinds: f.kinds }),
   }
 }
 // hostd refuses a second one of a name: the form says it beside the field.
