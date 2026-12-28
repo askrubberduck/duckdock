@@ -154,13 +154,15 @@ export function Board({
     el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, read, viewKey(f), jump])
 
-  const post = (v: string, parent?: Post | null) =>
-    sayOnBoard(client.call, host, {
+  const post = (v: string, parent?: Post | null) => {
+    if (!parent) stick.current = true // before the call: the post can show before its answer
+    return sayOnBoard(client.call, host, {
       project,
       text: v,
       ...(parent && { parent: parent.id }),
       ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
-    }).then(() => void (stick.current = true))
+    })
+  }
   const openThread = (p: Post | null) => {
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
