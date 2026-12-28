@@ -38,11 +38,23 @@ test('raw HTML stays text', () => {
 })
 
 // This thread's CPU time, not the wall clock: under a loaded machine the wall counts the waits for a core.
-const timed = (text: string) => {
+const cpu = (text: string) => {
   const t = process.threadCpuUsage()
   const h = html(text)
   const { user, system } = process.threadCpuUsage(t)
-  return { h, ms: (user + system) / 1000 }
+  return { h, us: user + system }
+}
+// Against an ordinary text of the longest length: a slow machine is slow at both. The best of three: a pause of the
+// collector or of a virtual machine hits one.
+const PROSE = 'A paragraph with **bold**, `code` and a [link](https://e.com).\n\n- one\n- two *three*\n\n'
+const best = (text: string) => Math.min(...[1, 2, 3].map(() => cpu(text).us))
+let base = 0
+const ordinary = () => (base ||= best(PROSE.repeat(700)))
+function within(times: number, text: string) {
+  const limit = ordinary() * times,
+    { h, us } = cpu(text)
+  if (us >= limit) expect(best(text)).toBeLessThan(limit)
+  return h
 }
 
 test('pathological input renders in bounded time', () => {
@@ -57,8 +69,7 @@ test('pathological input renders in bounded time', () => {
     rand(200_000),
     rand(60_000),
   ]) {
-    const { h, ms } = timed(text)
-    expect(ms).toBeLessThan(200)
+    const h = within(2, text)
     expect(h.length).toBeGreaterThan(0)
   }
   expect(html('![a]('.repeat(1000))).toContain('![a](![a](')
@@ -74,8 +85,7 @@ test('deep nesting is capped instead of overflowing the stack', () => {
     '>'.repeat(20000) + 'x',
     indented,
   ]) {
-    const { h, ms } = timed(text)
-    expect(ms).toBeLessThan(1000)
+    const h = within(8, text)
     expect(h).toContain('x')
     expect((h.match(/<(ul|blockquote)>/g) ?? []).length).toBeLessThanOrEqual(34)
   }

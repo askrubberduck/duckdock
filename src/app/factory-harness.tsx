@@ -37,7 +37,17 @@ export async function mount(
     extra?: (v: V) => ReactNode
   } = {},
 ) {
-  client = { on: () => () => {}, ...(client as object) } as never // a test's client without hostd's notifications
+  let calls = 0 // the page's own, under way
+  const { call } = client as { call: (...a: unknown[]) => unknown }
+  const counted = async (...a: unknown[]) => {
+    calls++
+    try {
+      return await call(...a)
+    } finally {
+      calls--
+    }
+  }
+  client = { on: () => () => {}, ...(client as object), call: counted } as never // a test's client without hostd's notifications
   const v: V = { el: null, extra: null, redraw: () => {} }
   let go: (f: FactoryView) => void = () => {}
   function Host() {
@@ -61,9 +71,13 @@ export async function mount(
     return <text>factory</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
+  // Until the page has its answers: an act's list comes after the act, and a slow machine takes longer than one frame. A
+  // call that a test holds is not waited for past the end.
   const settle = () =>
     act(async () => {
-      await Bun.sleep(80)
+      const end = performance.now() + 1000
+      do await Bun.sleep(80)
+      while (calls && performance.now() < end)
       await s.renderOnce()
     })
   await settle()
