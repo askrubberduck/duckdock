@@ -5,9 +5,13 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
-import { foremanOf } from '../client/foreman.ts'
+import { askForeman, type Foreman, foremanOf, sendTold } from '../client/foreman.ts'
+import type { Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
 import {
   because,
+  type Method,
+  type Result,
   type Talk,
   type EndId,
   type AdapterFactory,
@@ -841,7 +845,7 @@ describe('causes', () => {
     expect(i.prompt).toContain('Register the app.')
     expect([i.state, i.why, i.workspace]).toEqual(['proposed', because('owner', { what: 'register an account' }), null])
     const other = foremanOf(i)!.plain!.answers.find((x) => !x.best)!
-    await act(l.c, l.p.id, 'ENG-1', other.send)
+    await sendTold(((_: string, m: Method, p: object) => l.c.call(m, p)) as Client['call'], 'local', i, other.send)
     expect((await l.item('ENG-1'))!.state).toBe('deferred')
     expect((await l.list()).items.find((x) => x.spawnedFrom === 'ENG-1')).toMatchObject({
       state: 'proposed',
@@ -852,6 +856,53 @@ describe('causes', () => {
     await owner('ENG-2')
     await act(l.c, l.p.id, 'ENG-2', { do: 'go' })
     await l.reach('ENG-2', 'build')
+  }, 30_000)
+
+  test('the foreman asks the human for a fact: the answer goes ahead with its act, and later cases in the project have it', async () => {
+    const Q = 'Is there a test account?',
+      none = { do: 'none', reason: 'Nothing can be checked without it.', facts: [], question: Q }
+    let says = (): object => ({
+      ...none,
+      answers: [
+        { label: 'Yes', do: 'go' },
+        { label: 'No', do: 'drop' },
+      ],
+    })
+    advises = () => JSON.stringify(says())
+    const l = await line('held', { foreman: { levels: { review: 'human' } }, intake: { status: 'Todo' } })
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    const call = ((_: string, m: Method, p: object) => l.c.call(m, p)) as Client['call'],
+      told = async () =>
+        (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes.map(
+          (n) => [n.kind, n.text],
+        ),
+      asked = (key: string, ok: (f: Foreman) => boolean = (f) => !!f.keeps) =>
+        until(async () => ((i) => ((f) => (f && ok(f) ? i : null))(i && foremanOf(i)))(await l.item(key)), 10_000, key)
+    const put = (key: string) => (l.tk.put(key, `Do ${key}.`), until(() => l.item(key), 10_000, key))
+    await put('ENG-1')
+    const i = await asked('ENG-1'),
+      [yes, no] = foremanOf(i)!.plain!.answers
+    expect(no!.does).toBe(t('foreman.does.tell')) // a drop never goes ahead with an answer
+    await sendTold(call, 'local', i, yes!.send)
+    await l.reach('ENG-1', 'build')
+    expect(await told()).toEqual([['decision', `${Q} Yes`]])
+    await put('ENG-2')
+    const j = await asked('ENG-2')
+    expect(bodies.at(-1)!.text).toContain(`${Q} Yes`)
+    // their own words: kept only when they answer
+    says = () => ({ ...none, answer: 'To check the export.', settled: false, answers: [{ label: 'No' }] })
+    await askForeman(call, 'local', j, 'Why do you ask?')
+    const k = await asked('ENG-2', (f) => f.talk.length === 2 && f.asks)
+    expect(bodies.at(-1)!.text).toContain(`question: ${Q}`)
+    expect(await told()).toHaveLength(1)
+    // a screen that still shows the question before
+    await expect(sendTold(call, 'local', j, foremanOf(j)!.plain!.answers[1]!.send)).rejects.toThrow()
+    says = () => ({ do: 'defer', reason: 'Later.', facts: [1], answer: 'I wait.', settled: true, question: 'Wait?' })
+    await askForeman(call, 'local', k, `Next week, token ${SECRET}`)
+    await asked('ENG-2', (f) => f.pick === 'defer')
+    // one live answer to one question: the last
+    const live = (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes
+    expect(live.filter((n) => !n.gone).map((n) => n.text)).toEqual([`${Q} Next week, token \${secret:API_TOKEN}`])
   }, 30_000)
 
   test("a run starts only on the foreman's criteria that the item showed before the human's go", async () => {
@@ -992,7 +1043,8 @@ describe('causes', () => {
     expect(await byForeman()).toHaveLength(2) // to PR over the review is the human's
     l.a.does('noop') // the builder changes nothing: no round is counted, so more words would never end
     answers.push(say({ do: 'rework', note: 'Try again.' }))
-    await l.c.call('factory.foreman_ask', { project: l.p.id, key: 'ENG-1', wait: need.id, text: 'No, keep it.' })
+    const no = { project: l.p.id, key: 'ENG-1', wait: need.id, advice: need.advice!.id, text: 'No, keep it.' }
+    await l.c.call('factory.foreman_ask', no)
     await told("The foreman's note: Keep the page after the login.")
     await until(
       async () =>
@@ -1085,8 +1137,14 @@ describe('causes', () => {
           act: { do: 'rework', note: a.note },
         })
     await expect(rework(a.id + 1)).rejects.toThrow('closed or has changed')
-    const say = (text: string, on = wait) =>
-      l.c.call('factory.foreman_ask', { project: l.p.id, key: 'ENG-1', wait: on, text })
+    const say = async (text: string, on = wait) =>
+      l.c.call('factory.foreman_ask', {
+        project: l.p.id,
+        key: 'ENG-1',
+        wait: on,
+        advice: waitOf(await l.item('ENG-1'), 'hold')?.advice?.id ?? 0,
+        text,
+      })
     await expect(say('Why?', 'gone')).rejects.toThrow('closed or has changed')
     await say(`Judge it again, ${SECRET} is fine.`)
     const b = await until(

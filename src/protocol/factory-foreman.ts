@@ -1,9 +1,10 @@
 // The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
 import type { FactorySettings } from '../settings-schema.ts'
-import type { ActId } from './factory-acts.ts'
+import type { ActId, FactoryAct } from './factory-acts.ts'
 import type { Need } from './factory-waits.ts'
 import { isReviewFail } from './factory-why.ts'
+import type { NoteKind } from './notes.ts'
 
 // What it may advise. drop: the human's button alone does it, never a rule (RULED).
 export const ADVISED = [
@@ -30,7 +31,8 @@ export type AdvisedAct = (typeof ADVISED)[number]
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
 // hostd quotes it from its own records. id: a criterion's.
 export interface Quote {
-  from: 'review' | 'builder' | 'human' | 'line' | 'ticket'
+  from: 'review' | 'builder' | 'human' | 'line' | 'ticket' | 'memory'
+  note?: NoteKind // memory's: what the note is
   round?: number
   id?: string
   text: string
@@ -44,7 +46,8 @@ export interface Quote {
 // task that split makes (its title, an empty line, its text).
 // amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
 // advice answers in answer. say: the same as one plain question to the human, with the main button's words (label) and the
-// next best act (other; note: as note); none: the model left it out. ready with a why: it gave no answer, and the advice is the one before.
+// next best act (other; note: as note); none: the model left it out. answers: with no act advised, the likely answers to
+// its question, which hostd remembers; act: what goes ahead with one, none: the foreman advises again. at: when it was asked for. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
   id: number
   state: 'asked' | 'ready' | 'none'
@@ -57,9 +60,35 @@ export interface Advice {
   ask?: string
   answer?: string
   usd?: number // what the advice cost
-  say?: { question: string; label?: string; other?: { act: AdvisedAct; label: string; note?: string } }
+  say?: {
+    question: string
+    label?: string
+    other?: { act: AdvisedAct; label: string; note?: string }
+    answers?: { label: string; act?: AnswerAct }[]
+  }
+  at?: number
   quotes: Quote[]
 }
+// What may go ahead with the human's answer to its question: an act that needs no words, and that a later one undoes.
+export const ANSWER_ACTS = [
+  'go',
+  'defer',
+  'research',
+  'requeue',
+  'rerun',
+  'rework',
+  'swap',
+  'reviewAgain',
+] as const satisfies readonly AdvisedAct[]
+export type AnswerAct = (typeof ANSWER_ACTS)[number]
+export const isAnswerAct = (a: string): a is AnswerAct => ANSWER_ACTS.some((x) => x === a)
+// The question that the foreman asks the human by the advice, if it asks one.
+export const askedBy = (a: Advice | undefined) => (a?.state === 'ready' && !a.act ? a.say : undefined)
+// The act that goes ahead with an answer. A builder reads no memory: it gets the question and the answer as its note.
+export const actOfAnswer = (question: string, x: { label: string; act: AnswerAct }): FactoryAct =>
+  x.act === 'rework' || x.act === 'swap' ? { do: x.act, note: `${question} ${x.label}` } : { do: x.act }
+// A question with no answer is pushed once more after this.
+export const REMIND_MS = 24 * 3_600_000
 // The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
 // advice is asked; advise; rule, hostd takes RULED's act by itself where its facts allow it, and the rest is
 // advised. The other decisions of the line have no level: they are never the foreman's.

@@ -60,6 +60,9 @@ Before the first start of a ticket, the foreman reads what it needs from you alo
 or a secret. It does so only while it advises you on new tasks. If it finds such a need, the task waits for you before
 any work. You can keep the task, split off the part that an agent can do, or start it as it is.
 
+If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
+does not ask again. After a day with no answer it reminds your phone once.
+
 ## Check the line first
 
 ```bash

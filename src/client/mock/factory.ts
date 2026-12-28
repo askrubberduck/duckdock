@@ -52,6 +52,8 @@ import {
   hasWindow,
   takesWip,
   nameOf,
+  actOfAnswer,
+  askedBy,
   wordsIn,
 } from '../../protocol.ts'
 import type {
@@ -816,9 +818,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         need = i && needOf(shown(i)),
         kind = foremanKind(need)
       if (!i) throw new Error(`no factory item ${p.key} in project ${p.project}`)
-      if (!was || was.wait !== p.wait || need?.id !== p.wait)
+      if (!was || was.wait !== p.wait || need?.id !== p.wait || was.id !== p.advice)
         throw new HostError('stale', `${i.key} is at ${placeOf(i)}: what this asks about is closed or has changed`)
       if (was.state === 'asked') throw new HostError('busy', `${i.key}: the foreman still answers`)
+      const q = askedBy(was),
+        one = p.pick === undefined ? undefined : q?.answers?.[p.pick]
+      if (p.pick !== undefined && one?.label !== p.text) throw new Error(`${i.key}: the question has no such answer`)
+      if (q && one?.act) {
+        const act = actOfAnswer(q.question, { label: one.label, act: one.act })
+        run(host, i, act, act.do)
+        return shown(i)
+      }
       const c = settingsOf(host, i).factory
       if (!c || !kind || !advisesOn(c.foreman, kind))
         throw new Error('the foreman does not advise on this in this project')

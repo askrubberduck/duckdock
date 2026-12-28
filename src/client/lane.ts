@@ -11,7 +11,9 @@ import {
   builderOf,
   reviewerOf,
   because,
+  askedBy,
   deadBlockerOf,
+  REMIND_MS,
   factOf,
   type AgentKind,
   FACTORY_CLASSES,
@@ -153,6 +155,13 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
     settings: ids((p) => p.settingsError !== undefined),
   }
 }
+// The foreman's questions that wait for more than a day: each is pushed once more, as it becomes one.
+export const lateAsks = (r: FactoryCounted, now: number) =>
+  r.items.filter((i) => {
+    const n = needOf(i),
+      a = n && 'advice' in n ? n.advice : undefined
+    return askedBy(a) && now - (a!.at ?? now) >= REMIND_MS
+  }).length
 export const needsYou = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) =>
   Object.values(owedOf(r, sessions)).reduce((n, xs) => n + xs.length, 0)
 // A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.

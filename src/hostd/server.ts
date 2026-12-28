@@ -620,6 +620,12 @@ export async function startServer(
     db,
     sessions,
     settings,
+    // made below
+    memory: {
+      recall: (w, p) => notes.recall(w, p),
+      save: (w, d, from) => notes.save(w, d, from),
+      list: (w) => notes.list(w),
+    },
     track: trackers.move,
     fileTicket: trackers.create,
     tell: trackers.comment,

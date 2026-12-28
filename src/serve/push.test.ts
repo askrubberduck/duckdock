@@ -184,6 +184,12 @@ test("on a rise only, at most one a minute per device; a host's first count is n
   expect(sent.length).toBe(6)
   await tick(at({ mac: 1 }), 2000 + 7 * PUSH_MS) // left: the count as it is now
   expect(sent.slice(6)).toEqual(['a:1', 'b:1'])
+  // a question left for a day is due once more, with no new count
+  await tick(at({ mac: 1 }), 2000 + 8 * PUSH_MS, false, at({ mac: 0 }))
+  const before = sent.length
+  await tick(at({ mac: 1 }), 2000 + 10 * PUSH_MS, false, at({ mac: 1 }))
+  await tick(at({ mac: 1 }), 2000 + 12 * PUSH_MS, false, at({ mac: 1 }))
+  expect(sent.slice(before)).toEqual(['a:1', 'b:1'])
 })
 
 test('a chat tells at once, or once the human leaves: what it waits for then, not a turn already read or a kind turned off', async () => {

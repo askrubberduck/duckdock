@@ -99,7 +99,8 @@ export const FACTORY_PARAMS = {
   'factory.reviews': P(item),
   'factory.talk': P(item),
   'factory.act': P({ ...rid, ...item, wait: str.optional(), advice: int.optional(), act }), // advice: the foreman's that it carries out
-  'factory.foreman_ask': P({ ...rid, ...item, wait: str, text: chars(1, 4000) }),
+  // advice: the one that the human read. pick: which of the answers that its question offers, text its label
+  'factory.foreman_ask': P({ ...rid, ...item, wait: str, advice: int, text: chars(1, 4000), pick: int.optional() }),
   'factory.release_signoff': P({
     ...rid,
     ...project,

@@ -2,17 +2,21 @@
 // are untrusted: plain text.
 import { t } from '../i18n/index.ts'
 import {
+  actOfAnswer,
   actsOf,
+  askedBy,
   isReviewFail,
+  REMIND_MS,
   needOf,
   waitOf,
   type Advice,
   type AdvisedAct,
+  type AnswerAct,
   type FactoryAct,
   type FactoryItem,
   type Quote,
 } from '../protocol.ts'
-import { orStale } from './factory-act.ts'
+import { doAct, orStale } from './factory-act.ts'
 import { resolveActs, resolveLabel, trimDollars, whyLine, type ResolveAct } from './lane.ts'
 import type { Client } from './types.ts'
 
@@ -35,6 +39,8 @@ export interface Foreman {
   rest: ResolveAct[]
   talk: { who: string; text: string }[]
   asks: boolean
+  builder?: true // a builder's question: its own options and the human's words go to the builder
+  keeps?: { reminds: boolean } // it asks a question of its own: the answer is remembered; reminds: once more, tomorrow
   plain?: Plain
 }
 // The matter as one question in plain words, and what the human may press: the advised answer first. None: the
@@ -51,8 +57,11 @@ export interface PlainAnswer {
   does: string
   words?: string
   was?: string // the criterion's old words, which words replace
-  send: FactoryAct
+  send: Told
 }
+// An answer to the foreman's own question: its place among those offered, and what goes ahead with it.
+export type Told = FactoryAct | { do: 'tell'; pick: number; text: string; act?: AnswerAct }
+export const starts = (x: Told) => x.do === 'go' || (x.do === 'tell' && x.act === 'go')
 // An advised act whole, with the foreman's words in it; null: it needs words that the foreman left out.
 const wholeOf = (a: AdvisedAct, note: string | undefined, amend: Advice['amend']): FactoryAct | null => {
   switch (a) {
@@ -71,9 +80,9 @@ const wholeOf = (a: AdvisedAct, note: string | undefined, amend: Advice['amend']
   }
 }
 // The words that an act carries: shown as sent, never the advice's own.
-const wordsOf = (x: FactoryAct) =>
+const wordsOf = (x: FactoryAct): string | undefined =>
   x.do === 'amend' ? x.to : x.do === 'answer' ? x.text : 'note' in x ? x.note : undefined
-function plainOf(i: FactoryItem, a: Advice): Plain | undefined {
+function plainOf(i: FactoryItem, a: Advice, builder: boolean): Plain | undefined {
   const { say } = a
   if (!say) return undefined
   const open = actsOf(i, Date.now()),
@@ -96,6 +105,17 @@ function plainOf(i: FactoryItem, a: Advice): Plain | undefined {
     answers = [
       ...(a.act ? answer(a.act, say.label, a.note, true) : []),
       ...(say.other ? answer(say.other.act, say.other.label, say.other.note, false) : []),
+      ...(askedBy(a)?.answers ?? []).map(({ label, act }, pick) => {
+        const words = act && wordsOf(actOfAnswer(say.question, { label, act }))
+        return {
+          label,
+          best: false,
+          // the card says that an answer is remembered, but for a builder's question
+          does: act ? doesOf(i, act) : t(builder ? 'foreman.keeps' : 'foreman.does.tell'),
+          ...(words && { words }),
+          send: { do: 'tell' as const, pick, text: label, ...(act && { act }) },
+        }
+      }),
     ]
   return { question: say.question, answers }
 }
@@ -168,14 +188,16 @@ export function foremanOf(i: FactoryItem): Foreman | null {
   const act = acts.find((x): x is AdvisedAct & ResolveAct => x === a.act),
     pick = n.kind !== 'hold' && a.act && actsOf(i, Date.now()).includes(a.act) ? a.act : undefined,
     does = act ?? pick,
-    plain = plainOf(i, a)
+    builder = n.kind === 'question',
+    asked = askedBy(a),
+    plain = plainOf(i, a, builder)
   return {
     id: a.id,
     head: act
       ? t('foreman.advises', { act: resolveLabel(i, act) })
       : pick
         ? t('foreman.advises', { act: t(`factory.${pick}`) })
-        : t('foreman.unsure'),
+        : (asked?.question ?? t('foreman.unsure')),
     tone: '',
     reason: a.reason,
     ...(a.missing && { missing: a.missing }),
@@ -190,6 +212,8 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     talk,
     asks: true,
     ...(plain && { plain }),
+    ...(builder && { builder }),
+    ...(asked && !builder && { keeps: { reminds: Date.now() - (a.at ?? 0) < REMIND_MS } }),
     ...(n.kind === 'hold' && (n.why?.code === 'protected' || n.why?.code === 'unlisted') && { guard: whyLine(n.why) }),
   }
 }
@@ -199,15 +223,22 @@ export const adviceLine = (f: Foreman) =>
     .filter(Boolean)
     .join(' ')
 // The human's word to the foreman, on the stop that the item was drawn with.
-export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string) =>
-  orStale(
+export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string, pick?: number) => {
+  const n = needOf(i)
+  return orStale(
     call,
     host,
     i,
     call(host, 'factory.foreman_ask', {
       project: i.project,
       key: i.key,
-      wait: needOf(i)?.id ?? '',
+      wait: n?.id ?? '',
+      advice: (n && 'advice' in n && n.advice?.id) || 0,
       text: text.trim(),
+      ...(pick !== undefined && { pick }),
     }),
   )
+}
+// What a button of the question sends.
+export const sendTold = (call: Client['call'], host: string, i: FactoryItem, x: Told) =>
+  x.do === 'tell' ? askForeman(call, host, i, x.text, x.pick) : doAct(call, host, i, x)

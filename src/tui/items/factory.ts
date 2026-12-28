@@ -29,7 +29,7 @@ import {
   type OffLine,
 } from '../../client/feed.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
-import { adviceLine, foremanOf } from '../../client/foreman.ts'
+import { adviceLine, foremanOf, sendTold, type Told } from '../../client/foreman.ts'
 import { heldBy, shortTitle } from '../../client/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
@@ -57,7 +57,6 @@ import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
   builderOf,
-  type FactoryAct,
   rankable,
   type Project,
   type ProjectId,
@@ -612,7 +611,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const title = `${i.key} · ${name} · ${kindName(i.kind)}`
   const acts: [string, string, () => unknown][] = []
   const act = (k: string, label: string, f: () => unknown) => acts.push([k, label, f])
-  const send = (x: FactoryAct) => () => run(doAct(call, host, i, x))
+  const send = (x: Told) => () => run(sendTold(call, host, i, x))
   const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === builderOf(i)?.session)
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
   const q = waitOf(i, 'question'),

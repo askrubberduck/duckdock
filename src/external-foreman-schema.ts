@@ -38,4 +38,9 @@ export const foremanAnswer = obj({
   label: s.nullish(),
   other: obj({ do: z.string(), label: s, note: s.nullish() }).nullish().catch(null),
   told: z.boolean().nullish(),
+  answers: z
+    .array(obj({ label: s, do: s.nullish() }))
+    .nullish()
+    .catch(null),
+  settled: z.boolean().nullish(),
 })
