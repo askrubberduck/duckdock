@@ -64,7 +64,11 @@ function keep(port: number, life: Lifetime) {
     })
     void hear(child.stdout, (line, first) => {
       if (over) return
-      const relay = first ? null : rtcSays.parse(JSON.parse(line)).relay
+      const relay = !first
+        ? rtcSays.parse(JSON.parse(line)).relay
+        : relayHost() === undefined
+          ? null
+          : ({ kind: 'checking' } as const)
       tell('rtc', { pid: child.pid, ...(relay && { relay }) })
     })
     void child.exited.then((code) => code === BUSY && !over && tell('rtc', { busy: true }))
@@ -87,8 +91,11 @@ export const rtc: Front = {
   address: () => ({ origin: APP_ORIGIN, node: hostname().replace(/\.local$/, '') }),
   link(code) {
     if (!existsSync(IDENTITY())) return // made at its first start
-    const v = { fingerprint: fingerprint(), port: readRemote().port, code, addrs: addresses() }
-    return v.addrs.length ? `${APP_ORIGIN}/#p=${writeInvite(v)}` : undefined
+    const relay = relayHost(),
+      v = { fingerprint: fingerprint(), port: readRemote().port, code, addrs: addresses() }
+    return v.addrs.length
+      ? `${APP_ORIGIN}/#p=${writeInvite({ ...v, relay: relay === RELAY_HOST ? undefined : relay })}`
+      : undefined
   },
   status() {
     const s = told('rtc'),

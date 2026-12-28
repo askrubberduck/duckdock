@@ -1,16 +1,19 @@
 /** @jsxImportSource react */
 // The static page (app.duckdock.dev, scripts/page.ts): the app for a machine it connects to directly, over WebRTC
 // (client/rtc-socket.ts). Its link (#p=, the machine's QR) carries the addresses, the certificate's fingerprint and a
-// pairing code; the machine is kept with its token, which goes to that fingerprint alone. The page knows one machine.
+// pairing code; the machine is kept with its token, which goes to that fingerprint alone. From another network the
+// meeting service (serve/relay-wire.ts) leads to it, while access from there is on. The page knows one machine.
 // Each release's app is under /v/<version>/, the newest at / too: the page moves to the one its machine runs, so the
 // two always speak the same version. Code never comes from a machine.
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 
-import { askMachine, type Machine, rtcSocket } from '../client/rtc-socket.ts'
+import { clock, dayText } from '../client/look.ts'
+import { askMachine, Away, type Machine, rtcSocket, type Why } from '../client/rtc-socket.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { VERSION } from '../protocol.ts'
+import { RELAY_HOST } from '../serve/relay-wire.ts'
 import { readInvite } from '../serve/rtc-wire.ts'
 import type { WsClient } from './app-types.ts'
 import { deviceName, Facts, Hero, isIPad, Pair, type Who } from './pair.tsx'
@@ -52,8 +55,9 @@ const Btn = ({ act, solid, children }: { act: () => void; solid?: boolean; child
     {children}
   </button>
 )
-const glyph = (name: 'x' | 'phone' | 'refresh' | 'server') => (
-  <span className={name === 'x' ? 'err' : 'muted'}>
+const TONE = { x: 'err', key: 'err', clock: 'warn', phone: 'muted', refresh: 'muted', server: 'muted' } as const
+const glyph = (name: keyof typeof TONE) => (
+  <span className={TONE[name]}>
     <Icon name={name} />
   </span>
 )
@@ -91,7 +95,78 @@ function Paste({ take, solid }: { take: (link: string) => void; solid?: boolean 
     </>
   )
 }
-const Offline = ({ name, retry, take }: { name?: string; retry: () => void; take: (link: string) => void }) => {
+// Why there is no way to the machine, and what to do. on: it was on the meeting service when it last answered. paste: a
+// new link may help.
+type Trouble = {
+  glyph: 'x' | 'key' | 'clock'
+  title: string
+  note: string
+  rows?: [string, string][]
+  foot?: string
+  paste?: boolean
+}
+function trouble(why: Why | undefined, on: boolean, name: string): Trouble {
+  const vpn: [string, string] = [t('direct.need'), t('direct.awayDo')]
+  if (why?.why === 'refused') return { glyph: 'key', title: t('direct.refused'), note: t('direct.refusedNote') }
+  if (why?.why === 'limit' && why.limit.of !== 'off') {
+    const { limit: l } = why,
+      today = new Date(l.until).toDateString() === new Date().toDateString()
+    return l.of === 'day'
+      ? {
+          glyph: 'clock',
+          title: t('direct.day'),
+          note: t('direct.dayNote', { gb: l.gb }),
+          rows: [[t('direct.back'), t(today ? 'direct.today' : 'direct.tomorrow', { time: clock(l.until) })], vpn],
+        }
+      : {
+          glyph: 'clock',
+          title: t('direct.month'),
+          note: t('direct.monthNote'),
+          rows: [[t('direct.back'), dayText(l.until)], vpn],
+        }
+  }
+  // Without a network of its own the phone cannot blame the service.
+  if (on && why && navigator.onLine !== false)
+    return why.why === 'absent'
+      ? {
+          glyph: 'x',
+          title: t('direct.absent'),
+          note: t('direct.absentNote', { name }),
+          rows: [
+            [t('direct.asleep'), t('direct.asleepDo')],
+            [t('direct.often'), t('direct.oftenDo')],
+          ],
+          foot: t('direct.oftenWhere'),
+        }
+      : { glyph: 'x', title: t('direct.service'), note: t('direct.serviceNote', { name }), rows: [vpn] }
+  return {
+    glyph: 'x',
+    title: t('direct.off'),
+    note: t('direct.offNote', { name }),
+    rows: [
+      [t('direct.asleep'), t('direct.asleepDo')],
+      [t('direct.away'), t('direct.awayDo')],
+      [t('direct.moved'), t('direct.movedDo')],
+    ],
+    foot: t(on ? 'direct.where' : 'direct.anywhere'),
+    paste: true,
+  }
+}
+function Offline({
+  why,
+  on,
+  name = t('direct.theComputer'),
+  retry,
+  take,
+  code,
+}: {
+  why?: Why
+  on: boolean
+  name?: string
+  retry: () => void
+  take: (link: string) => void
+  code: () => void // refused: pair anew
+}) {
   // The phone woke, or its network is back.
   useEffect(() => {
     const on = () => void (document.hidden || retry())
@@ -99,36 +174,41 @@ const Offline = ({ name, retry, take }: { name?: string; retry: () => void; take
     addEventListener('online', on)
     return () => (document.removeEventListener('visibilitychange', on), removeEventListener('online', on))
   }, [])
+  const x = trouble(why, on, name),
+    refused = why?.why === 'refused'
   return (
     <Screen
       dock={
         <>
+          {refused && (
+            <Btn
+              solid
+              act={code}
+            >
+              {t('direct.code')}
+            </Btn>
+          )}
           <Btn
-            solid
+            solid={!refused}
             act={retry}
           >
             {t('pair.retry')}
           </Btn>
-          <Paste take={take} />
+          {x.paste && <Paste take={take} />}
         </>
       }
     >
       <Hero
-        icon={glyph('x')}
-        title={t('direct.off')}
-        note={t('direct.offNote', { name: name ?? t('direct.theComputer') })}
+        icon={glyph(x.glyph)}
+        title={x.title}
+        note={x.note}
       />
-      <Facts
-        rows={[
-          [t('direct.asleep'), t('direct.asleepDo')],
-          [t('direct.away'), t('direct.awayDo')],
-          [t('direct.moved'), t('direct.movedDo')],
-        ]}
-      />
-      <p className="xs muted">{t('direct.where')}</p>
+      {x.rows && <Facts rows={x.rows} />}
+      {x.foot && <p className="xs muted">{x.foot}</p>}
     </Screen>
   )
 }
+const reason = (e: unknown) => (e instanceof Away ? e.reason : undefined)
 
 // boot: the app over a client whose socket is up. up: each time it opens, the first one too.
 export function directBoot(
@@ -190,7 +270,8 @@ export function directBoot(
     const at = await place(k.version)
     if (at === 'moved' || own !== turn) return
     let last = k,
-      booted = false
+      booted = false,
+      why: Why | undefined
     // Another tab may have paired since, with this machine or another: what it stored stays.
     const stored = () => {
       const x = known()
@@ -208,15 +289,29 @@ export function directBoot(
     }
     const c: WsClient = createWsClient(`${k.name} (WebRTC)`, {
       token: k.token,
-      socket: () =>
-        rtcSocket(last, k.token, (now) => {
-          const was = last.version
-          last = { ...last, addrs: now.addrs, port: now.port, version: release(now.version) }
-          if (stored()) keep(last)
-          if (booted && last.version !== was) location.reload() // updated while this page was open
-        }),
+      socket: () => {
+        why = undefined
+        return rtcSocket(
+          last,
+          k.token,
+          (now) => {
+            const was = last.version
+            last = { ...last, addrs: now.addrs, port: now.port, relay: now.relay, version: release(now.version) }
+            if (stored()) keep(last)
+            if (booted && last.version !== was) location.reload() // updated while this page was open
+          },
+          (x) => {
+            why = x
+            // The machine's no, or a used up limit, by the service. Loaded anew, the page says so, and keeps its token: the
+            // service may lie.
+            if (booted && (x?.why === 'refused' || (x?.why === 'limit' && x.limit.of !== 'off')))
+              (c.disconnect(), location.reload())
+          },
+        )
+      },
       revoked,
-      paired: pairs,
+      // Asked only once the app is open, and when the machine itself was reached: else the screen says why.
+      paired: () => (booted && !why ? pairs() : Promise.resolve(true)),
       up: () => up(c),
     })
     try {
@@ -226,13 +321,16 @@ export function directBoot(
       if (own !== turn) return
       render(
         <Offline
+          why={why}
+          on={!!k.relay}
           name={k.name}
           retry={() => void go(last, code)}
           take={take}
+          code={() => void pair({ ...last, code }, k.name, true)}
         />,
       )
       // It answers, and only refuses the token.
-      if (!(await pairs().catch(() => true)) && own === turn) revoked()
+      if (!why && !(await pairs().catch(() => true)) && own === turn) revoked()
       return
     }
     if (own !== turn) return c.disconnect()
@@ -282,14 +380,18 @@ export function directBoot(
         </Screen>,
       )
     render(<Connecting />)
-    const r = await askMachine(m, { op: 'who' }).catch(() => undefined)
+    let why: Why | undefined
+    const r = await askMachine(m, { op: 'who' }).catch((e) => void (why = reason(e)))
     if (own !== turn) return
     if (r?.op !== 'who' || r.status !== 200)
       return render(
         <Offline
+          why={why}
+          on={!!m.relay}
           name={name}
           retry={() => void pair(m, name, revoked)}
           take={take}
+          code={() => void pair(m, name, revoked)}
         />,
       )
     const w = r.body as Who
@@ -312,6 +414,7 @@ export function directBoot(
             fingerprint: m.fingerprint,
             port: m.port,
             addrs: m.addrs,
+            relay: m.relay,
             token,
             name: w.node ?? '',
             version: release(r.version),
@@ -377,7 +480,8 @@ export function directBoot(
     const k = known()
     if (!k) return void pair(m)
     if (k.fingerprint !== m.fingerprint) return void another(m, k)
-    const moved = { ...k, addrs: m.addrs, port: m.port }
+    // A link names only a service of the human's own.
+    const moved = { ...k, addrs: m.addrs, port: m.port, relay: m.relay ?? (k.relay && RELAY_HOST) }
     keep(moved)
     void go(moved, m.code)
   }

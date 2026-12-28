@@ -59,7 +59,7 @@ self.addEventListener("activate", (e) => {
 // ${versions.join(' ')}
 `,
 )
-const policy = `Content-Security-Policy: ${csp(undefined, html)}`
+const policy = `Content-Security-Policy: ${csp('wss:', html)}`
 if (policy.length > 1900)
   throw new Error('the CSP is too long: Cloudflare Pages drops a header line over 2,000 characters')
 // The frame's CSP after "!", which drops the one from /*: Pages joins the two otherwise.

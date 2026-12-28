@@ -30,7 +30,7 @@ import { createLink } from './link.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links, WayId } from './prefs.ts'
-import type { SocketLike } from './rtc-socket.ts'
+import { RTC_OPEN_MS, type SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
 import type { SetupSelection } from './setup-kit.ts'
 import {
@@ -165,6 +165,7 @@ export function createWsClient(
   const link = createLink({
     open: () => remote?.socket?.() ?? new WebSocket(url, remote && [PROTOCOL, remote.token]),
     sleeps: !!remote,
+    openMs: remote?.socket && RTC_OPEN_MS,
     up: () => remote?.up?.(),
     frame: onMessage,
     // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its

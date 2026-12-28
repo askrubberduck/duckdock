@@ -13,7 +13,7 @@ import { parseMessage, RTCPeerConnection } from 'werift'
 import { directBoot } from '../app/direct.tsx'
 import { qr } from '../app/qr.ts'
 import { type WayId, writePrefs } from '../client/prefs.ts'
-import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
+import { askMachine, type Away, FAR, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
 import { createWsClient } from '../client/ws.ts'
 import { ALIVE } from '../protocol.ts'
 import type { FromPhone, ToPhone } from '../relay-schema.ts'
@@ -63,6 +63,7 @@ const env = {
   TMPDIR: home,
 }
 const service = await relayFixture()
+FAR.host = service.host
 const devices = openDevices(conf)
 const panel = await spawnServe(env, ['--remote'])
 const rtc = await spawnServe(env, ['--rtc', String(panel.ports.rtc), '0'])
@@ -77,6 +78,7 @@ afterAll(async () => {
 
 // A browser's RTCPeerConnection as a global. By a variable: its types would change the DOM's for all of src.
 const BROWSER: string = 'werift/polyfill'
+const browser = async () => (await import(BROWSER)).installPolyfill({ mediaRegister: [] })
 
 type Frame = Record<string, any>
 // rude: it sends messages past the machine's max-message-size.
@@ -185,8 +187,7 @@ test('refused: another certificate, a screen before the login, a long first mess
 }, 40_000)
 
 test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke; its page keeps the machine and its token from other links', async () => {
-  const { installPolyfill } = (await import(BROWSER)) as { installPolyfill(o: object): () => void }
-  installPolyfill({ mediaRegister: [] })
+  await browser()
   const code = devices.issue('', 'rtc')
   const invite = {
     fingerprint: rtc.fingerprint,
@@ -198,6 +199,9 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   expect(machine).toEqual({ ...invite, addrs: ['127.0.0.1', '10.0.0.7', 'fd7a:115c:0:0:0:0:0:a1'] })
   const text = writeInvite(invite)
   expect(qr(`https://app.duckdock.dev/#p=${text}`)).toBeDefined()
+  const own = { ...invite, addrs: ['127.0.0.1', '10.0.0.7'], relay: 'relay.a-rather-long-name.example.com:8443' }
+  expect(readInvite(writeInvite(own))).toEqual(own)
+  expect(qr(`https://app.duckdock.dev/#p=${writeInvite(own)}`)).toBeDefined()
   // Cut anywhere, a link is none of ours or lacks its last addresses: never a throw.
   for (let n = 0; n < text.length; n++) expect(readInvite(text.slice(0, n))?.addrs.length ?? 0).toBeLessThan(3)
   machine.addrs = ['127.0.0.1'] // the rest are nobody's
@@ -303,7 +307,7 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
 }, 60_000)
 
 test('from any network: off, not a request leaves; on, the machine lets in the phones it knows and opens the way to them', async () => {
-  expect(service.state.asked).toBe(0) // by `rtc`, all this file long
+  expect([service.state.machines, service.state.stun]).toEqual([0, 0]) // by `rtc`, all this file long
   writePrefs({ remoteAnywhere: true, remoteRelay: `http://${service.host}` }, join(conf, 'prefs.json'))
   const on = await spawnServe(env, ['--rtc', String(panel.ports.rtc), '0'])
   const room = await roomOf(rtc.fingerprint)
@@ -342,7 +346,36 @@ test('from any network: off, not a request leaves; on, the machine lets in the p
     // Signed as the browser wants it: werift reads it only with the right key.
     const asks = parseMessage(await until(() => got[0], 5000, 'the machine’s request'), Buffer.from(pwd))
     expect(asks?.getAttributeValue('USERNAME')).toBe(`page:${mine}`)
+    // The app's own way in: every address it knows is dead.
+    await browser()
+    const away = { fingerprint: rtc.fingerprint, port: 9, addrs: ['127.0.0.1'] }
+    expect(await askMachine(away, { op: 'who', token })).toMatchObject({ body: { paired: true } })
+    const types: string[] = [],
+      sock = rtcSocket(away, token, (t) => types.push(`${t.relay}`))
+    sock.onmessage = (e) => types.push(typeof e.data === 'string' ? JSON.parse(e.data).type : '')
+    await until(() => types.includes('hosts'), 10_000, 'the panel')
+    expect(types[0]).toBe(service.host)
+    // A service that writes its own certificate into the answer: the token stays with the page.
+    const evil = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (req, x) => (x.upgrade(req) ? undefined : new Response()),
+      websocket: {
+        open: (ws) => void ws.send(JSON.stringify({ op: 'challenge', challenge: 'a'.repeat(64) })),
+        message(ws) {
+          const ip = `127.0.0.1 1 typ host\r\na=fingerprint:sha-256 ${'AA:'.repeat(31)}AA\r\na=candidate:9 1 udp 1 127.0.0.1`
+          ws.send(JSON.stringify({ op: 'turn', addr: { ip, port: 9 }, iceServers: [] }))
+        },
+      },
+    })
+    const lie = await askMachine({ ...away, relay: `127.0.0.1:${evil.port}` }, { op: 'who', token }).catch(
+      (e: Away) => e,
+    )
+    expect(lie).toMatchObject({ reason: { why: 'silent' } })
+    await evil.stop(true)
     devices.revoke(device)
+    const gone = await askMachine(away, { op: 'who', token }).catch((e: Away) => e)
+    expect(gone).toMatchObject({ reason: { why: 'refused' } })
     expect(why((await call(sha(token))).answer)).toBe('refused')
   } finally {
     phone.close()
