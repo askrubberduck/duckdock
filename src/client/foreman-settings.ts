@@ -1,6 +1,6 @@
 // The project settings' Factory tab: who takes each decision of the line, its limits, and what the other layers set. The
 // app's tab and the TUI's project popup render it.
-import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   FACTORY_DEFAULTS,
   FACTORY_PROTECTED,
@@ -21,7 +21,7 @@ import {
 } from '../protocol.ts'
 import type { FactorySettings } from '../settings-schema.ts'
 import type { From } from './factory-keys.ts'
-import { trimDollars } from './look.ts'
+import { trimDollars, dayText } from './look.ts'
 import { configName } from './models.ts'
 import { tasksUnder } from './tasks.ts'
 
@@ -37,10 +37,10 @@ export interface Key<T> {
   byFile: boolean
   over?: T
 }
-export type LimitId = 'maxUsd' | 'weekUsd'
+type LimitId = 'maxUsd' | 'weekUsd'
 const LIMITS = ['maxUsd', 'weekUsd'] as const satisfies readonly LimitId[]
 // A decision that the foreman never takes. line: the project's rules let the line take it without the human.
-export interface Fixed {
+interface Fixed {
   id: 'merge' | 'release' | 'override' | 'criterion' | 'remove' | 'rights'
   line: boolean
   when?: true // only the tickets that the step's condition matches
@@ -178,7 +178,6 @@ export const levelHint = (tab: ForemanTab, kind: ForemanKind, l: ForemanLevel) =
           : `foreman.kind.${kind}Hint`,
   )
 // How it went with a kind, in a row's words; short: in the TUI's. rests: its rule rests, so the human decides now.
-const dayOf = (ts: number) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
 export function pastWords(kind: ForemanKind, l: ForemanLevel, x: ForemanPast | undefined, short = false) {
   if (!x) return { text: '' }
   const by = short ? 'Short' : '',
@@ -196,7 +195,7 @@ export function pastWords(kind: ForemanKind, l: ForemanLevel, x: ForemanPast | u
         : t(l === 'rule' ? 'foreman.past.noneRule' : 'foreman.past.none'),
     ...(l === 'rule'
       && x.rests && {
-        rests: t(short ? 'foreman.past.restsShort' : 'foreman.past.rests', { date: dayOf(x.rests) }),
+        rests: t(short ? 'foreman.past.restsShort' : 'foreman.past.rests', { date: dayText(x.rests) }),
       }),
   }
 }
@@ -224,9 +223,6 @@ export const fixedWord = (x: Fixed) =>
 export const fixedName = (x: Fixed) => t(`foreman.fixed.${x.id}`)
 export const fixedHint = (x: Fixed) => t(`foreman.fixed.${x.id}Hint`)
 export const factName = (id: ForemanTab['facts'][number]['id']): string => t(`foreman.fact.${id}` satisfies MsgKey)
-// The list with a script in or out of it.
-export const scriptsWith = (on: readonly string[], name: string) =>
-  on.includes(name) ? on.filter((x) => x !== name) : [...on, name]
 // The scripts whose last run gave nothing.
 export const failWords = (xs: readonly FactFail[] | undefined) =>
   xs?.map((x) => t(x.late ? 'foreman.scripts.late' : 'foreman.scripts.failed', { name: x.name })).join(' ')

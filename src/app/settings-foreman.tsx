@@ -16,9 +16,9 @@ import {
   limitOf,
   limitWord,
   pastWords,
-  scriptsWith,
   weekWords,
 } from '../client/foreman-settings.ts'
+import { flip } from '../client/kit-look.ts'
 import { t } from '../i18n/index.ts'
 import { FACTORY_DEFAULTS, levelsOf, type Result } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
@@ -162,7 +162,7 @@ export function ForemanSec({
                 label={t('foreman.scripts')}
                 on={xs}
                 options={tab.scripts.names.map((x) => ({ value: x, label: x }))}
-                onChange={(x) => void s.go(() => write(keySet(tab.scripts, scriptsWith(xs, x))))}
+                onChange={(x) => void s.go(() => write(keySet(tab.scripts, flip(xs, x))))}
               />
             ),
             { text: '', over: failWords(past?.fails) },

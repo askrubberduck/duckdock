@@ -8,6 +8,7 @@ import {
   ADVICE_KINDS,
   advises,
   asks,
+  badMax,
   autosOf,
   blankHelper,
   chatEnd,
@@ -39,12 +40,12 @@ import {
   spent,
   spentText,
   useHelpers,
-  worksIn,
 } from '../client/helpers.ts'
+import { flip } from '../client/kit-look.ts'
 import { type Notes, notesView, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
 import { labOn, loadModels } from '../client/scope.ts'
-import { msg, state } from '../client/store.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   AGENTS,
@@ -55,8 +56,10 @@ import {
   type Project,
   type ProjectId,
   type Session,
+  worksIn,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { Part } from './automation-form.tsx'
 import { Messengers } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
 import { Diff } from './kit-approve.tsx'
@@ -65,6 +68,7 @@ import { NotesPanel } from './notes.tsx'
 import { undoable } from './notices.ts'
 import { hasReviewer, PermChip, useHostSettingsValue } from './perm-plan.tsx'
 import { UsageBar } from './report.tsx'
+import { useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, Select, Toggles } from './ui/menu.tsx'
@@ -555,12 +559,6 @@ function HelperSheet({
   )
 }
 
-const Part = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="frow au-part">
-    <b>{label}</b>
-    <div className="au-stack">{children}</div>
-  </div>
-)
 function HelperDialog({
   client,
   helpers,
@@ -577,25 +575,17 @@ function HelperDialog({
   saved: (id: HelperId) => void
 }) {
   const [f, setF] = useState(init),
-    [busy, setBusy] = useState(false),
-    [err, setErr] = useState('')
+    { busy, err, go } = useSave()
   const put = (x: Partial<HelperForm>) => setF((y) => ({ ...y, ...x }))
   const reviewer = hasReviewer(useHostSettingsValue(client.call, f.host, f.host)),
-    projects = (state.hosts.find((h) => h.name === f.host)?.projects ?? []).filter((p) => !p.auto),
+    projects = projectsOf({ host: f.host, x: {} }),
     whole = helperFrom(f),
     taken = nameTaken(helpers.rows, f),
-    badMax = !!f.max.trim() && !(Number(f.max.trim().replace(',', '.')) > 0)
+    noSum = badMax(f)
   const save = () => {
     if (!whole || taken || busy) return
-    setBusy(true)
-    setErr('')
-    putHelper(client.call, f.host, whole).then(
-      () => (close(), saved(whole.id)),
-      (e: unknown) => (setErr(msg(e)), setBusy(false)),
-    )
+    void go(() => putHelper(client.call, f.host, whole)).then((ok) => ok && (close(), saved(whole.id)))
   }
-  const flip = (id: ProjectId) =>
-    f.projects && put({ projects: f.projects.includes(id) ? f.projects.filter((p) => p !== id) : [...f.projects, id] })
   const title = t(was ? 'helper.edit' : 'helper.new')
   return (
     <Dialog
@@ -604,7 +594,6 @@ function HelperDialog({
       aria-busy={busy}
       dirty={f !== init}
       onClose={close}
-      onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
     >
       <div className="dialog-head">
         <b className="grow">{title}</b>
@@ -681,7 +670,7 @@ function HelperDialog({
               label={t('helper.f.some')}
               on={f.projects}
               options={projects.map((p) => ({ value: p.id, label: p.name }))}
-              onChange={flip}
+              onChange={(id) => put({ projects: flip(f.projects!, id) })}
             />
           ) : (
             <p className="muted">{t('helper.f.noProjects')}</p>
@@ -694,7 +683,7 @@ function HelperDialog({
               label={t('helper.f.asks')}
               on={f.kinds}
               options={ADVICE_KINDS.map((k) => ({ value: k, label: kindName(k) }))}
-              onChange={(k) => put({ kinds: f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k] })}
+              onChange={(k) => put({ kinds: flip(f.kinds, k) })}
             />
           )}
           <p className="xs muted">{t(advises(f.slot.agent) ? 'helper.f.asksNote' : 'helper.f.asksClaude')}</p>
@@ -705,13 +694,13 @@ function HelperDialog({
           className="input au-min"
           inputMode="decimal"
           aria-label={t('helper.f.max')}
-          aria-invalid={badMax}
+          aria-invalid={noSum}
           value={f.max}
           onChange={(e) => put({ max: e.target.value })}
         />
-        <p className={`xs ${badMax ? 'err' : 'muted'}`}>
+        <p className={`xs ${noSum ? 'err' : 'muted'}`}>
           {t(
-            badMax
+            noSum
               ? 'helper.f.maxBad'
               : labOn('factory') && advises(f.slot.agent) && f.kinds.length
                 ? 'helper.f.maxNoteAsk'

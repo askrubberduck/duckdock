@@ -102,7 +102,7 @@ export const seedAutomations = (local: MachineId): Automation[] => [
 export const seedNotes = (): Record<string, Note[]> => {
   const at = (days: number) => Date.now() - days * 24 * HOUR
   const n = (id: number, kind: Note['kind'], text: string, x: Partial<Note> = {}): Note => ({
-    ...{ id, line: id, kind, text, by: 'agent', at: at(4), uses: 3 },
+    ...{ id, line: id, kind, text, by: 'agent', at: at(4) },
     ...x,
   })
   return {

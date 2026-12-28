@@ -29,6 +29,13 @@ export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
   fg,
   keep: true,
 })
+// Text as lines of that width.
+export const wrapped =
+  (wide: number) =>
+  (s: string, fg?: string): Item[] =>
+    Bun.wrapAnsi(s, wide, { hard: true, trim: false })
+      .split('\n')
+      .map((x) => line(x, fg))
 // A tick's colour by its heat (client gaugeTicks), rounded to a step: text, warn, err.
 export const heatColor = (h: number) => [C.text, C.warn, C.err][Math.round(h)]!
 // A gauge as coloured cells (client gaugeTicks): ▮ lit, ▯ the one pct falls inside, · the rest, each by its heat;

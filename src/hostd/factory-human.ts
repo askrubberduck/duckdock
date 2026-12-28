@@ -3,7 +3,6 @@ import {
   isReviewFail,
   whyText,
   midTurn,
-  queueOf,
   rerank,
   HostError,
   type Params,
@@ -290,7 +289,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
       // The human's order of a queued item in its project's queue (protocol.ts rerank).
       rank(r, { before }) {
-        const queue = queueOf(store.queuedRanks(r.project), (x) => x.created_at),
+        const queue = store.queueOf(r.project),
           ranks = rerank(queue, r.key, before?.toUpperCase() ?? null)
         if (!ranks) throw new Error(`${before} is not queued in this project`)
         raw.transaction(() => ranks.forEach((x) => store.setRank(r.project, x.key, x.rank)))()

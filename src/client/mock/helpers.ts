@@ -1,6 +1,14 @@
 // The mock's helpers on each host, by hostd's rules (hostd/helpers.ts).
 import { asHelperId, asProjectId } from '../../ids.ts'
-import { type Helper, type HelperId, HostError, type KitHelper, MAX_HELPERS, type ProjectId } from '../../protocol.ts'
+import {
+  type Helper,
+  type HelperId,
+  HostError,
+  type KitHelper,
+  fitHelper,
+  worksIn,
+  type ProjectId,
+} from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 
 type HelperHandlers = Pick<Handlers, `helper.${string}` & keyof Handlers>
@@ -83,14 +91,9 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
         .toSorted((a, b) => a.name.localeCompare(b.name)),
     }),
     'helper.put': (host, { helper: x }) => {
-      const gone = x.projects?.find((id) => !project(host, id))
-      if (gone) throw new HostError('absent', `no project ${gone} on this host`)
-      const helper = { ...x, name: x.name.trim(), prompt: x.prompt.trim() },
-        others = of(host).filter((y) => y.id !== x.id)
-      if (others.some((y) => y.name.toLowerCase() === helper.name.toLowerCase()))
-        throw new HostError('refused', `there is a bot named ${helper.name} already`)
-      if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} bots`)
-      kept.set(host, [...others, helper])
+      fitHelper(x, of(host), (id) => project(host, id))
+      const helper = { ...x, name: x.name.trim(), prompt: x.prompt.trim() }
+      kept.set(host, [...of(host).filter((y) => y.id !== x.id), helper])
       return { helper }
     },
     'helper.remove': (host, { id }) => {
@@ -107,8 +110,7 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
     // The one that a new chat in the project names.
     helperAt(host: string, id: HelperId, at: ProjectId): Helper {
       const x = of(host).find((y) => y.id === id)
-      if (!x || !(read(host, x).projects?.includes(at) ?? true))
-        throw new HostError('absent', 'this bot does not work here')
+      if (!x || !worksIn(read(host, x), at)) throw new HostError('absent', 'this bot does not work here')
       return x
     },
   }

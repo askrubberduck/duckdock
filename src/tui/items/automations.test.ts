@@ -25,11 +25,11 @@ test('/automations: what each row offers, and where a key goes', async () => {
     ...{ state: 'ok', look: 'ok', host: name, session: chat },
   }
   const notes: Note[] = [
-    { id: 2, line: 1, kind: 'fact', text: 'new', by: 'agent', at: 2, uses: 0 },
-    { id: 1, line: 1, kind: 'fact', text: 'old', by: 'agent', at: 1, uses: 0, gone: 2 },
+    { id: 2, line: 1, kind: 'fact', text: 'new', by: 'agent', at: 2 },
+    { id: 1, line: 1, kind: 'fact', text: 'old', by: 'agent', at: 1, gone: 2 },
   ]
   const kept = {
-    ...{ up: true, err: undefined, v: { notes, chars: 3 } },
+    ...{ up: true, err: undefined, v: { notes } },
     forget: async (id: number) => void did.push(['forget', id]),
     restore: async (id: number) => void did.push(['restore', id]),
   } as unknown as Notes

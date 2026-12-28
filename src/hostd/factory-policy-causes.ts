@@ -60,7 +60,7 @@ export const namesAsk = (o: {
     `Answer with one JSON object and nothing else: {"causes": [{"id": the number of a known cause or null, "name": "a new cause's name, 2 to 8 words", "criterion": "the id of the failed criterion that shows it", "what": "one sentence: what the builder did here"}]}. At most 3 causes.`,
   ].join('\n\n')
 
-export const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) => V): T | null => {
+export const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) => V = (v) => v): T | null => {
   try {
     return clean(schema.safeParse(JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')).data ?? null)
   } catch {

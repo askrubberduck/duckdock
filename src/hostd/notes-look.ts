@@ -14,6 +14,7 @@ import {
 import { human } from './approval-review.ts'
 import type { Db } from './db.ts'
 import { backendOf, gateEnv } from './decide.ts'
+import { parsed } from './factory-policy-causes.ts'
 import { data } from './factory-policy.ts'
 import { limits } from './limits.ts'
 import type { MemoryPort } from './notes.ts'
@@ -89,18 +90,12 @@ const lookAsk = (talk: readonly Said[], live: readonly Note[], removed: readonly
 const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
 // The answer's notes that hold. What removes a decision needs the human's words too.
 function lookSaid(text: string, talk: readonly Said[], live: readonly Note[], removed: readonly Note[]) {
-  let j: unknown
-  try {
-    j = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
-  } catch {
-    return []
-  }
   // a short quote ("no") shows something only as the whole of what one said
   const has = (quote: string, by?: Said['by']) =>
     talk.some(
       (x) => (!by || x.by === by) && (quote.length < QUOTE ? plain(x.text) === quote : plain(x.text).includes(quote)),
     )
-  return (lookNotes.safeParse(j).data?.notes ?? [])
+  return (parsed(text, lookNotes)?.notes ?? [])
     .flatMap(({ kind, text, quote, replaces }) => {
       const was = live.find((x) => x.id === replaces)
       if (replaces && !was) return []

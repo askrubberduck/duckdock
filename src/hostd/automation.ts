@@ -13,6 +13,7 @@ import {
   byHuman,
   type DuckEvent,
   type Helper,
+  type HelperId,
   HostError,
   type Params,
   type Result,
@@ -43,7 +44,7 @@ export function createAutomations(
     & WatchDeps & {
       broadcast: Broadcast
       mail: BotMail
-      helpers: { all: () => Helper[]; put: (x: Helper) => unknown }
+      helpers: { all: () => Helper[]; spent: (id: HelperId) => boolean; put: (x: Helper) => unknown }
       line: LineTalk // the bots' way to the foreman
       cards: LineCards
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
@@ -189,7 +190,7 @@ export function createAutomations(
       queueMicrotask(() => !down && (changed(), pump()))
     },
     run: store.ofKey,
-    helpers: { all: () => (settings.botsOn() ? o.helpers.all() : []), free: o.helper },
+    helpers: { all: () => (settings.botsOn() ? o.helpers.all() : []), spent: o.helpers.spent },
     line: o.line,
     cards: o.cards,
   })

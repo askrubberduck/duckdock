@@ -221,7 +221,7 @@ export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, '
 // The foreman's question as its card's head, and its answers on 1 and 2. A builder's question has none: a number there
 // is one of the builder's own options, and a types the answer, the foreman's draft in it.
 export const headOf = (f: Foreman) => f.plain?.question ?? f.head
-export const answersOf = (f: Foreman | null) =>
+const answersOf = (f: Foreman | null) =>
   f?.builder ? [] : (f?.plain?.answers ?? []).map((a, n): [string, string, Told] => [String(n + 1), a.label, a.send])
 const answerKeys = (f: Foreman | null) => keyWordsOf(answersOf(f))
 const keyWordsOf = (xs: [string, string, Told][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')

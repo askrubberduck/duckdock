@@ -25,8 +25,8 @@ import { autoActs, type Automations, useForgeItems } from '../client/automation-
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
 import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
-import { useHelpers, worksIn } from '../client/helpers.ts'
-import { groupList, toggleGroup } from '../client/kit-look.ts'
+import { useHelpers } from '../client/helpers.ts'
+import { flip, groupList } from '../client/kit-look.ts'
 import { agentName } from '../client/look.ts'
 import { slotOf } from '../client/models.ts'
 import { loginName } from '../client/native.ts'
@@ -50,6 +50,7 @@ import {
   type MachineId,
   type RunItem,
   type SessionId,
+  worksIn,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { BoxChip } from './box-chip.tsx'
@@ -77,9 +78,8 @@ const GIT_NOTE: Partial<Record<ForgeEvent, MsgKey>> = {
   'pr-pushed': 'auto.f.prPushed',
   'pr-checks': 'auto.f.prChecks',
 }
-const flip = <T,>(xs: readonly T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
 // One question of the form: when, where, what to do.
-const Part = ({ label, children }: { label: string; children: ReactNode }) => (
+export const Part = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="frow au-part">
     <b>{label}</b>
     <div className="au-stack">{children}</div>
@@ -484,7 +484,7 @@ export function AutomationForm({
                   on={f.hosts.ids}
                   options={groupList(groups).map((g) => ({ value: g.id, label: g.name }))}
                   onChange={(id) =>
-                    f.hosts.kind === 'groups' && put({ hosts: { kind: 'groups', ids: toggleGroup(f.hosts.ids, id) } })
+                    f.hosts.kind === 'groups' && put({ hosts: { kind: 'groups', ids: flip(f.hosts.ids, id) } })
                   }
                 />
               )}

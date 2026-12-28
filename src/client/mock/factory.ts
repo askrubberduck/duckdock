@@ -7,6 +7,7 @@ import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/fa
 import {
   didUndo,
   FOREMAN_KINDS,
+  FOREMAN_USD,
   type ForemanDid,
   type ForemanKind,
   type ForemanPast,
@@ -168,6 +169,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const openPr = (i: LineItem) => {
     if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
     fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
+  }
+  const queueIn = (project: string) =>
+    queueOf(
+      fItems.filter((x) => x.project === project),
+      (x) => x.createdAt,
+    )
+  const putRanks = (project: string, ranks: NonNullable<ReturnType<typeof rerank>>) => {
+    const queue = queueIn(project)
+    for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
   }
   // hostd's view: the item with its waits.
   const shown = (i: LineItem) => {
@@ -454,13 +464,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     class: (host, i, a) => setClass(host, i, a.class),
     rank: (_, i, { before }) => {
-      const queue = queueOf(
-        fItems.filter((x) => x.project === i.project),
-        (x) => x.createdAt,
-      )
-      const ranks = rerank(queue, i.key, before?.toUpperCase() ?? null)
+      const ranks = rerank(queueIn(i.project), i.key, before?.toUpperCase() ?? null)
       if (!ranks) throw new Error(`${before} is not queued in this project`)
-      for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
+      putRanks(i.project, ranks)
     },
   }
   const offers = (i: LineItem, act: ActId) => actsOf(shown(i), Date.now()).includes(act)
@@ -651,11 +657,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
       const before = p.before === null ? null : p.before?.toUpperCase(),
-        queue = () =>
-          queueOf(
-            fItems.filter((x) => x.project === p.project),
-            (x) => x.createdAt,
-          )
+        queue = () => queueIn(p.project)
       if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
       // hostd's: at its place, before checked again; gone, last; one at the gate or blocked keeps none (notes)
       const place = (i: LineItem): Result<'factory.enqueue'> => {
@@ -668,8 +670,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         if (i.key === before) return { items: [shown(i)], skipped: [] }
         const here = before === null || queue().some((x) => x.key === before)
-        for (const x of rerank(queue(), i.key, here ? before : null) ?? [])
-          queue().find((y) => y.key === x.key)!.rank = x.rank
+        putRanks(p.project, rerank(queue(), i.key, here ? before : null) ?? [])
         return {
           items: [shown(i)],
           skipped: [],
@@ -911,8 +912,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return shown(i)
     },
     'factory.foreman_past': (_host, p) => {
-      const none = { agreed: 0, of: 0, did: 0, helped: 0, undone: 0 },
-        mine = fDid.filter((d) => d.project === p.project),
+      const mine = fDid.filter((d) => d.project === p.project),
         // the demo's choices on its advice; what it did is counted from its acts
         advised: Partial<Record<ForemanKind, [number, number]>> = mine.length
           ? { question: [5, 7], fault: [6, 6], gate: [8, 9], dispute: [2, 2] }
@@ -924,7 +924,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           return [
             kind,
             {
-              ...none,
               agreed,
               of,
               did: ds.length,
@@ -1054,14 +1053,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
       return { key }
     },
-    'factory.chat': (_, p) => ({ lines: fChat.get(p.project) ?? [], off: false, spent: false, maxUsd: 5 }),
+    'factory.chat': (_, p) => ({ lines: fChat.get(p.project) ?? [], off: false, spent: false, maxUsd: FOREMAN_USD }),
     // hostd's model answers from the line; the demo counts it, and offers the last of the queue
     'factory.chat_ask': (_, p) => {
       const text = p.text.trim(),
-        queue = queueOf(
-          fItems.filter((i) => i.project === p.project),
-          (i) => i.createdAt,
-        ),
+        queue = queueIn(p.project),
         waits = fItems.find((i) => i.project === p.project && needOf(shown(i))),
         last = queue.length > 1 ? queue.at(-1) : undefined,
         lines = (fChat.get(p.project) ?? []).filter((x) => x.id !== p.again),
@@ -1088,13 +1084,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const x = fChat.get(p.project)?.find((y) => y.id === p.id)
       if (p.do === 'first') {
         const a = x?.acts.find((y) => y.do === 'first' && y.key === p.key),
-          queue = queueOf(
-            fItems.filter((y) => y.project === p.project),
-            (y) => y.createdAt,
-          ),
+          queue = queueIn(p.project),
           ranks = a && queue.some((y) => y.key === a.key) && rerank(queue, a.key, queue[0]!.key)
         if (!x || !a || !ranks) throw new HostError('stale', 'this step is done or has changed')
-        for (const y of ranks) queue.find((z) => z.key === y.key)!.rank = y.rank
+        putRanks(p.project, ranks)
         x.acts = x.acts.filter((y) => y !== a)
         x.did = { key: a.key, title: a.title, done: true }
         return {}

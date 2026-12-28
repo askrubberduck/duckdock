@@ -6,13 +6,11 @@ import {
   placeOf,
   type Params,
   type ProjectId,
-  queueOf,
   rerank,
   type Result,
   titleOf,
 } from '../protocol.ts'
 import { human } from './approval-review.ts'
-import { backendOf } from './decide.ts'
 import { headOf } from './factory-policy-causes.ts'
 import { foremanModel } from './factory-policy-foreman.ts'
 import {
@@ -48,16 +46,10 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
   const { config, db, get, halted, logHere, memory, must, raw, sessions, settings, store } = cx
   let busy = false
   // share: of the foreman's dollars a day, as the causes'.
-  const ask = async (project: ProjectId, text: string, share: number) => {
-    const model = foremanModel(config(project)?.foreman)
-    if (!model || cx.down || mods().spent(project, 0, share)) return null
-    const out = await backendOf(model, mods().modelEnv(project, 'factory: proposals')).call(OFFER_SYSTEM, text, [])
-    if (cx.down) return null
-    store.putCauseUsd(project, out.usd, Date.now())
-    return out
-  }
+  const ask = (project: ProjectId, text: string, share: number) =>
+    mods().askModel(project, 'factory: proposals', OFFER_SYSTEM, text, share)
   const lineOf = (project: ProjectId) => ({
-    queue: queueOf(store.queuedRanks(project), (x) => x.created_at).map((x) => x.key),
+    queue: store.queueOf(project).map((x) => x.key),
     tasks: store
       .linksOf(project)
       .map((x) => ({ key: x.key, place: placeOf(x), blockedBy: x.blocked ? keysOf(x.blocked_by) : [] })),
@@ -76,8 +68,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
     // one that is no longer what it was asked for asks nothing
     for (const x of store.offersOpen(project)) {
       const b = bodyOf(x)
-      if (b.kind === 'first' && !((standsAt(b.key, queue, tasks)?.place ?? 0) > 1))
-        store.setOffer(x.id, { state: 'gone' })
+      if (b.kind === 'first' && !standsAt(b.key, queue, tasks)) store.setOffer(x.id, { state: 'gone' })
     }
     const key = firstOf(
       queue,
@@ -116,8 +107,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
         const r = l.ts >= since && l.reason ? get(project, l.key) : null
         // a failed review is the causes' (factory-causes.ts); what the human did is no trouble
         if (!r || l.by || !['hold', 'escaped'].includes(l.to_state) || isReviewFail(l)) return []
-        const sec = store.chatsOf(r).flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
-        const [title, text] = settings.redact([headOf(r), l.reason!], ...sec)
+        const [title, text] = mods().cleaner(r)([headOf(r), l.reason!])
         return [{ key: l.key, title: title!, text: text!, ts: l.ts }]
       }),
       stopped = fresh(all, offers(project, 'task'))
@@ -179,7 +169,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
     if (b.kind !== 'first') return { ...base, ...b }
     const at = standsAt(b.key, line.queue, line.tasks),
       r = get(x.project, b.key)
-    return at && at.place > 1 && r ? { ...base, ...b, ...at, quotes: [], title: headOf(r) } : null
+    return at && r ? { ...base, ...b, ...at, quotes: [], title: headOf(r) } : null
   }
   const offersOpen = (project: ProjectId | undefined): FactoryOffer[] => {
     const lines = new Map<ProjectId, ReturnType<typeof lineOf>>(),
@@ -197,7 +187,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
   const rulesOf = (project: ProjectId) => settings.get({ project }).local?.agentRules ?? []
   // Puts a queued task at the head of its queue; false: it is not queued now.
   const goFirst = (project: ProjectId, key: string, reason = 'first in the queue: you told the foreman'): boolean => {
-    const queue = queueOf(store.queuedRanks(project), (y) => y.created_at),
+    const queue = store.queueOf(project),
       ranks = queue.some((y) => y.key === key) ? rerank(queue, key, queue[0]!.key) : null
     if (!ranks) return false
     raw.transaction(() => {
@@ -254,11 +244,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
             : v.kind === 'rule'
               ? `${v.question}\n${v.rule}`
               : `${v.question}\n${v.why}\n\n${v.task}`
-        const out = await ask(
-          x.project,
-          againAsk(settings.redact({ offer: text, kind: b.kind, words: said })),
-          1,
-        ).catch(() => null)
+        const out = await ask(x.project, againAsk(settings.redact({ offer: text, kind: b.kind, words: said })), 1)
         const next = out && againSaid(out.text, b, settings.redact)
         if (!out || !next) throw new Error('the foreman did not understand: say it in other words')
         const now = open(p) // answered meanwhile: that answer stands

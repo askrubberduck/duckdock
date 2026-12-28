@@ -1,4 +1,4 @@
-import { type ForemanKind, talkMove } from '../protocol.ts'
+import { type ForemanKind, RULE_REST, talkMove } from '../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import { TALK_KEEP } from './factory-policy-talk.ts'
 import {
@@ -371,8 +371,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .all(project, since),
     ruledDone: (id: number, result: NonNullable<RuledRow['result']>) =>
       raw.query('UPDATE factory_ruled SET result = ?, done = ? WHERE id = ?').run(result, Date.now(), id),
-    // The last n runs with a judged act of a kind in the project, newest first: each by its last one.
-    ruledLast: (project: string, kind: RuledKind, n: number) =>
+    // The last RULE_REST.bad runs with a judged act of a kind in the project, newest first: each by its last one.
+    ruledLast: (project: string, kind: RuledKind) =>
       raw
         .query<Pick<RuledRow, 'result' | 'done'>, Bind>(`
           SELECT result, done FROM factory_ruled
@@ -384,6 +384,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           ORDER BY done DESC, id DESC
           LIMIT ?
         `)
-        .all(project, kind, n),
+        .all(project, kind, RULE_REST.bad),
   }
 }

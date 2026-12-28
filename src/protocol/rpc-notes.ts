@@ -5,8 +5,8 @@ import type { MessageHit } from './session.ts'
 // chat's own: they reach the memory of the automation that started the chat, and no order. The rest are the human's. kind
 // absent: this host does not have the owner or the note.
 export interface NotesMethods {
-  // The live notes and those that may come back (gone), newest first. chars: what the live ones take of NOTES_CHARS.
-  'notes.list': { notes: Note[]; chars: number }
+  // The live notes and those that may come back (gone), newest first.
+  'notes.list': { notes: Note[] }
   // kind refused: it does not fit, and the message lists the notes that take the place.
   'notes.put': { note: Note }
   'notes.forget': {}

@@ -36,9 +36,9 @@ import { type Key, key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { BOTS, type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
 import { C } from '../views.tsx'
-import { addNote, noteList } from './notes.ts'
+import { addNote, noteList, numbered } from './notes.ts'
 import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
-import { line } from './usage.ts'
+import { wrapped } from './usage.ts'
 
 type HelperModel = {
   list: Helpers
@@ -64,10 +64,7 @@ type HelperActions = {
 // app's to pick: one made here works in every project.
 export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
   const { rows, offers, loading, off, hosts } = m.list,
-    text = (s: string, fg?: string) =>
-      Bun.wrapAnsi(s, m.wide, { hard: true, trim: false })
-        .split('\n')
-        .map((x) => line(x, fg))
+    text = wrapped(m.wide)
   if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t(loading ? 'common.loading' : 'helper.none'))]
   const away = off.flatMap((host) => text(t('helper.away', { host }), C.dim)),
     make: Item['keys'] = hosts[0] ? { n: () => create(hosts[0]!, m, a) } : {}
@@ -140,10 +137,6 @@ const restore = (a: HelperActions, r: HelperRow, text: string, up: Pop | null | 
     ...{ k: 'choose', text, at: a.clock(), up: up ?? undefined },
     ...{ hint: `u ${t('notes.restore')}`, opts: { u: () => a.put(r.host, r.x) } },
   })
-const numbered = (xs: readonly { label: string; act: () => unknown }[]) => ({
-  hint: xs.map((x, i) => `${i + 1} ${x.label}`).join(' · '),
-  opts: Object.fromEntries(xs.map((x, i) => [String(i + 1), x.act])),
-})
 function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean): Item['keys'] {
   const all = projectsOf(r),
     projects = all.slice(0, 9), // a key each
@@ -240,7 +233,7 @@ function create(host: string, m: HelperModel, a: HelperActions) {
   })
 }
 function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
-  const f = helperForm({ host, x, today: 0, mail: [] }),
+  const f = helperForm({ host, x }),
     lines = x.prompt.includes('\n'), // this field has one line: it would lose the others
     put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }))
   const field = (k: 'name' | 'prompt' | 'max', label: string, hint?: string) => {

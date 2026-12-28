@@ -23,13 +23,13 @@ import {
   taskHead,
   taskText,
   there,
+  canRemember,
 } from '../client/automations.ts'
-import { helperAt, useHelpers } from '../client/helpers.ts'
+import { helperAt, useHelpers, asleep } from '../client/helpers.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { automationOwner, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
-import { labOn } from '../client/scope.ts'
-import { msg, state } from '../client/store.ts'
+import { msg, state, sessionOf, key } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { actsAs, itemRef, type Session, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -67,8 +67,7 @@ const Word = ({ k, children }: { k: AutoState; children?: ReactNode }) => (
 )
 // Its last run did not end well: the notice has the button that runs it again.
 const failed = (k: AutoState) => k === 'hold' || k === 'error' || k === 'unknown'
-const chatOf = (host: string, id?: SessionId) =>
-  id && state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
+const chatOf = (host: string, id?: SessionId) => id && sessionOf(key(host, id))
 
 export function AutomationSheet({
   client,
@@ -108,8 +107,8 @@ export function AutomationSheet({
     )
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
     by = actsAs(a),
-    asleep = !!by && !labOn('bots'),
-    next = asleep ? '' : nextText(row),
+    off = asleep(a),
+    next = off ? '' : nextText(row),
     helper = helperAt(useHelpers(client.call, !!by).rows, row.hosts[0], by),
     how = howText(a, helper?.x.name)
   return (
@@ -135,7 +134,7 @@ export function AutomationSheet({
             />
           </label>
         )}
-        {asleep ? null : source ? (
+        {off ? null : source ? (
           <MenuButton
             className="btn"
             items={() =>
@@ -195,7 +194,7 @@ export function AutomationSheet({
       </header>
       <p className="muted au-line">{next ? `${line}. ${next}` : line}</p>
       {row.blind && <p className="warn au-line">{blindText(row)}</p>}
-      {asleep && !a.draft && (
+      {off && !a.draft && (
         <div className="au-notice warn">
           <p className="grow">{t('auto.botsOff')}</p>
           <button
@@ -218,7 +217,7 @@ export function AutomationSheet({
         {taskText(a) && <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>}
         {how && <p className="xs muted au-how">{how}</p>}
       </section>
-      {!a.draft && a.action.kind === 'chat' && !by && (
+      {canRemember(a) && (
         <Memory
           client={client}
           autos={autos}

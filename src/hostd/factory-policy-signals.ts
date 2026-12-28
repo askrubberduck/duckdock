@@ -13,7 +13,7 @@ interface LineTask {
 }
 // me: the task that the case is about; dead: the blocker that will never land, which hostd parked it for; tasks: the
 // project's, me too.
-export interface LineView {
+interface LineView {
   me: Pick<LineTask, 'key'> & { dead: string | null }
   tasks: readonly LineTask[]
 }

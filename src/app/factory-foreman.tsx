@@ -8,7 +8,7 @@ import { dropAnswer, keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, needOf, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
-import { Opinions, Said } from './factory-views.tsx'
+import { Opinions, Said, Talk } from './factory-views.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Select } from './ui/menu.tsx'
 
@@ -286,15 +286,7 @@ export function ForemanCard({
           {f.cost && <div className="xs muted">{f.cost}</div>}
         </details>
       )}
-      {f.talk.map((x, n) => (
-        <div
-          key={n}
-          className="fac-said"
-        >
-          <span className="xs muted">{x.who}</span>
-          <div>{x.text}</div>
-        </div>
-      ))}
+      <Talk f={f} />
       {main ? <div className="xs muted">{doesOf(i, main)}</div> : f.does && <div className="xs muted">{f.does}</div>}
     </AskCard>
   )

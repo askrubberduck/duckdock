@@ -5,6 +5,7 @@ import { t, tn } from '../i18n/index.ts'
 import { asHelperId } from '../ids.ts'
 import type {
   AgentId,
+  Automation,
   Bot,
   ForemanKind,
   Helper,
@@ -16,7 +17,7 @@ import type {
   Result,
   Session,
 } from '../protocol.ts'
-import { actsAs, BOTS } from '../protocol.ts'
+import { actsAs, BOTS, worksIn } from '../protocol.ts'
 import type { AutoRow } from './automations.ts'
 import { agentName, dayText } from './look.ts'
 import { modelLabel, type Slot, slotOf } from './models.ts'
@@ -31,7 +32,7 @@ export type HelperRow = {
   x: Helper
   today: number
   kit?: KitHelper
-  bots?: Result<'helper.list'>['bots']
+  bots: Result<'helper.list'>['bots']
   mail: readonly Bot[]
 }
 export type Offer = { host: string; k: KitHelper } // a kit's helper that the human has not enabled
@@ -91,7 +92,7 @@ export function useHelpers(call: Client['call'], active = true, on?: Client['on'
   }
 }
 export type Helpers = ReturnType<typeof useHelpers>
-export const readHelpers = (call: Client['call'], host: string) => void readHost(call, host, 'helpers').catch(() => {}) // the failure stays with the read
+const readHelpers = (call: Client['call'], host: string) => void readHost(call, host, 'helpers').catch(() => {}) // the failure stays with the read
 export const putHelper = (call: Client['call'], host: string, helper: Helper) =>
   call(host, 'helper.put', { helper }).finally(() => readHelpers(call, host))
 export const dropHelper = (call: Client['call'], host: string, id: HelperId) =>
@@ -109,9 +110,8 @@ export const offerLine = ({ host, k }: Offer) =>
   [t('helper.kitNote', { kit: kitName(k) }), state.hosts.length > 1 && `${t('helper.host', { host })}.`]
     .filter(Boolean)
     .join(' ')
-export const worksIn = (x: Pick<Helper, 'projects'>, project: ProjectId) => x.projects?.includes(project) ?? true
 export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
-export const projectsOf = ({ host, x }: HelperRow) =>
+export const projectsOf = ({ host, x }: { host: string; x: Pick<Helper, 'projects'> }) =>
   (state.hosts.find((h) => h.name === host)?.projects ?? []).filter((p) => !p.auto && worksIn(x, p.id))
 // Its chats, the last active first, and the automations that work in its name.
 export const chatsOf = ({ host, x }: HelperRow): Session[] =>
@@ -120,7 +120,7 @@ export const chatsOf = ({ host, x }: HelperRow): Session[] =>
     .toSorted((a, b) => lastActive(host, b) - lastActive(host, a))
 // Where a chat of its is and when it was last active.
 export const chatEnd = (r: HelperRow, s: Session) => {
-  const bot = r.bots?.[s.id]
+  const bot = r.bots[s.id]
   return [
     bot && BOTS[bot].name,
     projectsOf(r).find((p) => p.id === s.workspace.projectId)?.name,
@@ -129,6 +129,8 @@ export const chatEnd = (r: HelperRow, s: Session) => {
     .filter(Boolean)
     .join(' · ')
 }
+// It works in the name of a bot, and the bots are off in the Labs.
+export const asleep = (a: Automation) => !!actsAs(a) && !labOn('bots')
 export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
   (autos ?? []).filter(({ a }) => actsAs(a) === id)
 
@@ -221,7 +223,7 @@ export const offerForm = ({ host, k }: Offer, slot: Slot): HelperForm => ({
   ...blankHelper(host, slot),
   ...{ name: k.name, prompt: k.prompt, from: fromOf(k) },
 })
-export const helperForm = ({ host, x }: HelperRow): HelperForm => ({
+export const helperForm = ({ host, x }: Pick<HelperRow, 'host' | 'x'>): HelperForm => ({
   ...{ id: x.id, host, name: x.name, prompt: x.prompt, permission: x.permission },
   projects: x.projects ?? null,
   slot: slotOf(x),
@@ -238,12 +240,14 @@ export const helperLack = (f: HelperForm) =>
       : f.projects?.length === 0
         ? t('helper.nowhere')
         : t('helper.f.maxBad')
+const maxOf = (f: Pick<HelperForm, 'max'>) => f.max.trim().replace(',', '.')
+export const badMax = (f: Pick<HelperForm, 'max'>) => !!maxOf(f) && !(Number(maxOf(f)) > 0)
 // The helper that the form makes; null: something is missing, or the limit is no sum.
 export function helperFrom(f: HelperForm): Helper | null {
   const name = f.name.trim(),
     prompt = f.prompt.trim(),
-    max = f.max.trim().replace(',', '.')
-  if (!name || !prompt || f.projects?.length === 0 || (max && !(Number(max) > 0))) return null
+    max = maxOf(f)
+  if (!name || !prompt || f.projects?.length === 0 || badMax(f)) return null
   const { agent, model, effort, fast } = f.slot
   return {
     ...{ id: f.id, name, prompt, agent, permission: f.permission },

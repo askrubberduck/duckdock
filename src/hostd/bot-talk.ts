@@ -18,11 +18,11 @@ import {
   type HelperId,
   midTurn,
   originName,
-  type ProjectId,
   RUN_ACTIVE,
   type SessionEvent,
   type SessionId,
   shelved,
+  worksIn,
 } from '../protocol.ts'
 import { human } from './approval-review.ts'
 import { BOT_RID } from './automation-chats.ts'
@@ -105,7 +105,7 @@ export function createBotTalk(o: {
   begin: (id: AutomationId, e: AutomationEvent, place: AutomationPlace) => void // its run's row, at once
   redact: (s: string) => string
   run: (automation: string, key: string) => AutomationRun | undefined
-  helpers: { all: () => Helper[]; free: (id: HelperId, project: ProjectId) => Helper | 'helper' | 'spent' | 'bots' }
+  helpers: { all: () => Helper[]; spent: (id: HelperId) => boolean }
   line: LineTalk
   cards: LineCards
 }) {
@@ -176,7 +176,7 @@ export function createBotTalk(o: {
   const placesOf = (helper: Helper): AutomationPlace[] =>
     o.db
       .projects()
-      .filter((p) => !p.auto && (helper.projects?.includes(p.id) ?? true))
+      .filter((p) => !p.auto && worksIn(helper, p.id))
       .map((p) => ({ kind: 'folder', path: p.path }))
   const foreman = createBotForeman({
     db,
@@ -368,8 +368,7 @@ export function createBotTalk(o: {
     const places = placesOf(helper),
       { name, maxUsd } = helper
     if (!places.length) return reply(kind, e, { text: say(kind, 'bot.nowhere', { name }) })
-    const [first] = o.db.projects().filter((x) => places.some((y) => y.kind === 'folder' && y.path === x.path))
-    if (o.helpers.free(helper.id, first!.id) === 'spent')
+    if (o.helpers.spent(helper.id))
       return reply(kind, e, { text: say(kind, 'bot.spent', { name, usd: trimDollars(maxUsd ?? 0) }) })
     const { lastInsertRowid } = db
       .query(
