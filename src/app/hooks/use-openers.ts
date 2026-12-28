@@ -26,7 +26,8 @@ export function useOpeners({
 }) {
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setScreen({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
-  const projectSettings = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })
+  const projectSettings = (host: string, id: ProjectId, sec?: string) =>
+    settings('project', { host, project: key(host, id), ...(sec && { sec }) })
   const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
   // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
   const openFactory: OpenFactory = (fv, pre, item) =>

@@ -70,7 +70,7 @@ export type BoardsActions = {
   archiveWs: WorkspaceActs['archiveWs']
   newWsIn: WorkspaceActs['newWsIn']
   facSetUp: (host: string, id?: string) => void
-  projectSettings: (host: string, id: ProjectId) => void
+  projectSettings: (host: string, id: ProjectId, sec?: string) => void
   settings: OpenSettings
   confirm: Confirm
   openFactory: OpenFactory

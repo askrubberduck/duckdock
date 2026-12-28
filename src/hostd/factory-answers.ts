@@ -1,5 +1,7 @@
 import {
+  answerParts,
   because,
+  FOREMAN_BY,
   MAX_ASKS,
   type FactoryItem,
   HostError,
@@ -112,31 +114,47 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
     bindings.shown(r) // its chat's row: the question is answered
     mods().soon(r, () => mods().judgeNow(r))
   }
-  // An answer to the builder's question; sent once its turn is over.
-  function answerIn(p: { project: ProjectId; key: string; text: string }): FactoryItem {
+  // An answer to the builder's question; sent once its turn is over. proof: the foreman's rule answers, by these earlier
+  // words of the human's.
+  function answerIn(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (!p.text.trim()) throw new Error('text must be a non-empty string')
     const q = askingOf(r.asking)
     if (placeOf(r) !== 'build' || !q || closing(r, q)) throw new Error(`${r.key} asks the human nothing now`)
-    const text = settings.redactStored(p.text.trim())
+    const text = settings.redactStored(p.text.trim()),
+      was = proof === undefined ? null : answerParts(settings.redactStored(proof)),
+      by = proof === undefined ? HUMAN : { by: FOREMAN_BY }
     raw.transaction(() => {
       logHere(
         r,
         {
           code: 'humanAnswered',
-          text: `answered by human after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
+          text: `answered by ${proof === undefined ? 'human' : 'the foreman'} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
         },
-        HUMAN,
+        by,
       )
-      store.talk(r, 'answer', { by: 'the human', text: safe(r, p.text.trim()) })
+      store.talk(r, 'answer', { ...by, text: safe(r, p.text.trim()) })
       owe(r, {
         note: 'answer',
         reply: text,
         closes: q.ts,
-        text: `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`,
+        text: `duckdock factory: ${proof === undefined ? "the human's answer to your question" : 'the foreman answers your question, by what the human decided before'}:\n\n---\n${text}\n---\n\n${was ? `${was.asked ? `The human was asked: "${was.asked}"\n\n` : ''}The human's own words then:\n\n---\n${was.words}\n---\n\n` : ''}Carry on with your task.`,
       })
     })()
     return mods().view(r)
+  }
+  // The human's answer in place of the one that the foreman gave; sent once the builder's turn is over.
+  function correct(r: ItemRow, asked: string, words: string) {
+    const text = settings.redactStored(words)
+    raw.transaction(() => {
+      logHere(r, `the human answered otherwise than the foreman: ${gist(text)}`, HUMAN)
+      store.talk(r, 'answer', { ...HUMAN, text: safe(r, words) })
+      owe(r, {
+        note: 'answer',
+        reply: text,
+        text: `duckdock factory: the foreman's answer to your question was wrong. Your question was:\n\n---\n${asked}\n---\n\nThe human's answer:\n\n---\n${text}\n---\n\nChange what you did by the wrong answer, then carry on with your task.`,
+      })
+    })()
   }
   // On the open dispute, by the human or a rule of the foreman's level (it only keeps, with no note); the builder is
   // told once its turn is over. drop: the criterion out of this run's reviews from the next round on, by its text; a kind's
@@ -292,5 +310,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       dropCriterion: (r, { note }) => ruled(r, 'drop', note),
     } satisfies Partial<Effects>,
     disputeBy,
+    answerBy: answerIn,
+    correct,
   }
 }

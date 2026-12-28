@@ -1,6 +1,6 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { because, loggedAs, atGate, hasPr, placeOf } from '../../protocol.ts'
+import { because, loggedAs, atGate, hasPr, placeOf, titleOf } from '../../protocol.ts'
 import type {
   FactoryDecision,
   FactoryEvent,
@@ -11,6 +11,7 @@ import type {
   FactoryCause,
   FactoryCauseSeen,
   FactoryOffer,
+  ForemanDid,
   Talk,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
@@ -25,7 +26,9 @@ export function seedFactory(
   fSeen: FactoryCauseSeen[],
   fTalk: Map<string, Talk[]>,
   fOffers: FactoryOffer[],
+  fDid: ForemanDid[],
 ) {
+  const titleIn = (key: string) => titleOf(fItems.find((x) => x.key === key)!.prompt)
   const at = Date.now() - 40 * 60_000,
     item = (key: string, state: Place, o: Partial<LineItem> = {}): LineItem =>
       lineItem(asProjectId('p1'), key, state, at, {
@@ -428,6 +431,53 @@ export function seedFactory(
       'Keep a list of the moved routes. A test asks for each one and expects a redirect.',
       'A removed redirect fails the test.',
     ),
+  )
+  // what the foreman did by the levels that the human set: an answer by their own words, a twin put off, a step again
+  const p1 = asProjectId('p1')
+  fItems.push(
+    item('ENG-170', 'deferred', {
+      prompt: 'Letters go out two times\n\nThe second run of the mail step sends the letter again.',
+      why: because('deferredNote', { by: 'foreman', note: 'the same as ENG-165' }),
+    }),
+  )
+  fDid.push(
+    {
+      id: 3,
+      project: p1,
+      key: 'ENG-163',
+      title: titleIn('ENG-163'),
+      kind: 'question',
+      act: 'answer',
+      ts: at + 28 * 60_000,
+      result: null,
+      words: 'CSV only.',
+      proof: { from: 'memory', note: 'decision', text: 'We export to CSV alone. Nobody asked for PDF.' },
+      undo: 'answer',
+    },
+    {
+      id: 2,
+      project: p1,
+      key: 'ENG-170',
+      title: titleIn('ENG-170'),
+      kind: 'twin',
+      act: 'defer',
+      ts: at - 2 * 3_600_000,
+      result: 'good',
+      proof: { from: 'line', id: 'ENG-165', text: `open task: ${titleIn('ENG-165')}` },
+      of: titleIn('ENG-165'),
+      undo: 'return',
+    },
+    {
+      id: 1,
+      project: p1,
+      key: 'ENG-160',
+      title: titleIn('ENG-160'),
+      kind: 'fault',
+      act: 'reviewAgain',
+      ts: at - 5 * 3_600_000,
+      result: 'good',
+      stop: because('noVerdict', {}),
+    },
   )
   // the foreman's own proposals: what the human keeps asking the agents, and a task that would stop what keeps stopping
   fOffers.push(

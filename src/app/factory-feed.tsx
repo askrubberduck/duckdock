@@ -255,6 +255,7 @@ export const feedView = ({
   queueAll,
   now,
   kept,
+  did,
   memory,
   talk,
 }: {
@@ -267,6 +268,7 @@ export const feedView = ({
   queueAll: (x: OffLine) => unknown
   now: number
   kept?: ReactNode // the human's words that it kept a moment ago
+  did?: ReactNode // what it did without the human, folded
   memory?: ReactNode // what the foreman remembers, folded
   talk?: ReactNode // the human's talk with it about the line
 }) => (
@@ -343,6 +345,7 @@ export const feedView = ({
       </div>
     ))}
     {kept}
+    {did}
     {rowsOf(t('factory.feed.leads'), goingOn(toks), open)}
     {rowsOf(t('factory.feed.done'), doneToday(toks, now), open)}
     {memory}

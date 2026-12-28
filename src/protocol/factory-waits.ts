@@ -12,8 +12,8 @@ export type WaitBy = 'human' | 'ticket' | 'provider' | 'items' | 'forge' | 'line
 interface WaitData {
   push: object // the human's To PR under way (push, gh pr create): the only wait while it runs
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. by line: its answer is in, on its
-  // way to the builder.
-  question: { since: number; text: string; options?: AskOption[]; advice?: Advice }
+  // way to the builder; led: the foreman reads it, to answer by the human's earlier words.
+  question: { since: number; text: string; options?: AskOption[]; advice?: Advice; led?: true }
   // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
   dispute: { since: number; criterion: string; text: string; why: string; evidence: string; advice?: Advice }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)

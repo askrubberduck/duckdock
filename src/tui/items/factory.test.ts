@@ -32,6 +32,7 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   host: { wip: 3, next: 'empty' },
   causes: [],
   offers: [],
+  did: [],
   providers: [],
   ...o,
 })
@@ -152,6 +153,21 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   if (card?.k !== 'choose') throw new Error(`the proposal, not ${card?.k}`)
   card.opts['1']!()
   expect(said).toContainEqual(['box', 'factory.offer', { project: p1, id: 7, at: 9, do: 'take' }])
+  // what it did without the human: u takes it back, an answer's with the right one
+  const act = { project: p1, key: 'DD-3', title: 'Log in', ts: 1, words: 'CSV', result: null }
+  const did = [
+    { ...act, id: 1, kind: 'question', act: 'answer', undo: 'answer' },
+    { ...act, id: 2, kind: 'twin', act: 'defer', of: 'Sign in', undo: 'return' },
+  ]
+  const undone: unknown[][] = []
+  for (const [n, text] of ['PDF', undefined].entries()) {
+    const shown: Pop[] = []
+    const rows = factoryItems({ ...m, fac: { box: list([], { did: did as never }) }, fv: 'feed' }, acts(shown, undone))
+    rows.find((r) => r.id === `did/box/${n + 1}`)!.run!()
+    ;(shown.at(-1) as Extract<Pop, { k: 'choose' }>).opts.u!()
+    if (text) await (shown.at(-1) as Extract<Pop, { k: 'rename' }>).save(` ${text} `)
+    expect(undone).toContainEqual(['box', 'factory.foreman_undo', { project: p1, id: n + 1, ...(text && { text }) }])
+  }
   // under them the talk about the line: an answer's step by its number, w asks
   const line = { id: 4, ts: Date.now(), ask: 'what waits?', say: 'Two tasks.', state: 'ready', did: null, order: null },
     first = { do: 'first', key: 'DD-3', title: 'Log in' },

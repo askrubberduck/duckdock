@@ -444,7 +444,10 @@ export function factoryTables(raw: Database) {
       say TEXT,
       quotes TEXT,
       usd REAL NOT NULL DEFAULT 0,
-      did TEXT
+      did TEXT,
+      proof TEXT,
+      kind TEXT,
+      agreed INTEGER
     )
   `,
   )
@@ -492,7 +495,12 @@ export function factoryTables(raw: Database) {
       about TEXT,
       ts INTEGER NOT NULL,
       result TEXT,
-      done INTEGER
+      done INTEGER,
+      act TEXT NOT NULL DEFAULT 'rework',
+      words TEXT,
+      proof TEXT,
+      stop TEXT,
+      undone INTEGER
     )
   `,
   )

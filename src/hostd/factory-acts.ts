@@ -1,6 +1,8 @@
 import {
   ACTS,
+  foremanKind,
   HostError,
+  needOf,
   refusalOf,
   type ActId,
   type FactoryAct,
@@ -29,14 +31,20 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
         now = () => mods().view(cx.must(r.project, r.key))
       const going = p.act.do === 'toPr' ? mods().prGoing(r) : undefined // a repeat To PR joins the one under way
       if (going) return going.then(now)
+      const at = mods().view(r)
       // what the human did on the wait that the foreman advised on: its later advice reads it
       const advised = ACTS[p.act.do].on ? cx.store.adviceOn(r) : null,
         shown = () => {
-          if (advised && advised.wait === p.wait) cx.store.setAdvice(advised.id, { did: p.act.do })
+          if (advised && advised.wait === p.wait)
+            cx.store.setAdvice(advised.id, {
+              did: p.act.do,
+              kind: foremanKind(needOf(at)),
+              // an answer in other words is not the one advised
+              agreed: p.act.do === advised.act && (p.act.do !== 'answer' || !wordsIn(p.act, adviceOf(advised))) ? 1 : 0,
+            })
           return now()
         }
-      const at = mods().view(r),
-        no = refusalOf(at, p.act, p.wait, p.advice)
+      const no = refusalOf(at, p.act, p.wait, p.advice)
       if (no) throw new HostError(no.kind, no.text)
       const done = run(r, p.act, p.act.do),
         kept = () => {

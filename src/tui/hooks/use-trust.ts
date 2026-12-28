@@ -4,7 +4,7 @@ import { clear, notify } from '../../client/notices.ts'
 import { readHost } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { asProjectId } from '../../ids.ts'
-import { type SettingsView, type ProjectId } from '../../protocol.ts'
+import { type Result, type SettingsView, type ProjectId } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
 type TrustModel = Pick<Nav, 'at' | 'pop' | 'view'> & { call: Client['call'] }
@@ -12,7 +12,9 @@ type TrustModel = Pick<Nav, 'at' | 'pop' | 'view'> & { call: Client['call'] }
 export function useTrust(m: TrustModel) {
   const { at, call, pop, view } = m
   const w = at?.w
-  const [trust, setTrust] = useState<{ for: string; v: SettingsView } | null>(null)
+  const [trust, setTrust] = useState<{ for: string; v: SettingsView; past?: Result<'factory.foreman_past'> } | null>(
+    null,
+  )
   // Trust: for the popup, or the main view on a project row.
   const trustKey =
     pop?.k === 'menu' && pop.kind === 'trust'
@@ -21,7 +23,13 @@ export function useTrust(m: TrustModel) {
         ? `${at.h.name}/${at.p.id}`
         : ''
   const loadTrust = (host: string, project: ProjectId) =>
-    readHost(call, host, 'settings', { project }).then((v) => setTrust({ for: `${host}/${project}`, v }))
+    readHost(call, host, 'settings', { project }).then(async (v) => {
+      const at = `${host}/${project}`
+      setTrust((was) => ({ for: at, v, ...(was?.for === at && was.past && { past: was.past }) }))
+      if (!v.effective.factory) return
+      const past = await call(host, 'factory.foreman_past', { project }).catch(() => undefined) // the rows stand without it
+      if (past) setTrust((was) => (was?.for === at ? { ...was, past } : was))
+    })
   useEffect(() => {
     if (!trustKey) return
     const i = trustKey.lastIndexOf('/')
@@ -33,6 +41,8 @@ export function useTrust(m: TrustModel) {
   }, [trustKey])
   const trustV = trust?.for === trustKey ? trust.v : null
 
-  return { loadTrust, trustV }
+  const past = trust?.for === trustKey ? trust.past : undefined
+
+  return { loadTrust, trustV, past }
 }
 export type ProjectTrust = ReturnType<typeof useTrust>

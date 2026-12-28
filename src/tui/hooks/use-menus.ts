@@ -313,6 +313,7 @@ export function useMenus(d: {
           host: m.host!,
           project: m.project!,
           trustV: trust.trustV,
+          past: trust.past,
           now: Date.now(),
           arts: loadout.artsLab,
           factory: loadout.factoryLab,

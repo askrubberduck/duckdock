@@ -287,6 +287,7 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
   ],
   factory: () => [
     t('foreman.deciders'),
+    t('foreman.yours'),
     t('foreman.name'),
     ...FOREMAN_KINDS.map((k) => t(`foreman.kind.${k}`)),
     t('foreman.limits'),

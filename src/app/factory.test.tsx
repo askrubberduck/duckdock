@@ -217,7 +217,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'Dependency changes that the task does not need',
       ]),
     )
-    expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 3, first: { host: 'local', id: 'p1' } })
+    expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 4, first: { host: 'local', id: 'p1' } })
     const gone = async (...ks: string[]) => {
       const now = await m.you()
       expect(now.toSorted()).toEqual(yous.filter((k) => !ks.includes(k)).toSorted())

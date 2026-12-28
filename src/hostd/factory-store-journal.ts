@@ -1,4 +1,4 @@
-import { talkMove } from '../protocol.ts'
+import { type ForemanKind, talkMove } from '../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import { TALK_KEEP } from './factory-policy-talk.ts'
 import {
@@ -328,12 +328,44 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw
         .query<RuledRow, Bind>('SELECT * FROM factory_ruled WHERE project = ? AND key = ? AND run = ?')
         .all(r.project, r.key, r.run),
-    putRuled: (r: Run, kind: RuledKind, about: string | null) =>
+    putRuled: (r: Run, x: Pick<RuledRow, 'kind' | 'act' | 'about' | 'words' | 'proof' | 'stop'>) =>
       raw
-        .query<{ id: number }, Bind>(
-          'INSERT INTO factory_ruled (project, key, run, kind, about, ts) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-        )
-        .get(r.project, r.key, r.run, kind, about, Date.now())!.id,
+        .query<{ id: number }, Bind>(`
+          INSERT INTO factory_ruled (project, key, run, kind, act, about, words, proof, stop, ts)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          RETURNING id
+        `)
+        .get(r.project, r.key, r.run, x.kind, x.act, x.about, x.words, x.proof, x.stop, Date.now())!.id,
+    ruled: (id: number) => raw.query<RuledRow, Bind>('SELECT * FROM factory_ruled WHERE id = ?').get(id),
+    ruledUndone: (id: number) =>
+      raw.query("UPDATE factory_ruled SET undone = ?1, result = 'bad', done = ?1 WHERE id = ?2").run(Date.now(), id),
+    // The acts that went through since, the newest first.
+    ruledSince: (project: string, since: number) =>
+      raw
+        .query<RuledRow, Bind>(`
+          SELECT * FROM factory_ruled
+          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
+          ORDER BY id DESC
+        `)
+        .all(project, since),
+    // The human's choices on its advice since, by kind; agreed: those that took it as it was.
+    advicePast: (project: string, since: number) =>
+      raw
+        .query<{ kind: ForemanKind; n: number; agreed: number }, Bind>(`
+          SELECT kind, count(*) AS n, sum(agreed) AS agreed FROM factory_advice
+          WHERE project = ? AND ts >= ? AND did IS NOT NULL AND kind IS NOT NULL AND act IS NOT NULL
+          GROUP BY kind
+        `)
+        .all(project, since),
+    ruledPast: (project: string, since: number) =>
+      raw
+        .query<{ kind: ForemanKind; n: number; good: number; undone: number }, Bind>(`
+          SELECT kind, count(*) AS n, sum(result IS 'good') AS good, sum(undone IS NOT NULL) AS undone
+          FROM factory_ruled
+          WHERE project = ? AND ts >= ? AND result IS NOT 'failed'
+          GROUP BY kind
+        `)
+        .all(project, since),
     ruledDone: (id: number, result: NonNullable<RuledRow['result']>) =>
       raw.query('UPDATE factory_ruled SET result = ?, done = ? WHERE id = ?').run(result, Date.now(), id),
     // The last n runs with a judged act of a kind in the project, newest first: each by its last one.

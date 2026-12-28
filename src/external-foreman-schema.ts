@@ -26,7 +26,7 @@ export const causeFix = obj({
 // The foreman model's answer (hostd/factory-foreman.ts): what it advises, why, the numbers of the facts it rests on; the
 // criterion to change (its id) and the new text; its answer to the
 // human, when they said something. question, label, other: the same as one plain question with two answers (Advice.say);
-// told: the human's last words say what to do, and do is that.
+// told: the human's last words say what to do, and do is that. proof: the number of the fact that settles do alone (Advice.proof).
 export const foremanAnswer = obj({
   do: z.enum([...ADVISED, 'none']),
   reason: s,
@@ -40,6 +40,7 @@ export const foremanAnswer = obj({
   label: s.nullish(),
   other: obj({ do: z.string(), label: s, note: s.nullish() }).nullish().catch(null),
   told: z.boolean().nullish(),
+  proof: n.nullish().catch(null),
   answers: z
     .array(obj({ label: s, do: s.nullish() }))
     .nullish()

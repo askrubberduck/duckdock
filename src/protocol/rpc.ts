@@ -132,6 +132,7 @@ export const ONCE: readonly Method[] = [
   'factory.enqueue',
   'factory.act',
   'factory.foreman_ask',
+  'factory.foreman_undo',
   'factory.chat_ask',
   'factory.release_signoff',
   'factory.release',

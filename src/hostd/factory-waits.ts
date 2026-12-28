@@ -44,7 +44,7 @@ export interface WaitFacts extends Pick<
 > {
   hold: number // 1: parked
   own: { id: string; text: string }[] | null // a parked item's criteria that the human may change (ownAsked)
-  led: boolean // the foreman works on its failed review now (factory-foreman.ts leading)
+  led: boolean // the foreman works on its stop, or on its builder's question, now (factory-foreman.ts leading)
   advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
   asks: Asks | null
@@ -75,10 +75,11 @@ const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
 export const holdId = (f: { ver: number; sha?: string | null }) => (f.sha ? `${f.ver}-${f.sha}` : String(f.ver))
 const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null | false } = {
   push: (f, id) => f.busy && { kind: 'push', by: 'line', id },
-  question: ({ asking: a }) =>
+  question: ({ asking: a, led, hold }) =>
     a && {
       kind: 'question',
-      by: a.answered ? 'line' : 'human',
+      by: a.answered || (led && !hold) ? 'line' : 'human',
+      ...(!a.answered && led && !hold && { led: true as const }),
       id: String(a.ts),
       since: a.ts,
       text: a.question,

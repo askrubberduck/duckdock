@@ -238,7 +238,7 @@ export function LineQuestion({
   options?: AskOption[]
   live?: boolean
   prompt?: boolean
-  sent?: boolean
+  sent?: 'sent' | 'led' | false // led: the foreman reads the question
   reply?: string // the human's answer
 }) {
   return (
@@ -260,7 +260,7 @@ export function LineQuestion({
       {sent && (
         <text fg={C.dim}>
           {'  ⎿  '}
-          {t('factory.answerSent')}
+          {t(sent === 'led' ? 'factory.askLed' : 'factory.answerSent')}
         </text>
       )}
       {reply && (

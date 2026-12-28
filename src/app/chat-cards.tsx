@@ -236,7 +236,7 @@ export function LineQuestion({
   options?: AskOption[]
   live?: boolean
   answer?: (text: string) => unknown
-  sent?: boolean
+  sent?: 'sent' | 'led' | false // led: the foreman reads the question
   reply?: string // the human's answer
   prim?: (send: () => unknown) => unknown
   draft?: string // the foreman's answer, till the human writes: an option's label picks it
@@ -352,7 +352,7 @@ export function LineQuestion({
         </div>
       )}
       {advice && <div className="muted">{advice}</div>}
-      {sent && <span className="muted">{t('factory.answerSent')}</span>}
+      {sent && <span className="muted">{t(sent === 'led' ? 'factory.askLed' : 'factory.answerSent')}</span>}
       {reply && (
         <div>
           <span className="muted">{t('factory.yourAnswer')}</span>

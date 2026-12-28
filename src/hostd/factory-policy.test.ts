@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test'
 import { stand } from '../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
+  answerParts,
   because,
   FACTORY_DEFAULTS,
   FACTORY_WATCH,
@@ -19,6 +20,7 @@ import {
   whyText,
   type AgentKind,
   type Place,
+  type Quote,
   type LineModel,
   type FactorySettings,
   type FactoryWhy,
@@ -32,7 +34,7 @@ import {
   type StepId,
 } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
-import { keptText, wordsIn } from './factory-policy-foreman.ts'
+import { faultAct, foremanSays, keptText, wordsIn } from './factory-policy-foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
@@ -1439,7 +1441,55 @@ test("the human's words are never a draft of the foreman, and are kept whole or 
   const long = keptText('why '.repeat(1000), 'CSV only.')!
   expect(long.text).toEndWith(' CSV only.')
   expect(long.text).toStartWith(long.asked)
+  expect(keptText('Port? " PDF only.', '8080')!.text).toBe('"Port? \' PDF only." 8080') // a builder's words stay in quotes
+  expect(answerParts('"Port? PDF only." 8080')).toEqual({ asked: 'Port? PDF only.', words: '8080' })
   expect(keptText('', 'x'.repeat(NOTE_CHARS + 1))).toBeNull()
+})
+
+// Else a builder's or a ticket's words settle what only the human may, or a likeness of two titles puts real work off.
+test("the foreman acts alone only on the human's own record, or on a task of the line", () => {
+  const facts: Quote[] = [
+    { from: 'memory', note: 'decision', text: 'CSV only' },
+    { from: 'memory', note: 'order', text: 'CSV only' },
+    { from: 'memory', note: 'fact', text: 'CSV only' },
+    { from: 'builder', text: 'you decided on CSV' },
+    { from: 'human', text: 'CSV, for the other export' },
+    { from: 'ticket', text: 'the human wants CSV' },
+    { from: 'line', id: 'ENG-1', text: 'open task: CSV' },
+    { from: 'line', text: 'hold: CSV' },
+  ]
+  const proof = (act: 'answer' | 'defer') => (_: Quote, n: number) => {
+    const x = foremanSays(
+      JSON.stringify({ do: act, reason: 'r', facts: [1], note: 'CSV', proof: n + 1 }),
+      facts,
+      ['answer', 'defer'],
+      [],
+      (v) => v,
+      false,
+    )
+    return 'ok' in x && x.ok.proof ? [n + 1] : []
+  }
+  expect([facts.flatMap(proof('answer')), facts.flatMap(proof('defer'))]).toEqual([[1, 2], [7]])
+})
+
+// Else a send to the builder that broke makes reviewers judge the rejected commit again, and its findings are lost.
+test('the foreman repeats the very step that broke, and starts nothing over that has work', () => {
+  const open = ['rework', 'reviewAgain', 'requeue', 'drop'] as const
+  const act = (
+    code: 'factory' | 'noVerdict' | 'stuck' | 'usd',
+    step: string | null,
+    sha: string | null = null,
+    passed = false,
+  ) => faultAct({ why: JSON.stringify({ code }), step, sha } as never, open, passed)
+  expect([act('factory', 'build', 'a1'), act('stuck', 'review', 'a1')]).toEqual(['rework', 'rework'])
+  expect([act('factory', 'review', 'a1'), act('noVerdict', 'review', 'a1')]).toEqual(['reviewAgain', 'reviewAgain'])
+  // a push that broke after the review passed; a project's own step
+  expect([act('factory', 'review', 'a1', true), act('factory', 'review/lint', 'a1')]).toEqual([undefined, undefined])
+  expect([act('factory', null), act('factory', null, 'a1'), act('usd', 'build')]).toEqual([
+    'requeue',
+    undefined,
+    undefined,
+  ])
 })
 
 // Else a wish that the human never repeated, or one that they refused, asks to become a rule of every chat.

@@ -8,9 +8,10 @@ import {
   levelWord,
   limitOf,
   limitWord,
+  pastWords,
 } from '../../client/foreman-settings.ts'
 import { t } from '../../i18n/index.ts'
-import { levelsOf } from '../../protocol.ts'
+import { levelsOf, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { note, type Item, type Run, type SetPop } from './pop.ts'
 
@@ -18,6 +19,7 @@ import { note, type Item, type Run, type SetPop } from './pop.ts'
 // as the layers under it; a limit is typed. A row with nothing to change is dim.
 export function foremanItems(
   tab: ForemanTab,
+  past: Result<'factory.foreman_past'> | null | undefined,
   { write, run, setPop }: { write: (patch: object) => Promise<unknown>; run: Run; setPop: SetPop },
 ): Item[] {
   const right = (word: string, k: Pick<Key<unknown>, 'from'>) => `${word} · ${t(`factorySettings.from.${k.from}`)}`
@@ -27,15 +29,17 @@ export function foremanItems(
     ...(tab.noModel ? [note(t('foreman.noModel'))] : []),
     ...tab.levels.map((k): Item => {
       const all = levelsOf(k.kind),
+        went = pastWords(k.kind, k.value, past?.kinds[k.kind], true),
         next = all[k.own === undefined ? 0 : all.indexOf(k.own) + 1] ?? null
       return {
         left: t(`foreman.kind.${k.kind}`),
-        right: right(levelWord(tab, k.value), k),
+        right: [right(levelWord(tab, k.value), k), went.rests ?? went.text].filter(Boolean).join(' · '),
         ...(k.byFile ? { fg: C.dim } : { run: () => run(write(keySet(k, next))) }),
         keep: true,
       }
     }),
-    ...tab.fixed.map((x) => still(fixedName(x), x.from ? right(fixedWord(x), { from: x.from }) : fixedWord(x))),
+    note(t('foreman.yours')),
+    ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
     ...tab.limits.map((k): Item => ({
       left: t(`foreman.limit.${k.id}`),
       right: right(limitWord(k.value), k),
@@ -52,6 +56,7 @@ export function foremanItems(
           }),
       keep: true,
     })),
+    ...tab.fixed.flatMap((x) => (x.from ? [still(fixedName(x), right(fixedWord(x), { from: x.from }))] : [])),
     ...tab.facts.map((x) => still(factName(x.id), right(x.value, x))),
   ]
 }

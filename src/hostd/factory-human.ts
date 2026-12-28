@@ -101,7 +101,14 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   // A parked item's work judged again as it stands, on its HEAD, so a claim's checks (openRound) hold for it; a new
   // round, its builder chat not told. more: what the act writes with the move; told: its journal, once it moved.
-  async function judgeAgain(r: ItemRow, more: Partial<ItemRow> = {}, told: (now: ItemRow) => void = () => {}) {
+  // by: the human, or the foreman's rule, which asks again (may) right before the move: false, nothing is done.
+  async function judgeAgain(
+    r: ItemRow,
+    more: Partial<ItemRow> = {},
+    told: (now: ItemRow) => void = () => {},
+    by = BY.by,
+    may = () => true,
+  ) {
     const c = config(r.project)
     if (!c) throw new Error(`${r.key}'s project has no factory settings`)
     if (isDoc(r) && !r.doc) throw new Error(`${r.key} has no document handed in: queue it again`)
@@ -113,6 +120,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     const diff = await mods().diffAt(r, st, st.head?.sha)
     if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
     const now = parked(r)
+    if (!may()) return
     patch(now, diff)
     const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
       f = {
@@ -127,7 +135,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         ...more,
       }
     if (isJudging(to)) {
-      if (transition(now, to, HUMAN, f, BY)) (told(now), mods().again(now))
+      if (transition(now, to, because('by', { by }), f, { by })) (told(now), mods().again(now))
       return
     }
     // No step of its line judges it: its PR, unless its claim is the human's.
@@ -179,6 +187,29 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         throw e
       })
   }
+  function requeueBy(r: ItemRow, by: string) {
+    const lost = !chat(r) // its chat gone: start makes a new one
+    const f = {
+      attempts: 0,
+      turns: 0,
+      cost_usd: 0,
+      stall: 0,
+      wait_until: null,
+      waits: 0,
+      asks: 0,
+      ...store.refusedDoc(r),
+    }
+    // what its lost builder never heard goes to the next one
+    const moved = transition(
+      r,
+      'queued',
+      because('by', { by }),
+      { ...f, chain: chainMark(r), ...(lost && { due: r.due }) },
+      { by },
+    )
+    if (moved && lost) bindings.unbind(r)
+    setTimeout(mods().tick)
+  }
   return {
     api: {
       // The items going to PR now (the push wait), held in memory: server.ts factorySeen's gate.
@@ -197,23 +228,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
     },
     acts: {
-      requeue(r) {
-        const lost = !chat(r) // its chat gone: start makes a new one
-        const f = {
-          attempts: 0,
-          turns: 0,
-          cost_usd: 0,
-          stall: 0,
-          wait_until: null,
-          waits: 0,
-          asks: 0,
-          ...store.refusedDoc(r),
-        }
-        // what its lost builder never heard goes to the next one
-        const moved = transition(r, 'queued', HUMAN, { ...f, chain: chainMark(r), ...(lost && { due: r.due }) }, BY)
-        if (moved && lost) bindings.unbind(r)
-        setTimeout(mods().tick)
-      },
+      requeue: (r) => requeueBy(r, BY.by),
       drop: (r) => void transition(r, 'dropped', HUMAN, {}, BY),
       // The human's accept of a claim no reviewer judged (no seats): ends as a reviewer's pass would.
       already(r) {
@@ -283,6 +298,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     doneAlready,
     reworkBy,
+    requeueBy,
+    judgeAgainBy: (r: ItemRow, by: string, may: () => boolean) => judgeAgain(r, {}, undefined, by, may),
     parked,
     prGoing: (r: Pick<ItemRow, 'project' | 'key'>) => toPr.get(`${r.project}/${r.key}`),
   }

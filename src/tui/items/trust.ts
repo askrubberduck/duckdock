@@ -37,6 +37,7 @@ export function trustItems(
     now,
     arts,
     factory,
+    past,
   }: {
     host: string
     project: ProjectId
@@ -44,6 +45,7 @@ export function trustItems(
     now: number
     arts?: boolean
     factory?: boolean
+    past?: ProjectTrust['past']
   },
   {
     call,
@@ -168,7 +170,7 @@ export function trustItems(
     [
       t('settings.repo.factory'),
       factory && trustV
-        ? foremanItems(foremanTab(trustV, { layer: 'local', own: trustV.local, trusted }), { write, run, setPop })
+        ? foremanItems(foremanTab(trustV, { layer: 'local', own: trustV.local, trusted }), past, { write, run, setPop })
         : [],
     ],
     [t('settings.page.artifacts'), artRows],
