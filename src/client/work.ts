@@ -10,7 +10,7 @@ import {
   ticketId,
   ticketIn,
   ticketPrefixes,
-  type RepoMap,
+  type RepoEntry,
   type Ticket,
   type TicketAt,
   type TicketList,
@@ -71,7 +71,7 @@ export function workCards(
   hosts: HostState[],
   prs: Record<string, Result<'pr.list'>>,
   tickets: Record<string, TicketList>,
-  repos: Record<string, RepoMap> = peekLists().repos,
+  repos: Record<string, RepoEntry> = peekLists().repos,
   usage: ByBranch = [],
 ): Card[] {
   const gs = groups(hosts),

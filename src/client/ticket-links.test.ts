@@ -84,6 +84,19 @@ test('suggest only verified keys for the current project, without changing the w
     expect(choices.suggested?.key).toBe(want)
     expect(w.ticket).toBeNull()
   }
+  await scope.emit('lists.repos', {
+    'github.com/me/duck': [
+      { tracker: 'linear', team: 'ENG' },
+      { tracker: 'jira', project: 'API' },
+    ],
+  })
+  const two = await ticketChoices(
+    { branch: 'eng-137', ticket: null },
+    origin,
+    () => tickets.list(origin),
+    (k) => tickets.view(k),
+  )
+  expect(two.suggested?.key).toBe('ENG-137')
 })
 
 test("an issue key links to the ticket of the project the text is in, not another repo's of that number", async () => {

@@ -271,8 +271,117 @@ test('sync, a login on a host: that host serves its chats alone; another asks wh
   // a new ticket under a Linear parent needs no GitHub login
   const both = { linear: { apiKey: 'k' }, github: { site: 'https://github.com', host: 'box' } }
   const web = { origin: 'https://github.com/acme/web' }
-  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'ENG-1' }] })).toEqual([])
-  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'GH-1' }] })).toEqual(['box'])
+  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'ENG-1' }] }, 'create')).toEqual(
+    [],
+  )
+  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'GH-1' }] }, 'create')).toEqual([
+    'box',
+  ])
+  const mapped = {
+    ...both,
+    repos: {
+      'github.com/acme/web': [{ tracker: 'linear' as const, team: 'ENG' }, { tracker: 'github' as const }],
+    },
+  }
+  expect(loginsFor(mapped, { ...web, key: 'ENG-1' }, 'get')).toEqual([])
+  expect(loginsFor(mapped, { ...web, key: 'OPS-5' }, 'get')).toEqual([])
+  const jira = { site: 'https://acme.atlassian.net', email: 'me@acme.com', token: 't' }
+  expect(
+    loginsFor(
+      {
+        linear: { apiKey: 'k' },
+        jira,
+        github: both.github,
+        repos: { 'github.com/acme/web': [{ tracker: 'linear' }, { tracker: 'jira' }] },
+      },
+      { ...web, key: 'GH-5' },
+      'get',
+    ),
+  ).toEqual([])
+  expect(
+    loginsFor(
+      {
+        ...both,
+        jira,
+        repos: {
+          'github.com/acme/web': [
+            { tracker: 'linear', team: 'ENG' },
+            { tracker: 'jira', project: 'API' },
+          ],
+        },
+      },
+      { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'GH-1' }] },
+      'create',
+    ),
+  ).toEqual([])
+  expect(
+    loginsFor(
+      {
+        linear: { apiKey: 'k' },
+        jira,
+        github: both.github,
+        repos: {
+          'github.com/acme/web': [
+            { tracker: 'linear', team: 'ENG' },
+            { tracker: 'jira', project: 'API' },
+          ],
+        },
+      },
+      { ...web, query: '' },
+      'search',
+    ),
+  ).toEqual([])
+  expect(
+    loginsFor(
+      {
+        linear: { apiKey: 'k' },
+        jira,
+        github: both.github,
+        repos: {
+          'github.com/acme/web': [
+            { tracker: 'linear', team: 'ENG' },
+            { tracker: 'jira', project: 'API' },
+          ],
+        },
+      },
+      { ...web, key: 'GH-7', query: 'foo' },
+      'search',
+    ),
+  ).toEqual([])
+  expect(
+    loginsFor(
+      {
+        linear: { apiKey: 'k' },
+        jira,
+        github: both.github,
+        repos: {
+          'github.com/acme/web': [
+            { tracker: 'linear', team: 'ENG' },
+            { tracker: 'jira', project: 'API' },
+          ],
+        },
+      },
+      { ...web, key: 'GH-7' },
+      'search',
+    ),
+  ).toEqual([])
+  expect(loginsFor(mapped, { ...web, key: 'ENG-42', query: 'foo' }, 'search')).toEqual(['box'])
+  expect(loginsFor(mapped, { ...web, key: 'ENG-42' }, 'search')).toEqual(['box'])
+  expect(
+    loginsFor(
+      { ...both, repos: { 'github.com/acme/web': { tracker: 'github' } } },
+      { ...web, key: 'OPS-5', mapped: true },
+      'get',
+    ),
+  ).toEqual([])
+  expect(loginsFor(both, { ...web, key: 'GH-1', mapped: true }, 'get')).toEqual([])
+  expect(
+    loginsFor(
+      { ...mapped, repos: { 'github.com/acme/web': [{ tracker: 'github' }, { tracker: 'linear', team: 'ENG' }] } },
+      { ...web, items: [{ ref: 'a', title: 'a', body: '' }] },
+      'create',
+    ),
+  ).toEqual(['box'])
 })
 
 // The whole path: hostd gives the agent the server once a client offered; the shim (as the agent runs it) calls with
@@ -325,7 +434,7 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   expect(ask).toEqual({
     id: expect.any(String),
     op: 'search',
-    args: { key: 'ENG-42', query: 'login' },
+    args: { query: 'login' },
     trusted: false,
   })
   expect(other.notes.some((n) => n.method === 'tracker.ask')).toBe(false) // it never offered

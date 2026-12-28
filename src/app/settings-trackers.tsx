@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// Settings › Trackers: Linear's and Jira's tokens, GitHub's and GitLab's Issues by a host's login or a token, then the
-// trackers' agents mode and the repos mapped to their projects.
+// Settings › Trackers: only the trackers that are set, each a list row; Add opens one that is not. Then the agents'
+// mode and the repos, each of which may list several trackers.
 import { useState } from 'react'
 
 import { loadTickets, state } from '../client/store.ts'
@@ -11,13 +11,15 @@ import { FORGE_CLI, FORGE_CLIS, originKey } from '../protocol.ts'
 import { repoOn } from '../tickets-issues.ts'
 import {
   AGENTS_MODES,
+  entryOf,
   isIssueTracker,
   ISSUE_SITE,
-  ISSUE_TRACKERS,
+  mapsOf,
   type IssueTracker,
   TRACKER_NAME as name,
   TRACKER_SCOPE,
   TRACKERS,
+  type RepoEntry,
   type RepoMap,
   type Tracker,
   type TrackersPatch,
@@ -25,11 +27,14 @@ import {
 } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
-import { useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
+import { useLoad, useSave, Sec, Mark, Err, type Save } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg, Select } from './ui/menu.tsx'
+import { Checkbox, Empty } from './ui/ui.tsx'
 
 export type TicketsApi = WsClient['tickets']
+const titleOf = (x: Tracker) => (x === 'jira' ? 'Jira Cloud' : name[x])
 
 // An issue tracker's access: the gh or glab login of a host, or a token. Keyed by what is saved: a save resets the draft.
 export function IssueAccess({
@@ -146,6 +151,13 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
     sa = useSave(),
     sr = useSave()
   const { sts } = useHostStatuses(client)
+  const [open, setOpen] = useState<string>()
+  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState<Tracker>()
+  const openRow = (id: string | undefined) => {
+    setOpen(id)
+    if (draft && id !== draft) setDraft(undefined)
+  }
   const save = (s: Save, patch: TrackersPatch) => s.go(() => api.configure(patch).then(reload))
   // Repositories: every project's origin on every host, connected or not, and every saved mapping.
   const repos = new Map<string, { origins: Set<string>; uses: string[] }>()
@@ -158,7 +170,7 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
     }
   for (const k of Object.keys(v?.repos ?? {})) at(k)
   // serve dropped its cached listings; the app's go stale for up to 60 s otherwise (main.tsx polls)
-  const saveRepo = (k: string, m: RepoMap | null) =>
+  const saveRepo = (k: string, m: RepoEntry | null) =>
     void save(sr, { repos: { [k]: m } }).then(
       (ok) => ok && repos.get(k)?.origins.forEach((o) => void loadTickets(api.list, o)),
     )
@@ -188,140 +200,229 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
       <button
         className="btn"
         disabled={s.busy}
-        onClick={() => saveKey(s, x, { [x]: null })}
+        onClick={() =>
+          saveKey(s, x, { [x]: null }).then((ok) => {
+            if (ok && draft === x) setDraft(undefined)
+          })
+        }
       >
         {t('trackers.clear')}
       </button>
     </div>
   )
+  const wordOf = (x: Tracker) => {
+    const on = v?.[x]
+    if (!on) return t('trackers.notSet')
+    const host = on && 'host' in on ? on.host : undefined
+    if (user[x] && host !== undefined) return t('trackers.asOn', { user: user[x], host })
+    if (user[x]) return t('trackers.as', { user: user[x] })
+    if (host !== undefined) return t('trackers.through', { host })
+    return t('trackers.saved')
+  }
+  const shown = TRACKERS.filter((x) => v?.[x] || draft === x)
+  const left = TRACKERS.filter((x) => !v?.[x] && draft !== x)
+  const saveOf = (x: Tracker) => (x === 'linear' ? sl : x === 'jira' ? sj : issueSaves[x])
+  const pick = (x: Tracker) => {
+    setDraft(x)
+    setOpen(x)
+    setAdding(false)
+  }
+  const formOf = (x: Tracker) => {
+    const s = saveOf(x)
+    if (x === 'linear')
+      return (
+        <>
+          <small className="muted">{t('trackers.linearNote')}</small>
+          <form
+            className="hrow gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const f = e.currentTarget
+              void saveKey(sl, 'linear', { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => {
+                if (ok) (f.reset(), setDraft(undefined))
+              })
+            }}
+          >
+            <input
+              className="input grow"
+              type="password"
+              name="apiKey"
+              autoComplete="new-password"
+              placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
+              required
+            />
+            <button
+              className="btn solid"
+              disabled={sl.busy}
+            >
+              {t('common.save')}
+            </button>
+          </form>
+          {v?.linear && saved(sl, 'linear')}
+          <Err e={sl.err} />
+        </>
+      )
+    if (x === 'jira')
+      return (
+        <>
+          <small className="muted">{t('trackers.jiraNote')}</small>
+          <form
+            key={JSON.stringify(v?.jira)}
+            className="hrow gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const el = e.currentTarget,
+                f = new FormData(el),
+                token = String(f.get('token'))
+              void saveKey(sj, 'jira', {
+                jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
+              }).then((ok) => {
+                if (ok) (el.reset(), setDraft(undefined))
+              }) // the token goes from its field
+            }}
+          >
+            <input
+              className="input grow"
+              name="site"
+              defaultValue={v?.jira?.site}
+              placeholder="https://acme.atlassian.net"
+              required
+              spellCheck={false}
+            />
+            <input
+              className="input grow"
+              name="email"
+              type="email"
+              defaultValue={v?.jira?.email}
+              placeholder="me@acme.com"
+              required
+            />
+            <input
+              className="input grow"
+              type="password"
+              name="token"
+              autoComplete="new-password"
+              placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
+              required={!v?.jira}
+            />
+            <button
+              className="btn solid"
+              disabled={sj.busy}
+            >
+              {t('common.save')}
+            </button>
+          </form>
+          {v?.jira && saved(sj, 'jira')}
+          <Err e={sj.err} />
+        </>
+      )
+    const on = v?.[x]
+    return (
+      <>
+        <small className="muted">{t('trackers.issuesNote')}</small>
+        <IssueAccess
+          key={JSON.stringify(on)}
+          x={x}
+          v={on}
+          busy={s.busy}
+          sts={sts}
+          save={(p) =>
+            saveKey(s, x, { [x]: p }).then((ok) => {
+              if (ok) setDraft(undefined)
+              return ok
+            })
+          }
+        />
+        {on && saved(s, x, on.host)}
+        {on?.host !== undefined && (
+          <small className="muted">
+            {t(on.host === 'local' ? 'trackers.loginNoteLocal' : 'trackers.loginNote', { host: on.host })}
+          </small>
+        )}
+        <Err e={s.err} />
+      </>
+    )
+  }
   return (
     <>
       <Err
         e={err}
         retry={reload}
       />
-      <Row
-        id="linear"
-        icon="listChecks"
-        title="Linear"
-        desc={t('trackers.linearNote')}
-        mark={<Mark s={sl} />}
-        wide
-      >
-        <form
-          className="hrow gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const f = e.currentTarget
-            void saveKey(sl, 'linear', { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then(
-              (ok) => ok && f.reset(),
-            )
-          }}
-        >
-          <input
-            className="input grow"
-            type="password"
-            name="apiKey"
-            autoComplete="new-password"
-            placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
-            required
-          />
-          <button
-            className="btn solid"
-            disabled={sl.busy}
-          >
-            {t('common.save')}
-          </button>
-        </form>
-        {v?.linear && saved(sl, 'linear')}
-        <Err e={sl.err} />
-      </Row>
-      <Row
-        id="jira"
-        icon="board"
-        title="Jira Cloud"
-        desc={t('trackers.jiraNote')}
-        mark={<Mark s={sj} />}
-        wide
-      >
-        <form
-          key={JSON.stringify(v?.jira)}
-          className="hrow gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const el = e.currentTarget,
-              f = new FormData(el),
-              token = String(f.get('token'))
-            void saveKey(sj, 'jira', {
-              jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
-            }).then((ok) => ok && el.reset()) // the token goes from its field
-          }}
-        >
-          <input
-            className="input grow"
-            name="site"
-            defaultValue={v?.jira?.site}
-            placeholder="https://acme.atlassian.net"
-            required
-            spellCheck={false}
-          />
-          <input
-            className="input grow"
-            name="email"
-            type="email"
-            defaultValue={v?.jira?.email}
-            placeholder="me@acme.com"
-            required
-          />
-          <input
-            className="input grow"
-            type="password"
-            name="token"
-            autoComplete="new-password"
-            placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
-            required={!v?.jira}
-          />
-          <button
-            className="btn solid"
-            disabled={sj.busy}
-          >
-            {t('common.save')}
-          </button>
-        </form>
-        {v?.jira && saved(sj, 'jira')}
-        <Err e={sj.err} />
-      </Row>
-      {ISSUE_TRACKERS.map((x) => {
-        const s = issueSaves[x],
-          on = v?.[x]
-        return (
-          <Row
-            key={x}
-            id={x}
-            icon={x}
-            title={name[x]}
-            desc={t('trackers.issuesNote')}
-            mark={<Mark s={s} />}
-            wide
-          >
-            <IssueAccess
-              key={JSON.stringify(on)}
-              x={x}
-              v={on}
-              busy={s.busy}
-              sts={sts}
-              save={(p) => saveKey(s, x, { [x]: p })}
-            />
-            {on && saved(s, x, on.host)}
-            {on?.host !== undefined && (
-              <small className="muted">
-                {t(on.host === 'local' ? 'trackers.loginNoteLocal' : 'trackers.loginNote', { host: on.host })}
-              </small>
+      <Sec
+        id="trackerAccess"
+        title={t('settings.page.trackers')}
+        head={
+          <>
+            <span className="grow" />
+            {!!left.length && !!shown.length && (
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => setAdding((a) => !a)}
+              >
+                {t('trackers.add')}
+              </button>
             )}
-            <Err e={s.err} />
-          </Row>
-        )
-      })}
+          </>
+        }
+      >
+        {v && !shown.length ? (
+          <Empty>
+            {t('trackers.none')}
+            <div className="hrow gap-2">
+              <button
+                className="btn solid"
+                type="button"
+                onClick={() => setAdding((a) => !a)}
+              >
+                {t('trackers.add')}
+              </button>
+            </div>
+          </Empty>
+        ) : shown.length ? (
+          <List
+            label={t('settings.page.trackers')}
+            cols="minmax(140px, 1.2fr) minmax(160px, 1.6fr)"
+            head={[t('trackers.col.tracker'), t('trackers.col.state')]}
+            open={open}
+            setOpen={openRow}
+          >
+            {shown.map((x) => (
+              <ListRow
+                key={x}
+                id={x}
+                name={titleOf(x)}
+                cells={[
+                  titleOf(x),
+                  <ListStatus
+                    key="st"
+                    role={v?.[x] ? 'ok' : 'muted'}
+                    word={wordOf(x)}
+                    hollow={!v?.[x]}
+                  />,
+                ]}
+                body={formOf(x)}
+              />
+            ))}
+          </List>
+        ) : null}
+        {adding && !!left.length && (
+          <div className="vstack gap-1">
+            <small className="muted">{t('trackers.pick')}</small>
+            {left.map((x) => (
+              <button
+                key={x}
+                className="btn"
+                type="button"
+                onClick={() => pick(x)}
+              >
+                {titleOf(x)}
+              </button>
+            ))}
+          </div>
+        )}
+      </Sec>
       <Sec
         id="trackerAgents"
         title={t('trackers.agents')}
@@ -362,20 +463,71 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
           </>
         }
       >
-        {v
-          && [...repos]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([k, x]) => (
-              <RepoRow
-                key={`${k}\0${JSON.stringify(v.repos[k] ?? null)}`}
-                k={k}
-                m={v.repos[k]}
-                uses={x.uses}
-                v={v}
-                busy={sr.busy}
-                save={saveRepo}
-              />
-            ))}
+        {v && !!repos.size && (
+          <List
+            label={t('trackers.repos')}
+            cols="minmax(180px, 1.6fr) minmax(120px, 1fr) minmax(100px, 0.8fr)"
+            head={[t('trackers.col.repo'), t('trackers.col.tracker'), t('trackers.col.filter')]}
+            open={open}
+            setOpen={openRow}
+          >
+            {[...repos]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, x]) => {
+                const ms = mapsOf(v.repos[k]),
+                  label = ms.length
+                    ? ms
+                        .map((m) => (partOf(m) ? `${titleOf(m.tracker)} · ${partOf(m)}` : titleOf(m.tracker)))
+                        .join(', ')
+                    : t('trackers.allTrackers'),
+                  scopes = [...new Set(ms.map((m) => m.scope ?? ''))],
+                  filter = !ms.length
+                    ? '—'
+                    : ms.some((m) => m.jql)
+                      ? ms
+                          .map((m) => m.jql)
+                          .filter(Boolean)
+                          .join(', ')
+                      : scopes.length === 1
+                        ? t(
+                            scopes[0] === 'free'
+                              ? 'trackers.scopeFree'
+                              : scopes[0] === 'all'
+                                ? 'trackers.scopeAll'
+                                : 'trackers.scopeMine',
+                          )
+                        : '—'
+                return (
+                  <ListRow
+                    key={`${k}\0${JSON.stringify(v.repos[k] ?? null)}`}
+                    id={`repo:${k}`}
+                    name={k}
+                    cells={[
+                      <span
+                        key="k"
+                        className="mono"
+                        title={k}
+                      >
+                        {k}
+                      </span>,
+                      label,
+                      filter,
+                    ]}
+                    body={
+                      <RepoRow
+                        k={k}
+                        m={v.repos[k]}
+                        uses={x.uses}
+                        v={v}
+                        busy={sr.busy}
+                        save={saveRepo}
+                      />
+                    }
+                  />
+                )
+              })}
+          </List>
+        )}
         <small className="muted">{t('trackers.reposAll')}</small>
         <Err e={sr.err} />
       </Sec>
@@ -384,11 +536,11 @@ export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
 }
 
 // The team or project a mapping names; an issue tracker's names none, the repo is its own.
-const partOf = (x: Tracker, m: RepoMap) => {
-  const f = TRACKER_SCOPE[x]
+const partOf = (m: RepoMap) => {
+  const f = TRACKER_SCOPE[m.tracker]
   return f && m[f]
 }
-// A repository's tracker and filter (tickets.ts RepoMap). Keyed by its saved entry too: a save resets the draft.
+// A repository's trackers and filters. Keyed by its saved entry too: a save resets the draft.
 function RepoRow({
   k,
   m,
@@ -398,104 +550,121 @@ function RepoRow({
   save,
 }: {
   k: string
-  m?: RepoMap
+  m?: RepoEntry
   uses: string[]
   v: TrackersView
   busy: boolean
-  save: (k: string, m: RepoMap | null) => void
+  save: (k: string, m: RepoEntry | null) => void
 }) {
+  const saved = mapsOf(m)
   // an issue tracker has the repos of its site only
-  const has = (x: Tracker) => x === m?.tracker || !isIssueTracker(x) || !!repoOn(v[x]?.site ?? ISSUE_SITE[x], k)
-  const own = (x: Tracker | '') => (x && x === m?.tracker ? partOf(x, m) : '') ?? ''
-  const [tr, setTr] = useState<Tracker | ''>(m?.tracker ?? '')
-  const [key, setKey] = useState(own(tr))
-  const [scope, setScope] = useState<'' | 'free' | 'all'>(m?.scope ?? '')
-  const jql = tr === 'jira' && m?.jql // Jira's only: switching to Linear drops it
+  const has = (x: Tracker) =>
+    saved.some((s) => s.tracker === x) || !isIssueTracker(x) || !!repoOn(v[x]?.site ?? ISSUE_SITE[x], k)
+  const [on, setOn] = useState<Tracker[]>(saved.map((s) => s.tracker))
+  const [part, setPart] = useState<Partial<Record<Tracker, string>>>(
+    Object.fromEntries(saved.flatMap((s) => (partOf(s) ? [[s.tracker, partOf(s)]] : []))),
+  )
+  const [scope, setScope] = useState<Partial<Record<Tracker, '' | 'free' | 'all'>>>(
+    Object.fromEntries(saved.map((s) => [s.tracker, s.scope ?? ''])),
+  )
+  const toggle = (x: Tracker, yes: boolean) => {
+    setOn((xs) => (yes ? [...xs, x] : xs.filter((y) => y !== x)))
+    if (yes && isIssueTracker(x) && scope[x] === undefined) setScope((s) => ({ ...s, [x]: 'free' }))
+  }
   return (
-    <div className="repo-row">
-      <div>
-        <span className="mono">{k}</span>{' '}
-        <span className="muted">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
-      </div>
+    <div className="vstack gap-2">
+      <small className="muted">{uses.length ? uses.join(', ') : t('trackers.noProject')}</small>
       <form
-        className="hrow gap-2 flex-wrap"
+        className="vstack gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           save(
             k,
-            tr
-              ? {
+            entryOf(
+              on.map((tr) => {
+                const was = saved.find((s) => s.tracker === tr)
+                const key = (part[tr] ?? '').trim()
+                const sc = scope[tr] ?? ''
+                return {
                   tracker: tr,
-                  ...(TRACKER_SCOPE[tr] && key.trim() && { [TRACKER_SCOPE[tr]]: key.trim() }),
-                  ...(scope && { scope }),
-                  ...(jql && { jql }),
+                  ...(TRACKER_SCOPE[tr] && key && { [TRACKER_SCOPE[tr]]: key }),
+                  ...(sc && { scope: sc }),
+                  ...(was?.jql && { jql: was.jql }),
                 }
-              : null,
+              }),
+            ),
           )
         }}
       >
-        <Seg
-          className="flex-wrap"
-          name={`repo-${k}`}
-          value={tr}
-          onChange={(x) => {
-            setTr(x)
-            setKey(own(x))
-            // an issue often has no assignee: the human's own alone would show few
-            setScope(x === m?.tracker ? (m.scope ?? '') : x && isIssueTracker(x) ? 'free' : '')
-          }}
-          options={[
-            { value: '' as const, label: t('trackers.allTrackers') },
-            ...TRACKERS.filter(has).map((x) => ({
-              value: x,
-              label: v[x] ? name[x] : `${name[x]} (${t('trackers.notSet')})`,
-            })),
-          ]}
-        />
-        {tr && TRACKER_SCOPE[tr] && (
-          <input
-            className="input grow"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={t(`trackers.${TRACKER_SCOPE[tr]}Key`)}
-            spellCheck={false}
-          />
-        )}
-        {tr && !jql && (
-          <Seg
-            name={`scope-${k}`}
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: '' as const, label: t('trackers.scopeMine') },
-              { value: 'free' as const, label: t('trackers.scopeFree') },
-              { value: 'all' as const, label: t('trackers.scopeAll') },
-            ]}
-          />
-        )}
-        <button
-          className="btn solid"
-          disabled={busy}
-        >
-          {t('common.save')}
-        </button>
-        {m && (
-          <button
-            className="btn"
-            type="button"
-            disabled={busy}
-            onClick={() => save(k, null)}
+        <label className="hstack gap-1">
+          <Checkbox
+            checked={!on.length}
+            onChange={() => setOn([])}
+          />{' '}
+          {t('trackers.allTrackers')}
+        </label>
+        {TRACKERS.filter(has).map((x) => (
+          <div
+            key={x}
+            className="vstack gap-1"
           >
-            {t('trackers.clear')}
+            <label className="hstack gap-1">
+              <Checkbox
+                checked={on.includes(x)}
+                onChange={(e) => toggle(x, e.target.checked)}
+              />{' '}
+              {v[x] ? titleOf(x) : `${titleOf(x)} (${t('trackers.notSet')})`}
+            </label>
+            {on.includes(x) && TRACKER_SCOPE[x] && (
+              <input
+                className="input"
+                value={part[x] ?? ''}
+                onChange={(e) => setPart((p) => ({ ...p, [x]: e.target.value }))}
+                placeholder={t(`trackers.${TRACKER_SCOPE[x]}Key`)}
+                spellCheck={false}
+              />
+            )}
+            {on.includes(x) && !saved.find((s) => s.tracker === x)?.jql && (
+              <Seg
+                name={`scope-${k}-${x}`}
+                value={scope[x] ?? ''}
+                onChange={(s) => setScope((p) => ({ ...p, [x]: s }))}
+                options={[
+                  { value: '' as const, label: t('trackers.scopeMine') },
+                  { value: 'free' as const, label: t('trackers.scopeFree') },
+                  { value: 'all' as const, label: t('trackers.scopeAll') },
+                ]}
+              />
+            )}
+            {on.includes(x) && !v[x] && (
+              <small className="muted">{t('trackers.notSetNote', { tracker: titleOf(x) })}</small>
+            )}
+            {on.includes(x) && saved.find((s) => s.tracker === x)?.jql && (
+              <small className="muted">
+                <code>{saved.find((s) => s.tracker === x)!.jql}</code> · {t('trackers.jqlNote')}
+              </small>
+            )}
+          </div>
+        ))}
+        <div className="hrow gap-2">
+          <button
+            className="btn solid"
+            disabled={busy}
+          >
+            {t('common.save')}
           </button>
-        )}
+          {!!saved.length && (
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => save(k, null)}
+            >
+              {t('trackers.clear')}
+            </button>
+          )}
+        </div>
       </form>
-      {tr && !v[tr] && <small className="muted">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
-      {jql && (
-        <small className="muted">
-          <code>{jql}</code> · {t('trackers.jqlNote')}
-        </small>
-      )}
     </div>
   )
 }

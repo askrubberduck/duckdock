@@ -83,7 +83,13 @@ export interface TicketList {
 // trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
 // scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
 // Trackers (the file) and TrackersPatch (trackers.set's) are settings-schema.ts's.
-export type RepoMap = NonNullable<SyncedTrackers['repos']>[string]
+export type RepoEntry = NonNullable<SyncedTrackers['repos']>[string]
+type OneMap<T> = T extends readonly (infer M)[] ? M : T
+export type RepoMap = OneMap<RepoEntry>
+// A saved mapping: one tracker as an object, several as a list. Callers read maps, never the stored shape.
+export const mapsOf = (e?: RepoEntry | null): RepoMap[] => (!e ? [] : Array.isArray(e) ? e : [e])
+export const entryOf = (ms: readonly RepoMap[]): RepoEntry | null =>
+  !ms.length ? null : ms.length === 1 ? ms[0]! : [...ms]
 export const AGENTS_MODES = ['off', 'relay', 'sync'] as const
 type AgentsMode = (typeof AGENTS_MODES)[number]
 export type { Trackers, TrackersPatch }
@@ -95,7 +101,7 @@ export type TrackersView = {
   jira?: { site: string; email: string; set: true }
   github?: IssueView
   gitlab?: IssueView
-  repos: Record<string, RepoMap>
+  repos: Record<string, RepoEntry>
   agents: AgentsMode
 }
 
@@ -122,9 +128,14 @@ export const ISSUE_SITE: Record<IssueTracker, string> = { github: 'https://githu
 // Another repo's issue as a relation names it (owner/repo#5): shown and opened at its url, never read or written here.
 export const otherRepo = (key: string) => key.includes('#')
 // The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
-export const prefixOfMap = (m: RepoMap) => {
+export const prefixOfMap = (m: { tracker: Tracker; team?: string; project?: string }) => {
   const f = TRACKER_SCOPE[m.tracker]
-  return ISSUE_PREFIX[m.tracker] ?? (f && m[f]?.toUpperCase())
+  return ISSUE_PREFIX[m.tracker] ?? (f ? m[f]?.trim().toUpperCase() || undefined : undefined)
+}
+// Maps that own this key: an exact prefix wins. A map without a prefix owns any key only when none has that prefix.
+export const mapsForKey = (ms: readonly RepoMap[], key: string) => {
+  const exact = ms.filter((m) => prefixOfMap(m) === prefixOf(key))
+  return exact.length ? exact : ms.filter((m) => !prefixOfMap(m))
 }
 // The issue tracker whose keys have key's prefix.
 export const issueTracker = (key: string) => ISSUE_TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
@@ -142,16 +153,26 @@ export const ticketIn = (
   key: string,
   repo: string | null | undefined,
   listed: readonly Ticket[] = [],
-  map?: RepoMap,
+  map?: RepoEntry,
 ): TicketAt => {
   const own = listed.find((x) => x.key === key)
   if (own) return { key, ...(own.repo && { repo: own.repo }) }
   // a Linear team or a Jira project may be named GH or GL: its listed tickets say so
   const team = listed.some((x) => !x.repo && prefixOf(x.key) === prefixOf(key))
-  return ticketAt(key, map?.tracker ?? (team ? undefined : issueTracker(key)), repo)
+  const maps = mapsOf(map),
+    hits = mapsForKey(maps, key)
+  return ticketAt(
+    key,
+    (hits.length === 1 ? hits[0]!.tracker : undefined)
+      ?? (maps.length === 1 ? maps[0]!.tracker : team ? undefined : issueTracker(key)),
+    repo,
+  )
 }
-export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoMap> = {}) =>
-  new Set([...[...tickets].map((x) => prefixOf(x.key)), ...Object.values(repos).flatMap((m) => prefixOfMap(m) ?? [])])
+export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoEntry> = {}) =>
+  new Set([
+    ...[...tickets].map((x) => prefixOf(x.key)),
+    ...Object.values(repos).flatMap((e) => mapsOf(e).flatMap((m) => prefixOfMap(m) ?? [])),
+  ])
 
 export const sessionTicket = (s: Pick<Session, 'workspace' | 'factoryKey'>) => s.factoryKey ?? s.workspace.ticket?.key
 

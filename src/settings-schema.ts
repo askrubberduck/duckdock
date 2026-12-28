@@ -29,7 +29,7 @@ import {
   type Style,
 } from './protocol.ts'
 import { selfTest } from './rules.ts'
-import { AGENTS_MODES, TRACKERS } from './tickets-shared.ts'
+import { AGENTS_MODES, prefixOfMap, TRACKERS, type Tracker } from './tickets-shared.ts'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
@@ -651,10 +651,41 @@ const repoMap = {
   jql: str.optional(),
   scope: oneOf(['free', 'all']).optional(),
 }
-const repos = z.record(z.string(), z.strictObject(repoMap, TABLE), TABLE)
+const repoOne = z.strictObject(repoMap, TABLE)
+// One tracker, or several: a repo may list more than one. One map stays an object, so a 0.14 client still reads it.
+// Branch on the value: a union would report the list's error for a bad object map.
+const repoMaps = <S extends z.ZodType<{ tracker: Tracker; team?: string; project?: string }>>(one: S) =>
+  z
+    .array(one)
+    .min(1, { error: 'a list of one or more maps' })
+    .refine((xs) => new Set(xs.map((x) => x.tracker)).size === xs.length, { error: 'one map a tracker' })
+    .refine(
+      (xs) => {
+        const ps = xs.flatMap((x) => prefixOfMap(x) ?? [])
+        return new Set(ps).size === ps.length
+      },
+      { error: 'one map a prefix' },
+    )
+const repoEntryOf = <S extends z.ZodType<{ tracker: Tracker; team?: string; project?: string }>>(one: S) => {
+  const many = repoMaps(one)
+  return z
+    .unknown()
+    .superRefine((v, ctx) => {
+      const r = Array.isArray(v) ? many.safeParse(v) : one.safeParse(v)
+      if (r.success) return
+      for (const issue of r.error.issues) {
+        if (issue.code === 'unrecognized_keys')
+          for (const key of issue.keys) ctx.addIssue({ code: 'custom', message: UNKNOWN, path: [...issue.path, key] })
+        else ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path })
+      }
+    })
+    .pipe(z.union([one, many]))
+}
+const repoEntry = repoEntryOf(repoOne)
+const repos = z.record(z.string(), repoEntry, TABLE)
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
-// are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
-// repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
+// are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's trackers per
+// repo (by originKey) and their filters, so hostd routes and filters as the client would. Kept apart from HostSettings,
 // so a rolled-back hostd never meets it there.
 // host: the one whose gh or glab login an issue tracker goes through, '' this one; absent: its token.
 export const syncedTrackers = table({
@@ -693,12 +724,12 @@ export const trackersPatch = z
       repos: z
         .record(
           z.string(),
-          z
-            .object(
+          repoEntryOf(
+            z.object(
               { ...repoMap, team: nonEmpty.optional(), project: nonEmpty.optional(), jql: nonEmpty.optional() },
               TABLE,
-            )
-            .nullable(),
+            ),
+          ).nullable(),
           TABLE,
         )
         .refine((r) => !Object.hasOwn(r, ''), { error: ': a repo key must be non-empty' }),

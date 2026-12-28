@@ -14,7 +14,6 @@ const ON: Trackers = {
 }
 const GH = 'git@github.com:Acme/Web.git',
   GL = 'https://git.acme.dev/acme/apps/web.git'
-
 type Issue = { n: number; state: string; labels: string[]; who?: string; pr?: true; repo?: string; reason?: string }
 let issues: Issue[] = [],
   answer: ((r: Req) => unknown) | null = null
@@ -79,7 +78,6 @@ const seed = () => {
   return createTickets(() => ON)
 }
 const why = (p: Promise<unknown>) => p.then(() => 'no refusal', (e: Error) => e.message) // prettier-ignore
-
 test.each([
   ['GH', GH, 'github.com/acme/web'],
   ['GL', GL, 'git.acme.dev/acme/apps/web'],
@@ -92,13 +90,11 @@ test.each([
     // Mine and unassigned, no PR: one tracker's, by the origin's server.
     expect((await t.list(origin)).tickets.map((i) => [i.key, i.repo])).toEqual([[`${x}-1`, repo], [`${x}-3`, repo]]) // prettier-ignore
     expect(calls.every((c) => c.auth === `Bearer ${T}`)).toBe(true)
-
     expect(await t.move(`${x}-1`, 'started', origin)).toEqual({ state: 'In progress' })
     expect(issues[0]!.labels).toEqual(['bug', 'in progress'])
     const v = await t.view(`${x}-1`, origin, true)
     expect(v.ticket).toMatchObject({ category: 'started', assignee: 'me' })
     expect(v.blockedBy?.map((b) => [b.key, b.category])).toEqual([['acme/core#1', 'todo']])
-
     expect(await t.move(`${x}-1`, 'done', origin)).toEqual({ state: 'Closed' })
     expect(issues[0]).toMatchObject({ state: 'closed', labels: ['bug'], ...(github && { reason: 'completed' }) })
     // The factory's call on a key that is no issue: nothing to do. On a project of another server: refused.

@@ -1,6 +1,3 @@
-// Jira through createTickets (tickets.ts, tickets-jira.ts) on the harness's fakeFetch: a Jira site that keeps its
-// issues, comments, statuses and links, so one flow reads what the steps before it wrote. Also both trackers at once:
-// which one owns a key, merged lists, errors that never carry a token.
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
@@ -9,16 +6,13 @@ import { runOp } from './tickets-acts.ts'
 import { patchTrackers } from './tickets-config.ts'
 import { trackerPace } from './tickets-port.ts'
 import { acceptanceOf, adfOf, adfToMd, createTickets, kindOfBody, type Trackers } from './tickets.ts'
-
 const LIN = 'lin_api_SECRETSECRET123'
 const JT = 'ATATT3xJIRASECRET456'
 const S = 'https://acme.atlassian.net'
 const JIRA = { site: S, email: 'me@acme.com', token: JT }
 const BOTH: Trackers = { linear: { apiKey: LIN }, jira: JIRA }
 const ORIGIN = 'https://github.com/acme/web'
-// mapped in lower case: keys are upper case, a mapping may not be
 const MAPPED: Trackers = { jira: JIRA, repos: { 'github.com/acme/web': { tracker: 'jira', project: 'api' } } }
-
 const LIN_NODE = {
   identifier: 'ENG-1',
   title: 'Fix login',
@@ -29,8 +23,6 @@ const LIN_NODE = {
   state: { name: 'In Progress', type: 'started' },
   assignee: { name: 'Me' },
 }
-// Jira's site: issues by key (level 1 epic, 0 standard, -1 subtask), their comments, statuses by category, links
-// (inward blocks or relates to outward). answer: a test's own reply in its place, while set.
 const STATUS = { new: 'To Do', indeterminate: 'In Progress', done: 'Done' } as const
 type Cat = keyof typeof STATUS
 const TRANSITIONS: Record<Cat, { id: string; name: string; to: Cat }[]> = {
@@ -229,21 +221,19 @@ function jira({ url, method, body }: Req): unknown {
   }
   return Response.json({ errorMessages: [`the fake has no ${method} ${p}`] }, { status: 400 })
 }
-const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app)\//, (r) => (answer ? answer(r) : jira(r)))
+const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app|api\.github\.com)\//, (r) =>
+  answer ? answer(r) : jira(r),
+)
 beforeEach(seed)
 const tickets = (c: Trackers) => createTickets(() => c)
 const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
 const path = (c: Req) => c.url.replace(`${S}/rest/api/3`, '')
 const writes = () => calls.filter((c) => c.method !== 'GET')
-
 const EDITED =
   'Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new review\n- a hostd test covers it'
-
 describe('a Jira ticket from the list to its links', () => {
   test('list, view, create under parents with links, comment, edit (a stale one refused), move, link', async () => {
     const t = tickets(MAPPED)
-
-    // The list by JQL, Basic auth; the repo's project scopes it.
     expect((await t.list()).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([['API-7', 'jira', 'todo']])
     expect(new URL(calls[0]!.url).searchParams.get('jql')).toBe(
       'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC',
@@ -253,8 +243,6 @@ describe('a Jira ticket from the list to its links', () => {
     expect(new URL(calls.at(-1)!.url).searchParams.get('jql')).toBe(
       'assignee = currentUser() AND statusCategory != Done AND project = "api" ORDER BY updated DESC',
     )
-
-    // The view: ADF to markdown, its meta and parent, its children asked by JQL, its links both ways.
     calls.splice(0)
     const v = await t.view('API-7')
     expect(calls.map((c) => c.url)).toContain(
@@ -275,8 +263,6 @@ describe('a Jira ticket from the list to its links', () => {
       [{ author: 'Dana', body: 'ok', createdAt: '2026-10-01T10:00:00.000+0000' }],
     ])
     expect([v.blockedBy, v.blocks, v.related].map(keys)).toEqual([['API-1'], ['API-2'], ['API-3', 'API-4', 'API-2']])
-
-    // An epic, a ticket and a subtask in the repo's project: issue types by hierarchy, parent keys, ADF bodies.
     calls.splice(0)
     expect(
       await t.create(
@@ -304,8 +290,6 @@ describe('a Jira ticket from the list to its links', () => {
     expect(tree[0]).toMatchObject({ project: { key: 'API' }, summary: 'Epic', description: adfOf('why\n\nmore') })
     expect('description' in tree[1]!).toBe(false) // an empty body sends none: Jira refuses an empty ADF doc
     expect(keys((await t.view('API-11')).children)).toEqual(['API-12'])
-
-    // Under existing tickets: one level under each, read from it.
     calls.splice(0)
     await t.create(
       [
@@ -318,7 +302,6 @@ describe('a Jira ticket from the list to its links', () => {
       ['12', 'API-1'],
       ['13', 'API-2'],
     ])
-    // A misfit is refused before any write: an epic under a ticket, a subtask in another project than its parent's.
     calls.splice(0)
     await expect(
       t.create(
@@ -339,8 +322,6 @@ describe('a Jira ticket from the list to its links', () => {
       ),
     ).rejects.toThrow("jira: subtask s must be in OPS-3's project, not API")
     expect(writes()).toEqual([])
-
-    // Links after every item, keys resolved, the blocker as inwardIssue, a mutual relates once.
     calls.splice(0)
     expect(
       await t.create(
@@ -363,8 +344,6 @@ describe('a Jira ticket from the list to its links', () => {
       { type: { name: 'Relates' }, inwardIssue: { key: 'API-17' }, outwardIssue: { key: 'OPS-9' } },
     ])
     expect(keys((await t.view('API-16')).blockedBy)).toEqual(['API-17'])
-
-    // A comment as ADF; with its id, a PUT of it; one deleted, or another site's, is created anew; only "deleted" does.
     calls.splice(0)
     expect(await t.comment('API-7', 'line one\nline two\n\nnext')).toEqual({ id: `${S} 10021` })
     expect(calls[0]).toMatchObject({
@@ -386,8 +365,6 @@ describe('a Jira ticket from the list to its links', () => {
       'PUT /comment/500',
     ])
     expect((await t.view('API-7', undefined, true)).comments.map((c) => c.body)).toEqual(['ok', 'v2', 'v3', 'moved'])
-
-    // An edit: PUT the summary and the description as ADF; read back, Kind and criteria parse.
     calls.splice(0)
     await runOp(t, 'edit', { key: 'API-7', title: 'Paginate by cursor', body: EDITED })
     const put = writes()[0]!
@@ -402,7 +379,6 @@ describe('a Jira ticket from the list to its links', () => {
     ])
     await runOp(t, 'edit', { key: 'API-7', title: 'T' })
     expect(writes().at(-1)!.body).toEqual({ fields: { summary: 'T' } })
-    // The ticket changed in the tracker since its question: refused, nothing written; as it is, it writes.
     calls.splice(0)
     await expect(runOp(t, 'edit', { key: 'API-7', body: 'mine', was: { title: 'T', body: 'then' } })).rejects.toThrow(
       'API-7 changed in the tracker since the question was asked',
@@ -413,8 +389,6 @@ describe('a Jira ticket from the list to its links', () => {
     expect(writes()).toEqual([])
     await runOp(t, 'edit', { key: 'API-7', body: 'mine', was: { title: 'T', body: EDITED } })
     expect(writes().at(-1)!.body).toEqual({ fields: { description: adfOf('mine') } })
-
-    // Move: a transition into the status category; the app's statuses are the transitions, moveTo takes one.
     expect(await t.statuses('API-7')).toEqual([
       { id: '11', name: 'In Progress', category: 'started' },
       { id: '31', name: 'Done', category: 'done' },
@@ -427,8 +401,6 @@ describe('a Jira ticket from the list to its links', () => {
     })
     await expect(t.move('API-7', 'started')).rejects.toThrow('jira: API-7 has no transition to a started status')
     expect((await t.view('API-7', undefined, true)).ticket.state).toBe('Done')
-
-    // Link: an existing link skipped, the blocker inward; unlink deletes the blocks and relates links to those keys.
     calls.splice(0)
     await runOp(t, 'link', {
       key: 'api-7',
@@ -449,7 +421,6 @@ describe('a Jira ticket from the list to its links', () => {
       ['API-3', 'API-4', 'API-6'],
     ])
   })
-
   test('links after the creates: a refused one is named and the rest are made; an outage stops there', async () => {
     let status = 400
     const no = () => Response.json({ errorMessages: ['no link type'] }, { status })
@@ -461,7 +432,6 @@ describe('a Jira ticket from the list to its links', () => {
     expect([calls.at(-1)!.body.type.name, (status = 502)]).toEqual(['Relates', 502])
     expect((await tickets(MAPPED).create([x], ORIGIN)).error).toBe('jira: 502 no link type')
   })
-
   test('a reply with a null or empty body: a 2xx is success, any other status an error naming it', async () => {
     for (const body of ['null', '']) {
       for (const [status, ok] of [
@@ -476,9 +446,7 @@ describe('a Jira ticket from the list to its links', () => {
     }
   })
 })
-
 describe('both trackers', () => {
-  // The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.
   test('lists merge by update time; a listed key keeps its tracker past many views', async () => {
     answer = (r) =>
       r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
@@ -487,12 +455,43 @@ describe('both trackers', () => {
       ['ENG-1', 'linear', 'started'],
       ['API-7', 'jira', 'todo'],
     ])
+    const two = {
+      ...BOTH,
+      repos: {
+        'github.com/acme/web': [
+          { tracker: 'linear' as const, team: 'ENG' },
+          { tracker: 'jira' as const, project: 'API' },
+        ],
+      },
+    }
+    expect((await tickets(two).list(ORIGIN)).tickets.map((x) => x.tracker)).toEqual(['linear', 'jira'])
     for (let i = 0; i < 600; i++) await t.view('API-7', `https://github.com/acme/r${i}`)
     calls.splice(0)
     await t.view('API-7', undefined, true)
     expect([...new Set(calls.map((c) => new URL(c.url).host))]).toEqual(['acme.atlassian.net'])
+    answer = (r) =>
+      !r.url.includes('linear')
+        ? jira(r)
+        : String((r.body as { query?: string }).query ?? '').includes('assignedIssues')
+          ? { data: { viewer: { assignedIssues: { nodes: [] } } } }
+          : {
+              data: {
+                issue:
+                  (r.body as { variables?: { id?: string } }).variables?.id === 'ENG-1' ? { id: 'lin-eng-1' } : null,
+              },
+            }
+    const loose = tickets({ ...BOTH, repos: { 'github.com/acme/web': [{ tracker: 'linear' }, { tracker: 'jira' }] } })
+    expect((await loose.list(ORIGIN, '', true)).tickets.map((x) => [x.key, x.tracker])).toEqual([['API-7', 'jira']])
+    expect((await loose.view('API-7', ORIGIN)).ticket.tracker).toBe('jira')
+    calls.splice(0)
+    expect(await runOp(loose, 'comment', { key: 'API-7', text: 'status', origin: ORIGIN, mapped: true })).toEqual({
+      id: expect.any(String),
+    })
+    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/issue/API-7/comment'))).toBe(true)
+    expect(JSON.stringify(calls).includes('commentCreate')).toBe(false)
+    put('ENG-1', 'Same key')
+    await expect(loose.view('ENG-1', ORIGIN, true)).rejects.toThrow('more than one mapped tracker')
   })
-
   test('view: cached per tracker and origin; a key Linear has does not answer for a repo mapped to Jira', async () => {
     put('ENG-7', 'Same key')
     answer = (r) =>
@@ -508,7 +507,6 @@ describe('both trackers', () => {
       'acme.atlassian.net',
     ]) // Jira: the issue and its children
   })
-
   test('errors never carry a token; none configured is unset', async () => {
     answer = (r) => {
       if (r.url.includes('linear')) return Response.json({ errors: [{ message: `bad key ${LIN}` }] }, { status: 401 })
@@ -531,7 +529,6 @@ describe('both trackers', () => {
     expect(e).not.toContain(JT)
     expect(await tickets({}).list()).toMatchObject({ tickets: [], unset: true })
   })
-
   test('a poll of many tickets goes a few requests at a time; a 429 pauses each, and the reads go again', async () => {
     let now = 0,
       most = 0,
@@ -550,7 +547,6 @@ describe('both trackers', () => {
     const got = await Promise.all(Array.from({ length: 30 }, (_, i) => t.view(`API-${i}`, undefined, true, 'jira')))
     expect(got.map((v) => v.ticket.title)).toEqual(got.map((_, i) => `API-${i}`))
     expect([refused, most]).toEqual([3, trackerPace.atOnce])
-    // a longer pause: said at once, no request until it is over
     let asked = 0
     const far = createTickets(
       () => ({ jira: JIRA }),
@@ -561,7 +557,6 @@ describe('both trackers', () => {
     expect(asked).toBeLessThanOrEqual(2) // the view's two requests, sent together
     await far.view('API-2', undefined, true, 'jira').catch(() => {})
     expect(asked).toBeLessThanOrEqual(2)
-    // every place taken: a comment goes before the reads that wait, or not at all once its time is over
     const sent: string[] = [],
       stuck = Promise.withResolvers<void>()
     const full = createTickets(
@@ -584,7 +579,6 @@ describe('both trackers', () => {
     expect(sent.filter((x) => x !== 'GET')).toHaveLength(1)
     expect(sent[trackerPace.atOnce]).toBe('POST')
   })
-
   test("a response not of the expected shape fails as the tracker's error, naming the field", async () => {
     answer = (r) =>
       r.url.includes('linear')
@@ -593,7 +587,6 @@ describe('both trackers', () => {
     const r = await tickets(BOTH).list()
     expect(r.error).toContain('linear: response.data.viewer.assignedIssues.nodes[0].identifier must be a string')
     expect(r.error).toContain('jira: response.issues[0].key must be a string')
-    // optional fields absent or null still map
     answer = () => ({
       data: {
         viewer: {
@@ -605,14 +598,21 @@ describe('both trackers', () => {
       { key: 'ENG-1', state: '', category: 'todo' },
     ])
   })
-
   test('a repo mapped to a tracker not set up says so; a Jira project saved by its origin key scopes the JQL', async () => {
     const r = await tickets({ linear: { apiKey: LIN }, repos: { 'github.com/acme/api': { tracker: 'jira' } } }).list(
       'git@github.com:acme/api.git',
     )
     expect(r).toEqual({ tickets: [], error: 'jira is mapped for this repo but not set up', fetchedAt: r.fetchedAt })
     expect(calls).toEqual([])
-    // saved as Settings saves it (the origin's key), listed by another form of the same origin
+    answer = () => ({ data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } })
+    const h: Trackers = {
+      linear: { apiKey: LIN },
+      repos: { 'github.com/acme/web': [{ tracker: 'linear' }, { tracker: 'jira' }] },
+    }
+    await expect(runOp(tickets(h), 'search', { origin: ORIGIN, query: '', mapped: true })).resolves.toMatchObject({
+      error: 'jira is mapped for this repo but not set up',
+    })
+    calls.splice(0)
     const c = patchTrackers(
       { jira: JIRA },
       { repos: { [originKey('git@github.com:Acme/API.git')!]: { tracker: 'jira', project: 'DD' } } },
@@ -622,7 +622,6 @@ describe('both trackers', () => {
       'assignee = currentUser() AND statusCategory != Done AND project = "DD" ORDER BY updated DESC',
     )
   })
-
   test("a repo's scope widens the default query past my tickets", async () => {
     const at = (tracker: 'jira' | 'linear', scope: 'free' | 'all') => ({
       ...BOTH,
@@ -646,7 +645,6 @@ describe('both trackers', () => {
     await tickets(at('linear', 'all')).list('github.com/acme/api')
     expect([calls[3]!.body.query.includes('assignedIssues'), calls[3]!.body.variables.filter]).toEqual([false, base])
   })
-
   test('create with both and no mapping goes to the one that has the parent; Linear down or a DNS "not found" is no absence', async () => {
     const opsJira = (r: Req) =>
       r.url.includes('createmeta') ? { issueTypes: [{ id: '13', name: 'Subtask', hierarchyLevel: -1 }] } : jira(r)
@@ -660,7 +658,6 @@ describe('both trackers', () => {
       parent: { key: 'OPS-1' },
     })
     await expect(tickets(BOTH).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow('which tracker?')
-    // Linear down is not Linear without it, nor is a proxy's or DNS's "not found": no write goes to Jira instead
     for (const down of ['503 upstream', 'Host not found']) {
       calls.splice(0)
       answer = (r) => {
@@ -672,7 +669,6 @@ describe('both trackers', () => {
       )
       expect(calls.some((x) => x.url.includes('atlassian'))).toBe(false)
     }
-    // only Linear's own GraphQL not-found counts as absent
     answer = (r) =>
       r.url.includes('linear')
         ? { errors: [{ message: 'Entity not found: Issue', extensions: { type: 'invalid input' } }] }
@@ -680,10 +676,24 @@ describe('both trackers', () => {
     expect(keys((await tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])).created)).toEqual([
       'OPS-12',
     ])
+    calls.splice(0)
+    answer = (r) =>
+      r.url.includes('github')
+        ? Response.json({}, { status: 404 })
+        : r.url.includes('linear')
+          ? { data: { issue: null } }
+          : jira(r)
+    const maps = {
+      ...BOTH,
+      github: { site: 'https://github.com', token: 'gh' },
+      repos: { 'github.com/acme/web': [{ tracker: 'linear' as const }, { tracker: 'jira' as const }] },
+    }
+    await tickets(maps)
+      .create([{ ref: 'a', title: 'A', body: '', parent: 'GH-1' }], ORIGIN)
+      .catch(() => {})
+    expect(calls.some((c) => new URL(c.url).hostname === 'api.github.com')).toBe(false)
   })
 })
-
-// Atlassian Document Format to markdown (descriptions, comments) and back (adfOf: a paragraph per blank-line block).
 test('ADF to markdown: each node type; adfOf round trips', () => {
   const p = (...content: object[]) => ({ type: 'paragraph', content })
   const txt = (text: string, ...marks: object[]) => ({ type: 'text', text, ...(marks.length && { marks }) })
