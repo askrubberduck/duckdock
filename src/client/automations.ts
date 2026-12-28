@@ -223,6 +223,8 @@ export const placeText = (p: AutomationPlace, repos: readonly Repo[]) =>
     : p.kind === 'folder'
       ? p.path
       : (repos.find((r) => sameRepo(r.origin, p.origin))?.name ?? originName(p.origin))
+// Its chats may keep a memory: one in a bot's name has the bot's.
+export const canRemember = (a: Automation) => !a.draft && a.action.kind === 'chat' && !a.action.helper
 export const taskHead = (a: Pick<Automation, 'action'>) => t(`auto.task.${a.action.kind}`)
 const execText = (x: AutomationExec) => ('scripts' in x ? x.scripts.join(', ') : x.command)
 export const taskText = ({ action: x }: Pick<Automation, 'action'>) =>

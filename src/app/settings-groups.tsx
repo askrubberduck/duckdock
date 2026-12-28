@@ -6,7 +6,7 @@
 import { useContext, useState } from 'react'
 
 import { useFolders } from '../client/folders.ts'
-import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
+import { groupName, groupRows, flip } from '../client/kit-look.ts'
 import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -156,7 +156,7 @@ export function GroupsPage({
                       disabled={s.busy} // a second pick reads the first one's groups
                       on={kits.filter((k) => onGroup(k.groups, r.id)).map((k) => k.name)}
                       onChange={(name) =>
-                        void s.go(() => acts.assign(name, toggleGroup(kits.find((k) => k.name === name)!.groups, r.id)))
+                        void s.go(() => acts.assign(name, flip(kits.find((k) => k.name === name)!.groups, r.id)))
                       }
                       options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
                     />

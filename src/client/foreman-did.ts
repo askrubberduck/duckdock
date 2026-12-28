@@ -1,7 +1,8 @@
 // What the foreman did by its rules (ForemanDid) in the words that the app and the TUI show, and the human's way back.
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { answerParts, type ForemanDid, type Params, type ProjectId } from '../protocol.ts'
 import { whyLine } from './lane.ts'
+import { when } from './look.ts'
 import type { Client } from './types.ts'
 
 const what = (d: ForemanDid) => {
@@ -50,12 +51,7 @@ export function didText(d: ForemanDid) {
       .join(' '),
     ...(d.undo && { undo: t(`foreman.did.undo.${d.undo}`) }),
     note,
-    when: new Date(d.ts).toLocaleString(locale(), {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    when: when(d.ts),
   }
 }
 // The acts of every project, the newest first.

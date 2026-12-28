@@ -20,7 +20,7 @@ import {
   groupName,
   groupsWord,
   kitSource,
-  toggleGroup,
+  flip,
   vaultLook,
   vaultRole,
   vaultRow,
@@ -443,7 +443,7 @@ function Shared({
                             label={t('settings.page.groups')}
                             on={r.groups}
                             disabled={s.busy}
-                            onChange={(id) => void go(() => w.setGroups(r, toggleGroup(r.groups, id)))}
+                            onChange={(id) => void go(() => w.setGroups(r, flip(r.groups, id)))}
                             options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
                           />
                         </div>
@@ -766,7 +766,7 @@ export function VaultPage({
                           label={t('settings.page.groups')}
                           disabled={s.busy} // a second pick reads the first one's groups
                           on={e.groups}
-                          onChange={(id) => void assign(e, toggleGroup(e.groups, id))}
+                          onChange={(id) => void assign(e, flip(e.groups, id))}
                           options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
                         />
                       </div>
@@ -861,7 +861,7 @@ export function VaultPage({
           <Toggles
             label={t('settings.page.groups')}
             on={to ?? [groups.main]}
-            onChange={(id) => setTo(toggleGroup(to ?? [groups.main], id))}
+            onChange={(id) => setTo(flip(to ?? [groups.main], id))}
             options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
           />
         )}

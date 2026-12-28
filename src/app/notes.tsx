@@ -21,10 +21,11 @@ import {
   useNotes,
 } from '../client/notes.ts'
 import { notify, run } from '../client/notices.ts'
-import { msg, state } from '../client/store.ts'
+import { sessionOf, key } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type Note, NOTE_CHARS, NOTE_KINDS, type ProjectId, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, Select } from './ui/menu.tsx'
@@ -57,8 +58,7 @@ export function NotesPanel({
     all = v?.notes ?? [],
     { groups, live, gone } = notesView(all),
     was = edit?.was && live.find((x) => x.id === edit.was!.id) // none: a new note, or the one edited is gone
-  const chat = (n: Note) =>
-    n.session && state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === n.session)
+  const chat = (n: Note) => n.session && sessionOf(key(host, n.session))
   const begin = (n?: Note) => setEdit({ was: n, kind: n?.kind ?? 'order', text: n?.text ?? '', term: termOf(n) })
   const form = edit && (
     <NoteForm
@@ -186,16 +186,13 @@ function NoteForm({
   put: () => Promise<unknown>
   close: () => void
 }) {
-  const [err, setErr] = useState(''),
-    [busy, setBusy] = useState(false)
+  const { busy, err, go } = useSave()
   const change = (x: Partial<Editing>) => set((y) => y && { ...y, ...x })
   const full = noRoom(all, text, was?.id),
     terms = [...(termOf(was) === 'keep' ? ['keep' as const] : []), ...NOTE_TERMS]
   const save = () => {
     if (busy || full || !text.trim()) return
-    setBusy(true)
-    setErr('')
-    put().then(close, (e: unknown) => (setErr(msg(e)), setBusy(false)))
+    void go(put).then((ok) => ok && close())
   }
   return (
     <form

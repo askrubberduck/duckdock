@@ -10,7 +10,7 @@ import {
   ownOf,
   versionDiff,
 } from '../../client/folders.ts'
-import { groupList, groupName, groupRows, toggleGroup } from '../../client/kit-look.ts'
+import { groupList, groupName, groupRows, flip } from '../../client/kit-look.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, LibraryKit, VaultEntry } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -32,7 +32,7 @@ export const groupsPick = (
     title: t('settings.page.groups'),
     text: list.map((x, i) => `${PICK_KEYS[i]} ${on.includes(x.id) ? '●' : '○'} ${x.name}`).join('\n'),
     up: m ?? undefined,
-    opts: Object.fromEntries(list.map((x, i) => [PICK_KEYS[i]!, () => set(toggleGroup(on, x.id))])),
+    opts: Object.fromEntries(list.map((x, i) => [PICK_KEYS[i]!, () => set(flip(on, x.id))])),
   }))
 }
 

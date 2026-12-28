@@ -5,6 +5,7 @@ import {
   autoNeeds,
   autoNote,
   blindText,
+  canRemember,
   type AutoRow,
   eventsOf,
   eventTime,
@@ -22,17 +23,17 @@ import {
   taskText,
   there,
 } from '../../client/automations.ts'
+import { asleep } from '../../client/helpers.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import type { Notes } from '../../client/notes.ts'
-import { labOn } from '../../client/scope.ts'
 import { type Key, key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { type Automation, type AutomationId, actsAs, type SessionId } from '../../protocol.ts'
+import { type Automation, type AutomationId, type SessionId } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList } from './notes.ts'
 import { type Cell, grouped, heading, type Item, note, type Run, type SetPop } from './pop.ts'
-import { line } from './usage.ts'
+import { line, wrapped } from './usage.ts'
 
 type AutoModel = {
   autos: Automations
@@ -71,12 +72,10 @@ export function automationsItems(m: AutoModel, a: AutoActions): Item[] {
   ]
 }
 
-// Works in the name of a bot, and the bots are off in the Labs.
-const asleep = (r: AutoRow) => !!actsAs(r.a) && !labOn('bots')
 // The cursor stays on the row that a key changed: it may move to another group.
 const pin = (r: AutoRow, a: AutoActions) => a.setPop((p) => (p?.k === 'menu' ? { ...p, sel: r.a.id } : p))
 const keysOf = (r: AutoRow, { autos: { live } }: AutoModel, a: AutoActions, shown: boolean): Item['keys'] => ({
-  ...(!r.a.draft && !asleep(r) && { r: () => (pin(r, a), a.run(a.start(r))) }),
+  ...(!r.a.draft && !asleep(r.a) && { r: () => (pin(r, a), a.run(a.start(r))) }),
   ...(live && {
     ...((shown || !r.a.draft) && { o: () => (pin(r, a), a.run(a.turn(r.a))) }),
     d: () =>
@@ -116,10 +115,7 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     runs = m.runs.length ? m.runs : r.runs, // the list's own until the journal lands
     events = eventsOf(runs),
     { glyph, role } = AUTO_LOOK[r.state]
-  const text = (s: string, fg?: string) =>
-    Bun.wrapAnsi(s, m.wide, { hard: true, trim: false })
-      .split('\n')
-      .map((x) => line(x, fg))
+  const text = wrapped(m.wide)
   const chat = (host: string, id: SessionId | undefined) =>
     id && m.hosts.find((h) => h.name === host)?.sessions.some((s) => s.id === id) ? key(host, id) : undefined
   const opens = (k: Key | undefined) => (k ? { keep: true, run: () => a.openChat(k) } : undefined)
@@ -130,16 +126,16 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     ...(autoNeeds(r) ? text(autoNote(r.state), C.dim) : []),
     ...(bad?.note ? text(bad.note, C.err) : []),
     ...(drafter ? [{ left: t('auto.draftChat'), right: '', ...opens(drafter) }] : []),
-    ...[autoLine(r.a, repos, hostsOf(r, m)), !asleep(r) && nextText(r)]
+    ...[autoLine(r.a, repos, hostsOf(r, m)), !asleep(r.a) && nextText(r)]
       .filter((x) => !!x)
       .map(String)
       .flatMap((x) => text(x)),
-    ...(asleep(r) && !r.a.draft ? text(t('auto.botsOff'), C.warn) : []),
+    ...(asleep(r.a) && !r.a.draft ? text(t('auto.botsOff'), C.warn) : []),
     ...(r.blind ? text(blindText(r), C.warn) : []),
     heading(taskHead(r.a)),
     ...(taskText(r.a) ? text(taskText(r.a)) : []),
     ...(howText(r.a, m.helper) ? text(howText(r.a, m.helper), C.dim) : []),
-    ...(r.a.draft || r.a.action.kind !== 'chat' || r.a.action.helper ? [] : noteRows(r, m, a, text)),
+    ...(canRemember(r.a) ? noteRows(r, m, a, text) : []),
     ...(r.a.draft
       ? []
       : [
@@ -186,12 +182,12 @@ function noteRows(r: AutoRow, m: AutoModel, a: AutoActions, text: (s: string, fg
 }
 // a: a new note; m: the memory on or off.
 const memoryKeys = (r: AutoRow, { memory, autos: { live } }: AutoModel, a: AutoActions): Item['keys'] =>
-  r.a.draft || r.a.action.kind !== 'chat' || r.a.action.helper
-    ? {}
-    : {
+  canRemember(r.a)
+    ? {
         ...(live && { m: () => a.run(a.put({ ...r.a, memory: !r.a.memory })) }),
         ...(memory?.notes.v && { a: () => addNote(memory.notes, a) }),
       }
+    : {}
 const runRow = (x: HostRun, repos: readonly Repo[], open: Pick<Item, 'run'> | undefined): Item => ({
   left: x.host,
   right: '',

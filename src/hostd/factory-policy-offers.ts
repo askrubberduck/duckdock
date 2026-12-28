@@ -179,10 +179,10 @@ export function againSaid(
 
 type Task = { key: string; place: Place; blockedBy: readonly string[] }
 // How a queued task stands: how many tasks wait for it, and its place in the queue (its keys in order), from 1; null: not
-// in it.
+// in it, or it leads it.
 export function standsAt(key: string, queue: readonly string[], tasks: readonly Task[]) {
   const n = queue.indexOf(key)
-  return n < 0 ? null : { place: n + 1, waits: waitingOn(key, tasks).length }
+  return n < 1 ? null : { place: n + 1, waits: waitingOn(key, tasks).length }
 }
 // The queued task that most others wait for, unless one that as many wait for is the first already. Not one that waits
 // itself: the first place starts it no sooner. but: never these, though one that leads the queue keeps its place.

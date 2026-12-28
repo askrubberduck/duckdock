@@ -1,9 +1,10 @@
 // The foreman's own proposal (FactoryOffer) in the words that its card shows, for the app, the TUI and the CLI.
-import { locale, t, tn } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import type { FactoryOffer } from '../protocol.ts'
+import { dayText } from './look.ts'
 
 type Answer = { label: string; does: string }
-export interface OfferText {
+interface OfferText {
   question: string
   lead: string
   yes: Answer
@@ -13,12 +14,11 @@ export interface OfferText {
   task?: string // the new task's whole text
 }
 const QUOTED = 5 // the newest
-const day = (ts: number) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
 
 export function offerText(o: FactoryOffer): OfferText {
   const base = {
     quotes: o.quotes.slice(-QUOTED).map((q) => ({
-      by: [`${t(`foreman.from.${q.from}`)}, ${day(q.ts)}`, q.title].filter(Boolean).join(' · '),
+      by: [`${t(`foreman.from.${q.from}`)}, ${dayText(q.ts)}`, q.title].filter(Boolean).join(' · '),
       text: q.text,
     })),
     ...(o.usd > 0 && { cost: t('factory.offer.cost', { usd: `$${o.usd.toFixed(2)}` }) }),

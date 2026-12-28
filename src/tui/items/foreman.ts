@@ -10,8 +10,8 @@ import {
   limitOf,
   limitWord,
   pastWords,
-  scriptsWith,
 } from '../../client/foreman-settings.ts'
+import { flip } from '../../client/kit-look.ts'
 import { t } from '../../i18n/index.ts'
 import { levelsOf, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -48,7 +48,7 @@ export function foremanItems(
       right: right(t(tab.scripts.value.includes(x) ? 'tui.on' : 'tui.off'), tab.scripts),
       ...(tab.scripts.byFile
         ? { fg: C.dim }
-        : { run: () => run(write(keySet(tab.scripts, scriptsWith(tab.scripts.value, x)))) }),
+        : { run: () => run(write(keySet(tab.scripts, flip(tab.scripts.value, x)))) }),
       keep: true,
     })),
     ...(past?.fails.length ? [note(failWords(past.fails)!)] : []),

@@ -28,6 +28,7 @@ import {
   type Talk,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody } from '../tickets-shared.ts'
+import { line, parsed } from './factory-policy-causes.ts'
 import { cut, DAY, data, DRAFTED, type Kinds } from './factory-policy.ts'
 import { whyOf, type ItemRow, type RuledRow, type SpecRow } from './factory-store.ts'
 
@@ -39,14 +40,14 @@ const FACTS = 80, // the newest of a run
   TICKET_CHARS = 20_000,
   AMEND_CHARS = 1000 // the act's own limit
 // Not the human's: a rule's.
-const who = (by: string): Quote['from'] => (by === 'human' || by === 'the human' ? 'human' : 'line')
+const who = (by: string): Quote['from'] => (by === 'the human' ? 'human' : 'line')
 
 // The acts that the foreman's model may pick by itself on a failed review. Past FACTORY_LOOP.rounds none. Words did not
 // move a builder that changed nothing (sameWork: no round is counted either): another builder alone, and those run out.
 export const leadsBy = (why: FactoryWhy | null): readonly (typeof RULED)['review'][number][] =>
   !isReviewFail(why) || why!.code === 'rounds' ? [] : why!.code === 'sameWork' ? ['swap'] : RULED.review
 // Whether a rule may act on the stop of r (kind) by itself, and by which of RULED's acts; null: the human's. done: the
-// kinds that a rule acted on in this run. last: the kind's last judged runs, newest first. pick: what the foreman's
+// kinds that a rule acted on in this run. The caller sees to a rule that rests. pick: what the foreman's
 // model chose on this very stop; undefined, no model answers: then hostd's own turn, a rework once a run, of a review
 // that failed for the first time.
 // told: the human told the foreman to do it, so any of RULED's goes. A dispute: the run's first. A fault, a twin: once a
@@ -55,12 +56,9 @@ export const mayRule = (
   r: Pick<ItemRow, 'why' | 'disputes'>,
   kind: RuledKind,
   done: readonly RuledKind[],
-  last: readonly Pick<RuledRow, 'result' | 'done'>[],
-  now: number,
-  pick?: AdvisedAct | null,
-  told = false,
+  pick: AdvisedAct | null | undefined,
+  told: boolean,
 ): (typeof RULED)[RuledKind][number] | null => {
-  if (restsOf(last, now)) return null
   if (kind === 'dispute') return !done.includes(kind) && r.disputes === 1 ? 'keep' : null
   if (kind !== 'review')
     return kind !== 'question' && done.includes(kind) ? null : (RULED[kind].find((x) => x === pick) ?? null)
@@ -104,11 +102,13 @@ export const ruledWent = (
   if (isReviewFail(why)) return x.kind === 'dispute' && !failed.includes(x.about ?? '') ? 'good' : 'bad'
   return x.kind === 'review' && why && SPENT.includes(why.code) ? 'bad' : 'none'
 }
-// A rule whose last acts did not help rests, and the human decides meanwhile.
-export const restsOf = (last: readonly Pick<RuledRow, 'result' | 'done'>[], now: number) =>
-  last.length >= RULE_REST.bad
-  && last.slice(0, RULE_REST.bad).every((x) => x.result === 'bad')
-  && now - last[0]!.done! < RULE_REST.days * DAY
+// A rule whose last acts (RULE_REST.bad at most, the newest first) did not help rests till then, and the human decides
+// meanwhile; undefined: it does not.
+export function restsTill(last: readonly Pick<RuledRow, 'result' | 'done'>[], now: number): number | undefined {
+  const bad = last.length === RULE_REST.bad && last.every((x) => x.result === 'bad'),
+    till = bad ? last[0]!.done! + RULE_REST.days * DAY : 0
+  return till > now ? till : undefined
+}
 
 // A run's thread as facts, oldest first: what failed and why, what was said, where it moved.
 export const foremanFacts = (thread: Talk[]): Quote[] =>
@@ -156,7 +156,7 @@ const NEAR_CHARS = 1200
 export const gateFacts = (
   ticket: string,
   open: { key: string; prompt: string }[],
-  near: readonly string[] = [],
+  near: readonly string[],
 ): Quote[] => [
   ...ticket
     .split(/\n\s*\n/)
@@ -242,18 +242,12 @@ export const specAsk = (ticket: string, ks: Kinds) =>
     'Answer with one JSON object and nothing else: {"kind": "<kind>", "criteria": ["<check>"]}',
   ].join('\n')
 export function specSays(text: string, ks: Kinds): Pick<SpecRow, 'kind' | 'criteria'> | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
-  } catch {
-    return null
-  }
-  const p = foremanSpec.safeParse(raw)
-  if (!p.success) return null
-  const list = p.data.criteria.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean)
+  const p = parsed(text, foremanSpec)
+  if (!p) return null
+  const list = p.criteria.map((x) => line(x, AMEND_CHARS)).filter(Boolean)
   return {
-    kind: Object.hasOwn(ks, p.data.kind) ? p.data.kind : 'code',
-    criteria: JSON.stringify(list.slice(0, SPEC_CRITERIA).map((x) => cut(x, AMEND_CHARS))),
+    kind: Object.hasOwn(ks, p.kind) ? p.kind : 'code',
+    criteria: JSON.stringify(list.slice(0, SPEC_CRITERIA)),
   }
 }
 // What only the human can give or do for a ticket, asked right before an agent starts it. The words in "Not" are what the
@@ -266,17 +260,11 @@ export const needsAsk = (ticket: string) =>
       + 'List a thing only if the finished work of this very ticket depends on it. Not: an approval, a sign-off or a choice between options, which the line asks for by itself; a review, a merge, a deploy; access to the ticket tracker, the repository or a document that the ticket names; a check that a test or a fake can replace; a secret that the code only reads by name. If you are not sure, leave it out.',
     'Answer with one JSON object and nothing else: {"needs": ["<up to 8 words, in the ticket\'s language>"]}, an empty list if nothing.',
   ].join('\n\n')
-export function needsSay(text: string): string[] {
-  let raw: unknown
-  try {
-    raw = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
-  } catch {
-    return []
-  }
-  const p = foremanNeeds.safeParse(raw)
-  const list = p.success ? p.data.needs.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean) : []
-  return list.slice(0, NEEDS).map((x) => cut(x, 100))
-}
+export const needsSay = (text: string): string[] =>
+  (parsed(text, foremanNeeds)?.needs ?? [])
+    .map((x) => line(x, 100))
+    .filter(Boolean)
+    .slice(0, NEEDS)
 // The human's own words in an act: a note or an answer. A split's note is the ticket of a part, and an escape's reason
 // tells of a defect: neither says how they want the project's work done. '': what the foreman wrote for a button or a
 // field of theirs, sent as it was.
@@ -312,13 +300,7 @@ export const keepsAsk = (o: { ticket: string; about: string; words: string; know
     'Answer with one JSON object and nothing else: {"keep": true or false, "until": "YYYY-MM-DD" or null, "replaces": a number or null}',
   ].join('\n\n')
 export function keepsSay(text: string, known: readonly Note[], now: number): { until?: number; was?: Note } | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
-  } catch {
-    return null
-  }
-  const x = foremanKeeps.safeParse(raw).data
+  const x = parsed(text, foremanKeeps)
   if (!x?.keep) return null
   const until = x.until ? Date.parse(`${x.until}T23:59:59`) : NaN,
     was = known.find((y) => y.id === x.replaces)
@@ -439,17 +421,9 @@ export function roleSays(
   open: readonly AdvisedAct[],
   clean: <T>(v: T) => T,
 ): Pick<Opinion, 'act' | 'text'> {
-  let raw: unknown
-  try {
-    raw = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
-  } catch {
-    return {}
-  }
-  const p = foremanRole.safeParse(raw)
-  if (!p.success) return {}
-  const a = clean(p.data),
-    act = open.find((x) => x === a.do)
-  return a.why.trim() && (act || a.do === 'none') ? { act: act ?? null, text: cut(flat(a.why), OPINION_CHARS) } : {}
+  const a = parsed(text, foremanRole, clean),
+    act = open.find((x) => x === a?.do)
+  return a?.why.trim() && (act || a.do === 'none') ? { act: act ?? null, text: line(a.why, OPINION_CHARS) } : {}
 }
 
 export const foremanCase = (o: ForemanCase) =>

@@ -23,7 +23,7 @@ import {
   kitToolsLine,
   kitWord,
   stopAsk,
-  toggleGroup,
+  flip,
 } from '../client/kit-look.ts'
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import type { Stuck } from '../client/kit-sync.ts'
@@ -300,7 +300,7 @@ export function KitsPage({
                             label={t('settings.page.groups')}
                             disabled={s.busy} // a second pick reads the first one's groups
                             on={k.groups}
-                            onChange={(id) => void assign(k.name, toggleGroup(k.groups, id))}
+                            onChange={(id) => void assign(k.name, flip(k.groups, id))}
                             options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}
                           />
                         </Row>

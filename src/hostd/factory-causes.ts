@@ -8,7 +8,6 @@ import {
   type Params,
   type ProjectId,
 } from '../protocol.ts'
-import { backendOf } from './decide.ts'
 import {
   byTask,
   CAUSE_KNOWN,
@@ -25,7 +24,6 @@ import {
   headOf,
   type FixAt,
 } from './factory-policy-causes.ts'
-import { foremanModel } from './factory-policy-foreman.ts'
 import type { CauseRow, FailureRow, ItemRow, RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
@@ -34,7 +32,7 @@ import { runFile } from './proc.ts'
 // Why reviews fail: each failure's cause, named by the foreman's model from hostd's facts. A cause of CAUSE_TASKS tasks
 // becomes a proposal, a check or a rule for the project; the human's yes makes an ordinary task of it.
 export function createCauses(cx: Deps, mods: () => Ctx) {
-  const { config, get, raw, sessions, settings, store } = cx
+  const { get, raw, settings, store } = cx
   // A project's failures one after another: the next one may pick the cause that this one names.
   const last = new Map<ProjectId, Promise<unknown>>()
   const inTurn = <T>(project: ProjectId, f: () => Promise<T>): Promise<T> => {
@@ -46,21 +44,8 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
     return p
   }
   // share: of the foreman's dollars a day. Past a half hostd asks nothing here by itself: the rest is the foreman's advice.
-  const ask = async (project: ProjectId, text: string, share = 0.5) => {
-    const model = foremanModel(config(project)?.foreman)
-    if (!model || cx.down || mods().spent(project, 0, share)) return null
-    const out = await backendOf(model, mods().modelEnv(project, 'factory: causes'))
-      .call(CAUSE_SYSTEM, text, [])
-      .catch(() => null)
-    if (!out || cx.down) return null
-    store.putCauseUsd(project, out.usd, Date.now())
-    return out.text
-  }
-  // Redacted, with the run's chats' own secrets: a value rotated since they started is still one to them.
-  const cleaner = (r: ItemRow | RunRow) => {
-    const sec = store.chatsOf(r).flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
-    return <T>(v: T) => settings.redact(v, ...sec)
-  }
+  const ask = async (project: ProjectId, text: string, share = 0.5) =>
+    (await mods().askModel(project, 'factory: causes', CAUSE_SYSTEM, text, share))?.text ?? null
   const fixOf = (c: CauseRow): FixAt | null => {
     if (!c.item) return null
     const i = get(c.project, c.item),
@@ -106,7 +91,7 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
         ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: gitLimits.shortMs })).stdout.trim()
         : ''
       if (cx.down) return
-      const clean = cleaner(r),
+      const clean = mods().cleaner(r),
         // redacted whole, before any cut: a secret on the edge leaves no part
         seen = clean({ title: headOf(r), what, ...facts, diff }),
         all = store.causesOf(r.project),

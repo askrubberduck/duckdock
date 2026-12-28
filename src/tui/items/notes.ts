@@ -71,6 +71,11 @@ export function noteList(
     ),
   ]
 }
+// A popup's choices by their numbers.
+export const numbered = (xs: readonly { label: string; act: () => unknown }[]) => ({
+  hint: xs.map((x, i) => `${i + 1} ${x.label}`).join(' · '),
+  opts: Object.fromEntries(xs.map((x, i) => [String(i + 1), x.act])),
+})
 // A new note, its kind first.
 export const addNote = (notes: Notes, a: NoteActions) =>
   a.setPop((p) => ({
@@ -78,8 +83,7 @@ export const addNote = (notes: Notes, a: NoteActions) =>
     text: t('notes.kind'),
     note: t('notes.kindsNote'),
     at: a.clock(),
-    hint: NOTE_KINDS.map((k, n) => `${n + 1} ${t(`notes.kind.${k}`)}`).join(' · '),
-    opts: Object.fromEntries(NOTE_KINDS.map((k, n) => [String(n + 1), () => write(a, notes, k)])),
+    ...numbered(NOTE_KINDS.map((k) => ({ label: t(`notes.kind.${k}`), act: () => write(a, notes, k) }))),
     up: p ?? undefined,
   }))
 const write = (a: NoteActions, notes: Notes, kind: Note['kind'], was?: Note) => {

@@ -8,13 +8,8 @@ const RUN_MS = 30_000,
 
 // The facts that the human's scripts give (factory.foreman.facts): each [scripts.run] name of the list runs in the
 // project's own checkout before an advice, all at once, and its output is one fact. One that fails gives none.
-export function createScriptFacts({
-  config,
-  db,
-  down,
-  logHere,
-  settings,
-}: Pick<Deps, 'config' | 'db' | 'logHere' | 'settings'> & { down: () => boolean }) {
+export function createScriptFacts(cx: Deps) {
+  const { config, db, logHere, settings } = cx
   // The last run's failures by project, for its settings; a restart forgets them.
   const failed = new Map<ProjectId, FactFail[]>()
   const wanted = (project: ProjectId) => [...new Set(config(project)?.foreman?.facts)]
@@ -30,7 +25,7 @@ export function createScriptFacts({
         names = wanted(r.project)
       if (!dir || !names.length) return []
       const ran = await Promise.all(names.map(async (name) => ({ name, ...(await run(r.project, name, dir)) })))
-      if (down()) return []
+      if (cx.down) return []
       failed.set(
         r.project,
         ran.flatMap(({ name, failed: f }) => (f ? [{ name, late: f.code === null }] : [])),

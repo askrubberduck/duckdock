@@ -10,6 +10,7 @@ import { locale, t } from '../i18n/index.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen, ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { OwnWords } from './factory-foreman.tsx'
+import { answer } from './factory-views.tsx'
 import { Err } from './settings-kit.tsx'
 import { Chev } from './ui/icons.tsx'
 import { Empty } from './ui/ui.tsx'
@@ -118,17 +119,12 @@ export function causeForm({
         <b>{t(`factory.cause.form.${c.form}`)}</b>
         <div>{c.change}</div>
       </div>
-      <button
-        className="fac-opt"
-        data-best
-        onClick={prim(() => send({ do: 'make' }).catch(() => {}))}
-      >
-        <span className="spread">
-          <b>{t('factory.cause.make')}</b>
-          <span className="accent">{t('factory.feed.best')}</span>
-        </span>
-        <span className="muted">{t(`factory.cause.make.${c.form}`)}</span>
-      </button>
+      {answer({
+        label: t('factory.cause.make'),
+        does: t(`factory.cause.make.${c.form}`),
+        best: true,
+        go: prim(() => send({ do: 'make' }).catch(() => {})),
+      })}
       <button
         className="fac-opt"
         onClick={() => void send({ do: 'decline' }).catch(() => {})}

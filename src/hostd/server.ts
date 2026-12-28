@@ -721,7 +721,7 @@ export async function startServer(
     sessions,
     checkModel,
     helper: helpers.free,
-    helpers: { all: helpers.all, put: (x) => helpers.handlers['helper.put']({ helper: x }) },
+    helpers: { all: helpers.all, spent: helpers.spent, put: (x) => helpers.handlers['helper.put']({ helper: x }) },
     line: {
       projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
       chat: line.chat,

@@ -6,7 +6,7 @@ import { AGENT_TRAITS, type AgentTraits, PLUGIN_AGENTS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { hubPlaced } from './kit-look.ts'
+import { hubPlaced, flip } from './kit-look.ts'
 import type { Call } from './move.ts'
 import {
   installLine,
@@ -170,7 +170,6 @@ export const setupCmds = (d: Tools): SetupCmds =>
       { ...(cmdChanged(d, i, 'install') && { install: cmdOf(d, i, 'install') }), setup: cmdOf(d, i, 'setup') },
     ]),
   )
-const toggle = <T>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x])
 
 export type DraftPart = {
   p: string
@@ -230,7 +229,7 @@ export function removePart(d: KitDraft, x: DraftPart): KitDraft {
       },
     }
   }
-  return { ...d, put: x.gone ? d.put : rest, drop: toggle(d.drop, x.p) }
+  return { ...d, put: x.gone ? d.put : rest, drop: flip(d.drop, x.p) }
 }
 export const removeMcp = (d: KitDraft, m: { n: string; fresh: boolean }): KitDraft =>
   m.fresh
@@ -242,7 +241,7 @@ export const removeMcp = (d: KitDraft, m: { n: string; fresh: boolean }): KitDra
           picks: { ...d.fromHost.picks, mcp: d.fromHost.picks.mcp.filter((y) => y !== m.n) },
         },
       }
-    : { ...d, dropMcp: toggle(d.dropMcp, m.n) }
+    : { ...d, dropMcp: flip(d.dropMcp, m.n) }
 // Parts picked from another kit join an earlier pick from it.
 export function addTake(d: KitDraft, x: KitTake): KitDraft {
   const was = d.take.find((y) => y.kit === x.kit)
@@ -251,7 +250,7 @@ export function addTake(d: KitDraft, x: KitTake): KitDraft {
     : x
   return { ...d, take: [...d.take.filter((y) => y.kit !== x.kit), both] }
 }
-export const toggleAgent = (d: KitDraft, a: AgentKind): KitDraft => ({ ...d, agents: toggle(d.agents, a) })
+export const toggleAgent = (d: KitDraft, a: AgentKind): KitDraft => ({ ...d, agents: flip(d.agents, a) })
 
 // The agents whose plugins a kit takes by reference (opencode: none, its skills go as files).
 export const plugAgent = (a: AgentKind) => PLUGIN_AGENTS.includes(a)
@@ -278,7 +277,7 @@ export function toggleMarketSkill(
   s: string,
 ): KitDraft {
   const was = d.market.find(isPick(a, m.name, p))
-  const skills = toggle(was?.skills ?? [], s)
+  const skills = flip(was?.skills ?? [], s)
   const rest = d.market.filter((x) => x !== was)
   return {
     ...d,
@@ -289,7 +288,7 @@ export function toggleMarketSkill(
 }
 export const toggleHostSkill = (d: KitDraft, a: AgentKind, s: string): KitDraft => ({
   ...d,
-  hostSkills: { ...d.hostSkills, [a]: toggle(d.hostSkills[a] ?? [], s) },
+  hostSkills: { ...d.hostSkills, [a]: flip(d.hostSkills[a] ?? [], s) },
 })
 // The market skills copied as files: not those of a plugin the kit installs.
 const looseMarket = (d: KitDraft) => d.market.filter((m) => !pluginOn(d, m.agent, m.marketplace, m.plugin))

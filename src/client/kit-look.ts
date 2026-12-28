@@ -72,9 +72,8 @@ export const groupRows = (
       ]),
     ],
   }))
-// ids with id on or off.
-export const toggleGroup = (ids: readonly GroupId[], id: GroupId) =>
-  ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+// The list with x in or out of it.
+export const flip = <T>(xs: readonly T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
 // A hub places this host's kits: it is a hub's member and no hub itself.
 export const hubPlaced = (h: Pick<HostState, 'hub' | 'member'>) => !!h.member?.name && !h.hub?.length
 

@@ -1,5 +1,5 @@
 // The mock's memory of automations and foremen on each host, by hostd's rules (hostd/notes.ts).
-import { fitNote, HostError, type Note, noteHolds, type NoteOwner, notesChars } from '../../protocol.ts'
+import { fitNote, HostError, type Note, noteHolds, type NoteOwner } from '../../protocol.ts'
 import type { Handlers } from './index.ts'
 
 type NoteHandlers = Pick<Handlers, `notes.${string}` & keyof Handlers>
@@ -24,16 +24,13 @@ export function createNotes(seed: Record<string, Note[]> = {}): NoteHandlers {
     'notes.agent_save': noAgents,
     'notes.agent_forget': noAgents,
     'notes.agent_find': noAgents,
-    'notes.list': (host, p) => {
-      const all = of(host, p.owner)
-      return { notes: all.toReversed(), chars: notesChars(live(all)) }
-    },
+    'notes.list': (host, p) => ({ notes: of(host, p.owner).toReversed() }),
     'notes.put': (host, { owner, note: d }) => {
       const all = of(host, owner),
         { was: old, ...draft } = d,
         was = old === undefined ? undefined : find(live(all), old),
         id = ++ids,
-        note: Note = { ...draft, text: d.text.trim(), id, line: was?.line ?? id, by: 'human', at: Date.now(), uses: 0 }
+        note: Note = { ...draft, text: d.text.trim(), id, line: was?.line ?? id, by: 'human', at: Date.now() }
       if (d.until !== undefined && d.until <= Date.now()) throw new HostError('refused', 'the note ends in the past')
       fitNote(
         live(all).filter((x) => x !== was),

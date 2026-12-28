@@ -8,6 +8,7 @@ import type { FactoryOffer, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Why } from './factory-feed.tsx'
 import { OwnWords } from './factory-foreman.tsx'
+import { answer } from './factory-views.tsx'
 import { Chev } from './ui/icons.tsx'
 
 export type TakenRule = { host: string; offer: Extract<FactoryOffer, { kind: 'rule' }> }
@@ -41,17 +42,7 @@ export function offerForm({
       data-offer={o.id}
     >
       <p>{x.lead}</p>
-      <button
-        className="fac-opt"
-        data-best
-        onClick={prim(() => send({ do: 'take' }).catch(() => {}))}
-      >
-        <span className="spread">
-          <b>{x.yes.label}</b>
-          <span className="accent">{t('factory.feed.best')}</span>
-        </span>
-        <span className="muted">{x.yes.does}</span>
-      </button>
+      {answer({ ...x.yes, best: true, go: prim(() => send({ do: 'take' }).catch(() => {})) })}
       <button
         className="fac-opt"
         onClick={() => void send({ do: 'decline' }).catch(() => {})}

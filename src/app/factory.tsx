@@ -1094,9 +1094,7 @@ export function Factory({
               talk: (
                 <LineTalk
                   client={client}
-                  projects={projects
-                    .filter((p) => p.config)
-                    .map((p) => ({ host: p.host, id: p.id, name: where(p) || p.name }))}
+                  projects={projects.filter((p) => p.config).map((p) => ({ host: p.host, id: p.id, name: where(p) }))}
                   open={(p, key) => (setOpen(''), setRel(''), setPicked(`${p.host}/${p.id}/${key}`))}
                   setUp={(p) => setUp(p.host, p.id)}
                   changed={touched}
@@ -1117,7 +1115,7 @@ export function Factory({
                   p={p}
                   again={notesAt(p)}
                   changed={touched}
-                  name={projects.length > 1 ? where(p) || p.name : undefined}
+                  name={projects.length > 1 ? where(p) : undefined}
                   openChat={openChat}
                 />
               )),

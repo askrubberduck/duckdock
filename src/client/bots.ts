@@ -69,10 +69,11 @@ const BOT_SETUP: { [K in BotKind]: Setup<Token<K>> } = {
 }
 export const botSetup = (kind: BotKind): Setup<string> => BOT_SETUP[kind]
 
-// What a bot lacks to work: itself, new tokens or the human's account.
-export type BotLack = 'none' | 'refused' | 'link'
-export const botLack = (b: Bot) => (b.health === 'refused' ? 'refused' : b.account ? undefined : 'link')
-export const lackText = (k: Exclude<BotLack, 'none'>, kind: BotKind) => t(`bots.lack.${k}`, { name: BOTS[kind].name })
+// What a bot lacks to work: new tokens or the human's account.
+type BotLack = 'refused' | 'link'
+export const botLack = (b: Bot): BotLack | undefined =>
+  b.health === 'refused' ? 'refused' : b.account ? undefined : 'link'
+export const lackText = (k: BotLack, kind: BotKind) => t(`bots.lack.${k}`, { name: BOTS[kind].name })
 export const lackAct = (k: BotLack) => t(`bots.act.${k}`)
 export const healthText = (b: Bot) =>
   b.health === 'live'

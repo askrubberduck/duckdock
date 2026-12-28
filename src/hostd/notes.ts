@@ -14,7 +14,6 @@ import {
   NOTE_KINDS,
   type NoteOwner,
   noteHolds,
-  notesChars,
   type Params,
   type ProjectId,
   type Result,
@@ -35,8 +34,6 @@ type Row = {
   until: number | null
   ends: string | null
   gone: number | null
-  uses: number
-  used_at: number | null
 }
 const toNote = (r: Row): Note => ({
   id: r.id,
@@ -51,22 +48,20 @@ const toNote = (r: Row): Note => ({
   ...(r.until && { until: r.until }),
   ...(r.ends && { ends: r.ends }),
   ...(r.gone && { gone: r.gone }),
-  uses: r.uses,
-  ...(r.used_at && { usedAt: r.used_at }),
 })
 const BACK_MS = NOTE_BACK_DAYS * 86_400_000
 
 // What the rest of hostd needs of a memory: another store takes its place behind this.
 export interface MemoryPort {
   // The live notes that hold in project, or without one those that hold everywhere: orders, then decisions, then facts,
-  // the newest first. Each counts as used.
+  // the newest first.
   recall(owner: NoteOwner, project?: ProjectId): Note[]
   save(owner: NoteOwner, draft: NoteDraft, from: { by: NoteBy; session?: SessionId; task?: string }): Note
   forget(owner: NoteOwner, id: number, by: NoteBy): void
   // A note that is gone, live again as it was: the live one of its line goes.
   restore(owner: NoteOwner, id: number): void
-  // The live ones and those that may come back, the newest first. chars: the live ones'.
-  list(owner: NoteOwner): { notes: Note[]; chars: number }
+  // The live ones and those that may come back, the newest first.
+  list(owner: NoteOwner): { notes: Note[] }
   sweep(): void // the time's work: what ended goes, and what may not come back is deleted
 }
 
@@ -97,9 +92,7 @@ export function createNotes(o: {
       until INTEGER,
       ends TEXT,
       gone INTEGER,
-      lost INTEGER,
-      uses INTEGER NOT NULL DEFAULT 0,
-      used_at INTEGER
+      lost INTEGER
     )
   `,
   )
@@ -126,13 +119,10 @@ export function createNotes(o: {
   }
 
   return {
-    recall(w, project) {
-      const xs = live(w)
+    recall: (w, project) =>
+      live(w)
         .filter((x) => !x.project || x.project === project)
-        .toSorted((a, b) => NOTE_KINDS.indexOf(a.kind) - NOTE_KINDS.indexOf(b.kind) || b.id - a.id)
-      for (const x of xs) db.query('UPDATE notes SET uses = uses + 1, used_at = ? WHERE id = ?').run(now(), x.id)
-      return xs
-    },
+        .toSorted((a, b) => NOTE_KINDS.indexOf(a.kind) - NOTE_KINDS.indexOf(b.kind) || b.id - a.id),
     save: (w, d, from) =>
       db.transaction(() => {
         must(w)
@@ -179,7 +169,7 @@ export function createNotes(o: {
     },
     list(w) {
       must(w)
-      return { notes: rows(w, '(gone IS NULL OR gone > ?)', now() - BACK_MS), chars: notesChars(live(w)) }
+      return { notes: rows(w, '(gone IS NULL OR gone > ?)', now() - BACK_MS) }
     },
     restore: (w, id) =>
       db.transaction(() => {

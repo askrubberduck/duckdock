@@ -11,7 +11,7 @@ import { t } from '../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../protocol.ts'
 import type { Tok } from './factory-floor.tsx'
 import { AskForeman } from './factory-foreman.tsx'
-import { Opinions, Said } from './factory-views.tsx'
+import { Opinions, Said, Talk, answer } from './factory-views.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 
 // title: what it is; q: what it asks, in the foreman's words where it has them; open: its whole card, where it has one.
@@ -60,16 +60,6 @@ export const Why = ({
       {cost && <p className="xs muted">{cost}</p>}
     </details>
   )
-const Talk = ({ f }: { f: Foreman }) =>
-  f.talk.map((x, n) => (
-    <div
-      key={n}
-      className="fac-said"
-    >
-      <span className="xs muted">{x.who}</span>
-      <div>{x.text}</div>
-    </div>
-  ))
 
 // One question for all the tasks that one task off the line holds up.
 export const HeldForm = ({
@@ -97,20 +87,12 @@ export const HeldForm = ({
         v={v}
       />
     ))}
-    {h.answers.map((a) => (
-      <button
-        key={a.label}
-        className="fac-opt"
-        data-best={a.best || undefined}
-        onClick={a.best ? prim(() => send(a)) : () => send(a)}
-      >
-        <span className="spread">
-          <b>{a.label}</b>
-          {a.best && <span className="accent">{t('factory.feed.best')}</span>}
-        </span>
-        <span className="muted">{a.does}</span>
-      </button>
-    ))}
+    {h.answers.map((a) =>
+      answer({
+        ...{ k: a.label, label: a.label, does: a.does, best: a.best },
+        go: a.best ? prim(() => send(a)) : () => send(a),
+      }),
+    )}
     {h.f?.asks && (
       <AskForeman
         i={h.lead}
@@ -197,28 +179,20 @@ export function QuestionForm({
       {f.reason && <p>{[f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' ')}</p>}
       <Talk f={f} />
       <Said v={f.views} />
-      {plain.answers.map((a, n) => (
-        <button
-          key={n}
-          className="fac-opt"
-          data-best={a.best || undefined}
-          onClick={a.best ? prim(() => send(a)) : () => send(a)}
-        >
-          <span className="spread">
-            <b>{a.label}</b>
-            {a.best && <span className="accent">{t('factory.feed.best')}</span>}
-          </span>
-          {a.was ? (
+      {plain.answers.map((a, n) =>
+        answer({
+          ...{ k: n, label: a.label, does: a.does, best: a.best },
+          go: a.best ? prim(() => send(a)) : () => send(a),
+          more: a.was ? (
             <>
               <s className="muted">{a.was}</s>
               <span>{a.words}</span>
             </>
           ) : (
             a.words && <span className="muted">«{a.words}»</span>
-          )}
-          <span className="muted">{a.does}</span>
-        </button>
-      ))}
+          ),
+        }),
+      )}
       {f.asks && (
         <AskForeman
           i={i}

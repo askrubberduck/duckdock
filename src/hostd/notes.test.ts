@@ -9,6 +9,7 @@ import {
   type NoteDraft,
   type NoteOwner,
   NOTES_CHARS,
+  notesChars,
   type Project,
   type Result,
   type Session,
@@ -33,7 +34,7 @@ test('a memory loses nothing in silence: a full one refuses, an edit and a forgo
 
   const first = await put({ kind: 'order', text: 'Merge on a green CI' })
   const next = await put({ kind: 'order', text: 'Merge on a green CI, except releases', was: first.id })
-  expect(next).toMatchObject({ by: 'human', line: first.id, uses: 0 })
+  expect(next).toMatchObject({ by: 'human', line: first.id })
   expect(await live()).toEqual([next.text])
   await c.call('notes.restore', { owner, id: first.id }) // the edit undone
   expect(await live()).toEqual([first.text])
@@ -50,8 +51,8 @@ test('a memory loses nothing in silence: a full one refuses, an edit and a forgo
   await c.call('notes.forget', { owner, id: first.id })
   await put({ kind: 'fact', text: 'y'.repeat(500) })
   await expect(c.call('notes.restore', { owner, id: first.id })).rejects.toMatchObject({ kind: 'refused' })
-  const { chars } = await c.call<Result<'notes.list'>>('notes.list', { owner })
-  expect(chars).toBe(NOTES_CHARS)
+  const { notes } = await c.call<Result<'notes.list'>>('notes.list', { owner })
+  expect(notesChars(notes.filter((x) => !x.gone))).toBe(NOTES_CHARS)
 
   const other: Automation['id'] = asAutomationId(crypto.randomUUID())
   await expect(c.call('notes.list', { owner: { kind: 'automation', id: other } })).rejects.toMatchObject({
@@ -114,10 +115,7 @@ test("an agent's note is an observation: no standing order, no secret, no other 
   expect(() => notes.forget(b, order.id, 'human')).toThrow('no note')
 
   now += 2 * DAY
-  expect(notes.recall(a).map((x) => [x.text, x.uses])).toEqual([
-    ['Two languages', 1],
-    ['Weekly', 1],
-  ])
+  expect(notes.recall(a).map((x) => x.text)).toEqual(['Two languages', 'Weekly'])
   here = false // its library is away: the memory waits for it
   notes.sweep()
   now += 29 * DAY

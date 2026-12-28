@@ -2,16 +2,16 @@
 import type { Database } from 'bun:sqlite'
 
 import {
+  fitHelper,
   type ForemanKind,
   type Helper,
   type HelperId,
   type KitHelper,
   HostError,
-  MAX_ADVISERS,
-  MAX_HELPERS,
   type Params,
   type ProjectId,
   type Result,
+  worksIn,
 } from '../protocol.ts'
 import { type Bind, table } from './schema.ts'
 
@@ -59,7 +59,7 @@ export function createHelpers(o: {
   function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' | 'bots' {
     if (!o.on()) return 'bots'
     const x = get(id)
-    if (!x || (x.projects && !x.projects.includes(project))) return 'helper'
+    if (!x || !worksIn(x, project)) return 'helper'
     return spent(id) ? 'spent' : x
   }
   const has = (id: HelperId) => !!db.query<{ id: string }, Bind>('SELECT id FROM helpers WHERE id = ?').get(id)
@@ -71,9 +71,7 @@ export function createHelpers(o: {
     spent,
     // Those that give the foreman an opinion on a kind of decision in the project now, by name.
     advisers: (kind: ForemanKind, project: ProjectId): Helper[] =>
-      all()
-        .filter((x) => x.kinds?.includes(kind) && typeof free(x.id, project) === 'object')
-        .slice(0, MAX_ADVISERS),
+      all().filter((x) => x.kinds?.includes(kind) && typeof free(x.id, project) === 'object'),
     // A turn of a chat of its or of a subchat of one, or an opinion, cost this.
     paid(id: HelperId, usd: number) {
       if (usd > 0)
@@ -100,15 +98,8 @@ export function createHelpers(o: {
         }
       },
       'helper.put'({ helper: x }: Params<'helper.put'>): Result<'helper.put'> {
-        const gone = x.projects?.find((id) => !o.project(id))
-        if (gone) throw new HostError('absent', `no project ${gone} on this host`)
-        const name = x.name.trim(),
-          others = all().filter((y) => y.id !== x.id)
-        // a chat and a card name it: two of one name would hide who spoke
-        if (others.some((y) => y.name.toLowerCase() === name.toLowerCase()))
-          throw new HostError('refused', `there is a bot named ${name} already`)
-        if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} bots`)
-        const body = JSON.stringify({ ...x, name: o.redact(name), prompt: o.redact(x.prompt.trim()) })
+        fitHelper(x, all(), o.project)
+        const body = JSON.stringify({ ...x, name: o.redact(x.name.trim()), prompt: o.redact(x.prompt.trim()) })
         db.query('INSERT INTO helpers (id, body) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET body = ?2').run(
           x.id,
           body,

@@ -16,7 +16,6 @@ import {
   linePick,
   noBuilder,
   type PlaceNote,
-  queueOf,
   rerank,
   type ProjectId,
   originKey,
@@ -721,7 +720,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const pick = p.agent ?? (p.model !== undefined ? builderAgent() : null) // the human's builder: over the kind's and the router's
         const key = p.key.toUpperCase(),
           before = p.before === null ? null : p.before?.toUpperCase()
-        const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
+        const queue = () => store.queueOf(proj.id)
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const out = await claimed(proj.id, key, p.hub !== undefined ? p.rid : undefined, async (fence) => {

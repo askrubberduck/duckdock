@@ -97,7 +97,7 @@ export function talkSays(
   queue: readonly string[],
   now: number,
   clean: <V>(v: V) => V,
-  calm = false,
+  calm: boolean,
 ): TalkSaid | null {
   const x = parsed(text, lineAnswer, clean),
     say = line(x?.say ?? '', SAY)

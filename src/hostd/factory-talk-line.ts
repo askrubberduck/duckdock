@@ -8,10 +8,8 @@ import {
   type Params,
   placeOf,
   type ProjectId,
-  queueOf,
   type Result,
 } from '../protocol.ts'
-import { backendOf } from './decide.ts'
 import { headOf } from './factory-policy-causes.ts'
 import { foremanModel } from './factory-policy-foreman.ts'
 import { TALK_SYSTEM, talkAsk, TALKED, type TalkTask, talkSays } from './factory-policy-talk.ts'
@@ -28,7 +26,7 @@ const bodyOf = (x: LineTalkRow): Body => (x.body ? (JSON.parse(x.body) as Body) 
 // The human's talk with the foreman about the whole line: one call without tools an answer. It moves nothing by itself:
 // hostd puts a queued task first on the human's order or button, and keeps an order for the foreman on their yes.
 export function createLineTalk(cx: Deps, mods: () => Ctx) {
-  const { config, halted, memory, sessions, settings, store } = cx
+  const { config, halted, memory, settings, store } = cx
   const flying = new Map<ProjectId, number>() // the question under way
 
   const view = (x: LineTalkRow): FactoryLineTalk => ({
@@ -65,7 +63,6 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
       })
       .sort((x, y) => +y.human - +x.human)
 
-  const queueNow = (project: ProjectId) => queueOf(store.queuedRanks(project), (x) => x.created_at).map((x) => x.key)
   const moneyOf = (project: ProjectId, cap: number | false | undefined, now: number) => {
     const usd = (n: number) => `$${n.toFixed(2)}`,
       week = store
@@ -76,15 +73,10 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
   }
 
   async function answer(project: ProjectId, id: number, asked: string, calm: boolean) {
-    const c = config(project),
-      model = foremanModel(c?.foreman)!,
-      now = Date.now()
-    const secrets = rowsOf(project)
-      .flatMap((r) => store.chatsOf(r))
-      .flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
-    const clean = <T>(v: T) => settings.redact(v, ...secrets)
+    const now = Date.now(),
+      clean = mods().cleaner(...rowsOf(project))
     const tasks = clean(tasksOf(project)),
-      queue = queueNow(project)
+      queue = store.queueOf(project).map((x) => x.key)
     const text = talkAsk(
       clean({
         tasks,
@@ -93,7 +85,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
           title: headOf(x),
           ts: x.ts,
         })),
-        money: moneyOf(project, c?.weekUsd, now),
+        money: moneyOf(project, config(project)?.weekUsd, now),
         halted: !!halted(project),
         notes: memory.list({ kind: 'foreman', id: project }).notes.filter((x) => noteHolds(x, now)),
         offers: [
@@ -110,10 +102,9 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         today: new Date(now).toLocaleDateString('sv'),
       }),
     )
-    const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman')).call(TALK_SYSTEM, text, [])
+    const out = await mods().askModel(project, 'factory: foreman', TALK_SYSTEM, text)
     if (cx.down) return
-    store.putCauseUsd(project, out.usd, Date.now()) // the foreman's, by the project
-    const x = talkSays(out.text, asked, tasks, queue, Date.now(), clean, calm)
+    const x = out && talkSays(out.text, asked, tasks, queue, Date.now(), clean, calm)
     if (!x) return store.setLineTalk(id, { state: 'failed' })
     const { first, say, ...rest } = x
     // the human's order, on the queue as it is now: hostd says how it went, the model never
@@ -123,7 +114,8 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
   }
 
   // The answer comes with the next read: the store's change tells the clients.
-  function put(p: Params<'factory.chat_ask'>, calm: boolean): Result<'factory.chat_ask'> {
+  // calm: the human's words move nothing, even an order: it is offered as a step.
+  function lineAsk(p: Params<'factory.chat_ask'>, { calm }: { calm: boolean }): Result<'factory.chat_ask'> {
     const text = settings.redact(p.text.trim())
     if (!text) throw new Error('say something to the foreman')
     if (!foremanModel(config(p.project)?.foreman)) throw new Error('the foreman is off in this project')
@@ -144,8 +136,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
   }
 
   return {
-    // calm: the human's words move nothing, even an order: it is offered as a step.
-    lineAsk: (p: Params<'factory.chat_ask'>, { calm }: { calm: boolean }) => put(p, calm),
+    lineAsk,
     api: {
       chat(p: Params<'factory.chat'>): Result<'factory.chat'> {
         const c = config(p.project)
@@ -156,7 +147,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
           maxUsd: c?.foreman?.maxUsd ?? FOREMAN_USD,
         }
       },
-      chat_ask: (p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> => put(p, false),
+      chat_ask: (p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> => lineAsk(p, { calm: false }),
       chat_do(p: Params<'factory.chat_do'>): Result<'factory.chat_do'> {
         const x = row(p.project, p.id),
           b = bodyOf(x)

@@ -94,12 +94,7 @@ export const sizeText = (notes: readonly Note[]) =>
 // Who left it and when, where and till when it holds.
 export const noteMeta = (x: Note, host: string) => {
   const p = x.project && state.hosts.find((h) => h.name === host)?.projects.find((y) => y.id === x.project)
-  return [
-    `${t(`notes.by.${x.by}`)}, ${dayText(x.at)}`,
-    p && t('notes.in', { project: p.name }),
-    x.until && t('notes.until', { day: dayText(x.until) }),
-    x.ends && t('notes.ends', { what: x.ends }),
-  ]
+  return [`${t(`notes.by.${x.by}`)}, ${dayText(x.at)}`, p && t('notes.in', { project: p.name }), termText('keep', x)]
     .filter(Boolean)
     .join(' · ')
 }

@@ -31,8 +31,6 @@ export interface Note {
   until?: number // it holds till then
   ends?: string // it holds till this happens, in words
   gone?: number
-  uses: number // how many times it was recalled
-  usedAt?: number
 }
 // What a writer gives. was: the note that this one replaces.
 export type NoteDraft = Pick<Note, 'kind' | 'text' | 'project' | 'until' | 'ends'> & { was?: number }

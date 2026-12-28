@@ -281,6 +281,16 @@ export type Ctx = Deps & {
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
   // factory-foreman.ts: whether its dollars of the day are used, with more, at a share of them.
   spent(project: ProjectId, more?: number, share?: number): boolean
+  // One call of the foreman's model, on its dollars of the day (share of them). null: no model, none left, no answer.
+  askModel(
+    project: ProjectId,
+    title: string,
+    system: string,
+    text: string,
+    share?: number,
+  ): Promise<{ text: string; usd: number } | null>
+  // Redacts, with the secrets of the runs' own chats: a value rotated since they started is still one to them.
+  cleaner(...rs: (ItemRow | RunRow | null)[]): <T>(v: T) => T
   // The human's words at a choice, for the foreman's memory; about: what they answer.
   keepWords(r: ItemRow, about: string, words: string): Promise<void>
   // factory-journal.ts: the journal, the week cap's count.

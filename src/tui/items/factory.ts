@@ -311,9 +311,7 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
       const f = c.x && foremanOf(c.x.i),
         held = c.x && heldBy(c.x),
         best = (held ?? f?.plain)?.answers.find((a) => a.best),
-        line = held
-          ? best && `${t('factory.feed.best')}: ${best.label}`
-          : f && (f.plain ? best && `${t('factory.feed.best')}: ${best.label}` : adviceLine(f))
+        line = held || f?.plain ? best && `${t('factory.feed.best')}: ${best.label}` : f && adviceLine(f)
       return [[c], ...(line ? [[[`     ${line}`, C.dim]] satisfies Seg[]] : [])]
     })
     const under = (title: string, xs: FeedRow[]): Seg[][] =>

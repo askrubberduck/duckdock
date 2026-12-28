@@ -102,7 +102,7 @@ export interface Advice {
   quotes: Quote[]
 }
 // What may go ahead with the human's answer to its question: an act that needs no words, and that a later one undoes.
-export const ANSWER_ACTS = [
+const ANSWER_ACTS = [
   'go',
   'defer',
   'research',

@@ -11,10 +11,9 @@ import {
   placeOf,
   type ProjectId,
   type Result,
-  RULE_REST,
   titleOf,
 } from '../protocol.ts'
-import { restsOf } from './factory-policy-foreman.ts'
+import { restsTill } from './factory-policy-foreman.ts'
 import { DAY } from './factory-policy.ts'
 import type { RuledRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -75,7 +74,7 @@ export function createDid(cx: Deps, mods: () => Ctx) {
           FOREMAN_KINDS.map((kind): [typeof kind, ForemanPast] => {
             const a = advised.find((x) => x.kind === kind),
               d = ruled.find((x) => x.kind === kind),
-              last = isRuled(kind) ? store.ruledLast(p.project, kind, RULE_REST.bad) : []
+              rests = isRuled(kind) && restsTill(store.ruledLast(p.project, kind), now)
             return [
               kind,
               {
@@ -84,7 +83,7 @@ export function createDid(cx: Deps, mods: () => Ctx) {
                 did: d?.n ?? 0,
                 helped: d?.good ?? 0,
                 undone: d?.undone ?? 0,
-                ...(restsOf(last, now) && { rests: last[0]!.done! + RULE_REST.days * DAY }),
+                ...(rests && { rests }),
               },
             ]
           }),
@@ -101,15 +100,11 @@ export function createDid(cx: Deps, mods: () => Ctx) {
           const text = p.text?.trim()
           if (!text) throw new Error('text is empty: it is the right answer')
           mods().correct(r, x.about ?? '', text)
-          store.ruledUndone(x.id)
           void mods().keepWords(r, x.about ?? '', text)
         } else if (undo === 'return') {
           transition(r, 'proposed', because('by', { by: HUMAN }), {}, { by: HUMAN })
-          store.ruledUndone(x.id)
-        } else {
-          await mods().act({ project: x.project, key: x.key, act: { do: 'stop' } })
-          store.ruledUndone(x.id)
-        }
+        } else await mods().act({ project: x.project, key: x.key, act: { do: 'stop' } })
+        store.ruledUndone(x.id)
         return {}
       },
     },

@@ -23,6 +23,7 @@ import {
   noteHolds,
   isOffLine,
   RULE_REST,
+  type RuledKind,
   titleOf,
   type Params,
   type ProjectId,
@@ -56,7 +57,7 @@ import {
   needsAsk,
   needsSay,
   mayRule,
-  restsOf,
+  restsTill,
   ruledWent,
   stopText,
 } from './factory-policy-foreman.ts'
@@ -83,7 +84,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
   const roles = createRoles(cx, mods),
-    scripts = createScriptFacts({ config, db: cx.db, logHere, settings, down: () => cx.down })
+    scripts = createScriptFacts(cx)
   // The human's words on r, for the foreman's next cases in the project; whether they are kept. about: what they answer: a
   // new answer takes the place of their earlier one. Not kept (too long to keep whole, a full memory): the log says why,
   // and the words still count here.
@@ -111,24 +112,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The human's own words at a choice: the foreman's model says whether they hold for other tasks, and hostd keeps them
   // as they are. A failed call or no dollars left: they are not kept.
   async function keepWords(r: ItemRow, about: string, words: string) {
-    const model = foremanModel(config(r.project)?.foreman),
-      clean = cleaner(r)
-    if (!model || !words || cx.down || spent(r.project)) return
-    const known = decisions(r.project)
-    const out = await backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
-      .call(
-        KEEP_SYSTEM,
-        keepsAsk({
-          ...clean({ ticket: r.prompt, about, words }),
-          known,
-          today: new Date().toLocaleDateString('sv'),
-        }),
-        [],
-      )
-      .catch(() => null)
-    if (!out || cx.down) return
-    store.putCauseUsd(r.project, out.usd, Date.now()) // the foreman's, by the project
-    const x = keepsSay(out.text, known, Date.now())
+    if (!words) return
+    const known = decisions(r.project),
+      told = cleaner(r)({ ticket: r.prompt, about, words })
+    const out = await askModel(
+      r.project,
+      'factory: foreman',
+      KEEP_SYSTEM,
+      keepsAsk({ ...told, known, today: new Date().toLocaleDateString('sv') }),
+    )
+    const x = out && keepsSay(out.text, known, Date.now())
     if (!x || !remember(r, about, words, x)) return
     const now = get(r.project, r.key) // it may be gone, or elsewhere, by now
     if (now) logHere(now, "the foreman remembers the human's words", { by: FOREMAN_BY }) // the screens read the memory again
@@ -154,9 +147,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const xs = actsOf(i, Date.now())
     return kind === 'question' && !xs.includes('answer') ? [...xs, 'answer'] : xs
   }
-  // Redacted, its chats' secrets too: a value rotated since they started is still one to them.
   // Several items' in one pass: a value may hold another.
-  const cleaner = (...rs: (ItemRow | null)[]) => {
+  const cleaner: Ctx['cleaner'] = (...rs) => {
     const sec = rs
       .flatMap((r) => (r ? store.chatsOf(r) : []))
       .flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
@@ -166,6 +158,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // leaves the rest to the work under way and to the human's own words.
   const spent = (project: ProjectId, more = 0, share = 1) =>
     store.adviceUsd(project, Date.now() - DAY) + more >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD) * share
+  async function askModel(project: ProjectId, title: string, system: string, text: string, share = 1) {
+    const model = foremanModel(config(project)?.foreman)
+    if (!model || cx.down || spent(project, 0, share)) return null
+    const out = await backendOf(model, mods().modelEnv(project, title))
+      .call(system, text, [])
+      .catch(() => null)
+    if (!out || cx.down) return null
+    store.putCauseUsd(project, out.usd, Date.now())
+    return out
+  }
   const shareOf = (n: Need, ask: string | null) => (n.kind === 'go' && !ask ? 0.5 : 1)
   // No answer: the human's word leaves the advice that they asked about as it was.
   const none = (a: AdviceRow, why: 'limit' | 'failed', usd = 0) => {
@@ -204,20 +206,17 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   const acting = new Set<string>()
   // The advices whose human said what to do (told): the act goes ahead as they said.
   const told = new Set<number>()
-  // The foreman's model leads r after a failed review: it picks the act that a rule takes.
-  const leadsOn = (project: ProjectId) => {
+  // The foreman's model leads after a failed review: it picks the act that a rule takes. A builder's question it answers
+  // by the human's own earlier words.
+  const leadsOn = (project: ProjectId, kind: 'review' | 'question') => {
     const f = config(project)?.foreman
-    return actsOn(f, 'review') && !!foremanModel(f)
+    return actsOn(f, kind) && !!foremanModel(f)
   }
+  const rests = (project: ProjectId, kind: RuledKind) => !!restsTill(store.ruledLast(project, kind), Date.now())
   // It reads the wait before a rule may act on it: no answer yet, but to the human's own words.
   const reads = (r: ItemRow, wait: string) => {
     const a = store.adviceOn(r)
     return a?.wait !== wait || (a.state === 'asked' && !a.ask)
-  }
-  // The foreman's model answers a builder's question by the human's own earlier words.
-  const answersOn = (project: ProjectId) => {
-    const f = config(project)?.foreman
-    return actsOn(f, 'question') && !!foremanModel(f)
   }
   // Whether r's stop, or its builder's question, is with the foreman now: it reads the case, or its act goes ahead. The
   // human owes nothing meanwhile.
@@ -230,12 +229,11 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return (
         !openDispute(r) // the human's first: it reads one stop at a time
         && !r.ask
-        && answersOn(r.project)
-        && !restsOf(store.ruledLast(r.project, 'question', RULE_REST.bad), Date.now())
+        && leadsOn(r.project, 'question')
+        && !rests(r.project, 'question')
         && reads(r, String(q.ts))
       )
-    if (!r.hold || !leadsBy(why).length || !leadsOn(r.project)) return false
-    if (restsOf(store.ruledLast(r.project, 'review', RULE_REST.bad), Date.now())) return false
+    if (!r.hold || !leadsBy(why).length || !leadsOn(r.project, 'review') || rests(r.project, 'review')) return false
     return reads(r, holdId(r)) // the wait's id, as waitsOf makes a park's
   }
   // Takes one of the kind's acts on r's stop by itself, where the human's level and hostd's facts allow it; else false,
@@ -254,7 +252,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       kind === 'dispute' || kind === 'fault'
         ? a
         : kind === 'review'
-          ? leadsOn(r.project) && (!a || a.state === 'asked')
+          ? leadsOn(r.project, 'review') && (!a || a.state === 'asked')
           : !proof
     )
       return false
@@ -263,7 +261,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     // the human's word lets the next one go
     const since = a && told.has(a.id) ? a.ts : (store.verdictsAfter(r, 0).at(-1)?.ts ?? 0)
     if (store.ruledOn(r).some((x) => x.kind === kind && x.result === 'failed' && x.ts >= since)) return false
-    const pick = kind !== 'dispute' && a?.state === 'ready' ? a.act : undefined
+    const pick = a?.state === 'ready' ? a.act : undefined
     // read anew at each call: the level, the halt and the week may have changed
     const may = (x: ItemRow, at: typeof stop) => {
       const c = config(x.project)
@@ -272,6 +270,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         || cx.down
         || halted(x.project)
         || !actsOn(c.foreman, kind)
+        || rests(x.project, kind)
         || (kind === 'twin' && !onLine(x.project, proof))
       )
         return null
@@ -280,8 +279,6 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         x,
         kind,
         store.ruledOn(x).map((y) => y.kind),
-        store.ruledLast(x.project, kind, RULE_REST.bad),
-        Date.now(),
         kind === 'fault' ? faultAct(x, open, !!passed(x)) : pick,
         !!a && told.has(a.id),
       )
@@ -314,7 +311,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
                       : kind === 'question'
                         ? askingOf(now.asking)!.question
                         : null,
-                  words: (kind !== 'twin' && pick && a?.note) || null,
+                  words: (pick && a?.note) || null,
                   proof: proof ? JSON.stringify(proof) : null,
                   stop: kind === 'fault' ? JSON.stringify(why) : null,
                 })),
@@ -424,11 +421,12 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       was = store.adviceBefore(a),
       vs = store.verdictsAfter(r, 0),
       thread = store.talkOf(r.project, r.key).filter((x) => x.run === r.run),
+      links = store.linksOf(r.project),
       others =
         n.kind === 'go'
-          ? store
-              .othersOf(r.project, r.key)
-              .filter((x) => !isOffLine(placeOf(x)))
+          ? links
+              .filter((x) => x.key !== r.key && !isOffLine(placeOf(x)))
+              .toSorted((x, y) => y.created_at - x.created_at) // the newest first
               .map((x) => ({ key: x.key, prompt: cleaner(r, get(r.project, x.key))(x.prompt) }))
           : [],
       // at the gate nothing was built: the ticket itself and the line's other tasks are what there is. Redacted whole: a
@@ -437,7 +435,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       // each task's text redacted whole, with its own chats' secrets, before its title is cut from it
       line = signalFacts({
         me: { key: r.key, dead: deadBlockerOf(whyOf(r.why)) },
-        tasks: store.linksOf(r.project).map((x) => {
+        tasks: links.map((x) => {
           const wipe = cleaner(r, get(r.project, x.key)),
             dead = deadBlockerOf(whyOf(x.why)) // a link made after its enqueue is in its park alone
           return {
@@ -459,7 +457,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       c = config(r.project),
       cap = c && limitsOf(r, c).maxUsd,
       open = all.includes('swap') && !(c && (await mods().canSwap(r, c))) ? all.filter((x) => x !== 'swap') : all,
-      leads = kind === 'review' && leadsOn(r.project) ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
+      leads =
+        kind === 'review' && leadsOn(r.project, 'review') ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
     const about: ForemanCase = {
       key: r.key,
       ticket: clean(r.prompt),
@@ -511,7 +510,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         // one of the answers offered is remembered already, at the call
         if (said.ok.settled && asked && !asked.answers?.some((x) => x.label === a.ask))
           remember(r, asked.question, a.ask!)
-        if (said.ok.told && kind === 'review' && leadsOn(r.project)) told.add(a.id)
+        if (said.ok.told && kind === 'review' && leadsOn(r.project, 'review')) told.add(a.id)
         return void store.setAdvice(a.id, {
           state: 'ready',
           act,
@@ -541,10 +540,10 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       failed = (verdictOf(r)?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text)
     // an act under way whose send failed parks the item again: its own catch settles it
     for (const x of acting.has(`${r.project}/${r.key}`) ? [] : store.ruledOn(r)) {
-      const went = x.result ? null : ruledWent(x, to, why, failed, leadsOn(r.project))
+      const went = x.result ? null : ruledWent(x, to, why, failed, leadsOn(r.project, 'review'))
       if (!went) continue
       store.ruledDone(x.id, went)
-      if (went === 'bad' && restsOf(store.ruledLast(r.project, x.kind, RULE_REST.bad), Date.now()))
+      if (went === 'bad' && rests(r.project, x.kind))
         logHere(
           r,
           `the foreman's rule for ${x.kind} rests for ${RULE_REST.days} days: ${RULE_REST.bad} times in a row it did not help`,
@@ -604,6 +603,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   return {
     specTicket,
     ownerNeeds,
+    askModel,
+    cleaner,
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
     foreman: look,
     leading,

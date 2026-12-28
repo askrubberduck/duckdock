@@ -10,7 +10,7 @@ import type { WsClient } from './app-types.ts'
 import { OwnWords } from './factory-foreman.tsx'
 import { Chev } from './ui/icons.tsx'
 
-export type DidRow = { p: Pick<ScreenProject, 'host' | 'id' | 'name'>; d: ForemanDid; pc?: string }
+type DidRow = { p: Pick<ScreenProject, 'host' | 'id' | 'name'>; d: ForemanDid; pc?: string }
 
 function DidCard({
   client,

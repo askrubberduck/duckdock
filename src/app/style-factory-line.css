@@ -74,10 +74,6 @@ button.tok {
   padding: var(--sp-4);
   overflow-wrap: anywhere;
 }
-.fac-did blockquote {
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border-strong);
-}
 /* the talk about the line: the foreman's words behind a rule, the question's field at the feed's foot */
 .fac-talk {
   display: flex;
@@ -159,6 +155,7 @@ button.tok {
   margin: var(--sp-2) 0 0;
 }
 /* the helpers' opinions over the buttons, where they are not of one mind; off: not the foreman's act */
+.fac-did blockquote,
 :is(.fac-q, .fac-foreman) blockquote[data-side] {
   padding-left: var(--sp-3);
   border-left: 2px solid var(--border-strong);

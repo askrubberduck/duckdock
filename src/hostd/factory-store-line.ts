@@ -9,6 +9,7 @@ import {
   type EndId,
   baseOf,
   placeOf,
+  queueOf,
   type Standing,
   type FactoryVerdict,
   type FactoryLogWhy,
@@ -167,20 +168,14 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ?1 AND key = ?2 AND run = ?3
         `)
         .get(project, key, run)?.spent,
-    // The project's other items, newest first (the gate's open tasks).
-    othersOf: (project: string, key: string) =>
-      raw
-        .query<Pick<ItemRow, 'key' | 'prompt'> & Stood, Bind>(`
-          SELECT key, prompt, ${STANDING} FROM factory_items
-          WHERE project = ? AND key != ?
-          ORDER BY created_at DESC
-        `)
-        .all(project, key),
     // The project's items with what holds each (the foreman's view of the line).
     linksOf: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'prompt' | 'reason' | 'why' | 'blocked' | 'blocked_by'> & Stood, Bind>(`
-          SELECT key, prompt, reason, why, blocked, blocked_by, ${STANDING} FROM factory_items
+        .query<
+          Pick<ItemRow, 'key' | 'prompt' | 'reason' | 'why' | 'blocked' | 'blocked_by' | 'created_at'> & Stood,
+          Bind
+        >(`
+          SELECT key, prompt, reason, why, blocked, blocked_by, created_at, ${STANDING} FROM factory_items
           WHERE project = ?
           ORDER BY created_at
         `)
@@ -199,13 +194,16 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND writes IS NOT NULL AND ${PLACE} IN (${PENDING})
         `)
         .all(project),
-    // The act rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
-    queuedRanks: (project: string) =>
-      raw
-        .query<Pick<ItemRow, 'key' | 'rank' | 'blocked' | 'created_at'> & Stood, Bind>(
-          `SELECT key, rank, ${STANDING}, blocked, created_at FROM factory_items WHERE project = ? AND ${PLACE} = 'queued'`,
-        )
-        .all(project),
+    // A project's queue, in its order, and a new place in it.
+    queueOf: (project: string) =>
+      queueOf(
+        raw
+          .query<Pick<ItemRow, 'key' | 'rank' | 'blocked' | 'created_at'> & Stood, Bind>(
+            `SELECT key, rank, ${STANDING}, blocked, created_at FROM factory_items WHERE project = ? AND ${PLACE} = 'queued'`,
+          )
+          .all(project),
+        (x) => x.created_at,
+      ),
     setRank: (project: string, key: string, rank: number) =>
       raw.query('UPDATE factory_items SET rank = ? WHERE project = ? AND key = ?').run(rank, project, key),
     queuedCount: (project: string) =>
