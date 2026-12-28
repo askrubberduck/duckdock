@@ -613,4 +613,4 @@ export const TodoList = ({ items }: { items: TodoItem[] }) => (
   </div>
 )
 
-export type Approve = (d: Answer, id: string) => void
+type Approve = (d: Answer, id: string) => void

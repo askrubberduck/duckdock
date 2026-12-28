@@ -74,4 +74,3 @@ export function createPool(o: {
     },
   }
 }
-export type Pool = ReturnType<typeof createPool>

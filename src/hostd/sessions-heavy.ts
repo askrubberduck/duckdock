@@ -50,7 +50,7 @@ const envThere = (env: Record<string, string>, clean: (x: string) => string) =>
     ),
   )
 // The project's word on a command: by all of it, else by the most of its first words.
-export const commandRule = <R>(rules: Record<string, R> | undefined, cmd: string): R | undefined =>
+const commandRule = <R>(rules: Record<string, R> | undefined, cmd: string): R | undefined =>
   Object.entries(rules ?? {})
     .filter(([k]) => cmd === k || cmd.startsWith(`${k} `))
     .sort(([a], [b]) => b.length - a.length)[0]?.[1]

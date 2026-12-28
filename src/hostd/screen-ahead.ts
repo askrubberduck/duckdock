@@ -114,7 +114,7 @@ type Layer = {
   scrollRects?: { rect: ScreenAhead['view']; type: string }[]
 }
 // The content as the helper page draws it: its layers in their order, each a PNG at its place.
-export interface Content {
+interface Content {
   width: number
   height: number
   back: string

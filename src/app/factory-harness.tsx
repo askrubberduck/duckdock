@@ -22,7 +22,7 @@ export const html = (e: ReactNode) => renderToStaticMarkup(e as ReactElement)
 export const label = (e: ReactElement<any>) => [e.props.children].flat()[0]
 
 // The Factory in a view (go switches it), and what extra renders beside it (the enqueue form); settled once.
-export type V = { el: ReactNode; extra: ReactNode; redraw: () => void }
+type V = { el: ReactNode; extra: ReactNode; redraw: () => void }
 export async function mount(
   client: never,
   o: {

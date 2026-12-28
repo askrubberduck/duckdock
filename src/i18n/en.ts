@@ -3445,7 +3445,6 @@ export const en = {
   'report.isolate': 'Click to isolate · click again to restore',
   'work.title': 'Work',
   'work.cmd': 'Work: tickets, workspaces and PRs on one board',
-  'work.waiting': 'waiting',
   'work.link': 'Work item {key}',
   'work.allHosts': 'all projects · all hosts',
   'work.back': 'Work',

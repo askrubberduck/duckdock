@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { ttlCache } from '../cache.ts'
 import { runFile, which } from './proc.ts'
 
-export const TOOLS = '$HOME/.duckdock-tools'
+const TOOLS = '$HOME/.duckdock-tools'
 export const TOOLS_PATH = `PATH="${TOOLS}/node_modules/.bin:$PATH"; export PATH`
 const MANAGERS = [
   ['bun.lock', 'bun', 'install --frozen-lockfile'],

@@ -64,7 +64,7 @@ const howBadge = (how: string) => <span className="badge how">{how}</span>
 const recBadge = () => <span className="badge">{t('ke.rec')}</span>
 
 // A group of rows under a header that folds it.
-export function Group({
+function Group({
   name,
   count,
   shown,

@@ -20,7 +20,7 @@ const MAX_NAMES = 4 << 20 // bytes of their names
 // Files that hold a secret by their name. One that HEAD has goes in as HEAD has it: the repository shows that already.
 const SECRET =
   /^(\.env(\..*)?|.*\.env|\.envrc|\.npmrc|\.pypirc|\.netrc|\.git-credentials|credentials.*\.json|.*\.tfvars|.*\.tfstate.*|.*\.(pem|key|p8|p12|pfx|jks|keystore)|id_(rsa|ed25519).*)$/i
-export const secret = (path: string) =>
+const secret = (path: string) =>
   SECRET.test(basename(path)) || /(^|\/)(\.(aws|ssh)\/|\.docker\/config\.json$|\.kube\/config$)/i.test(path)
 // What the project's setup installs from: another one of them runs setup again.
 const LOCKS =

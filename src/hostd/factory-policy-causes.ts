@@ -8,9 +8,9 @@ import { acceptanceOf } from '../tickets-shared.ts'
 import { cut, data, gist } from './factory-policy.ts'
 import type { CauseRow, FailureRow } from './factory-store.ts'
 
-export const CAUSE_TASKS = 2, // so many tasks failed for one cause: the human is asked
-  CAUSE_TRAIL = 40, // past tasks drawn before the fix, and after it
-  CAUSE_KNOWN = 60 // causes that the model may pick from: the last to fail, and each with a task made against it
+const CAUSE_TASKS = 2, // so many tasks failed for one cause: the human is asked
+  CAUSE_TRAIL = 40 // past tasks drawn before the fix, and after it
+export const CAUSE_KNOWN = 60 // causes that the model may pick from: the last to fail, and each with a task made against it
 const NAME = 80,
   WHAT = 200,
   QUOTE = 600,
@@ -98,7 +98,7 @@ export function namesSaid(
   })
 }
 
-export type Fix = Pick<FactoryCause, 'question' | 'form' | 'change' | 'task'>
+type Fix = Pick<FactoryCause, 'question' | 'form' | 'change' | 'task'>
 type Fail = { title: string; what: string; quote: string }
 export const fixAsk = (o: {
   name: string

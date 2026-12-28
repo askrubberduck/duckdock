@@ -17,7 +17,7 @@ import type { Client } from './types.ts'
 
 export { MAIN } from '../serve/serve-fixture.ts'
 // The client under test: its host's name for the store, and how to take it down and back.
-export interface Under {
+interface Under {
   name: string
   host: string
   client: Client

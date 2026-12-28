@@ -150,7 +150,7 @@ const autoHosts = (others: HostState[], now: BoxesNow = {}) =>
 // that the chat has already, unless its host is before 0.16.0 or fixed. fixed: an automation's, whose pool is for sandboxes.
 // others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
 // choice that the row makes.
-export type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
+type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
 export function boxOptions({
   source,
   others,

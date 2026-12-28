@@ -70,7 +70,7 @@ export const seats = (n: number) => ({
 // The line's constants as a test sets them (no setting has them): hostd runs in this process and reads
 // FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH at each use. A class's values merge over the built-in one's. The test
 // that tunes puts them back as it ends (cleanup too, for a tune outside a test).
-export type Tune = {
+type Tune = {
   retries?: number
   stallTurns?: number
   classes?: typeof FACTORY_CLASSES

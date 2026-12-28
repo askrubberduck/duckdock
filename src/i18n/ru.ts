@@ -3459,7 +3459,6 @@ export const ru: Record<keyof typeof en, string> = {
   'report.isolate': 'Нажмите, чтобы выделить · ещё раз — вернуть все',
   'work.title': 'Работа',
   'work.cmd': 'Работа: тикеты, воркспейсы и PR на одной доске',
-  'work.waiting': 'ждут',
   'work.link': 'Задача {key}',
   'work.allHosts': 'все проекты · все хосты',
   'work.back': 'Работа',

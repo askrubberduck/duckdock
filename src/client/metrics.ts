@@ -106,7 +106,7 @@ export function useMetrics(client: Pick<Client, 'call'>, hosts: string[], open: 
 }
 
 // k of n's Wilson 95% interval, "21–100%"; none: "".
-export function interval(k: number, n: number) {
+function interval(k: number, n: number) {
   if (!n) return ''
   const [lo, hi] = wilson(k, n)
   return `${Math.round(lo * 100)}–${Math.round(hi * 100)}%`

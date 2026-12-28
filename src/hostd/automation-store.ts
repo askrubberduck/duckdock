@@ -41,7 +41,7 @@ type Row = {
 export type RunPatch = Partial<
   Pick<Row, 'state' | 'skip' | 'note' | 'session' | 'workspace' | 'ticket' | 'started' | 'ended' | 'began' | 'head'>
 >
-export type Kept = { spec: Automation; since: number }
+type Kept = { spec: Automation; since: number }
 
 const ACTIVE = sqlIn(RUN_ACTIVE),
   RAN = sqlIn(RUN_RAN)

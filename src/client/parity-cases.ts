@@ -20,7 +20,7 @@ import {
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 
-export interface Side {
+interface Side {
   call<M extends Method>(m: M, p: Params<M>): Promise<Result<M>>
   repo(): Promise<string> // a git repo with a commit, not yet a project
   folder(): Promise<{ path: string; repos: string[] }> // a plain folder with two git repos in it, no projects yet

@@ -20,7 +20,7 @@ export const NET_ADD = [
 ]
 
 // reach: a sandbox goes to public addresses alone.
-export type Reach = 'all' | 'public'
+type Reach = 'all' | 'public'
 // The addresses of a name that it may go to. It connects to one of these, never to the name: a name whose answer changes
 // in between gets nowhere else.
 async function allowed(host: string, reach: Reach): Promise<LookupAddress[]> {

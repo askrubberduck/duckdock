@@ -9,7 +9,7 @@ import { type Client, msg } from './types.ts'
 
 type Call = Client['call']
 
-export const acpOf = (host: string): [AcpId, AgentSettings][] =>
+const acpOf = (host: string): [AcpId, AgentSettings][] =>
   Object.entries(scope.read('hosts').by[host]?.reads.settings?.v?.host.agents ?? {}).flatMap(([a, x]) =>
     isAcpId(a) && x ? [[a, x]] : [],
   )

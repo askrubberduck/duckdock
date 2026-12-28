@@ -100,7 +100,7 @@ export function Accounts({
   )
 }
 
-export function AccountRow({
+function AccountRow({
   e,
   now = Date.now(),
   toHost,

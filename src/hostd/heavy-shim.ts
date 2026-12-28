@@ -57,7 +57,7 @@ exec ${quote(exe)} "$@"
 const SHELLS = ['zsh', 'bash', 'sh', 'dash', 'ksh']
 
 // had: what is no part of a command line, by its digest
-export type Shim = { dir: string; envFile: string; had: string; shell?: string }
+type Shim = { dir: string; envFile: string; had: string; shell?: string }
 // at: the dir of this chat's; file: its token's; env: its agent's. What env has, and what the shell's profile adds, is
 // no part of a command line: it goes nowhere (heavy-had.ts).
 export function makeShim(at: string, file: string, env: Record<string, string | undefined>): Shim {

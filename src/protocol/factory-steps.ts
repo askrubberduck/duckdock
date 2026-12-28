@@ -515,7 +515,7 @@ export interface Went {
   checkFailed: boolean
 }
 // The mark and the outcome of each step of line, for an item that stands there.
-export function marksOf(
+function marksOf(
   line: readonly Pick<StepRow, 'id'>[],
   i: Standing,
   f: Pick<LineFacts, 'about'> & Went,
