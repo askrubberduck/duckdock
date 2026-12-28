@@ -40,7 +40,14 @@ export const BOX_PARAMS = {
     env: z.record(z.string(), z.string()),
     merged: bool.optional(), // its stderr is its stdout
   }),
-  'heavy.end': P({ ...token, id: chars(1, 100), code: z.number().int(), ms: z.number().min(0) }),
+  // cpu: the processor time that it and its children took, ms
+  'heavy.end': P({
+    ...token,
+    id: chars(1, 100),
+    code: z.number().int(),
+    ms: z.number().min(0),
+    cpu: z.number().min(0).optional(),
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 // The first line of a stream to the host that runs the commands (hostd/box-serve.ts): what the chat's host asks. The

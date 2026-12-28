@@ -363,6 +363,11 @@ test.skipIf(!docker)(
         err: expect.stringMatching(/^duckdock: pytest -q ran on mac, \d+ s\nerr\n$/),
         code: 0,
       })
+      // The break: a host gives out more cores than it has, for no run was measured.
+      const db = new Database(join(server.home, 'state.db'))
+      const took = db.query('SELECT DISTINCT host FROM heavy_runs WHERE cores > 0 ORDER BY host').values().flat()
+      db.close()
+      expect(took).toEqual(['', mac.id])
       writeFileSync(join(w.dir, 'code'), '3\n')
       const red = { ...home, code: 3 }
       expect(await shell(cmd)).toEqual(red) // a failure there is tried here

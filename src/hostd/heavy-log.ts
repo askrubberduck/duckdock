@@ -16,7 +16,8 @@ const LESS = 0.8 // it goes there only for a clear gain
 const GAIN_MS = 10_000
 
 // host: the machine it ran on, '' here. crowd: how busy that was as it began: 1 up to a load of one for each core.
-// changed: whether the workspace's files changed meanwhile; null: not looked at.
+// changed: whether the workspace's files changed meanwhile; null: not looked at. cores: used on average; memory: its
+// peak in bytes; null: not known. Here a program has no cgroup of its own, so nothing tells its memory.
 export type Row = {
   host: string
   session: string
@@ -24,6 +25,8 @@ export type Row = {
   code: number
   crowd: number
   changed: 0 | 1 | null
+  cores: number | null
+  memory: number | null
   at: number
 }
 
@@ -79,13 +82,15 @@ export function heavyTables(db: Database) {
       ms INTEGER NOT NULL,
       code INTEGER NOT NULL,
       crowd REAL NOT NULL,
-      changed INTEGER
+      changed INTEGER,
+      cores REAL,
+      memory INTEGER
     )`,
   )
   db.run('CREATE INDEX IF NOT EXISTS heavy_runs_cmd ON heavy_runs(project, cmd, id)')
 }
 
-export type HeavyRun = Pick<Row, 'ms' | 'code' | 'crowd'> & {
+export type HeavyRun = Pick<Row, 'ms' | 'code' | 'crowd' | 'cores' | 'memory'> & {
   project: ProjectId
   session: SessionId
   cmd: string
@@ -99,7 +104,7 @@ export function heavyLog(db: Database) {
     rows: (p: ProjectId, cmd: string) =>
       db
         .query<Row, [string, string]>(
-          'SELECT host, session, ms, code, crowd, changed, at FROM heavy_runs WHERE project = ? AND cmd = ? ORDER BY id DESC LIMIT 60',
+          'SELECT host, session, ms, code, crowd, changed, cores, memory, at FROM heavy_runs WHERE project = ? AND cmd = ? ORDER BY id DESC LIMIT 60',
         )
         .all(p, cmd),
     put(r: HeavyRun) {
@@ -107,8 +112,11 @@ export function heavyLog(db: Database) {
         changed = r.changed === null ? null : Number(r.changed)
       db.run('DELETE FROM heavy_runs WHERE at < ?', [now - KEEP])
       db.run(
-        'INSERT INTO heavy_runs (project, session, cmd, class, host, at, ms, code, crowd, changed) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [r.project, r.session, r.cmd, r.cls, r.host, now, Math.round(r.ms), r.code, r.crowd, changed],
+        'INSERT INTO heavy_runs (project, session, cmd, class, host, at, ms, code, crowd, changed, cores, memory) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [
+          ...[r.project, r.session, r.cmd, r.cls, r.host, now, Math.round(r.ms), r.code, r.crowd, changed],
+          ...[r.cores, r.memory],
+        ],
       )
     },
   }

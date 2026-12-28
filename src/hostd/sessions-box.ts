@@ -30,6 +30,7 @@ import { quote } from '../shell-words.ts'
 import { type BoxAt, type BoxPort, boxPort, boxState } from './box-ask.ts'
 import { type BoxExec, sha } from './box-docker.ts'
 import { hasTree, locksOf, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
+import type { BoxUse } from './box-use.ts'
 import { readsOnly } from './db.ts'
 import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
 import { TOOLS_PATH, autoSetup } from './heavy-setup.ts'
@@ -207,7 +208,7 @@ export type QuickRun = {
   signal: AbortSignal
 }
 // ms: with the files. out, err: what it wrote, in files on this host.
-export type QuickEnd = { code: number; ms: number; out: string; err?: string }
+export type QuickEnd = { code: number; ms: number; out: string; err?: string; use?: BoxUse }
 // A command in an automation's container: with env, within ms.
 export type InBox = (command: string, ms: number, env: Record<string, string>) => Promise<BoxExec>
 
@@ -558,7 +559,11 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
           return file
         }
         const out = await get('out')
-        return { code: r.code, ms: Date.now() - began, out, ...(!x.merged && { err: await get('err') }) }
+        return {
+          ...{ code: r.code, ms: Date.now() - began, out },
+          ...(!x.merged && { err: await get('err') }),
+          ...(r.use && { use: r.use }),
+        }
       } catch (err) {
         for (const f of files) rmSync(f, { force: true })
         const why = isKind(err, 'disconnected')

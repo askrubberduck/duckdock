@@ -71,6 +71,7 @@ export async function heavy([file, dir, program, name, ...args]: string[]) {
   for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(s, () => p.kill('SIGTERM'))
   await p.exited
   const code = p.exitCode ?? 128 + (constants.signals[p.signalCode as NodeJS.Signals] ?? 0)
-  await call('heavy.end', { token, id: r.id, code, ms: Date.now() - began }).catch(() => {})
+  const cpu = Number(p.resourceUsage()?.cpuTime.total ?? 0) / 1000 // it counts the children that ended before it
+  await call('heavy.end', { token, id: r.id, code, ms: Date.now() - began, cpu }).catch(() => {})
   end(code)
 }
