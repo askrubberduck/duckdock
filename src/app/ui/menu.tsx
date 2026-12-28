@@ -125,15 +125,32 @@ export function Popover({
   const [prev] = useState(() => globalThis.document?.activeElement as HTMLElement | null) // no document: a server render (tests)
   const shut = useRef(close)
   shut.current = close
-  // placed on every render (its content may change its size), measured offscreen: hidden would not take focus
-  useLayoutEffect(() => {
-    const el = ref.current!,
-      at = typeof anchor === 'function' ? anchor(el) : anchor
+  const live = useRef({ anchor, side, stretch })
+  live.current = { anchor, side, stretch }
+  const position = () => {
+    const el = ref.current
+    if (!el) return
+    const { anchor: an, side: s, stretch: st } = live.current
+    const at = typeof an === 'function' ? an(el) : an
     const a = at instanceof DOMRect ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 }
     el.style.left = '-9999px'
-    if (stretch) el.style.width = `${stretchW(a.width, window)}px`
-    placePop(el, a, side, window)
-  })
+    if (st) el.style.width = `${stretchW(a.width, window)}px`
+    placePop(el, a, s, window)
+  }
+  // placed on every render (its content may change its size), measured offscreen: hidden would not take focus
+  useLayoutEffect(position)
+  // re-place when the viewport or soft keyboard moves the anchor or changes the frame
+  useEffect(() => {
+    const vv = globalThis.visualViewport
+    addEventListener('resize', position)
+    vv?.addEventListener('resize', position)
+    vv?.addEventListener('scroll', position)
+    return () => {
+      removeEventListener('resize', position)
+      vv?.removeEventListener('resize', position)
+      vv?.removeEventListener('scroll', position)
+    }
+  }, [])
   // the entrance, once placed: from the side it went; reduced motion, a fade alone
   useLayoutEffect(() => {
     const el = ref.current!,
@@ -198,7 +215,7 @@ export function Menu({
   foot,
   head,
 }: {
-  anchor: Anchor
+  anchor: Anchor | ((el: HTMLElement) => Anchor)
   items: MenuItems
   close: () => void
   back?: () => void
@@ -420,31 +437,34 @@ export function MenuButton({
   foot?: string
   head?: Head
 }) {
-  const [at, setAt] = useState<DOMRect | null>(null),
+  const btn = useRef<HTMLButtonElement>(null),
+    at = useRef<DOMRect | null>(null)
+  const [open, setOpen] = useState(false),
     [byKey, setByKey] = useState(false)
   return (
     <>
       <button
+        ref={btn}
         type="button"
         className={className}
         title={title ?? label}
         aria-label={label}
         disabled={disabled}
         aria-haspopup="menu"
-        aria-expanded={!!at}
+        aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()} // focus stays put; the menu returns it there
         onClick={(e) => (
           setByKey(e.detail === 0),
-          at ? setAt(null) : (onOpen?.(), setAt(e.currentTarget.getBoundingClientRect()))
+          open ? setOpen(false) : (onOpen?.(), (at.current = e.currentTarget.getBoundingClientRect()), setOpen(true))
         )}
       >
         {children}
       </button>
-      {at && (
+      {open && (
         <Menu
-          anchor={at}
+          anchor={() => btn.current?.getBoundingClientRect() ?? at.current!}
           items={items()}
-          close={() => setAt(null)}
+          close={() => setOpen(false)}
           first={first && byKey}
           right={right}
           foot={foot}

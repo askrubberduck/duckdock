@@ -282,7 +282,9 @@ export function Board({
         )}
       </>
     ) : (
-      <h1 className="title">{f.k === 'hidden' ? t('board.hidden') : pname}</h1>
+      <h1 className={`title trunc${f.k === 'all' ? ' feed-dup' : ''}`}>
+        {f.k === 'hidden' ? t('board.hidden') : pname}
+      </h1>
     )
   const field = useFeedField({
     box,
