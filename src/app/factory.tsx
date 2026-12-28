@@ -85,6 +85,7 @@ import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
+import { ForemanMemory } from './notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
 
@@ -1045,6 +1046,16 @@ export function Factory({
               open: setOpen,
               queueAll: ({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys)),
               now: Date.now(),
+              memory: projects.map((p) => (
+                <ForemanMemory
+                  key={`${p.host}/${p.id}`}
+                  client={client}
+                  p={p}
+                  again={String(Math.max(0, ...toks.filter((x) => x.p === p).map((x) => x.i.updatedAt)))}
+                  name={projects.length > 1 ? where(p) || p.name : undefined}
+                  openChat={openChat}
+                />
+              )),
             })
           ) : fv === 'floor' ? (
             floor({

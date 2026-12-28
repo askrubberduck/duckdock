@@ -3,9 +3,9 @@ import { fitNote, HostError, type Note, noteHolds, type NoteOwner, notesChars } 
 import type { Handlers } from './index.ts'
 
 type NoteHandlers = Pick<Handlers, `notes.${string}` & keyof Handlers>
-export function createNotes(): NoteHandlers {
-  const kept = new Map<string, Note[]>()
-  let ids = 0
+export function createNotes(seed: Record<string, Note[]> = {}): NoteHandlers {
+  const kept = new Map(Object.entries(seed))
+  let ids = Math.max(0, ...[...kept.values()].flat().map((x) => x.id))
   const of = (host: string, w: NoteOwner) => {
     const k = `${host}/${w.kind}/${w.id}`
     if (!kept.has(k)) kept.set(k, [])

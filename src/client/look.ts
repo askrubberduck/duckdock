@@ -576,7 +576,18 @@ export const kilobytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(
     n && Math.max(0.1, n / 1024),
   )
+export const countText = (n: number) => new Intl.NumberFormat(locale()).format(n)
 export const dateText = (ts: number) => fmt({}, ts)
+// A day in words: December 21, and the year when it is far.
+export const dayText = (ts: number) =>
+  fmt(
+    {
+      day: 'numeric',
+      month: 'long',
+      ...(Math.abs(ts - Date.now()) > 300 * DAY && { year: 'numeric' }),
+    },
+    ts,
+  )
 // Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
 export function fmtTime(ts: number, now = Date.now()) {
   const time = clock(ts)

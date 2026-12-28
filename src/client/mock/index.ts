@@ -21,7 +21,7 @@ import { builderOf, HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } fr
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
-import { createAutomations } from './automations.ts'
+import { createAutomations, seedNotes } from './automations.ts'
 import { createBots } from './bots.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
@@ -209,7 +209,7 @@ export function createMockClient(
     ...kits,
     ...automations,
     ...createBots(deps),
-    ...createNotes(),
+    ...createNotes(demo ? seedNotes() : undefined),
   }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
