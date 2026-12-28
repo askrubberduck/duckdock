@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test'
 test.each([
   ['open', ['https://example.com'], 'not in a duckdock chat'],
   ['hook', ['/nonexistent'], 'input of an unknown shape'],
+  ['heavy', ['/nonexistent'], ''], // the wrapper runs the program itself
 ])('host build runs `%s`', (cmd, args, said) => {
   const r = Bun.spawnSync([process.execPath, `${import.meta.dir}/entry.ts`, cmd, ...args], { stdin: new Blob(['x']) })
   const err = r.stderr.toString()

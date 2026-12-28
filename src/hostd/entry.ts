@@ -21,6 +21,9 @@ switch (cmd) {
   case 'open': // a chat's BROWSER, set by hostd (sessions-agent.ts)
     await (await import('../mcp-open.ts')).open(rest)
     break
+  case 'heavy': // a heavy program of a chat, through the wrapper on its PATH (heavy-shim.ts)
+    await (await import('../mcp-heavy.ts')).heavy(rest)
+    break
   case 'serve':
     if (rest[0] === '--remote') await (await import('../serve/remote.ts')).main()
     else if (rest[0] === '--rtc') await (await import('../serve/rtc.ts')).main(rest.slice(1))
@@ -34,7 +37,7 @@ switch (cmd) {
 }
 function usage(): never {
   console.error(
-    'usage: duckdock [hostd [--bridge] | mcp | hook | open | serve --remote | remote | --version] (host build)',
+    'usage: duckdock [hostd [--bridge] | mcp | hook | open | heavy | serve --remote | remote | --version] (host build)',
   )
   process.exit(2)
 }
