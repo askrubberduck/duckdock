@@ -3,16 +3,7 @@ import { join } from 'node:path'
 
 import { moduleOf } from '../adapters/index.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import {
-  agentSwitchCheck,
-  boxCheck,
-  boxSet,
-  keepWarmCheck,
-  permissionCheck,
-  planning,
-  planPicks,
-  traitsOf,
-} from '../agents.ts'
+import { agentSwitchCheck, boxSet, keepWarmCheck, permissionCheck, planning, planPicks, traitsOf } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   READ_DENIED_TOOLS,
@@ -623,7 +614,6 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
     }
     if (p.box !== undefined) {
       if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
-      boxCheck(s.agent, p.box)
       const opts = db.sessionOpts(s.id),
         had = mods().boxWay(s)
       if (boxSet(p.box)) opts.box = p.box
@@ -650,7 +640,6 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
       Object.assign(opts, plans)
       if (!traitsOf(to).keepWarm) delete opts.keepWarm
-      if (!traitsOf(to).longMcp) delete opts.box // as boxCheck: the chat shows where its commands run
     }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)

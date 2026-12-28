@@ -66,7 +66,8 @@ export interface AgentTraits {
   // config under the XDG config home); dir: a dir of its own under $HOME instead. Each part's folder in it; null: a kit
   // puts no file there (its instructions still reach the chats).
   kit: { dir?: string; config?: string; skills: string; agents?: string; commands?: string } | null
-  // Its MCP client waits at least MCP_CALL_SEC for a call of duckdock's server, so session_wait is listed for it: claude's
+  // Its MCP client waits at least MCP_CALL_SEC for a call of duckdock's server, so session_wait is listed for it and box_run holds its
+  // call: claude's
   // has no limit of its own, codex's tool_timeout_sec is set (adapters). false: it gives up sooner.
   longMcp: boolean
   // With the host's codexServer on, its chats of one binary and env share one process (AdapterStart.shared): their env
@@ -460,16 +461,10 @@ export const keepWarmCheck = (a: AgentId, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
   if (p.keepWarm && !traitsOf(a).keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
-// Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
 type AnyBox = { host?: unknown; sandbox?: boolean; pool?: boolean; auto?: unknown }
 export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.pool || box?.auto) // {}: as ever
 // A new chat's while its host is in a pool: only for a chat that the human starts without a choice.
-export const boxDefault = (a: AgentId, pool: boolean | undefined): BoxChoice | undefined =>
-  traitsOf(a).longMcp && pool ? { pool: true } : undefined
-export const boxCheck = (a: AgentId, box: AnyBox | undefined) => {
-  if (boxSet(box) && !traitsOf(a).longMcp)
-    throw new HostError('refused', `${a} runs its commands on the chat's host alone`)
-}
+export const boxDefault = (pool: boolean | undefined): BoxChoice | undefined => (pool ? { pool: true } : undefined)
 
 // session.compact's note (hostd and the mock): only for an agent whose compaction takes one.
 export const compactCheck = (a: AgentId, p: { note?: string }) => {

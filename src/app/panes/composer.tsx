@@ -235,7 +235,6 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           <BoxChip
             call={call}
             source={at.host.name}
-            agent={pickSel.agent}
             pick={m.box}
             set={a.setBox}
           />

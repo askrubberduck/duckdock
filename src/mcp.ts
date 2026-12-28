@@ -88,28 +88,37 @@ const boxText = (r: Result<'box.run'>) =>
     ? 'The container is still being prepared, and the command did not run. Call again with the same command.'
     : r.state === 'waiting'
       ? 'Other commands hold this container or every place on that host, and the command did not run. Call again later.'
-      : !('host' in r)
-        ? 'Stopped before the command ran.'
-        : [
-            boxHead(r),
-            ...(r.taken
-              ? [
-                  `Copied into the workspace: ${r.taken.slice(0, 50).join(', ')}${r.taken.length > 50 ? ` and ${r.taken.length - 50} more` : ''}`,
-                ]
-              : []),
-            ...(r.refused ? [`Not copied: ${r.refused.join('; ')}`] : []),
-            ...(r.held ? [`Not there as they are here, for their names say a secret: ${r.held.join(', ')}`] : []),
-            ...(r.anew
-              ? [
-                  `This sandbox is a new one: the last one is lost. It has what the commands changed there, but for ignored files${r.anew.missed ? ' and those named below' : ''}.`,
-                ]
-              : []),
-            ...(r.output || r.anew?.missed ? [BOX_DATA] : []),
-            ...(r.anew?.missed
-              ? [`Lost with the last sandbox: ${r.anew.missed.map((x) => JSON.stringify(x.slice(0, 200))).join(', ')}`]
-              : []),
-            r.output || 'No output.',
-          ].join('\n')
+      : r.state === 'running'
+        ? 'The command still runs. Call again with the same input: the call gives its answer, and does not start it again.'
+        : !('host' in r)
+          ? 'Stopped before the command ran.'
+          : [
+              boxHead(r),
+              ...(r.ago === undefined
+                ? []
+                : [
+                    `This is the answer to your earlier call: the command began ${Math.round(r.ago / 1000)} s ago and did not run again. Call once more to run it anew.`,
+                  ]),
+              ...(r.taken
+                ? [
+                    `Copied into the workspace: ${r.taken.slice(0, 50).join(', ')}${r.taken.length > 50 ? ` and ${r.taken.length - 50} more` : ''}`,
+                  ]
+                : []),
+              ...(r.refused ? [`Not copied: ${r.refused.join('; ')}`] : []),
+              ...(r.held ? [`Not there as they are here, for their names say a secret: ${r.held.join(', ')}`] : []),
+              ...(r.anew
+                ? [
+                    `This sandbox is a new one: the last one is lost. It has what the commands changed there, but for ignored files${r.anew.missed ? ' and those named below' : ''}.`,
+                  ]
+                : []),
+              ...(r.output || r.anew?.missed ? [BOX_DATA] : []),
+              ...(r.anew?.missed
+                ? [
+                    `Lost with the last sandbox: ${r.anew.missed.map((x) => JSON.stringify(x.slice(0, 200))).join(', ')}`,
+                  ]
+                : []),
+              r.output || 'No output.',
+            ].join('\n')
 
 // One tool of the server: all of it in one place. `for`: whose chat is offered it (a line's chat gets no chat tools but
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait), box: only while
@@ -423,7 +432,7 @@ const TOOLS = [
     args: PARAMS['box.run'].omit(noToken),
     send: withToken,
     text: boxText,
-    isError: (r) => r.state !== 'preparing' && r.state !== 'waiting' && r.code !== 0, // as a shell's
+    isError: (r) => r.state !== 'preparing' && r.state !== 'waiting' && r.state !== 'running' && r.code !== 0, // as a shell's
   }),
   tool({
     name: 'screen_look',

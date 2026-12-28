@@ -2,7 +2,6 @@
 // Where a chat runs its commands: the chip in the composer's foot, a new chat's and an open one's, and its menu.
 import { useState } from 'react'
 
-import { traitsOf } from '../agents.ts'
 import {
   boxDown,
   boxesNow,
@@ -14,11 +13,10 @@ import {
   type BoxesNow,
   type BoxPick,
 } from '../client/box.ts'
-import { agentName } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentId, Session } from '../protocol.ts'
+import type { Session } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -62,7 +60,7 @@ export function boxItems(
       label: x.host,
       glyph: <Icon name="server" />,
       ...(x.host === source && !form && { aside: t('box.m.this') }),
-      note: x.note,
+      note: x.note && <span className="mi-wrap">{x.note}</span>,
       checked: x.on,
       disabled: x.off || busy,
       act: () => set(x.pick),
@@ -82,7 +80,6 @@ export function boxItems(
 export function BoxChip({
   call,
   source,
-  agent,
   pick,
   set,
   busy,
@@ -91,7 +88,6 @@ export function BoxChip({
 }: {
   call: Client['call']
   source: string // the chat's host
-  agent: AgentId
   pick: BoxPick
   set: (p: BoxPick) => void
   busy?: BoxPick // being chosen
@@ -101,22 +97,14 @@ export function BoxChip({
 }) {
   const [now, setNow] = useState<BoxesNow>({})
   if (!form && !lab('boxes') && !pick.to && !pick.sandbox && !pick.pool) return null
-  const can = traitsOf(agent).longMcp,
-    shown = can ? (busy ?? pick) : {}
+  const shown = busy ?? pick
   const { to, sandbox } = shown,
     name = boxPickName(shown, source)
   const down = boxDown(shown, state.hosts, now)
   return (
     <MenuButton
       className={`btn ghost sm perm-chip box-chip${down ? ' warn' : ''}`}
-      title={
-        can
-          ? down
-            ? t('box.chipDown', { host: boxPickName({ to }, source) })
-            : `${t('box.chip')}: ${name}`
-          : t('box.chipNo', { agent: agentName(agent) })
-      }
-      disabled={!can}
+      title={down ? t('box.chipDown', { host: boxPickName({ to }, source) }) : `${t('box.chip')}: ${name}`}
       onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
       items={() =>
         boxItems({ source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form }, set)
@@ -167,7 +155,6 @@ export function useChatBox(call: Client['call'], host: string, s: Session) {
       <BoxChip
         call={call}
         source={host}
-        agent={s.agent}
         pick={pick}
         set={set}
         busy={mine && !mine.err ? mine.pick : undefined}

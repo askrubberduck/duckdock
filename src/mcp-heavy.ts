@@ -59,7 +59,7 @@ export async function heavy([file, dir, program, name, ...args]: string[]) {
   }
   const PATH = (process.env.PATH ?? '')
     .split(':')
-    .filter((x) => x !== dir)
+    .filter((x) => x !== dir && !x.endsWith('.heavy/bin'))
     .join(':')
   const began = Date.now()
   const p = Bun.spawn([program!, ...args], {

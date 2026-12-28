@@ -161,7 +161,7 @@ export const byScripts = (place: AutomationPlace['kind'], x: ExecForm) =>
 // A container gets the files that git sees, so only a repository's commands go into one, and a chat's need an agent that
 // can call it. The form keeps the pick meanwhile.
 export const canBox = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot'>) =>
-  placeOf(f) === 'repo' && (f.act === 'run' || (f.act === 'chat' && traitsOf(f.slot.agent).longMcp))
+  placeOf(f) === 'repo' && (f.act === 'run' || f.act === 'chat')
 export const boxOf = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot' | 'box'>): BoxPick =>
   canBox(f) ? f.box : {}
 // Whether an edit leaves alone where the commands run, and for which hosts and places.
