@@ -17,7 +17,7 @@ import { bool, groupId, intRange, isStr, machineId, peerHost, rule, str } from '
 
 const TABLE = { error: 'a table' }
 // A uuid that the client mints: it names a folder too (<home>/auto/<id>).
-const automationId = rule<string>(
+export const automationId = rule<string>(
   'an automation id',
   (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v),
 ).brand<'AutomationId'>()

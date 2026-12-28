@@ -27,6 +27,7 @@ import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
+import { createNotes } from './notes.ts'
 import { mockScreen } from './screens.ts'
 import { HOME, mockLimits, seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
@@ -208,6 +209,7 @@ export function createMockClient(
     ...kits,
     ...automations,
     ...createBots(deps),
+    ...createNotes(),
   }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said

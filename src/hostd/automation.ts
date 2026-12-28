@@ -200,6 +200,7 @@ export function createAutomations(
     // ponytail: a command under way goes on without hostd, as a factory check does (one in a sandbox stops); its run
     // reads unknown after.
     stop: () => void (down = true),
+    has: (id: Automation['id']) => !!specOf(id),
     // Off or on: the human's word for the host holds as long as the automation is here.
     boxHosts: () => specs().flatMap((a) => boxOf(a.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.
