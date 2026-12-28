@@ -21,6 +21,7 @@ export const BOX_PARAMS = {
   'box.pool': P({
     set: P({
       by: chars(1, 100),
+      name: chars(1, 255).optional(), // by's machine, as the human knows it
       hosts: z.array(poolHost).max(200).optional(), // none: by gives no list any more
       away: z.array(chars(1, 255)).max(200).optional(),
     }).optional(),

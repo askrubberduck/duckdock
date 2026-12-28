@@ -2144,6 +2144,9 @@ export const en = {
   'pool.col.in': 'In the pool',
   'pool.cmds': '{n} command|{n} commands',
   'pool.hint': 'The hosts run commands of all chats together. A command goes where it ends first.',
+  'pool.by': 'Pool list from {name} · {when} · {hosts}',
+  'pool.byHint':
+    'These hosts run commands here. If you remove the list, their commands stop. If that computer still uses duckdock, it gives the list again within a day. A list that nobody renews for 30 days ends by itself.',
   'pool.cli.usage': 'usage: duckdock pool explain "<command>"  (run it in the folder of a project)',
   'pool.cli.home': "{cmd}: runs on the chat's host. The pool takes only known tests and checks.",
   'pool.cli.need': '{cmd}: needs {size}',

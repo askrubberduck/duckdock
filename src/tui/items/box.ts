@@ -11,6 +11,7 @@ import {
   engineDown,
   engineName,
   isBoxAt,
+  poolGiver,
   poolRuns,
   poolRunText,
   poolSize,
@@ -193,6 +194,15 @@ export function hostBoxItems(
       run: () =>
         ask(`${t('box.revoke')}: ${x.name}?\n${t('box.fromHint')}`, () =>
           call(host, 'box.revoke', { machine: x.machine }),
+        ),
+    })),
+    ...(l.pool?.by ?? []).map((x): Item => ({
+      id: `box/by/${x.by}`,
+      left: poolGiver(x),
+      right: t('common.remove'),
+      run: () =>
+        ask(`${t('common.remove')}: ${poolGiver(x)}?\n${t('pool.byHint')}`, () =>
+          call(host, 'box.pool', { set: { by: x.by } }),
         ),
     })),
   ]

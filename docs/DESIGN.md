@@ -998,7 +998,7 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   browser, the idle time, and the project profiles with their size.
 - Containers: the switch, then, while it is on, the pool: a line with what is free in all, and a table of the hosts. A
   row has the state, the free cores and memory, the commands as "2 · ~2 more", and the switch that gives the host to the
-  pool. An open row has the commands that run there, the engine's state, Apple's containers on a Mac that can run them,
+  pool. An open row has the commands that run there, who gave the host a list of the pool, each with a button to remove it, the engine's state, Apple's containers on a Mac that can run them,
   the limits, the containers there and the hosts whose chats run commands on it.
 - A command that waits for a place adds the reason to the chat's turn line: "bun run check waits for a place: it needs 6
   cores, 5 free".

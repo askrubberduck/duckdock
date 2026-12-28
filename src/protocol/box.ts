@@ -52,6 +52,8 @@ export type BoxRow = {
   cpu: number
   rss: number
 }
+// Who gave this host a list of the pool's others, and when it last did. by: its id (box.pool). hosts: how many are in it.
+export type PoolGiver = { by: string; name: string; at: number; hosts: number }
 // A host as the others name it, its Docker and its containers. from: the hosts whose chats may run commands here.
 export type BoxList = {
   machine: MachineId
@@ -62,9 +64,9 @@ export type BoxList = {
   boxes: BoxRow[]
   auto?: true // its chats can be on «Auto»; absent: a hostd before 0.15.0
   // The other hosts of the pool, none while it is off. give: this one takes the pool's commands. Absent: before 0.16.0.
-  // room, runs: while it is on: what this host has for one more command, and the pool's that run here. more: how many
+  // by: who let them in. room, runs: while it is on: what this host has for one more command, and the pool's that run here. more: how many
   // usual ones fit beside them; absent: none ran since hostd's start.
-  pool?: { hosts: PeerHost[]; give: boolean; room?: PoolRoom; runs?: PoolRun[]; more?: number }
+  pool?: { hosts: PeerHost[]; by?: PoolGiver[]; give: boolean; room?: PoolRoom; runs?: PoolRun[]; more?: number }
 }
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this

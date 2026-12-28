@@ -2,7 +2,7 @@
 // Settings › Containers, a host's row: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
-import { BOX_LIMITS, boxKey, boxLook, boxName, endBox, engineDown, engineName } from '../client/box.ts'
+import { BOX_LIMITS, boxKey, boxLook, boxName, endBox, engineDown, engineName, poolGiver } from '../client/box.ts'
 import { useHostLoad } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -147,7 +147,7 @@ export function BoxesPage({ client, h, install }: Props) {
           )}
         </fieldset>
       </Sec>
-      {l && !!(l.boxes.length || l.from.length) && (
+      {l && !!(l.boxes.length || l.from.length || l.pool?.by?.length) && (
         <Sec
           id="boxes-now"
           title={t('box.now')}
@@ -206,6 +206,24 @@ export function BoxesPage({ client, h, install }: Props) {
                   onClick={() => void ends.go(() => client.call(h.name, 'box.revoke', { machine: x.machine }))}
                 >
                   {t('box.revoke')}
+                </button>
+              </Row>
+            ))}
+          {!isRemote
+            && l.pool?.by?.map((x) => (
+              <Row
+                key={x.by}
+                id={`pool-by-${x.by}`}
+                title={poolGiver(x)}
+                desc={t('pool.byHint')}
+              >
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={ends.busy || !h.connected}
+                  onClick={() => void ends.go(() => client.call(h.name, 'box.pool', { set: { by: x.by } }))}
+                >
+                  {t('common.remove')}
                 </button>
               </Row>
             ))}
