@@ -48,6 +48,7 @@ import {
 } from './factory-policy-merge.ts'
 import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { routeFrom } from './factory-policy-router.ts'
+import { signalFacts } from './factory-policy-signals.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
 import {
   checkCriteria,
@@ -960,6 +961,33 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
 })
 
 // A wrong count asks the human about a task that is under way, never asks again, or hides that a fix did not help.
+// The foreman tells the human what a dropped task holds: a task named in error is one that they drop in error.
+describe('the line around a task', () => {
+  const task = (key: string, place: Place, ...blockedBy: string[]) => ({ key, title: key, place, why: null, blockedBy })
+  const around = [
+    { ...task('DONE', 'dropped'), done: true },
+    task('ROOT', 'closed'),
+    task('GONE', 'dropped', 'ROOT', 'DONE'),
+    task('ME', 'hold', 'GONE', 'DONE'),
+    task('NEXT', 'queued', 'ME', 'LAST'),
+    task('LAST', 'queued', 'NEXT'),
+    task('LEFT', 'dropped', 'GONE'),
+    task('CLEARED', 'build'),
+  ]
+  test.each<[string, string | null, string[]]>([
+    [
+      'parked for a dropped blocker: all behind it, through a cycle too, and none that left the line or cleared',
+      'GONE',
+      [
+        'This task waits on "GONE", which left the line unfinished (dropped). That task itself waited on "ROOT", which left the line too. The same cause holds "NEXT", "LAST".',
+        'These tasks on the line wait for this one: "NEXT", "LAST".',
+      ],
+    ],
+    ['stopped for another reason: no cause', null, ['These tasks on the line wait for this one: "NEXT", "LAST".']],
+  ])('%s', (_, dead, facts) => {
+    expect(signalFacts({ me: { key: 'ME', dead }, tasks: around }).map((x) => x.text)).toEqual(facts)
+  })
+})
 describe('repeated causes', () => {
   const f = (key: string, ts: number) => ({ key, ts })
   test('which failures count: since the no, since the last fix landed or left, none while it is under way', () => {

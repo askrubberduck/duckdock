@@ -175,6 +175,15 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           ORDER BY created_at DESC
         `)
         .all(project, key),
+    // The project's items with what holds each (the foreman's view of the line).
+    linksOf: (project: string) =>
+      raw
+        .query<Pick<ItemRow, 'key' | 'prompt' | 'reason' | 'why' | 'blocked' | 'blocked_by'> & Stood, Bind>(`
+          SELECT key, prompt, reason, why, blocked, blocked_by, ${STANDING} FROM factory_items
+          WHERE project = ?
+          ORDER BY created_at
+        `)
+        .all(project),
     onLine: (project: string) =>
       raw
         .query<Pick<ItemRow, 'key' | 'prompt'> & Stood, Bind>(`
