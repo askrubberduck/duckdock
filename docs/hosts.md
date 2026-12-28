@@ -294,9 +294,9 @@ The GitHub login (app or TUI, above) runs this command:
 gh auth login --web --git-protocol https --hostname github.com
 ```
 
-1. gh asks *Authenticate Git with your GitHub credentials?* Answer **Y**. Git then uses gh as its credential helper for
+1. gh asks _Authenticate Git with your GitHub credentials?_ Answer **Y**. Git then uses gh as its credential helper for
    `https://github.com`. Plain `git push` over HTTPS then works for agents and scripts.
-2. gh prints a one-time code and *Press Enter to open https://github.com/login/device in your browser...* Press Enter.
+2. gh prints a one-time code and _Press Enter to open https://github.com/login/device in your browser..._ Press Enter.
 3. Enter the code on the device page that opens.
 
 After the login, Settings › Git shows gh's account. If you answered n in step 1, run `gh auth setup-git` on the host
@@ -311,7 +311,7 @@ duckdock reads the login state with `gh auth status --json`. If gh is too old fo
 ### b) An SSH key on the host, for `git@github.com:` remotes
 
 If the key has an empty passphrase, agents can use it unattended. Anyone with access to the host's account can use it
-too.
+  too.
 
 Generate a key on the host, not on your machine. Then add its public half to GitHub:
 

@@ -9,11 +9,18 @@ import type { BoxSettings, MachineId, PeerHost } from '../settings-schema.ts'
 export const BOX_IMAGE = 'node:26.13.0-trixie'
 
 // What a host's Docker can do. gvisor: it runs commands, but no sandbox: the runtime that isolates is not there; docker:
-// no Docker, or it does not answer (error says why).
-export type BoxEngineState = { state: 'ready' | 'gvisor' | 'docker'; version?: string; error?: string }
+// no Docker, or it does not answer (error says why). kind: Apple's container in Docker's place. apple: whether it is
+// installed; absent: this host cannot run it, or a hostd before 0.16.0.
+export type BoxEngineState = {
+  state: 'ready' | 'gvisor' | 'docker'
+  version?: string
+  error?: string
+  kind?: 'apple'
+  apple?: boolean
+}
 
 // HostSettings.box's values where the human set none: three quarters of Docker's memory (GB), all its cores but one.
-type BoxLimits = Required<Omit<BoxSettings, 'auto'>>
+type BoxLimits = Required<Omit<BoxSettings, 'auto' | 'apple'>>
 export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; cpus: number }): BoxLimits => ({
   memory: s?.memory ?? Math.max(1, Math.floor(docker.memory * 0.75)),
   cpus: s?.cpus ?? Math.max(1, docker.cpus - 1),

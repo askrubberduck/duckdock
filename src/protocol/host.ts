@@ -208,7 +208,7 @@ export const TERMINAL_MS = 30 * 60_000 // a terminal run's hold on its host's qu
 export type HostOp = {
   key: string
   kind: 'install' | 'update' | 'kit'
-  tool?: Tool | 'gvisor' | AcpId // gvisor: the sandboxes' (install-cmd.ts)
+  tool?: Tool | 'gvisor' | 'apple-container' | AcpId // the containers' (install-cmd.ts)
   kit?: string
   state: 'queued' | 'running' | 'terminal' | 'ok' | 'failed' | 'missing' | 'password'
   code?: number

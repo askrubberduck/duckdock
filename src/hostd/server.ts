@@ -9,6 +9,7 @@ import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { remoteBin } from '../client/hosts.ts'
 import { routeOf } from '../client/route.ts'
+import { isEngineTool } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
@@ -61,6 +62,7 @@ import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createBotMail } from './bot-mail.ts'
+import { appleThere } from './box-apple.ts'
 import { boxDocker } from './box-docker.ts'
 import { createBoxes } from './boxes.ts'
 import { createCheckpoints } from './checkpoints.ts'
@@ -487,13 +489,14 @@ export async function startServer(
     env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
     status: async (t) => {
       if (isAcpId(t)) return findAcp(home, settings.get({}).host, t, true)
+      if (t === 'apple-container') return appleThere(home) ? { path: 'container', version: null } : null
       if (t !== 'gvisor') return (await findTools(settings.get({}).host, true))[t]
       const s = await boxDocker({ id: 'none', pulls: true }).state()
       return s.state === 'ready' ? { path: 'docker', version: s.version ?? null } : null
     },
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
-    tag: async (t) => (t === 'gvisor' ? 'latest' : (await tagOf(t)).channel),
+    tag: async (t) => (isEngineTool(t) ? 'latest' : (await tagOf(t)).channel),
     acp: acp.plan,
   })
   const markets = createMarketplaces({

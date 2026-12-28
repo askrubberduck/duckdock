@@ -9,6 +9,8 @@ import {
   boxName,
   boxOptions,
   endBox,
+  engineDown,
+  engineName,
   isBoxAt,
   putAuto,
 } from '../../client/box.ts'
@@ -97,7 +99,7 @@ export function hostBoxItems(
   const put = (box: object) => call(host, 'settings.setHost', { patch: { box } }).then(() => reread(host))
   const ask = (text: string, act: () => Promise<unknown>) =>
     setPop((m) => ({ k: 'choose', at: Date.now(), text, up: m ?? undefined, opts: { y: act } }))
-  const flag = (k: 'battery' | 'network', def: boolean): Item[] => {
+  const flag = (k: 'apple' | 'battery' | 'network', def: boolean): Item[] => {
     const on = own?.[k] ?? def
     return [
       {
@@ -111,31 +113,34 @@ export function hostBoxItems(
     ]
   }
   // Its install, through its whole run: a failed one opens its log (retry, terminal).
-  const gvisor = (): Item => {
-    const x = installOf(installKey(host, 'gvisor')),
+  const putIn = (tool: Installable, left: string, act: string, hint: string): Item => {
+    const x = installOf(installKey(host, tool)),
       going = x && x.code === undefined
     return {
-      id: 'box/gvisor',
-      left: t('box.gvisor'),
-      right: going ? t('install.installing') : x ? t('install.showLog') : t('box.install'),
-      fg: C.warn,
-      ...(going
-        ? { keep: true }
-        : {
-            run: x ? x.show : () => ask(`${t('box.install')}?\n${t('box.gvisorHint')}`, () => install(host, 'gvisor')),
-          }),
+      id: `box/${tool}`,
+      left,
+      right: going ? t('install.installing') : x ? t('install.showLog') : act,
+      ...(going ? { keep: true } : { run: x ? x.show : () => ask(`${act}?\n${hint}`, () => install(host, tool)) }),
     }
   }
   const e = l.engine
   return [
     ...(e.state === 'ready'
-      ? wrapped('box/engine', [t('box.ready'), e.version && `Docker ${e.version}`].filter(Boolean).join(' · '))
+      ? wrapped('box/engine', engineName(e))
       : e.state === 'docker'
         ? [
-            ...wrapped('box/engine', t('box.docker', { host, error: e.error ?? '' }), '', { fg: C.err }),
-            ...wrapped('box/docker', t('box.dockerHint')),
+            ...wrapped('box/engine', engineDown(e, host).why, '', { fg: C.err }),
+            ...wrapped('box/docker', engineDown(e, host).hint),
           ]
-        : [gvisor()]),
+        : [{ ...putIn('gvisor', t('box.gvisor'), t('box.install'), t('box.gvisorHint')), fg: C.warn }]),
+    ...(e.apple === undefined
+      ? []
+      : e.apple
+        ? flag('apple', true)
+        : [
+            putIn('apple-container', t('box.f.apple'), t('box.appleInstall'), t('box.f.appleHint')),
+            ...wrapped('box/apple', t('box.f.appleHint'), '  '),
+          ]),
     ...(l.auto
       ? [
           {

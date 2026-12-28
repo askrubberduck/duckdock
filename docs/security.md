@@ -169,7 +169,7 @@ the host and the sandbox for each chat and each automation.
 See [Commands in a container](containers.md) for how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
-Each container (`src/hostd/box-docker.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
+Each container (`src/hostd/box-docker.ts`, `src/hostd/box-apple.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
 
 - It has no root, no capability, no mount, no Docker socket and no variable of either host.
 - It has no network of the executor's. A relay in a container beside it passes each connection and each name to the
@@ -183,7 +183,8 @@ Each container (`src/hostd/box-docker.ts`, `src/hostd/box-files.ts`, `src/hostd/
 
 A sandbox, for code that you do not trust:
 
-- It runs under gVisor on Linux. On a Mac and in Docker Desktop, it runs in Docker's VM.
+- It runs under gVisor on Linux. On a Mac and in Docker Desktop, it runs in Docker's VM. With Apple's containers it has a
+  VM of its own.
 - The source connects it to public addresses only. Private, link-local, metadata and tailnet ranges are closed, and so
   are the source's own addresses and its IPv6 network. The source decides this, not the executor.
 - Each sandbox has a network of its own with the relay. It reaches no other container.
@@ -194,6 +195,16 @@ A container outside a sandbox:
 - A command in it reaches what the source reaches: the private network and the servers on `localhost`.
 - The `.env` files of the project go in. They lie on the executor's disk until the container goes.
 - `box_run` asks in an `ask` chat, as a command on the host does. A chat that only reads cannot run it.
+
+Apple's containers on a Mac (`src/hostd/box-apple.ts`):
+
+- Each container has its own VM and kernel, in a sandbox and outside one. The VM has no network device.
+- The relay runs in the same VM, as its root. The commands run as another user with no capability. The relay's files are
+  in a folder that only root can open.
+- Apple's `container` has no switch against new privileges. duckdock takes the setuid and setgid bits from the image's
+  files instead.
+- Code that becomes root in its VM can take over the relay. It gains no address: the source still decides what the relay
+  can reach.
 
 Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
 
@@ -428,6 +439,7 @@ An agent's output is untrusted.
   duckdock asks the public npm registry by the package's name. It offers one only if the registry's package is the
   installed one: the same version is there, with the same repository or description.
 - duckdock checks these downloads against a checksum: `gh`, `glab`, gVisor, the sync agent and a kit's binaries.
+- Apple's `container` comes from Homebrew, with its checksum. The program itself downloads the Linux kernel of its VMs.
 - The catalog of agents is the public ACP registry, read over HTTPS. An entry may name a program and its arguments, but
   no secret of the host and no path outside its own folder. An archive must match the entry's checksum, if it has one.
   duckdock marks an entry without one before you install it. Its updates come the same way, by the auto-update rule too.

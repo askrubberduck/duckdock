@@ -2,7 +2,17 @@
 // Settings › Containers, a host's row: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
-import { autoHint, BOX_LIMITS, boxKey, boxLook, boxName, endBox, putAuto } from '../client/box.ts'
+import {
+  autoHint,
+  BOX_LIMITS,
+  boxKey,
+  boxLook,
+  boxName,
+  endBox,
+  engineDown,
+  engineName,
+  putAuto,
+} from '../client/box.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -23,14 +33,14 @@ function Engine({ e, host, install }: { e: BoxList['engine']; host: string; inst
     <div className="hrow gap-2">
       <span className="grow">
         {e.state === 'ready' ? (
-          <span className="ok">{[t('box.ready'), e.version && `Docker ${e.version}`].filter(Boolean).join(' · ')}</span>
+          <span className="ok">{engineName(e)}</span>
         ) : (
           <>
             <span className={e.state === 'gvisor' ? 'warn' : 'err'}>
-              {e.state === 'gvisor' ? t('box.gvisor') : t('box.docker', { host, error: e.error ?? '' })}
+              {e.state === 'gvisor' ? t('box.gvisor') : engineDown(e, host).why}
             </span>
             <br />
-            <small className="muted">{t(e.state === 'gvisor' ? 'box.gvisorHint' : 'box.dockerHint')}</small>
+            <small className="muted">{e.state === 'gvisor' ? t('box.gvisorHint') : engineDown(e, host).hint}</small>
           </>
         )}
       </span>
@@ -80,6 +90,29 @@ export function BoxesPage({ client, h, install }: Props) {
                 host={h.name}
                 install={install}
               />
+              {l.engine.apple !== undefined && (
+                <Row
+                  id="box-apple"
+                  title={t('box.f.apple')}
+                  desc={t('box.f.appleHint')}
+                >
+                  {l.engine.apple ? (
+                    <Switch
+                      name="boxApple"
+                      aria-label={t('box.f.apple')}
+                      checked={hs?.box?.apple ?? true}
+                      onChange={(x) => void put({ apple: x.target.checked ? null : false })}
+                    />
+                  ) : (
+                    <InstallButton
+                      host={h.name}
+                      tool="apple-container"
+                      label={t('box.appleInstall')}
+                      install={install}
+                    />
+                  )}
+                </Row>
+              )}
               {l.auto && !isRemote && (
                 <Row
                   id="box-auto"

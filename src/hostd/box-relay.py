@@ -60,8 +60,9 @@ async def beat():
 def rules(text, *a): subprocess.run(['iptables-restore', *a], input=text.encode(), check=True, stdout=2)
 TO = f'-j DNAT --to-destination {ME}:{PORT}'
 async def ports(s):
-    l = [int(p) for p in json.loads(await s.r.read(-1))]; frame(s.id, FIN); streams.pop(s.id, None)
+    l = [int(p) for p in json.loads(await s.r.read(-1))]
     if not BARE and not GUEST: rules('*nat\n:DUCKDOCK - [0:0]\n' + ''.join(f'-A DUCKDOCK -p tcp --dport {p} {TO}\n' for p in l) + 'COMMIT\n', '--noflush')
+    frame(s.id, FIN); streams.pop(s.id, None) # the source's command waits for this: the rules are there
 
 names, ips, made = {}, {}, 0
 BASE, SIZE = int(ipaddress.ip_address(sub(1, 1) if GUEST else '198.18.0.1')), 766 if GUEST else 131000

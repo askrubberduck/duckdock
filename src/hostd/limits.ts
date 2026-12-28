@@ -49,6 +49,7 @@ export const limits = {
   boxRetryMs: 1000, // a host's first wait to call again one that it runs commands for (box-link.ts); it doubles up to 30 s
   boxTickMs: 60_000, // how often the containers are looked at (box-host.ts); read at start
   boxIdleMs: 15 * 60_000, // one without a command so long stops
+  boxIdleVmMs: 60_000, // the same for one that is a VM: it holds its memory until then (box-apple.ts)
   boxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
   boxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)

@@ -2076,6 +2076,12 @@ export const en = {
   'box.docker': 'Docker does not work on {host}. {error}',
   'box.dockerHint': 'Install Docker on this host and start it.',
   'box.install': 'Install gVisor',
+  'box.f.apple': "Apple's containers",
+  'box.f.appleHint':
+    'A VM for each container. An idle one holds no memory of the Mac. Off: Docker. A switch deletes the containers here.',
+  'box.appleDown': "Apple's containers do not work on {host}. {error}",
+  'box.appleDownHint': 'Turn them off to use Docker.',
+  'box.appleInstall': "Install Apple's container",
   'box.f.memory': 'Memory',
   'box.f.memoryHint': 'The limit of one container.',
   'box.f.cpus': 'Cores',
