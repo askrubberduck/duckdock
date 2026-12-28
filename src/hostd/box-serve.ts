@@ -10,11 +10,13 @@ import { type BoxAsk, boxAsk } from '../params-box-schema.ts'
 import { type BoxEngineState, HostError, type PoolRoom } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { BoxExec, BoxNeed } from './box-engine.ts'
-import type { BoxHost, Owner } from './box-host.ts'
-import { imageBytes } from './image-pull.ts'
+import { type BoxHost, OWN, type Owner } from './box-host.ts'
+import { NET_BASE, buildNet } from './box-net.ts'
+import { imageBytes, inPublic, pullImage } from './image-pull.ts'
 import { type End, taker, toFile } from './splice.ts'
 
 const text = new TextEncoder()
+const PULL_MS = 20_000 // for a registry's first word: a firewall may hold it
 
 // The answers of each op.
 export type Answers = {
@@ -67,6 +69,28 @@ export function createBoxServe(o: {
       await rm(file, { force: true })
     }
   }
+  // What e lacks for image. An image of a public registry comes by this host's own internet, for it may be far faster
+  // than the source's: with no login of this host's, and never one that its Docker has. If that fails, the source brings it.
+  async function lacks(e: Cx['e'], image: string, cut: AbortSignal) {
+    const need = await e.need(image),
+      which = need === 'base' ? NET_BASE : image
+    // layer-…: an image that a chat's host made here, and in no registry (sessions-box.ts)
+    if (!need || need === 'net' || which.startsWith('layer-') || !inPublic(which)) return need
+    const ctl = new AbortController(),
+      late = setTimeout(() => ctl.abort(), PULL_MS)
+    try {
+      const { parts, bytes } = await pullImage(which, await e.arch(), AbortSignal.any([cut, ctl.signal]))
+      clearTimeout(late)
+      await e.load(which, parts, taker(bytes()).take)
+    } catch {
+      cut.throwIfAborted()
+      return need
+    } finally {
+      clearTimeout(late)
+      ctl.abort()
+    }
+    return e.need(image)
+  }
   const ok = async (p: Promise<unknown>) => (await p, {})
   const network = async (sandbox: boolean) => !sandbox || (await allow()).network
   const answers: { [O in Op]: (a: Ask<O>, x: Cx) => Answers[O] | Promise<Answers[O]> } = {
@@ -85,9 +109,9 @@ export function createBoxServe(o: {
     },
     room: () => o.boxes.room(),
     load: ({ image, parts }, { e, take }) => ok(e.load(image, parts, take)),
-    async create({ name, image, dir, work }, { owner, e }) {
+    async create({ name, image, dir, work }, { owner, e, cut }) {
       const { sandbox } = check(owner, name)
-      const need = await e.need(image)
+      const need = owner === OWN ? await e.need(image) : await lacks(e, image, cut)
       if (need) return { need, arch: await e.arch() }
       await e.create(name, image, await allow(), { dir, sandbox, ...(work && { work }) })
       return {}
@@ -129,11 +153,12 @@ export function createBoxServe(o: {
         ).catch(fail)
       }),
     async net({ name }, { owner, e, raw }) {
-      if (!(await network(check(owner, name).sandbox)))
+      const { sandbox, build } = check(owner, name)
+      if (!(await network(sandbox)))
         throw new HostError('refused', 'the human of that host gives its sandboxes no internet')
-      return raw((s) => e.net(name, s))
+      return raw((s) => e.net(name, build && owner !== OWN ? buildNet(s) : s))
     },
-    netImage: (_, { e, raw }) => raw((s) => e.netImage(s)),
+    netImage: (_, { owner, e, raw }) => raw((s) => e.netImage(owner === OWN ? s : buildNet(s))),
   }
   return async function serve(owner: Owner, s: End) {
     const say = (m: object) => s.write(text.encode(rpcLine({ id: 1, ...m })))
