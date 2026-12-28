@@ -517,6 +517,8 @@ export function Chat({
   const isFresh = (seq: number) =>
     initSeq.current !== null && seq > initSeq.current && (pendingBase.current === null || seq <= pendingBase.current)
 
+  // a send goes to the end from wherever the human had scrolled, a queued one too
+  useLayoutEffect(() => void (pendingSend && setStuck(true)), [!!pendingSend])
   useLayoutEffect(() => {
     const c = el.current
     if (!c) return
