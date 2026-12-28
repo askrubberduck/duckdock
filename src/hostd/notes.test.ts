@@ -49,6 +49,32 @@ test('a memory loses nothing in silence: a full one refuses, an edit and a forgo
   })
 })
 
+// Else a helper works in a project that the human never gave it, or its memory outlives it or goes with an edit.
+test('a helper is the human’s: its projects are the ones they named, and its memory follows it', async () => {
+  const s = await start(await temp()),
+    c = await client(s.path)
+  const { id: project } = await c.call<Project>('project.add', { path: await repo() })
+  const x = { name: 'Editor', prompt: 'Write the notes.', agent: 'claude', permission: 'ask' }
+  const editor = { ...x, id: crypto.randomUUID(), projects: [project], kinds: ['gate'], maxUsd: 2 },
+    owner = { kind: 'helper', id: editor.id }
+  const list = async () => (await c.call<Result<'helper.list'>>('helper.list')).helpers
+  await expect(c.call('notes.list', { owner })).rejects.toMatchObject({ kind: 'absent' })
+  await c.call('helper.put', { helper: editor })
+  await c.call('notes.put', { owner, note: { kind: 'order', text: 'Short notes' } })
+  const next = { ...editor, prompt: 'Write the notes in two languages.' }
+  await c.call('helper.put', { helper: next })
+  expect(await list()).toEqual([next as never])
+  expect((await c.call<Result<'notes.list'>>('notes.list', { owner })).notes).toHaveLength(1)
+  const same = { ...x, id: crypto.randomUUID(), name: ' editor ' }
+  await expect(c.call('helper.put', { helper: same })).rejects.toMatchObject({ kind: 'refused' })
+  const lost = { ...x, id: crypto.randomUUID(), name: 'Other', projects: ['no-such'] }
+  await expect(c.call('helper.put', { helper: lost })).rejects.toMatchObject({ kind: 'absent' })
+  await c.call('project.remove', { id: project })
+  expect((await list())[0]!.projects).toEqual([]) // nowhere, not everywhere
+  await c.call('helper.remove', { id: editor.id })
+  await expect(c.call('notes.list', { owner })).rejects.toMatchObject({ kind: 'absent' })
+})
+
 test("an agent's note is an observation: no standing order, no secret, no other owner's, and it ends when it must", () => {
   let now = 1_000 * DAY,
     here = true

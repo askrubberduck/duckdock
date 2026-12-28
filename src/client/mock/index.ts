@@ -24,6 +24,7 @@ import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
 import { createBots } from './bots.ts'
 import { createFactory } from './factory.ts'
+import { createHelpers } from './helpers.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
@@ -209,6 +210,7 @@ export function createMockClient(
     ...kits,
     ...automations,
     ...createBots(deps),
+    ...createHelpers(deps),
     ...createNotes(demo ? seedNotes() : undefined),
   }
 

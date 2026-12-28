@@ -279,7 +279,11 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
   see all of it before you turn it on. A hub's member takes automations only from its hub.
 - A paired device can run an automation or turn it on or off. It cannot change what an automation does,
-  or what an automation or the foreman remembers. One thing it can add: your words to the foreman or in an act on a task.
+  or what an automation, a helper or the foreman remembers. One thing it can add: your words to the
+  foreman or in an act on a task.
+- A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
+  you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
+  the archive on another host brings the helpers too. Nothing runs in its name yet.
 - Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.

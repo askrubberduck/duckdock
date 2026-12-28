@@ -71,6 +71,7 @@ import { createFolderLink, type FolderEnds } from './folder-link.ts'
 import { createPlaces } from './folder-place.ts'
 import { createFolderSync } from './folder-sync.ts'
 import { keepWatching } from './folder-watch.ts'
+import { createHelpers } from './helpers.ts'
 import { ensureHome } from './home.ts'
 import { createHostOps } from './host-ops.ts'
 import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from './host-status.ts'
@@ -721,11 +722,18 @@ export async function startServer(
   }))
   if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
+  const helpers = createHelpers({
+    db: db.raw,
+    redact: (v) => settings.redact(v),
+    redactStored: settings.redactStored,
+    project: (id) => !!db.project(id),
+  })
   const notes = createNotes({
     db: db.raw,
     redact: (s) => settings.redact(s),
     redactStored: settings.redactStored,
-    known: (w) => (w.kind === 'automation' ? auto.has(w.id) : !!db.project(w.id)),
+    known: (w) =>
+      w.kind === 'automation' ? auto.has(w.id) : w.kind === 'helper' ? helpers.has(w.id) : !!db.project(w.id),
   })
   notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers: auto.remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
@@ -1234,6 +1242,7 @@ export async function startServer(
       redact: (s) => settings.redact(s),
     }),
     ...auto.handlers,
+    ...helpers.handlers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
     ...botHandlers({ mail, talk: auto.talk }),

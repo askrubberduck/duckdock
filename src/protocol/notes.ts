@@ -1,4 +1,4 @@
-// What an automation or a project's foreman remembers between its runs (hostd/notes.ts). Free of zod and node imports:
+// What an automation, a helper or a project's foreman remembers between its runs (hostd/notes.ts). Free of zod and node imports:
 // the app bundles it.
 import type { ProjectId, SessionId } from '../params-schema.ts'
 import { HostError } from './rpc.ts'
