@@ -402,6 +402,11 @@ test('long chats: a bounded tail, older pages on demand, again when scrolled up;
     expect(older).toBeLessThan(first)
     emit(1401)
     expect(seqs()[0]).toBe(older) // scrolled up: nothing cut
+    pinned(k, true)
+    await loadOlder(k)
+    const filled = seqs()[0]!
+    emit(1402)
+    expect(seqs()[0]).toBe(filled) // loaded at the bottom (a folded turn under a screen): a live event keeps it
   }
   {
     // an older page that comes back after a trim is dropped, not merged with a gap
