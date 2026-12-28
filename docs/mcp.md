@@ -24,6 +24,8 @@ servers. It talks to hostd over `hostd.sock` with a token. The token is valid wh
 | `factory_enqueue` | propose a ticket for the factory line; it waits for your go | yes |
 | `kit_list`, `kit_read` | read your kits | no |
 | `kit_save` | save a kit; it goes to no host until you approve it | yes |
+| `memory_save`, `memory_forget` | save, replace or drop a note for the next runs; only in a chat of an automation with a memory | no |
+| `chat_find` | search the chats of that automation | no |
 | `mcp_relay_list` | the MCP servers that the host runs for its chats | no |
 | `mcp_relay_put` | add, replace or remove such a server | always, in each mode |
 

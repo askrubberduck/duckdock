@@ -29,7 +29,8 @@ import type {
 } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import type { Blobs } from './blob.ts'
-import type { Db, ProjectRow, QueuedRow } from './db.ts'
+import type { ChatMemory, Db, ProjectRow, QueuedRow } from './db.ts'
+import type { MemoryOf } from './notes-agent.ts'
 import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
@@ -59,7 +60,8 @@ type Mcp = {
     box?: boolean,
     screen?: false | ScreenAgents,
     automations?: boolean,
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft
+    memory?: false | 'read' | 'write',
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft; memory: memory_save, memory_forget (write) and chat_find
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -90,6 +92,7 @@ export type Deps = {
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
+  memory: MemoryOf // the notes that a chat's agent has
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -134,6 +137,7 @@ export type Ctx = Deps & {
         factory?: boolean
         factoryKey?: string
         automation?: boolean
+        memory?: ChatMemory
         startedBy?: SessionId
         parent?: SessionId
         readOnly?: boolean
@@ -263,7 +267,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks' | 'memory'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -283,6 +287,7 @@ export function createSessions({
   held = false,
   boxes,
   boxPicks = () => [],
+  memory = () => null,
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
@@ -298,6 +303,7 @@ export function createSessions({
     remote,
     boxes,
     boxPicks,
+    memory,
     done,
     down: false,
     broadcast: (m, p, clients) => {

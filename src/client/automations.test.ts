@@ -34,7 +34,11 @@ test('the form gives back every kind of automation whole', () => {
     base({}),
     base({ action: { kind: 'run', exec: { scripts: ['test'] }, sandbox: true, host } }),
     base({ action: { ...prompt, sandbox: true } }),
-    base({ check: { scripts: ['new-pr'] }, action: { ...prompt, model: 'm', effort: 'high', fast: true } }),
+    base({
+      memory: true,
+      check: { scripts: ['new-pr'] },
+      action: { ...prompt, model: 'm', effort: 'high', fast: true },
+    }),
     base({
       action: { ...prompt, options: { variant: 'x' } },
       hosts: { kind: 'groups', ids: [asGroupId(crypto.randomUUID())] },

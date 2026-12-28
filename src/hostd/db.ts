@@ -10,6 +10,7 @@ import type {
   AgentId,
   AgentKind,
   AllowedFolder,
+  AutomationId,
   DistTag,
   ChatKind,
   Child,
@@ -948,7 +949,13 @@ export function openDb(home: string) {
         `)
         .all(session)
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
-    search: (p: Params<'session.search'>) => searchChats(db, p),
+    search: (p: Params<'session.search'>, among?: SessionId[]) => searchChats(db, p, among),
+    // The chats that have the automation's memory.
+    remembering: (id: AutomationId) =>
+      db
+        .query<{ id: SessionId }, Bind>("SELECT id FROM sessions WHERE json_extract(opts, '$.memory.automation') = ?")
+        .all(id)
+        .map((r) => r.id),
     turns: (session: SessionId) =>
       db.query<{ n: number }, Bind>(`SELECT events_turns + (${TURNS}) AS n FROM sessions s WHERE id = ?`).get(session)
         ?.n ?? 0,
@@ -989,6 +996,8 @@ interface RemoteRow {
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
+// Whose notes the chat's agent has (notes-agent.ts). read: someone else's event started it, so it changes none.
+export type ChatMemory = { automation: AutomationId; read?: true }
 type SessionOpts = {
   limit?: StoredLimit
   env?: Record<string, string>
@@ -1005,6 +1014,7 @@ type SessionOpts = {
   reviewer?: boolean
 
   automation?: boolean // a run of an automation made it
+  memory?: ChatMemory
   startedBy?: SessionId
   reviewOf?: SessionId
   itemReviewOf?: SessionId

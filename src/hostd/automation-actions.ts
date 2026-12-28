@@ -171,6 +171,8 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
       const s = await sessions.create({ ...opts, box, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
         title: r.source === 'bot' ? titleOf(r.text ?? a.name) : r.item ? `${a.name} · ${itemRef(r.item)}` : a.name,
         automation: true,
+        // what an issue or a PR says is someone else's: it leaves no note behind
+        ...(a.memory && { memory: { automation: a.id, ...(event && { read: true as const }) } }),
       })
       return { chat: { session: s.id, workspace: w.id } }
     } catch (e) {

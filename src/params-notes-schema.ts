@@ -2,10 +2,10 @@
 import { z } from 'zod'
 
 import { automationId } from './params-automation-schema.ts'
-import { P, chars, projectId } from './params-base-schema.ts'
+import { P, chars, projectId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { NOTE_CHARS, NOTE_KINDS } from './protocol/notes.ts'
-import { intRange } from './settings-schema.ts'
+import { bool, intRange } from './settings-schema.ts'
 
 // Whose memory: a new owner is one more member.
 const owner = z.discriminatedUnion(
@@ -18,6 +18,10 @@ const owner = z.discriminatedUnion(
 )
 export type NoteOwner = z.infer<typeof owner>
 const id = intRange(1, Number.MAX_SAFE_INTEGER)
+// An agent's tools take these: a real type for each field.
+const DAYS = '1 to 3650 days',
+  NUMBER = "a note's number",
+  ref = z.int({ error: NUMBER }).min(1, NUMBER)
 
 export const NOTES_PARAMS = {
   'notes.list': P({ owner }),
@@ -34,4 +38,17 @@ export const NOTES_PARAMS = {
   }),
   'notes.forget': P({ owner, id }),
   'notes.restore': P({ owner, id }),
+  'notes.agent_save': P({
+    ...token,
+    kind: z
+      .enum(['decision', 'fact'], { error: 'decision or fact' })
+      .describe('decision: what the human decided, and why. fact: how something is'),
+    text: chars(1, NOTE_CHARS).describe('One short statement that a later run understands without this chat'),
+    here: bool.describe("true: it holds in this chat's project alone").optional(),
+    days: z.int({ error: DAYS }).min(1, DAYS).max(3650, DAYS).describe('It holds for so many days').optional(),
+    ends: chars(1, 200).describe('It holds until this happens, in words').optional(),
+    replaces: ref.describe('The number of the note that this one takes the place of').optional(),
+  }),
+  'notes.agent_forget': P({ ...token, id: ref.describe("The note's number") }),
+  'notes.agent_find': P({ ...token, query: chars(1, 200).describe('Words that the message has, all of them') }),
 } satisfies Partial<Record<Method, z.ZodType>>

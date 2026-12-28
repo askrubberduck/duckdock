@@ -893,15 +893,15 @@ export function waiting<T extends AgentEvent & { seq?: number }>(events: T[]) {
 // A search's typed words (session.search): lowercased letters and digits. null: no word.
 export const searchWords = (q: string) => q.toLowerCase().match(/[\p{L}\p{N}]+/gu)
 // A hit's snippet, made from its text after redaction (FTS5's snippet() would cut a secret, or put a marker inside
-// it, before the redactor sees it): about 60 characters from a little before the first typed word, each word that
+// it, before the redactor sees it): about room characters from a little before the first typed word, each word that
 // starts with a typed one between HIT_ON and HIT_OFF.
 const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-export function snippetOf(text: string, q: string) {
+export function snippetOf(text: string, q: string, room = 60) {
   const ws = (searchWords(q) ?? []).map(esc)
   const words = ws.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${ws.join('|')})[\\p{L}\\p{N}]*`, 'giu') : null
   const i = words ? text.search(words) : -1
-  const from = Math.max(0, i - 20),
-    to = Math.min(text.length, from + 60),
+  const from = Math.max(0, i - Math.floor(room / 3)),
+    to = Math.min(text.length, from + room),
     cut = text.slice(from, to)
   return `${from ? '…' : ''}${words ? cut.replace(words, (m) => `${HIT_ON}${m}${HIT_OFF}`) : cut}${to < text.length ? '…' : ''}`
 }

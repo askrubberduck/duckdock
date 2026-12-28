@@ -73,7 +73,7 @@ const BOX_RULES =
 
 // A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
-  const { db, factory, settings, scripts, mcp, must, redact, broadcast } = cx
+  const { db, factory, settings, scripts, mcp, memory, must, redact, broadcast } = cx
   const {
     lives,
     live,
@@ -145,6 +145,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       !!mods().boxFor(s),
       screen,
       settings.automationsOn(),
+      memory(s.id)?.may ?? false,
     )
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
@@ -241,6 +242,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           start.instructions,
           server && mods().boardRules(s.id),
           server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
+          server && memory(s.id)?.brief(),
         ]
           .filter(Boolean)
           .join('\n\n'),

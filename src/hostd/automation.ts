@@ -201,6 +201,7 @@ export function createAutomations(
     // reads unknown after.
     stop: () => void (down = true),
     has: (id: Automation['id']) => !!specOf(id),
+    remembers: (id: Automation['id']) => !!specOf(id)?.memory,
     // Off or on: the human's word for the host holds as long as the automation is here.
     boxHosts: () => specs().flatMap((a) => boxOf(a.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.

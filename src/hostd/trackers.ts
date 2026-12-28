@@ -216,6 +216,7 @@ export function createTrackers<S>(o: {
       box = false,
       screen: false | ScreenAgents = false,
       automations = false,
+      memory: false | 'read' | 'write' = false,
     ): NonNullable<AdapterStart['mcp']> {
       drop(session)
       const token = randomBytes(24).toString('hex')
@@ -241,6 +242,7 @@ export function createTrackers<S>(o: {
           ...(box && { DUCKDOCK_MCP_BOX: '1' }),
           ...(screen && { DUCKDOCK_MCP_SCREEN: screen }),
           ...(automations && { DUCKDOCK_MCP_AUTOMATIONS: '1' }),
+          ...(memory && { DUCKDOCK_MCP_MEMORY: memory }),
           ...(artifacts && artifacts.copy && { DUCKDOCK_MCP_ARTIFACT_COPY: artifacts.copy }),
           ...(build && { DUCKDOCK_BUILD: build }),
         },

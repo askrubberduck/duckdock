@@ -2,7 +2,7 @@
 import { fitNote, HostError, type Note, noteHolds, type NoteOwner, notesChars } from '../../protocol.ts'
 import type { Handlers } from './index.ts'
 
-type NoteHandlers = Pick<Handlers, 'notes.list' | 'notes.put' | 'notes.forget' | 'notes.restore'>
+type NoteHandlers = Pick<Handlers, `notes.${string}` & keyof Handlers>
 export function createNotes(): NoteHandlers {
   const kept = new Map<string, Note[]>()
   let ids = 0
@@ -17,7 +17,13 @@ export function createNotes(): NoteHandlers {
     if (!x) throw new HostError('absent', `no note ${id} here`)
     return x
   }
+  const noAgents = () => {
+    throw new Error('no agents in mock mode')
+  }
   return {
+    'notes.agent_save': noAgents,
+    'notes.agent_forget': noAgents,
+    'notes.agent_find': noAgents,
     'notes.list': (host, p) => {
       const all = of(host, p.owner)
       return { notes: all.toReversed(), chars: notesChars(live(all)) }
