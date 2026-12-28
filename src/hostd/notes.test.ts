@@ -1,10 +1,12 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, mock, test } from 'bun:test'
 
+import * as oneshot from '../adapters/claude-oneshot.ts'
 import { fake } from '../adapters/fake.ts'
 import { asAutomationId } from '../ids.ts'
 import { type Automation, type NoteDraft, type NoteOwner, NOTES_CHARS, type Project, type Result } from '../protocol.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 import { createNotes } from './notes.ts'
 
 afterEach(cleanup)
@@ -155,3 +157,58 @@ test("an automation's next chat starts with what the last one saved, and finds t
   await c.call('automation.sync', { automations: [{ ...a, memory: undefined }, b, plain] })
   await expect(save(next.token, { kind: 'fact', text: 'x' })).rejects.toThrow('no memory')
 })
+
+// Else a talk leaves what nobody said as the human's decision, a removed note comes back, or one talk is paid for again.
+test('the look back at a quiet talk keeps what its quote shows, once, and not what the human removed', async () => {
+  const real = { ...oneshot },
+    was = { ...limits },
+    asked: string[] = []
+  const say = (kind: string, text: string, quote: string) => ({ kind, text, quote })
+  void mock.module('../adapters/claude-oneshot.ts', () => ({
+    ...real,
+    oneShot: async (o: Parameters<typeof oneshot.oneShot>[0]) => {
+      asked.push(o.text)
+      const notes = [
+        say('decision', 'No deploys on a Friday: the team is away.', 'never deploy  on a Friday'),
+        say('decision', 'Every PR may merge.', 'echo: never deploy'), // the agent's words
+        say('fact', 'The host is down.', 'the host is down'), // nobody's
+      ]
+      return { text: JSON.stringify({ notes }), usd: 0 }
+    },
+  }))
+  Object.assign(limits, { notesQuietMs: 0, notesTickMs: 50 })
+  try {
+    const c = await client((await start(await temp(), fake)).path)
+    await c.call('settings.labs', { board: true, artifacts: true, automations: true })
+    const id = asAutomationId(crypto.randomUUID()),
+      owner: NoteOwner = { kind: 'automation', id }
+    const a: Automation = {
+      ...{ id, name: 'one', on: true, memory: true, hosts: { kind: 'all' }, places: [{ kind: 'own' }] },
+      sources: [{ kind: 'schedule', cron: '0 0 1 1 *', tz: 'UTC' }],
+      action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'the daily run' },
+    }
+    await c.call('automation.sync', { automations: [a] })
+    await c.call('automation.run', { id })
+    const session = await until(async () => {
+      const { runs } = await c.call<Result<'automation.runs'>>('automation.runs', { id })
+      return (runs[0]?.endedAt && runs[0].session) || null
+    }, 10_000)
+    const live = async () => (await c.call<Result<'notes.list'>>('notes.list', { owner })).notes.filter((x) => !x.gone)
+    const text = 'never deploy on a Friday, the team is away'
+    await c.call('session.send', { session, text })
+    const [note, ...more] = await until(async () => ((xs) => (xs.length ? xs : null))(await live()), 10_000)
+    expect([note!.kind, note!.by, note!.session, more]).toEqual(['decision', 'review', session, []])
+    expect(asked[0]).not.toContain('The human: the daily run') // the automation's words
+
+    await c.call('notes.forget', { owner, id: note!.id })
+    const n = asked.length
+    await c.call('session.send', { session, text: 'So never deploy on a Friday' })
+    await until(() => asked.length > n || null, 10_000)
+    expect(asked.at(-1)).toMatch(/Do not write these again:[^]*No deploys on a Friday/)
+    expect(asked.at(-1)).not.toContain(text) // what it looked at before
+    expect(await live()).toEqual([]) // the model gave it again
+  } finally {
+    Object.assign(limits, was)
+    void mock.module('../adapters/claude-oneshot.ts', () => real)
+  }
+}, 30_000)
