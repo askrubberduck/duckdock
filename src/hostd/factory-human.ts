@@ -15,7 +15,17 @@ import { still, type Effects } from './factory-acts.ts'
 import { goneOf, ownAsked, ownOf } from './factory-policy-verdict.ts'
 import { isDoc } from './factory-policy.ts'
 import { amendNote, createPrompt } from './factory-prompt.ts'
-import { alreadyOf, amendedOf, chainOf, dueAdd, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
+import {
+  alreadyOf,
+  amendedOf,
+  chainOf,
+  dueAdd,
+  whyOf,
+  type By,
+  type ChainStep,
+  type ItemPatch,
+  type ItemRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const BY = { by: 'the human' },
@@ -152,14 +162,20 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       failed && left.length
         ? reworkText(now, left, failed.notes, note, by === FOREMAN_BY ? 'foreman' : 'human')
         : `duckdock factory: ${by === BY.by ? 'the human' : 'the factory'} sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe ${by === FOREMAN_BY ? 'foreman' : 'human'}'s note: ${note.trim()}` : ''}${amendNote(now)}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
-    const was = now.due,
-      f = { stall: 0, turns: 0, cost_usd: 0, due: dueAdd(now, { note: 'rework', text }) }
+    const { due: was, doc } = now,
+      f: ItemPatch = {
+        stall: 0,
+        turns: 0,
+        cost_usd: 0,
+        due: dueAdd(now, { note: 'rework', text }),
+        ...store.refusedDoc(now),
+      }
     if (!transition(now, 'build', because('by', { by }), f, { by })) return
     // the chat refused it: parked again as it was, so the human can rework again
     await mods()
       .judgeNow(now)
       .catch((e) => {
-        if (placeOf(must(r.project, r.key)) === 'build') (hold(now, why), patch(now, { due: was }))
+        if (placeOf(must(r.project, r.key)) === 'build') (hold(now, why), patch(now, { due: was, doc }))
         throw e
       })
   }
@@ -183,7 +199,16 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     acts: {
       requeue(r) {
         const lost = !chat(r) // its chat gone: start makes a new one
-        const f = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0 }
+        const f = {
+          attempts: 0,
+          turns: 0,
+          cost_usd: 0,
+          stall: 0,
+          wait_until: null,
+          waits: 0,
+          asks: 0,
+          ...store.refusedDoc(r),
+        }
         // what its lost builder never heard goes to the next one
         const moved = transition(r, 'queued', HUMAN, { ...f, chain: chainMark(r), ...(lost && { due: r.due }) }, BY)
         if (moved && lost) bindings.unbind(r)

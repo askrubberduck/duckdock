@@ -76,7 +76,6 @@ export function QuestionForm({
         </p>
       )}
       {f.reason && <p>{f.reason}</p>}
-      {f.missing && <p>{f.missing}</p>}
       {f.talk.map((x, n) => (
         <div
           key={n}
@@ -97,8 +96,15 @@ export function QuestionForm({
             <b>{a.label}</b>
             {a.best && <span className="accent">{t('factory.feed.best')}</span>}
           </span>
+          {a.was ? (
+            <>
+              <s className="muted">{a.was}</s>
+              <span>{a.words}</span>
+            </>
+          ) : (
+            a.words && <span className="muted">«{a.words}»</span>
+          )}
           <span className="muted">{a.does}</span>
-          {a.words && <span className="muted">«{a.words}»</span>}
         </button>
       ))}
       {f.asks && (
@@ -109,11 +115,15 @@ export function QuestionForm({
           draft={toBuilder ? 'answer' : 'ask'}
         />
       )}
-      {before.length > 0 && (
+      {f.missing && <p className="muted">{f.missing}</p>}
+      {(before.length > 0 || f.cost) && (
         <details>
-          <summary>
-            <Chev />
-            {t('factory.feed.before')}
+          <summary className="spread">
+            <span>
+              <Chev />
+              {t('factory.feed.why')}
+            </span>
+            <span className="muted">{t('foreman.name')}</span>
           </summary>
           {before.map((q, n) => (
             <blockquote key={n}>
@@ -121,6 +131,7 @@ export function QuestionForm({
               <div>{q.text}</div>
             </blockquote>
           ))}
+          {f.cost && <p className="xs muted">{f.cost}</p>}
         </details>
       )}
       {i.prompt && plain.answers.some((a) => a.send.do === 'go') && (

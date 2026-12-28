@@ -73,7 +73,7 @@ import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { answersOf, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
+import { answerOpts, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -763,7 +763,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     opts: {
       ...Object.fromEntries(acts.map(([k, , f]) => [k, f])),
       // the foreman's answers: its text above numbers them, the line of keys has no room for them
-      ...Object.fromEntries(answersOf(f).map(([k, , x]) => [k, send(x)])),
+      ...answerOpts(i.key, f, send, a.setPop),
     },
   }
 }

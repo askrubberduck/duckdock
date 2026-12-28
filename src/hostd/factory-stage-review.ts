@@ -33,7 +33,17 @@ import {
 import { chatNext, inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
-import { alreadyOf, askedAt, chainOf, droppedOf, said, whyOf, type ChainStep, type ItemRow } from './factory-store.ts'
+import {
+  alreadyOf,
+  askedAt,
+  chainOf,
+  droppedOf,
+  said,
+  whyOf,
+  type ChainStep,
+  type ItemPatch,
+  type ItemRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
@@ -229,7 +239,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       { failed, notes: v.notes },
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
-    patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
     // The cap over every builder: past it each failed round is the human's, so a rework gives one more.
     const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
     if (n >= FACTORY_LOOP.rounds) return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
@@ -299,7 +308,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       was = bindings.of(r, 'builder')?.session
     let moved = false
     raw.transaction(() => {
-      const f = {
+      const f: ItemPatch = {
         attempts: 0,
         stall: 0,
         turns: 0,
@@ -308,6 +317,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         builder_model: next.model ?? null,
         builder_asked: null,
         due: null, // the old builder's
+        ...store.refusedDoc(r),
         chain: JSON.stringify([...steps, { agent: next.agent, model: next.model ?? null, why } satisfies ChainStep]),
       }
       if (!transition(r, 'build', because('by', { by }), f, { by })) return

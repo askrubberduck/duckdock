@@ -43,7 +43,7 @@ export interface WaitFacts extends Pick<
   keyof Standing | 'why' | 'sha' | 'signed' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
-  own: { id: string; text: string }[] | null // a parked code item's criteria that the human may change (ownAsked)
+  own: { id: string; text: string }[] | null // a parked item's criteria that the human may change (ownAsked)
   led: boolean // the foreman works on its failed review now (factory-foreman.ts leading)
   advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's

@@ -41,6 +41,7 @@ import {
   RUN_PLACE,
   STANDING,
   whyOf,
+  type ItemPatch,
   fastSql,
 } from './factory-store-rows.ts'
 import type { Bind } from './schema.ts'
@@ -684,6 +685,19 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND pass = 0
         `)
         .all(r.project, r.key, r.run),
+    // A document that a review failed stays while its task is parked, for the human to read and to have judged by new
+    // words. Work that goes on drops it, whatever the task was parked on last: its builder hands in another.
+    refusedDoc: (r: Run & Pick<ItemRow, 'doc'>): Pick<ItemPatch, 'doc'> =>
+      r.doc !== null
+      && raw
+        .query<object, Bind>(`
+          SELECT 1 FROM factory_verdicts
+          WHERE project = ? AND key = ? AND run = ? AND pass = 0
+            AND round > (SELECT round FROM factory_results WHERE rowid = ?)
+        `)
+        .get(r.project, r.key, r.run, r.doc)
+        ? { doc: null }
+        : {},
     // The run's verdicts of the rounds after from, in round order.
     verdictsAfter: (r: Run, from: number) =>
       raw

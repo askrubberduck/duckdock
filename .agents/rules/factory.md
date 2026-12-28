@@ -104,8 +104,11 @@ paths:
 - Two bad results in a row rest the foreman's rule for `RULE_REST.days`.
 - An advice form (`QuestionForm`) has at most two answers.
 - The foreman (the human, 2026-12-22) is a model without tools. It moves nothing: the human's button acts, or hostd by
-  the level `rule`. It never advises on a write batch or an item's end. hostd checks each answer and quotes the facts
-  itself.
+  the level `rule`. It never advises on a write batch. hostd checks each answer and quotes the facts itself.
+- The foreman may advise to drop a task (the human, 2026-12-28), never to kill a ticket at the gate. A drop is never a
+  rule's act, and each screen asks before it.
+- A document's criterion may change, as a code task's may (the human, 2026-12-28). A document that a review failed stays
+  while its task is parked. Work that goes on drops it (`refusedDoc`).
 - What the foreman's model reads is a row of `SOURCES` (`src/hostd/factory-policy-foreman.ts`). Never add text to
   `foremanCase` for a new fact.
 - What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory-policy-signals.ts`): code finds

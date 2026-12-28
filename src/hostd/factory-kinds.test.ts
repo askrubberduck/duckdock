@@ -348,16 +348,21 @@ describe('a document kind', () => {
     expect(body).not.toContain('note-s3cr3t-5150')
   }, 30_000)
 
-  test('a review fail parked past retries drops the document: queued again, it is not judged again unrevised', async () => {
+  test('a review fail parked past retries keeps the document for new words alone: queued again, it is not judged again unrevised', async () => {
     const { c, p, hand, end, judge, reach, a } = await doc({ retries: 0 })
     await hand(DOC)
     await end(0)
     await judge(1, false)
-    expect(await reach('ENG-1', 'hold')).toMatchObject({ reason: 'review failed: c1', result: null })
+    expect(await reach('ENG-1', 'hold')).toMatchObject({ reason: 'review failed: c1', result: DOC })
+    await act(c, p.id, 'ENG-1', { do: 'amend', criterion: 'c1', to: 'the main cause is named' })
+    const brief = await until(() => a.revs[0]!.sends[1] ?? null, 10_000, 'review 2')
+    expect([brief.includes(DOC), brief.includes('c1: the main cause is named')]).toEqual([true, true])
+    await act(c, p.id, 'ENG-1', { do: 'stop' }) // parked on another reason: the document is refused still
+    expect((await reach('ENG-1', 'hold')).result).toBe(DOC)
     await act(c, p.id, 'ENG-1', { do: 'requeue' })
     // judged as its chat stands: no document of this stint
     expect((await reach('ENG-1', 'hold')).reason).toBe('defect: no result document')
-    expect(a.revs[0]!.sends).toHaveLength(1)
+    expect(a.revs[0]!.sends).toHaveLength(2)
   }, 30_000)
 
   test('the document is the one doc names: a row written after it (a crash between the two writes) is never shown nor judged', async () => {
