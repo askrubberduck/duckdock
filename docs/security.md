@@ -240,10 +240,13 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 - **Give power to the pool** closes a host to the pool's commands at once. A paired device changes neither this switch nor the one of a project.
 - A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
   disconnected then loses its own list when the hub finds it again.
+- Each giver renews its list every day. A list that nobody renews for 30 days ends by itself, and with it the access of
+  its hosts. Settings › Containers shows for each host who gave it a list and when. You can remove a list there at once.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
 - The rules for another host apply to each host of the pool.
 - The hub, or the computer where your client runs, joins two hosts of the pool that have no direct connection. The code,
-  the `.env` files and the output of the commands pass through that machine. It can read and change them. A host that
+  the `.env` files and the output of the commands pass through that machine. It can read and change them. This gives it no
+  new power: it joins only hosts whose hostd it already controls over SSH. A host that
   knows an address of the other one tries it first. The list of the hub has no addresses.
 - That machine also says which host asks. An executor believes it only for a host that its own list names together with
   that machine. It joins only hosts of its own list, and only for the operations in `boxAsk`. A computer that calls the

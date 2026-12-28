@@ -41,11 +41,12 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost, PoolHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
 import { heavyTables } from './heavy-log.ts'
 import { ensureHome } from './home.ts'
+import type { PoolList } from './pool.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -1090,7 +1091,7 @@ type Scopes = {
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
   boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (boxes.ts)
-  boxPool: Record<string, PoolHost[]> // the pool's other hosts, by who gave the list (pool.ts)
+  boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (pool.ts)
   boxGvisor: { tried?: true } // its install started by itself (boxes.ts)
   boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions-box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)

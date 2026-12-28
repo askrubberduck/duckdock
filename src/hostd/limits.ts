@@ -57,6 +57,7 @@ export const limits = {
   poolLoadMs: 3000, // how long what a host does now holds for its places (box-host.ts), and how often one that waits looks
   poolRoomMs: 5000, // another host's word on its places; docker's own stats take two seconds
   poolHomeMs: 2 * 60_000, // a command waits no longer for a place at home: its agent's shell has a limit
+  poolExpireMs: 3_600_000, // between two looks for lists of the pool that nobody gives any more
   poolPatienceMs: 60_000, // the longest wait for another host that gets ready, while the command could run here
   poolReadyMs: 5000, // a host just in the pool, before it gets what the pool needs (boxes.ts)
   boxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start

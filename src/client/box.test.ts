@@ -1,8 +1,10 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 
 import { asMachineId } from '../ids.ts'
 import { HostError } from '../protocol.ts'
 import { withBox, withBoxOn } from './box.ts'
+import type { Call } from './move.ts'
+import { poolSync } from './pool-sync.ts'
 import type { Client } from './types.ts'
 
 // Two hosts of this client, local and devbox; check: what the chat's host hears from the other one.
@@ -83,4 +85,32 @@ test('a choice that fails takes back the access it gave, and no other', async ()
   const gvisor = hosts(() => ({ state: 'gvisor' }))
   await expect(withBox(gvisor.call, 'local', { to: 'devbox', sandbox: true }, async () => {})).rejects.toThrow('gVisor')
   expect(gvisor.revoked()).toHaveLength(1)
+})
+
+// The break: a laptop that comes and goes puts the daily renewal off each time, so hostd drops the list of a live pool.
+test('the hosts that stay get their list again each day, however often another one comes and goes', async () => {
+  const start = Date.now(),
+    day = 24 * 3_600_000
+  let laptop = true
+  const got: number[] = []
+  const pool = poolSync({
+    call: (async (host: string, _: string, p: { set?: object }) => {
+      if (host === 'devbox' && p.set) got.push(Date.now())
+      return { machine: asMachineId(`${host}-id`) }
+    }) as unknown as Call,
+    ...{ by: () => 'me', me: 'local', title: (h) => h, aliases: true, on: () => true, log: () => {} },
+    hosts: () => ['local', 'devbox', 'laptop'].map((name) => ({ name, connected: name !== 'laptop' || laptop })),
+  })
+  try {
+    for (let half = 0; half <= 6; half++) {
+      setSystemTime(start + (half * day) / 2)
+      laptop = half % 2 === 0
+      pool.sync()
+      await Bun.sleep(0)
+    }
+  } finally {
+    pool.stop()
+    setSystemTime()
+  }
+  expect(got.map((at) => (at - start) / day)).toEqual([0, 1, 2, 3])
 })

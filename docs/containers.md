@@ -121,6 +121,9 @@ ran it.
 
 - A host that you remove from duckdock leaves the pool at once, and its commands on the other hosts stop. If it is
   disconnected at that time, the other hosts still refuse it.
+- The computers with duckdock and the hub each give the hosts a list of the pool, and renew it every day. The open row of a
+  host in Settings › Containers shows who gave it a list and when. **Remove** ends that list, for example of a computer
+  that you no longer have. A list that nobody renews for 30 days ends by itself.
 - With a hub, the hub tells its members about each other when no client is open. Without one, an open client does it.
 - If two hosts cannot reach each other over SSH, the hub connects them. Without a hub, the computer where duckdock is open
   does it. The files of the commands then go through that machine. A host tries a direct connection first, if it knows an

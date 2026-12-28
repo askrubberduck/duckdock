@@ -1,7 +1,7 @@
 // The pool (protocol/rpc-box.ts box.pool): each host gets the list of the others, so all of them take each other's
 // commands. The human has a host in duckdock: that is the consent, and no chat asks for one. Two give lists, each its
 // own: this machine's client, for every host that it has, and a hub, for itself and its members with no client open.
-// A host that comes or goes starts a run, one at a time. One that failed goes again: a host left out must hear of it.
+// A host that comes or goes starts a run, one at a time. Each list goes again every day, or its host drops it (hostd/pool.ts). One that failed goes again: a host left out must hear of it.
 import { hostname } from 'node:os'
 
 import { isKind, type MachineId, type PoolHost } from '../protocol.ts'
@@ -9,7 +9,8 @@ import type { Call } from './move.ts'
 import type { Client } from './types.ts'
 
 const RETRY_MS = 5000,
-  RETRY_MAX = 5 * 60_000
+  RETRY_MAX = 5 * 60_000,
+  AGAIN_MS = 24 * 3_600_000
 type Known = { machine: MachineId } | 'old'
 export function poolSync(o: {
   call: Call
@@ -23,7 +24,7 @@ export function poolSync(o: {
   log: (s: string) => void
 }) {
   const known = new Map<string, Known>(),
-    sent = new Map<string, string>(),
+    sent = new Map<string, { text: string; at: number }>(),
     up = new Set<string>()
   const ask = async (host: string) => {
     try {
@@ -35,6 +36,7 @@ export function poolSync(o: {
   }
   const listFor = (to: string, on: boolean) => {
     if (!on) return { by: o.by() }
+    const name = o.title(o.me)
     const mid = known.get(o.me)
     const others = o.hosts().filter((h) => h.name !== to)
     const hosts = others.flatMap(({ name }): PoolHost[] => {
@@ -50,7 +52,7 @@ export function poolSync(o: {
         },
       ]
     })
-    return { by: o.by(), hosts, away: others.filter((h) => !known.has(h.name)).map((h) => o.title(h.name)) }
+    return { by: o.by(), name, hosts, away: others.filter((h) => !known.has(h.name)).map((h) => o.title(h.name)) }
   }
   let failed = false,
     stopped = false
@@ -79,10 +81,11 @@ export function poolSync(o: {
         if (known.get(name) === 'old') return
         const set = listFor(name, on),
           text = JSON.stringify(set)
-        if (sent.get(name) === text) return
+        const was = sent.get(name)
+        if (was?.text === text && Date.now() - was.at < AGAIN_MS) return
         try {
           await o.call(name, 'box.pool', { set })
-          sent.set(name, text)
+          sent.set(name, { text, at: Date.now() })
         } catch (e) {
           fail(name, e as Error)
         }
@@ -102,10 +105,16 @@ export function poolSync(o: {
       await once().catch((e: unknown) => fail('this machine', e as Error))
     } while (again && !stopped)
     running = false
-    if (!failed) wait = RETRY_MS
-    else if (!stopped) {
+    if (stopped) return
+    if (failed) {
       timer = setTimeout(() => void sync(), wait)
       wait = Math.min(wait * 2, RETRY_MAX)
+    } else {
+      wait = RETRY_MS
+      // As the oldest one is a day old, however often a host came or went meanwhile.
+      const oldest = Math.min(Date.now(), ...[...sent.values()].map((x) => x.at))
+      timer = setTimeout(() => void sync(), oldest + AGAIN_MS - Date.now())
+      timer.unref?.()
     }
   }
   return {

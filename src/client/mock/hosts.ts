@@ -345,9 +345,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     return boxes.get(host) ?? boxes.set(host, host === 'local' ? seeded() : []).get(host)!
   }
   const grants = new Map<string, PeerHost[]>()
-  const pools = new Map<string, Record<string, PoolHost[]>>() // each host's, by who gave the list
+  const pools = new Map<string, Record<string, { hosts: PoolHost[]; name: string; at: number }>>() // each host's, by who gave the list
   const poolOn = (host: string) => Object.keys(pools.get(host) ?? {}).length > 0
-  const poolOf = (host: string) => Object.values(pools.get(host) ?? {}).flat()
+  const poolOf = (host: string) => Object.values(pools.get(host) ?? {}).flatMap((l) => l.hosts)
 
   const GB = 2 ** 30
   const poolNow = (host: string): Pick<NonNullable<BoxList['pool']>, 'room' | 'runs' | 'more'> => {
@@ -387,9 +387,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'box.pool': (host, { set }) => {
       if (set) {
-        const { [set.by]: was = [], ...rest } = pools.get(host) ?? {}
-        const next = [...(set.hosts ?? []), ...was.filter((x) => set.away?.includes(x.name))]
-        pools.set(host, set.hosts ? { ...rest, [set.by]: next } : rest)
+        const { [set.by]: was, ...rest } = pools.get(host) ?? {}
+        const next = [...(set.hosts ?? []), ...(was?.hosts ?? []).filter((x) => set.away?.includes(x.name))]
+        pools.set(host, set.hosts ? { ...rest, [set.by]: { hosts: next, name: set.name ?? '', at: Date.now() } } : rest)
       }
       return { machine: cx.call(host, 'library.state', {}).id, on: poolOn(host) }
     },
@@ -420,6 +420,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       auto: true,
       pool: {
         hosts: poolOf(host),
+        by: Object.entries(pools.get(host) ?? {}).map(([by, l]) => ({ ...l, by, hosts: l.hosts.length })),
         give: hostSettings.get(host)?.box?.give !== false,
         ...(poolOn(host) && poolNow(host)),
       },

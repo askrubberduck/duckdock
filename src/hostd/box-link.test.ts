@@ -162,6 +162,16 @@ test('a host serves only those that its human let in, whichever side calls, and 
   await server.c.call('box.pool', { set: { by: 'hub:b', hosts: [], away: [] } })
   await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the last hub’s out')
 
+  // The break: a computer that is lost, or no more yours, keeps the hosts of its list let in for ever.
+  await pool(server, [{ machine: mac.id, name: 'mac' }])
+  expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
+  const db = new Database(join(server.home, 'state.db'))
+  db.run("UPDATE settings SET json = json_set(json, '$.client.at', ?) WHERE scope = 'boxPool'", [
+    Date.now() - 31 * 86_400_000,
+  ])
+  db.close()
+  await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the old list’s end')
+
   // Neither reaches the other: the hub joins them, though it runs nothing itself. The breaks: a host lets in one that its
   // own list lacks, for the hub says so, or the hub joins one that is not its own.
   const hub = await hostd('hub')

@@ -6,6 +6,7 @@ import {
   type BoxRow,
   HostError,
   isKind,
+  type PoolGiver,
   type PoolRun,
   type PoolWait,
   type PoolWhy,
@@ -52,6 +53,8 @@ export function poolWhy(w: PoolWhy): string {
   return t(`pool.why.${w.k}`)
 }
 export const poolWaits = (w: PoolWait) => t('pool.waits', { cmd: w.cmd, why: poolWhy(w.why) })
+export const poolGiver = (x: PoolGiver) =>
+  t('pool.by', { name: x.name || x.by, when: ago(x.at), hosts: tn('pool.hosts', x.hosts) })
 export const poolSize = (x: { cores: number; memory: number }) =>
   [tn('pool.cores', Math.floor(x.cores)), bytes(x.memory)].join(' · ')
 // What it runs, and how many usual ones fit beside; none: not in the pool, or a hostd before 0.16.0.
