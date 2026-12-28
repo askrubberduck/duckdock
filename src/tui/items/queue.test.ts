@@ -67,10 +67,10 @@ test('queueItems: empty list, claude mid-turn keys, antigravity mid-turn vs paus
   expect(claude[1]!.run).toBeUndefined()
   expect(claude[1]!.keys).toBeUndefined()
 
-  // Antigravity mid-turn: no steer action (s/Enter), keeps edit/delete
+  // Antigravity mid-turn: s stops the turn and sends, Enter does not
   const agyBusy = queueItems({ cur: curOf('antigravity', 'working', [q1]) }, { act })
   expect(agyBusy[0]!.run).toBeUndefined()
-  expect(agyBusy[0]!.keys?.s).toBeUndefined()
+  expect(agyBusy[0]!.keys?.s).toBeDefined()
   expect(agyBusy[0]!.keys?.e).toBeDefined()
   expect(agyBusy[0]!.keys?.d).toBeDefined()
 

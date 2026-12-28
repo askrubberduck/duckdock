@@ -114,7 +114,9 @@ export function createQueue(cx: Deps, c: Core, t: Turns, later: Later) {
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
       const status = sendStatusOf(s.status, s.approval ? [{ ev: s.approval }] : [])
       if (midTurn(status) && !traitsOf(s.agent).steersMidTurn)
-        throw new HostError('busy', `${s.agent} takes a message after its turn`)
+        return Promise.resolve(cx.call(host, 'session.interrupt', { session: s.id })).then(() =>
+          cx.call(host, 'session.queue', p),
+        )
       if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming') // hostd's beforeSend, mid-turn too
       pausedQueues.delete(s.id)
       if (!midTurn(status)) {

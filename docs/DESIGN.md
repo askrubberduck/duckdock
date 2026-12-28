@@ -860,7 +860,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - The permission chip (`.perm-chip`) opens the same menu in a new chat and in an open one. In an open chat it has no row
   for the default. A chat that keeps its permission shows it as a label.
 - `.dock-note` says that a new chat bypasses permissions, or that no reviewer checks its automatic mode.
-- Over the composer: the queue (`.queue`, rows on `--composer-text-x`, with move up/down, Resume and Clear all), the work tray (`.tray`) and a pinned
+- Over the composer: the queue (`.queue`, rows on `--composer-text-x`, with Send now or Interrupt and send,
+  move up/down, Resume and Clear all), the work tray (`.tray`) and a pinned
   decision. A press on the tray opens the tasks (`.tasks-pop`, up to `--composer-max` and 60vh).
 - The placeholder says what Enter does now: send, send at once or queue. No other key hint shows.
 

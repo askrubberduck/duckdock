@@ -301,19 +301,20 @@ test('Stop pauses the queue; the next message resumes it, behind the rest', asyn
   await waitStatus(c, s.id, 'idle')
 })
 
-test('antigravity takes a steer only between turns', async () => {
+// Catches: the message lost or held by the pause that the stop puts on the queue; the rest sent before it.
+test('Send now stops the turn of an agent that takes no steer, and the message goes first', async () => {
   const { a, c, s } = await working('antigravity')
   await c.call('session.send', { session: s.id, text: 'A' })
-  const [qa] = (await rowOf(c, s.id)).queue!
-  await expect(c.call('session.queue', { session: s.id, id: qa!.id, action: 'steer' })).rejects.toMatchObject({
-    kind: 'busy',
-  })
-  await c.call('session.interrupt', { session: s.id })
-  await waitStatus(c, s.id, 'idle')
-  await c.call('session.queue', { session: s.id, id: qa!.id, action: 'steer' })
-  await until(() => a.sends.length === 2, 5000, 'A')
+  await c.call('session.send', { session: s.id, text: 'B' })
+  const [, qb] = (await rowOf(c, s.id)).queue!
+  await c.call('session.queue', { session: s.id, id: qb!.id, action: 'steer' })
+  await until(() => a.sends.length === 2, 5000, 'B')
+  expect((await rowOf(c, s.id)).status).toBe('working')
+  a.end()
+  await until(() => a.sends.length === 3, 5000, 'A')
   a.end()
   await waitStatus(c, s.id, 'idle')
+  expect(a.sends).toEqual(['T1', 'B', 'A'])
 })
 
 test('Edit takes a queued message back with its image and file, read again from the host', async () => {

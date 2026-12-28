@@ -166,18 +166,16 @@ export function QueueStrip({
                     />
                   </>
                 )}
-                {canSteer && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={off}
-                    title={why}
-                    aria-label={t('queue.steer')}
-                    onClick={() => onAct(item.id, 'steer')}
-                  >
-                    {t('queue.steer')}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={off}
+                  title={why ?? (canSteer ? undefined : t('queue.interruptHint'))}
+                  aria-label={t(canSteer ? 'queue.steer' : 'queue.interrupt')}
+                  onClick={() => onAct(item.id, 'steer')}
+                >
+                  {t(canSteer ? 'queue.steer' : 'queue.interrupt')}
+                </button>
                 <button
                   type="button"
                   className="icon-btn"

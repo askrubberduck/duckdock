@@ -32,6 +32,7 @@ type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {
   steers(): boolean // the human's send mid-turn goes as a steer (settings steer), where the agent takes one
   down(): boolean
   send(p: Params<'session.send'>, via: Via): Promise<{}>
+  interrupt(id: SessionId): Promise<void> // as the human's Stop; resolves once the turn ended
   images: ReturnType<typeof createImages>
   attachments: ReturnType<typeof createFiles>
 }
@@ -52,6 +53,7 @@ export function createMessageQueue({
   steers,
   down,
   send,
+  interrupt,
   images,
   attachments,
 }: QueueDeps) {
@@ -267,8 +269,9 @@ export function createMessageQueue({
     }
     if (p.action === 'steer') {
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
+      // an agent that takes none mid-turn: its turn is stopped, and the message starts the next
       if (!canSteerQueued({ agent: s.agent, status: sendStatus(s) }))
-        throw new HostError('busy', `${s.agent} takes a message after its turn`)
+        return interrupt(s.id).then(() => queue(p) as Promise<{}>)
       // answered at the commit; the agent's receipt may wait for its running tool
       // a stop before the commit drops it: refused, so a retry of its rid runs again
       let went = false

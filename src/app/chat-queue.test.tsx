@@ -19,7 +19,7 @@ const q = (id: string, text: string, extra: Partial<QueuedMessage> = {}): Queued
 const renderQueue = (props: Parameters<typeof QueueStrip>[0]) =>
   renderToString(createElement(QueueStrip, props)).replaceAll('<!-- -->', '')
 
-test('QueueStrip: nothing while empty; Send now only where the agent can steer, edit and remove always', () => {
+test('QueueStrip: nothing while empty; Send now where the agent can steer, else Interrupt and send; edit and remove always', () => {
   const noop = () => {}
   expect(renderQueue({ items: [], canSteer: true, disabled: false, onAct: noop })).toBe('')
 
@@ -33,7 +33,7 @@ test('QueueStrip: nothing while empty; Send now only where the agent can steer, 
   expect(html).toContain('aria-label="Move to composer"')
   expect(html).toContain('aria-label="Remove from queue"')
 
-  // Antigravity mid-turn (canSteer: false): hides Send now, keeps Edit and Delete
+  // Antigravity mid-turn (canSteer: false): the button says that it stops the turn
   const agy = renderQueue({
     items: [q('1', 'After turn')],
     canSteer: false,
@@ -41,6 +41,7 @@ test('QueueStrip: nothing while empty; Send now only where the agent can steer, 
     onAct: noop,
   })
   expect(agy).not.toContain('aria-label="Send now"')
+  expect(agy).toContain('aria-label="Interrupt and send"')
   expect(agy).toContain('aria-label="Move to composer"')
   expect(agy).toContain('aria-label="Remove from queue"')
 

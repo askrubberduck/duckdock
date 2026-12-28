@@ -234,6 +234,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     steers: () => settings.steer(),
     down: () => cx.down,
     send: (p, via) => api.send(p, via),
+    interrupt: async (session) => {
+      await api.interrupt({ session })
+      await lives.get(session)?.ending
+    },
   })
   // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
   // list not rewound away, none after a clear. true: there is one.

@@ -31,9 +31,10 @@ export function queueItems(
       keep: true,
       ...(q.sending && { fg: C.dim }),
       ...(!off && {
+        // one that stops the turn takes its own key, never Enter
         ...(canSteer && { run: () => act(q.id, 'steer') }),
         keys: {
-          ...(canSteer && { s: () => act(q.id, 'steer') }),
+          s: () => act(q.id, 'steer'),
           e: () => act(q.id, 'edit'),
           d: () => act(q.id, 'delete'),
           ...(xs.length > 1 && i > 0 && !xs[i - 1]?.sending && { K: () => act(q.id, 'up') }),
