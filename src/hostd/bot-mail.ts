@@ -11,7 +11,7 @@ import { type Bind, table } from './schema.ts'
 import type { secretStore } from './secrets.ts'
 
 const DAY = 86_400_000
-const KEEP = 7 * DAY // how far back a bot reads what it missed
+const KEEP = 7 * DAY // how far back a bot reads what it missed, and tells of what did not go out
 const FIND = 90 * DAY // how long a reply finds the dialog of the message that it is to
 const LINK_MS = 10 * 60_000
 const LINK_TRIES = 5
@@ -365,8 +365,16 @@ export function createBotMail(o: {
     if (changes) queueMicrotask(() => pump(kind))
   }
 
+  // Given up on: refused, or not taken for a day. One whose edit alone failed is there, or the human deleted it.
+  const unsent = (kind: BotKind) =>
+    db
+      .query<{ n: number }, Bind>(
+        'SELECT COUNT(*) AS n FROM bot_out WHERE kind = ? AND message IS NULL AND dirty = 0 AND error NOT NULL AND at > ?',
+      )
+      .get(kind, Date.now() - KEEP)!.n
   const view = (r: BotRow): Bot => {
-    const l = lines.get(r.kind)
+    const l = lines.get(r.kind),
+      lost = unsent(r.kind)
     return {
       kind: r.kind,
       id: r.me,
@@ -376,6 +384,7 @@ export function createBotMail(o: {
       health: l?.health ?? (o.on() ? 'refused' : 'down'),
       since: l?.since ?? 0,
       ...(l?.why && { why: l.why }),
+      ...(lost && { unsent: lost }),
       ...(r.helper && { helper: r.helper }),
       approve: !!r.approve,
       foreman: !!r.foreman, // as the human left it: without the approvals owner() has it off

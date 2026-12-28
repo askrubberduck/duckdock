@@ -2,7 +2,7 @@
 // The messengers that one of the human's bots answers in: their part of its page, and the dialog that connects one.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { botLack, botSetup, healthText, lackAct, lackText } from '../client/bots.ts'
+import { botLack, botSetup, healthText, lackAct, lackText, unsentText } from '../client/bots.ts'
 import { type HelperRow, mailOf } from '../client/helpers.ts'
 import { namesHint } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -123,6 +123,7 @@ function OwnMessenger({
 }) {
   const { name } = BOTS[bot.kind],
     lack = botLack(bot),
+    lost = unsentText(bot),
     { approve = false, foreman = false } = bot,
     line = labOn('factory')
   const set = (v: { approve: boolean; foreman: boolean }) =>
@@ -159,6 +160,7 @@ function OwnMessenger({
           </button>
         </div>
       )}
+      {lost && <p className="xs warn">{lost}</p>}
       {!lack && names && <p className="xs muted">{names}</p>}
       {!lack && !isRemote && (
         <>

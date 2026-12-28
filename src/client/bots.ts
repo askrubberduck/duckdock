@@ -75,6 +75,7 @@ export const botLack = (b: Bot): BotLack | undefined =>
   b.health === 'refused' ? 'refused' : b.account ? undefined : 'link'
 export const lackText = (k: BotLack, kind: BotKind) => t(`bots.lack.${k}`, { name: BOTS[kind].name })
 export const lackAct = (k: BotLack) => t(`bots.act.${k}`)
+export const unsentText = (b: Bot) => (b.unsent ? t('bots.unsent', { n: b.unsent }) : '')
 export const healthText = (b: Bot) =>
   b.health === 'live'
     ? t('bots.live')

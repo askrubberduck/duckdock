@@ -67,6 +67,11 @@ export const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) =
     return null
   }
 }
+// The end of the day that an answer names; null: it has passed, or there is no such day.
+export const endOfDay = (day: string, now: number) => {
+  const at = Date.parse(`${day}T23:59:59`)
+  return at > now && new Date(at).toLocaleDateString('sv') === day ? at : null
+}
 export const words = (s: string) =>
   s
     .toLowerCase()

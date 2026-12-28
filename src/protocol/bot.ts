@@ -22,6 +22,7 @@ export type Bot = {
   health: BotHealth
   since: number // when health became so
   why?: string // of a health that is not live; redacted
+  unsent?: number // messages of the last week that the messenger did not take; none: absent
   helper?: HelperId // the bot that answers there; none: of a client before 0.16.0 that has not named it yet
   approve?: boolean // the human may answer the agent's asks there
   foreman?: boolean // the factory's questions come there; only with approve

@@ -5918,6 +5918,7 @@ export const en = {
   'bots.live': 'Online',
   'bots.down': 'Offline since {at}',
   'bots.refused': '{name} refused the token',
+  'bots.unsent': 'Not delivered in the last 7 days: {n}. Read them in duckdock.',
   'bots.remove': 'Disconnect',
   'bots.removeAsk':
     'Disconnect {name} from the bot “{bot}”? The tokens go. The chats stay, but you cannot go on with them from the messenger.',
