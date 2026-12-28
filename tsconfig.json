@@ -31,5 +31,5 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "exclude": ["node_modules", "spike", "desktop", "dist"]
+  "exclude": ["node_modules", "spike", "desktop", "dist", "relay"]
 }

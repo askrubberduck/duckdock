@@ -11,9 +11,9 @@
   },
   "type": "module",
   "scripts": {
-    "test": "sh scripts/test.sh --path-ignore-patterns='src/tui/tui*.test.ts'",
+    "test": "sh scripts/test.sh src --path-ignore-patterns='src/tui/tui*.test.ts'",
     "test:slow": "sh scripts/test.sh ./src/tui/tui*.test.ts",
-    "test:all": "sh scripts/test.sh",
+    "test:all": "sh scripts/test.sh src",
     "test:ui": "sh scripts/light.sh bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/{shared,phone-layout,phone-screens}.test.{ts,tsx}'",
     "test:tui": "sh scripts/test.sh src/tui",
     "test:hostd": "sh scripts/test.sh --no-isolate src/hostd",

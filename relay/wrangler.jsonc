@@ -1,0 +1,19 @@
+// The meeting service of docs/remote.md. Secrets: ACCOUNT_ID, TURN_KEY_ID, TURN_KEY_TOKEN, ANALYTICS_TOKEN.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "duckdock-relay",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": false }, // it logs no addresses
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "METER", "class_name": "Meter" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Meter"] }],
+  "ratelimits": [{ "name": "CALLS", "namespace_id": "7787", "simple": { "limit": 60, "period": 60 } }],
+  // DAY_GB: a machine's, MONTH_GB: all machines'; 0: no limit, and ANALYTICS_TOKEN is not needed
+  "vars": { "DAY_GB": "5", "MONTH_GB": "900", "COUNT_S": "300" },
+}
