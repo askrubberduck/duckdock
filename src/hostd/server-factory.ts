@@ -45,5 +45,8 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.causes': line.causes,
     'factory.cause': line.cause,
     'factory.offer': line.offer,
+    'factory.chat': line.chat,
+    'factory.chat_ask': line.chat_ask,
+    'factory.chat_do': line.chat_do,
   } satisfies Partial<Handlers>
 }

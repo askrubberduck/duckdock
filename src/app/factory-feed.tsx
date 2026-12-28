@@ -256,6 +256,7 @@ export const feedView = ({
   now,
   kept,
   memory,
+  talk,
 }: {
   cards: FeedCard[]
   picked?: string // the open card's k
@@ -267,6 +268,7 @@ export const feedView = ({
   now: number
   kept?: ReactNode // the human's words that it kept a moment ago
   memory?: ReactNode // what the foreman remembers, folded
+  talk?: ReactNode // the human's talk with it about the line
 }) => (
   <div
     className="fac-feed"
@@ -344,5 +346,6 @@ export const feedView = ({
     {rowsOf(t('factory.feed.leads'), goingOn(toks), open)}
     {rowsOf(t('factory.feed.done'), doneToday(toks, now), open)}
     {memory}
+    {talk}
   </div>
 )

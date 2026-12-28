@@ -6,6 +6,7 @@ import type {
   FactoryCounted,
   FactoryItem,
   FactoryCause,
+  FactoryLineTalk,
   FactoryOffer,
   FactoryCauseSeen,
   FactoryLog,
@@ -162,4 +163,13 @@ export interface FactoryMethods {
   // reads as one of these or words the proposal again by them; undo: a taken rule goes. did: which of them it was.
   // Never an agent's.
   'factory.offer': { key?: string; did: 'take' | 'decline' | 'ask' | 'undo' }
+  // The human's talk with the foreman about the whole line, oldest first. off: it has no model in this project; spent: its
+  // dollars of the day (maxUsd) are used.
+  'factory.chat': { lines: FactoryLineTalk[]; off: boolean; spent: boolean; maxUsd: number }
+  // The human's words to it: the answer comes with a later factory.chat (factory notification). again: the question that
+  // got none, asked anew in its place. Never an agent's.
+  'factory.chat_ask': { id: number }
+  // The human's button under an answer: first, the queued task (key) goes to the head of its queue; keep, leave: the
+  // foreman keeps the order for good, or not. Done or changed since: kind stale. Never an agent's.
+  'factory.chat_do': {}
 }

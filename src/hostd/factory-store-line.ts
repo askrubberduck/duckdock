@@ -577,6 +577,18 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND ${LANDED}
         `)
         .all(project),
+    // What landed since then, the newest n, by the runs that the line still holds.
+    landedLast: (project: string, since: number, n: number) =>
+      raw
+        .query<Pick<ItemRow, 'key' | 'prompt'> & { ts: number }, Bind>(`
+          SELECT i.key, i.prompt, max(l.ts) AS ts FROM factory_log l
+          JOIN factory_items i ON i.project = l.project AND i.key = l.key AND i.run = l.run
+          WHERE l.project = ? AND l.ts >= ?
+            AND l.rowid IN (SELECT rowid FROM factory_log WHERE ${LANDED})
+          GROUP BY l.key
+          ORDER BY ts DESC LIMIT ?
+        `)
+        .all(project, since, n),
     // An escape no longer blocks a release (R2) once a later run of its key merged or the human settled it.
     settledRun: (project: string, key: string, run: number) =>
       !!raw

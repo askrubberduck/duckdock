@@ -706,6 +706,7 @@ describe('causes', () => {
     needs: string[] = [], // what it says only the human can give, at a start
     keeps: (asked: string) => object = () => ({ keep: false }), // whether the human's words are for its memory
     offers: (asked: string) => object = () => ({ offer: null }), // what the foreman proposes by itself
+    chats: (asked: string) => string = () => '', // its answer in the talk about the line
     bodies: Parameters<typeof claude.oneShot>[0][] = []
   const real = { ...claude }
   // in beforeAll: this file's other describes keep the real one
@@ -717,6 +718,7 @@ describe('causes', () => {
           if (o.text.includes('only this human can give')) return { text: JSON.stringify({ needs }), usd: 0 }
           if (o.system.startsWith('You keep the memory')) return { text: JSON.stringify(keeps(o.text)), usd: 0 }
           if (o.system.includes('spare the human work')) return { text: JSON.stringify(offers(o.text)), usd: 0.01 }
+          if (o.system.includes('asks you about the line')) return { text: chats(o.text), usd: 0.02 }
           bodies.push(o)
           return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
         },
@@ -729,7 +731,8 @@ describe('causes', () => {
         (bodies = []),
         (needs = []),
         (keeps = () => ({ keep: false })),
-        (offers = () => ({ offer: null }))
+        (offers = () => ({ offer: null })),
+        (chats = () => '')
       ),
   )
   afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
@@ -875,6 +878,73 @@ describe('causes', () => {
     } finally {
       limits.offersTickMs = tick
     }
+  }, 30_000)
+
+  test('the talk about the line: an answer from the records, an order that hostd does, one that it keeps on a yes alone; no answer is asked again', async () => {
+    for (const m of ['factory.chat', 'factory.chat_ask', 'factory.chat_do'] as const)
+      expect(isAgentMethod(m)).toBe(false)
+    const l = await line('held', { foreman: CAUSES })
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    for (const k of ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4']) await l.enqueue(k, `Do ${k}.`)
+    const talk = () => l.c.call<Result<'factory.chat'>>('factory.chat', { project: l.p.id })
+    const ask = async (text: string, again?: number) => {
+      const { id } = await l.c.call<{ id: number }>('factory.chat_ask', {
+        project: l.p.id,
+        text,
+        ...(again && { again }),
+      })
+      return until(
+        async () => (await talk()).lines.find((x) => x.id === id && x.state !== 'asked') ?? null,
+        10_000,
+        'the answer',
+      )
+    }
+    const queue = async () =>
+      (await l.list()).items
+        .filter((i) => i.state === 'queued')
+        .sort((a, b) => a.rank - b.rank)
+        .map((i) => i.key)
+    const failed = await ask(`what holds it? ${SECRET}`)
+    expect([failed.state, failed.say]).toEqual(['failed', ''])
+    let read = ''
+    const n = (key: string) => Number(key.at(-1)) // the line's order: as they were put on it
+    chats = (text) => {
+      read = text
+      return JSON.stringify({
+        say: 'The queue does.',
+        acts: [
+          { do: 'first', task: n('ENG-3') },
+          { do: 'open', task: n('ENG-1') }, // it does not wait for the human
+          { do: 'first', task: 99 },
+        ],
+      })
+    }
+    const told = await ask(`what holds it? ${SECRET}`, failed.id)
+    expect((await talk()).lines).toHaveLength(1) // asked anew in its place
+    expect(read).not.toContain(SECRET)
+    expect(told.acts).toMatchObject([{ do: 'first', key: 'ENG-3' }])
+    expect(await queue()).toEqual(['ENG-2', 'ENG-3', 'ENG-4']) // an advice moves nothing
+    await l.c.call('factory.chat_do', { project: l.p.id, id: told.id, do: 'first', key: 'ENG-3' })
+    expect(await queue()).toEqual(['ENG-3', 'ENG-2', 'ENG-4'])
+    chats = (text) => (
+      (read = text),
+      JSON.stringify({ say: 'Fine.', first: n('ENG-4'), remember: { text: 'No releases.', until: '2999-01-01' } })
+    )
+    const asked = await ask('why is it late? put it first') // words with a question get the button
+    expect([asked.did, asked.acts.map((x) => x.key)]).toEqual([null, ['ENG-4']])
+    expect((await queue())[0]).toBe('ENG-3')
+    const did = await ask('put it first, and no releases')
+    expect(did).toMatchObject({ did: { key: 'ENG-4', done: true }, order: { text: 'No releases.', state: 'open' } })
+    expect((await queue())[0]).toBe('ENG-4')
+    const orders = async () =>
+      (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes.map(
+        (x) => [x.kind, x.text],
+      )
+    expect(await orders()).toEqual([])
+    await l.c.call('factory.chat_do', { project: l.p.id, id: did.id, do: 'keep' })
+    expect(await orders()).toEqual([['order', 'No releases.']])
+    const twice = l.c.call('factory.chat_do', { project: l.p.id, id: did.id, do: 'keep' })
+    expect(isKind(await twice.catch((e: Error) => e), 'stale')).toBe(true)
   }, 30_000)
 
   test('a ticket without a kind and criteria: the foreman writes them once for its text; the human lets them go, and the builder gets them', async () => {

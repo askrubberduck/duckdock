@@ -279,6 +279,15 @@ export type OfferRow = {
   ts: number
   updated_at: number
 }
+export type LineTalkRow = {
+  id: number
+  project: ProjectId
+  ask: string
+  say: string
+  state: 'asked' | 'ready' | 'failed'
+  body: string | null
+  ts: number
+}
 export type FailureRow = {
   cause: number
   project: ProjectId

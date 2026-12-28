@@ -159,4 +159,7 @@ export const FACTORY_PARAMS = {
     do: oneOf(['take', 'decline', 'ask', 'undo']),
     text: str.optional(),
   }),
+  'factory.chat': P(project),
+  'factory.chat_ask': P({ ...rid, ...project, text: chars(1, 4000), again: num.optional() }),
+  'factory.chat_do': P({ ...project, id: num, do: oneOf(['first', 'keep', 'leave']), key: str.optional() }),
 } satisfies Partial<Record<Method, z.ZodType>>

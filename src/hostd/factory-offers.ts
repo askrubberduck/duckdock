@@ -195,6 +195,17 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
     return x
   }
   const rulesOf = (project: ProjectId) => settings.get({ project }).local?.agentRules ?? []
+  // Puts a queued task at the head of its queue; false: it is not queued now.
+  const goFirst = (project: ProjectId, key: string, reason = 'first in the queue: you told the foreman'): boolean => {
+    const queue = queueOf(store.queuedRanks(project), (y) => y.created_at),
+      ranks = queue.some((y) => y.key === key) ? rerank(queue, key, queue[0]!.key) : null
+    if (!ranks) return false
+    raw.transaction(() => {
+      for (const y of ranks) store.setRank(project, y.key, y.rank)
+      logHere(must(project, key), reason, { by: 'the human' })
+    })()
+    return true
+  }
   // Its words are stored redacted already.
   function take(x: OfferRow): { key?: string; did: 'take' } {
     const b = bodyOf(x)
@@ -207,12 +218,8 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
       store.setOffer(x.id, { state: 'taken' })
       if (b.kind === 'task')
         return { did: 'take' as const, key: mods().putMade(x.project, b.from, b.task, "the foreman's proposal") }
-      const r = must(x.project, b.key),
-        queue = queueOf(store.queuedRanks(x.project), (y) => y.created_at),
-        ranks = rerank(queue, r.key, queue[0]?.key ?? null)
-      if (!ranks || !queue.some((y) => y.key === r.key)) throw new HostError('stale', `${r.key} is not queued now`)
-      for (const y of ranks) store.setRank(x.project, y.key, y.rank)
-      logHere(r, 'first in the queue: the foreman proposed it', { by: 'the human' })
+      if (!goFirst(x.project, b.key, 'first in the queue: the foreman proposed it'))
+        throw new HostError('stale', `${b.key} is not queued now`)
       return { did: 'take' as const }
     })()
   }
@@ -263,5 +270,6 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
     },
     offersOpen,
     offersLook,
+    goFirst,
   }
 }

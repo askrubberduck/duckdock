@@ -1,4 +1,4 @@
-import { answerCause, answerOffer, doAct, enqueueAll } from '../../client/factory-act.ts'
+import { answerCause, answerOffer, doAct, enqueueAll, orStale } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -50,7 +50,9 @@ import {
   refine,
   resolveLabel,
   type ResolveAct,
+  trimDollars,
 } from '../../client/lane.ts'
+import { talkNow } from '../../client/line-talk.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
@@ -60,6 +62,7 @@ import {
   builderOf,
   rankable,
   type Project,
+  type Params,
   type ProjectId,
   type Result,
   type WorkspaceId,
@@ -132,13 +135,15 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 
 // A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
 // ›, its key reversed).
-// release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold.
+// release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold;
+// talk: the project's talk with the foreman.
 type Chip = { id: string; cells: Cell[] } & (
-  | { x: Tok; release?: undefined; other?: undefined; more?: undefined; off?: undefined }
-  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined; off?: undefined }
-  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined; off?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more: true; off?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off: OffLine }
+  | { x: Tok; release?: undefined; other?: undefined; more?: undefined; off?: undefined; talk?: undefined }
+  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined; off?: undefined; talk?: undefined }
+  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined; off?: undefined; talk?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more: true; off?: undefined; talk?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off: OffLine; talk?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off?: undefined; talk: ScreenProject }
 )
 type Seg = Cell | Chip
 const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
@@ -265,7 +270,18 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
           [offText(x), C.text],
         ],
       }))
-    order.push(...cards, ...offs)
+    const talks = o.projects
+      .filter((p) => p.config)
+      .map((p): Chip => ({
+        id: `talk/${p.host}/${p.id}`,
+        talk: p,
+        cells: [
+          ['› ', C.accentText],
+          [t('factory.chat.ask'), C.dim],
+          ...(o.projects.length > 1 ? [[` · ${p.name}`, C.dim] satisfies Cell] : []),
+        ],
+      }))
+    order.push(...cards, ...offs, ...talks)
     const waits = cards.flatMap((c): Seg[][] => {
       const f = c.x && foremanOf(c.x.i),
         held = c.x && heldBy(c.x),
@@ -303,6 +319,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
       ...offs.flatMap((c): Seg[][] => [[], [c]]),
       ...under(t('factory.feed.leads'), goingOn(o.toks)),
       ...under(t('factory.feed.done'), doneToday(o.toks, m.now)),
+      ...(talks.length ? [[]] : []),
+      ...talks.map((c) => [c]),
     ]
     const tall = Math.max(4, h - rows.length - 1),
       at = body.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
@@ -434,7 +452,8 @@ export type FactoryActions = Hosts & {
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off }): Item => {
+  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off, talk }): Item => {
+    if (talk) return { id, left: talk.name, right: '', run: () => a.run(openTalk(talk, a)) }
     if (off) return { id, left: off.p.name, right: '', run: () => a.setPop(offOf(off, a, m.now)) }
     if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
     if (more)
@@ -492,6 +511,87 @@ const offOf = (x: OffLine, a: FactoryActions, now: number): Pop => ({
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
+// The human's talk with the foreman about the line: its last answers, their steps by number, w asks. back: the popup
+// that esc goes to; none on the first open, when the router sets it.
+async function openTalk(p: ScreenProject, a: FactoryActions, back?: Pop): Promise<void> {
+  const at = Date.now(),
+    mine = (now: Pop | null) => now?.k === 'choose' && now.at === at
+  const base = { k: 'choose', at, title: p.name, opts: {} } as const
+  a.setPop({ ...base, text: t('common.loading'), hint: '', ...(back && { up: back }) }) // at once, so that it nests
+  // over its own popup alone: one closed meanwhile stays closed
+  const put = (next: Pop) =>
+    a.setPop((now) => (mine(now) ? ((back = now!.up), { ...next, ...(back && { up: back }) }) : now))
+  const send = async (text: string, again?: number) => {
+    await a.call(p.host, 'factory.chat_ask', { project: p.id, text, ...(again !== undefined && { again }) })
+    await openTalk(p, a, back)
+  }
+  const step = (id: number, y: Pick<Params<'factory.chat_do'>, 'do' | 'key'>) => async () => {
+    await orStale(
+      a.call,
+      p.host,
+      { project: p.id, key: t('factory.chat.title') },
+      a.call(p.host, 'factory.chat_do', { project: p.id, id, ...y }),
+    )
+    await readFactory(a.call, p.host)
+    await openTalk(p, a, back)
+  }
+  const own: Pop = { k: 'rename', text: t('factory.chat.ask'), q: '', save: (text) => send(text.trim()) }
+  for (;;) {
+    const r = await a.call(p.host, 'factory.chat', { project: p.id }).catch((e) => {
+        a.setPop((now) => (mine(now) ? (now!.up ?? null) : now)) // the error shows aside
+        throw e
+      }),
+      lines = talkNow(r.lines).slice(-3),
+      waits = lines.some((x) => x.state === 'asked'),
+      shut = r.off ? t('factory.chat.off') : r.spent ? t('factory.chat.spent', { usd: trimDollars(r.maxUsd) }) : ''
+    if (!lines.length && !shut) return put(own)
+    // a task that waits is answered on its own card, in the feed above: only the steps that act show here
+    const acts: [string, () => Promise<unknown>][] = []
+    for (const x of lines) {
+      for (const y of x.acts)
+        if (y.do === 'first')
+          acts.push([t('factory.chat.first', { title: y.title }), step(x.id, { do: 'first', key: y.key })])
+      if (x.order?.state === 'open')
+        acts.push(
+          [`${t('factory.chat.keep.yes')}: ${x.order.text}`, step(x.id, { do: 'keep' })],
+          [t('factory.chat.keep.no'), step(x.id, { do: 'leave' })],
+        )
+      if (x.state === 'failed' && !shut && !waits)
+        acts.push([`${t('factory.chat.again')}: ${x.ask}`, () => send(x.ask, x.id)])
+    }
+    const ask = !shut && !waits
+    put({
+      ...base,
+      card: t('factory.chat.title'),
+      text: shut,
+      note: '',
+      doc: [
+        ...lines.flatMap((y) => [
+          `${t('factory.chat.you')}: ${y.ask}`,
+          `${t('foreman.name')}: ${y.state === 'asked' ? t('factory.chat.wait') : y.state === 'failed' ? t('factory.chat.failed') : y.say}`,
+          y.did && t(y.did.done ? 'factory.chat.did' : 'factory.chat.missed', { title: y.did.title }),
+          y.order?.state === 'open' && `${t('factory.chat.keep.q')} ${y.order.text}`,
+          y.order?.state === 'kept' && t('factory.chat.kept', { text: y.order.text }),
+        ]),
+        acts.map(([l], n) => `${n + 1} ${l}`).join('\n\n'),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      hint: [acts.length && `1–${acts.length} ${t('factory.chat.do')}`, ask && `w ${t('factory.chat.send')}`]
+        .filter(Boolean)
+        .join(' · '),
+      opts: {
+        ...Object.fromEntries(acts.map(([, f], n) => [`${n + 1}`, () => a.run(f())])),
+        ...(ask && { w: () => a.setPop(own) }),
+      },
+    })
+    if (!waits) return
+    await new Promise((done) => setTimeout(done, 1500))
+    let open = false
+    a.setPop((now) => ((open = mine(now)), now))
+    if (!open) return
+  }
+}
 // What waits for you on no item: a chat opens; a repeated cause is answered; broken settings say why.
 function openOther(e: ScreenOther, a: FactoryActions, now: number) {
   if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))

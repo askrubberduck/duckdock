@@ -1,5 +1,6 @@
 import { talkMove } from '../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
+import { TALK_KEEP } from './factory-policy-talk.ts'
 import {
   type DecisionRow,
   type AdviceRow,
@@ -7,6 +8,7 @@ import {
   type SpecRow,
   type CauseRow,
   type FailureRow,
+  type LineTalkRow,
   type OfferRow,
   type TicketRow,
   type SearchRow,
@@ -168,6 +170,26 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       raw.query<{ ts: number }, Bind>('SELECT ts FROM factory_offer_looks WHERE project = ?').get(project)?.ts ?? 0,
     lookedOffers: (project: string, now: number) =>
       raw.query('INSERT OR REPLACE INTO factory_offer_looks (project, ts) VALUES (?, ?)').run(project, now),
+
+    // factory_line_talk: the human's talk with the foreman about the line, the newest TALK_KEEP of a project.
+    lineTalk: (project: string) =>
+      raw.query<LineTalkRow, Bind>('SELECT * FROM factory_line_talk WHERE project = ? ORDER BY id').all(project),
+    putLineTalk: (project: string, ask: string, now: number) => {
+      const id = Number(
+        raw.query('INSERT INTO factory_line_talk (project, ask, ts) VALUES (?, ?, ?)').run(project, ask, now)
+          .lastInsertRowid,
+      )
+      raw
+        .query(`
+          DELETE FROM factory_line_talk
+          WHERE project = ?1 AND id NOT IN (
+            SELECT id FROM factory_line_talk WHERE project = ?1 ORDER BY id DESC LIMIT ?2
+          )
+        `)
+        .run(project, TALK_KEEP)
+      return id
+    },
+    dropLineTalk: (id: number) => raw.query('DELETE FROM factory_line_talk WHERE id = ?').run(id),
 
     // factory_decisions: the journal.
     // The human's own verdict on a matter.

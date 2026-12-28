@@ -905,6 +905,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 
 - **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
   option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Talk about the line** (`.fac-talk`): under the feed, the human's words and the foreman's answer behind a 2px
+  `--border-strong` rule. Its steps are `.btn.sm`. An order to remember is a card with two options. The field
+  (`.fac-say`) sticks to the foot of the feed. With several projects it starts with their `Chip`.
 - **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
   cause: a `--border-strong` fill. Passed: a `--border-strong` edge. After a change landed, a second row starts.
 - **Causes** (`.fac-causes`): the causes that two tasks or more failed for, a row each, in a 760px column. A row has the

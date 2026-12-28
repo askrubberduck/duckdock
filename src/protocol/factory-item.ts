@@ -245,6 +245,20 @@ export type FactoryOffer = {
   | { kind: 'rule'; question: string; rule: string }
   | { kind: 'first'; key: string; title: string; waits: number; place: number }
 )
+// One question of the human's to the foreman about the whole line, and its answer (factory.chat). ask, say: the human's
+// words and the model's, say untrusted, '' till ready. failed: no answer came. acts: steps that the human may press:
+// open a task that waits for them, or put a queued one first (factory.chat_do). did: the task that hostd put first, on
+// their order or button; done: false, it could not. order: a standing order that the foreman may keep, once they say so.
+export interface FactoryLineTalk {
+  id: number
+  ts: number
+  ask: string
+  say: string
+  state: 'asked' | 'ready' | 'failed'
+  acts: { do: 'open' | 'first'; key: string; title: string }[]
+  did: { key: string; title: string; done: boolean } | null
+  order: { text: string; until?: number; state: 'open' | 'kept' | 'left' } | null
+}
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
