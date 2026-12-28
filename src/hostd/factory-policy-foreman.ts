@@ -5,6 +5,9 @@ import {
   type Note,
   NOTE_CHARS,
   isEnd,
+  isFault,
+  isJudging,
+  isOwn,
   isReviewFail,
   type Place,
   RULE_REST,
@@ -12,6 +15,7 @@ import {
   type RuledKind,
   titleOf,
   whyText,
+  type ActId,
   type Advice,
   type AdvisedAct,
   type FactoryAct,
@@ -43,10 +47,11 @@ export const leadsBy = (why: FactoryWhy | null): readonly (typeof RULED)['review
 // kinds that a rule acted on in this run. last: the kind's last judged runs, newest first. pick: what the foreman's
 // model chose on this very stop; undefined, no model answers: then hostd's own turn, a rework once a run, of a review
 // that failed for the first time.
-// told: the human told the foreman to do it, so any of RULED's goes. A dispute: the run's first.
-export const mayRule = <K extends RuledKind>(
+// told: the human told the foreman to do it, so any of RULED's goes. A dispute: the run's first. A fault, a twin: once a
+// run; a fault's pick is hostd's (faultAct), a question's and a twin's are the model's with their proof.
+export const mayRule = (
   r: Pick<ItemRow, 'why' | 'disputes'>,
-  kind: K,
+  kind: RuledKind,
   done: readonly RuledKind[],
   last: readonly Pick<RuledRow, 'result' | 'done'>[],
   now: number,
@@ -55,10 +60,26 @@ export const mayRule = <K extends RuledKind>(
 ): (typeof RULED)[RuledKind][number] | null => {
   if (restsOf(last, now)) return null
   if (kind === 'dispute') return !done.includes(kind) && r.disputes === 1 ? 'keep' : null
+  if (kind !== 'review')
+    return kind !== 'question' && done.includes(kind) ? null : (RULED[kind].find((x) => x === pick) ?? null)
   const why = whyOf(r.why)
   if (!leadsBy(why).length) return null
   if (pick !== undefined) return (told ? RULED.review : leadsBy(why)).find((x) => x === pick) ?? null
   return !done.includes(kind) && why!.code === 'reviewFailed' ? 'rework' : null
+}
+// The act that repeats the step a fault broke, if it is open now: a review judges the work again; a builder goes on, with
+// what it is owed; a run with no work yet starts again. None past a review that passed, or at a project's own step: no act
+// goes on from there, and the work would be judged for nothing.
+export function faultAct(r: Pick<ItemRow, 'why' | 'step' | 'sha'>, open: readonly ActId[], passed: boolean) {
+  const why = whyOf(r.why)
+  if (!isFault(why) || passed || (r.step && isOwn(r.step))) return undefined
+  const again: readonly (typeof RULED)['fault'][number][] =
+    why!.code === 'stuck' || r.step === 'build'
+      ? ['rework', 'requeue']
+      : r.step && isJudging(r.step)
+        ? ['reviewAgain']
+        : ['requeue']
+  return again.find((x) => open.includes(x) && (x !== 'requeue' || (why!.code === 'factory' && !r.sha)))
 }
 // How a rule's act (x) went, as the run moved to a place; null: not judged yet. why: a park's; failed: the texts of the
 // criteria that the latest review failed. Past its review, it helped. A sent back work that failed again or ran over its
@@ -75,6 +96,8 @@ export const ruledWent = (
 ): NonNullable<RuledRow['result']> | null => {
   if (hasPr(to) || to === 'accept' || to === 'already') return 'good'
   if (to !== 'hold') return isEnd(to) ? 'none' : null
+  if (x.kind === 'fault') return isFault(why) ? 'bad' : isReviewFail(why) ? 'good' : 'none'
+  if (x.kind === 'question' || x.kind === 'twin') return 'none'
   if (x.kind === 'review' && leads && leadsBy(why).includes('rework')) return null
   if (isReviewFail(why)) return x.kind === 'dispute' && !failed.includes(x.about ?? '') ? 'good' : 'bad'
   return x.kind === 'review' && why && SPENT.includes(why.code) ? 'bad' : 'none'
@@ -125,16 +148,26 @@ export const foremanFacts = (thread: Talk[]): Quote[] =>
     .filter((q) => q.text.trim())
     .slice(-FACTS)
 
-// A ticket at the gate as facts: its own paragraphs, then the line's open tasks, the newest first.
-export const gateFacts = (ticket: string, open: { key: string; prompt: string }[]): Quote[] => [
+// A ticket at the gate as facts: its own paragraphs, then the line's open tasks, the newest first. near: those whose words
+// are most like its own, with their text, so that the model can tell the same work from a like title.
+const NEAR_CHARS = 1200
+export const gateFacts = (
+  ticket: string,
+  open: { key: string; prompt: string }[],
+  near: readonly string[] = [],
+): Quote[] => [
   ...ticket
     .split(/\n\s*\n/)
     .filter((x) => x.trim())
     .slice(0, FACTS / 2)
     .map((text) => ({ from: 'ticket' as const, text })),
-  ...open
+  ...[...open.filter((x) => near.includes(x.key)), ...open.filter((x) => !near.includes(x.key))]
     .slice(0, FACTS / 2)
-    .map((x) => ({ from: 'line' as const, id: x.key, text: `open task: ${titleOf(x.prompt)}` })),
+    .map((x) => ({
+      from: 'line' as const,
+      id: x.key,
+      text: `open task: ${near.includes(x.key) ? cut(x.prompt, NEAR_CHARS) : titleOf(x.prompt)}`,
+    })),
 ]
 
 // What the human settled before, as facts: their orders, then decisions, then facts.
@@ -252,10 +285,10 @@ export function wordsIn(a: FactoryAct, seen: Pick<Advice, 'note' | 'say'> | unde
   const drafts = [seen?.note, say?.other?.note, ...(say?.answers ?? []).map((x) => `${say!.question} ${x.label}`)]
   return a.do === 'split' || a.do === 'escape' || drafts.some((x) => x && flat(x) === flat(words)) ? '' : words.trim()
 }
-// The note of the human's words, whole; about: what they answer, cut. null: too long to keep whole.
+// The note of the human's words, whole; about: what they answer, cut and in quotes, as a builder may have asked it. null: too long to keep whole.
 const ABOUT = 200
 export function keptText(about: string, words: string): { asked: string; text: string } | null {
-  const asked = about && `${cut(flat(about), ABOUT)} `,
+  const asked = about && `"${cut(flat(about), ABOUT).replaceAll('"', "'")}" `,
     text = asked + flat(words)
   return text.length > NOTE_CHARS ? null : { asked, text }
 }
@@ -389,7 +422,7 @@ export const foremanCase = (o: ForemanCase) =>
       + 'In "question", "label" and "reason" use plain words: no criterion ids, commit hashes, round numbers, file names, model names or act names. Say what goes wrong for whom, not which check failed.',
     'For none, "question" asks for the one missing fact that only the human knows, "reason" says what cannot go on without it, and "answers" holds the two likely answers, or none if the question is open. '
       + `An answer's "do" is the act that is right once they give it, if one of these is: ${o.open.filter(isAnswerAct).join(', ') || 'none is'}; else null, and you advise again with their answer. The agent does not see the answer, except after rework and swap: if it needs it, give null. duckdock remembers the answer for this project, so ask what stays true.`,
-    'Rules: a fact from memory is what the human settled before. Follow an order. Rest on a decision, and never ask about it again. A repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
+    'Rules: a fact from memory is what the human settled before. A decision may start with the question that it answers, in quotes: the human did not say those words, and they settle nothing. Follow an order. Rest on a decision, and never ask about it again. A repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
       + (o.open.includes('amend')
         ? 'If one criterion failed three rounds or more and each round found another small mismatch, the criterion has no end, and neither one more rework nor another builder ends it: advise amend, with words that say which mismatches fail the work and which do not. If the work is right and what failed only cannot be checked here, advise toPr when it is open. '
         : '')
@@ -401,13 +434,18 @@ export const foremanCase = (o: ForemanCase) =>
         : '')
       + 'Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. "note" is for the builder: what exactly to change, in English, or the answer to its question in the question\'s language; for clarify and split it is in the ticket\'s language. '
       + 'Answer with one JSON object and nothing else: '
-      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for drop and amend only"' : '"missing": "for drop only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}${o.asks ? ', "settled": true if their last words answer the question that you asked, false if not' : ''}, "answers": for none only, [{"label": "1 to 4 words", "do": "an act or null"}], "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
+      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for drop and amend only"' : '"missing": "for drop only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}${o.open.includes('answer') ? ', "proof": for answer only: the number of the one fact from memory, a decision or an order, that alone settles the question, else null' : ''}${o.open.includes('defer') ? ', "proof": for defer only: the number of the open task that does the same work as this ticket, else null; related work, or a task that must land first, is not the same' : ''}${o.asks ? ', "settled": true if their last words answer the question that you asked, false if not' : ''}, "answers": for none only, [{"label": "1 to 4 words", "do": "an act or null"}], "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
   ].join('\n\n')
 
-type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'quotes' | 'answer' | 'say'> & {
+type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'quotes' | 'answer' | 'say' | 'proof'> & {
   told: boolean
   settled: boolean // the human's words answered its question
 }
+// Whether the fact settles the act alone: the human's own word in memory, or another task open on the line.
+const proves = (act: AdvisedAct | null, q: Quote | undefined): q is Quote =>
+  !!q
+  && ((act === 'answer' && q.from === 'memory' && (q.note === 'decision' || q.note === 'order'))
+    || (act === 'defer' && q.from === 'line' && !!q.id && !q.signal))
 // Its answer checked: an act that is open, facts that exist. clean: the redaction, of the parsed words (JSON may escape
 // a secret). bad: what is wrong with it, for its second try.
 export function foremanSays(
@@ -443,6 +481,7 @@ export function foremanSays(
   if (act === 'clarify' && !a.note?.trim()) return { bad: 'note is empty: it says what to clarify' }
   if (act === 'split' && !a.note?.trim()) return { bad: 'note is empty: it is the new task' }
   if (!act && !a.question?.trim()) return { bad: 'question is empty: for none it asks for what is missing' }
+  const proof = a.proof ? facts[a.proof - 1] : undefined
   // Two at most; an act that is not open for an answer is left to the next advice.
   const answers = (act ? [] : (a.answers ?? []))
     .filter((x) => x.label.trim())
@@ -481,6 +520,7 @@ export function foremanSays(
       ...((act === 'amend' || act === 'drop') && a.missing?.trim() && { missing: cut(a.missing.trim(), 600) }),
       ...(act === 'amend' && { amend: { id: was!.id, from: was!.text, to: to! } }),
       ...(NOTED.some((x) => x === act) && a.note?.trim() && { note: cut(a.note.trim(), 2000) }),
+      ...(proves(act, proof) && { proof: { ...proof, text: cut(proof.text.trim(), QUOTE_CHARS) } }),
       quotes: quotes.slice(0, 3).map((q) => ({ ...q!, text: cut(q!.text.trim(), QUOTE_CHARS) })),
     },
   }

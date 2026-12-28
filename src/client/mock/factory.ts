@@ -5,6 +5,11 @@ import { retryLeft } from '../../hostd/factory-policy-line.ts'
 import { wentSo } from '../../hostd/factory-policy-verdict.ts'
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
+  didUndo,
+  FOREMAN_KINDS,
+  type ForemanDid,
+  type ForemanKind,
+  type ForemanPast,
   advisesOn,
   because,
   LINE,
@@ -112,6 +117,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fCauses: FactoryCause[] = [],
     fOffers: FactoryOffer[] = [],
     fChat = new Map<ProjectId, FactoryLineTalk[]>(),
+    fDid: ForemanDid[] = [], // what the foreman did without the human
     fTaken: FactoryOffer[] = [], // the rules that the human took
     fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
     fTalk = new Map<string, Talk[]>() // by key
@@ -195,7 +201,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     })
     return key
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk, fOffers)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk, fOffers, fDid)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -487,6 +493,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         },
         causes: fCauses.filter((c) => ids.includes(c.project)),
         offers: fOffers.filter((o) => ids.includes(o.project)),
+        did: fDid
+          .filter((d) => ids.includes(d.project))
+          .map(({ undo, ...d }) => {
+            const i = undo && fItems.find((x) => x.project === d.project && x.key === d.key)
+            return { ...d, ...(i && undo === didUndo(d.kind, placeOf(i)) && { undo }) }
+          }),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         projects: Object.fromEntries(
           all.map((id): [ProjectId, LineProject] => {
@@ -896,6 +908,49 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         cx.emit({ type: 'factory', host, project: i.project })
       }, 600)
       return shown(i)
+    },
+    'factory.foreman_past': (_host, p) => {
+      const none = { agreed: 0, of: 0, did: 0, helped: 0, undone: 0 },
+        mine = fDid.filter((d) => d.project === p.project),
+        // the demo's choices on its advice; what it did is counted from its acts
+        advised: Partial<Record<ForemanKind, [number, number]>> = mine.length
+          ? { question: [5, 7], fault: [6, 6], gate: [8, 9], dispute: [2, 2] }
+          : {}
+      const kinds = Object.fromEntries(
+        FOREMAN_KINDS.map((kind) => {
+          const ds = mine.filter((d) => d.kind === kind),
+            [agreed, of] = advised[kind] ?? [0, 0]
+          return [
+            kind,
+            {
+              ...none,
+              agreed,
+              of,
+              did: ds.length,
+              helped: ds.filter((d) => d.result === 'good').length,
+              undone: ds.filter((d) => d.undone).length,
+            },
+          ]
+        }),
+      ) as Record<ForemanKind, ForemanPast>
+      return { kinds, week: weekOf(p.project) }
+    },
+    'factory.foreman_undo': (host, p) => {
+      const n = fDid.findIndex((x) => x.id === p.id && x.project === p.project),
+        d = fDid[n],
+        i = d && fItems.find((x) => x.project === d.project && x.key === d.key)
+      if (!d) throw new Error(`the foreman did nothing ${p.id} in project ${p.project}`)
+      if (!i || !d.undo || d.undo !== didUndo(d.kind, placeOf(i)))
+        throw new HostError('stale', `${d.key} has gone on: this cannot be taken back now`)
+      if (d.undo === 'answer') {
+        if (!p.text?.trim()) throw new Error('text is empty: it is the right answer')
+        talk(i, 'answer', { by: 'the human', text: p.text.trim() })
+      } else if (d.undo === 'return') fMove(i, 'proposed', HUMAN)
+      else run(host, i, { do: 'stop' }, 'stop')
+      const { undo: _, ...kept } = d
+      fDid[n] = { ...kept, result: 'bad', undone: true }
+      cx.emit({ type: 'factory', host, project: p.project })
+      return {}
     },
     'factory.talk': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())

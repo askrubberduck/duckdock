@@ -1028,6 +1028,10 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
 - Just kept (`JustKept`), under the questions for a day, three at most: a card with the task and how it stands, the
   human's words, and Forget.
+- Done without you (`.fac-did`), under Just kept, folded: a row for each act of the foreman in 7 days. A row says what it
+  did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
+- The foreman's levels (`settings-foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
+  often the human agreed and how the acts went. Always yours: rows without a control.
 - The foreman's proposal is a card of the feed (`factory-offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.

@@ -27,6 +27,7 @@ import {
   type FactoryItem,
   type FactoryCause,
   type FactoryOffer,
+  type ForemanDid,
   type FactoryNext,
   type FactoryNote,
   type FactoryRelease,
@@ -63,6 +64,7 @@ import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createCauses } from './factory-causes.ts'
 import { createChats } from './factory-chats.ts'
 import { createCut } from './factory-cut.ts'
+import { createDid } from './factory-did.ts'
 import { createEngine } from './factory-engine.ts'
 import { createForeman } from './factory-foreman.ts'
 import { createGate } from './factory-gate.ts'
@@ -225,6 +227,11 @@ export type Ctx = Deps & {
   doneAlready(r: ItemRow, w?: By): void
   reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
   swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
+  requeueBy(r: ItemRow, by: string): void
+  judgeAgainBy(r: ItemRow, by: string, may: () => boolean): Promise<void>
+  answerBy(p: { project: ProjectId; key: string; text: string }, proof?: string): FactoryItem // factory-answers.ts
+  correct(r: ItemRow, asked: string, words: string): void
+  didOf(project: ProjectId | undefined): ForemanDid[] // factory-did.ts
   leading(r: ItemRow): boolean // factory-foreman.ts
   act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> // factory-acts.ts
   // a ticket with the kind and the criteria that the foreman wrote for its text; fill: it writes what is missing now
@@ -561,6 +568,7 @@ export function createFactory({
   const { api: lineTalk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
+  const { api: did, ...dd } = createDid(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
     ...stepActs,
@@ -592,6 +600,7 @@ export function createFactory({
     ...of,
     ...m,
     ...fm,
+    ...dd,
     act: acts.act,
   }
   const cx: Ctx = Object.assign(deps, helpers)
@@ -657,6 +666,7 @@ export function createFactory({
     ...offers,
     ...lineTalk,
     ...foreman,
+    ...did,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.
     rev: store.rev,

@@ -239,7 +239,7 @@ export function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof
       options={q.options}
       live={!!open && open.by !== 'line'}
       answer={open?.by === 'human' ? answer : undefined}
-      sent={open?.by === 'line'}
+      sent={open?.by === 'line' && (open.led ? 'led' : 'sent')}
       reply={x.reply}
     />
   )

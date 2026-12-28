@@ -517,6 +517,15 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         .get(r.project, r.key, r.run)
       return m?.from_state === 'hold' && (m.by === 'the human' || m.by === FOREMAN_BY)
     },
+    // Whether by moved the run since ts.
+    movedSince: (r: Run, by: string, ts: number) =>
+      !!raw
+        .query<{ n: number }, Bind>(`
+          SELECT 1 AS n FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND by = ? AND ts >= ? AND from_state IS NOT to_state
+          LIMIT 1
+        `)
+        .get(r.project, r.key, r.run, by, ts),
     // The run's first move to its work (isBegun): when it started (null: never).
     runStart: (r: Run) =>
       raw
@@ -561,12 +570,12 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND to_state = 'build'
         `)
         .get(r.project, r.key, r.run),
-    // The week cap's runs: those that the foreman sent back since.
+    // The week cap's runs: those that the foreman sent back or started again since.
     goesSince: (project: string, since: number) =>
       raw
         .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
           SELECT DISTINCT key, run FROM factory_ruled
-          WHERE project = ? AND ts >= ? AND kind = 'review' AND result IS NOT 'failed'
+          WHERE project = ? AND ts >= ? AND kind IN ('review', 'fault') AND result IS NOT 'failed'
         `)
         .all(project, since),
     // The project's merges (reason: the landed SHA; from pr, or a run's work landed outside the line), a later run's merge or the human's settle of a run, escapes since.

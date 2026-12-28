@@ -17,6 +17,7 @@ import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
+import { didsOf } from '../client/foreman-did.ts'
 import { askForeman, foremanOf, sendTold } from '../client/foreman.ts'
 import { heldBy } from '../client/held-by.ts'
 import {
@@ -63,6 +64,7 @@ import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { Causes } from './factory-cause.tsx'
 import { LineTalk } from './factory-chat.tsx'
+import { DidWithout } from './factory-did.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { feedView, HeldForm, QuestionForm } from './factory-feed.tsx'
 import {
@@ -149,7 +151,7 @@ export function Factory({
   openChat: (host: string, s: Session) => void
   openTicket?: (id: string) => void // by its ticketId
   setUp: SetUp
-  openProject: (host: string, id: ProjectId) => void // the project's settings page
+  openProject: (host: string, id: ProjectId, sec?: string) => void // the project's settings page, on that section
   onCounts?: (n: FactoryCounts) => void
 }) {
   const [err, setErr] = useState('')
@@ -1098,6 +1100,14 @@ export function Factory({
                   open={(p, key) => (setOpen(''), setRel(''), setPicked(`${p.host}/${p.id}/${key}`))}
                   setUp={(p) => setUp(p.host, p.id)}
                   changed={touched}
+                />
+              ),
+              did: (
+                <DidWithout
+                  client={client}
+                  rows={didsOf(projects).map((x) => ({ ...x, pc: pc.get(x.p) }))}
+                  setUp={(p) => openProject(p.host, p.id, 'deciders')}
+                  changed={(host) => void act(host, Promise.resolve())}
                 />
               ),
               memory: projects.map((p) => (

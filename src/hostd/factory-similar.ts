@@ -35,6 +35,22 @@ const anyOf = (ws: Set<string>) =>
     .map((w) => `"${w}"`)
     .join(' OR ') // an FTS5 query; words: letters and digits only
 
+// The n tasks whose words are most like the text's, the most like first; one with less than a quarter of the shorter
+// one's words is not like it.
+export function nearest(text: string, tasks: readonly { key: string; prompt: string }[], n: number): string[] {
+  const ws = wordsOf(text)
+  return tasks
+    .map((x) => {
+      const own = wordsOf(x.prompt),
+        same = [...own].filter((w) => ws.has(w)).length
+      return { key: x.key, like: same / Math.max(1, Math.min(own.size, ws.size)) }
+    })
+    .filter((x) => x.like >= 0.25)
+    .toSorted((a, b) => b.like - a.like)
+    .slice(0, n)
+    .map((x) => x.key)
+}
+
 // The search of past tasks, for a builder's first message.
 export function createSimilar(cx: Deps) {
   const { settings, store } = cx

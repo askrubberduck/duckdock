@@ -4,6 +4,8 @@ import type { Database } from 'bun:sqlite'
 import {
   type Advice,
   type RuledKind,
+  type AdvisedAct,
+  type ForemanKind,
   type ItemChat,
   type AgentKind,
   type AskOption,
@@ -315,7 +317,8 @@ export type SearchRow = {
   why: string
   more: string
 }
-// An act that hostd took by the human's level rule (RULED). about: the criterion's text that a dispute kept.
+// An act that hostd took by the human's level rule (RULED). about: the criterion's text that a dispute kept, a question's
+// text. words: what the builder got. proof, stop: ForemanDid's, JSON. undone: when the human took it back.
 // result: whether it helped, once its work was judged (done); none: what came next says nothing of it; failed: the act itself did, and
 // spent nothing.
 export type RuledRow = {
@@ -325,6 +328,11 @@ export type RuledRow = {
   run: number
   kind: RuledKind
   about: string | null
+  act: AdvisedAct
+  words: string | null
+  proof: string | null
+  stop: string | null
+  undone: number | null
   ts: number
   result: 'good' | 'bad' | 'none' | 'failed' | null
   done: number | null
@@ -351,6 +359,9 @@ export type AdviceRow = {
   quotes: string | null
   usd: number
   did: string | null
+  proof: string | null // Advice['proof'], JSON
+  kind: ForemanKind | null // what the human decided on, set with did
+  agreed: number | null // 1: they took the advice as it was
 }
 export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   id: a.id,
@@ -367,6 +378,7 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   ...(a.answer && { answer: a.answer }),
   ...(a.say && { say: JSON.parse(a.say) }),
   ...(a.usd && { usd: a.usd }),
+  ...(a.proof && { proof: JSON.parse(a.proof) }),
   at: a.ts,
 })
 export type SeqRow = { project: ProjectId; n: number }

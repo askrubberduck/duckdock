@@ -223,7 +223,7 @@ export async function main(argv: string[]) {
       ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []),
       [
         dispute && `disputes ${dispute.criterion}`,
-        q && 'asks human',
+        q && (q.led ? 'asks the foreman' : 'asks human'),
         i.why && whyText(i.why),
         ...i.waits
           .filter((w) => w.by === 'human')

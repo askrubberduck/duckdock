@@ -29,6 +29,7 @@ import {
   type OffLine,
 } from '../../client/feed.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
+import { didsOf, didText, undoDid } from '../../client/foreman-did.ts'
 import { adviceLine, foremanOf, sendTold, type Told } from '../../client/foreman.ts'
 import { heldBy, shortTitle } from '../../client/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
@@ -59,6 +60,7 @@ import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
+  type ForemanDid,
   builderOf,
   rankable,
   type Project,
@@ -136,15 +138,19 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 // A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
 // ›, its key reversed).
 // release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold;
-// talk: the project's talk with the foreman.
-type Chip = { id: string; cells: Cell[] } & (
-  | { x: Tok; release?: undefined; other?: undefined; more?: undefined; off?: undefined; talk?: undefined }
-  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined; off?: undefined; talk?: undefined }
-  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined; off?: undefined; talk?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more: true; off?: undefined; talk?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off: OffLine; talk?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off?: undefined; talk: ScreenProject }
-)
+// talk: the project's talk with the foreman; did: what it did without the human.
+type Entry = {
+  x: Tok
+  release: ScreenProject
+  other: ScreenOther
+  more: true
+  off: OffLine
+  talk: ScreenProject
+  did: { host: string; d: ForemanDid }
+}
+type Chip = { id: string; cells: Cell[] } & {
+  [K in keyof Entry]: { [P in K]: Entry[P] } & { [P in Exclude<keyof Entry, K>]?: undefined }
+}[keyof Entry]
 type Seg = Cell | Chip
 const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
 const segsW = (l: Seg[]) => l.reduce((n, s) => n + (isChip(s) ? segW(s.cells) : segW([s])), 0)
@@ -281,7 +287,17 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
           ...(o.projects.length > 1 ? [[` · ${p.name}`, C.dim] satisfies Cell] : []),
         ],
       }))
-    order.push(...cards, ...offs, ...talks)
+    // what the foreman did without the human: enter tells more and takes it back
+    const dids = didsOf(o.projects).map(({ p, d }): Chip => ({
+      id: `did/${p.host}/${d.id}`,
+      did: { host: p.host, d },
+      cells: [
+        [' ', C.dim],
+        [d.title.replace(/\s+/g, ' '), C.text],
+        [` · ${didText(d).what.replace(/\s+/g, ' ')}`, C.dim],
+      ],
+    }))
+    order.push(...cards, ...offs, ...dids, ...talks)
     const waits = cards.flatMap((c): Seg[][] => {
       const f = c.x && foremanOf(c.x.i),
         held = c.x && heldBy(c.x),
@@ -317,6 +333,9 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
       ],
       ...waits,
       ...offs.flatMap((c): Seg[][] => [[], [c]]),
+      ...(dids.length
+        ? [[], [[t('foreman.did.title', { n: dids.length }), C.text, 'b']] satisfies Seg[], ...dids.map((c) => [c])]
+        : []),
       ...under(t('factory.feed.leads'), goingOn(o.toks)),
       ...under(t('factory.feed.done'), doneToday(o.toks, m.now)),
       ...(talks.length ? [[]] : []),
@@ -452,7 +471,8 @@ export type FactoryActions = Hosts & {
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off, talk }): Item => {
+  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off, talk, did }): Item => {
+    if (did) return { id, left: did.d.title, right: '', run: () => a.setPop(didPop(did, a, m.now)) }
     if (talk) return { id, left: talk.name, right: '', run: () => a.run(openTalk(talk, a)) }
     if (off) return { id, left: off.p.name, right: '', run: () => a.setPop(offOf(off, a, m.now)) }
     if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
@@ -513,6 +533,30 @@ const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryAc
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
 // The human's talk with the foreman about the line: its last answers, their steps by number, w asks. back: the popup
 // that esc goes to; none on the first open, when the router sets it.
+// What the foreman did without the human: by which setting, and the way back.
+function didPop({ host, d }: { host: string; d: ForemanDid }, a: FactoryActions, now: number): Pop {
+  const x = didText(d)
+  const undo = (text?: string) =>
+    undoDid(a.call, host, d, text)
+      .then(reload(a, host))
+      .then(() => a.setPop(null))
+  const go = () =>
+    d.undo === 'answer'
+      ? a.setPop({ k: 'rename', text: t('foreman.did.right'), q: '', save: (y) => undo(y.trim()) })
+      : a.run(undo())
+  return {
+    k: 'choose',
+    at: now,
+    title: d.title,
+    text: x.what,
+    note: '',
+    doc: [x.quote && `${x.quote.by}:\n${x.quote.text.replace(/^/gm, '> ')}`, x.rule, x.note]
+      .filter(Boolean)
+      .join('\n\n'),
+    hint: x.undo ? `u ${x.undo}` : '',
+    opts: x.undo ? { u: go } : {},
+  }
+}
 async function openTalk(p: ScreenProject, a: FactoryActions, back?: Pop): Promise<void> {
   const at = Date.now(),
     mine = (now: Pop | null) => now?.k === 'choose' && now.at === at

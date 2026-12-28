@@ -185,6 +185,26 @@ describe("a reviewer's verdict", () => {
     i.emits[1]!({ type: 'turn_complete' })
     const it = await reach('ENG-5', 'hold')
     expect([it.reason, it.turns]).toEqual(['the reviewer gave no verdict', 3]) // the builder's one and the reviewer's two
+    // where the human lets it, the foreman repeats the broken step: once, else a broken reviewer never ends
+    const patch = { factory: { foreman: { levels: { fault: 'rule' } } } }
+    await c.call('settings.setLocal', { project: p.id, patch })
+    const again = await until(
+      () => a.revs.flatMap((x) => x.sends.slice(x === i ? 2 : 0).map(() => x)).at(-1) ?? null,
+      10_000,
+      'the second review',
+    )
+    for (const left of [1, 0]) {
+      const had = again.sends.length
+      again.emits.at(-1)!({ type: 'turn_complete' })
+      if (left) await until(() => again.sends.length > had || null, 10_000, 'its reminder')
+    }
+    await reach('ENG-5', 'hold')
+    await aTick()
+    const { did } = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+    expect([(await item('ENG-5')).state, did.map((d) => [d.kind, d.act, d.result])]).toEqual([
+      'hold',
+      [['fault', 'reviewAgain', 'bad']],
+    ])
   })
 
   const agentOf2 = (chats: Session[], id: string | null) => chats.find((s) => s.id === id)?.agent

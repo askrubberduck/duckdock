@@ -336,7 +336,7 @@ export const Entry = memo(
             options={line.options}
             live={!!o && o.by !== 'line'}
             prompt={o?.by === 'human'}
-            sent={o?.by === 'line'}
+            sent={o?.by === 'line' && (o.led ? 'led' : 'sent')}
             reply={i.reply}
           />
         )

@@ -1027,10 +1027,10 @@ describe('causes', () => {
     expect(no!.does).toBe(t('foreman.does.tell')) // a drop never goes ahead with an answer
     await sendTold(call, 'local', i, yes!.send)
     await l.reach('ENG-1', 'build')
-    expect(await told()).toEqual([['decision', `${Q} Yes`]])
+    expect(await told()).toEqual([['decision', `"${Q}" Yes`]])
     await put('ENG-2')
     const j = await asked('ENG-2')
-    expect(bodies.at(-1)!.text).toContain(`${Q} Yes`)
+    expect(bodies.at(-1)!.text).toContain(`"${Q}" Yes`)
     // their own words: kept only when they answer
     says = () => ({ ...none, answer: 'To check the export.', settled: false, answers: [{ label: 'No' }] })
     await askForeman(call, 'local', j, 'Why do you ask?')
@@ -1044,7 +1044,7 @@ describe('causes', () => {
     await asked('ENG-2', (f) => f.pick === 'defer')
     // one live answer to one question: the last
     const live = (await l.c.call<Result<'notes.list'>>('notes.list', { owner: { kind: 'foreman', id: l.p.id } })).notes
-    expect(live.filter((n) => !n.gone).map((n) => n.text)).toEqual([`${Q} Next week, token \${secret:API_TOKEN}`])
+    expect(live.filter((n) => !n.gone).map((n) => n.text)).toEqual([`"${Q}" Next week, token \${secret:API_TOKEN}`])
     // their words in an act: as they are, and only if they hold for other tasks
     let read = ''
     keeps = (text) => ((read += text), { keep: /said:\n<data>\nExports/.test(text) })
@@ -1219,6 +1219,85 @@ describe('causes', () => {
     )
     await aTick()
     expect(await byForeman()).toHaveLength(3)
+  }, 60_000)
+
+  // Else the foreman decides for the human with no word of theirs, puts real work off, or repeats a step without end.
+  test('the foreman acts alone where the human lets it: an answer by their earlier words alone, a twin put off once; each shown with its way back', async () => {
+    let says: (asked: string) => object = () => ({})
+    advises = () => JSON.stringify(says(bodies.at(-1)!.text))
+    const factAt = (text: string, has: RegExp) => Number(new RegExp(`^F(\\d+) \\(${has.source}`, 'm').exec(text)?.[1])
+    const l = await line('held', {
+      ...seats(1),
+      wip: 1,
+      weekUsd: false,
+      intake: { status: 'Todo' },
+      foreman: { model: GATE, levels: { gate: 'human', twin: 'rule', question: 'rule', fault: 'rule' } },
+    })
+    const did = async () => (await l.list()).did,
+      undo = (id: number, text?: string) =>
+        l.c.call('factory.foreman_undo', { project: l.p.id, id, ...(text && { text }) }),
+      token = async () => until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+    await l.enqueue('ENG-1', 'Export the orders')
+    await l.reach('ENG-1', 'build')
+    // the builder's own words are no word of the human's: the question waits for them
+    says = () => ({ do: 'answer', reason: 'The task says so.', facts: [1], note: 'CSV', proof: 1 })
+    await l.c.call('factory.ask', { token: await token(), question: 'CSV or PDF?' })
+    const open = await until(
+      async () =>
+        ((n) => (n?.kind === 'question' && n.advice?.state === 'ready' ? n : null))(needOf(await l.item('ENG-1'))),
+      10_000,
+      'the question is the human’s',
+    )
+    expect([open.advice!.proof, await did()]).toEqual([undefined, []])
+    await act(l.c, l.p.id, 'ENG-1', { do: 'answer', text: 'CSV.' })
+    l.a.emits[0]!({ type: 'turn_complete' })
+    await until(() => l.a.sends[1] ?? null, 10_000, 'the answer')
+    // what they decided before settles the next one
+    await l.c.call('notes.put', {
+      owner: { kind: 'foreman', id: l.p.id },
+      note: { kind: 'decision', text: 'Exports are CSV only.' },
+    })
+    says = (text) => {
+      const n = factAt(text, /memory, decision/)
+      return { do: 'answer', reason: 'You decided it.', facts: [n], note: 'CSV only.', proof: n }
+    }
+    await l.c.call('factory.ask', { token: await token(), question: 'Which format has the report?' })
+    const answered = await until(async () => (await did())[0] ?? null, 10_000, 'the foreman’s answer')
+    expect(answered).toMatchObject({ kind: 'question', key: 'ENG-1', words: 'CSV only.', undo: 'answer', result: null })
+    l.a.emits[1]!({ type: 'turn_complete' })
+    expect(await until(() => l.a.sends[2] ?? null, 10_000, 'its answer')).toContain('Exports are CSV only.')
+    await undo(answered.id, 'This one is a PDF.')
+    l.a.emits[2]!({ type: 'turn_complete' })
+    expect(await until(() => l.a.sends[3] ?? null, 10_000, 'the right answer')).toContain('This one is a PDF.')
+    const twice = await undo(answered.id, 'Again.').catch((e: Error) => e)
+    expect(isKind(twice, 'stale')).toBe(true)
+    // a ticket whose work is on the line; another that only sounds like it shows no advice, as the gate is the human's
+    says = (text) =>
+      text.includes('Task ENG-2')
+        ? { do: 'defer', reason: 'The same work.', facts: [1], proof: factAt(text, /line, ENG-1/) }
+        : { do: 'defer', reason: 'ENG-1 first.', facts: [1], proof: null }
+    l.tk.put('ENG-2', 'Orders: an export')
+    await until(async () => (await l.item('ENG-2'))?.state === 'deferred' || null, 10_000, 'the twin put off')
+    const twin = (await did())[0]!
+    expect(twin).toMatchObject({ kind: 'twin', key: 'ENG-2', undo: 'return', proof: { id: 'ENG-1' } })
+    l.tk.put('ENG-3', 'Show the orders')
+    const reads = await until(
+      () => bodies.filter((b) => b.text.includes('Task ENG-3')).length || null,
+      10_000,
+      'ENG-3 read',
+    )
+    await undo(twin.id)
+    await until(
+      () => bodies.filter((b) => b.text.includes('Task ENG-2')).length > 1 || null,
+      10_000,
+      'ENG-2 read again',
+    )
+    await aTick()
+    expect([(await l.item('ENG-2')).state, (await l.item('ENG-3')).state, reads]).toEqual(['proposed', 'proposed', 1])
+    expect(waitOf(await l.item('ENG-3'), 'go')?.advice?.act ?? null).toBeNull()
+    const past = await l.c.call<Result<'factory.foreman_past'>>('factory.foreman_past', { project: l.p.id })
+    expect(past.kinds.question).toEqual({ agreed: 0, of: 1, did: 1, helped: 0, undone: 1 })
+    expect(past.kinds.twin).toEqual({ agreed: 0, of: 0, did: 1, helped: 0, undone: 1 })
   }, 60_000)
 
   test('a foreman whose act cannot reach the builder tries once, then the ticket is the human’s', async () => {

@@ -1,9 +1,11 @@
 // The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
+import type { ProjectId } from '../params-schema.ts'
 import type { FactorySettings } from '../settings-schema.ts'
 import type { ActId, FactoryAct } from './factory-acts.ts'
+import { takesWip, type Place } from './factory-steps.ts'
 import type { Need } from './factory-waits.ts'
-import { isReviewFail } from './factory-why.ts'
+import { isReviewFail, type FactoryWhy, type FactoryWhyCode } from './factory-why.ts'
 import type { NoteKind } from './notes.ts'
 
 // What it may advise. drop: the human's button alone does it, never a rule (RULED).
@@ -27,6 +29,20 @@ export const ADVISED = [
   'drop',
 ] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
+
+// A remembered answer (hostd's keptText) in its parts: the question, which a builder may have asked, and the human's words.
+export const answerParts = (note: string): { asked?: string; words: string } => {
+  const [, asked, words] = /^"([^"]+)" (.+)$/s.exec(note) ?? []
+  return asked && words ? { asked, words } : { words: note }
+}
+
+// The human's way back from an act of the foreman's on an item at a place; none: a repeated step is over already.
+export const didUndo = (kind: RuledKind, at: Place) =>
+  (kind === 'twin'
+    ? at === 'deferred' && 'return'
+    : kind === 'question'
+      ? at === 'build' && 'answer'
+      : kind !== 'fault' && takesWip(at) && 'stop') || undefined
 
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
 // hostd quotes it from its own records. id: a criterion's.
@@ -59,6 +75,9 @@ export interface Advice {
   amend?: { id: string; from: string; to: string }
   ask?: string
   answer?: string
+  // the one fact that settles it alone: for answer, the human's own earlier words; for defer, the open task that does the
+  // same work (id: its key). A rule acts on these two only with it.
+  proof?: Quote
   usd?: number // what the advice cost
   say?: {
     question: string
@@ -89,35 +108,61 @@ export const actOfAnswer = (question: string, x: { label: string; act: AnswerAct
   x.act === 'rework' || x.act === 'swap' ? { do: x.act, note: `${question} ${x.label}` } : { do: x.act }
 // A question with no answer is pushed once more after this.
 export const REMIND_MS = 24 * 3_600_000
-// The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
-// advice is asked; advise; rule, hostd takes RULED's act by itself where its facts allow it, and the rest is
-// advised. The other decisions of the line have no level: they are never the foreman's.
-export const FOREMAN_KINDS = ['gate', 'question', 'dispute', 'review', 'hold'] as const
+// The kinds of decision that it may advise on, in the order that the settings show, each with the human's level for it
+// (factory.foreman.levels): human, no advice is asked; advise; rule, hostd takes RULED's act by itself where its facts
+// allow it, and the rest is advised. The other decisions of the line have no level: they are never the foreman's.
+export const FOREMAN_KINDS = ['review', 'question', 'fault', 'twin', 'gate', 'dispute', 'hold'] as const
 export type ForemanKind = (typeof FOREMAN_KINDS)[number]
-// The kind that a wait of the human's is: gate, a ticket's go; review, a park after a failed review; hold, any other park. Null: none of its.
+// A stop that says nothing of the work: its reviewer or its agent broke off, or hostd's own act failed.
+const FAULTS: readonly FactoryWhyCode[] = [
+  'noVerdict',
+  'worktreeMoved',
+  'reviewerRemoved',
+  'reviewerChat',
+  'stuck',
+  'factory',
+]
+export const isFault = (w: FactoryWhy | null | undefined) =>
+  !!w && FAULTS.includes(w.code) && !(w.code === 'reviewerChat' && w.args.status !== 'error') // it waits for an approval
+// The kind that a wait of the human's is: twin, a ticket that the foreman finds on the line already; gate, any other
+// ticket's go; review, a park after a failed review; fault; hold, any other park. Null: none of its.
 export const foremanKind = (n: Need | undefined): ForemanKind | null =>
   n?.kind === 'hold'
     ? isReviewFail(n.why)
       ? 'review'
-      : 'hold'
+      : isFault(n.why)
+        ? 'fault'
+        : 'hold'
     : n?.kind === 'go'
-      ? 'gate'
+      ? n.advice?.act === 'defer' && n.advice.proof
+        ? 'twin'
+        : 'gate'
       : n?.kind === 'question' || n?.kind === 'dispute'
         ? n.kind
         : null
 const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
 // A kind's level, and the one it has unset: a failed review goes back by the rule (the human, 2026-12-24), unless the
-// foreman has no model; the rest is advised on.
+// foreman has no model; the rest is advised on. A twin is a ticket at the gate and a fault a stop: where the human takes
+// all of those, unset, they take these too.
 export const foremanLevel = (f: FactorySettings['foreman'], kind: ForemanKind): ForemanLevel =>
-  f?.levels?.[kind] ?? (kind === 'review' && f?.model !== false ? 'rule' : 'advise')
+  f?.levels?.[kind]
+  ?? (kind === 'review' && f?.model !== false
+    ? 'rule'
+    : (kind === 'twin' && f?.levels?.gate === 'human') || (kind === 'fault' && f?.levels?.hold === 'human')
+      ? 'human'
+      : 'advise')
 // The acts that a rule may take on a kind: each goes on with the same work under the same criteria. A dispute's is
-// hostd's own; a failed review's is the one that the foreman's model picks of them (rework: its note goes with it). A kind
-// without one has no such level: a ticket's go is the human's, and the rest changes what the human
-// asked for.
-export const RULED = { dispute: ['keep'], review: ['rework', 'swap'] } as const satisfies Partial<
-  Record<ForemanKind, readonly AdvisedAct[]>
->
+// hostd's own, and so is a fault's; a failed review's is the one that the foreman's model picks of them (rework: its note
+// goes with it). A question's and a twin's rest on the advice's proof. A kind without one has no such level: a ticket's go
+// is the human's, and the rest changes what the human asked for.
+export const RULED = {
+  review: ['rework', 'swap'],
+  question: ['answer'],
+  fault: ['reviewAgain', 'rework', 'requeue'],
+  twin: ['defer'],
+  dispute: ['keep'],
+} as const satisfies Partial<Record<ForemanKind, readonly AdvisedAct[]>>
 export type RuledKind = keyof typeof RULED
 // Who a rule's act is by, in the journal and the thread.
 export const FOREMAN_BY = 'foreman'
@@ -131,5 +176,37 @@ export const advisesOn = (f: FactorySettings['foreman'], kind: ForemanKind) =>
 // Whether hostd acts by a rule on a kind; it asks no model.
 export const actsOn = (f: FactorySettings['foreman'], kind: ForemanKind): kind is RuledKind =>
   isRuled(kind) && foremanLevel(f, kind) === 'rule'
+// What a rule did without the human, as the screens show it. result: whether it helped, null: not known yet. words: what the
+// builder got (an answer, a note). proof: Advice's; of: a twin's other task by its title. stop: a fault's. undo: what the
+// human may still do about it (factory.foreman_undo): answer the builder in other words, bring the ticket back to the
+// gate, or stop the task.
+export interface ForemanDid {
+  id: number
+  project: ProjectId
+  key: string
+  title: string
+  kind: RuledKind
+  act: AdvisedAct
+  ts: number
+  result: 'good' | 'bad' | null
+  words?: string
+  proof?: Quote
+  of?: string
+  stop?: FactoryWhy
+  undo?: 'answer' | 'return' | 'stop'
+  undone?: true
+}
+// How it went with a kind of decision in the last FOREMAN_PAST_DAYS: the human's choices on its advice (of), those that
+// took it as it was (agreed); its own acts (did), those that helped, those that the human undid. rests: till when its rule
+// rests.
+export const FOREMAN_PAST_DAYS = 30
+export interface ForemanPast {
+  agreed: number
+  of: number
+  did: number
+  helped: number
+  undone: number
+  rests?: number
+}
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

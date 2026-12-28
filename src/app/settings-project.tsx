@@ -85,7 +85,7 @@ export const SUBS = {
     'spawn',
     'tasks',
   ],
-  factory: ['deciders', 'limits', 'inEffect'],
+  factory: ['deciders', 'yours', 'limits', 'inEffect'],
 } as const
 export type Sub = keyof typeof SUBS
 export const subOf = (sec?: string): Sub =>
@@ -200,6 +200,12 @@ export function ProjectPage({
   const v = got?.v,
     err = failed || (got?.late ?? '')
   // The Git page's choices: the copy's remotes and its remote's branches, as last fetched.
+  // how it went with the foreman's decisions: the rows stand without it (an older hostd has no such method)
+  const [past] = useLoad(
+    () =>
+      sub === 'factory' && up ? client.call(host, 'factory.foreman_past', { project: p.id }) : Promise.resolve(null),
+    [host, p.id, sub === 'factory' && up],
+  )
   const [br] = useLoad(
     () => (sub === 'git' && p.git ? client.call(host, 'project.branches', { project: p.id }) : Promise.resolve(null)),
     [host, p.id, sub, p.remote, up],
@@ -544,6 +550,7 @@ export function ProjectPage({
             copy={copy}
             inherit={projectInherit(onHost, !!repoKey(p.approvedOrigin))}
             write={write}
+            past={past}
             off={!up}
           />
         )}

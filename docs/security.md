@@ -57,6 +57,11 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
+- The foreman acts without you only on the kinds of stop that you allow. From the start that is a failed review alone.
+  It answers a builder's question only with a decision or an order from its memory, and only you put those there.
+  A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
+  beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
+  its own rights. An agent cannot undo its acts for you.
 - In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.

@@ -68,6 +68,16 @@ button.tok {
   font-size: var(--t-lg);
   line-height: var(--lh-lg);
 }
+/* what the foreman did without the human: its cards under the fold */
+.fac-did > .card {
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+.fac-did blockquote {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border-strong);
+}
 /* the talk about the line: the foreman's words behind a rule, the question's field at the feed's foot */
 .fac-talk {
   display: flex;

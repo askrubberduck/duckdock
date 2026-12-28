@@ -47,6 +47,10 @@ html.tablet.slim .settings-nav .rail-head {
 .settings-body .setting-label {
   gap: var(--sp-1);
 }
+.setting-label .went {
+  display: block;
+  margin-top: var(--sp-1);
+}
 .settings-body .setting-label small {
   line-height: var(--lh-sm);
 }

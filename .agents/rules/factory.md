@@ -124,6 +124,7 @@ paths:
   one: acts that need no words and that a later act undoes. Never add a drop, a merge or an accept to it.
 - The human's answer is a `decision` in the foreman's memory (`notes`, owner `foreman`). The memory enters each case as
   facts (`memoryFacts`). Words of their own are kept only when the model says that they answer the question.
+- A kept answer starts with the question in quotes (`keptText`): a builder may have asked it, so its words are no proof.
 - The human's words in an act or to the foreman become a `decision` too, when the model says that they hold for other
   tasks (`keepWords`). hostd stores them as they were said, never the model's words. The foreman's own draft is not one.
 - The foreman proposes by itself (`src/hostd/factory-offers.ts`): a rule, a task, a task to put first. Three a day and
@@ -151,7 +152,7 @@ paths:
   change is on the line, hostd asks nothing.
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
-- `factory.foreman_ask` is the human's alone, never an agent's.
+- `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.
 - An advice, and each text of the Factory's first view (`src/client/feed.ts`), has no codes: no ticket key, criterion
   id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
 - Read the human's level for a kind of decision through `advisesOn`. A new kind goes into `FOREMAN_KINDS` only with
@@ -159,14 +160,27 @@ paths:
   foreman's own rights are never a kind.
 - At the level `rule` (the human, 2026-12-22) hostd takes an act of `RULED` by itself. It is the default for a failed
   review (the human, 2026-12-24). A ticket's go has no such level. Such an act never accepts work and never changes a
-  criterion. For a failed review, hostd never acts at the limit of rounds or past the week cap.
+  criterion. No kind acts past the week cap, and a failed review not at the limit of rounds either.
+- The foreman answers a builder's question by itself only with the human's recorded decision or order, and only where
+  the human turned that on (the human, 2026-12-28). The builder gets the record's text with the answer.
+- An act on a question or a twin needs its `proof` (`proves`): one fact that settles it alone. A builder's, a ticket's or
+  the model's words are never a proof. Without one, the question is the human's.
+- A twin is put off once a run, and only while the other task is on the line. `nearest` (`src/hostd/factory-similar.ts`)
+  only picks whose text the model reads: it never decides that two tasks are the same.
+- A fault (`isFault`) is a step that broke for a reason outside the work. hostd picks its act (`faultAct`), no model
+  does, once a run: the step that broke, never another. Past a review that passed, and at a project's own step, it has
+  none. A new cause goes there only if a repeat can help and loses nothing.
+- A twin and a fault without a level of their own follow the gate's and the hold's: a human who took those takes both.
+- Each act without the human is a row of `did` (`src/hostd/factory-did.ts`) with its rule and its way back. A new act
+  brings its own undo there (`didUndo`), or says that there is none. An undone act counts as one that did not help. So
+  does a twin that the human brings back while the other task is on the line.
 - After `sameWork` a rule takes only `swap`. No round is counted there, so more words to the builder never end.
 - While the foreman reads a failed review or acts on it, the human owes nothing and no push goes out (`led`). The
   foreman leaves that ticket to the human only for what the product must do, or for a known defect or risk to accept.
 - The limits and the foreman in a copy's local layer turn no line on (`effective`).
-- No agent decides for the human (the human, 2026-12-22 and 2026-12-24). A question and a document are the human's. So
-  is a dispute, except that the level `rule` keeps the criterion of a run's first dispute. Only the human drops a
-  criterion.
+- No agent decides for the human (the human, 2026-12-22 and 2026-12-24). A document is the human's. So is a question,
+  but for one that their own record settles. So is a dispute, except that the level `rule` keeps the criterion of a
+  run's first dispute. Only the human drops a criterion.
 
 ## Tickets and the gate
 

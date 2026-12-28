@@ -1,6 +1,7 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
 import type { FactoryDecision } from './factory-decisions.ts'
+import type { ForemanDid, ForemanKind, ForemanPast } from './factory-foreman.ts'
 import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
@@ -68,6 +69,7 @@ export interface FactoryMethods {
     events: FactoryEvent[]
     causes: FactoryCause[]
     offers: FactoryOffer[]
+    did: ForemanDid[]
     providers: ProviderOut[]
   }
   // factory.list cut to what its counts read (FactoryCounted): no log, events or verdicts. The closed Factory's
@@ -111,6 +113,12 @@ export interface FactoryMethods {
   // The human's word to the foreman on the stop wait, as they saw it: a question, or what to do otherwise. Its answer
   // comes with a new advice on the item (Advice ask, answer) and in the thread. It moves nothing. Never an agent's.
   'factory.foreman_ask': FactoryItem
+  // How it went with each kind of the foreman's decisions in this project (ForemanPast); week: the dollars of the week's
+  // runs that it sent on without the human (weekUsd).
+  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; week: number }
+  // The human takes back what the foreman did by a rule (ForemanDid.undo; closed since: kind stale). text: the right answer,
+  // for a question's. Never an agent's.
+  'factory.foreman_undo': {}
   // [factory.release]: the human's sign-off on the release candidate (its sha, 7 to 40 hex: one that is not the
   // candidate signs nothing).
   'factory.release_signoff': {}

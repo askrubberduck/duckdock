@@ -14,9 +14,11 @@ import {
   levelWord,
   limitOf,
   limitWord,
+  pastWords,
+  weekWords,
 } from '../client/foreman-settings.ts'
 import { t } from '../i18n/index.ts'
-import { FACTORY_DEFAULTS, levelsOf } from '../protocol.ts'
+import { FACTORY_DEFAULTS, levelsOf, type Result } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
 import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -27,12 +29,14 @@ export function ForemanSec({
   copy,
   inherit,
   write,
+  past,
   off,
 }: {
   tab: ForemanTab
   copy: string // the copy's name, whose own value may be over the repository's
   inherit: string // the link that gives an own value back (projectInherit)
   write: (patch: unknown) => Promise<unknown>
+  past?: Result<'factory.foreman_past'> | null // none: not read yet
   off?: boolean
 }) {
   const s = useSave()
@@ -44,6 +48,7 @@ export function ForemanSec({
     k: Key<T>,
     word: (x: T) => string,
     control: (x: T) => ReactNode,
+    went?: { text: string; rests?: string; over?: string },
   ) => (
     <Row
       key={id}
@@ -58,6 +63,8 @@ export function ForemanSec({
               <span className="warn">{t('settings.project.overLocal', { copy, value: word(k.over) })}</span>
             </>
           )}
+          {(went?.rests || went?.over) && <span className="went warn">{went.rests || went.over}</span>}
+          {went?.text && <span className="went">{went.text}</span>}
         </>
       }
       tag={chip(k.from)}
@@ -113,65 +120,96 @@ export function ForemanSec({
                 onChange={(l) => void s.go(() => write(keySet(k, l)))}
               />
             ),
+            pastWords(k.kind, k.value, past?.kinds[k.kind]),
           ),
         )}
-        {tab.fixed.map((x) => (
-          <Row
-            key={x.id}
-            id={`fixed-${x.id}`}
-            title={fixedName(x)}
-            desc={fixedHint(x)}
-            tag={x.from && chip(x.from)}
-          >
-            <span className="hrow gap-2">
-              {!x.line && <Icon name="lock" />}
-              <b>{fixedWord(x)}</b>
-            </span>
-          </Row>
-        ))}
+      </Sec>
+      <Sec
+        id="yours"
+        title={t('foreman.yours')}
+      >
+        {tab.fixed
+          .filter((x) => !x.line)
+          .map((x) => (
+            <Row
+              key={x.id}
+              id={`fixed-${x.id}`}
+              title={fixedName(x)}
+              desc={fixedHint(x)}
+            >
+              <span className="hrow gap-2">
+                <Icon name="lock" />
+                <b>{fixedWord(x)}</b>
+              </span>
+            </Row>
+          ))}
       </Sec>
       <Sec
         id="limits"
         title={t('foreman.limits')}
       >
         {tab.limits.map((k) =>
-          row(k.id, t(`foreman.limit.${k.id}`), t(`foreman.limit.${k.id}Hint`), k, limitWord, (x) => (
-            <span className="hrow gap-2">
-              <AutoField
-                label=""
-                aria-label={t(`foreman.limit.${k.id}`)}
-                name={k.id}
-                type="number"
-                min={0}
-                disabled={x === false}
-                value={x === false ? '' : String(x)}
-                save={(v) => s.go(() => write(keySet(k, limitOf(v))))}
-              />
-              {k.id === 'weekUsd' && (
-                <label className="hstack gap-1">
-                  <input
-                    className="cb"
-                    type="checkbox"
-                    checked={x === false}
-                    onChange={(e) =>
-                      void s.go(() =>
-                        write(
-                          keySet(k, e.target.checked ? false : k.under === false ? FACTORY_DEFAULTS.weekUsd : k.under),
-                        ),
-                      )
-                    }
-                  />{' '}
-                  {t('foreman.limit.none')}
-                </label>
-              )}
-            </span>
-          )),
+          row(
+            k.id,
+            t(`foreman.limit.${k.id}`),
+            t(`foreman.limit.${k.id}Hint`),
+            k,
+            limitWord,
+            (x) => (
+              <span className="hrow gap-2">
+                <AutoField
+                  label=""
+                  aria-label={t(`foreman.limit.${k.id}`)}
+                  name={k.id}
+                  type="number"
+                  min={0}
+                  disabled={x === false}
+                  value={x === false ? '' : String(x)}
+                  save={(v) => s.go(() => write(keySet(k, limitOf(v))))}
+                />
+                {k.id === 'weekUsd' && (
+                  <label className="hstack gap-1">
+                    <input
+                      className="cb"
+                      type="checkbox"
+                      checked={x === false}
+                      onChange={(e) =>
+                        void s.go(() =>
+                          write(
+                            keySet(
+                              k,
+                              e.target.checked ? false : k.under === false ? FACTORY_DEFAULTS.weekUsd : k.under,
+                            ),
+                          ),
+                        )
+                      }
+                    />{' '}
+                    {t('foreman.limit.none')}
+                  </label>
+                )}
+              </span>
+            ),
+            k.id === 'weekUsd' && past ? weekWords(tab, past.week) : undefined,
+          ),
         )}
       </Sec>
       <Sec
         id="inEffect"
         title={t('foreman.facts')}
       >
+        {tab.fixed
+          .filter((x) => x.line)
+          .map((x) => (
+            <Row
+              key={x.id}
+              id={`fixed-${x.id}`}
+              title={fixedName(x)}
+              desc={fixedHint(x)}
+              tag={x.from && chip(x.from)}
+            >
+              <b>{fixedWord(x)}</b>
+            </Row>
+          ))}
         {tab.facts.map((x) => (
           <Row
             key={x.id}

@@ -141,6 +141,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           events: said.map((e, i) => ({ ...e, text: texts[i]! })),
           causes: store.causesProposed(p.project).map(mods().causeView),
           offers: mods().offersOpen(p.project),
+          did: mods().didOf(p.project),
           providers: store.providersOut().map(({ project: _, reset_at: __, ...x }) => x),
         }
       },

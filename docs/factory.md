@@ -49,7 +49,7 @@ These keys of `[factory]` set the limits of the line:
 | `wip` | the tasks that run at the same time | 1 |
 | `maxTurns` | the builder's turns on one `standard` task | 30 |
 | `maxUsd` | the cost of one `standard` task, in dollars | 10 |
-| `weekUsd` | the cost of the work that the foreman sends back, in dollars for 7 days; `false`: no limit | 20 |
+| `weekUsd` | the cost of the work that the foreman starts again, in dollars for 7 days; `false`: no limit | 20 |
 
 The classes `light` and `deep` have limits of their own.
 
@@ -59,6 +59,23 @@ cannot set its rights. Only you set them, in duckdock's settings.
 Before the first start of a ticket, the foreman reads what it needs from you alone: an account, a payment, a signature
 or a secret. It does so only while it advises you on new tasks. If it finds such a need, the task waits for you before
 any work. You can keep the task, split off the part that an agent can do, or start it as it is.
+
+For each kind of stop you pick a level in the project's settings: **You decide**, **Advises** or **Acts alone**. Beside
+the level you see how often you agreed with its advice in 30 days. These kinds can have **Acts alone**:
+
+| Kind | What the foreman does alone | From the start |
+|---|---|---|
+| a failed review | sends the work back, or changes the builder | on |
+| a builder's question | answers with your own recorded decision and quotes it | off |
+| a broken step | repeats the review, the build or the start once | off |
+| a ticket that repeats a task on the line | puts it off | off |
+| a dispute about a criterion | keeps the criterion, once a run | off |
+
+- A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
+  yours. You can let the line merge and release by a rule of its own.
+- The week's limit holds for all kinds. A kind that did not help two times in a row rests for a week.
+- **Done without you**, under the questions, shows each act for a week: what the foreman did, by which rule, and how to
+  take it back. An answer has no way back: you send the builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
 does not ask again. After a day with no answer it reminds your phone once.
