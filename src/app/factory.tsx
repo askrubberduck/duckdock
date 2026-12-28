@@ -814,7 +814,7 @@ export function Factory({
             ))}
           </Tabs>
         </div>
-        <div className="hrow gap-2">
+        <div className="hrow gap-2 ff-acts ml-auto">
           <button
             className="btn ghost sm"
             aria-label={t('factory.legend.open')}
@@ -866,12 +866,12 @@ export function Factory({
           >
             {t('factory.enqueue')}…
           </button>
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            onClick={close}
-          />
         </div>
+        <IconButton
+          icon="x"
+          label={`${t('settings.close')} (esc)`}
+          onClick={close}
+        />
       </header>
       <div className="ff-body">
         <div className="floor-wrap">

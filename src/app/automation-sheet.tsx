@@ -111,7 +111,7 @@ export function AutomationSheet({
     <article className="au-sheet">
       <button
         type="button"
-        className="btn ghost au-back"
+        className="btn ghost back au-back"
         onClick={back}
       >
         <Icon name="arrowLeft" />

@@ -53,11 +53,11 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { ALT, imeKey, MAC } from './keys.ts'
-import { usePhone } from './phone.tsx'
+import { touch, usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
+import { type Anchor, Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
@@ -202,7 +202,9 @@ export function ModelMenu({
   note?: string
   label?: string
 } & ModelPick) {
-  const [at, setAt] = useState<DOMRect | null>(null)
+  const btn = useRef<HTMLButtonElement>(null),
+    at = useRef<DOMRect | null>(null)
+  const [open, setOpen] = useState(false)
   const why = useAvailability(call, host, true, project)
   useEffect(() => loadModels(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
   const m =
@@ -217,13 +219,16 @@ export function ModelMenu({
   return (
     <>
       <button
+        ref={btn}
         type="button"
         className="btn ghost sm model-chip"
         title={note ?? t('models.model')}
         aria-haspopup="menu"
-        aria-expanded={!!at}
+        aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
+        onClick={(e) =>
+          open ? setOpen(false) : ((at.current = e.currentTarget.getBoundingClientRect()), setOpen(true))
+        }
       >
         {own === undefined ? (
           <>
@@ -244,10 +249,10 @@ export function ModelMenu({
           </>
         )}
       </button>
-      {at && (
+      {open && (
         <MenuPanel
-          anchor={at}
-          close={() => setAt(null)}
+          anchor={() => btn.current?.getBoundingClientRect() ?? at.current!}
+          close={() => setOpen(false)}
           {...{ call, host, project, value, set, fixed, other, reread, editLoadout, agents, head, why, installed, m }}
         />
       )}
@@ -285,7 +290,7 @@ function MenuPanel({
   installed,
   m,
 }: {
-  anchor: DOMRect
+  anchor: Anchor | ((el: HTMLElement) => Anchor)
   close: () => void
   why: (s: Slot, keep?: AgentId) => string | null
   installed: AgentId[]
@@ -343,7 +348,7 @@ function MenuPanel({
       <div className="menu-search">
         <input
           className="input"
-          autoFocus
+          autoFocus={!touch()}
           value={q}
           placeholder={t('models.searchAll')}
           spellCheck={false}

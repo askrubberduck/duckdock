@@ -256,7 +256,9 @@ export function BoardAll({
           <div className="hrow gap-2 grow">
             {nav}
             {viewed && dot(viewed.n)}
-            <h1 className="title trunc">{viewed ? viewed.name : t('board.allProjects')}</h1>
+            <h1 className={`title trunc${viewed ? '' : ' feed-dup'}`}>
+              {viewed ? viewed.name : t('board.allProjects')}
+            </h1>
             <ScopeSwitch
               host={host}
               project={project}

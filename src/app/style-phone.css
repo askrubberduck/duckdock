@@ -405,7 +405,7 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(:is(.chat, .composer, .nav-it .lead) *, .screen-pin, .prompt-glyph),
+  ):not(:is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event) *, .screen-pin, .prompt-glyph),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
   :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
@@ -424,11 +424,13 @@ html:is(.phone, .tablet) :is(.split-btn, .combo) {
   height: auto;
 }
 :where(html.phone, html.tablet)
-  :where(.chat, .composer, .nav-it .lead)
+  :where(.chat, .composer, .nav-it .lead, .ff-foot, .au-event)
   :where(button:not(.hit-main), a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins; a .hit-main's target is its whole frame */
-html:is(.phone, .tablet) :is(.chat, .composer, .nav-it .lead) :is(button, a[href], [role="button"])::after,
+html:is(.phone, .tablet)
+  :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event)
+  :is(button, a[href], [role="button"])::after,
 html:is(.phone, .tablet) .chat summary.fold-row::before,
 html:is(.phone, .tablet) input.switch::before,
 html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {
@@ -547,7 +549,11 @@ html.phone .dock-main {
   padding-block: var(--sp-2) var(--sp-1);
 }
 html.phone .dock-foot {
-  padding-block: 0 var(--sp-1);
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2) var(--sp-1);
+}
+html.phone .dock-foot .grp {
+  gap: var(--sp-1);
 }
 html.phone .phone-back {
   display: inline-flex;
@@ -634,8 +640,42 @@ html:is(.phone, .tablet) :is(.seg > button, .section > header > .btn, .spread > 
 html.phone .seg {
   flex-wrap: wrap;
 }
+html.phone .model-menu {
+  overflow: hidden;
+}
+html.phone .model-menu .model-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html.phone .model-menu .menu-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+}
+html.phone .model-menu .menu-row .seg {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.phone .model-menu .menu-row .seg::-webkit-scrollbar {
+  display: none;
+}
 html.phone .model-menu .menu-row .seg button {
   padding: 0 3px; /* every level on one line */
+}
+/* menu item descriptions wrap cleanly on phone instead of clipping mid-word */
+html.phone .mi:has(.mi-note) {
+  padding-block: var(--sp-1);
+}
+html.phone .mi-note {
+  white-space: normal;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+html.phone .mi-aside {
+  flex: none;
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
 }
 /* a row of fields: as many a line as fit */
 html.phone .settings-body .hrow:has(> .input.grow) {
@@ -703,9 +743,116 @@ html:is(.phone, .tablet) .reveal {
   visibility: inherit; /* shown, but not out of a closed drawer */
 }
 /* Work: the chips pick the one column shown; a card is a full-width row */
+html.phone .chip {
+  justify-content: center;
+}
+html.phone .work > .topbar {
+  padding: 0 var(--sp-2);
+}
+html.phone .work:not([data-item]) > .topbar .title + .xs.muted,
+html.phone .work .col-h {
+  display: none;
+}
+html.phone .work > .topbar .meta {
+  white-space: nowrap;
+}
+html.phone .work-filters {
+  padding: var(--sp-2) var(--sp-3);
+}
+html.phone .work-filters > .dd-sel {
+  max-width: 48%;
+}
 html.phone .work .board {
   display: block;
   padding: 0 var(--sp-3) var(--sp-4);
+}
+/* Feed: compact bar without duplicate title, wrap system lines and post heads, hide composer key hint */
+html.phone .feed-col > .topbar {
+  padding: 0 var(--sp-2);
+}
+html.phone .feed-col > .topbar .feed-dup,
+html.phone .feed-comp > .hrow:last-child > .grow {
+  display: none;
+}
+html.phone .feed-col > .topbar .chip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.phone .feed-stream {
+  padding: var(--sp-3);
+}
+html.phone .feed .feed-sys {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: 2px;
+  max-width: 100%;
+}
+html.phone .feed .feed-sys > .badge {
+  min-width: 0;
+  max-width: 100%;
+}
+html.phone .feed .feed-sys > .t {
+  margin-left: auto;
+}
+html.phone .post-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+html.phone .feed-comp {
+  padding: var(--sp-2) var(--sp-3);
+}
+html.phone .feed-comp > .hrow:last-child > .btn {
+  margin-left: auto;
+}
+/* Automations: tighter run rows when status wraps */
+html.phone .au-event {
+  row-gap: var(--sp-1);
+}
+/* Factory: title + select + close on row 1, tabs on row 2, tools in one scrollable row 3; compact footer */
+html.phone .ff > .topbar {
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-2) 0;
+}
+html.phone .ff > .topbar > .hrow:first-child {
+  display: contents;
+}
+html.phone .ff > .topbar .dd-sel {
+  flex: 1 1 0;
+  min-width: 0;
+}
+html.phone .ff > .topbar .tabs {
+  order: 1;
+  flex: 1 0 100%;
+  margin-left: 0 !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.phone .ff > .topbar > .ff-acts {
+  order: 2;
+  flex: 1 0 100%;
+  margin-left: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: var(--sp-1);
+}
+html.phone .ff > .topbar > .ff-acts > * {
+  flex: none;
+}
+html.phone .ff > .topbar .tabs::-webkit-scrollbar,
+html.phone .ff > .topbar > .ff-acts::-webkit-scrollbar {
+  display: none;
+}
+html.phone .ff-foot {
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  row-gap: var(--sp-1);
+}
+html.phone .ff-foot > .hrow {
+  white-space: nowrap;
 }
 html.phone .work .col,
 html.phone .work .needs .w {

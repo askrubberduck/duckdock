@@ -1225,7 +1225,7 @@ summary > .plan-head {
 }
 
 /* ---------- modern CSS: text wrap, :has, container queries, scroll hairline ---------- */
-.title {
+.title:not(.trunc) {
   text-wrap: balance;
 }
 .xs.muted:not(:where(.trunc)) {
