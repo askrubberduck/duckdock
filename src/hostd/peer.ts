@@ -24,7 +24,13 @@ function peerPid(fd: number) {
 }
 
 function parents(): (pid: number) => number {
-  if (linux) return (pid) => Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')[1])
+  if (linux)
+    return (pid) => {
+      const [, up, group] = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')
+      // Linux shows one that ends just now with parent 0, as it does the top of a container, but with no group.
+      if (group === '-1') throw new Error(`no process ${pid}`)
+      return Number(up)
+    }
   const map = new Map<number, number>()
   for (const l of Bun.spawnSync(['ps', '-A', '-o', 'pid=,ppid=']).stdout.toString().split('\n')) {
     const [a, b] = l.trim().split(/\s+/).map(Number)
