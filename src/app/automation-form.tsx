@@ -587,7 +587,7 @@ export function AutomationForm({
             onChange={(e) => put({ title: e.target.value })}
           />
         )}
-        {f.act === 'chat' && (helpers.length > 0 || f.helper) && (
+        {f.act === 'chat' && ((labOn('bots') && helpers.length > 0) || f.helper) && (
           <>
             <div className="au-ctl">
               <span>{t('helper.by')}</span>

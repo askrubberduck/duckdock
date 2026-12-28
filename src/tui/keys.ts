@@ -261,7 +261,7 @@ export const SLASH: Record<string, string> = {
   factory: 'factory',
   board: 'board',
   automations: 'automations',
-  helpers: 'helpers',
+  bots: 'helpers',
   labs: 'labs',
   accounts: 'accounts',
   devices: 'devices',

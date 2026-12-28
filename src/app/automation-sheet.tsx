@@ -25,13 +25,14 @@ import {
   there,
 } from '../client/automations.ts'
 import { autoBot, healthText } from '../client/bots.ts'
-import { actsAs, helperAt, useHelpers } from '../client/helpers.ts'
+import { helperAt, useHelpers } from '../client/helpers.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { automationOwner, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
+import { labOn } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { botOf, itemRef, type Session, type SessionId } from '../protocol.ts'
+import { actsAs, botOf, itemRef, type Session, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { BotNotice } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
@@ -80,6 +81,7 @@ export function AutomationSheet({
   back,
   edit,
   openChat,
+  openLabs,
   confirm,
 }: {
   client: WsClient
@@ -89,6 +91,7 @@ export function AutomationSheet({
   back: () => void
   edit: () => void
   openChat: (host: string, s: Session) => void
+  openLabs: () => void
   confirm: Confirm
 }) {
   const { a } = row,
@@ -108,8 +111,9 @@ export function AutomationSheet({
     )
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
     bot = autoBot(a, row.hosts[0], autos.bots),
-    next = bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
     by = actsAs(a),
+    asleep = !!by && !labOn('bots'),
+    next = asleep ? '' : bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
     helper = helperAt(useHelpers(client.call, !!by).rows, row.hosts[0], by),
     how = howText(a, helper?.x.name)
   return (
@@ -135,7 +139,7 @@ export function AutomationSheet({
             />
           </label>
         )}
-        {source ? (
+        {asleep ? null : source ? (
           <MenuButton
             className="btn"
             items={() =>
@@ -205,6 +209,18 @@ export function AutomationSheet({
           lack={bot.lack}
           role="err"
         />
+      )}
+      {asleep && !a.draft && (
+        <div className="au-notice">
+          <p>{t('auto.botsOff')}</p>
+          <button
+            type="button"
+            className="btn solid"
+            onClick={openLabs}
+          >
+            {t('auto.botsOpen')}
+          </button>
+        </div>
       )}
       <Notice
         row={row}

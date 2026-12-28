@@ -569,6 +569,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     screenOn: () => db.settings('labs').browser === true,
     // The Labs' automations, the same way: off, no schedule starts anything here.
     automationsOn: () => db.settings('labs').automations === true,
+    // The Labs' bots (hostd/helpers.ts), the same way: off, none works here.
+    botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
@@ -674,13 +676,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
-      const { board: on, browser, automations } = db.settings('labs'),
+      const { board: on, browser, automations, bots } = db.settings('labs'),
         was = on === true
       put('labs', {
         board: p.board,
         artifacts: p.artifacts,
         browser: p.browser ?? browser,
         automations: p.automations ?? automations,
+        bots: p.bots ?? bots,
       })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()

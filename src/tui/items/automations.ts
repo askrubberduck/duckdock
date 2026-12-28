@@ -25,10 +25,11 @@ import {
 import { autoBot, healthText, lackText } from '../../client/bots.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import type { Notes } from '../../client/notes.ts'
+import { labOn } from '../../client/scope.ts'
 import { type Key, key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { type Automation, type AutomationId, botOf, type SessionId } from '../../protocol.ts'
+import { type Automation, type AutomationId, actsAs, botOf, type SessionId } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList } from './notes.ts'
 import { type Cell, grouped, heading, type Item, note, type Run, type SetPop } from './pop.ts'
@@ -71,10 +72,12 @@ export function automationsItems(m: AutoModel, a: AutoActions): Item[] {
   ]
 }
 
+// Works in the name of a bot, and the bots are off in the Labs.
+const asleep = (r: AutoRow) => !!actsAs(r.a) && !labOn('bots')
 // The cursor stays on the row that a key changed: it may move to another group.
 const pin = (r: AutoRow, a: AutoActions) => a.setPop((p) => (p?.k === 'menu' ? { ...p, sel: r.a.id } : p))
 const keysOf = (r: AutoRow, { autos: { live } }: AutoModel, a: AutoActions, shown: boolean): Item['keys'] => ({
-  ...(!r.a.draft && !botOf(r.a) && { r: () => (pin(r, a), a.run(a.start(r))) }),
+  ...(!r.a.draft && !botOf(r.a) && !asleep(r) && { r: () => (pin(r, a), a.run(a.start(r))) }),
   ...(live && {
     ...((shown || !r.a.draft) && { o: () => (pin(r, a), a.run(a.turn(r.a))) }),
     d: () =>
@@ -129,7 +132,11 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     ...(autoNeeds(r) ? text(autoNote(r.state), C.dim) : []),
     ...(bad?.note ? text(bad.note, C.err) : []),
     ...(drafter ? [{ left: t('auto.draftChat'), right: '', ...opens(drafter) }] : []),
-    ...[autoLine(r.a, repos, hostsOf(r, m)), nextText(r)].filter(Boolean).flatMap((x) => text(x)),
+    ...[autoLine(r.a, repos, hostsOf(r, m)), !asleep(r) && nextText(r)]
+      .filter((x) => !!x)
+      .map(String)
+      .flatMap((x) => text(x)),
+    ...(asleep(r) && !r.a.draft ? text(t('auto.botsOff'), C.warn) : []),
     ...(bot?.lack ? text(lackText(bot.lack, bot.kind), C.warn) : bot?.bot ? text(healthText(bot.bot)) : []),
     ...(r.blind ? text(blindText(r), C.warn) : []),
     heading(taskHead(r.a)),

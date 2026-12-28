@@ -121,8 +121,9 @@ export function createNotesLook(o: {
   const { db, notes, settings } = o
   const ends = new AbortController()
   let busy = false
-  // an automation's waits while the automations are off
-  const waits = (w: NoteOwner) => w.kind === 'automation' && !settings.automationsOn()
+  // while the automations, or the bots, are off
+  const waits = (w: NoteOwner) =>
+    (w.kind === 'automation' && !settings.automationsOn()) || (w.kind === 'helper' && !settings.botsOn())
   const on = (w: NoteOwner) => !ends.signal.aborted && !waits(w) && o.remembers(w)
 
   async function look({ id, owner, looked, seq, floor }: ReturnType<Db['quietTalks']>[number]) {

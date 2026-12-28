@@ -367,7 +367,7 @@ export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts,
           })),
         }))
       : a.note(t('kits.noOther'))
-  // "skills/name", "agents/name", "commands/name", "helpers/name" or "instructions": its file in $EDITOR, from a template.
+  // "skills/name", "agents/name", "commands/name", "bots/name" or "instructions": its file in $EDITOR, from a template.
   const write = () =>
     prompt(t('tui.kits.writePrompt'), '', (line) => {
       const [kind, name = ''] = line.trim().split('/')

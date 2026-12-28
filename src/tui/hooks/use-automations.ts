@@ -1,7 +1,8 @@
 import { autoActs, useAutomations as useAutoList, useAutoRuns } from '../../client/automation-reads.ts'
-import { actsAs, helperAt, type HelperRow } from '../../client/helpers.ts'
+import { helperAt, type HelperRow } from '../../client/helpers.ts'
 import { automationOwner, useNotes } from '../../client/notes.ts'
 import type { Client } from '../../client/types.ts'
+import { actsAs } from '../../protocol.ts'
 import type { Pop } from '../items/pop.ts'
 
 // /automations while open: the list, and the journal and the notes of the one it shows.

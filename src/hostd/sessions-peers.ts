@@ -609,8 +609,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (write && p.workspace === 'same') throw new HostError('refused', 'a subchat that writes gets a new workspace')
       if ((write || p.workspace === 'new') && !ownsTree(from)) throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
-      if (from.helper && helpers.free(from.helper, from.workspace.projectId) === 'spent')
-        throw new HostError('refused', 'this helper has spent its limit of the day')
+      if (from.helper && helpers.spent(from.helper))
+        throw new HostError('refused', 'this bot has spent its limit of the day')
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
       if (runningFor(from) >= b.max)

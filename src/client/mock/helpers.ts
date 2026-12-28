@@ -88,8 +88,8 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
       const helper = { ...x, name: x.name.trim(), prompt: x.prompt.trim() },
         others = of(host).filter((y) => y.id !== x.id)
       if (others.some((y) => y.name.toLowerCase() === helper.name.toLowerCase()))
-        throw new HostError('refused', `there is a helper named ${helper.name} already`)
-      if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} helpers`)
+        throw new HostError('refused', `there is a bot named ${helper.name} already`)
+      if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} bots`)
       kept.set(host, [...others, helper])
       return { helper }
     },

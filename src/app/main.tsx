@@ -722,7 +722,7 @@ function App({ client }: { client: WsClient }) {
     work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
     report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
     accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
-    helpers: { on: screen?.k === 'helpers', open: () => setScreen({ k: 'helpers' }) },
+    helpers: lab('bots') ? { on: screen?.k === 'helpers', open: () => setScreen({ k: 'helpers' }) } : null,
     automations: autoLab
       ? {
           rows: autos.rows,
@@ -1097,6 +1097,7 @@ function App({ client }: { client: WsClient }) {
   const boardsActs: BoardsActions = {
     startAs: (host, p, x) => void newChatIn(host, p, () => setHelper(x)),
     setScreen,
+    setDialog,
     setFacN,
     setCtx,
     pickChat,
@@ -1184,7 +1185,11 @@ function App({ client }: { client: WsClient }) {
     () => (focused() || chat).keys,
   )
   const page =
-    !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) && (screen.k !== 'automations' || autoLab) // a page in place of the chat; the sidebar's cursor is on its row
+    !!screen
+    && isPage(screen)
+    && (screen.k !== 'board' || lab('board'))
+    && (screen.k !== 'automations' || autoLab)
+    && (screen.k !== 'helpers' || lab('bots')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

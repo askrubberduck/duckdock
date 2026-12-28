@@ -65,6 +65,7 @@ export type BoardsModel = {
 }
 export type BoardsActions = {
   setScreen: SetScreen
+  setDialog: SetDialog
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
@@ -126,6 +127,7 @@ export const boards = (
   { client, autos, screen, nav }: BoardsModel,
   {
     setScreen,
+    setDialog,
     setFacN,
     setCtx,
     pickChat,
@@ -251,12 +253,13 @@ export const boards = (
           close={() => setScreen(null)}
           nav={nav}
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
+          openLabs={() => setDialog({ k: 'labs' })}
           confirm={confirm}
           login={login}
         />
       </Boundary>
     )}
-    {screen?.k === 'helpers' && (
+    {screen?.k === 'helpers' && lab('bots') && (
       <Boundary
         key="helpers"
         className="work"

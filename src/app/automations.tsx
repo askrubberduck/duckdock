@@ -51,6 +51,7 @@ export function AutomationsPage({
   close,
   nav,
   openChat,
+  openLabs,
   confirm,
   login,
 }: {
@@ -61,6 +62,7 @@ export function AutomationsPage({
   close: () => void
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
+  openLabs: () => void
   confirm: Confirm
   login: (host: string, cli: ForgeCli) => void
 }) {
@@ -196,6 +198,7 @@ export function AutomationsPage({
                 back={() => setId()}
                 edit={() => setEdit({ form: formOf(row.a, slot()), was: row.a })}
                 openChat={openChat}
+                openLabs={openLabs}
                 confirm={confirm}
               />
             )}

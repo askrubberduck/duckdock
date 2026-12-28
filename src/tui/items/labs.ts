@@ -5,14 +5,16 @@ import { C } from '../views.tsx'
 import { type SetPop, type Item } from './pop.ts'
 
 // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.
-export function labsItems({ on }: { on: Lab[] }, { setPop }: { setPop: SetPop }): Item[] {
+export function labsItems({ on, copy }: { on: Lab[]; copy?: boolean }, { setPop }: { setPop: SetPop }): Item[] {
   return [
     { left: t('labs.note'), right: '', fg: C.dim, keep: true },
+    ...(copy ? [{ left: t('settings.dockCopy'), right: '', fg: C.warn, keep: true }] : []),
     ...LABS_LISTED.map((id): Item => ({
       left: t(`labs.${id}`),
       right: t(on.includes(id) ? 'tui.on' : 'tui.off'),
       keep: true,
-      run: () => (saveLinks({ labs: toggled(on, id) }), setPop((m) => m && { ...m })),
+      run:
+        copy && id === 'bots' ? undefined : () => (saveLinks({ labs: toggled(on, id) }), setPop((m) => m && { ...m })),
     })),
   ]
 }

@@ -905,10 +905,10 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 
 - **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
   option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`factory-views.tsx`): what the human's helpers think, over the options. Of one mind with the foreman,
+- **Opinions** (`factory-views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
   they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
   `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
-  names the helper and the option that it would take. An opinion that did not come says so. If they pick the same option
+  names the bot and the option that it would take. An opinion that did not come says so. If they pick the same option
   and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
   agreement.
 - **Talk about the line** (`.fac-talk`): under the feed, the human's words and the foreman's answer behind a 2px
@@ -999,7 +999,7 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - Containers: the switch, then, while it is on, a row for each host: Docker's state, the limits, the containers there and
   the hosts whose chats run commands on it.
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
-  own page. Labs has the Factory alone.
+  own page. Labs has the Factory and the Bots.
 - Trackers: a list of the trackers that are set. A closed row shows the name and the state. The form opens under the
   row. Add opens a tracker that is not set. With none set, the page shows Add and one hint. Agents stay one row with a
   `Seg`. Repositories are a second list. A repository may list several trackers.
@@ -1071,9 +1071,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   word of its health, and Disconnect. Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its
   tokens, your account. A step that is done has a check, and a later one is muted. The code is in `--t-lg` mono. The
   dialog that takes new tokens has only that step.
-- In the messenger, the words of a helper's card begin with its name: "Editor works", "Editor: done in 2 min". The
+- In the messenger, the words of a bot's card begin with its name: "Editor works", "Editor: done in 2 min". The
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
-  buttons go and the note says "You: …" with the time. A helper's page names the messenger of its lasting chat.
+  buttons go and the note says "You: …" with the time. A bot's page names the messenger of its lasting chat.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
   duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
@@ -1086,32 +1086,34 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   turns on only where its task shows. The TUI has no form. The notes of its first host are above the runs: `a` adds one,
   `e` changes, `d` removes, `u` restores, `m` turns the memory on or off.
 
-### 7.15 Helpers
+### 7.15 Bots
 
+- Bots are a lab: Labs has their switch. Off, there is no page, no rail row and no chip in a chat. An automation in a
+  bot's name has a `.au-notice` with Open Labs, and no Run now. In the code a bot is a `helper`.
 - The page (`helpers.tsx`) has the panes, the head and the form of Automations (§7.14). Rail: one row after
   Automations.
-- List: a row has the name in 600 and the first line of what the helper does. Its end says how many chats it has, or
-  "limit spent" in `--warn`. A host that does not answer has one muted line. With no helpers, the page is the choices
-  of New helper as buttons.
+- List: a row has the name in 600 and the first line of what the bot does. Its end says how many chats it has, or
+  "limit spent" in `--warn`. A host that does not answer has one muted line. With no bots, the page is the choices
+  of New bot as buttons.
 - Card: the name, Start a chat, then a menu with Edit and Delete. Under it one muted line has the projects, the host,
   the model, how it asks and what it cost today. Then what it does, what it remembers (`NotesPanel`) and where it
   works.
 - A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
-- A second group of the list, From kits, has the helpers that a kit offers and that are off. Such a card has the
-  instruction and one act, Enable, which opens the form filled in. If a kit changed the instruction of a helper that is on,
+- A second group of the list, From kits, has the bots that a kit offers and that are off. Such a card has the
+  instruction and one act, Enable, which opens the form filled in. If a kit changed the instruction of a bot that is on,
   a `.au-notice.warn` has Compare (a line diff) and Take the new one.
-- Delete asks, and names the automations that stop. The toast after it brings the helper back with its memory.
-- A helper that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
+- Delete asks, and names the automations that stop. The toast after it brings the bot back with its memory.
+- A bot that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
   end. Its card lists the kinds. The words and the form's row show only while Factory is on.
 - Form: Name, What it does with the model and permission chips under it, Where, what it advises the foreman on
-  (`Toggles`, for a helper on Claude alone), and dollars a day. A name that is
+  (`Toggles`, for a bot on Claude alone), and dollars a day. A name that is
   taken says so under its field. A paired device has no form.
-- A new chat's composer has the helper's chip after the model. A pick brings the helper's model and permission, and
-  you can change both for this chat. The chip is not there while no helper works in the project. In an open chat the
-  chip is a label, and a fold over the chat (`.helper-mem`) has what the helper remembers.
-- An automation's What to do has the select "In the name of" while a helper exists. With one picked, the model, the
-  permission and the memory switch go, and the host is the helper's.
-- TUI (`/helpers`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a helper, `e` changes
+- A new chat's composer has the bot's chip after the model. A pick brings the bot's model and permission, and
+  you can change both for this chat. The chip is not there while no bot works in the project. In an open chat the
+  chip is a label, and a fold over the chat (`.helper-mem`) has what the bot remembers.
+- An automation's What to do has the select "In the name of" while a bot exists. With one picked, the model, the
+  permission and the memory switch go, and the host is the bot's.
+- TUI (`/bots`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a bot, `e` changes
   one, `d` deletes it after a question. The projects and the model change only in the app. The new-chat form has the
   same field.
 

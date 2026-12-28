@@ -256,7 +256,7 @@ test('a helper called by its name has one talk: it goes on from any place, and b
     // spent, or a name that is nobody's
     await helper('Poor', { maxUsd: 0.000001, projects: [] })
     const none = slack.say('Poor, go')
-    await slack.posted((p) => p.thread === none && /projects of the helper “Poor” are gone/.test(p.text))
+    await slack.posted((p) => p.thread === none && /projects of the bot “Poor” are gone/.test(p.text))
     const task = slack.say('Edit, go')
     await slack.posted((p) => p.thread === task && p.text.startsWith('In which project'))
     slack.say('Foreman, what waits?', { thread: at }) // in the thread of another too

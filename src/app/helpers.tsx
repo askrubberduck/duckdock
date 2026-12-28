@@ -749,10 +749,11 @@ export function HelperPick({
   set: (x?: Helper) => void
 }) {
   const { rows: all, hosts } = useHelpers(call),
-    rows = all.filter((r) => r.host === host && worksIn(r.x, project)),
+    on = labOn('bots'),
+    rows = on ? all.filter((r) => r.host === host && worksIn(r.x, project)) : [],
     row = helperAt(rows, host, value),
-    gone = !!value && !row && hosts.includes(host)
-  // removed, or not in this project any more: hostd would refuse the chat
+    gone = !!value && !row && (!on || hosts.includes(host))
+  // the bots are off, or it is removed, or not in this project any more: hostd would refuse the chat
   useEffect(() => void (gone && set()), [gone])
   if (!rows.length) return null
   return (
@@ -775,9 +776,10 @@ export function HelperPick({
     </MenuButton>
   )
 }
-// An open chat's helper: it does not change.
+// An open chat's helper: it does not change. Off in the Labs, the chat goes on without it.
 export function HelperLabel({ call, host, id }: { call: WsClient['call']; host: string; id: HelperId }) {
-  const row = helperAt(useHelpers(call).rows, host, id)
+  const found = helperAt(useHelpers(call).rows, host, id),
+    row = labOn('bots') && found
   return (
     row && (
       <span
@@ -802,7 +804,8 @@ export function HelperMemory({
   s: Session
   openChat: (host: string, s: Session) => void
 }) {
-  const row = helperAt(useHelpers(call).rows, host, s.helper),
+  const found = helperAt(useHelpers(call).rows, host, s.helper),
+    row = labOn('bots') ? found : undefined,
     notes = useNotes(call, row && host, row && helperOwner(row.x.id), s.status),
     n = liveNotes(notes)
   if (!row || !n) return null

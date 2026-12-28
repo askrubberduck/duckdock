@@ -301,7 +301,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
         placeholder={
           kind === 'skills'
             ? `---\nname: ${name || 'my-skill'}\ndescription: …\n---\n`
-            : kind === 'helpers'
+            : kind === 'bots'
               ? `---\nname: ${name || 'design'}\n---\n`
               : ''
         }

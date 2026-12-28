@@ -179,6 +179,7 @@ export function acts(m: ActsModel) {
       || b.id === 'newChat'
       || b.id === 'approvals')
     && (b.id !== 'automations' || labOn('automations'))
+    && (b.id !== 'helpers' || labOn('bots'))
     && (b.id !== 'ticketAttach' || (!!at?.h.connected && !!w && !w.archivedAt))
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
     && (b.id !== 'run' || (!!cur && boxesOn(cur.session)))

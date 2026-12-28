@@ -129,8 +129,9 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       boxCheck(p.agent, p.box)
       const w = mods().liveWs(p.workspace)
       const helper = p.helper ? helpers.free(p.helper, w.projectId) : undefined
-      if (helper === 'helper') throw new HostError('absent', 'this helper does not work here')
-      if (helper === 'spent') throw new HostError('refused', 'this helper has spent its limit of the day')
+      if (helper === 'bots') throw new HostError('refused', 'the bots are off: turn them on in Labs')
+      if (helper === 'helper') throw new HostError('absent', 'this bot does not work here')
+      if (helper === 'spent') throw new HostError('refused', 'this bot has spent its limit of the day')
       // a plan's hand-off; its chat on another host (title) is not here to check or link
       const { handed } = p,
         src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made

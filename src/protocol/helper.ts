@@ -2,7 +2,7 @@
 export type { HelperId } from '../params-base-schema.ts'
 export type { Helper } from '../params-helper-schema.ts'
 
-// A helper that a kit on this host offers (its helpers/<file>.md). It works nowhere till the human enables it: a helper
+// A helper that a kit on this host offers (its bots/<file>.md). It works nowhere till the human enables it: a helper
 // with from is then made. sha: of the prompt; it differs from from's once the kit changed it. title: the kit's.
 export interface KitHelper {
   kit: string

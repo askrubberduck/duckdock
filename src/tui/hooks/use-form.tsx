@@ -8,7 +8,7 @@ import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.
 import { agentName } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
-import { askSettings, loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
+import { askSettings, labOn, loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
 import { newChat, placeWs, select, key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -61,7 +61,7 @@ export function useForm(m: FormModel) {
 
   // Who may work where the form's chat runs. A workspace not made yet has no project: a helper of every project alone.
   const helpersAt = (m: FormPop) => {
-    if (m.kind !== 'new' || m.handoff || m.kit) return []
+    if (m.kind !== 'new' || m.handoff || m.kit || !labOn('bots')) return []
     const host = m.place?.host ?? m.values.host ?? '',
       ws = wsChoices(host).find((c) => c.label === m.values.workspace)?.id,
       project =

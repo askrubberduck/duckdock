@@ -83,10 +83,10 @@ does not ask again. After a day with no answer it reminds your phone once.
 When you add your own words to a choice, the foreman decides if they matter for other tasks too. If they do, it keeps
 them as your decision and shows them under the questions for a day. **Forget** there takes them out of its memory.
 
-Your helpers can advise the foreman. In a helper you pick the kinds of decision that it has an opinion on. The foreman
-asks at most three helpers about one decision, once, before its own advice. The card shows who thinks what, and says when
-they do not agree. Where the foreman may act alone, it asks no helper. An opinion decides nothing. It costs the helper's dollars, and a helper with none left is not asked.
-Only a helper on Claude can advise.
+Your bots can advise the foreman, once you turn **Bots** on in Labs. In a bot you pick the kinds of decision that it has an opinion on. The foreman
+asks at most three bots about one decision, once, before its own advice. The card shows who thinks what, and says when
+they do not agree. Where the foreman may act alone, it asks no bot. An opinion decides nothing. It costs the bot's dollars, and a bot with none left is not asked.
+Only a bot on Claude can advise.
 
 The foreman can learn facts from your scripts. In the project's settings, on the **Factory** tab, pick scripts from
 `[scripts.run]`. Each one runs in the project's checkout on the host before an advice. The foreman gets the last 2000

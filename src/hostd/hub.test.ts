@@ -302,7 +302,8 @@ test("the hub sends its members the shared settings it has: none keeps the membe
   await until(async () => ((await there()).app as { branchPrefix?: string }).branchPrefix === 'one/' || null, 20_000)
   expect(await there()).toEqual({
     app: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
-    labs: { board: true, artifacts: false }, // views taken without an error, not kept
+    // the hub's own bots stay; views taken without an error, not kept
+    labs: { board: true, artifacts: false, bots: true },
   })
 
   writeFileSync(join(dir, 'm5.home'), '/nonexistent/duckdock-member')
