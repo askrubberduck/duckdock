@@ -129,6 +129,7 @@ export const grokResult = {
     output: obj({ OkayOutput: z.unknown().optional() }).nullish(),
     Content: obj({ content: s }).nullish(),
   }),
+  queue: obj({ runningPromptId: s.nullish(), runningKind: s.nullish() }), // x.ai/queue/changed: the turn that runs now
   exitPlan: obj({ planContent: s.nullish() }),
   questions: obj({
     questions: list(

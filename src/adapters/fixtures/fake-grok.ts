@@ -29,6 +29,7 @@ const answers = new Map<number | string, (r: any) => void>()
 const ask = (id: string | number, method: string, params: object) =>
   new Promise<any>((r) => (answers.set(id, r), out({ id, method, params: { sessionId: 'g-1', ...params } })))
 let cancel = () => {}
+const interjected = Promise.withResolvers<string>()
 const tool = (name: string) => ({ 'x.ai/tool': { version: 1, name, namespace: 'grok_build' } })
 const models = {
   currentModelId: 'grok-4.7',
@@ -79,6 +80,28 @@ const edit = (id: string, c: object) =>
   ask(id, 'session/request_permission', permission({ toolCallId: id, kind: 'edit', _meta: tool('write'), ...c }))
 
 async function prompt(id: number, text: string) {
+  if (text === 'steer-stop') {
+    // stopped before it read the interjected text: grok begins a turn for it all the same
+    await interjected.promise
+    await new Promise<void>((r) => (cancel = r))
+    end(id, 'cancelled')
+    out({ method: '_x.ai/queue/changed', params: { sessionId: 'g-1', entries: [], runningPromptId: 'r', runningKind: 'prompt' } })
+    await new Promise<void>((r) => (cancel = r))
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'stopped' } })
+    return out({ method: '_x.ai/session_notification', params: { sessionId: 'g-1', update: { sessionUpdate: 'turn_completed' } } })
+  }
+  if (text === 'steer' || text === 'steer-late') {
+    // the interjected text joins the turn, or comes after its last step and gets a turn of its own, as grok 2.0.25
+    if (text === 'steer-late') (end(id), await Bun.sleep(20))
+    const got = await interjected.promise
+    const note = (sessionUpdate: string) =>
+      out({ method: '_x.ai/session_notification', params: { sessionId: 'g-1', update: { sessionUpdate } } })
+    if (text === 'steer-late')
+      out({ method: '_x.ai/queue/changed', params: { sessionId: 'g-1', entries: [], runningPromptId: 'r', runningKind: 'prompt' } })
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `got ${got}` } })
+    note('turn_completed')
+    return text === 'steer' ? end(id) : undefined
+  }
   if (text === 'hang') {
     await new Promise<void>((r) => (cancel = r))
     return end(id, 'cancelled')
@@ -304,7 +327,10 @@ for await (const line of console) {
   log(m.method ? { method: m.method, params: m.params } : { answer: m.id, result: m.result, error: m.error })
   if (!m.method) answers.get(m.id)?.(m.result)
   else if (m.method === 'session/cancel') cancel()
-  else if (m.method === 'session/prompt') void prompt(m.id, m.params.prompt[0]?.text ?? '')
+  else if (m.method === '_x.ai/interject') {
+    out({ id: m.id, result: { result: { status: 'queued' } } })
+    interjected.resolve(m.params.text)
+  } else if (m.method === 'session/prompt') void prompt(m.id, m.params.prompt[0]?.text ?? '')
   else if (m.method === 'initialize')
     out({ id: m.id, result: { protocolVersion: 1, _meta: { modelState: models } } })
   else if (m.method === '_x.ai/billing')

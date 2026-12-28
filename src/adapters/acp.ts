@@ -219,7 +219,7 @@ const todoInput = (v: unknown): v is { todos: unknown[] } =>
   !!v && typeof v === 'object' && Array.isArray((v as { todos?: unknown }).todos)
 
 // A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
-const acpPrompt = (text: string, images?: AdapterImage[]) => [
+export const acpPrompt = (text: string, images?: AdapterImage[]) => [
   ...(text || !images?.length ? [{ type: 'text' as const, text }] : []),
   ...(images ?? []).map((i) => ({ type: 'image' as const, mimeType: i.mime, data: i.data })),
 ]
@@ -277,8 +277,9 @@ export interface AcpCalls {
 // asks before each edit (edit-guard.ts): plan mode asks the human for each, bypass or not (else it refuses them), one that
 // ran unasked stops the turn; request: answers its request beyond ACP (true: one of its); initialized: reads initialize's
 // result; toolOutput: a call's, where it is not ACP's; usage: a prompt result's model, usage and context, where they are
-// not ACP's; textEnd: a notification other than session/update that ends the buffered message and thought. The prompt's
-// result still ends the turn.
+// not ACP's; textEnd: a notification other than session/update that ends the buffered message and thought, and a turn the
+// agent began itself (ownTurn: the notification that begins one). The prompt's result still ends the prompt's turn. steer:
+// the request that puts a text into the running turn; without it a send waits for the turn's end.
 interface AcpHooks {
   name: string
   label: string
@@ -310,9 +311,12 @@ interface AcpHooks {
     model: string | undefined,
   ) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage; costUsd?: number }
   textEnd?: (method: string, params: unknown) => boolean
+  ownTurn?: (method: string, params: unknown) => boolean
+  steer?: (sessionId: string, text: string, images?: AdapterImage[]) => { method: string; params: object }
 }
 
 const CANCEL_MS = 10_000
+const COMMAND = /^\/[\w.:-]+(\s|$)/
 
 export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adapter> {
   const opts = { ...start } // configure changes its permission
@@ -393,7 +397,10 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
   const planOff = () => notes.reset()
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
-    prompting = false, // a prompt is written and its response has not come
+    prompting = false, // a prompt is written and its response has not come, or the agent's own turn runs
+    ownEnd: (() => void) | undefined, // ends the agent's own turn (AcpHooks.ownTurn)
+    steeredIn = false, // a text went into the last prompt's turn
+    halted = false, // the human stopped that turn: one the agent then begins for the text is stopped too
     cancelling = false, // its session/cancel is sent
     waiting = 0, // this epoch's sends not written yet
     epoch = 0 // sends queued before an interrupt or stop are dropped
@@ -576,7 +583,14 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     notification: (method, params) => {
       alive()
       if (method === 'session/update') onUpdate(params)
-      else if (h.textEnd?.(method, params)) for (const e of flushAcp(st)) opts.emit(e)
+      else if (h.textEnd?.(method, params)) {
+        for (const e of flushAcp(st)) opts.emit(e)
+        ownEnd?.()
+      } else if (!prompting && h.ownTurn?.(method, params)) {
+        if (halted) write({ method: 'session/cancel', params: { sessionId } })
+        else beginOwn()
+        halted = false
+      }
     },
     bad: (e) => opts.emit(fail(e.message)),
   })
@@ -590,6 +604,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     ended ??= `${h.label} exited${code === null ? '' : ` with ${code}`}${last ? `: ${last}` : ''}`
     rpc.fail(ended)
     for (const m of [asks, asked]) m.clear() // none to answer
+    ownEnd?.()
     if (up && !stopped) {
       for (const e of [...flushAcp(st), ...told()]) opts.emit(e) // what it said before it went
       opts.emit({ type: 'exit', message: ended })
@@ -690,6 +705,21 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
     st.calls.clear()
   }
   const dropProposal = () => (notes.proposal = undefined)
+  // A turn the agent began itself, as a text steered in after the last step of the turn it was for: cancelled, steered and
+  // waited for as a prompt's.
+  const beginOwn = () => {
+    const over = Promise.withResolvers<void>()
+    turn = over.promise
+    prompting = true
+    opts.emit({ type: 'turn_started' })
+    ownEnd = () => {
+      ownEnd = undefined
+      prompting = cancelling = false
+      dropProposal()
+      if (!ended) done(...told(), { type: 'turn_complete', ...(model && { model }) }) // gone: its exit says so
+      over.resolve()
+    }
+  }
   const adapter: Adapter = {
     get agentSessionId() {
       return sessionId || null
@@ -711,11 +741,32 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       const took = Promise.withResolvers<void>()
       took.promise.catch(() => {}) // the caller's to observe; reported as events too
       const unheard = () => new Error(`${h.name}: interrupted before ${h.label} took the text`)
+      // Into the running turn, in the order sent: false where none runs or the agent takes none, a refusal too: it goes
+      // after the turn, as a command does (in a turn it would be plain text).
+      const steered = async () => {
+        if (!h.steer || !prompting || exitPlan || !live() || COMMAND.test(text)) return false
+        waiting--
+        const { method, params } = h.steer(sessionId, text, images)
+        try {
+          steeredIn = true
+          await call(method, params)
+          took.resolve()
+        } catch (err) {
+          if (err instanceof RpcReplyError) {
+            if (live()) waiting++
+            return false
+          }
+          took.reject(err) // the agent is gone: its exit says so
+        }
+        return true
+      }
+      let into = false
       queue = queue
         .then(() => ready)
-        .then(() => turn)
-        .then(() => (live() ? opts.beforeTool() : undefined))
+        .then(async () => ((into = await steered()), into || turn))
+        .then(() => (live() && !into ? opts.beforeTool() : undefined))
         .then(async () => {
+          if (into) return
           if (!live()) {
             restorePlan()
             return took.reject(unheard())
@@ -728,6 +779,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
           }
           waiting--
           prompting = true
+          steeredIn = halted = false
           dropProposal()
           heard = took
           const endPrompt = () => {
@@ -737,7 +789,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
             heard = null
           }
           // after the human's text, which an agent may name the session by; a command goes alone
-          prefaced = !!preface && !/^\/[\w.:-]+(\s|$)/.test(text)
+          prefaced = !!preface && !COMMAND.test(text)
           const beside = prefaced ? [{ type: 'text' as const, text: preface }] : []
           turn = call('session/prompt', { sessionId, prompt: [...acpPrompt(text, images), ...beside] })
             .then(async (r) => {
@@ -808,6 +860,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
       closeAsks(true)
       if (prompting) {
         cancelling = true
+        halted = steeredIn
         write({ method: 'session/cancel', params: { sessionId } })
         // an agent that does not end the prompt is killed: its exit ends the turn, and hostd starts a new one
         if ((await Promise.race([turn.then(() => true), Bun.sleep(CANCEL_MS).then(() => false)])) === false) {
