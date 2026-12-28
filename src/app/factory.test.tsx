@@ -438,6 +438,36 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(seen(4)).toContain('too early to say') // three tasks say nothing
     })
 
+    // the foreman's own proposals: a rule holds on the yes, and the undo takes it back; a task goes on the line
+    await step('the proposals', async () => {
+      const rules = async () =>
+        (await mock.call('local', 'settings.get', { project: asProjectId('p1') })).effective.agentRules
+      const offer = (id: number) => m.find((e) => e.props['data-offer'] === id)
+      const press = async (id: number, label: string) => {
+        await act(async () =>
+          all(offer(id))
+            .find((e) => e.type === 'button' && html(e).includes(label))!
+            .props.onClick(),
+        )
+        await m.settle()
+      }
+      await m.open('From the foreman')
+      expect(html(offer(1))).toContain('You asked the agents for it 3 times in two weeks.')
+      expect(await rules()).toBeUndefined()
+      await press(1, 'Yes, always')
+      expect(await rules()).toHaveLength(1)
+      await m.view('feed')
+      const back = all(m.find((e) => e.props['data-taken'] === 1)).find((e) => e.type === 'button')!
+      await act(async () => back.props.onClick())
+      await m.settle()
+      expect(await rules()).toBeUndefined()
+      await m.open('From the foreman')
+      expect(html(offer(2))).toContain('The mail step skips an id that is there.') // the whole task, to read before the yes
+      await press(2, 'No, not needed')
+      expect(sent('factory.offer').map((x) => (x as { do: string }).do)).toEqual(['take', 'undo', 'decline'])
+      expect([offer(1), offer(2)]).toEqual([undefined, undefined])
+    })
+
     // Esc closes the open card
     await step('Esc', async () => {
       await m.open('ENG-163')
@@ -895,6 +925,7 @@ test("the strip's button answers what it shows: a project's step after the PR si
       items: [own],
       projects: { [p1]: lineProject() },
       causes: [],
+      offers: [],
     }
   }) as never
   const counts: FactoryCounts[] = []
@@ -952,6 +983,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
       ],
       events: [],
       causes: [],
+      offers: [],
     }
   }) as never
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'feed' })
@@ -1104,6 +1136,7 @@ test('the strip: an approval opens its chat, broken settings open their project'
       items: [],
       projects: { [p1]: lineProject({ settingsError: 'line 2: dup key' }) },
       causes: [],
+      offers: [],
     }
   }) as never
   const opened: string[] = []

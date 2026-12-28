@@ -140,6 +140,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           log: moves.map((l, i) => ({ ...l, reason: reasons[i]! })),
           events: said.map((e, i) => ({ ...e, text: texts[i]! })),
           causes: store.causesProposed(p.project).map(mods().causeView),
+          offers: mods().offersOpen(p.project),
           providers: store.providersOut().map(({ project: _, reset_at: __, ...x }) => x),
         }
       },
@@ -150,6 +151,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         counted({
           items: mods().listView(store.listItems(undefined), undefined, true),
           causes: store.causesProposed(undefined),
+          offers: mods().offersOpen(undefined),
           projects: byProject(owedIn),
         }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.

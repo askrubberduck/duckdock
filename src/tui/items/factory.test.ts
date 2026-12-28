@@ -31,6 +31,7 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   projects: { [p1]: lineProject({ config: {} }) },
   host: { wip: 3, next: 'empty' },
   causes: [],
+  offers: [],
   providers: [],
   ...o,
 })
@@ -140,6 +141,16 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   // settings that do not read, on no line yet: still an entry
   const unread = { box: list([], { projects: { [p1]: lineProject({ settingsError: 'line 2' }) } }) }
   expect(screen(unread, 160, 'feed').order.map((c) => c.other?.what)).toEqual(['settings'])
+  // the foreman's own proposal: 1 says yes
+  const offer = { id: 7, project: p1, kind: 'first', key: 'DD-3', title: 'Log in', waits: 2, place: 4 }
+  const offered = { box: list([], { offers: [{ ...offer, quotes: [], usd: 0, ts: 1, updatedAt: 9 }] as never }) }
+  const cards: Pop[] = [],
+    said: unknown[][] = []
+  factoryItems({ ...m, fac: offered, fv: 'feed' }, acts(cards, said)).at(-1)!.run!()
+  const card = cards.at(-1)
+  if (card?.k !== 'choose') throw new Error(`the proposal, not ${card?.k}`)
+  card.opts['1']!()
+  expect(said).toContainEqual(['box', 'factory.offer', { project: p1, id: 7, at: 9, do: 'take' }])
   // tickets that hold the queue off the line: an entry of the feed, l queues them
   const why = because('blockers', { keys: 'DD-20 (Backlog)', off: 'DD-20' })
   const stuck = {

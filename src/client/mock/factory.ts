@@ -61,6 +61,7 @@ import type {
   FactoryAct,
   FactoryWhy,
   FactoryCause,
+  FactoryOffer,
   FactoryCauseSeen,
   FactoryCounted,
   FactoryDecision,
@@ -107,6 +108,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fDecisions: FactoryDecision[] = [],
     fCauses: FactoryCause[] = [],
+    fOffers: FactoryOffer[] = [],
+    fTaken: FactoryOffer[] = [], // the rules that the human took
     fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
@@ -166,7 +169,30 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       line: stepsIn(i),
     })
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk)
+  // hostd's putMade: a task that the human said yes to, queued
+  const putMade = (project: ProjectId, prompt: string, from: string) => {
+    const key = fpNext()
+    fItems.push(
+      lineItem(project, key, 'queued', Date.now(), {
+        prompt,
+        source: 'agent',
+        spawnedFrom: from,
+        why: HUMAN,
+      }),
+    )
+    fLog.push({
+      project: project,
+      key,
+      run: 1,
+      ts: Date.now(),
+      from: 'proposed',
+      to: 'queued',
+      reason: whyText(HUMAN),
+      by: 'the human',
+    })
+    return key
+  }
+  seedFactory(fItems, fLog, fEvents, fDecisions, fCauses, fSeen, fTalk, fOffers)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -457,6 +483,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               : 'empty',
         },
         causes: fCauses.filter((c) => ids.includes(c.project)),
+        offers: fOffers.filter((o) => ids.includes(o.project)),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         projects: Object.fromEntries(
           all.map((id): [ProjectId, LineProject] => {
@@ -964,27 +991,40 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         fSeen.unshift(seenOf(c, { state: c.was ? 'landed' : 'declined', form: c.was, landed: c.landed }))
         return {}
       }
-      const key = fpNext()
+      const key = putMade(c.project, c.task, c.fails.at(-1)!.key)
       fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
-      fItems.push(
-        lineItem(c.project, key, 'queued', Date.now(), {
-          prompt: c.task,
-          source: 'agent',
-          spawnedFrom: c.fails.at(-1)!.key,
-          why: HUMAN,
-        }),
-      )
-      fLog.push({
-        project: c.project,
-        key,
-        run: 1,
-        ts: Date.now(),
-        from: 'proposed',
-        to: 'queued',
-        reason: whyText(HUMAN),
-        by: 'the human',
-      })
       return { key }
+    },
+    'factory.offer': (host, p) => {
+      const rules = cx.call(host, 'settings.get', { project: p.project }).local?.agentRules ?? [],
+        setRules = (xs: string[]) =>
+          cx.call(host, 'settings.setLocal', { project: p.project, patch: { agentRules: xs.length ? xs : null } })
+      if (p.do === 'undo') {
+        const o = fTaken.find((x) => x.id === p.id && x.project === p.project)
+        if (o?.kind !== 'rule') throw new Error(`no taken rule ${p.id} in project ${p.project}`)
+        fTaken.splice(fTaken.indexOf(o), 1)
+        setRules(rules.filter((x) => x !== o.rule))
+        return { did: 'undo' }
+      }
+      const n = fOffers.findIndex((x) => x.id === p.id && x.project === p.project),
+        o = fOffers[n]
+      if (!o || o.updatedAt !== p.at) throw new HostError('stale', 'this proposal is answered or has changed')
+      if (p.do === 'ask') {
+        // hostd's model reads the words; the demo has none and shows them
+        const text = p.text?.trim(),
+          updatedAt = Math.max(Date.now(), o.updatedAt + 1)
+        if (!text) throw new Error('say what to change')
+        if (o.kind !== 'first')
+          fOffers[n] = o.kind === 'rule' ? { ...o, rule: text, updatedAt } : { ...o, why: text, updatedAt }
+        return { did: 'ask' }
+      }
+      fOffers.splice(n, 1)
+      if (p.do === 'decline') return { did: 'decline' }
+      if (o.kind === 'rule') {
+        fTaken.push(o)
+        setRules([...rules, o.rule])
+      }
+      return { did: 'take', ...(o.kind === 'task' && { key: putMade(o.project, o.task, 'ENG-151') }) }
     },
   } satisfies Partial<Handlers>
   return {

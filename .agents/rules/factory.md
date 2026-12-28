@@ -126,6 +126,13 @@ paths:
   facts (`memoryFacts`). Words of their own are kept only when the model says that they answer the question.
 - The human's words in an act or to the foreman become a `decision` too, when the model says that they hold for other
   tasks (`keepWords`). hostd stores them as they were said, never the model's words. The foreman's own draft is not one.
+- The foreman proposes by itself (`src/hostd/factory-offers.ts`): a rule, a task, a task to put first. Three a day and
+  three open at most (`roomFor`). It acts only on the human's yes, and never proposes a declined one again.
+- A proposal stands on records that hostd checks (`src/hostd/factory-policy-offers.ts`): a rule on three messages of the
+  human from two days, a task on two tasks. The model names them, and hostd quotes them. Those of an
+  earlier proposal serve no new one (`fresh`), so a no holds in other words too.
+- A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
+  The line's own chats never get it: "merge on green" would send a builder past the review.
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.

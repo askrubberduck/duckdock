@@ -4,7 +4,7 @@ import { notStarted } from '../protocol.ts'
 import { chatStore } from './factory-store-chats.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
-import { type CauseRow, inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
+import { type CauseRow, inPlaces, type ItemPatch, type ItemRow, type OfferRow } from './factory-store-rows.ts'
 import { factoryTables } from './factory-store-tables.ts'
 import type { Bind } from './schema.ts'
 
@@ -45,6 +45,7 @@ export {
   type ItemPatch,
   type ItemRow,
   type CauseRow,
+  type OfferRow,
   type FailureRow,
   type LogRow,
   type Out,
@@ -132,6 +133,8 @@ export function createFactoryStore(conn: Database) {
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     setCause: (id: number, f: Partial<Omit<CauseRow, 'id' | 'project'>>) => update('factory_causes', f, 'id = ?', id),
+    setOffer: (id: number, f: Partial<Pick<OfferRow, 'state' | 'body' | 'usd'>>) =>
+      update('factory_offers', f, 'id = ?', id),
 
     // factory_items: the line's items, one a key.
     ...lineStore(ctx),

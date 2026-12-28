@@ -80,6 +80,7 @@ export function LocalForm({
     branchPrefix: cur.branchPrefix ?? '',
     baseBranch: cur.baseBranch ?? '',
     prompt: cur.prompt ?? '',
+    agentRules: (cur.agentRules ?? []).join('\n'),
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
@@ -111,10 +112,13 @@ export function LocalForm({
     setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)))
   const addedRun = useRef(false) // as KV's added; off once that row took the focus, so a return to Scripts takes none
   useEffect(() => void (addedRun.current = false))
-  const files = f.files
-    .split('\n')
-    .map((x) => x.trim())
-    .filter(Boolean)
+  const linesOf = (v: string) =>
+    v
+      .split('\n')
+      .map((x) => x.trim())
+      .filter(Boolean)
+  const files = linesOf(f.files),
+    rules = linesOf(f.agentRules)
   const next: ProjectSettings = {
     env: objOf(env),
     scripts: {
@@ -135,6 +139,7 @@ export function LocalForm({
     branchPrefix: f.branchPrefix,
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
+    agentRules: rules.length ? rules : undefined,
     // untouched: as saved, [] over a lower layer's list too
     files: f.files === (base.files ?? []).join('\n') ? base.files : files.length ? files : undefined,
     ...own,
@@ -565,6 +570,21 @@ export function LocalForm({
                 aria-label={t('settings.project.prompt')}
                 value={f.prompt}
                 onChange={(e) => s('prompt')(e.target.value)}
+              />
+            </TextRow>
+            <TextRow
+              id="agentRules"
+              title={t('settings.project.agentRules')}
+              tag={src('agentRules')}
+              hint={t('settings.project.agentRulesHint')}
+              className="wide"
+            >
+              <textarea
+                className="textarea"
+                rows={2}
+                aria-label={t('settings.project.agentRules')}
+                value={f.agentRules}
+                onChange={(e) => s('agentRules')(e.target.value)}
               />
             </TextRow>
             {over(

@@ -3,6 +3,7 @@ import {
   adviceFor,
   type FactoryAct,
   type FactoryCause,
+  type FactoryOffer,
   type FactoryItem,
   HostError,
   isKind,
@@ -64,6 +65,19 @@ export const answerCause = (
     host,
     { project: c.project, key: c.name },
     call(host, 'factory.cause', { project: c.project, id: c.id, at: c.updatedAt, ...a }),
+  )
+// The human's answer to the foreman's proposal, on the text that they read.
+export const answerOffer = (
+  call: Client['call'],
+  host: string,
+  o: Pick<FactoryOffer, 'project' | 'id' | 'updatedAt'>,
+  a: Pick<Params<'factory.offer'>, 'do' | 'text'>,
+) =>
+  orStale(
+    call,
+    host,
+    { project: o.project, key: t('factory.offer.name') },
+    call(host, 'factory.offer', { project: o.project, id: o.id, at: o.updatedAt, ...a }),
   )
 // Puts tickets on the line one after another, each as the human's own enqueue; those refused, skipped or not ready are
 // told in one error.

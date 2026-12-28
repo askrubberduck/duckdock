@@ -295,6 +295,7 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
   ],
   chats: () => [
     t('settings.project.prompt'),
+    t('settings.project.agentRules'),
     t('settings.project.plan'),
     t('settings.project.style'),
     t('settings.project.layout'),

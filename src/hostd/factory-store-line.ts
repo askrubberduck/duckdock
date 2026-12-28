@@ -367,6 +367,12 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           .query(`UPDATE factory_items SET ${c} = replace(${c}, ?, ?) WHERE project = ? AND ${c} IS NOT NULL`)
           .run(JSON.stringify(r.key), JSON.stringify(key), r.project) // who waits for it waits for its new key
       raw.query('UPDATE factory_causes SET item = ? WHERE project = ? AND item = ?').run(key, r.project, r.key)
+      for (const f of ['$.key', '$.from'])
+        raw
+          .query(
+            'UPDATE factory_offers SET body = json_set(body, ?, ?) WHERE project = ? AND json_extract(body, ?) = ?',
+          )
+          .run(f, key, r.project, f, r.key)
     },
     // The key's newest held run: its item's, else one its key was enqueued again over.
     heldOf: (project: string, key: string) =>

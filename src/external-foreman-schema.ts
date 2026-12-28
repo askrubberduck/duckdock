@@ -46,3 +46,19 @@ export const foremanAnswer = obj({
     .catch(null),
   settled: z.boolean().nullish(),
 })
+// What the foreman proposes by itself (hostd/factory-offers.ts): a rule for the chats, the messages that ask for it by
+// number; a new task, the facts that show it by number.
+export const ruleOffer = obj({ offer: obj({ question: s, rule: s, messages: z.array(n) }).nullable() })
+export const taskOffer = obj({
+  offer: obj({ question: s, why: s, title: s, task: s, criteria: z.array(s), facts: z.array(n) }).nullable(),
+})
+// The human's words on a proposal: a yes, a no, or the proposal in other words.
+export const offerAnswer = obj({
+  do: z.enum(['take', 'decline', 'again']),
+  question: s.nullish(),
+  rule: s.nullish(),
+  why: s.nullish(),
+  title: s.nullish(),
+  task: s.nullish(),
+  criteria: z.array(s).nullish(),
+})

@@ -16,7 +16,7 @@ const NAME = 80,
   QUOTE = 600,
   TASK = 4000
 
-const line = (s: string, n: number) => cut(s.replace(/\s+/g, ' ').trim(), n)
+export const line = (s: string, n: number) => cut(s.replace(/\s+/g, ' ').trim(), n)
 
 // A task's title whole, without its key: the human's card has no codes.
 export const headOf = (r: { key: string; prompt: string | null }) => {
@@ -60,14 +60,14 @@ export const namesAsk = (o: {
     `Answer with one JSON object and nothing else: {"causes": [{"id": the number of a known cause or null, "name": "a new cause's name, 2 to 8 words", "criterion": "the id of the failed criterion that shows it", "what": "one sentence: what the builder did here"}]}. At most 3 causes.`,
   ].join('\n\n')
 
-const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) => V): T | null => {
+export const parsed = <T>(text: string, schema: z.ZodType<T>, clean: <V>(v: V) => V): T | null => {
   try {
     return clean(schema.safeParse(JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')).data ?? null)
   } catch {
     return null
   }
 }
-const words = (s: string) =>
+export const words = (s: string) =>
   s
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -126,27 +126,37 @@ export const fixAsk = (o: {
       + LANGUAGE,
     'Answer with one JSON object and nothing else: {"form": "check", "rule" or "none", "question": "…", "change": "…", "title": "at most 10 words", "task": "a few sentences", "criteria": ["1 to 5 checks that a reviewer answers with yes or no"]}.',
   ].join('\n\n')
-// null: no answer that reads; 'none': no change stops it. The task's text is a ticket's: its title, what to do, why, criteria.
+// A task's text as a ticket's: its title, what to do, why, criteria; null: it lacks one of them.
+export function wholeTask(o: { title: string; task: string; why: string; criteria: readonly string[] }): string | null {
+  const title = line(o.title, 120),
+    criteria = o.criteria
+      .map((c) => line(c, 300))
+      .filter(Boolean)
+      .slice(0, 5)
+  if (!title || !o.task.trim() || !criteria.length) return null
+  const whole = [
+    title,
+    cut(o.task.trim(), TASK),
+    `## Why\n\n${o.why}`,
+    `## Acceptance criteria\n\n${criteria.map((c) => `- ${c}`).join('\n')}`,
+  ].join('\n\n')
+  // the model's own heading or an open code fence would hide them from the line
+  return acceptanceOf(whole).join('\n') === criteria.join('\n') ? whole : null
+}
+// null: no answer that reads; 'none': no change stops it.
 export function fixSaid(text: string, fails: readonly Fail[], clean: <V>(v: V) => V): Fix | 'none' | null {
   const a = parsed(text, causeFix, clean)
   if (!a) return null
   if (a.form === 'none') return 'none'
-  const criteria = (a.criteria ?? []).map((c) => line(c, 300)).filter(Boolean),
-    [question, change, title] = [line(a.question ?? '', 200), line(a.change ?? '', 400), line(a.title ?? '', 120)],
-    task = a.task?.trim()
-  if (!question || !change || !title || !task || !criteria.length) return null
-  const whole = [
-    title,
-    cut(task, TASK),
-    `## Why\n\n${fails.map((f) => `- ${line(f.title, 120)}: ${f.what}`).join('\n')}`,
-    `## Acceptance criteria\n\n${criteria
-      .slice(0, 5)
-      .map((c) => `- ${c}`)
-      .join('\n')}`,
-  ].join('\n\n')
-  // the model's own heading or an open code fence would hide them from the line
-  if (acceptanceOf(whole).join('\n') !== criteria.slice(0, 5).join('\n')) return null
-  return { form: a.form, question, change, task: whole }
+  const [question, change] = [line(a.question ?? '', 200), line(a.change ?? '', 400)],
+    task = wholeTask({
+      title: a.title ?? '',
+      task: a.task ?? '',
+      criteria: a.criteria ?? [],
+      why: fails.map((f) => `- ${line(f.title, 120)}: ${f.what}`).join('\n'),
+    })
+  if (!question || !change || !task) return null
+  return { form: a.form, question, change, task }
 }
 
 // How the last task made for a cause stands: under way, landed (at) or gone from the line (at).

@@ -54,6 +54,9 @@ send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
 - What an agent puts on the factory line waits for your go, or for a rule that you set.
+- Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
+  factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
+  yes. `foreman.model = false` stops the reading.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that
   only you can read. It never goes on a command line. A stopped agent's token is void.

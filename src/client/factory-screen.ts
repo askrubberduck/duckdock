@@ -7,6 +7,7 @@ import {
   repoKey,
   type FactoryItem,
   type FactoryCause,
+  type FactoryOffer,
   type Project,
   type ProjectId,
   type Result,
@@ -31,6 +32,7 @@ import {
   whyLine,
   wipMax,
 } from './lane.ts'
+import { offerText } from './offer.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
 export type ScreenChat = Pick<Session, 'id' | 'status' | 'workspace' | 'title'>
@@ -100,6 +102,7 @@ export const signoffText = (p: Pick<ScreenProject, 'releases' | 'signoff'>) =>
 export type ScreenOther = { k: string; host: string; project: ProjectId; name: string; key: string; q: string } & (
   | { what: 'settings' }
   | { what: 'cause'; cause: FactoryCause }
+  | { what: 'offer'; offer: FactoryOffer }
   | { what: 'approval'; chat: ScreenChat }
 )
 
@@ -107,6 +110,7 @@ export type ScreenOther = { k: string; host: string; project: ProjectId; name: s
 const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
   items: r.items.filter((i) => i.project === id),
   causes: r.causes.filter((c) => c.project === id),
+  offers: r.offers.filter((o) => o.project === id),
   projects: r.projects[id] ? { [id]: r.projects[id] } : {},
 })
 
@@ -174,6 +178,10 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       ...x.causes.map((c): ScreenOther => {
         const k = `${host}/${c.project}/cause/${c.id}`
         return { ...at(c.project), key: c.name, what: 'cause', k, q: c.question, cause: c }
+      }),
+      ...x.offers.map((o): ScreenOther => {
+        const k = `${host}/${o.project}/offer/${o.id}`
+        return { ...at(o.project), key: t('factory.offer.name'), what: 'offer', k, q: offerText(o).question, offer: o }
       }),
       ...x.settings.map((id): ScreenOther => {
         const q = t('factory.settingsBroken', { error: r.projects[id]!.settingsError! })

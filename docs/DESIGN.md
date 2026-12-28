@@ -1025,6 +1025,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
 - Just kept (`JustKept`), under the questions for a day, three at most: a card with the task and how it stands, the
   human's words, and Forget.
+- The foreman's proposal is a card of the feed (`factory-offer.tsx`): the question, one line why, two options, own words,
+  the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
+  until the page closes.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
   Then the name, which has a default, and More: the time zone of a schedule and the check.
   - When has two selects: the source, then its period or its event. A schedule says its next time under them.

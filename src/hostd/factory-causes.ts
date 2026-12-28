@@ -182,7 +182,7 @@ export function createCauses(cx: Deps, mods: () => Ctx) {
         if (p.do === 'make') {
           const from = store.failuresOf(c.id).at(-1)!.key
           const key = raw.transaction(() => {
-            const key = mods().putMade(c.project, from, settings.redactStored(c.task!))
+            const key = mods().putMade(c.project, from, settings.redactStored(c.task!), 'a repeated cause')
             store.setCause(c.id, { state: 'open', item: key })
             return key
           })()

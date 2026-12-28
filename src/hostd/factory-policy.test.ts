@@ -48,6 +48,7 @@ import {
   shownWait,
   serialHolds,
 } from './factory-policy-merge.ts'
+import { againSaid, firstOf, fresh, ruleSaid, taskSaid } from './factory-policy-offers.ts'
 import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { routeFrom } from './factory-policy-router.ts'
 import { signalFacts } from './factory-policy-signals.ts'
@@ -1439,4 +1440,51 @@ test("the human's words are never a draft of the foreman, and are kept whole or 
   expect(long.text).toEndWith(' CSV only.')
   expect(long.text).toStartWith(long.asked)
   expect(keptText('', 'x'.repeat(NOTE_CHARS + 1))).toBeNull()
+})
+
+// Else a wish that the human never repeated, or one that they refused, asks to become a rule of every chat.
+test("the foreman's own proposal stands on real records, and never comes again after a no", () => {
+  const DAY = 86_400_000,
+    at = Date.parse('2026-12-10T12:00:00'),
+    said = [0, 0, 1, 2].map((d, n) => ({ text: `merge on green ${n}`, ts: at + d * DAY + n })),
+    same = <T>(v: T) => v
+  const rule = (messages: number[], known: string[] = []) =>
+    ruleSaid(JSON.stringify({ offer: { question: 'Merge?', rule: 'Merge on green.', messages } }), said, known, same)
+  expect(rule([4, 1, 3])!.quotes.map((q) => q.text)).toEqual([0, 2, 3].map((n) => `merge on green ${n}`))
+  for (const [ms, known] of [
+    [[1, 3]], // two times
+    [[1, 1, 3]],
+    [[1, 3, 9]], // no such message
+    [[1, 3, 4], ['merge on GREEN']],
+  ] as [number[], string[]?][])
+    expect(rule(ms, known)).toBeNull()
+  expect(ruleSaid('{"offer": null}', said, [], same)).toBeNull()
+  const stops = ['A-1', 'A-1', 'A-2'].map((key, n) => ({ key, title: key, text: `stop ${n}`, ts: at + n }))
+  const task = (facts: number[], known: string[] = [], criteria = ['It passes.']) =>
+    taskSaid(
+      JSON.stringify({
+        offer: { question: 'Add it?', why: 'It stops.', title: 'Fix', task: 'Do it.', criteria, facts },
+      }),
+      stops,
+      known,
+      same,
+    )
+  expect(task([3, 1])).toMatchObject({ from: 'A-2', quotes: [{ title: 'A-1' }, { title: 'A-2' }] })
+  expect([task([1, 2]), task([1, 3], ['add it']), task([1, 3], [], [])]).toEqual([null, null, null]) // one task; refused; no check
+  // a proposal's records serve no second one
+  expect(fresh(said, [rule([1, 3, 4])!]).map((x) => x.text)).toEqual(['merge on green 1'])
+  const t = (key: string, ...blockedBy: string[]) => ({ key, place: 'queued' as const, blockedBy }),
+    held = [t('D', 'B'), t('E', 'B'), t('F', 'C'), t('G', 'C')]
+  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B'), t('C'), ...held], [])).toBe('B')
+  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B', 'X'), t('C'), ...held], [])).toBe('C') // B itself waits
+  expect(firstOf(['A', 'B', 'C'], [t('A'), t('B'), t('C'), ...held], ['B'])).toBe('C') // a no to B
+  expect(firstOf(['B', 'C'], [t('B'), t('C'), t('H', 'B'), ...held], ['B'])).toBeNull() // a yes to B: it leads
+  // the words of the human turn it into a yes only when the model says so of the text as it stands
+  const now = rule([1, 3, 4])!
+  expect(againSaid('{"do": "again", "question": "Q?", "rule": "Ask first."}', now, same)).toEqual({
+    ...now,
+    question: 'Q?',
+    rule: 'Ask first.',
+  })
+  expect([againSaid('{"do": "again"}', now, same), againSaid('yes', now, same)]).toEqual([null, null])
 })

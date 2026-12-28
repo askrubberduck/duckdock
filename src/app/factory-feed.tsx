@@ -26,7 +26,7 @@ type FeedCard = {
 }
 
 // What the foreman's advice rests on and what it cost.
-const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; cost?: string }) =>
+export const Why = ({ quotes, cost }: { quotes: { by: string; text: string }[]; cost?: string }) =>
   (quotes.length > 0 || cost) && (
     <details>
       <summary className="spread">

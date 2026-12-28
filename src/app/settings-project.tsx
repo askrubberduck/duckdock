@@ -73,6 +73,7 @@ export const SUBS = {
   scripts: ['scripts', 'teardown', 'runMode', 'runScripts', 'sandbox', 'sandboxImage', 'sandboxSetup', 'variables'],
   chats: [
     'prompt',
+    'agentRules',
     'plan',
     'style',
     'layout',

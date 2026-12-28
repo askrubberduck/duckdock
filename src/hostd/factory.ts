@@ -26,6 +26,7 @@ import {
   type AgentUsage,
   type FactoryItem,
   type FactoryCause,
+  type FactoryOffer,
   type FactoryNext,
   type FactoryNote,
   type FactoryRelease,
@@ -71,6 +72,7 @@ import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
+import { createOffers } from './factory-offers.ts'
 import { createOutage } from './factory-outage.ts'
 import type { Failed } from './factory-policy-causes.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
@@ -261,7 +263,7 @@ export type Ctx = Deps & {
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
-  putMade(project: ProjectId, from: string, prompt: string): string
+  putMade(project: ProjectId, from: string, prompt: string, by: string): string
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
@@ -305,6 +307,9 @@ export type Ctx = Deps & {
     stat: { dir?: string; args: string[] } | null,
   ): Promise<void>
   causeView(c: CauseRow): FactoryCause
+  // factory-offers.ts: what the foreman proposes by itself.
+  offersOpen(project: ProjectId | undefined): FactoryOffer[]
+  offersLook(): Promise<void>
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
@@ -550,6 +555,7 @@ export function createFactory({
   const mg = createMerge(deps, mods)
   const ls = createSimilar(deps)
   const { api: causes, ...cs } = createCauses(deps, mods)
+  const { api: offers, ...of } = createOffers(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
@@ -580,6 +586,7 @@ export function createFactory({
     ...mg,
     ...ls,
     ...cs,
+    ...of,
     ...m,
     ...fm,
     act: acts.act,
@@ -615,6 +622,8 @@ export function createFactory({
   life.every(limits.factoryTickMs, tick, { unref: true, name: 'timer factory tick' })
   life.after(0, tick)
 
+  life.every(limits.offersTickMs, () => void cx.offersLook(), { unref: true, name: 'timer factory proposals' })
+
   // A builder chat: its working item's open question, and whether the item it builds waits for the human (needOf), in
   // any state.
   sessions.onLimit(chats.limitCanResume)
@@ -642,6 +651,7 @@ export function createFactory({
     ...release,
     ...cut,
     ...causes,
+    ...offers,
     ...foreman,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.

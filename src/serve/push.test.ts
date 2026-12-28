@@ -83,6 +83,7 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
       { key: 'DD-79', title: 'Running one', ...stand('build'), project: 'p1', chats: [], waits: [] },
     ],
     causes: [],
+    offers: [],
     projects: {},
     log: [],
   } as unknown as Result<'factory.list'>
