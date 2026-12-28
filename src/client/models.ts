@@ -66,7 +66,7 @@ export function unavailable(
 }
 // An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back: a setting's agent is a
 // built-in one.
-export const slotOf = ({ agent, model, effort, fast }: AgentConfig | Slot): Slot => ({
+export const slotOf = ({ agent, model, effort, fast }: Omit<Slot, 'model'> & { model?: string }): Slot => ({
   agent,
   model: model ?? '',
   ...(effort && { effort }),

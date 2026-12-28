@@ -261,15 +261,15 @@ export const nextText = ({ state, next, looked }: Pick<AutoRow, 'state' | 'next'
         : ''
 export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto.blind', { why: blind }) : '')
 // Under its task: what does it, and the check before.
-export function howText({ action: x, check, sources }: Pick<Automation, 'action' | 'check' | 'sources'>) {
+// by: the helper's name, whose model and permission the chat has.
+export function howText({ action: x, check, sources }: Pick<Automation, 'action' | 'check' | 'sources'>, by?: string) {
   const box = (x.kind === 'chat' || x.kind === 'run') && boxPickName({ to: x.host, sandbox: x.sandbox }, '')
   const does =
     x.kind === 'chat'
       ? [
-          AGENT_NAME[x.agent],
-          x.model,
-          x.effort,
-          t(`perm.${x.permission}`),
+          ...(x.helper
+            ? [by && `${t('helper.by')}: ${by}`]
+            : [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`)]),
           x.plan && t('chat.planMode'),
           x.reply && t('auto.replies'),
           botOf({ sources })?.approve && t('auto.approves'),

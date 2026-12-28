@@ -157,6 +157,7 @@ export const KEYS: Binding[] = [
   { id: 'queue', ctx: ['chats'], keys: ['meta+q'], show: 'M-q', label: 'queue.title', desc: 'queue.cmd' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'automations', ctx: G, keys: [], label: 'auto.title', desc: 'tui.d.auto' },
+  { id: 'helpers', ctx: G, keys: [], label: 'helper.title', desc: 'tui.d.helpers' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
   { id: 'devices', ctx: G, keys: [], label: 'settings.page.remote', desc: 'devices.cmd' }, // serve --remote's paired devices
@@ -260,6 +261,7 @@ export const SLASH: Record<string, string> = {
   factory: 'factory',
   board: 'board',
   automations: 'automations',
+  helpers: 'helpers',
   labs: 'labs',
   accounts: 'accounts',
   devices: 'devices',

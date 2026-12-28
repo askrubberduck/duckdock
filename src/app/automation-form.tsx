@@ -4,6 +4,7 @@ import { Fragment, type ReactNode, useEffect, useState } from 'react'
 
 import { traitsOf } from '../agents.ts'
 import {
+  asOf,
   type AutoForm,
   automationOf,
   autoName,
@@ -25,7 +26,10 @@ import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When
 import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
 import { botLack, hasBot } from '../client/bots.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
+import { useHelpers, worksIn } from '../client/helpers.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
+import { agentName } from '../client/look.ts'
+import { slotOf } from '../client/models.ts'
 import { loginName } from '../client/native.ts'
 import { readHost } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
@@ -112,7 +116,14 @@ export function AutomationForm({
   login: (host: string, cli: ForgeCli, f: AutoForm) => void // it leaves the page: the form waits for the way back
 }) {
   const { machines, groups } = autos
-  const [f, setF] = useState(init)
+  const [typed, setF] = useState(init)
+  const helpers = useHelpers(client.call).rows.flatMap((r) => {
+      const m = machines.find((y) => y.host === r.host)
+      return m ? [{ ...r, machine: m.id }] : []
+    }),
+    by = asOf(typed) && helpers.find((r) => r.x.id === typed.helper),
+    // hostd starts the chat with the helper's own, as they are now
+    f = by ? { ...typed, slot: slotOf(by.x), permission: by.x.permission } : typed
   const [several, setSeveral] = useState(init.hosts.kind === 'machines' && init.hosts.ids.length > 1)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -149,12 +160,13 @@ export function AutomationForm({
   // A message goes to its chat's host, a ticket and a forge's event to the first picked one; the hosts from before wait
   // for the way back, unless the human picks another one meanwhile.
   const [spread, setSpread] = useState<AutoForm['hosts']>()
-  const turnTo = (x: Partial<Pick<AutoForm, 'act' | 'source' | 'check'>>) => {
+  const turnTo = (x: Partial<Pick<AutoForm, 'act' | 'source' | 'check' | 'helper'>>) => {
     const to = { ...f, ...x }
     if (!oneHost(to)) return (put({ ...x, ...(spread && { hosts: spread }) }), setSpread(undefined))
     if (!oneHost(f)) setSpread(f.hosts)
     const own = to.source === 'bot' && f.source !== 'bot' ? machines.find((m) => botAt(m.host))?.id : undefined, // where the bot is
-      first = own ?? (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
+      its = asOf(to) && helpers.find((r) => r.x.id === to.helper)?.machine,
+      first = its ?? own ?? (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
       sends = to.act === 'send',
       id = sends ? chat?.m.id : first
     put({ ...x, hosts: { kind: 'machines', ids: id ? [id] : [] }, ...(sends && !chat && { session: null }) })
@@ -184,13 +196,18 @@ export function AutomationForm({
             : { kind: 'machines', ids: one ? [one.id] : ids.length ? ids : doing.map((m) => m.id) },
     })
   }
+  // projects that the helper was not given: their runs are skipped
+  const notIn =
+    by && place === 'repo'
+      ? picked.flatMap((r) => r.at.flatMap((y) => (y.host === by.host && !worksIn(by.x, y.project.id) ? [r.name] : [])))
+      : []
   const away = picked.filter((r) => !r.at.some((x) => x.host === at)) // projects that the one host has not
   // The one host moves to one that has the first project picked; one that is not connected stays.
   const setRepos = (next: string[]) => {
     const has = repos.find((r) => next[0] && sameRepo(r.origin, next[0]))?.at.map((x) => x.host) ?? [],
       here = machines.find((m) => m.id === ids[0])?.host,
       to = machines.find((m) => has.includes(m.host))
-    const move = f.act !== 'send' && !talks && !many && to && (here ? !has.includes(here) : !ids.length)
+    const move = f.act !== 'send' && !asOf(f) && !talks && !many && to && (here ? !has.includes(here) : !ids.length)
     if (move) setSpread(undefined)
     put({ repos: next, ...(move && { hosts: { kind: 'machines', ids: [to.id] } }) })
   }
@@ -301,7 +318,7 @@ export function AutomationForm({
       className="au-form"
       aria-label={t(was ? 'auto.f.edit' : 'auto.f.new')}
       aria-busy={busy}
-      dirty={f !== init}
+      dirty={typed !== init}
       onClose={close}
       onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
     >
@@ -479,7 +496,9 @@ export function AutomationForm({
                 label={t('auto.f.hosts')}
                 value={hostPick}
                 options={[
-                  ...machines.map((m) => ({ value: m.id, label: t('auto.f.hostIs', { host: m.host }) })),
+                  ...machines
+                    .filter((m) => !by || m.id === by.machine)
+                    .map((m) => ({ value: m.id, label: t('auto.f.hostIs', { host: m.host }) })),
                   ...(machines.some((m) => m.id === hostPick) || MANY.some((k) => k === hostPick)
                     ? []
                     : [{ value: hostPick, label: t(hostPick ? 'auto.hosts.away' : 'auto.f.pick') }]),
@@ -566,6 +585,32 @@ export function AutomationForm({
             onChange={(e) => put({ title: e.target.value })}
           />
         )}
+        {f.act === 'chat' && (helpers.length > 0 || f.helper) && (
+          <>
+            <div className="au-ctl">
+              <span>{t('helper.by')}</span>
+              <Select
+                label={t('helper.by')}
+                value={f.helper ?? ''}
+                options={[
+                  { value: '', label: t('helper.no') },
+                  ...helpers.map((r) => ({
+                    value: r.x.id as string,
+                    label: r.x.name,
+                    ...(machines.length > 1 && { aside: r.host }),
+                  })),
+                  ...(f.helper && !by ? [{ value: f.helper as string, label: t('auto.skip.helper') }] : []),
+                ]}
+                onChange={(id) => turnTo({ helper: helpers.find((y) => y.x.id === id)?.x.id })}
+              />
+            </div>
+            {by && <p className="xs muted">{t('helper.byNote')}</p>}
+            {by?.x.projects && place === 'own' && <p className="xs warn">{t('helper.notOwn', { name: by.x.name })}</p>}
+            {notIn.length > 0 && (
+              <p className="xs warn">{t('helper.notIn', { name: by!.x.name, names: notIn.join(', ') })}</p>
+            )}
+          </>
+        )}
         {f.act === 'run' ? (
           <>
             <div className="au-ctl">{exec(f.exec, (exec) => put({ exec }), t('auto.f.exec'))}</div>
@@ -587,19 +632,23 @@ export function AutomationForm({
             </div>
             {f.act === 'chat' && (
               <div className="au-chips">
-                <ModelMenu
-                  call={client.call}
-                  host={at}
-                  agents={AGENTS}
-                  value={f.slot}
-                  set={(slot) => put({ slot })}
-                />
+                {!f.helper && (
+                  <ModelMenu
+                    call={client.call}
+                    host={at}
+                    agents={AGENTS}
+                    value={f.slot}
+                    set={(slot) => put({ slot })}
+                  />
+                )}
                 {plan && <PlanBadge {...plan} />}
-                <PermChip
-                  value={f.permission}
-                  set={(v) => v && put({ permission: v })}
-                  reviewer={reviewer}
-                />
+                {!f.helper && (
+                  <PermChip
+                    value={f.permission}
+                    set={(v) => v && put({ permission: v })}
+                    reviewer={reviewer}
+                  />
+                )}
                 {place === 'repo' && (lab('boxes') || box.to || box.sandbox) && boxChip}
               </div>
             )}
@@ -640,7 +689,7 @@ export function AutomationForm({
           </label>
         )}
         {canReply(f) && f.reply && <p className="xs muted">{t('auto.f.replyNote', { forge })}</p>}
-        {f.act === 'chat' && (
+        {f.act === 'chat' && !f.helper && (
           <>
             <label className="au-on">
               <Switch
@@ -703,6 +752,7 @@ export function AutomationForm({
             || ('lacks' in whole
               ? t('auto.f.lacks', { what: t(whole.lacks) })
               : sumText(whole, {
+                  ...(by && { agent: agentName(by.x.agent) }),
                   hosts: hostsText(whole, machines, groups),
                   repos,
                   chat: chat?.s.title,

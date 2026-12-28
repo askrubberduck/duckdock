@@ -1,0 +1,165 @@
+// The helpers of the hosts, as the app and the TUI show them: the list read, a helper's form and words, and its acts.
+import { useEffect, useState } from 'react'
+
+import { t, tn } from '../i18n/index.ts'
+import { asHelperId } from '../ids.ts'
+import type { Automation, Helper, HelperId, NoteOwner, PermissionMode, ProjectId, Session } from '../protocol.ts'
+import type { AutoRow } from './automations.ts'
+import { agentName } from './look.ts'
+import { modelLabel, type Slot, slotOf } from './models.ts'
+import { peekModels, readHost, useDomainValue } from './scope.ts'
+import { lastActive, state } from './store.ts'
+import type { Client } from './types.ts'
+
+export type HelperRow = { host: string; x: Helper; today: number } // today: dollars that its chats cost since midnight
+export const helperOwner = (id: HelperId): NoteOwner => ({ kind: 'helper', id })
+
+// Every host's, read when it connects and after each act here; a host that is down keeps its last list. hosts: where
+// one can be made (an older host has no helpers).
+export function useHelpers(call: Client['call'], active = true) {
+  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  // at midnight its dollars of the day are whole again
+  const [day, setDay] = useState(() => new Date().toDateString())
+  useEffect(() => {
+    if (!active) return
+    const i = setInterval(() => setDay(new Date().toDateString()), 60_000)
+    return () => clearInterval(i)
+  }, [active])
+  useEffect(() => {
+    if (active) for (const h of live) readHelpers(call, h)
+  }, [active, live.join(), day])
+  const by = useDomainValue('hosts', (s) =>
+    Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.helpers])),
+  )
+  return {
+    rows: state.hosts
+      .flatMap(({ name: host }) => {
+        const v = by[host]?.v
+        return (v?.helpers ?? []).map((x): HelperRow => ({ host, x, today: v!.today[x.id] ?? 0 }))
+      })
+      .toSorted((a, b) => a.x.name.localeCompare(b.x.name)),
+    loading: live.some((h) => !by[h]?.v && !by[h]?.err),
+    off: state.hosts.filter((h) => !h.connected).map((h) => h.name),
+    hosts: live.filter((h) => by[h]?.v),
+  }
+}
+export type Helpers = ReturnType<typeof useHelpers>
+export const readHelpers = (call: Client['call'], host: string) => void readHost(call, host, 'helpers').catch(() => {}) // the failure stays with the read
+export const putHelper = (call: Client['call'], host: string, helper: Helper) =>
+  call(host, 'helper.put', { helper }).finally(() => readHelpers(call, host))
+export const dropHelper = (call: Client['call'], host: string, id: HelperId) =>
+  call(host, 'helper.remove', { id }).finally(() => readHelpers(call, host))
+
+export const helperAt = (rows: readonly HelperRow[], host: string | undefined, id: HelperId | undefined) =>
+  id && rows.find((r) => r.host === host && r.x.id === id)
+export const worksIn = (x: Pick<Helper, 'projects'>, project: ProjectId) => x.projects?.includes(project) ?? true
+export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
+export const projectsOf = ({ host, x }: HelperRow) =>
+  (state.hosts.find((h) => h.name === host)?.projects ?? []).filter((p) => !p.auto && worksIn(x, p.id))
+// Its chats, the last active first, and the automations that work in its name.
+export const chatsOf = ({ host, x }: HelperRow): Session[] =>
+  (state.hosts.find((h) => h.name === host)?.sessions ?? [])
+    .filter((s) => s.helper === x.id && !s.archivedAt)
+    .toSorted((a, b) => lastActive(host, b) - lastActive(host, a))
+export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
+export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
+  (autos ?? []).filter(({ a }) => actsAs(a) === id)
+
+// Its words: what it does in one line; under its name, where and with what it works and what it cost.
+export const helperTask = (x: Pick<Helper, 'prompt'>) => x.prompt.trim().split('\n')[0]!
+export const helperEnd = (r: HelperRow) => {
+  const n = chatsOf(r).length
+  return spent(r) ? t('helper.spentShort') : n ? tn('helper.chats', n) : ''
+}
+const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
+export function helperLine(r: HelperRow) {
+  const { x, host, today } = r,
+    slot = slotOf(x)
+  return [
+    x.projects
+      ? !!x.projects.length
+        && t('helper.projects', {
+          names: projectsOf(r)
+            .map((p) => p.name)
+            .join(', '),
+        })
+      : t('helper.everywhere'),
+    state.hosts.length > 1 && t('helper.host', { host }),
+    slot.model ? modelLabel(slot, peekModels(host, x.agent)?.models) : agentName(x.agent),
+    t(`helper.perm.${x.permission}`),
+    x.maxUsd !== undefined
+      ? t('helper.today', { usd: usd(today), max: usd(x.maxUsd) })
+      : today > 0 && t('helper.todayFree', { usd: usd(today) }),
+  ]
+    .filter((s) => typeof s === 'string')
+    .map((s) => `${s}.`)
+    .join(' ')
+}
+export const spentText = (r: HelperRow) => t('helper.spent', { max: usd(r.x.maxUsd ?? 0) })
+export const removeText = (r: HelperRow, autos: readonly AutoRow[] | null) => {
+  const names = autosOf(autos, r.x.id).map(({ a }) => a.name)
+  return [
+    t('helper.removeAsk', { name: r.x.name }),
+    ...(names.length ? [tn('helper.removeAutos', names.length, { names: names.join(', ') })] : []),
+    t('helper.removeBack'),
+  ].join(' ')
+}
+
+// The form. projects null: every project of the host.
+export type HelperForm = {
+  id: HelperId
+  host: string
+  name: string
+  prompt: string
+  projects: ProjectId[] | null
+  slot: Slot
+  permission: PermissionMode
+  max: string // dollars a day as typed; '': no limit
+}
+export const HELPER_TEMPLATES = ['editor', 'security', 'product'] as const
+export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPLATES)[number]): HelperForm => ({
+  id: asHelperId(crypto.randomUUID()),
+  host,
+  name: tpl ? t(`helper.tpl.${tpl}`) : '',
+  prompt: tpl ? t(`helper.tpl.${tpl}.text`) : '',
+  projects: null,
+  slot,
+  permission: 'ask',
+  max: '',
+})
+export const helperForm = ({ host, x }: HelperRow): HelperForm => ({
+  ...{ id: x.id, host, name: x.name, prompt: x.prompt, permission: x.permission },
+  projects: x.projects ?? null,
+  slot: slotOf(x),
+  max: x.maxUsd === undefined ? '' : String(x.maxUsd),
+})
+// What keeps the form from being saved, in words; none: nothing does.
+export const helperLack = (f: HelperForm) =>
+  !f.name.trim()
+    ? t('auto.f.lacks', { what: t('helper.f.name') })
+    : !f.prompt.trim()
+      ? t('auto.f.lacks', { what: t('helper.what') })
+      : f.projects?.length === 0
+        ? t('helper.nowhere')
+        : t('helper.f.maxBad')
+// The helper that the form makes; null: something is missing, or the limit is no sum. was: what the form does not
+// show stays.
+export function helperFrom(f: HelperForm, was?: Helper): Helper | null {
+  const name = f.name.trim(),
+    prompt = f.prompt.trim(),
+    max = f.max.trim().replace(',', '.')
+  if (!name || !prompt || f.projects?.length === 0 || (max && !(Number(max) > 0))) return null
+  const { agent, model, effort, fast } = f.slot
+  return {
+    ...{ id: f.id, name, prompt, agent, permission: f.permission },
+    ...(f.projects && { projects: f.projects }),
+    ...(model && { model }),
+    ...(effort && { effort }),
+    ...(fast && { fast }),
+    ...(max && { maxUsd: Number(max) }),
+    ...(was?.kinds && { kinds: was.kinds }),
+  }
+}
+// hostd refuses a second one of a name: the form says it beside the field.
+export const nameTaken = (rows: readonly HelperRow[], f: HelperForm) =>
+  rows.some((r) => r.host === f.host && r.x.id !== f.id && r.x.name.toLowerCase() === f.name.trim().toLowerCase())

@@ -24,23 +24,14 @@ import {
 } from '../../client/automations.ts'
 import { autoBot, healthText, lackText } from '../../client/bots.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
-import {
-  draftOf,
-  ended,
-  goneMeta,
-  noRoom,
-  noteMeta,
-  type Notes,
-  notesView,
-  sizeText,
-  termOf,
-} from '../../client/notes.ts'
+import type { Notes } from '../../client/notes.ts'
 import { type Key, key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { type Automation, type AutomationId, botOf, type Note, NOTE_KINDS, type SessionId } from '../../protocol.ts'
+import { type Automation, type AutomationId, botOf, type SessionId } from '../../protocol.ts'
 import { C } from '../views.tsx'
-import { type Cell, closeBoth, grouped, heading, type Item, note, type Run, type SetPop } from './pop.ts'
+import { addNote, noteList } from './notes.ts'
+import { type Cell, grouped, heading, type Item, note, type Run, type SetPop } from './pop.ts'
 import { line } from './usage.ts'
 
 type AutoModel = {
@@ -49,6 +40,7 @@ type AutoModel = {
   hosts: HostState[]
   open?: AutomationId // the one shown; none: the list
   runs: HostRun[] // its journal
+  helper?: string // the name of the helper that it works for
   memory?: { host: string; notes: Notes } // what it remembers, on its first host; none: it remembers nothing
   wide: number // a wrapped text's width
 }
@@ -142,8 +134,8 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
     ...(r.blind ? text(blindText(r), C.warn) : []),
     heading(taskHead(r.a)),
     ...(taskText(r.a) ? text(taskText(r.a)) : []),
-    ...(howText(r.a) ? text(howText(r.a), C.dim) : []),
-    ...(r.a.draft || r.a.action.kind !== 'chat' ? [] : noteRows(r, m, a, text)),
+    ...(howText(r.a, m.helper) ? text(howText(r.a, m.helper), C.dim) : []),
+    ...(r.a.draft || r.a.action.kind !== 'chat' || r.a.action.helper ? [] : noteRows(r, m, a, text)),
     ...(r.a.draft
       ? []
       : [
@@ -173,7 +165,7 @@ function sheet(r: AutoRow, m: AutoModel, a: AutoActions): Item[] {
   const keys = { ...keysOf(r, m, a, true), ...memoryKeys(r, m, a) }
   return out.map((x) => (x.head ? x : { ...x, keys: { ...keys, ...x.keys } }))
 }
-// The notes by kind, then those that are gone: e changes one, d removes it (y), u brings one back.
+// Its notes (notes.ts), on its first host; m turns the memory on or off.
 function noteRows(r: AutoRow, m: AutoModel, a: AutoActions, text: (s: string, fg?: string) => Item[]): Item[] {
   const { memory } = m,
     title = t('notes.title'),
@@ -185,93 +177,17 @@ function noteRows(r: AutoRow, m: AutoModel, a: AutoActions, text: (s: string, fg
     return [heading(title), ...text(off ? t('notes.away', { host: off.name }) : t('common.loading'), C.dim)]
   }
   const { host, notes } = memory,
-    all = notes.v?.notes ?? [],
-    { groups, gone } = notesView(all)
-  const row = (word: string, x: Note, meta: string, fg: string, keys: Item['keys']): Item => ({
-    left: x.text,
-    right: '',
-    keep: true,
-    lines: [
-      ...text(x.text.replace(/\s+/g, ' ')).map((l, n): Cell[] => [
-        [n ? '  ' : `${word}  `, C.dim],
-        [l.left, fg],
-      ]),
-      [[`  ${meta}`, C.dim]],
-    ],
-    keys,
-  })
-  const drop = (x: Note) => () =>
-    a.setPop((p) => ({
-      k: 'choose',
-      text: t('notes.removeAsk'),
-      at: a.clock(),
-      opts: { y: () => notes.forget(x.id) },
-      up: p ?? undefined,
-    }))
-  return [
-    heading([r.hosts.length > 1 ? `${title}: ${host}` : title, ...(notes.v ? [sizeText(all)] : [])].join(' · ')),
-    ...(notes.up ? [] : text(t('notes.away', { host }), C.warn)),
-    ...(notes.err ? text(notes.err, C.err) : []),
-    ...(notes.up && !notes.v && !notes.err ? text(t('common.loading'), C.dim) : []),
-    ...(notes.v && !groups.length
-      ? text(t(r.a.sources[0]?.kind === 'forge' ? 'notes.noneRead' : 'notes.noneHint'), C.dim)
-      : []),
-    ...groups.flatMap(({ kind, xs }) =>
-      xs.map((x) =>
-        row(t(`notes.kind.${kind}`), x, noteMeta(x, host), C.text, {
-          e: () => write(a, notes, kind, x),
-          d: drop(x),
-        }),
-      ),
-    ),
-    ...gone.map((x) =>
-      row(
-        t('notes.goneHead'),
-        x,
-        goneMeta(x, all),
-        C.dim,
-        // d is not the automation's here: the note is gone already
-        { d: () => {}, ...(!ended(x) && { u: () => a.run(notes.restore(x.id)) }) },
-      ),
-    ),
-    ...foot,
-  ]
+    none = t(r.a.sources[0]?.kind === 'forge' ? 'notes.noneRead' : 'notes.noneHint')
+  return [...noteList({ title: r.hosts.length > 1 ? `${title}: ${host}` : title, host, notes, none }, a, text), ...foot]
 }
-// a: a new note, its kind first; m: the memory on or off.
+// a: a new note; m: the memory on or off.
 const memoryKeys = (r: AutoRow, { memory, autos: { live } }: AutoModel, a: AutoActions): Item['keys'] =>
-  r.a.draft || r.a.action.kind !== 'chat'
+  r.a.draft || r.a.action.kind !== 'chat' || r.a.action.helper
     ? {}
     : {
         ...(live && { m: () => a.run(a.put({ ...r.a, memory: !r.a.memory })) }),
-        ...(memory?.notes.v && {
-          a: () =>
-            a.setPop((p) => ({
-              k: 'choose',
-              text: t('notes.kind'),
-              note: t('notes.kindsNote'),
-              at: a.clock(),
-              hint: NOTE_KINDS.map((k, n) => `${n + 1} ${t(`notes.kind.${k}`)}`).join(' · '),
-              opts: Object.fromEntries(NOTE_KINDS.map((k, n) => [String(n + 1), () => write(a, memory.notes, k)])),
-              up: p ?? undefined,
-            })),
-        }),
+        ...(memory?.notes.v && { a: () => addNote(memory.notes, a) }),
       }
-const write = (a: AutoActions, notes: Notes, kind: Note['kind'], was?: Note) => {
-  const old = was?.text.replace(/\s+/g, ' ') ?? '' // one line: saved as it is, it would lose the note's lines
-  a.setPop((p) => ({
-    k: 'rename',
-    text: t(`notes.kind.${kind}`),
-    q: old,
-    note: t('notes.hint'),
-    up: p ?? undefined,
-    save: async (text) => {
-      const full = noRoom(notes.v?.notes ?? [], text, was?.id)
-      if (full) throw new Error(full)
-      if (text.trim() && text !== old) await notes.put(draftOf(kind, text, termOf(was), was))
-      if (!was) a.setPop(closeBoth)
-    },
-  }))
-}
 const runRow = (x: HostRun, repos: readonly Repo[], open: Pick<Item, 'run'> | undefined): Item => ({
   left: x.host,
   right: '',

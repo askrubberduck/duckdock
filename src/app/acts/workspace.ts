@@ -214,10 +214,10 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   // New chat in a project of the chats layout: a git one's New workspace screen, a folder's with repositories (a new
   // task) too; else the composer at once in
-  // the project's folder workspace (made if it has none).
-  const newChatIn = (host: string, p: Project) => {
-    if (p.git || reposIn(hostOf(host), p).length) return newWsIn(host, p)
-    return run(folderWs(deps.call, host, p.id).then((w) => (pickWs(host, w.id), deps.setCompose(true))))
+  // the project's folder workspace (made if it has none). open: the form is there, cleared.
+  const newChatIn = (host: string, p: Project, open?: () => void) => {
+    if (p.git || reposIn(hostOf(host), p).length) return (newWsIn(host, p), open?.())
+    return run(folderWs(deps.call, host, p.id).then((w) => (pickWs(host, w.id), deps.setCompose(true), open?.())))
   }
   const removeProject = (h: HostState, p: Project) => {
     const wss = h.workspaces.filter((w) => w.projectId === p.id)

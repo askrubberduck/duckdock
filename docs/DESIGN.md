@@ -1070,6 +1070,29 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   turns on only where its task shows. The TUI has no form. The notes of its first host are above the runs: `a` adds one,
   `e` changes, `d` removes, `u` restores, `m` turns the memory on or off.
 
+### 7.15 Helpers
+
+- The page (`helpers.tsx`) has the panes, the head and the form of Automations (§7.14). Rail: one row after
+  Automations.
+- List: a row has the name in 600 and the first line of what the helper does. Its end says how many chats it has, or
+  "limit spent" in `--warn`. A host that does not answer has one muted line. With no helpers, the page is the choices
+  of New helper as buttons.
+- Card: the name, Start a chat, then a menu with Edit and Delete. Under it one muted line has the projects, the host,
+  the model, how it asks and what it cost today. Then what it does, what it remembers (`NotesPanel`) and where it
+  works.
+- A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
+- Delete asks, and names the automations that stop. The toast after it brings the helper back with its memory.
+- Form: Name, What it does with the model and permission chips under it, Where, and dollars a day. A name that is
+  taken says so under its field. A paired device has no form.
+- A new chat's composer has the helper's chip after the model. A pick brings the helper's model and permission, and
+  you can change both for this chat. The chip is not there while no helper works in the project. In an open chat the
+  chip is a label, and a fold over the chat (`.helper-mem`) has what the helper remembers.
+- An automation's What to do has the select "In the name of" while a helper exists. With one picked, the model, the
+  permission and the memory switch go, and the host is the helper's.
+- TUI (`/helpers`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a helper, `e` changes
+  one, `d` deletes it after a question. The projects and the model change only in the app. The new-chat form has the
+  same field.
+
 ## 8. Status language
 
 A state is a colour with a glyph or a word. `look.ts` owns each glyph, role and word. The app and the TUI both read it.

@@ -1,0 +1,638 @@
+/** @jsxImportSource react */
+// The Helpers page: the list, one helper with its instruction, memory and work, and its form; and a helper's part of a
+// chat: the pick in a new one, its name and its memory in an open one. A paired device only reads (serve refuses it).
+import { type ReactNode, useEffect, useState } from 'react'
+
+import type { AutoRow } from '../client/automations.ts'
+import {
+  autosOf,
+  blankHelper,
+  chatsOf,
+  dropHelper,
+  HELPER_TEMPLATES,
+  helperAt,
+  helperEnd,
+  type HelperForm,
+  helperForm,
+  helperFrom,
+  helperLine,
+  helperOwner,
+  type HelperRow,
+  type Helpers,
+  helperTask,
+  nameTaken,
+  projectsOf,
+  putHelper,
+  removeText,
+  spent,
+  spentText,
+  useHelpers,
+  worksIn,
+} from '../client/helpers.ts'
+import { dayText } from '../client/look.ts'
+import { type Notes, notesView, useNotes } from '../client/notes.ts'
+import { run } from '../client/notices.ts'
+import { loadModels } from '../client/scope.ts'
+import { lastActive, msg, state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
+import {
+  AGENTS,
+  type AutomationId,
+  type Helper,
+  type HelperId,
+  HELPER_CHARS,
+  type Project,
+  type ProjectId,
+  type Session,
+} from '../protocol.ts'
+import type { WsClient } from './app-types.ts'
+import type { Confirm } from './changes.tsx'
+import { loadout, ModelMenu } from './models.tsx'
+import { NotesPanel } from './notes.tsx'
+import { undoable } from './notices.ts'
+import { hasReviewer, PermChip, useHostSettingsValue } from './perm-plan.tsx'
+import { UsageBar } from './report.tsx'
+import { isRemote } from './tauri.ts'
+import { Chev, Icon } from './ui/icons.tsx'
+import { MenuButton, Seg, Select, Toggles } from './ui/menu.tsx'
+import { Dialog, DialogX, Empty, Loading } from './ui/ui.tsx'
+
+type Editing = { form: HelperForm; was?: Helper }
+export function HelpersPage({
+  client,
+  autos,
+  id,
+  setId,
+  close,
+  nav,
+  openChat,
+  openAuto,
+  startChat,
+  confirm,
+}: {
+  client: WsClient
+  autos: readonly AutoRow[] | null
+  id?: HelperId
+  setId: (id?: HelperId) => void
+  close: () => void
+  nav?: ReactNode
+  openChat: (host: string, s: Session) => void
+  openAuto: (id: AutomationId) => void
+  startChat: (host: string, p: Project, x: Helper) => void
+  confirm: Confirm
+}) {
+  const [edit, setEdit] = useState<Editing | null>(null)
+  const helpers = useHelpers(client.call),
+    { rows, hosts, loading, off } = helpers
+  const row = rows.find((r) => r.x.id === id) ?? (id ? undefined : rows[0])
+  const slot = () => loadout()[0] ?? { agent: 'claude' as const, model: '' }
+  const make = isRemote
+    ? []
+    : [
+        { id: 'blank', label: t('auto.blank'), form: () => blankHelper(hosts[0]!, slot()) },
+        ...HELPER_TEMPLATES.map((k) => ({
+          id: k,
+          label: t(`helper.tpl.${k}`),
+          form: () => blankHelper(hosts[0]!, slot(), k),
+        })),
+      ]
+  const away = off.map((host) => (
+    <p
+      key={host}
+      className="xs muted au-away"
+    >
+      {t('helper.away', { host })}
+    </p>
+  ))
+  return (
+    <section
+      className={`work autos${id ? ' reading' : ''}`}
+      aria-label={t('helper.title')}
+    >
+      <UsageBar
+        nav={nav}
+        title={t('helper.title')}
+        all={false}
+        close={close}
+      >
+        {!isRemote && rows.length > 0 && (
+          <MenuButton
+            className="btn solid sm"
+            disabled={!hosts.length}
+            first
+            items={() => make.map((x) => ({ label: x.label, act: () => setEdit({ form: x.form() }) }))}
+          >
+            <Icon name="plus" />
+            {t('helper.new')}
+          </MenuButton>
+        )}
+      </UsageBar>
+      {!rows.length ? (
+        loading ? (
+          <Loading />
+        ) : (
+          <article className="au-sheet">
+            <div>
+              <h2>{t(isRemote ? 'helper.none' : 'helper.first')}</h2>
+              {!isRemote && <p className="muted">{t('helper.firstNote')}</p>}
+            </div>
+            {make.length > 0 && (
+              <div className="au-start">
+                {make.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="btn"
+                    disabled={!hosts.length}
+                    onClick={() => setEdit({ form: x.form() })}
+                  >
+                    {x.id === 'blank' && <Icon name="plus" />}
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {away}
+          </article>
+        )
+      ) : (
+        <div className="au-body">
+          <div className="au-list">
+            <div
+              role="group"
+              aria-label={t('helper.yours')}
+            >
+              <div className="rail-lbl">{`${t('helper.yours')} · ${rows.length}`}</div>
+              {rows.map((r) => (
+                <button
+                  key={`${r.host}/${r.x.id}`}
+                  type="button"
+                  className={`nav-it au-row${r === row ? ' on' : ''}`}
+                  aria-current={r === row}
+                  onClick={() => setId(r.x.id)}
+                >
+                  <span className="au-name">
+                    <strong>{r.x.name}</strong>
+                    <small className="muted trunc">{helperTask(r.x)}</small>
+                  </span>
+                  <span className={`xs ${spent(r) ? 'warn' : 'muted'}`}>{helperEnd(r)}</span>
+                </button>
+              ))}
+            </div>
+            {away}
+          </div>
+          <div className="au-pane">
+            {row && (
+              <HelperSheet
+                key={`${row.host}/${row.x.id}`}
+                client={client}
+                row={row}
+                autos={autos}
+                back={() => setId()}
+                edit={() => setEdit({ form: helperForm(row), was: row.x })}
+                openChat={openChat}
+                openAuto={openAuto}
+                startChat={startChat}
+                confirm={confirm}
+              />
+            )}
+          </div>
+        </div>
+      )}
+      {edit && (
+        <HelperDialog
+          client={client}
+          helpers={helpers}
+          init={edit.form}
+          was={edit.was}
+          close={() => setEdit(null)}
+          saved={setId}
+        />
+      )}
+    </section>
+  )
+}
+
+function HelperSheet({
+  client,
+  row,
+  autos,
+  back,
+  edit,
+  openChat,
+  openAuto,
+  startChat,
+  confirm,
+}: {
+  client: WsClient
+  row: HelperRow
+  autos: readonly AutoRow[] | null
+  back: () => void
+  edit: () => void
+  openChat: (host: string, s: Session) => void
+  openAuto: (id: AutomationId) => void
+  startChat: (host: string, p: Project, x: Helper) => void
+  confirm: Confirm
+}) {
+  const { host, x } = row,
+    up = state.hosts.some((h) => h.name === host && h.connected),
+    chats = chatsOf(row),
+    own = autosOf(autos, x.id),
+    projects = projectsOf(row),
+    nowhere = x.projects?.length === 0
+  const notes = useNotes(client.call, host, helperOwner(x.id), String(chats[0]?.lastSeq))
+  useEffect(() => void (up && loadModels(client.call, host, x.agent)), [up, host, x.agent])
+  const remove = () =>
+    dropHelper(client.call, host, x.id).then(() => {
+      back()
+      undoable(t('helper.removed', { name: x.name }), () => void run(putHelper(client.call, host, x)))
+    })
+  const canStart = up && !spent(row) && projects.length > 0
+  const start = (
+    <>
+      <Icon name="messageSquare" />
+      {t('helper.start')}
+    </>
+  )
+  const notice = (text: string, label: string) => (
+    <div className="au-notice warn">
+      <p className="grow">{text}</p>
+      {!isRemote && (
+        <button
+          type="button"
+          className="btn"
+          disabled={!up}
+          onClick={edit}
+        >
+          {label}
+        </button>
+      )}
+    </div>
+  )
+  return (
+    <article className="au-sheet">
+      <button
+        type="button"
+        className="btn ghost back au-back"
+        onClick={back}
+      >
+        <Icon name="arrowLeft" />
+        {t('auto.back')}
+      </button>
+      <header className="au-head">
+        <h2>{x.name}</h2>
+        <span className="grow" />
+        {projects.length > 1 ? (
+          <MenuButton
+            className="btn solid"
+            disabled={!canStart}
+            first
+            items={() => projects.map((p) => ({ label: p.name, act: () => startChat(host, p, x) }))}
+          >
+            {start}
+          </MenuButton>
+        ) : (
+          <button
+            type="button"
+            className="btn solid"
+            disabled={!canStart}
+            onClick={() => startChat(host, projects[0]!, x)}
+          >
+            {start}
+          </button>
+        )}
+        {!isRemote && (
+          <MenuButton
+            className="icon-btn"
+            label={t('menu.more')}
+            disabled={!up}
+            items={() => [
+              { label: t('auto.edit'), act: edit },
+              {
+                label: t('common.remove'),
+                danger: true,
+                act: () => confirm(removeText(row, autos), t('common.remove'), remove),
+              },
+            ]}
+          >
+            <Icon name="more" />
+          </MenuButton>
+        )}
+      </header>
+      <p className="muted au-line">{helperLine(row)}</p>
+      {nowhere
+        ? notice(t('helper.nowhere'), t('helper.pick'))
+        : spent(row) && notice(spentText(row), t('helper.raise'))}
+      <section>
+        <h3>{t('helper.what')}</h3>
+        <div className="au-task-text">{x.prompt}</div>
+      </section>
+      <section className="vstack gap-2">
+        <NotesPanel
+          notes={notes}
+          host={host}
+          none={t('helper.noteNone')}
+          openChat={openChat}
+          head={<h3>{t('notes.title')}</h3>}
+        />
+      </section>
+      <section>
+        <h3>{t('helper.works')}</h3>
+        {chats.length + own.length > 0 ? (
+          <div className="au-log">
+            {chats.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="au-event au-link"
+                onClick={() => openChat(host, s)}
+              >
+                <span className="trunc">{s.title || s.id}</span>
+                <span className="grow" />
+                <span className="xs muted">
+                  {[projects.find((p) => p.id === s.workspace.projectId)?.name, dayText(lastActive(host, s))]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </button>
+            ))}
+            {own.map(({ a }) => (
+              <button
+                key={a.id}
+                type="button"
+                className="au-event au-link"
+                onClick={() => openAuto(a.id)}
+              >
+                <span className="trunc">{a.name}</span>
+                <span className="grow" />
+                <span className="xs muted">{t('helper.auto')}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Empty>{t('helper.worksNone')}</Empty>
+        )}
+      </section>
+    </article>
+  )
+}
+
+const Part = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="frow au-part">
+    <b>{label}</b>
+    <div className="au-stack">{children}</div>
+  </div>
+)
+function HelperDialog({
+  client,
+  helpers,
+  init,
+  was,
+  close,
+  saved,
+}: {
+  client: WsClient
+  helpers: Helpers
+  init: HelperForm
+  was?: Helper
+  close: () => void
+  saved: (id: HelperId) => void
+}) {
+  const [f, setF] = useState(init),
+    [busy, setBusy] = useState(false),
+    [err, setErr] = useState('')
+  const put = (x: Partial<HelperForm>) => setF((y) => ({ ...y, ...x }))
+  const reviewer = hasReviewer(useHostSettingsValue(client.call, f.host, f.host)),
+    projects = (state.hosts.find((h) => h.name === f.host)?.projects ?? []).filter((p) => !p.auto),
+    whole = helperFrom(f, was),
+    taken = nameTaken(helpers.rows, f),
+    badMax = !!f.max.trim() && !(Number(f.max.trim().replace(',', '.')) > 0)
+  const save = () => {
+    if (!whole || taken || busy) return
+    setBusy(true)
+    setErr('')
+    putHelper(client.call, f.host, whole).then(
+      () => (close(), saved(whole.id)),
+      (e: unknown) => (setErr(msg(e)), setBusy(false)),
+    )
+  }
+  const flip = (id: ProjectId) =>
+    f.projects && put({ projects: f.projects.includes(id) ? f.projects.filter((p) => p !== id) : [...f.projects, id] })
+  const title = t(was ? 'helper.edit' : 'helper.new')
+  return (
+    <Dialog
+      className="au-form"
+      aria-label={title}
+      aria-busy={busy}
+      dirty={f !== init}
+      onClose={close}
+      onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
+    >
+      <div className="dialog-head">
+        <b className="grow">{title}</b>
+        <DialogX />
+      </div>
+      <Part label={t('helper.f.name')}>
+        <input
+          className="input"
+          autoFocus
+          aria-label={t('helper.f.name')}
+          aria-invalid={taken}
+          maxLength={100}
+          value={f.name}
+          onChange={(e) => put({ name: e.target.value })}
+        />
+        {taken && (
+          <p
+            className="xs err"
+            role="alert"
+          >
+            {t('helper.f.taken', { name: f.name.trim() })}
+          </p>
+        )}
+      </Part>
+      <Part label={t('helper.what')}>
+        <div className="dock-comp au-task">
+          <div className="dock-main">
+            <textarea
+              className="textarea"
+              rows={4}
+              maxLength={HELPER_CHARS}
+              aria-label={t('helper.what')}
+              placeholder={t('helper.f.hint')}
+              value={f.prompt}
+              onChange={(e) => put({ prompt: e.target.value })}
+            />
+          </div>
+          <div className="au-chips">
+            <ModelMenu
+              call={client.call}
+              host={f.host}
+              agents={AGENTS}
+              value={f.slot}
+              set={(slot) => put({ slot })}
+            />
+            <PermChip
+              value={f.permission}
+              set={(v) => v && put({ permission: v })}
+              reviewer={reviewer}
+            />
+          </div>
+        </div>
+      </Part>
+      <Part label={t('helper.f.where')}>
+        <div className="au-ctl">
+          {!was && helpers.hosts.length > 1 && (
+            <Select
+              label={t('helper.f.host')}
+              value={f.host}
+              options={helpers.hosts.map((h) => ({ value: h, label: h }))}
+              onChange={(host) => put({ host, projects: f.projects && [] })}
+            />
+          )}
+          <Seg
+            label={t('helper.f.where')}
+            value={f.projects ? 'some' : 'all'}
+            options={(['all', 'some'] as const).map((k) => ({ value: k, label: t(`helper.f.${k}`) }))}
+            onChange={(k) => put({ projects: k === 'all' ? null : (f.projects ?? []) })}
+          />
+        </div>
+        {f.projects
+          && (projects.length ? (
+            <Toggles
+              label={t('helper.f.some')}
+              on={f.projects}
+              options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={flip}
+            />
+          ) : (
+            <p className="muted">{t('helper.f.noProjects')}</p>
+          ))}
+      </Part>
+      <Part label={t('helper.f.max')}>
+        <input
+          className="input au-min"
+          inputMode="decimal"
+          aria-label={t('helper.f.max')}
+          aria-invalid={badMax}
+          value={f.max}
+          onChange={(e) => put({ max: e.target.value })}
+        />
+        <p className={`xs ${badMax ? 'err' : 'muted'}`}>{t(badMax ? 'helper.f.maxBad' : 'helper.f.maxNote')}</p>
+      </Part>
+      <div className="dialog-foot au-foot">
+        <span
+          className={`xs grow ${err ? 'err' : 'muted'}`}
+          aria-live="polite"
+        >
+          {err || (!was && t('helper.f.memory'))}
+        </span>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={close}
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          className="btn solid"
+          disabled={!whole || taken || busy}
+          onClick={save}
+        >
+          {t(was ? 'common.save' : 'helper.f.create')}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+// A new chat's pick of who works in it; none while no helper of the host works in the project.
+export function HelperPick({
+  call,
+  host,
+  project,
+  value,
+  set,
+}: {
+  call: WsClient['call']
+  host: string
+  project: ProjectId
+  value: HelperId | undefined
+  set: (x?: Helper) => void
+}) {
+  const { rows: all, hosts } = useHelpers(call),
+    rows = all.filter((r) => r.host === host && worksIn(r.x, project)),
+    row = helperAt(rows, host, value),
+    gone = !!value && !row && hosts.includes(host)
+  // removed, or not in this project any more: hostd would refuse the chat
+  useEffect(() => void (gone && set()), [gone])
+  if (!rows.length) return null
+  return (
+    <MenuButton
+      className="perm-chip"
+      title={t('helper.by')}
+      items={() => [
+        { label: t('helper.no'), checked: !row, act: () => set() },
+        ...rows.map((r) => ({
+          label: r.x.name,
+          note: spent(r) ? spentText(r) : helperTask(r.x),
+          checked: r === row,
+          disabled: spent(r),
+          act: () => set(r.x),
+        })),
+      ]}
+    >
+      {row?.x.name ?? t('helper.no')}
+      {' ▾'}
+    </MenuButton>
+  )
+}
+// An open chat's helper: it does not change.
+export function HelperLabel({ call, host, id }: { call: WsClient['call']; host: string; id: HelperId }) {
+  const row = helperAt(useHelpers(call).rows, host, id)
+  return (
+    row && (
+      <span
+        className="perm-chip"
+        title={t('helper.by')}
+      >
+        {row.x.name}
+      </span>
+    )
+  )
+}
+const liveNotes = (notes: Notes) => (notes.v ? notesView(notes.v.notes).live.length : 0)
+// What the chat's helper remembers, folded over the chat.
+export function HelperMemory({
+  call,
+  host,
+  s,
+  openChat,
+}: {
+  call: WsClient['call']
+  host: string
+  s: Session
+  openChat: (host: string, s: Session) => void
+}) {
+  const row = helperAt(useHelpers(call).rows, host, s.helper),
+    notes = useNotes(call, row && host, row && helperOwner(row.x.id), s.status),
+    n = liveNotes(notes)
+  if (!row || !n) return null
+  return (
+    <details className="helper-mem">
+      <summary>
+        <Chev />
+        {t('helper.remembers', { name: row.x.name, n })}
+      </summary>
+      <div className="vstack gap-2">
+        <NotesPanel
+          notes={notes}
+          host={host}
+          openChat={openChat}
+        />
+      </div>
+    </details>
+  )
+}

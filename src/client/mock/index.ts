@@ -34,7 +34,7 @@ import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
 import { createBots } from './bots.ts'
 import { createFactory } from './factory.ts'
-import { createHelpers } from './helpers.ts'
+import { createHelpers, EDITOR, seedHelpers } from './helpers.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
@@ -117,6 +117,10 @@ export function createMockClient(
 ): Client & { db(): HostState[]; hubLines(hub: string): HubLines } {
   const seed = seedHosts(),
     { hosts } = seed
+  if (demo) {
+    const s = hosts[0]!.sessions.find((x) => x.id === 'e441')!
+    Object.assign(s, { helper: EDITOR, title: 'Notes 0.15' })
+  }
   const listeners = new Set<(u: ClientUpdate) => void>()
   const H = (host: string) => hosts.find((h) => h.name === host)!
   // The wire, as hostd's: its modules change their rows in place, as hostd's DB does, and the client gets copies. A
@@ -209,7 +213,7 @@ export function createMockClient(
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
   const automations = createAutomations(deps, mods)
-  const { handlers: helperApi, helperAt } = createHelpers(deps)
+  const { handlers: helperApi, helperAt } = createHelpers(deps, demo ? seedHelpers() : undefined)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods, demo)
   const helpers: Omit<Ctx, keyof Deps> = {
     ...s,

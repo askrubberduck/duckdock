@@ -290,6 +290,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   wsStatus: (call, host, o) => call(host, 'workspace.status', { id: o.ws! }),
   autos: (call, host) => call(host, 'automation.list', {}),
   autoRuns: (call, host, o) => call(host, 'automation.runs', o.auto ? { id: o.auto, limit: 200 } : {}),
+  helpers: (call, host) => call(host, 'helper.list', {}),
   library: (call, host) => call(host, 'library.state', {}),
   bots: (call, host) => call(host, 'bot.list', {}),
   catalog: (call, host, o) => call(host, 'agent.catalog', o.refresh ? { refresh: true } : {}),

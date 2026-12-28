@@ -167,6 +167,26 @@ summary.au-event:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.au-link {
+  width: 100%;
+  padding-inline: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.au-link:hover {
+  background: var(--hover);
+}
+/* what a chat's helper remembers, over the chat (helpers.tsx) */
+.helper-mem {
+  max-height: 50%;
+  overflow: auto;
+  padding: var(--sp-1) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
 .au-note .fold-box.shut {
   max-height: 2lh;
 }
@@ -207,7 +227,7 @@ summary.au-event:hover {
 .au-min {
   width: 72px;
 }
-.au-ctl > .seg {
+:is(.au-ctl, .au-stack) > .seg {
   flex-wrap: wrap;
   height: auto;
 }

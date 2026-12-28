@@ -390,6 +390,12 @@ export const commandItems = (
       keywords: 'automations schedule cron автоматизации расписание',
     },
     {
+      id: 'helpers',
+      label: t('helper.title'),
+      run: () => setScreen({ k: 'helpers' }),
+      keywords: 'helpers roles memory помощники роли память',
+    },
+    {
       id: 'accounts',
       label: t('cmd.accounts'),
       run: () => setScreen({ k: 'accounts' }),

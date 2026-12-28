@@ -11,7 +11,7 @@ import { loadModels, peekStatus, readModels } from '../../client/scope.ts'
 import { canInterrupt, key, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { heldMessages } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, isAcpId, planOn, settled, type PermissionMode, type Project } from '../../protocol.ts'
+import { canSubchat, type Helper, isAcpId, planOn, settled, type PermissionMode, type Project } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
@@ -47,6 +47,7 @@ export function useChat({
   setPlan,
   sel,
   setSel,
+  setHelper,
   setPlace,
   setPreset,
   call,
@@ -69,6 +70,7 @@ export function useChat({
   setPlan: Dispatch<SetStateAction<PlanPick>>
   sel: Slot | null
   setSel: Dispatch<SetStateAction<Slot | null>>
+  setHelper: (x?: Helper) => void
   setPlace: Dispatch<SetStateAction<Placed>>
   setPreset: Dispatch<SetStateAction<Ticket | null>>
   call: WsClient['call']
@@ -180,6 +182,7 @@ export function useChat({
     setBox(null)
     setPlan('')
     setSel(null)
+    setHelper()
     setPlace(FOLDER)
     setPreset(null)
   }

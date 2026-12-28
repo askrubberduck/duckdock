@@ -35,6 +35,7 @@ import { useDevices } from './hooks/use-devices.ts'
 import { useFactorySettings } from './hooks/use-factory-settings.ts'
 import { useFactory } from './hooks/use-factory.ts'
 import { useForm } from './hooks/use-form.tsx'
+import { useHelpers } from './hooks/use-helpers.ts'
 import { useHere } from './hooks/use-here.ts'
 import { useHostInfo } from './hooks/use-host-info.ts'
 import { useHostKeep } from './hooks/use-host-keep.ts'
@@ -248,7 +249,9 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     setWsPick: nav.setWsPick,
   })
+  const helpers = useHelpers(client, nav.pop)
   const form = useForm({
+    helpers: helpers.list.rows,
     call,
     client,
     at: nav.at,
@@ -566,6 +569,7 @@ export function App({ deps }: { deps: AppDeps }) {
     addp,
     archiveHub,
     automations,
+    helpers,
     board,
     box,
     changes,

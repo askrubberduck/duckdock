@@ -3,12 +3,13 @@ import { useRef } from 'react'
 import { builtIn, traitsOf } from '../../agents.ts'
 import { agentsOf } from '../../client/acp.ts'
 import { fromChat, startHandoff } from '../../client/handoff.ts'
+import { type HelperRow, spent, worksIn } from '../../client/helpers.ts'
 import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
 import { agentName } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
 import { askSettings, loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
-import { newChat, placeWs, select, key } from '../../client/store.ts'
+import { newChat, placeWs, select, key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, PERMISSIONS, type AgentId } from '../../protocol.ts'
@@ -26,6 +27,7 @@ type FormModel = Pick<Nav, 'at' | 'cur' | 'focusOn' | 'popRef' | 'setFilter' | '
     call: Client['call']
     client: Client
     late: { reslash: () => void }
+    helpers: readonly HelperRow[]
   }
 // The new-chat and import form: its fields, opening it and sending it.
 export function useForm(m: FormModel) {
@@ -38,6 +40,7 @@ export function useForm(m: FormModel) {
     focusOn,
     formRef,
     formRows,
+    helpers,
     modelTarget,
     popRef,
     setDraft,
@@ -56,6 +59,16 @@ export function useForm(m: FormModel) {
     ?? wsChoices(host)[0]?.label
     ?? NEW()
 
+  // Who may work where the form's chat runs. A workspace not made yet has no project: a helper of every project alone.
+  const helpersAt = (m: FormPop) => {
+    if (m.kind !== 'new' || m.handoff || m.kit) return []
+    const host = m.place?.host ?? m.values.host ?? '',
+      ws = wsChoices(host).find((c) => c.label === m.values.workspace)?.id,
+      project =
+        m.place?.project ?? state.hosts.find((h) => h.name === host)?.workspaces.find((x) => x.id === ws)?.projectId
+    return helpers.filter((r) => r.host === host && !spent(r) && (project ? worksIn(r.x, project) : !r.x.projects))
+  }
+  const helperOf = (m: FormPop) => helpersAt(m).find((r) => r.x.name === m.values.helper)?.x
   // The new-chat form with its first message focused: the slash menu works there.
   function formPrompt(m: Pop | null): boolean {
     return m?.k === 'form' && m.kind === 'new' && formFields(m)[m.focus]?.key === 'prompt'
@@ -76,7 +89,12 @@ export function useForm(m: FormModel) {
       label: t('common.permission'),
       choices: [t('common.default'), ...PERMISSIONS.map((x) => t(`perm.${x}`))],
     } // default: omitted, hostd decides
-    const picked = m.values.agent
+    const by = helpersAt(m),
+      its = helperOf(m), // its agent, model and permission go with it
+      helper = by.length
+        ? [{ key: 'helper', label: t('helper.by'), choices: [t('helper.no'), ...by.map((r) => r.x.name)] }]
+        : []
+    const picked = its?.agent ?? m.values.agent
     const plan =
       picked !== undefined && traitsOf(picked as AgentId).plan
         ? [{ key: 'plan', label: t('chat.plan'), choices: [t('common.default'), t('tui.on'), t('tui.off')] }]
@@ -148,9 +166,8 @@ export function useForm(m: FormModel) {
     if (m.place)
       return [
         { key: 'where', label: t('newChat.where'), choices: [m.place.label] },
-        agent,
-        model,
-        permission,
+        ...helper,
+        ...(its ? [] : [agent, model, permission]),
         ...plan,
         prompt,
       ]
@@ -162,9 +179,8 @@ export function useForm(m: FormModel) {
         choices: [...wsChoices(m.values.host ?? '').map((c) => c.label), NEW()],
       },
       ...fresh,
-      agent,
-      model,
-      permission,
+      ...helper,
+      ...(its ? [] : [agent, model, permission]),
       ...plan,
       prompt,
       ...skip,
@@ -187,6 +203,7 @@ export function useForm(m: FormModel) {
     place?: ChatAt,
     handoff?: HandoffTo,
     kit?: KitAt,
+    helper?: string, // its name
   ) {
     const hosts = connectedHosts()
     const host =
@@ -217,6 +234,7 @@ export function useForm(m: FormModel) {
       path: w?.repoPath ?? at?.p.path ?? '',
       ...(prompt && { prompt }),
       ...(place && { where: place.label }),
+      helper: helper ?? t('helper.no'),
       ...(kit && { project: kit.projects[0]!.label, kitNote: t('kits.agentWaits') }),
       ...(handoff && { planFrom: fromChat(handoff.h.title), onHost: handoff.host, inWs: handoff.label }),
     }
@@ -255,15 +273,25 @@ export function useForm(m: FormModel) {
   const making = useRef(false) // or make the kit twice
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
-    const agent = v('agent') as AgentId
+    const helper = helperOf({ ...m, values }),
+      agent = helper?.agent ?? (v('agent') as AgentId)
     const perm = PERMISSIONS.find((x) => t(`perm.${x}`) === v('permission')),
-      permission = perm ? { permission: perm } : {}
+      permission = perm && !helper ? { permission: perm } : {}
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
     const opts = {
       ...(v('prompt') && { prompt: values.prompt! }),
-      ...(v('model') && { model: v('model') }),
-      ...(v('effort') && { effort: v('effort') }),
-      ...(v('fast') && { fast: true }),
+      ...(helper
+        ? {
+            helper: helper.id,
+            ...(helper.model && { model: helper.model }),
+            ...(helper.effort && { effort: helper.effort }),
+            ...(helper.fast && { fast: true }),
+          }
+        : {
+            ...(v('model') && { model: v('model') }),
+            ...(v('effort') && { effort: v('effort') }),
+            ...(v('fast') && { fast: true }),
+          }),
       ...(traitsOf(agent).plan
         && v('plan') !== t('common.default')
         && v('plan') && { plan: v('plan') === t('tui.on') }),
