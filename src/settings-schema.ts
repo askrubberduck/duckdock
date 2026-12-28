@@ -557,7 +557,8 @@ export const peerHost = z.strictObject(
 )
 export type PeerHost = z.infer<typeof peerHost>
 // A host of the pool as another one of it knows it. calls: this hostd keeps the connection, for that one cannot call here.
-export const poolHost = peerHost.extend({ calls: z.literal(true).optional() })
+// via: the machine that gave the list and calls both, so it can join the two if neither reaches the other.
+export const poolHost = peerHost.extend({ calls: z.literal(true).optional(), via: machineId.optional() })
 export type PoolHost = z.infer<typeof poolHost>
 const autoHosts = z.array(peerHost).min(1).max(30)
 // The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets

@@ -239,6 +239,12 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
   disconnected then loses its own list when the hub finds it again.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
 - The rules for another host apply to each host of the pool.
+- The hub, or the computer where your client runs, joins two hosts of the pool that have no direct connection. The code,
+  the `.env` files and the output of the commands pass through that machine. It can read and change them. A host that
+  knows an address of the other one tries it first. The list of the hub has no addresses.
+- That machine also says which host asks. An executor believes it only for a host that its own list names together with
+  that machine. It joins only hosts of its own list, and only for the operations in `boxAsk`. A computer that calls the
+  others opens no port and gives them no other access.
 - Each host of the pool can ask another one how many cores and how much memory it has free, and how many commands run
   there. The human of a host sees the line of each command that runs there, with known secrets removed.
 - A project's file can say what a command needs and on which hosts it may run (`sandbox.commands`). It can keep a

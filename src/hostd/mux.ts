@@ -32,6 +32,7 @@ type Stream = {
   inq: Uint8Array[]
   ended: boolean // theirs
   cut: boolean
+  gone: PromiseWithResolvers<void> // with cut
   wake: () => void // the reader
 }
 
@@ -68,6 +69,7 @@ export function createMux(c: End, first: boolean, accept: (s: End) => void, idle
   }
   const cut = (x: Stream) => {
     x.cut = true
+    x.gone.resolve()
     all.delete(x.id)
     for (const o of x.out.splice(0)) o.sent()
     x.over()
@@ -161,6 +163,7 @@ export function createMux(c: End, first: boolean, accept: (s: End) => void, idle
           ready(x)
         })
       },
+      cut: x.gone.promise,
       kill: () => {
         if (x.cut || !all.has(x.id)) return
         cut(x)
@@ -177,6 +180,7 @@ export function createMux(c: End, first: boolean, accept: (s: End) => void, idle
       inq: [],
       ended: false,
       cut: false,
+      gone: Promise.withResolvers(),
       wake: () => {},
       over: () => {},
     }

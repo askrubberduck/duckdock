@@ -67,7 +67,13 @@ export function createBoxes<S>(o: {
     link.sync()
   }
   const serve = createBoxServe({ ...o, boxes, leave: (w) => void (w !== OWN && revoke(w)) })
-  const link = createBoxLink<S>({ ...o, from: () => [...get(), ...pool.from()], serve })
+  const link = createBoxLink<S>({
+    ...o,
+    from: () => [...get(), ...pool.from()],
+    relay: pool.relay,
+    via: pool.via,
+    serve,
+  })
   boxes.start(o.life)
   o.life.add(() => {
     down = true

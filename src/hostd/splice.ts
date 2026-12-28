@@ -11,6 +11,7 @@ export interface End {
   write(b: Uint8Array): Promise<unknown> | undefined // once there is room for more, if there is none now
   end(): unknown // no more comes: once the other side has it all
   kill(): void // now
+  cut?: Promise<void> // it was killed, here or there, however little is read or written then
 }
 
 // stallMs: an end that takes nothing for so long is dead.
@@ -76,6 +77,9 @@ export function taker(read: AsyncIterable<Uint8Array>) {
 
 // As splice, but with each way on its own: one that ends leaves the other open. A cut of either ends both.
 export async function through(a: End, b: End) {
+  // a write that waits for room there does not see the other end go
+  void a.cut?.then(b.kill)
+  void b.cut?.then(a.kill)
   const one = async (from: End, to: End) => {
     for await (const x of from.read) await to.write(x)
     await to.end()

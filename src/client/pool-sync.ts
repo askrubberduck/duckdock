@@ -35,6 +35,7 @@ export function poolSync(o: {
   }
   const listFor = (to: string, on: boolean) => {
     if (!on) return { by: o.by() }
+    const mid = known.get(o.me)
     const others = o.hosts().filter((h) => h.name !== to)
     const hosts = others.flatMap(({ name }): PoolHost[] => {
       const k = known.get(name)
@@ -45,6 +46,7 @@ export function poolSync(o: {
           ...{ machine: k.machine, name: o.title(name) },
           ...(name !== o.me && (calls || o.aliases) && { host: name }),
           ...(calls && { calls }),
+          ...(!calls && name !== o.me && mid && mid !== 'old' && { via: mid.machine }),
         },
       ]
     })
