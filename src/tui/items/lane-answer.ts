@@ -1,20 +1,19 @@
 import { doAct } from '../../client/factory-act.ts'
-import { adviceLine, advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
+import {
+  adviceLine,
+  advisedFirst,
+  askForeman,
+  foremanOf,
+  type Foreman,
+  sendTold,
+  type Told,
+} from '../../client/foreman.ts'
 import { dropAsk, failedReview, needText, titleOf, type PlainAct, type ResolveAct, whyLine } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import {
-  actsOf,
-  type FactoryAct,
-  type FactoryItem,
-  foremanKind,
-  needOf,
-  type Result,
-  waitOf,
-  type WaitOf,
-} from '../../protocol.ts'
+import { actsOf, type FactoryItem, foremanKind, needOf, type Result, waitOf, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
@@ -45,7 +44,7 @@ export function laneAnswer(
   if (!cur || !i || !n || n.kind === 'watch' || n.kind === 'push') return false
   if (n.kind === 'approval') return (focusOn('composer'), true)
   const host = cur.host.name,
-    send = (x: FactoryAct) => () => did(doAct(call, host, i, x))
+    send = (x: Told) => () => did(sendTold(call, host, i, x))
   const did = (x: Promise<unknown>) => run(x.then(laneBump))
   const advised = foremanOf(i)
   // the foreman's advice or its answer comes while the choice is open: it is built again while its wait is the same
@@ -231,13 +230,11 @@ export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, '
 // is one of the builder's own options, and a types the answer, the foreman's draft in it.
 export const headOf = (f: Foreman) => f.plain?.question ?? f.head
 export const answersOf = (f: Foreman | null) =>
-  (f?.plain?.answers ?? []).flatMap((a, n): [string, string, FactoryAct][] =>
-    a.send.do === 'answer' ? [] : [[String(n + 1), a.label, a.send]],
-  )
+  f?.builder ? [] : (f?.plain?.answers ?? []).map((a, n): [string, string, Told] => [String(n + 1), a.label, a.send])
 const answerKeys = (f: Foreman | null) => keyWordsOf(answersOf(f))
-const keyWordsOf = (xs: [string, string, FactoryAct][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')
+const keyWordsOf = (xs: [string, string, Told][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')
 // A drop asks first, as its own key does.
-export const answerOpts = (key: string, f: Foreman | null, send: (x: FactoryAct) => () => unknown, setPop: SetPop) =>
+export const answerOpts = (key: string, f: Foreman | null, send: (x: Told) => () => unknown, setPop: SetPop) =>
   Object.fromEntries(
     answersOf(f).map(([k, , x]) => {
       const d = x.do === 'drop' && dropAsk(key, send(x))
@@ -250,7 +247,7 @@ export const foremanDoc = (f: Foreman) =>
     f.guard,
     ...(f.plain?.answers ?? []).map((a, n) =>
       [
-        `${a.send.do === 'answer' ? '–' : n + 1} ${a.label}${a.best ? ` · ${t('factory.feed.best')}` : ''}`,
+        `${f.builder ? '–' : n + 1} ${a.label}${a.best ? ` · ${t('factory.feed.best')}` : ''}`,
         a.was && t('factory.amendWas', { text: a.was }),
         a.words && `«${a.words}»`,
         a.does,
@@ -258,8 +255,9 @@ export const foremanDoc = (f: Foreman) =>
         .filter(Boolean)
         .join('\n'),
     ),
-    f.reason,
+    [f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' '),
     f.missing,
+    f.keeps?.reminds && t('foreman.reminds'),
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note
       && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick === 'split' ? 'foreman.draftSplit' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,

@@ -17,7 +17,7 @@ import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
-import { askForeman, foremanOf } from '../client/foreman.ts'
+import { askForeman, foremanOf, sendTold } from '../client/foreman.ts'
 import { heldBy } from '../client/held-by.ts'
 import {
   actsFor,
@@ -674,7 +674,7 @@ export function Factory({
           send={(a) =>
             a.send.do === 'toPr' || a.send.do === 'drop'
               ? resolve(x.p.host, k, x.i, a.send.do)
-              : send(x.p.host, x.i, a.send)
+              : act(x.p.host, sendTold(client.call, x.p.host, x.i, a.send))
           }
           ask={(text) => {
             // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the

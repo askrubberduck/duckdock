@@ -50,6 +50,7 @@ import {
   LINE,
   lineOf,
   type OwnLine,
+  type Params,
   type StepRow,
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
@@ -96,6 +97,7 @@ import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
+import type { MemoryPort } from './notes.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import { mark } from './watchdog.ts'
@@ -110,6 +112,7 @@ export type Deps = {
   store: Omit<ReturnType<typeof createFactoryStore>, 'moveItem'> // its moveItem: the machine's alone
   settings: Settings
   sessions: Sessions
+  memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory-writes.ts) wraps them.
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
@@ -220,6 +223,7 @@ export type Ctx = Deps & {
   reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
   swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
   leading(r: ItemRow): boolean // factory-foreman.ts
+  act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> // factory-acts.ts
   // a ticket with the kind and the criteria that the foreman wrote for its text; fill: it writes what is missing now
   specTicket(project: ProjectId, key: string, fill?: boolean): Promise<(TicketView & { desc: string }) | null>
   ownerNeeds(r: ItemRow, v: TicketView & { desc: string }): Promise<string[]>
@@ -316,6 +320,7 @@ type FactoryArgs = Pick<
   | 'db'
   | 'sessions'
   | 'settings'
+  | 'memory'
   | 'track'
   | 'fileTicket'
   | 'tell'
@@ -332,6 +337,7 @@ export function createFactory({
   db,
   sessions,
   settings,
+  memory,
   track,
   fileTicket,
   tell,
@@ -490,6 +496,7 @@ export function createFactory({
     raw,
     store,
     settings,
+    memory,
     sessions,
     track,
     fileTicket,
@@ -573,6 +580,7 @@ export function createFactory({
     ...cs,
     ...m,
     ...fm,
+    act: acts.act,
   }
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status after a logged move; the chat rows

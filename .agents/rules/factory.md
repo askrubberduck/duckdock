@@ -120,6 +120,10 @@ paths:
 - Right before a ticket's first start the foreman's model says what only the human can give (`ownerNeeds`), once for its
   text. Anything named sends the ticket back to the gate (`owner`), with no work done. The human's go starts it.
   Change the question (`needsAsk`) only after a run on past tickets: a wider one took finished tasks for the human's.
+- An advice with no act is a question to the human (`askedBy`), with two answers at most. `ANSWER_ACTS` may go ahead with
+  one: acts that need no words and that a later act undoes. Never add a drop, a merge or an accept to it.
+- The human's answer is a `decision` in the foreman's memory (`notes`, owner `foreman`). The memory enters each case as
+  facts (`memoryFacts`). Words of their own are kept only when the model says that they answer the question.
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.

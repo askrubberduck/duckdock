@@ -1,8 +1,10 @@
 import { flights } from '../cache.ts'
 import {
   ACTS,
+  actOfAnswer,
   actsOn,
   ADVISED,
+  askedBy,
   advisesOn,
   FOREMAN_BY,
   FOREMAN_USD,
@@ -16,6 +18,8 @@ import {
   type FactoryItem,
   type ForemanKind,
   HostError,
+  NOTE_CHARS,
+  noteHolds,
   isOffLine,
   RULE_REST,
   titleOf,
@@ -38,6 +42,7 @@ import {
   SPEC_SYSTEM,
   gateFacts,
   leadsBy,
+  memoryFacts,
   needsAsk,
   needsSay,
   mayRule,
@@ -48,7 +53,7 @@ import {
 import { limitsOf, overWeek } from './factory-policy-line.ts'
 import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
-import { DAY, descOf, isDoc } from './factory-policy.ts'
+import { cut, DAY, descOf, isDoc } from './factory-policy.ts'
 import { adviceOf, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -63,6 +68,22 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
+  // The human's answer to the foreman's question, for its next cases in the project: it takes the place of their earlier
+  // answer to the same one. Not kept (a full memory): the log says why, and the answer still counts here.
+  const remember = (r: ItemRow, question: string, answer: string) => {
+    const clean = cleaner(r),
+      asked = `${clean(question).replace(/\s+/g, ' ')} `,
+      text = cut(asked + clean(answer).replace(/\s+/g, ' '), NOTE_CHARS),
+      owner = { kind: 'foreman' as const, id: r.project }
+    try {
+      const was = cx.memory
+        .list(owner)
+        .notes.find((x) => x.kind === 'decision' && noteHolds(x, Date.now()) && x.text.startsWith(asked))
+      cx.memory.save(owner, { kind: 'decision', text, ...(was && { was: was.id }) }, { by: 'human' })
+    } catch (e) {
+      logHere(r, `the foreman did not remember the answer: ${cut((e as Error).message, 200)}`)
+    }
+  }
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
     const i = isDoc(r) && r.hold ? mods().view(r) : mods().lightView(r), // a document's acts need its text
@@ -285,7 +306,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           }
         }),
       }),
-      facts = [...line, ...at, ...foremanFacts(thread)].map((q) => ({
+      asked = a.ask && was ? askedBy(adviceOf(was)) : undefined,
+      known = memoryFacts(cx.memory.recall({ kind: 'foreman', id: r.project }, r.project)),
+      facts = [...known, ...line, ...at, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),
@@ -311,6 +334,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       ),
       now: a.ask && was ? clean(adviceOf(was)) : null,
       ask: a.ask && clean(a.ask),
+      asks: !!asked,
     })
     const b = backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
     let usd = 0,
@@ -324,6 +348,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       const said = out ? foremanSays(out.text, facts, open, own, clean, !!a.ask) : { bad: 'no answer' }
       if ('ok' in said) {
         const { act, reason, missing, note, amend, quotes, answer, say } = said.ok
+        // one of the answers offered is remembered already, at the call
+        if (said.ok.settled && asked && !asked.answers?.some((x) => x.label === a.ask))
+          remember(r, asked.question, a.ask!)
         if (said.ok.told && kind === 'review' && leadsOn(r.project)) told.add(a.id)
         return void store.setAdvice(a.id, {
           state: 'ready',
@@ -418,19 +445,31 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     spent,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
-      foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem {
+      foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem | Promise<FactoryItem> {
         const r = must(p.project, p.key.toUpperCase()),
           last = store.adviceOn(r)
         const stop = stopOf(r)
-        if (stop?.id !== p.wait || last?.wait !== p.wait || (stop.kind === 'gate' && last.did))
+        if (stop?.id !== p.wait || last?.wait !== p.wait || last.id !== p.advice || (stop.kind === 'gate' && last.did))
           throw new HostError('stale', `${r.key} is at ${placeOf(r)}: what this asks about is closed or has changed`)
         if (last.state === 'asked') throw new HostError('busy', `${r.key}: the foreman still answers`)
+        const q = askedBy(adviceOf(last)),
+          text = p.text.trim(),
+          one = p.pick === undefined ? q?.answers?.find((x) => x.label === text) : q?.answers?.[p.pick]
+        if (p.pick !== undefined && one?.label !== text) throw new Error(`${r.key}: the question has no such answer`)
+        // typed, the same words show no act beforehand: the foreman advises it
+        if (q && one?.act && p.pick !== undefined) {
+          const keep = (i: FactoryItem) => (remember(r, q.question, one.label), i)
+          const act = actOfAnswer(q.question, { label: one.label, act: one.act })
+          const done = mods().act({ project: r.project, key: r.key, act, wait: p.wait })
+          return done instanceof Promise ? done.then(keep) : keep(done)
+        }
         const c = config(r.project)
         if (!c || !stop || !advisesOn(c.foreman, stop.kind))
           throw new Error('the foreman does not advise on this in this project')
         if (halted(r.project)) throw new Error('the line is halted: the foreman answers once it runs')
         if (spent(r.project)) throw new Error("the foreman's daily limit is spent")
-        store.putAdvice(r, p.wait, cleaner(r)(p.text.trim()))
+        if (q && one) remember(r, q.question, one.label)
+        store.putAdvice(r, p.wait, cleaner(r)(text))
         bindings.shown(r)
         look(r) // or the tick, after the call under way
         return mods().view(r)

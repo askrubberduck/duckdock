@@ -206,7 +206,10 @@ export async function main() {
       chats.flush()
       if (polling || !devices.subs().length) return
       polling = true
-      await tick(await needsNow(client), Date.now(), !chats.away()).finally(() => (polling = false))
+      const late = new Map<string, number>()
+      await tick(await needsNow(client, undefined, late), Date.now(), !chats.away(), late).finally(
+        () => (polling = false),
+      )
     },
     { unref: true },
   )

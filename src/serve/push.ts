@@ -15,7 +15,7 @@ import {
 import { mkdirSync } from 'node:fs'
 
 import { type Attention, attentionOf, noteOf, switchOf, unread, watchAttention } from '../client/attention.ts'
-import { needsYou } from '../client/lane.ts'
+import { lateAsks, needsYou } from '../client/lane.ts'
 import { type Client, type Key, key } from '../client/types.ts'
 import { duckdockHome } from '../hostd/home.ts'
 import { secretStore } from '../hostd/secrets.ts'
@@ -125,7 +125,12 @@ export const sendPush = (s: PushSub, p: Push, v: { pub: string; priv: string }, 
 
 // Each connected host's needsYou (client/lane.ts) but its chats (they push for themselves), of those that answer factory.counts within waitMs: one that hangs is left out this time,
 // not waited for (it would hold every other host's push).
-export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 30_000) {
+// late: filled with each such host's lateAsks.
+export async function needsNow(
+  client: Pick<Client, 'hosts' | 'call'>,
+  waitMs = 30_000,
+  late = new Map<string, number>(),
+) {
   const answered = new Map<string, number>()
   const cap = Bun.sleep(waitMs)
   await Promise.all(
@@ -136,7 +141,7 @@ export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 
         Promise.race([
           client
             .call(h.name, 'factory.counts', {})
-            .then((r) => void answered.set(h.name, needsYou(r)))
+            .then((r) => (late.set(h.name, lateAsks(r, Date.now())), void answered.set(h.name, needsYou(r))))
             .catch(() => {}), // one of another build may not read either
           cap,
         ]),
@@ -167,7 +172,7 @@ export async function deliver(
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every
 // subscribed device due; a due device gets the count as it is then, once its minute since the last is up; none while
 // it is 0. A host's first count is where it starts, no rise: a panel starting or a host coming back pushes nothing.
-// mute: the human is at a computer: due, sent later.
+// mute: the human is at a computer: due, sent later. late: the questions unanswered for a day, whose rise is due too.
 export function pusher(
   subs: () => PushSub[],
   send: (s: PushSub, n: number) => Promise<Response>,
@@ -175,16 +180,24 @@ export function pusher(
   log: (s: string) => void = console.error,
 ) {
   const counts = new Map<string, number>(),
+    lates = new Map<string, number>(),
     due = new Set<string>(),
     last = new Map<string, number>()
   const total = () => [...counts.values()].reduce((a, b) => a + b, 0)
-  return function tick(answered: Map<string, number>, now = Date.now(), mute = false) {
+  return function tick(
+    answered: Map<string, number>,
+    now = Date.now(),
+    mute = false,
+    late: ReadonlyMap<string, number> = new Map(),
+  ) {
+    const again = [...late].some(([h, n]) => n > (lates.get(h) ?? n))
+    for (const [h, n] of late) lates.set(h, n)
     for (const [h, n] of answered) if (!counts.has(h)) counts.set(h, n)
     const was = total()
     for (const [h, n] of answered) counts.set(h, n)
     const n = total(),
       list = subs()
-    if (n > was) for (const s of list) due.add(s.device)
+    if (n > was || again) for (const s of list) due.add(s.device)
     if (mute) return Promise.resolve()
     return Promise.all(
       list

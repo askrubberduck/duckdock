@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 
 import { doneToday, goingOn, offLine, offText, type FeedRow, type OffLine } from '../client/feed.ts'
-import type { Foreman, Plain, PlainAnswer } from '../client/foreman.ts'
+import { type Foreman, type Plain, type PlainAnswer, starts } from '../client/foreman.ts'
 import { type HeldAnswer, type HeldBy, shortTitle } from '../client/held-by.ts'
 import { whyLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
@@ -172,7 +172,7 @@ export function QuestionForm({
           <b>{f.guard}</b>
         </p>
       )}
-      {f.reason && <p>{f.reason}</p>}
+      {f.reason && <p>{[f.reason, f.keeps && t('foreman.keeps')].filter(Boolean).join(' ')}</p>}
       <Talk f={f} />
       {plain.answers.map((a, n) => (
         <button
@@ -205,11 +205,12 @@ export function QuestionForm({
         />
       )}
       {f.missing && <p className="muted">{f.missing}</p>}
+      {f.keeps?.reminds && <p className="muted">{t('foreman.reminds')}</p>}
       <Why
         quotes={before}
         cost={f.cost}
       />
-      {i.prompt && plain.answers.some((a) => a.send.do === 'go') && (
+      {i.prompt && plain.answers.some((a) => starts(a.send)) && (
         <details>
           <summary>
             <span className="chev">›</span>
