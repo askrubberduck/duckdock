@@ -40,7 +40,9 @@ import {
   type AcpId,
   type AgentChannel,
   ONCE,
+  type HelperId,
   HostError,
+  type NoteOwner,
   hubPlaced,
   secretRef,
   type Workspace,
@@ -596,6 +598,12 @@ export async function startServer(
   void settlePending(db.raw, hostAccount)
   // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
   const held = !!db.settings('hold').on
+  const helpers = createHelpers({
+    db: db.raw,
+    redact: (v) => settings.redact(v),
+    redactStored: settings.redactStored,
+    project: (id) => !!db.project(id),
+  })
   const sessions = createSessions({
     db,
     home,
@@ -615,6 +623,7 @@ export async function startServer(
     boxes: (to) => boxes.open(to),
     boxPicks: () => automations?.boxHosts() ?? [],
     memory: (id) => notesAgent?.of(id) ?? null,
+    helpers,
     held,
   })
   remote = createRemote(db, sessions)
@@ -705,6 +714,7 @@ export async function startServer(
     settings,
     sessions,
     checkModel,
+    helper: helpers.free,
     machine: () => library.state().id,
     broadcast,
     async fileTicket(project, title, body) {
@@ -722,12 +732,6 @@ export async function startServer(
   }))
   if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
-  const helpers = createHelpers({
-    db: db.raw,
-    redact: (v) => settings.redact(v),
-    redactStored: settings.redactStored,
-    project: (id) => !!db.project(id),
-  })
   const notes = createNotes({
     db: db.raw,
     redact: (s) => settings.redact(s),
@@ -735,9 +739,10 @@ export async function startServer(
     known: (w) =>
       w.kind === 'automation' ? auto.has(w.id) : w.kind === 'helper' ? helpers.has(w.id) : !!db.project(w.id),
   })
-  notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers: auto.remembers })
+  const remembers = (w: NoteOwner) => (w.kind === 'automation' ? auto.remembers(w.id) : helpers.has(w.id as HelperId))
+  notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
-  const look = createNotesLook({ db, notes, sessions, settings, remembers: auto.remembers, asked: auto.asked })
+  const look = createNotesLook({ db, notes, sessions, settings, remembers, asked: auto.asked })
   life.add(look.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })

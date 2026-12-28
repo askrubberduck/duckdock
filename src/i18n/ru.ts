@@ -5552,6 +5552,8 @@ export const ru: Record<keyof typeof en, string> = {
   'auto.skip.hold': 'duckdock был на паузе',
   'auto.skip.gone': 'Убрана с этого хоста',
   'auto.skip.off': 'Выключена',
+  'auto.skip.helper': 'Помощник здесь не работает',
+  'auto.skip.spent': 'Лимит помощника на день потрачен',
   'auto.okOf': '{n} из {of} успешно',
   'auto.times': '{n} раз|{n} раза|{n} раз',
   'auto.when.every': 'Каждые N минут',

@@ -11,6 +11,7 @@ import {
   chars,
   files,
   filled,
+  helperId,
   images,
   name100,
   nonEmpty200,
@@ -42,6 +43,7 @@ export const SESSION_PARAMS = {
       images: images.optional(),
       files: files.optional(),
       box: boxChoice.optional(),
+      helper: helperId.optional(), // the chat works in its name: Session.helper
       // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host;
       // again: a decided plan, handed off once more
       from: sessionId.optional(),

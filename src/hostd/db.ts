@@ -10,7 +10,6 @@ import type {
   AgentId,
   AgentKind,
   AllowedFolder,
-  AutomationId,
   DistTag,
   ChatKind,
   Child,
@@ -20,10 +19,12 @@ import type {
   Params,
   DockSettings,
   FileRef,
+  HelperId,
   HostSettings,
   ImageRef,
   LimitMode,
   LimitState,
+  NoteOwner,
   PermissionMode,
   Project,
   ProjectId,
@@ -364,6 +365,7 @@ export function openDb(home: string) {
       ...(o.plan && { plan: true }),
       ...(o.keepWarm && { keepWarm: true }),
       ...(o.box && { box: o.box }),
+      ...(o.helper && { helper: o.helper }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
@@ -965,28 +967,29 @@ export function openDb(home: string) {
         .all(session)
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
     search: (p: Params<'session.search'>, among?: SessionId[]) => searchChats(db, p, among),
-    // The chats that have the automation's memory.
-    remembering: (id: AutomationId) =>
+    // The chats that have the owner's memory.
+    remembering: (w: NoteOwner) =>
       db
-        .query<{ id: SessionId }, Bind>("SELECT id FROM sessions WHERE json_extract(opts, '$.memory.automation') = ?")
-        .all(id)
+        .query<{ id: SessionId }, Bind>("SELECT id FROM sessions WHERE json_extract(opts, '$.memory.owner.id') = ?")
+        .all(w.id)
         .map((r) => r.id),
-    // The settled chats that may write to an automation's memory, with news since the last look back (looked, a seq) and
+    // The settled chats that may write to a memory, with news since the last look back (looked, a seq) and
     // none after before.
     quietTalks: (before: number) =>
       db
-        .query<{ id: SessionId; automation: AutomationId; looked: number; seq: number; floor: number }, Bind>(`
-          SELECT s.id, json_extract(s.opts, '$.memory.automation') AS automation, s.looked, e.seq, s.events_floor AS floor
+        .query<{ id: SessionId; owner: string; looked: number; seq: number; floor: number }, Bind>(`
+          SELECT s.id, json_extract(s.opts, '$.memory.owner') AS owner, s.looked, e.seq, s.events_floor AS floor
           FROM sessions s
           JOIN events e ON e.session_id = s.id AND e.seq = (SELECT max(seq) FROM events WHERE session_id = s.id)
-          WHERE automation NOT NULL
+          WHERE owner NOT NULL
             AND json_extract(s.opts, '$.memory.read') IS NULL
             AND s.status IN ('idle', 'error')
             AND s.chat_moved_to IS NULL
             AND e.seq > s.looked
             AND e.ts <= ?
         `)
-        .all(before),
+        .all(before)
+        .map((r) => ({ ...r, owner: JSON.parse(r.owner) as NoteOwner })),
     looked: (id: SessionId, seq: number) => db.query('UPDATE sessions SET looked = ? WHERE id = ?').run(seq, id),
     turns: (session: SessionId) =>
       db.query<{ n: number }, Bind>(`SELECT events_turns + (${TURNS}) AS n FROM sessions s WHERE id = ?`).get(session)
@@ -1028,8 +1031,9 @@ interface RemoteRow {
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
-// Whose notes the chat's agent has (notes-agent.ts). read: someone else's event started it, so it changes none.
-export type ChatMemory = { automation: AutomationId; read?: true }
+// Whose notes the chat's agent has (notes-agent.ts). read: it changes none (someone else's event is in it, or it is a
+// subchat).
+export type ChatMemory = { owner: NoteOwner; read?: true }
 type SessionOpts = {
   limit?: StoredLimit
   env?: Record<string, string>
@@ -1040,6 +1044,7 @@ type SessionOpts = {
   plan?: boolean
   keepWarm?: boolean
   box?: Session['box']
+  helper?: HelperId
   handoffFrom?: SessionId
   factory?: boolean
   factoryKey?: string

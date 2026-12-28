@@ -5540,6 +5540,8 @@ export const en = {
   'auto.skip.hold': 'duckdock was held',
   'auto.skip.gone': 'Removed from this host',
   'auto.skip.off': 'Turned off',
+  'auto.skip.helper': 'The helper does not work here',
+  'auto.skip.spent': 'The helper’s limit of the day is spent',
   'auto.okOf': '{n} of {of} done',
   'auto.times': '{n} time|{n} times',
   'auto.when.every': 'Every N minutes',

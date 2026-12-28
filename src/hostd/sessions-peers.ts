@@ -49,7 +49,7 @@ const OWN_AGENT_FILE = 256 << 10 // bytes of its file, read whole
 
 // Chats reading chats: session.peers, read and start, and the start task's deliver.
 export function createPeers(cx: Deps, mods: () => Ctx) {
-  const { db, mcp, must, redact, broadcast, settings } = cx
+  const { db, mcp, must, redact, broadcast, settings, helpers } = cx
   // The chat whose running agent holds an MCP token (session.peers, the board).
   const caller = (token: unknown) => {
     const id = mcp?.who(token)
@@ -608,6 +608,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (write && p.workspace === 'same') throw new HostError('refused', 'a subchat that writes gets a new workspace')
       if ((write || p.workspace === 'new') && !ownsTree(from)) throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
+      if (from.helper && helpers.free(from.helper, from.workspace.projectId) === 'spent')
+        throw new HostError('refused', 'this helper has spent its limit of the day')
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
       if (runningFor(from) >= b.max)

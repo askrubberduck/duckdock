@@ -452,7 +452,7 @@ export function probed(e: Pick<Out, 'waits' | 'reset_at'>, u: Omit<AgentUsage, '
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
-export const chargeOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
+export const chargeOf = (e: Pick<Extract<SessionEvent, { type: 'turn_end' }>, 'costUsd' | 'usage'>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
 // A turn's dollars on its item, and on the item's run.
 export const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({

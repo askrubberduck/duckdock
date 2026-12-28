@@ -20,6 +20,11 @@ export function createHelpers(o: {
 }) {
   const { db } = o
   table(db, 'CREATE TABLE IF NOT EXISTS helpers (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  // What its chats cost today: apart from them, so that a removed chat gives no dollars back.
+  table(
+    db,
+    'CREATE TABLE IF NOT EXISTS helper_spent (helper TEXT PRIMARY KEY, day INTEGER NOT NULL, usd REAL NOT NULL)',
+  )
 
   // A project removed since is left out, and one whose projects are all gone works nowhere.
   const read = (r: { body: string }): Helper => {
@@ -32,12 +37,46 @@ export function createHelpers(o: {
       .all()
       .map(read)
       .toSorted((a, b) => a.name.localeCompare(b.name))
+  const get = (id: HelperId) => {
+    const r = db.query<{ body: string }, Bind>('SELECT body FROM helpers WHERE id = ?').get(id)
+    return r && read(r)
+  }
+  const midnight = () => new Date().setHours(0, 0, 0, 0)
+  const today = (id: HelperId) =>
+    db.query<{ usd: number }, Bind>('SELECT usd FROM helper_spent WHERE helper = ? AND day = ?').get(id, midnight())
+      ?.usd ?? 0
+  // The helper that may start work in the project now; else why not.
+  function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' {
+    const x = get(id)
+    if (!x || (x.projects && !x.projects.includes(project))) return 'helper'
+    return x.maxUsd !== undefined && today(id) >= x.maxUsd ? 'spent' : x
+  }
   const has = (id: HelperId) => !!db.query<{ id: string }, Bind>('SELECT id FROM helpers WHERE id = ?').get(id)
 
   return {
     has,
+    free,
+    // A turn of a chat of its, or of a subchat of one, cost this.
+    paid(id: HelperId, usd: number) {
+      if (usd > 0)
+        db.query(`
+          INSERT INTO helper_spent (helper, day, usd) VALUES (?1, ?2, ?3)
+          ON CONFLICT (helper) DO UPDATE SET day = ?2, usd = ?3 + iif(day = ?2, usd, 0)
+        `).run(id, midnight(), usd)
+    },
+    // Its part of the instructions of its chats, as it is now.
+    brief(id: HelperId) {
+      const x = get(id)
+      return (
+        x
+        && `You work as "${x.name.replace(/\s+/g, ' ')}", a helper that the human made. Their instruction for you:\n${x.prompt}`
+      )
+    },
     handlers: {
-      'helper.list': (): Result<'helper.list'> => ({ helpers: all() }),
+      'helper.list': (): Result<'helper.list'> => {
+        const helpers = all()
+        return { helpers, today: Object.fromEntries(helpers.map((x) => [x.id, today(x.id)])) }
+      },
       'helper.put'({ helper: x }: Params<'helper.put'>): Result<'helper.put'> {
         const gone = x.projects?.find((id) => !o.project(id))
         if (gone) throw new HostError('absent', `no project ${gone} on this host`)
