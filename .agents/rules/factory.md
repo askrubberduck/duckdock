@@ -106,6 +106,8 @@ paths:
 - The foreman (the human, 2026-12-22) is a model without tools. It moves nothing: the human's button acts, or hostd by
   the level `rule`. It never advises on a write batch or an item's end. hostd checks each answer and quotes the facts
   itself.
+- What the foreman's model reads is a row of `SOURCES` (`src/hostd/factory-policy-foreman.ts`). Never add text to
+  `foremanCase` for a new fact.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.
 - The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory-causes.ts`). Only
