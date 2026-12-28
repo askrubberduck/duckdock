@@ -1,4 +1,4 @@
-// The journal of the heavy programs of chats on «Auto» (sessions-heavy.ts), and what it says of the next run: whether
+// The journal of the heavy programs of chats in the pool (sessions-heavy.ts), and what it says of the next run: whether
 // another host does what this one does, and which ends first.
 import type { Database } from 'bun:sqlite'
 

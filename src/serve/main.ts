@@ -18,6 +18,7 @@ import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { mockSsh } from '../client/mock.ts'
+import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   dockRead,
@@ -25,6 +26,8 @@ import {
   readDock,
   patchDock,
   followHosts,
+  clientId,
+  readLabs,
   readOff,
   setHostOn,
   watchLoadout,
@@ -184,6 +187,12 @@ export async function main() {
   })
   life.add(archive.stop)
   life.add(kitSyncClient({ client, log: (s) => console.error(`duckdock serve: ${s}`), off: readOff }).stop)
+  const pool = poolSyncClient({
+    ...{ client, by: clientId(), on: () => !!readLabs()?.includes('boxes') },
+    log: (s) => console.error(`duckdock serve: ${s}`),
+  })
+  life.add(pool.stop)
+  life.add(watchLoadout(pool.sync)) // the beta's switch
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.

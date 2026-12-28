@@ -1,3 +1,4 @@
+import type { createBoxes } from './boxes.ts'
 import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
 import type { createFolderLink } from './folder-link.ts'
@@ -6,6 +7,7 @@ import type { createHub } from './hub.ts'
 import type { createMcpAgent } from './mcp-agent.ts'
 import { mcpFound } from './mcp-found.ts'
 import type { createMcpRelay } from './mcp-relay.ts'
+import { hubGiver } from './pool.ts'
 import type { Handlers, Sock } from './server.ts'
 import type { Sessions } from './sessions.ts'
 import type { Broadcast, Settings } from './settings.ts'
@@ -17,6 +19,7 @@ type HubDeps = {
   hub: ReturnType<typeof createHub>
   member: ReturnType<typeof createHubMember<Sock>>
   line: ReturnType<typeof createFactory>
+  boxes: Pick<ReturnType<typeof createBoxes<Sock>>, 'pool' | 'settingsChanged'>
   relay: ReturnType<typeof createMcpRelay<Sock>>
   mcpAgent: ReturnType<typeof createMcpAgent>
   trackers: ReturnType<typeof createTrackers<Sock>>
@@ -32,6 +35,7 @@ export function hubHandlers({
   hub,
   member,
   line,
+  boxes,
   relay,
   mcpAgent,
   trackers,
@@ -74,6 +78,8 @@ export function hubHandlers({
       // removed from duckdock: its keys are the other members' now
       const was = member.hubbed()
       const r = member.leave(p)
+      if (p.removed && !member.hubbed()) boxes.pool.forget()
+      else boxes.pool.forget(hubGiver(p.hub))
       if (p.removed && was && !member.hubbed()) line.letGo(p.hub)
       return r
     },

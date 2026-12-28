@@ -14,6 +14,7 @@ import { isObj } from '../settings-schema.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
 import type { createArchive } from './archive.ts'
 import type { Blobs } from './blob.ts'
+import type { createBoxes } from './boxes.ts'
 import type { Db } from './db.ts'
 import { typesafeModels } from './decide.ts'
 import type { createFactory } from './factory.ts'
@@ -53,6 +54,7 @@ type HostDeps = Pick<
   hub: ReturnType<typeof createHub>
   member: ReturnType<typeof createHubMember<Sock>>
   line: ReturnType<typeof createFactory>
+  boxes: Pick<ReturnType<typeof createBoxes<Sock>>, 'pool' | 'settingsChanged'>
   library: ReturnType<typeof createKitLibrary>
   blobs: Blobs
   archive: ReturnType<typeof createArchive>
@@ -94,6 +96,7 @@ export function hostHandlers(d: HostDeps) {
     hub,
     member,
     line,
+    boxes,
     library,
     blobs,
     archive,
@@ -281,11 +284,11 @@ export function hostHandlers(d: HostDeps) {
       }
     },
     'usage.byBranch': (p) => usageByBranch(db.raw, p),
-    'settings.get': (p) => settings.get(p),
+    'settings.get': (p) => ({ ...settings.get(p), ...(!p.project && boxes.pool.on() && { pool: true as const }) }),
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
-      sessions.boxPicked({ auto: r.box?.auto }) // told once they are turned off, with no chat made meanwhile too
+      boxes.settingsChanged()
       sessions.limitsChanged()
       channelsChanged()
       factorySeen(true)
@@ -334,6 +337,7 @@ export function hostHandlers(d: HostDeps) {
       const s = member.forget()
       // as a hub.leave of a removed host, which may be lost: what it had not started is the other members'
       if (hub) line.letGo(hub)
+      boxes.pool.forget()
       forgetAutomations() // no one could turn them off any more
       if (s) queueMicrotask(() => drop(s))
       return {}

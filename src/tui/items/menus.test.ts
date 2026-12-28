@@ -284,12 +284,19 @@ test("the project popup's layout: default ✓ from the default; a pick writes th
 
 // artifacts.html: the Claude Doc copy (enter: inherit, on, off, this copy's setting) and its folder, with the Labs'
 // artifacts on only.
-test("the project popup's Claude Doc copy: none with the lab off; enter steps it through on, off, inherit", async () => {
+test("the project popup's Claude Doc copy and pool: none with the lab off; enter steps each through its three", async () => {
   const d = demo()
   const project = state.hosts[0]!.projects[0]!.id
   const rows = async (arts: boolean) =>
     trustItems(
-      { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0, arts },
+      {
+        host: 'local',
+        project,
+        trustV: await d.mock.call('local', 'settings.get', { project }),
+        now: 0,
+        arts,
+        boxes: arts,
+      },
       { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
     )
   expect((await rows(false)).some((r) => r.left.startsWith('Claude Doc copy'))).toBe(false)
@@ -301,14 +308,17 @@ test("the project popup's Claude Doc copy: none with the lab off; enter steps it
     { left: 'Folder for copies: .duckdock/artifacts' },
   ])
   const steps: unknown[] = []
-  for (const _ of [1, 2, 3]) {
-    by(await rows(true), 'Claude Doc copy').run!()
+  for (const row of ['Claude Doc copy', 'Claude Doc copy', 'Claude Doc copy', 'Pool', 'Pool', 'Pool']) {
+    by(await rows(true), row).run!()
     await d.ran()
     const call = d.calls.at(-1)!
     steps.push((call[2] as { patch: unknown }).patch)
     await d.mock.call('local', 'settings.setLocal', call[2] as never)
   }
-  expect(steps).toEqual([{ artifactCopy: true }, { artifactCopy: false }, { artifactCopy: null }])
+  expect(steps).toEqual([
+    ...[{ artifactCopy: true }, { artifactCopy: false }, { artifactCopy: null }],
+    ...[{ pool: false }, { pool: true }, { pool: null }],
+  ])
 })
 
 // n's places in a git project: the folder, a new branch, a source's list, then the live workspaces; each pick starts there.

@@ -6,11 +6,14 @@ import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/held.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { notify } from '../client/notices.ts'
+import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   followHosts,
   hostNames,
   readDock,
+  clientId,
+  readLabs,
   readOff,
   readTrackers,
   trackersKnown,
@@ -93,6 +96,9 @@ const archive = archiveRunner({
   },
   changed,
 })
+watchLoadout(
+  poolSyncClient({ client, by: clientId(), on: () => !!readLabs()?.includes('boxes'), log: logActivity }).sync,
+)
 kitSyncClient({ client, log: logActivity, off: readOff }) // as serve's: the TUI alone keeps the hosts' kits too
 client.call = logged(client.call.bind(client), logActivity)
 client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), logActivity))

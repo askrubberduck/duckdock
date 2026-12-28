@@ -151,7 +151,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId(),
-        box = p.box ?? (link ? undefined : boxDefault(p.agent, settings.host()))
+        box = p.box ?? (link ? undefined : boxDefault(p.agent, !!cx.pool()))
       const permission = p.permission ?? helper?.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,

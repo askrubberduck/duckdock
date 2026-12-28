@@ -96,6 +96,7 @@ export function LocalForm({
     feed: cur.feed,
     artifactCopy: cur.artifactCopy,
     commentWake: cur.commentWake,
+    pool: cur.pool,
   })
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
@@ -649,6 +650,15 @@ export function LocalForm({
               t('settings.project.byDefault'),
               feedLabsOff && t('settings.project.feedLabsOff'),
             )}
+            {lab('boxes')
+              && over(
+                'pool',
+                'pool',
+                t('box.pool'),
+                t('settings.project.poolHint'),
+                onOff,
+                t('settings.project.byDefault'),
+              )}
           </Sec>
           {lab('artifacts') && (
             <Sec

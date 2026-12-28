@@ -93,6 +93,15 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
 // undefined: never set here, or a file that does not read. The hosts then keep theirs (conn.ts).
 export const readLabs = (file = PREFS): Lab[] | undefined =>
   ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : undefined))(prefs(file).labs)
+// Whose pool list this machine's clients give (pool-sync.ts): one word for serve and the TUI, made once.
+export function clientId() {
+  const file = join(dirname(PREFS), 'client-id')
+  if (!existsSync(file)) {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, crypto.randomUUID(), { mode: 0o600 })
+  }
+  return readFileSync(file, 'utf8').trim()
+}
 // The TUI chat's status line (tui keys.ts statusSegs): its fields in order, the drop order when it does not fit.
 // "statusLine": unknown names drop; missing or empty is the default, the line as it was before the list.
 export const STATUS_FIELDS = [

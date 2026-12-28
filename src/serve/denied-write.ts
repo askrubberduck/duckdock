@@ -8,10 +8,11 @@ const FIELDS: Partial<Record<Method, string[]>> = {
   'group.put': ['env', 'mcp'],
   'session.create': ['env', 'box.host', 'box.auto'],
   'session.configure': ['box.host', 'box.auto'],
-  'settings.setLocal': ['patch.env'],
+  'settings.setLocal': ['patch.env', 'patch.pool'],
   'settings.setHost': [
     'patch.env',
     'patch.box.auto',
+    'patch.box.give',
     'patch.mcp',
     'patch.agents.*.env',
     'patch.agents.*.command', // a program that gets the agent's variables

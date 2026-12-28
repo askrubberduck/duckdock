@@ -38,6 +38,7 @@ export function trustItems(
     arts,
     factory,
     past,
+    boxes,
   }: {
     host: string
     project: ProjectId
@@ -46,6 +47,7 @@ export function trustItems(
     arts?: boolean
     factory?: boolean
     past?: ProjectTrust['past']
+    boxes?: boolean // the containers' beta: whether its commands may go to the pool
   },
   {
     call,
@@ -79,6 +81,7 @@ export function trustItems(
     call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project))
   const local = (patch: Params<'settings.setLocal'>['patch']) => () => run(write(patch))
   const copy = trustV?.local?.artifactCopy
+  const pool = trustV?.local?.pool
   const wake = trustV?.local?.commentWake
   const wakeWord = (w: 'always' | 'idle' | undefined) =>
     t(
@@ -174,5 +177,17 @@ export function trustItems(
         : [],
     ],
     [t('settings.page.artifacts'), artRows],
+    [
+      t('settings.page.boxes'),
+      boxes
+        ? [
+            {
+              left: `${t('box.pool')}: ${t(pool === undefined ? 'settings.project.inherit' : pool ? 'tui.on' : 'tui.off')}`,
+              right: t(trustV?.effective.pool === false ? 'tui.off' : 'tui.on'),
+              run: local({ pool: pool === undefined ? false : pool ? null : true }),
+            },
+          ]
+        : [],
+    ],
   ])
 }

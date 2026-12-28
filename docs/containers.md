@@ -1,8 +1,8 @@
 # Commands in a container
 
 A chat can run its commands in a container. You choose two things in the chat: the host, and a sandbox or not.
-The choice stays until you change it. A new chat runs its commands on its own host, without a container. This is a beta
-feature: turn on "Commands in a container" in Settings › Containers.
+The choice stays until you change it. This is a beta feature: turn on "Commands in a container" in Settings › Containers.
+While it is on, your hosts are one [pool](#the-pool), and a new chat of Claude Code or Codex uses it.
 
 | Choice | Where a command runs | What it can reach |
 |---|---|---|
@@ -10,7 +10,7 @@ feature: turn on "Commands in a container" in Settings › Containers.
 | this host, sandbox | a container here | the project's files and the public internet |
 | another host | a container there | the project's files, `.env`, and the network and `localhost` of the chat's host |
 | another host, sandbox | a container there | the project's files and the public internet |
-| Auto | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host |
+| Pool | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host |
 
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
 the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
@@ -31,13 +31,7 @@ gives its processor, memory and disk. A command never uses the network of that h
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
 - Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
   host.
-- Auto uses each connected host that can run containers. The agent keeps its own shell: you and the agent change nothing.
-  duckdock times each test and check program, and sends it to another host only if earlier runs say that it ends sooner
-  there. The first run is always on the chat's host.
-- With Auto, a program that writes files stays on the chat's host, and so does a build. Codex needs full access for Auto.
-  In its other modes all commands stay on the chat's host.
-- The host's settings can turn on Auto for each new chat.
-- An automation has the same choice, without Auto, for its command and for its new chat. A command runs in a new container, which goes
+- An automation has the same choice, without the pool, for its command and for its new chat. A command runs in a new container, which goes
   when the run ends.
 - A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
   not `[scripts.setup]`:
@@ -54,5 +48,30 @@ setup = "npm ci"
   archive its workspace on the same host. The next command makes a new one.
 - The settings of a host hold its limits: memory, cores, commands at one time, work on battery, days to keep.
 - If the disk under the containers has less than 2 GB free, duckdock stops what runs in them.
+
+## The pool
+
+The pool is all your hosts that can run containers. The agent stays on its chat's host. Its tests and checks go to the
+host where they end first.
+
+- A host that you add to duckdock comes into the pool by itself. It takes commands of all chats at once, the open ones
+  too. Host groups do not matter.
+- The agent keeps its own shell: you and the agent change nothing. duckdock times each test and check program. It sends
+  the program to another host only if earlier runs say that it ends sooner there. The first run is always on the chat's
+  host.
+- A program that writes files stays on the chat's host, and so does a build. Codex needs full access for the pool. In its
+  other modes all commands stay on the chat's host.
+- To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
+  host still use the other hosts.
+- To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
+  cannot change this.
+- A host that you remove from duckdock leaves the pool at once, and its commands on the other hosts stop. If it is
+  disconnected at that time, the other hosts still refuse it.
+- With a hub, the hub tells its members about each other when no client is open. Without one, an open client does it.
+- Two hosts work together only if one of them can reach the other over SSH.
+- If a Linux host lacks gVisor and needs no sudo password, duckdock installs gVisor when the host comes into the pool. If
+  sudo needs a password, the host runs commands, but no sandboxes. **Install** in Settings › Containers then opens a
+  terminal.
+- A host with a hostd before 0.16.0 is not in the pool. You can still choose it in a chat.
 
 See [docs/security.md](security.md#commands-in-containers) for the isolation boundaries.

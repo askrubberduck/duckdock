@@ -92,6 +92,7 @@ export const checkHost = (v: unknown, line?: string[]): HostSettings => {
   return s
 }
 const FILE_FOREMAN = "project.factory.foreman: only the human's own settings set the foreman"
+const FILE_POOL = "project.pool: only the human's own settings close a project to the pool"
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 // dropped: collects the project file's unknown keys, removed from v, instead of throwing; line: what is wrong with its
 // factory line (parse).
@@ -114,6 +115,11 @@ export const checkProject = (
     dropped.push(FILE_FOREMAN)
     delete p.factory.foreman
     if (!Object.keys(p.factory).length) delete p.factory // it alone turns no line on
+  }
+  if (at === 'project' && p.pool !== undefined) {
+    if (!dropped) throw new Error(FILE_POOL)
+    dropped.push(FILE_POOL)
+    delete p.pool
   }
   const rules = p.permissions?.rules ?? {}
   const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
@@ -259,6 +265,7 @@ export const underOf = (
     feed: e.feed !== false,
     artifactCopy: e.artifactCopy ?? ARTIFACT_COPY,
     commentWake: e.commentWake ?? COMMENT_WAKE,
+    pool: e.pool !== false,
     branchPrefix: e.branchPrefix,
     baseBranch: e.baseBranch,
     artifactDir: e.artifactDir ?? ARTIFACT_DIR,
@@ -308,6 +315,7 @@ const SOURCED = [
   'artifactCopy',
   'artifactDir',
   'commentWake',
+  'pool',
 ] as const
 type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
 export const layersFrom = (

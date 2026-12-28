@@ -39,22 +39,22 @@ export function boxItems(
     now: BoxesNow
     pick: BoxPick
     busy?: boolean
-    form?: boolean // an automation's: no «Auto», its hosts are fixed
+    form?: boolean // an automation's: no pool, its hosts are fixed
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { auto, hosts, sandbox } = boxOptions({ source, others, now, pick })
+  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick })
   return [
-    ...(auto && !form
+    ...(pool && !form
       ? [
           {
-            label: t('box.auto'),
-            glyph: <Icon name="gauge" />,
-            note: <span className="mi-wrap">{auto.note}</span>,
-            checked: auto.on,
-            disabled: auto.off || busy,
-            act: () => set(auto.pick),
+            label: t('box.pool'),
+            glyph: <Icon name="cpu" />,
+            note: <span className="mi-wrap">{pool.note}</span>,
+            checked: pool.on,
+            disabled: pool.off || busy,
+            act: () => set(pool.pick),
           },
         ]
       : []),
@@ -100,7 +100,7 @@ export function BoxChip({
   form?: { hosts: HostState[] }
 }) {
   const [now, setNow] = useState<BoxesNow>({})
-  if (!form && !lab('boxes') && !pick.to && !pick.sandbox && !pick.auto) return null
+  if (!form && !lab('boxes') && !pick.to && !pick.sandbox && !pick.pool) return null
   const can = traitsOf(agent).longMcp,
     shown = can ? (busy ?? pick) : {}
   const { to, sandbox } = shown,
@@ -131,7 +131,7 @@ export function BoxChip({
         />
       ) : (
         <Icon
-          name={shown.auto ? 'gauge' : sandbox ? 'box' : 'cpu'}
+          name={sandbox ? 'box' : 'cpu'}
           size={12}
         />
       )}

@@ -26,7 +26,7 @@ export function useHostSettingsValue(
   call: WsClient['call'],
   host: string | undefined,
   reload: unknown,
-): Pick<SettingsView, 'app' | 'host'> | null {
+): Pick<SettingsView, 'app' | 'host' | 'pool'> | null {
   const r = useViewReads(call, 'settings', host ? [host] : [], true)
   useEffect(() => void (host && r.read(host).catch(() => {})), [host, reload])
   return (host && r.known[host]) || null

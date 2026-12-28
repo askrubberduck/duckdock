@@ -47,6 +47,9 @@ this command starts it. hostd keeps running after you disconnect. Chats, scripts
 Some Linux hosts end your processes when you log out. hostd and its chats then stop too. The app's check of a new host
 says so. On such a host, run `loginctl enable-linger` one time.
 
+While "Commands in a container" is on, the new host also runs tests and checks of your other hosts' chats. It gets their
+code and `.env` files. See [The pool](containers.md#the-pool).
+
 ### The hub
 
 The hub is one host whose hostd keeps a connection to the other hosts that you added. It does this even with no client

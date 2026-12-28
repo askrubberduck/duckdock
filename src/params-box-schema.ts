@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { chars, P, refresh, timeoutSec, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
-import { bool, isStr, machineId, peerHost, rule } from './settings-schema.ts'
+import { bool, isStr, machineId, peerHost, poolHost, rule } from './settings-schema.ts'
 
 // A container, by its owner's own word.
 const name = rule<string>('a name', (v) => isStr(v) && /^[\w][\w.-]{0,199}$/.test(v))
@@ -18,6 +18,13 @@ export const BOX_PARAMS = {
   'box.grant': P({ from: peerHost }),
   'box.revoke': P({ machine: machineId }),
   'box.check': P({ to: peerHost }),
+  'box.pool': P({
+    set: P({
+      by: chars(1, 100),
+      hosts: z.array(poolHost).max(200).optional(), // none: by gives no list any more
+      away: z.array(chars(1, 255)).max(200).optional(),
+    }).optional(),
+  }),
   'box.list': P(refresh),
   'box.stop': P(one),
   'box.drop': P(one),

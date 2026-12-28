@@ -14,6 +14,7 @@ import { archiveRunner, type ArchiveRunner } from '../client/archive-run.ts'
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
+import { poolSync } from '../client/pool-sync.ts'
 import { memberBridge } from '../client/route.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
@@ -25,6 +26,7 @@ import { createHubLine } from './hub-line.ts'
 import type { HandleAsk, LineAsk } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
+import { hubGiver } from './pool.ts'
 import { runFile } from './proc.ts'
 import type { Settings } from './settings.ts'
 import { mark } from './watchdog.ts'
@@ -64,6 +66,7 @@ export function createHub(
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
   let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
   let unKits = () => {}
+  let pool: ReturnType<typeof poolSync> | null = null
   let since = 0 // when the client of the day was made
   // The files under dir are this hostd's alone: each is read once, then kept here and written through.
   let leavingNow: string[] | undefined,
@@ -126,6 +129,7 @@ export function createHub(
       void relay(name)
       kits?.connected(name)
       kits?.sync(name)
+      pool?.sync()
       memberChanged()
     },
   })
@@ -195,6 +199,8 @@ export function createHub(
     archive = null
     unKits()
     kits = null
+    pool?.stop()
+    pool = null
     // left: the next connection takes its own join, in the same epoch too
     client?.hosts().forEach((h) => (line.left(h.name), void client!.removeHost(h.name)))
     client = null
@@ -240,17 +246,34 @@ export function createHub(
         source: () => SELF,
         log: (s) => log(`kits: ${s}`),
       })
+      // Its members take each other's commands, and its own, with no client open. A client turned the pool on, or it is off.
+      pool = poolSync({
+        call: (h, m, p) => (h === SELF ? own(m, p) : c.call(h, m, p)),
+        ...{ by: () => hubGiver(self()), me: SELF, aliases: false, log },
+        hosts: () => [
+          { name: SELF, connected: true },
+          ...c
+            .hosts()
+            .filter((h) => !out(h.name))
+            .map((h) => ({ name: h.name, connected: h.connected && line.isJoined(h.name) })),
+        ],
+        title: (h) => (h === SELF ? alias() : h),
+        on: async () => (await own('box.pool', {})).on,
+      })
       const up = new Set<string>()
       unKits = c.on((u) => {
         if (u.type === 'kits' && !u.library) return (memberChanged(), kits?.sync(u.host))
         if (u.type !== 'hosts') return
         for (const h of c.hosts()) {
-          if (!h.connected && up.delete(h.name)) line.left(h.name)
+          if (!h.connected && up.delete(h.name)) (line.left(h.name), pool?.sync())
           if (h.connected && !up.has(h.name)) (up.add(h.name), void line.joins()) // its join, then its kits (joined)
         }
       })
       kits.sync(SELF)
-    }
+      pool.sync()
+    } else if (own && existsSync(named))
+      // A hub no more: its list goes with it.
+      void own('box.pool', { set: { by: hubGiver(self()) } }).catch((e: Error) => log(`pool: ${e.message}`))
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>
@@ -402,6 +425,7 @@ export function createHub(
       if (out(host) || !members().includes(host)) return {}
       line.letGo(host) // first: a crash after it lets a second try run
       setRemoved({ ...removed(), [host]: false })
+      pool?.sync() // the others drop it at once, though it is off line
       if (members().some((m) => !out(m))) setLeaving([...leaving(), host])
       await leaves()
       return {}
@@ -436,6 +460,7 @@ export function createHub(
     },
     // This host's library changed (library: every target), or its own kits (itself only).
     kitsChanged: (library: boolean) => (library ? kits?.all() : kits?.sync(SELF)),
+    poolChanged: () => pool?.sync(),
     // tracker.sync here: the members' offers follow.
     trackersChanged: () => client?.trackersChanged?.(),
     tick: () => (client ? line.tick() : Promise.resolve()),

@@ -9,7 +9,7 @@ import { kitSource } from '../../client/kit-look.ts'
 import { NEW_BRANCH, SPOT_LABEL } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
-import { prefsRead } from '../../client/scope.ts'
+import { labOn, prefsRead } from '../../client/scope.ts'
 import { type MsgRow } from '../../client/search.ts'
 import { dockHub, fuzzy, state, type ChatPlace, wsLabel } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -322,6 +322,7 @@ export function useMenus(d: {
           now: Date.now(),
           arts: loadout.artsLab,
           factory: loadout.factoryLab,
+          boxes: labOn('boxes'),
         },
         { call, run, setPop, loadTrust: trust.loadTrust },
       ),
