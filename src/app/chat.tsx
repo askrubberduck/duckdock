@@ -99,26 +99,20 @@ export type ForkAt = {
   planTo: (plan: string, at: HandoffAt) => void
 }
 
-// The running turn's files so far (Session.turnStat), as its footer will show them; a click opens its diff.
-function LiveFiles({ at, changes }: { at: NonNullable<Session['turnStat']>; changes: (turn: number) => void }) {
-  const f = statFoot(at.stat)
-  return (
-    <>
-      {' · '}
-      <button
-        className="link"
-        title={f.paths.join('\n')}
-        onClick={() => changes(at.turn)}
-      >
-        {tn('count.files', f.files)}{' '}
-        <Stat
-          add={f.add}
-          del={f.del}
-        />
-      </button>
-    </>
-  )
-}
+// A turn's files, the running one's so far too; a click opens its diff.
+const TurnFiles = ({ f, open }: { f: ReturnType<typeof statFoot>; open: () => void }) => (
+  <button
+    className="link"
+    title={f.paths.join('\n')}
+    onClick={open}
+  >
+    {tn('count.files', f.files)}{' '}
+    <Stat
+      add={f.add}
+      del={f.del}
+    />
+  </button>
+)
 
 // The turn line's spinner: a frame a tick, a frame a second with reduced motion (clock.ts spinFrame).
 function Spin() {
@@ -230,10 +224,13 @@ function TurnStatus({
         )}
         {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
         {line.k === 'work' && turnStat && turnStat.stat.length > 0 && (
-          <LiveFiles
-            at={turnStat}
-            changes={changes}
-          />
+          <>
+            {' · '}
+            <TurnFiles
+              f={statFoot(turnStat.stat)}
+              open={() => changes(turnStat.turn)}
+            />
+          </>
         )}
       </div>
     </>
@@ -301,17 +298,10 @@ function TurnFooter({
         <span>{f.took}</span>
         {f.files > 0 && (
           <span>
-            <button
-              className="link"
-              title={f.paths.join('\n')}
-              onClick={() => changes(end.turn)}
-            >
-              {tn('count.files', f.files)}{' '}
-              <Stat
-                add={f.add}
-                del={f.del}
-              />
-            </button>
+            <TurnFiles
+              f={f}
+              open={() => changes(end.turn)}
+            />
           </span>
         )}
         {final?.k === 'text' && fork?.back && final.seq > since && (
@@ -365,8 +355,6 @@ function TurnFooter({
     </div>
   )
 }
-
-export const AgentMark = ({ agent }: { agent: AgentId }) => <i className={`agent-mark a-${agent}`} />
 
 // The chats on screen by key, each opening a tool's card it holds (openTool): a subchat copies its parent's tool ids.
 const openers = new Map<Key, (id: string) => boolean>()
@@ -537,10 +525,8 @@ export function Chat({
     const all = [...c.querySelectorAll<HTMLElement>('.ev-at')],
       span = (a: HTMLElement) => Number(a.dataset.last) - Number(a.dataset.seq),
       held = all.filter((a) => Number(a.dataset.seq) <= target.seq && Number(a.dataset.last) >= target.seq)
-    const at =
-      held.reduce<HTMLElement | undefined>((m, a) => (!m || span(a) < span(m) ? a : m), undefined)
-      ?? all.findLast((a) => Number(a.dataset.seq) <= target.seq)
-    const holds = at && Number(at.dataset.seq) <= target.seq && Number(at.dataset.last) >= target.seq
+    const holds = held.reduce<HTMLElement | undefined>((m, a) => (!m || span(a) < span(m) ? a : m), undefined),
+      at = holds ?? all.findLast((a) => Number(a.dataset.seq) <= target.seq)
     if (!holds) notify(t('toast.matchGone'), 'error')
     if (at) {
       const fold =
@@ -873,7 +859,7 @@ export function Chat({
             {!stuck && (
               <button
                 className="btn jump sm"
-                onClick={() => ((el.current!.scrollTop = el.current!.scrollHeight), setStuck(true))}
+                onClick={() => setStuck(true)}
               >
                 {t('chat.jump')}
                 {events.length > seen.current ? ` · ${events.length - seen.current}` : ''}

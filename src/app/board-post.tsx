@@ -9,7 +9,6 @@ import { clock, fullTime } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { Post, Session, SessionId } from '../protocol.ts'
 import { Dispute, Verdict } from './chat-cards.tsx'
-import { AgentMark } from './chat.tsx'
 import { Markdown } from './markdown.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Fold, IconButton } from './ui/ui.tsx'
@@ -17,7 +16,7 @@ import { Fold, IconButton } from './ui/ui.tsx'
 // A chat's duck: its breed's 8×8 picture (client/ducks.ts) in its agent's frame; no handle, the agent's mark.
 export function DuckMark({ s }: { s: Pick<Session, 'agent' | 'handle'> }) {
   const b = duckOf(s.handle)
-  if (!b) return <AgentMark agent={s.agent} />
+  if (!b) return <i className={`agent-mark a-${s.agent}`} />
   const [H, B, W, K] = DUCK_PALETTE[b],
     c: Record<string, string> = { H, B, W, K, E: '#111' }
   return (
