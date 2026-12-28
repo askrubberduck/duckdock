@@ -1,14 +1,5 @@
-import { doAct } from '../../client/factory-act.ts'
-import {
-  adviceLine,
-  advisedFirst,
-  askForeman,
-  foremanOf,
-  type Foreman,
-  sendTold,
-  type Told,
-  type Views,
-} from '../../client/foreman.ts'
+import { askForeman, doAct, sendTold } from '../../client/factory-act.ts'
+import { adviceLine, advisedFirst, foremanOf, type Foreman, type Told, type Views } from '../../client/foreman.ts'
 import { dropAsk, failedReview, needText, titleOf, type PlainAct, type ResolveAct, whyLine } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'

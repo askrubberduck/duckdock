@@ -26,6 +26,7 @@ import {
 import { human } from './approval-review.ts'
 import { BOT_RID } from './automation-chats.ts'
 import { type AskEnd, type AskEvent, askDone, askOut, plainQuestion } from './bot-asks.ts'
+import { createBotCards, type LineCards } from './bot-cards.ts'
 import { createBotForeman, type LineTalk } from './bot-foreman.ts'
 import type { BotMail } from './bot-mail.ts'
 import { spokenTo } from './bot-names.ts'
@@ -100,6 +101,7 @@ export function createBotTalk(o: {
   run: (automation: string, key: string) => AutomationRun | undefined
   helpers: { all: () => Helper[]; free: (id: HelperId, project: ProjectId) => Helper | 'helper' | 'spent' }
   line: LineTalk
+  cards: LineCards
 }) {
   const { mail, sessions } = o,
     db = o.db.raw
@@ -179,6 +181,15 @@ export function createBotTalk(o: {
     say,
     clock,
     approve: (kind) => approveOf(o.automation(kind)),
+  })
+
+  const cards = createBotCards({
+    ...{ db, mail, line: o.cards, say, clock },
+    on: (kind) => {
+      const a = o.automation(kind)
+      return approveOf(a) && !!botOf(a!)?.foreman
+    },
+    kinds: () => BOT_KINDS.filter(mail.on),
   })
 
   // The dialog's messages -----------------------------------------------------------------------------------------
@@ -404,6 +415,9 @@ export function createBotTalk(o: {
     // A name counts anywhere but in a project's own chat, whose words may begin so.
     const to = !d || d.helper ? spokenTo(e.text, o.helpers.all()) : undefined
     if (to) e = { ...e, text: to.text }
+    // Under a card the words are about it while its question waits, unless they name a helper.
+    const card = (!d || d.helper) && !to?.helper ? cards.at(kind, e.place) : null
+    if (a && card && (cards.open(card) || !(to || d))) return cards.message(card, e, to?.foreman)
     if (a && (to ? to.foreman : !d && foreman.at(kind, e.place)))
       return db.transaction(() => foreman.message(kind, e))()
     const helper = to?.helper ?? helperOf(d?.helper ?? null)
@@ -469,7 +483,10 @@ export function createBotTalk(o: {
       d = id ? find('kind = ? AND id = ?', kind, Number(id)) : null,
       a = o.automation(kind)
     if (!on) return
-    if (!d) return foreman.press(kind, on, e.button, e.at)
+    if (!d) {
+      await cards.press(kind, on, e)
+      return foreman.press(kind, on, e.button, e.at)
+    }
     if ((d.helper ? !a : a?.id !== d.automation) && e.button !== 'stop')
       return reply(kind, e, { text: say(kind, a ? 'bot.gone' : 'bot.off') })
     if (a && on.key === `pick:${d.id}`) {
@@ -556,6 +573,11 @@ export function createBotTalk(o: {
   ])
   return {
     got,
+    // Words that waited for the foreman's answer go on.
+    tick() {
+      cards.tick()
+      for (const kind of BOT_KINDS) if (mail.undone(kind).length) got(kind)
+    },
     onEvent: (e: SessionEvent) => void (TELLS.has(e.type) && later(e.session)),
     // The journal moved: the dialogs whose chat is not there yet.
     look() {
@@ -564,6 +586,7 @@ export function createBotTalk(o: {
         .all(Date.now() - DAY)
       for (const d of starts.map(toDialog)) showRun(d)
       foreman.look()
+      cards.look()
       for (const kind of BOT_KINDS) if (mail.undone(kind).length) got(kind)
     },
     // The bot's run as it goes: one that the human gave to a helper by its name works in its name alone.
@@ -607,6 +630,7 @@ export function createBotTalk(o: {
     drop(kind: BotKind) {
       for (const x of ['bot_dialogs', 'bot_places']) db.query(`DELETE FROM ${x} WHERE kind = ?`).run(kind)
       foreman.drop(kind)
+      cards.drop(kind)
     },
   }
 }

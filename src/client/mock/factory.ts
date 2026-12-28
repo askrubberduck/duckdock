@@ -894,6 +894,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         i.advice = {
           ...kept,
           id,
+          at: Date.now(),
           ask,
           answer,
           ...(keeps

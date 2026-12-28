@@ -4,7 +4,7 @@ import type { z } from 'zod'
 // used by hostd/bot-mail.ts alone.
 
 // thread: the message that a dialog hangs on. by: how the human goes on there: writes in its thread, mentions the bot in
-// it, or replies to a message of the dialog, where the messenger has no threads.
+// it, or replies to a message of the dialog, where the messenger has no threads. thread '': the message begins one.
 export type Place = { channel: string; thread: string; by: 'write' | 'mention' | 'reply' }
 // What came in. id: the same each time the messenger delivers it again. dm: in the bot's own channel with user. to: the
 // message that it goes on from, where the messenger does not tell the dialog's place: the mail finds it by that id. code:

@@ -282,9 +282,10 @@ export function discordBot(token: string): BotPort {
         (
           await call('POST', `/channels/${channelOf(place)}/messages`, discordSent, {
             ...bodyOf(m),
-            ...(place.by === 'reply' && {
-              message_reference: { message_id: place.thread, fail_if_not_exists: false },
-            }),
+            ...(place.by === 'reply'
+              && place.thread && {
+                message_reference: { message_id: place.thread, fail_if_not_exists: false },
+              }),
           })
         ).id
       try {

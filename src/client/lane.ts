@@ -3,8 +3,6 @@
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
-  type ActId,
-  ACTS,
   actsOf,
   inWindow,
   agentOf,
@@ -48,7 +46,6 @@ import {
   waitOf,
   type TodoItem,
   whyText,
-  isReviewFail,
   placeOf,
   atGate,
   takesWip,
@@ -70,10 +67,13 @@ import {
   type LineStep,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { type ResolveAct, whyLine } from './factory-words.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from './look.ts'
 import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
+
+export { failedReview, type ResolveAct, resolveActs, resolveLabel, titleOf, whyLine } from './factory-words.ts'
 
 // A pip for each step of its line (FactoryItem.steps): d done, c current, w current and waiting for you, x failed, h
 // held (its window open), "" ahead.
@@ -108,12 +108,6 @@ export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])
     .join('')
-
-// Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
-export const titleOf = (i: FactoryItem) => {
-  const l = i.prompt.split('\n', 1)[0]!.trim()
-  return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l
-}
 
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
@@ -209,9 +203,6 @@ export const refusalText = (key: string, e: unknown) =>
     ? t('factory.claimed', { key: key.toUpperCase(), host: (e as HostError).host! })
     : msg(e)
 
-// A held item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
-export const failedReview = (i: FactoryItem) =>
-  placeOf(i) === 'hold' && isReviewFail(i.why) && !!builderOf(i)?.session && !!i.verdict && !i.verdict.pass
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
@@ -229,17 +220,6 @@ const refinePrompt = (i: FactoryItem) =>
   ].join('\n\n')
 export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
   startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
-// A why (FactoryItem.why, a wait's) as the screens say it: its code's phrase with its args, those hostd
-// words by a fixed set in the language too (by the human, how done or canceled).
-export const whyLine = (w: FactoryWhy | null | undefined) =>
-  w
-    ? t(`factory.why.${w.code}`, {
-        ...w.args,
-        ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
-        ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
-        ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
-      })
-    : ''
 // The merge's, the release's wait, after where it stands.
 const waits = (i: FactoryItem) => {
   const merge = waitOf(i, 'merge'),
@@ -610,17 +590,8 @@ const OUTCOME: Record<string, 'factory.accept' | 'factory.reject' | 'factory.pas
   fail: 'factory.fail',
 }
 export const outcomeText = (o: string) => (Object.hasOwn(OUTCOME, o) ? t(OUTCOME[o]!) : o)
-// A held item's answers.
-export type ResolveAct = Extract<
-  CardAct,
-  'rerun' | 'skip' | 'rework' | 'swap' | 'already' | 'reviewAgain' | 'amend' | 'requeue' | 'toPr' | 'drop'
->
 // Those that a button sends with nothing more to say.
 export type PlainAct = Exclude<ResolveAct, 'amend'>
-const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'
-export const resolveActs = (i: FactoryItem) => (waitOf(i, 'hold') ? actsOf(i, Date.now()).filter(isResolve) : [])
-export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
-  t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && failedReview(i) ? 'factory.toPrAnyway' : `factory.${a}`)
 // Drop's confirm, on every screen: no call undoes it, the item comes back only as a new run.
 export const dropAsk = (key: string, act: () => unknown) => ({
   text: t('factory.dropAsk', { key }),

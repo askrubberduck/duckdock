@@ -18,6 +18,7 @@ export const limits = {
   acpStartMs: 60_000, // how long an agent over ACP may say nothing at its start (adapters/acp.ts); a cold one took 10 s
   usageTtl: 60_000,
   autoUpdateMs: 5 * 60_000, // how often hostd asks whether to update its tools now (auto-update.ts); read at start
+  botCardsTickMs: 3000, // how often the bots look at the foreman's questions (bot-cards.ts); read at start
   automationTickMs: 10_000, // how often the schedules and the running chats are looked at (automation.ts); read at start
   automationForgeMs: 60_000, // how often a repository of GitHub or GitLab is asked for news (automation-forge.ts)
   automationCheckMs: 10 * 60_000, // an automation's check's cap

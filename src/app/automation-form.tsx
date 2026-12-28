@@ -677,8 +677,23 @@ export function AutomationForm({
               {t('auto.f.approve')}
             </label>
             <p className="xs muted">
-              {t(f.approve ? 'auto.f.approveOn' : 'auto.f.approveOff', { name: BOTS[f.bot].name })}
+              {t(!f.approve ? 'auto.f.approveOff' : labOn('factory') ? 'auto.f.approveOnLine' : 'auto.f.approveOn', {
+                name: BOTS[f.bot].name,
+              })}
             </p>
+            {labOn('factory') && (
+              <>
+                <label className="au-on">
+                  <Switch
+                    checked={f.approve && f.foreman}
+                    disabled={!f.approve}
+                    onChange={() => put({ foreman: !f.foreman })}
+                  />
+                  {t('auto.f.foreman')}
+                </label>
+                <p className="xs muted">{t(f.approve ? 'auto.f.foremanNote' : 'auto.f.foremanOff')}</p>
+              </>
+            )}
           </>
         )}
         {canReply(f) && (

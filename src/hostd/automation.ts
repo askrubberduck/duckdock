@@ -29,6 +29,7 @@ import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
+import type { LineCards } from './bot-cards.ts'
 import type { LineTalk } from './bot-foreman.ts'
 import type { BotMail } from './bot-mail.ts'
 import { type BotTalk, createBotTalk } from './bot-talk.ts'
@@ -42,6 +43,7 @@ export function createAutomations(
       mail: BotMail
       helpers: () => Helper[]
       line: LineTalk // the bots' way to the foreman
+      cards: LineCards
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
     },
 ) {
@@ -179,6 +181,7 @@ export function createAutomations(
     run: store.ofKey,
     helpers: { all: o.helpers, free: o.helper },
     line: o.line,
+    cards: o.cards,
   })
   talk = theirs
 

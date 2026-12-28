@@ -2,9 +2,9 @@
 // The Work screen's item page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail.
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { doAct } from '../client/factory-act.ts'
+import { doAct, askForeman } from '../client/factory-act.ts'
 import { readFactory, useFactoryLists, useReviews } from '../client/factory-reads.ts'
-import { askForeman, foremanOf } from '../client/foreman.ts'
+import { foremanOf } from '../client/foreman.ts'
 import {
   blockersOf,
   checklistOf,

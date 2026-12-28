@@ -16,10 +16,8 @@ import {
   type FactoryItem,
   type Quote,
 } from '../protocol.ts'
-import { doAct, orStale } from './factory-act.ts'
-import { resolveActs, resolveLabel, whyLine, type ResolveAct } from './lane.ts'
+import { resolveActs, resolveLabel, whyLine, type ResolveAct } from './factory-words.ts'
 import { trimDollars } from './look.ts'
-import type { Client } from './types.ts'
 
 // head: its line; reason, missing: the model's words. act: the main button's, does: what pressing it does, hostd's own
 // words. rest: the other acts. talk: the human's last word to it and its answer; asks: it may be asked now.
@@ -284,23 +282,3 @@ export const adviceLine = (f: Foreman) =>
   (f.plain ? [f.plain.question, f.plain.answers.find((x) => x.best)?.label] : [`${f.head}.`, f.reason])
     .filter(Boolean)
     .join(' ')
-// The human's word to the foreman, on the stop that the item was drawn with.
-export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string, pick?: number) => {
-  const n = needOf(i)
-  return orStale(
-    call,
-    host,
-    i,
-    call(host, 'factory.foreman_ask', {
-      project: i.project,
-      key: i.key,
-      wait: n?.id ?? '',
-      advice: (n && 'advice' in n && n.advice?.id) || 0,
-      text: text.trim(),
-      ...(pick !== undefined && { pick }),
-    }),
-  )
-}
-// What a button of the question sends.
-export const sendTold = (call: Client['call'], host: string, i: FactoryItem, x: Told) =>
-  x.do === 'tell' ? askForeman(call, host, i, x.text, x.pick) : doAct(call, host, i, x)

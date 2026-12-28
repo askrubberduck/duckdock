@@ -5,7 +5,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
-import { askForeman, type Foreman, foremanOf, sendTold } from '../client/foreman.ts'
+import { askForeman, sendTold } from '../client/factory-act.ts'
+import { type Foreman, foremanOf } from '../client/foreman.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {

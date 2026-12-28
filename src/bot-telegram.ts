@@ -189,7 +189,9 @@ export function telegramBot(token: string): BotPort {
           ? { chat_id: channel, message_thread_id: Number(thread) }
           : {
               chat_id: channel,
-              reply_parameters: { message_id: numberOf(thread), allow_sending_without_reply: true },
+              ...(thread && {
+                reply_parameters: { message_id: numberOf(thread), allow_sending_without_reply: true },
+              }),
             }
       return idOf(channel, (await call('sendMessage', telegramSent, { ...to, ...contentOf(m) })).message_id)
     },

@@ -55,9 +55,9 @@ const forge = z
   .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
   .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
 // what the human writes to the messenger bot of the automation's one host. approve: they may also answer the agent's asks
-// there
+// there. foreman: with approve, the factory's questions to them come there too
 const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
-const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool }, TABLE)
+const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool, foreman: bool.optional() }, TABLE)
 const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 export type ForgeSource = z.infer<typeof forge>

@@ -1,4 +1,4 @@
-import { answerCause, answerOffer, doAct, enqueueAll, orStale } from '../../client/factory-act.ts'
+import { answerCause, answerOffer, doAct, enqueueAll, orStale, sendTold } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -30,7 +30,7 @@ import {
 } from '../../client/feed.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { didsOf, didText, undoDid } from '../../client/foreman-did.ts'
-import { adviceLine, foremanOf, sendTold, type Told } from '../../client/foreman.ts'
+import { adviceLine, foremanOf, type Told } from '../../client/foreman.ts'
 import { heldBy, shortTitle } from '../../client/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {

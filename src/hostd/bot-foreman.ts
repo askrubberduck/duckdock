@@ -27,9 +27,13 @@ type Row = {
   talk: number | null // the question's id there
   shown: number // its answer is in the mail
 }
-// Someone else's words in a line of Markdown: nothing in them is any.
-const plain = (s: string) => visible(s).replace(/[*_~`|<>[\]\\]/g, '')
-type Say = (kind: BotKind, k: MsgKey, vars?: Record<string, string | number>) => string
+// Someone else's words in a line of Markdown: nothing in them is any, no line and no character of its own code either.
+export const plain = (s: string) =>
+  visible(s)
+    .replace(/[*_~`|<>[\]\\]|&(?=#?\w+;)/g, '')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/^\s*#+\s/, '')
+export type Say = (kind: BotKind, k: MsgKey, vars?: Record<string, string | number>) => string
 
 export function createBotForeman(o: {
   db: Database
