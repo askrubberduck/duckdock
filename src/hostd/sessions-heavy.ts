@@ -96,9 +96,10 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           }
           const r = await there(s, h, x, clean)
           if (!r) continue
-          const { out, err, ...end } = r,
+          const { out, err, code, ms, use } = r,
+            took = { cores: use?.cores ?? null, memory: use?.memory ?? null },
             gone = ctl.signal.aborted
-          if (!gone) log.put({ ...run, ...end, host: h.machine, changed: null })
+          if (!gone) log.put({ ...run, ...took, code, ms, host: h.machine, changed: null })
           // A failure may be that host's own: the program runs here too, unless it fails here as it is.
           if (!gone && (r.code === 0 || failsHere(rows, s.id))) {
             const head = heavyHead({ name: line.slice(0, 80), host: h.name, ms: r.ms })
@@ -119,7 +120,8 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         runs.delete(p.id)
         const { files: was, ...r } = run,
           now = was ? await files(cx.must(r.session)) : null
-        log.put({ ...r, host: '', ms: p.ms, code: p.code, changed: was && now ? was !== now : null })
+        const took = { cores: p.cpu === undefined ? null : p.cpu / Math.max(1, p.ms), memory: null }
+        log.put({ ...r, ...took, host: '', ms: p.ms, code: p.code, changed: was && now ? was !== now : null })
         return {}
       },
       // The wrapper went: the agent's shell was stopped, and what runs elsewhere for it ends.

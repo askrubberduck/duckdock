@@ -15,6 +15,7 @@ import type { ImageParts } from '../params-box-schema.ts'
 import { ALIVE, type BoxEngineState, HostError } from '../protocol.ts'
 import { NET_ADD, NET_BASE } from './box-net.ts'
 import RELAY from './box-relay.py' with { type: 'text' }
+import { type BoxUse, measured, readUse } from './box-use.ts'
 import { imageTar } from './image-pull.ts'
 import { turns } from './in-turn.ts'
 import { exitOf, killGroup, pipeWrite, runFile } from './proc.ts'
@@ -31,7 +32,8 @@ const CALL_MS = 60_000
 const LONG_MS = 10 * 60_000
 
 export type Box = { name: string; up: boolean }
-export type BoxExec = { code: number | null; output: string; timedOut: boolean }
+// use: what it took, where its container tells it.
+export type BoxExec = { code: number | null; output: string; timedOut: boolean; use?: BoxUse }
 type ExecOpts = {
   env?: Record<string, string>
   stdin?: Blob
@@ -436,10 +438,11 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     argv: string[],
     { env = {}, stdin, ms, signal, dir }: ExecOpts,
   ): Promise<BoxExec> {
+    const began = performance.now()
     const p = Bun.spawn(
       [
         ...['docker', 'exec', ...(stdin ? ['-i'] : []), '-w', dir],
-        ...[...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), name, ...argv],
+        ...[...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), name, ...measured(argv)],
       ],
       { stdin: stdin ?? 'ignore', stdout: 'pipe', stderr: 'pipe', detached: true },
     )
@@ -465,11 +468,14 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     if (signal?.aborted) end()
     try {
       const read = Promise.all([keep(p.stdout), keep(p.stderr)]).catch(() => {})
-      const code = await exitOf(p)
+      const code = await exitOf(p),
+        ms = performance.now() - began
       await ended
       await Promise.race([read, Bun.sleep(1000)]) // a child it left may hold the pipe
-      const output = Buffer.concat(kept).subarray(-TAIL).toString('utf8')
-      return { code: timedOut || signal?.aborted ? null : code, output, timedOut }
+      const cut = timedOut || signal?.aborted,
+        { output, use } = readUse(Buffer.concat(kept).toString('utf8'), ms)
+      const tail = Buffer.from(output).subarray(-TAIL).toString('utf8')
+      return { code: cut ? null : code, timedOut, output: tail, ...(use && { use }) }
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', end)

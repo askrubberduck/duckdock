@@ -79,6 +79,7 @@ test('a program goes to another host only if that ends first and does the same',
   const NOW = 1e12,
     row = (host: string, sec: number, code = 0, more: Partial<Row> = {}): Row => ({
       ...{ host, session: 's', ms: sec * 1000, code, crowd: 1, changed: host ? null : 0, at: NOW },
+      ...{ cores: null, memory: null },
       ...more,
     })
   const a = { machine: 'a' },
