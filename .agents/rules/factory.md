@@ -117,6 +117,10 @@ paths:
 - Tasks that one task off the line holds up ask the human one question, not one each (`heldBy`, `src/client/held-by.ts`).
   `waitingOn` finds them for the foreman and for the screens. A queued task that waits for a blocker drops with them.
 - A quote from the line has two texts: `text` for the model, `signal` for the screens to say in the human's language.
+- Right before a ticket's first start the foreman's model says what only the human can give (`ownerNeeds`), once for its
+  text. Anything named sends the ticket back to the gate (`owner`), with no work done. The human's go starts it.
+  Change the question (`needsAsk`) only after a run on past tickets: a wider one took finished tasks for the human's.
+- `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.
 - The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory-causes.ts`). Only

@@ -245,9 +245,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .query<{ n: number }, Bind>(
           `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2)
+            + (SELECT coalesce(sum(usd), 0) FROM factory_needs WHERE project = ?1 AND ts >= ?2)
             + (SELECT coalesce(sum(usd), 0) FROM factory_cause_usd WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
+    needsAsked: (project: string, key: string, desc: string) =>
+      !!raw.query('SELECT 1 FROM factory_needs WHERE project = ? AND key = ? AND desc = ?').get(project, key, desc),
+    putNeedsAsked: (project: string, key: string, desc: string, usd: number, ts: number) =>
+      raw
+        .query('INSERT OR REPLACE INTO factory_needs (project, key, desc, usd, ts) VALUES (?, ?, ?, ?, ?)')
+        .run(project, key, desc, usd, ts),
     specOn: (project: string, key: string, desc: string) =>
       raw
         .query<SpecRow, Bind>('SELECT * FROM factory_specs WHERE project = ? AND key = ? AND desc = ?')

@@ -195,7 +195,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // waits for it (blocks). true: it starts.
   async function fresh(r: ItemRow) {
     let t: ReturnType<typeof readOf> | null = null,
-      v: TicketView | null = null,
+      v: Awaited<ReturnType<Ctx['specTicket']>> = null,
       unread: string | null = null,
       unfit: string | null = null
     try {
@@ -259,6 +259,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         false
       )
     }
+    // last, once nothing else holds it: what no agent has goes to the human before any work
+    const needs = await mods().ownerNeeds(now, v)
+    if (!current(now)) return false
+    if (needs.length) {
+      // on a halted line too: the text is not asked about again
+      transition(now, 'proposed', because('owner', { what: needs.join('; ') }))
+      mods().status(now.project, now.key)
+      regate(now, v)
+      return false
+    }
+    if (halted(r.project)) return false
     patch(now, {
       ...ticketCols(t),
       ticket_tracker: v.ticket.tracker,
@@ -838,6 +849,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       defer: human,
       clarify: human,
       research: human,
+      // its part for an agent, as the human read it: a proposal of its own; the rest is the human's
+      split(r, a) {
+        const same = sameAs(r.project, a.note)
+        if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
+        raw.transaction(() => {
+          const key = putFp(r, a.note.trim(), 'code', 'commits', `from ${r.key}`)
+          store.journalHuman(r, 'gate', titleOf(r.prompt), 'defer', `split into ${key}`, null, '', Date.now())
+          transition(r, 'deferred', because('split', { keys: key }), {}, { by: 'the human' })
+        })()
+      },
     } satisfies Partial<Effects>,
     readTicket,
     fresh,

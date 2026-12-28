@@ -330,6 +330,21 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
     },
+    split: (_, i, { note }) => {
+      const key = fpNext(),
+        now = Date.now(),
+        prompt = note.trim(),
+        same = fItems.find((x) => x.prompt === prompt && !isOffLine(placeOf(x)))
+      if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
+      fItems.push({
+        ...i,
+        ...{ key, ...stand('proposed'), kind: 'code', doc: undefined, source: 'agent', spawnedFrom: i.key },
+        ...{ why: null, advice: null, prompt, url: null, createdAt: now, updatedAt: now },
+      })
+      const at = { project: i.project, key, run: 1, ts: now, by: null }
+      fLog.push({ ...at, from: null, to: 'proposed', reason: `from ${i.key}` })
+      fMove(i, 'deferred', because('split', { keys: key }), 'the human')
+    },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })

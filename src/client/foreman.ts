@@ -62,6 +62,7 @@ const wholeOf = (a: AdvisedAct, note: string | undefined, amend: Advice['amend']
     case 'answer':
       return note ? { do: a, text: note } : null
     case 'clarify':
+    case 'split':
       return note ? { do: a, note } : null
     case 'amend':
       return amend ? { do: a, criterion: amend.id, to: amend.to } : null
@@ -124,9 +125,11 @@ export const doesOf = (i: FactoryItem, a: AdvisedAct) => {
   const why = waitOf(i, 'hold')?.why
   return a === 'toPr' && !isReviewFail(why)
     ? t(why?.code === 'protected' ? 'foreman.does.toPrPaths' : 'foreman.does.toPrStop')
-    : i.doc && (a === 'amend' || a === 'rework' || a === 'reviewAgain')
-      ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
-      : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
+    : a === 'defer' && i.why?.code === 'owner'
+      ? t('foreman.does.deferOwner')
+      : i.doc && (a === 'amend' || a === 'rework' || a === 'reviewAgain')
+        ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
+        : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 }
 export function foremanOf(i: FactoryItem): Foreman | null {
   const n = needOf(i)

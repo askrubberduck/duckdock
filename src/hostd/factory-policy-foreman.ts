@@ -1,4 +1,4 @@
-import { foremanAnswer, foremanSpec } from '../external-foreman-schema.ts'
+import { foremanAnswer, foremanNeeds, foremanSpec } from '../external-foreman-schema.ts'
 import {
   hasPr,
   isEnd,
@@ -133,8 +133,8 @@ export const gateFacts = (ticket: string, open: { key: string; prompt: string }[
     .map((x) => ({ from: 'line' as const, id: x.key, text: `open task: ${titleOf(x.prompt)}` })),
 ]
 
-// The acts that take the model's words to the builder, or to the ticket's author.
-const NOTED = ['rework', 'swap', 'answer', 'clarify'] as const satisfies readonly AdvisedAct[]
+// The acts that take the model's words to the builder, to the ticket's author, or into a new task.
+const NOTED = ['rework', 'swap', 'answer', 'clarify', 'split'] as const satisfies readonly AdvisedAct[]
 // What each act does, as the model weighs it.
 const DOES: Record<AdvisedAct, string> = {
   rework:
@@ -157,9 +157,11 @@ const DOES: Record<AdvisedAct, string> = {
   clarify:
     'the ticket waits at the gate with your "note" until its author changes its text. Right when an agent would have to guess, a criterion cannot be checked, or it is more than one task. Name the exact questions.',
   defer:
-    'the ticket leaves the gate for later, and the human may bring it back. Right when an open task must land first, or does the same.',
+    'the ticket leaves the gate for later, and the human may bring it back. Right when an open task must land first, or does the same, or when only the human can do the work: they keep it, and the tasks that wait for it go on once they close its ticket.',
   research:
     'an agent first studies the question and writes a document, with no code. Right when the way to do the task is unknown and the repository can tell it.',
+  split:
+    'the part that an agent can do and check alone becomes a new task at the gate, and this ticket leaves the gate for the human. Your "note" is that new task whole: its title, an empty line, what to do, and its acceptance criteria. Right only when such a part is useful before the human has done theirs.',
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
   drop: 'the task leaves the line, and its ticket stays in the tracker. Right when no agent can do the work: it needs the human\'s own accounts, signature, payment or secrets; when the human said that they do it or do not want it now; or when a task that it needs left the line and nobody brings it back. In "missing" say what the human does on their own, or which tasks leave for the same cause.',
@@ -210,6 +212,27 @@ export function specSays(text: string, ks: Kinds): Pick<SpecRow, 'kind' | 'crite
     kind: Object.hasOwn(ks, p.data.kind) ? p.data.kind : 'code',
     criteria: JSON.stringify(list.slice(0, SPEC_CRITERIA).map((x) => cut(x, AMEND_CHARS))),
   }
+}
+// What only the human can give or do for a ticket, asked right before an agent starts it. The words in "Not" are what the
+// first wording took for the human's work on tasks that agents finished.
+const NEEDS = 5
+export const needsAsk = (ticket: string) =>
+  [
+    `The ticket:\n${data(cut(ticket, TICKET_CHARS))}`,
+    'An agent will do this ticket alone, in a copy of the repository, with a shell and the web. It has no account, key, signature, payment or device of the human who runs the factory. Say what this ticket cannot be finished without that only this human can give or do: sign in or register somewhere, pay, sign, give a secret, decide for the company, try it on their own device. '
+      + 'List a thing only if the finished work of this very ticket depends on it. Not: an approval, a sign-off or a choice between options, which the line asks for by itself; a review, a merge, a deploy; access to the ticket tracker, the repository or a document that the ticket names; a check that a test or a fake can replace; a secret that the code only reads by name. If you are not sure, leave it out.',
+    'Answer with one JSON object and nothing else: {"needs": ["<up to 8 words, in the ticket\'s language>"]}, an empty list if nothing.',
+  ].join('\n\n')
+export function needsSay(text: string): string[] {
+  let raw: unknown
+  try {
+    raw = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? '')
+  } catch {
+    return []
+  }
+  const p = foremanNeeds.safeParse(raw)
+  const list = p.success ? p.data.needs.map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean) : []
+  return list.slice(0, NEEDS).map((x) => cut(x, 100))
 }
 // What the ticket lacks. A kind that the project does not have is the ticket's own word: readOf refuses it.
 export const specLacks = (body: string) => ({ kind: !kindOfBody(body), criteria: !acceptanceOf(body).length })
@@ -309,10 +332,13 @@ export const foremanCase = (o: ForemanCase) =>
       + (o.open.includes('amend')
         ? 'If one criterion failed three rounds or more and each round found another small mismatch, the criterion has no end, and neither one more rework nor another builder ends it: advise amend, with words that say which mismatches fail the work and which do not. If the work is right and what failed only cannot be checked here, advise toPr when it is open. '
         : '')
+      + (o.open.includes('split')
+        ? 'The ticket waits because of what only the human can give. If that is most of the work, advise defer: "question" asks whether the human takes this task, "reason" names what is needed from them, and "other" is split when an agent can do a useful part alone. If the work can be finished without it, advise go. '
+        : '')
       + (o.open.includes('drop')
         ? 'If the facts say that the work needs the human themselves, or the human said that they take it, advise drop, not none and not one more rework. '
         : '')
-      + "Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. \"note\" is for the builder: what exactly to change, in English, or the answer to its question in the question's language; for clarify it is for the ticket's author, in the ticket's language. "
+      + 'Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. "note" is for the builder: what exactly to change, in English, or the answer to its question in the question\'s language; for clarify and split it is in the ticket\'s language. '
       + 'Answer with one JSON object and nothing else: '
       + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none, drop and amend only"' : '"missing": "for none and drop only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}, "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
   ].join('\n\n')
@@ -353,13 +379,17 @@ export function foremanSays(
   if (act === 'amend' && own.some((x) => x.text === to)) return { bad: 'text is a criterion that the task has already' }
   if (act === 'answer' && !a.note?.trim()) return { bad: 'note is empty: it is the answer to the builder' }
   if (act === 'clarify' && !a.note?.trim()) return { bad: 'note is empty: it says what to clarify' }
+  if (act === 'split' && !a.note?.trim()) return { bad: 'note is empty: it is the new task' }
   if (!act && !a.missing?.trim()) return { bad: 'missing is empty' }
   // The next best act: left out unless a button can do it as it stands (a criterion's change needs its form).
   const b = a.other,
     next = b && open.find((x) => x === b.do && x !== 'amend'),
     noted = NOTED.some((x) => x === next) && b?.note?.trim(),
     other =
-      next && b.label.trim() && (next !== act || (noted && noted !== a.note?.trim())) && (next !== 'answer' || noted)
+      next
+      && b.label.trim()
+      && (next !== act || (noted && noted !== a.note?.trim()))
+      && ((next !== 'answer' && next !== 'split') || noted)
   return {
     ok: {
       act,

@@ -38,6 +38,8 @@ import {
   SPEC_SYSTEM,
   gateFacts,
   leadsBy,
+  needsAsk,
+  needsSay,
   mayRule,
   restsOf,
   ruledWent,
@@ -393,8 +395,23 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const x = !cx.down && store.specOn(...at)
     return { ...v, desc, ...(x && { body: specBody(v.body, lacks, x) }) }
   }
+  // What the ticket needs that only the human can give, asked once for its very text, right before its first start; none:
+  // []. No model, no answer or the day's dollars spent: none, and it starts.
+  async function ownerNeeds(r: ItemRow, v: TicketView & { desc: string }): Promise<string[]> {
+    const f = config(r.project)?.foreman,
+      model = foremanModel(f),
+      at = [r.project, r.key, v.desc] as const
+    if (!model || !advisesOn(f, 'gate') || store.needsAsked(...at) || spent(r.project)) return []
+    const out = await backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
+      .call(SPEC_SYSTEM, needsAsk(settings.redact(draftOf(v))), [])
+      .catch(() => null)
+    if (!out || cx.down) return []
+    store.putNeedsAsked(...at, out.usd, Date.now())
+    return needsSay(settings.redact(out.text))
+  }
   return {
     specTicket,
+    ownerNeeds,
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
     foreman: look,
     leading,
