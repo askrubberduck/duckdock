@@ -26,6 +26,7 @@ export const folders = (dir: string, work?: string) => [
 ]
 const TAIL = 64 << 10
 const CALL_MS = 60_000
+export const mb = (gb: number) => Math.ceil(gb * 1024)
 export const LONG_MS = 10 * 60_000
 
 export type Box = { name: string; up: boolean }
@@ -68,6 +69,8 @@ export type BoxEngine = {
   up(name: string, l: Size): Promise<void>
   down(name: string): Promise<void>
   remove(name: string): Promise<void>
+  // GB, of one whose size never changes once it is made; null: it is not there. None: up gives each its size.
+  sizeIs?(name: string): Promise<number | null>
   // Bytes free on the disk under it; null: no answer. It runs.
   room(name: string): Promise<number | null>
   commit(name: string, image: string, labels: Record<string, string>): Promise<void>

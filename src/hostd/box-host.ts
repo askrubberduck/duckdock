@@ -36,7 +36,7 @@ const DAY_MS = 24 * 3_600_000
 const GB = 2 ** 30
 const YOUNG_MS = 10_000 // the load does not show a command that began so lately
 const MIN_CORES = 0.5
-const MIN_MEMORY = 128 * 2 ** 20
+const MIN_MEMORY = 2 * 2 ** 30 // a new branch's packages install in the same container; of a small host an eighth
 const TYPICAL = 10 // commands that tell what one more takes
 
 // Whose a container is: this host's own chats', or another host's.
@@ -163,6 +163,7 @@ export function createBoxHost(o: {
     build: boolean
     need: PoolNeed
     at: number
+    pool?: boolean // its asker says what it needs
     bare?: true
     cmd?: string
     why?: HostError
@@ -324,9 +325,17 @@ export function createBoxHost(o: {
     const need = a.need
       ? {
           cores: Math.max(MIN_CORES, a.need.cores),
-          ...(a.need.memory !== undefined && { memory: Math.max(MIN_MEMORY, a.need.memory) }),
+          ...(a.need.memory !== undefined && {
+            memory: Math.max(Math.min(MIN_MEMORY, (memory * GB) / 8), a.need.memory),
+          }),
         }
       : { cores: cores / max, memory: (memory * GB) / max }
+    // Apple's: a VM keeps its size. A command with no measure takes the one that is there. For a known size, one that is
+    // too small is made again, and so is one that takes all. A bigger one counts as what it can take.
+    const vm = a.need?.memory === undefined ? null : await engineOf(w).sizeIs?.(name),
+      asks = (need.memory ?? 0) / GB
+    const other = vm != null && (vm < Math.min(asks, memory) || (vm >= memory && asks < memory))
+    if (vm != null && !other) need.memory = vm * GB
     await turnFor(
       async () => {
         if (held.has(k)) return true
@@ -348,7 +357,7 @@ export function createBoxHost(o: {
     )
     const workspace = w === OWN ? (a.workspace as WorkspaceId | undefined) : undefined
     const it: Kept = { project, sandbox, ...(workspace && { workspace }) }
-    const mine: Held = { ...it, owner: w, name, build, need, at: Date.now(), ...(cmd && { cmd }) }
+    const mine: Held = { ...it, owner: w, name, build, need, at: Date.now(), pool: !!a.need, ...(cmd && { cmd }) }
     take(k, mine)
     awake.add(w)
     const release = () => {
@@ -374,7 +383,7 @@ export function createBoxHost(o: {
       known.add(k)
       // a build has none: whatever cuts it, the sweep finds a container that is for nothing
       if (!build) writeFileSync(file(w, name), JSON.stringify(it))
-      return { there, release }
+      return { there: there && !other, release }
     } catch (e) {
       release()
       throw e
@@ -467,9 +476,9 @@ export function createBoxHost(o: {
   async function sizeOf(w: Owner, name: string) {
     const l = await allow(),
       h = held.get(key(w, name))
-    if (!h?.cmd || h.need.memory === undefined) return l
-    // Twice what it is counted with: one that grew still ends, and one that takes far more than it said does not.
-    const memory = Math.min(l.memory, Math.max(1, Math.ceil((h.need.memory * 2) / GB)))
+    if (!h?.pool || h.need.memory === undefined) return l
+    // What it is counted with (needOf's margin is in it): so all that run never take more than the host gives.
+    const memory = Math.min(l.memory, h.need.memory / GB)
     return { memory, cpus: Math.min(l.cpus, Math.max(2, Math.ceil(h.need.cores * 1.5))) }
   }
   async function end(w: Owner, name: string, why: HostError) {

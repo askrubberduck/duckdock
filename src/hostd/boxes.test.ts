@@ -277,7 +277,8 @@ test.skipIf(!ready)(
   180_000,
 )
 
-// The breaks: commands take more memory than the host gives, or one that waits no more holds the others back.
+// The breaks: commands take more memory than the host gives, by their places or past them, or one that waits no more
+// holds the others back.
 test.skipIf(!ready)(
   'a host gives no place above its memory, and one that stops to wait leaves the line',
   async () => {
@@ -308,6 +309,17 @@ test.skipIf(!ready)(
     last.release()
     expect([(await d).there, (await boxes.room()).alone]).toEqual([false, true])
     await expect(place('e', 2 ** 31)).rejects.toThrow('more memory')
+
+    ;(await d).release()
+    const e = await place('e', part(0.3)),
+      at = port.at('e', { dir: '/work', sandbox: false })
+    await at.create('alpine:3.23')
+    await at.up()
+    const has = "awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo; cat /sys/fs/cgroup/memory.max"
+    const most = (await shOf(at)(has)).output.trim().split('\n').map(Number).filter(Boolean)
+    expect(Math.min(...most)).toBeLessThan(part(0.35))
+    e.release()
+    expect((await place('e', part(0.2))).there).toBe(true)
   },
   60_000,
 )
