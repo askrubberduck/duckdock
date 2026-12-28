@@ -336,6 +336,61 @@ test.skipIf(!docker)(
   180_000,
 )
 
+// The breaks: a command that waits holds a place after its shell is gone, runs twice, or never runs.
+test('the pool: with no place a command waits its turn, leaves the line with its shell, and goes on after its time', async () => {
+  const was = { path: process.env.PATH, ms: limits.poolHomeMs },
+    bin = await temp(),
+    log = join(bin, 'log')
+  writeFileSync(join(bin, 'pytest'), `#!/bin/sh\necho "$W" >>${log}; while [ ! -e ${bin}/$W ]; do sleep 0.1; done\n`, {
+    mode: 0o755,
+  })
+  process.env.PATH = `${bin}:${was.path}`
+  try {
+    // no host has so many cores: two never run beside each other
+    const { server, w, chat } = await chats({ 'a.txt': '' }, { commands: { pytest: { cores: 1000 } } })
+    await server.c.call('box.pool', { set: { by: 'client', hosts: [], away: [] } })
+    const s = await chat()
+    const shell = (name: string) =>
+      Bun.spawn(['sh', '-c', `. '${join(server.home, 'hooks', `${s.id}.heavy/env.sh`)}'; W=${name} exec pytest -q`], {
+        ...{ cwd: w.dir, env: process.env, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
+        detached: true, // an agent stops all that its shell began
+      })
+    const ran = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
+      go = (name: string) => writeFileSync(join(bin, name), '')
+    const waits = async (n: number) =>
+      until(
+        async () => {
+          const { room } = (await server.c.call<BoxList>('box.list', {})).pool!
+          return room!.running === 1 && room!.waiting === n
+        },
+        15_000,
+        `${n} in the line`,
+      )
+    const one = shell('one')
+    await until(() => ran().length === 1, 15_000, 'the first')
+    const two = shell('two')
+    await waits(1)
+    const seen = (await server.c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+    expect(seen.poolWait).toMatchObject({ cmd: 'pytest -q', why: { k: 'cores', need: 1000 } })
+    const three = shell('three')
+    await waits(2)
+    process.kill(-two.pid, 'SIGKILL')
+    await waits(1)
+    go('one')
+    expect(await one.exited).toBe(0)
+    await until(() => ran().length === 2, 15_000, 'the third')
+    limits.poolHomeMs = 1000
+    const four = shell('four')
+    await until(() => ran().length === 3, 15_000, 'the fourth, with no place')
+    go('three')
+    go('four')
+    expect([await three.exited, await four.exited, ran()]).toEqual([0, 0, ['one', 'three', 'four']])
+  } finally {
+    limits.poolHomeMs = was.ms
+    process.env.PATH = was.path
+  }
+}, 90_000)
+
 // The breaks: a command that began on another host runs again here, or one that this host alone can run fails the chat.
 test.skipIf(!docker)(
   'the pool: a heavy program of a new chat goes to the host where it ends first, with its own exit code, and never twice',
@@ -410,7 +465,8 @@ test.skipIf(!docker)(
       await Bun.sleep(2000)
       process.kill(Number(pids('server').at(-1)), 'SIGKILL')
       expect(await lost).toMatchObject({ out: '', err: expect.stringContaining('does not run it again'), code: 1 })
-      expect(await shell(cmd)).toEqual(red) // out of reach: here
+      await mac.c.call('box.pool', { set: { by: 'client' } })
+      expect(await shell(cmd)).toEqual(red) // it takes none any more: here
       // the human closes the project to the pool: no command of it is timed or leaves
       await server.c.call('settings.setLocal', { project: p.id, patch: { pool: false } })
       const runs = () => {

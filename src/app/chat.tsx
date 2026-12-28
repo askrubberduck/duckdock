@@ -4,6 +4,7 @@
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { boardRuns } from '../client/board.ts'
+import { poolWaits } from '../client/box.ts'
 import { useCleared } from '../client/cleared.ts'
 import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
@@ -181,6 +182,7 @@ function TurnStatus({
               from={from}
               whole
             />
+            {line.k === 'work' && line.pool && ` · ${poolWaits(line.pool)}`}
           </span>
         ) : line.k === 'ask' ? (
           <>
@@ -421,7 +423,7 @@ export function Chat({
   session,
 }: {
   host?: string // its host's name, for the offline line
-  session?: Pick<Session, 'bg' | 'todos' | 'planSeq'> // its turn line's background commands, task list and plan
+  session?: Pick<Session, 'bg' | 'todos' | 'planSeq' | 'poolWait'> // its turn line's background commands, task list and plan
   asides?: ReactNode // its /btw cards (panes/aside.tsx), under the transcript, above its working row
   turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight

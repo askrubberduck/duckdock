@@ -2,7 +2,7 @@
 // another host does what this one does, and which ends first.
 import type { Database } from 'bun:sqlite'
 
-import type { MachineId, ProjectId, SessionId } from '../protocol.ts'
+import type { MachineId, PoolNeed, PoolSpot, ProjectId, SessionId } from '../protocol.ts'
 import type { HeavyClass } from './heavy-class.ts'
 import { table } from './schema.ts'
 
@@ -12,8 +12,8 @@ const HOME_ONLY = 7 * DAY // how long a program that fails there alone stays her
 const LAST = 5 // runs that a forecast reads
 const SLOWER = 2 // what another host's first run is taken to need, against a free one here
 const START_MS = 5000
-const LESS = 0.8 // it goes there only for a clear gain
-const GAIN_MS = 10_000
+const MIN_CORES = 0.5
+const MARGIN = 1.25 // over the most memory that the last runs took
 
 // host: the machine it ran on, '' here. crowd: how busy that was as it began: 1 up to a load of one for each core.
 // changed: whether the workspace's files changed meanwhile; null: not looked at. cores: used on average; memory: its
@@ -51,21 +51,34 @@ export const failsHere = (rows: Row[], session: string) => {
   const last = rows.find((r) => r.session === session && (r.host === '' || r.code === 0))
   return last?.host === '' && last.code !== 0
 }
-// The hosts to run it on instead of here, the best first. rows: this program's in this project, newest first.
-export function better<H extends { machine: string }>(rows: Row[], hosts: H[], crowd: number, now: number): H[] {
-  const here = runsOf(rows, '').slice(0, LAST)
-  if (!here.length || changesOf(rows) !== 0) return []
-  const free = median(here.map((r) => r.ms / r.crowd)),
-    at = free * crowd
-  return hosts
-    .filter((h) => !failsThere(rows, h.machine, now))
-    .map((h) => {
-      const there = runsOf(rows, h.machine).slice(0, LAST)
-      return { h, ms: there.length ? median(there.map((r) => r.ms)) : free * SLOWER + START_MS }
-    })
-    .filter(({ ms }) => ms < at * LESS && at - ms > GAIN_MS)
-    .sort((a, b) => a.ms - b.ms)
-    .map(({ h }) => h)
+// What one more run needs, by the last ones wherever they ran; none: not one was measured. rule: what the project says,
+// and the most of the two holds: a repo's file cannot make a big one look small.
+export function needOf(rows: Row[], rule?: { memory?: number; cores?: number }): PoolNeed | undefined {
+  const last = (k: 'cores' | 'memory') => rows.flatMap((r) => r[k] ?? []).slice(0, LAST)
+  const cores = last('cores'),
+    memory = last('memory')
+  // With no measure the word alone is not taken: the first one has a host to itself.
+  const most = memory.length ? Math.round(Math.max((rule?.memory ?? 0) * 2 ** 30, Math.max(...memory) * MARGIN)) : 0
+  const need = {
+    cores: Math.max(rule?.cores ?? 0, cores.length ? Math.max(MIN_CORES, Math.round(median(cores) * 10) / 10) : 0),
+    memory: most || undefined,
+  }
+  if (need.memory === undefined) return need.cores ? { cores: need.cores } : undefined
+  return { cores: need.cores || 1, memory: need.memory }
+}
+// The hosts for the choice (protocol/pool.ts). rows: this program's in this project, newest first. hosts: the pool's
+// others. crowd: how busy this one is now. fresh: no run here told whether the files change.
+export function spotsOf<H extends { machine: string }>(rows: Row[], hosts: H[], crowd: number, now: number) {
+  const here = runsOf(rows, '').slice(0, LAST),
+    free = here.length ? median(here.map((r) => r.ms / r.crowd)) : null,
+    changes = changesOf(rows)
+  const others = hosts.map((h): PoolSpot => {
+    const there = runsOf(rows, h.machine).slice(0, LAST)
+    const ms = there.length ? median(there.map((r) => r.ms)) : free === null ? null : free * SLOWER + START_MS
+    const off = changes ? 'writes' : failsThere(rows, h.machine, now) ? 'fails' : undefined
+    return { id: h.machine, ms, ...(off && { off: { k: off } }) }
+  })
+  return { ms: free === null ? null : free * crowd, others, fresh: changes === null }
 }
 
 export function heavyTables(db: Database) {

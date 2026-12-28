@@ -32,16 +32,18 @@ function snapCpu() {
   }
   return { busy, total }
 }
-let prevCpu = snapCpu()
-
-// The host's cpu use (0..1) since the previous read, from os.cpus() tick deltas.
-function hostCpuUsage(): number {
-  const next = snapCpu(),
-    dTotal = next.total - prevCpu.total,
-    dBusy = next.busy - prevCpu.busy
-  prevCpu = next
-  return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
+// The host's cpu use (0..1) since this reader's previous read, from os.cpus() tick deltas.
+export function cpuMeter() {
+  let prev = snapCpu()
+  return () => {
+    const next = snapCpu(),
+      dTotal = next.total - prev.total,
+      dBusy = next.busy - prev.busy
+    prev = next
+    return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
+  }
 }
+const hostCpuUsage = cpuMeter()
 
 async function readOs(): Promise<string> {
   if (process.platform === 'darwin') {
@@ -54,7 +56,7 @@ async function readOs(): Promise<string> {
 
 // Linux counts reclaimable cache in MemAvailable; macOS's free pages alone look near zero, so its inactive and
 // speculative pages (dropped on demand) count too.
-async function available(): Promise<number> {
+export async function available(): Promise<number> {
   if (process.platform === 'linux') {
     const kb = (await readFile('/proc/meminfo', 'utf8').catch(() => '')).match(/^MemAvailable:\s+(\d+) kB/m)?.[1]
     if (kb) return Number(kb) * 1024

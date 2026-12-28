@@ -1,3 +1,4 @@
+import { poolWaits } from '../client/box.ts'
 import { spinFrame, useElapsed, useTick } from '../client/clock.ts'
 import { statFoot } from '../client/look.ts'
 import { todoCount } from '../client/steps.ts'
@@ -66,6 +67,7 @@ export function Working({
         flexGrow={1}
       >
         {mark} {what ? cut(what, width - tail.length - 2) : total}
+        {line.k === 'work' && line.pool && ` · ${poolWaits(line.pool)}`}
         {n && ` · ${t('turn.todos', { done: n.done, total: n.total })}`}
         {line.k === 'bg' && ` · ${tn('turn.bg', line.n)}`}
         {f && f.files > 0 && (

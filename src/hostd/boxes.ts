@@ -7,7 +7,7 @@ import type { Lifetime } from '../lifetime.ts'
 import { HostError, type MachineId, type Params, type Result, type WorkspaceId } from '../protocol.ts'
 import type { BoxSettings, PeerHost, PoolHost } from '../settings-schema.ts'
 import { boxState } from './box-ask.ts'
-import { createBoxHost, OWN } from './box-host.ts'
+import { createBoxHost, OWN, type Places } from './box-host.ts'
 import { createBoxLink } from './box-link.ts'
 import { createBoxServe } from './box-serve.ts'
 import type { Way } from './dial.ts'
@@ -77,6 +77,7 @@ export function createBoxes<S>(o: {
   link.sync()
   return {
     pool,
+    places: { room: () => boxes.room(true), reserve: boxes.reserve, reserveNow: boxes.reserveNow } satisfies Places,
     settingsChanged: () => link.sync(), // give
     // A new stream to a host's containers; none: this one's.
     open: async (to?: PeerHost) => {
@@ -105,7 +106,7 @@ export function createBoxes<S>(o: {
         hostname: hostname().replace(/\.(local|lan)$/, ''),
         from: get(),
         auto: true,
-        pool: { hosts: pool.hosts(), give: o.settings()?.give !== false },
+        pool: { hosts: pool.hosts(), give: o.settings()?.give !== false, ...(pool.on() && (await boxes.now())) },
         ...(await boxes.list(refresh)),
       }),
       'box.stop': async (p: Params<'box.stop'>) => (await boxes.stop(p.machine ?? OWN, p.name), {}),

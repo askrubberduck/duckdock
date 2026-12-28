@@ -50,6 +50,9 @@ export const limits = {
   boxTickMs: 60_000, // how often the containers are looked at (box-host.ts); read at start
   boxIdleMs: 15 * 60_000, // one without a command so long stops
   boxIdleVmMs: 60_000, // the same for one that is a VM: it holds its memory until then (box-apple.ts)
+  poolLoadMs: 3000, // how long what a host does now holds for its places (box-host.ts), and how often one that waits looks
+  poolRoomMs: 5000, // another host's word on its places; docker's own stats take two seconds
+  poolHomeMs: 2 * 60_000, // a command waits no longer for a place at home: its agent's shell has a limit
   poolReadyMs: 5000, // a host just in the pool, before it gets what the pool needs (boxes.ts)
   boxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
   boxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends

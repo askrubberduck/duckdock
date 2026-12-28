@@ -4,6 +4,7 @@
 // internet, nothing else. Free of zod and node imports.
 import type { WorkspaceId } from '../params-schema.ts'
 import type { BoxChoice, BoxSettings, MachineId, PeerHost } from '../settings-schema.ts'
+import type { PoolRoom, PoolRun } from './pool.ts'
 
 // What a project that names no image gets: git, a compiler, Python, Node and npm.
 export const BOX_IMAGE = 'node:26.13.0-trixie'
@@ -60,7 +61,9 @@ export type BoxList = {
   boxes: BoxRow[]
   auto?: true // its chats can be on «Auto»; absent: a hostd before 0.15.0
   // The other hosts of the pool, none while it is off. give: this one takes the pool's commands. Absent: before 0.16.0.
-  pool?: { hosts: PeerHost[]; give: boolean }
+  // room, runs: while it is on: what this host has for one more command, and the pool's that run here. more: how many
+  // usual ones fit beside them; absent: none ran since hostd's start.
+  pool?: { hosts: PeerHost[]; give: boolean; room?: PoolRoom; runs?: PoolRun[]; more?: number }
 }
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this

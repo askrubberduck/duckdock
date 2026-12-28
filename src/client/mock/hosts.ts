@@ -56,6 +56,7 @@ import type {
   Params,
   Project,
   ProjectSettings,
+  BoxList,
   BoxRow,
   PeerHost,
   PoolHost,
@@ -348,6 +349,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const poolOn = (host: string) => Object.keys(pools.get(host) ?? {}).length > 0
   const poolOf = (host: string) => Object.values(pools.get(host) ?? {}).flat()
 
+  const GB = 2 ** 30
+  const poolNow = (host: string): Pick<NonNullable<BoxList['pool']>, 'room' | 'runs' | 'more'> => {
+    const mine = host === 'local',
+      runs = mine
+        ? [{ cmd: 'bun run check', from: '', cores: 2, memory: 2 * GB, at: Date.now() - 40_000 }]
+        : ['bun run test:ui', 'bun run test:hostd'].map((cmd) => ({
+            ...{ cmd, from: 'macbook', cores: 4, memory: 6 * GB, at: Date.now() - 70_000 },
+          }))
+    const total = mine ? { cores: 9, memory: 12 * GB } : { cores: 11, memory: 24 * GB }
+    const left = (k: 'cores' | 'memory') => total[k] - runs.reduce((n, r) => n + r[k], 0)
+    const room = { cores: left('cores'), memory: left('memory'), total, running: runs.length, waiting: 0 }
+    return { room, runs, more: Math.floor(Math.min(room.cores / 4, room.memory / (6 * GB))) }
+  }
+
   const noLink = (): never => {
     throw new Error('no other hosts in mock mode')
   }
@@ -403,7 +418,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       from: grants.get(host) ?? [],
       boxes: boxesOf(host),
       auto: true,
-      pool: { hosts: poolOf(host), give: hostSettings.get(host)?.box?.give !== false },
+      pool: {
+        hosts: poolOf(host),
+        give: hostSettings.get(host)?.box?.give !== false,
+        ...(poolOn(host) && poolNow(host)),
+      },
     }),
     'box.stop': (host, p) => {
       for (const b of boxesOf(host))
@@ -418,6 +437,15 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'box.run': noAgents,
+    'pool.explain': (host, p) => ({
+      cmd: p.command,
+      heavy: true,
+      need: { cores: 4, memory: 6 * 2 ** 30 },
+      hosts: [
+        { host: '', chosen: !poolOf(host).length, why: { k: 'cores', need: 4, free: 2 } },
+        ...poolOf(host).map((x, i) => ({ host: x.name, chosen: !i, why: { k: 'first' as const, sec: 79 } })),
+      ],
+    }),
     'heavy.start': noAgents,
     'heavy.end': noAgents,
     'host.bootstrap': (host, p) => ({

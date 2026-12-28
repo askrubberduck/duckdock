@@ -40,6 +40,10 @@ export type BoxEngine = {
   idleMs?: number
   // cpus, memory (GB): the engine's own, once it answers
   state(refresh?: boolean): Promise<BoxEngineState & { cpus: number; memory: number }>
+  // Bytes that a new command could take now, on the machine that the containers run on. vm: a VM of theirs alone, with
+  // its memory taken from this machine whatever they do.
+  free(): Promise<number>
+  vm(): Promise<boolean>
   arch(): Promise<string>
   boxes(): Promise<Box[]>
   stats(names: string[]): Promise<Map<string, { cpu: number; rss: number }>>

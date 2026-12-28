@@ -1,11 +1,23 @@
 // Containers that chats run commands in, as both frontends say them, and the choice of one for a chat.
 import { traitsOf } from '../agents.ts'
-import { t } from '../i18n/index.ts'
-import { type BoxEngineState, type BoxList, type BoxRow, HostError, isKind, onPool, type Session } from '../protocol.ts'
+import { t, tn } from '../i18n/index.ts'
+import {
+  type BoxEngineState,
+  type BoxList,
+  type BoxRow,
+  HostError,
+  isKind,
+  onPool,
+  type PoolRun,
+  type PoolWait,
+  type PoolWhy,
+  type Session,
+} from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import { bytes } from './archive-rule.ts'
 import type { Role } from './look.ts'
 import { labOn, scope } from './scope.ts'
-import { ago } from './store.ts'
+import { ago, timer } from './store.ts'
 import type { Client, HostState } from './types.ts'
 
 const ROLE: Record<BoxRow['state'], Role> = { run: 'ok', build: 'warn', idle: 'muted', stopped: 'muted' }
@@ -32,6 +44,48 @@ export const engineName = (e: BoxEngineState) =>
   [t('box.ready'), e.version && `${e.kind === 'apple' ? 'Apple container' : 'Docker'} ${e.version}`]
     .filter(Boolean)
     .join(' · ')
+// The pool: why a command runs on a host or not, and what a host has.
+const secs = (sec: number) => timer(sec * 1000)
+export function poolWhy(w: PoolWhy): string {
+  if (w.k === 'cores') return tn('pool.why.cores', Math.ceil(w.need), { free: Math.floor(w.free) })
+  if (w.k === 'memory' || w.k === 'big') return t(`pool.why.${w.k}`, { need: bytes(w.need), free: bytes(w.free) })
+  if (w.k === 'queue') return t('pool.why.queue', { n: w.n })
+  if (w.k === 'first' || w.k === 'slower') return t(`pool.why.${w.k}`, { time: secs(w.sec) })
+  return t(`pool.why.${w.k}`)
+}
+export const poolWaits = (w: PoolWait) => t('pool.waits', { cmd: w.cmd, why: poolWhy(w.why) })
+export const poolSize = (x: { cores: number; memory: number }) =>
+  [tn('pool.cores', Math.floor(x.cores)), bytes(x.memory)].join(' · ')
+// What it runs, and how many usual ones fit beside; none: not in the pool, or a hostd before 0.16.0.
+export const poolRuns = ({ pool }: BoxList) =>
+  pool?.room
+  && [pool.room.running, pool.more !== undefined && t('pool.more', { n: pool.more ? `~${pool.more}` : 0 })]
+    .filter((x) => x !== false)
+    .join(' · ')
+export const poolRunText = (r: PoolRun) =>
+  [
+    r.from || t('box.m.this'),
+    poolSize({ cores: Math.ceil(r.cores), memory: r.memory ?? 0 }),
+    ago(Date.now() - r.at),
+  ].join(' · ')
+export const poolState = (h: HostState, l: BoxList | null | undefined): { role: Role; word: string } =>
+  !h.connected
+    ? { role: 'muted', word: t('box.m.off') }
+    : !l
+      ? { role: 'muted', word: t('common.loading') }
+      : l.engine.state === 'docker'
+        ? { role: 'err', word: t('pool.noDocker') }
+        : !l.pool
+          ? { role: 'muted', word: t('pool.old') }
+          : l.pool.give
+            ? { role: 'ok', word: t('pool.in') }
+            : { role: 'muted', word: t('pool.own') }
+// The free part of all that this list's hosts give.
+export const poolFree = (l: BoxList[]) =>
+  l.reduce(
+    (n, x) => ({ cores: n.cores + (x.pool?.room?.cores ?? 0), memory: n.memory + (x.pool?.room?.memory ?? 0) }),
+    { cores: 0, memory: 0 },
+  )
 export const boxKey = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
 // The limits that a host's settings show, each with its unit.
 export const BOX_LIMITS = [
@@ -120,12 +174,19 @@ export function boxOptions({
   const mine = now[source],
     old = mine?.auto && !mine.pool ? autoHosts(others, now) : undefined,
     n = old?.length ?? mine?.pool?.hosts.length ?? 0
+  const known = [source, ...others.map((h) => h.name)]
+    .map((h) => now[h])
+    .filter((l) => l?.pool?.room && (l === mine || mine?.pool?.hosts.some((x) => x.machine === l.machine))) as BoxList[]
   return {
     ...((pool || n || (others.length && mine?.auto)) && {
       pool: {
         on: !!pool,
         off: !n,
-        note: n ? t('box.m.poolNote', { n: n + 1 }) : t('box.m.poolNone'),
+        note: !n
+          ? t('box.m.poolNone')
+          : known.length > 1
+            ? t('pool.free', { size: poolSize(poolFree(known)), hosts: tn('pool.hosts', known.length) })
+            : t('box.m.poolNote', { n: n + 1 }),
         pick: { pool: true, ...(old && { auto: old }) },
       },
     }),

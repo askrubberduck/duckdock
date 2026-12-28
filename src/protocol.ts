@@ -40,6 +40,7 @@ export * from './protocol/notes.ts'
 export * from './protocol/bot.ts'
 export * from './protocol/screen.ts'
 export * from './protocol/box.ts'
+export * from './protocol/pool.ts'
 export * from './protocol/heavy.ts'
 export * from './protocol/adapter.ts'
 

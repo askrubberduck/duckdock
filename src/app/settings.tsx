@@ -46,6 +46,7 @@ import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
+import { PoolHosts } from './settings-pool.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { ScreenPage } from './settings-screen.tsx'
 import { GIT_HOST_TERMS, HOST_TERMS, SUB_TERMS, TERMS } from './settings-search.ts'
@@ -992,7 +993,28 @@ export function Settings({
                       </Sec>
                     </fieldset>
                   )}
-                  {(page.k !== 'boxes' || lab('boxes')) && (
+                  {page.k === 'boxes' && lab('boxes') && (
+                    <PoolHosts
+                      call={client.call}
+                      hosts={state.hosts}
+                      open={openHost}
+                      setOpen={(x) => guard(() => setOpenHost(x))}
+                      render={(o) => (
+                        <>
+                          <HostWarning
+                            client={client}
+                            h={o}
+                          />
+                          <BoxesPage
+                            client={client}
+                            h={o}
+                            install={(x) => guard(() => install(o.name, x))}
+                          />
+                        </>
+                      )}
+                    />
+                  )}
+                  {page.k !== 'boxes' && (
                     <HostRows
                       hosts={state.hosts}
                       open={openHost}
@@ -1017,13 +1039,6 @@ export function Settings({
                               key={o.name}
                               client={client}
                               h={o}
-                            />
-                          ) : page.k === 'boxes' ? (
-                            <BoxesPage
-                              key={o.name}
-                              client={client}
-                              h={o}
-                              install={(x) => guard(() => install(o.name, x))}
                             />
                           ) : page.k === 'screen' ? (
                             <ScreenPage

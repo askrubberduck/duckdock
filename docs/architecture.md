@@ -127,7 +127,9 @@ flowchart LR
 - All your hosts are one pool. A client, or the hub with no client open, tells each host which others may run commands
   there.
 - In a chat of the pool, the agent uses its own shell. hostd times each test and check program. It runs the program on
-  another host if that is faster by the times of earlier runs, and here if not.
+  another host if that is faster by the times of earlier runs or if this one is full, and here if not.
+- The host that runs the commands counts its places: the free cores and memory against what a command took before. With no
+  place anywhere, the command waits at each host that fits it and takes the first place.
 - A sandbox is a stricter container, for code that you do not trust. See
   [Commands in containers](security.md#commands-in-containers).
 

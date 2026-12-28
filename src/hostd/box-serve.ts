@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { rpcLine } from '../lines.ts'
 import { type BoxAsk, boxAsk } from '../params-box-schema.ts'
-import { type BoxEngineState, HostError } from '../protocol.ts'
+import { type BoxEngineState, HostError, type PoolRoom } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { BoxExec, BoxNeed } from './box-engine.ts'
 import type { BoxHost, Owner } from './box-host.ts'
@@ -20,6 +20,7 @@ const text = new TextEncoder()
 export type Answers = {
   state: BoxEngineState
   place: { there: boolean }
+  room: PoolRoom
   load: {}
   create: { need?: BoxNeed; arch?: string }
   up: { network: boolean } // false: this host's human gives sandboxes no internet
@@ -35,13 +36,20 @@ export type Answers = {
 export type Op = keyof Answers & BoxAsk['op']
 export type Ask<O extends Op> = Extract<BoxAsk, { op: O }>
 
+const askOf = (line: string) => {
+  try {
+    return parse(boxAsk, JSON.parse(line), '')
+  } catch (e) {
+    throw new HostError('refused', (e as Error).message)
+  }
+}
 export function createBoxServe(o: {
   home: string
   redact: (s: string) => string
   boxes: BoxHost
   leave: (w: Owner) => void
 }) {
-  const { allow, check, room } = o.boxes
+  const { allow, check, diskRoom: room, sizeOf } = o.boxes
   type Cx = {
     owner: Owner
     e: ReturnType<typeof o.boxes.engineOf>
@@ -74,6 +82,7 @@ export function createBoxServe(o: {
       })
       return { there }
     },
+    room: () => o.boxes.room(),
     load: ({ image, parts }, { e, take }) => ok(e.load(image, parts, take)),
     async create({ name, image, dir }, { owner, e }) {
       const { sandbox } = check(owner, name)
@@ -85,7 +94,7 @@ export function createBoxServe(o: {
     async up({ name }, { owner, e }) {
       const on = await network(check(owner, name).sandbox)
       if (!on && e.online(name)) await e.down(name) // turned off since
-      await e.up(name, await allow())
+      await e.up(name, await sizeOf(owner, name))
       await room(owner, name)
       check(owner, name)
       return { network: on }
@@ -133,7 +142,7 @@ export function createBoxServe(o: {
       const cut = new AbortController()
       let then: ((s: End) => Promise<void>) | undefined, gone: Promise<void> | undefined
       try {
-        const a = parse(boxAsk, JSON.parse(first), '')
+        const a = askOf(first)
         const left = ('stdin' in a && a.stdin) || (a.op === 'load' ? imageBytes(a.parts) : 0)
         // The one that asks sends nothing past what goes with the ask: the stream's end means that it waits no more.
         const watch = () => {

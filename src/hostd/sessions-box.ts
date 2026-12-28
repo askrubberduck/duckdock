@@ -17,6 +17,7 @@ import {
   isKind,
   type MachineId,
   onPool,
+  type PoolNeed,
   THIS_HOST,
   type Params,
   type Project,
@@ -122,6 +123,7 @@ type Run = {
   ctl: AbortController
   at: 'queue' | 'prepare' | 'run'
   late: boolean
+  pool?: true // a program of the pool (boxQuick)
 }
 type None = Extract<BoxRun, { output: '' }>
 function createCalls() {
@@ -207,6 +209,10 @@ export type QuickRun = {
   env: Record<string, string>
   merged: boolean
   signal: AbortSignal
+  need?: PoolNeed // none: nobody measured it, so it runs there alone
+  cmd: string // what the human of that host sees
+  // It waits there for a place, past READY_MS too. claim, right before it begins: false if another host took it.
+  claim?: () => boolean
 }
 // ms: with the files. out, err: what it wrote, in files on this host.
 export type QuickEnd = { code: number; ms: number; out: string; err?: string; use?: BoxUse }
@@ -519,17 +525,33 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     const go = async <T>(
       ms: number,
       by: SessionId | undefined,
+      more: Pick<Parameters<BoxPort['place']>[0], 'need' | 'cmd'>,
       f: (run: Run, there: boolean, begun: () => void) => Promise<T>,
     ) => {
-      const run: Run = { box: k, to, ctl: new AbortController(), at: 'queue', late: false, ...(by && { by }) }
+      const run: Run = {
+        box: k,
+        to,
+        ctl: new AbortController(),
+        at: 'queue',
+        late: false,
+        pool: true,
+        ...(by && { by }),
+      }
       const end = () => run.ctl.abort(x.signal.reason)
       if (by) x.signal.addEventListener('abort', end, { once: true })
+      let timer: Timer | undefined
       const begun = () => clearTimeout(timer),
-        timer = setTimeout(() => run.ctl.abort(new HostError('disconnected', 'the host was not ready in time')), ms)
+        start = () =>
+          void (timer = setTimeout(
+            () => run.ctl.abort(new HostError('disconnected', 'the host was not ready in time')),
+            ms,
+          ))
+      const waits = by && x.claim
+      if (!waits) start()
       runs.add(run)
-      const a = { name, project: projectOf(w, to), workspace: w.id, sandbox: false }
+      const a = { name, project: projectOf(w, to), workspace: w.id, sandbox: false, ...more }
       try {
-        return await placed(port, run, a, (there) => f(run, there, begun))
+        return await placed(port, run, a, (there) => (waits && start(), f(run, there, begun)))
       } finally {
         begun()
         x.signal.removeEventListener('abort', end)
@@ -537,8 +559,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         busy.then(free, free)
       }
     }
-    const began = Date.now()
-    const r = await go(READY_MS, s.id, async (run, there, begun) => {
+    let began = Date.now()
+    const its = { need: x.need ?? { cores: 1 }, cmd: x.cmd }
+    const r = await go(READY_MS, s.id, its, async (run, there, begun) => {
       const { signal } = run.ctl
       const cut = new Promise<never>((_, no) =>
         signal.addEventListener('abort', () => no(signal.reason), { once: true }),
@@ -548,7 +571,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       busy = ready
       if (!(await Promise.race([ready, cut]))) return null
       signal.throwIfAborted()
+      if (x.claim && !x.claim()) return null
       begun()
+      if (x.claim) began = Date.now() // its wait is no time of the command's
       run.at = 'run'
       try {
         const argv = ['sh', '-c', WHOLE, 'sh', x.at || '.', x.merged ? '1' : '', ...x.argv]
@@ -574,8 +599,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         throw new HostError('unknown', `${why} while the command ran on ${to.name}; duckdock does not run it again`)
       }
     })
-    if (!r && !cold.get(k) && !cx.down && ![...runs].some((x) => x.box === k))
-      void go(WARM_MS, undefined, (run, there) =>
+    if (!r && !x.signal.aborted && !cold.get(k) && !cx.down && ![...runs].some((x) => x.box === k))
+      void go(WARM_MS, undefined, {}, (run, there) =>
         prepare(port, b, k, w, { there, to, signal: run.ctl.signal, auto: true }),
       ).catch((err: unknown) => (cold.set(k, true), complain(err)))
     return r
@@ -640,6 +665,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       const all = cx.pool()
       return all?.length ? all : (c?.auto ?? [])
     },
+    // What a host of the pool has for one more command; null: it does not answer. undefined: it cannot say (before
+    // 0.16.0), and its place counts by its own limit.
+    boxRoom: (to: PeerHost) =>
+      portOf(to)
+        .room()
+        .catch((e: unknown) => (isKind(e, 'disconnected') ? null : undefined)),
     boxSweep: (life: Lifetime) => {
       life.every(limits.boxTickMs, () => void sweep().catch(complain), { name: 'boxes of chats' })
       life.add(() => {
@@ -660,7 +691,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     },
     // The human stopped the chat's turn: its command ends too.
     boxStop(id: SessionId) {
-      for (const r of runs) if (r.by === id) r.ctl.abort()
+      for (const r of runs) if (r.by === id) r.ctl.abort(r.pool && new HostError('unknown', 'the chat stopped it'))
     },
   }
 }

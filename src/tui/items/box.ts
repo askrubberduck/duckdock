@@ -11,6 +11,9 @@ import {
   engineDown,
   engineName,
   isBoxAt,
+  poolRuns,
+  poolRunText,
+  poolSize,
 } from '../../client/box.ts'
 import { installKey, installOf } from '../../client/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
@@ -140,6 +143,19 @@ export function hostBoxItems(
             ...wrapped('box/apple', t('box.f.appleHint'), '  '),
           ]),
     ...(l.pool ? flag('give', true) : []),
+    ...(l.pool?.room
+      ? [
+          {
+            id: 'box/pool',
+            left: `${t('pool.col.runs')}: ${poolRuns(l)}`,
+            right: `${t('pool.col.free')}: ${poolSize(l.pool.room)}`,
+            keep: true,
+          },
+          ...(l.pool.runs ?? []).flatMap((r) =>
+            wrapped(`box/pool/${r.at}/${r.cmd}`, `${r.cmd} · ${poolRunText(r)}`, '  '),
+          ),
+        ]
+      : []),
     ...BOX_LIMITS.map(([k, unit]): Item => {
       const v = String(own?.[k] ?? l.limits[k])
       return {

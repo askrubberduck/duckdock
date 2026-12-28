@@ -2,7 +2,7 @@
 // The chat's own host is asked the same way. What the other host lacks goes there with the first create: the images, and
 // the network's.
 import { afterAnswer } from '../lines.ts'
-import { HostError } from '../protocol.ts'
+import { HostError, type PoolRoom } from '../protocol.ts'
 import type { BoxExec } from './box-engine.ts'
 import { NET_BASE, serveNet } from './box-net.ts'
 import type { Answers, Ask, Op } from './box-serve.ts'
@@ -66,6 +66,7 @@ export type BoxAt = {
 }
 export type BoxPort = {
   image(image: string): Promise<{ tree?: string }>
+  room(): Promise<PoolRoom>
   leave(): Promise<unknown> // no chat here runs commands there any more
   at(name: string, o: { dir: string; sandbox: boolean }): BoxAt
   // Waits for a place there until release or signal. there: the container is there already.
@@ -94,6 +95,7 @@ export function boxPort(open: () => Promise<End>): BoxPort {
   const making = turns<'create'>() // two may need the same image
   return {
     image: (image) => call({ op: 'image', image }),
+    room: () => call({ op: 'room' }, { ms: limits.poolRoomMs }),
     leave: () => call({ op: 'leave' }),
     async place(a, signal) {
       const s = await new Promise<End>((got, fail) => {
@@ -112,7 +114,7 @@ export function boxPort(open: () => Promise<End>): BoxPort {
         read.next().then((x) => x.done && gone(), fail)
       }).catch((e: unknown) => {
         s.kill()
-        throw e
+        throw signal.aborted ? signal.reason : e // the cut is this side's own
       })
       return { there, release: s.kill }
     },
