@@ -126,7 +126,7 @@ export const RUN_RAN = ['ok', 'error', 'unknown'] as const satisfies readonly Ru
 // its agent's limit; place: this host has no such repository, folder or chat; hold: hostd started with the human's hold;
 // helper: the helper is gone or does not work in the project; spent: its dollars of the day are.
 // gone, off: the automation left this host, or was turned off (the Labs too), while the run was queued.
-export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off' | 'helper' | 'spent'
+export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off' | 'helper' | 'spent' | 'bots'
 export type AutomationRun = AutomationEvent & {
   id: number // grows: a newer run's is greater
   automation: AutomationId
@@ -155,6 +155,8 @@ export const RUN_FAILS = 3
 // The human started it themselves: no count of failures and no queue's end holds it.
 export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
 export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
+// The bot (helper.ts) whose work it is.
+export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
 export const RUN_QUEUE = 20 // the runs of a place that events may have under way; past it an event is skipped
 export const RUN_SLOTS = 2 // the runs at work on a host at once; the others wait in the queue
 

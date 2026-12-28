@@ -392,8 +392,9 @@ export const commandItems = (
     {
       id: 'helpers',
       label: t('helper.title'),
+      off: !lab('bots'),
       run: () => setScreen({ k: 'helpers' }),
-      keywords: 'helpers roles memory помощники роли память',
+      keywords: 'bots helpers roles memory боты помощники роли память',
     },
     {
       id: 'accounts',

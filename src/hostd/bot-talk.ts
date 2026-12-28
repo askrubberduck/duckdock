@@ -99,7 +99,7 @@ export function createBotTalk(o: {
   begin: (a: Automation, e: AutomationEvent, place: AutomationPlace) => void // its run's row, at once
   redact: (s: string) => string
   run: (automation: string, key: string) => AutomationRun | undefined
-  helpers: { all: () => Helper[]; free: (id: HelperId, project: ProjectId) => Helper | 'helper' | 'spent' }
+  helpers: { all: () => Helper[]; free: (id: HelperId, project: ProjectId) => Helper | 'helper' | 'spent' | 'bots' }
   line: LineTalk
   cards: LineCards
 }) {

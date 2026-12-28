@@ -62,10 +62,10 @@ send, approve, deliver, trust, merge. hostd refuses them.
   A text of a ticket or of a builder is not one. If your answer to a builder's question is kept, the question stays
   beside it in quotes. The model is told that those are not your words, and the next builder sees the two apart. The foreman cannot merge, release, accept work, change a criterion or
   its own rights. An agent cannot undo its acts for you.
-- A helper that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
+- A bot that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.
-- A kit can offer a helper. It is off until you enable it. The kit gives its instruction alone: you pick the rights, the
+- A kit can offer a bot. It is off until you enable it. The kit gives its instruction alone: you pick the rights, the
   model, the projects and the limit. If the kit changes the instruction, the former one works until you take the new one.
 - Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
@@ -287,17 +287,19 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
   see all of it before you turn it on. A hub's member takes automations only from its hub.
 - A paired device can run an automation or turn it on or off. It cannot change what an automation does,
-  or what an automation, a helper or the foreman remembers. One thing it can add: your words to the
+  or what an automation, a bot or the foreman remembers. One thing it can add: your words to the
   foreman or in an act on a task.
-- A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
+- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
-  the archive on another host brings the helpers too.
-- A chat of yours or an automation can work in a helper's name. It then has the helper's instruction and memory. An
-  automation takes the helper's agent, model and permission too, not its own. An agent cannot start a chat in a helper's
+  the archive on another host brings the bots too.
+- Bots are off until you turn them on in Labs. Off, no bot starts a chat, runs an automation, advises the foreman or
+  adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
+- A chat of yours or an automation can work in a bot's name. It then has the bot's instruction and memory. An
+  automation takes the bot's agent, model and permission too, not its own. An agent cannot start a chat in a bot's
   name. A paired device can, as it can start any chat, and the agent of that chat can save notes.
-- A helper starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
+- A bot starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
   goes on is not stopped. The chats that its agent starts count too. A chat that a forge's event started, or was sent to,
-  only reads the helper's memory.
+  only reads the bot's memory.
 - Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
@@ -346,7 +348,7 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
-  - A message that begins with a helper's name goes to that helper. The helper works with its own model, rights, projects
+  - A message that begins with a bot's name goes to that bot. The bot works with its own model, rights, projects
     and limit, as in duckdock. It has one lasting chat for the messenger. In the thread of a
     project's own chat a name is plain text.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or

@@ -1,4 +1,4 @@
-// The human's helpers on this host, in hostd's database. Only the human makes or changes one.
+// The human's bots on this host (helpers in the code), in hostd's database. Only the human makes or changes one.
 import type { Database } from 'bun:sqlite'
 
 import {
@@ -17,6 +17,7 @@ import { type Bind, table } from './schema.ts'
 
 export function createHelpers(o: {
   db: Database
+  on: () => boolean // the Labs' switch: off, none works
   redact: <T>(v: T) => T
   redactStored: <T>(v: T) => T // on the way out, with today's secrets
   project: (id: ProjectId) => boolean // this host has it
@@ -49,11 +50,17 @@ export function createHelpers(o: {
   const today = (id: HelperId) =>
     db.query<{ usd: number }, Bind>('SELECT usd FROM helper_spent WHERE helper = ? AND day = ?').get(id, midnight())
       ?.usd ?? 0
+  // Its limit of the day is spent, whether the bots are on or not: a chat of its goes on while they are off.
+  const spent = (id: HelperId) => {
+    const max = get(id)?.maxUsd
+    return max !== undefined && today(id) >= max
+  }
   // The helper that may start work in the project now; else why not.
-  function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' {
+  function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' | 'bots' {
+    if (!o.on()) return 'bots'
     const x = get(id)
     if (!x || (x.projects && !x.projects.includes(project))) return 'helper'
-    return x.maxUsd !== undefined && today(id) >= x.maxUsd ? 'spent' : x
+    return spent(id) ? 'spent' : x
   }
   const has = (id: HelperId) => !!db.query<{ id: string }, Bind>('SELECT id FROM helpers WHERE id = ?').get(id)
 
@@ -61,6 +68,7 @@ export function createHelpers(o: {
     all,
     has,
     free,
+    spent,
     // Those that give the foreman an opinion on a kind of decision in the project now, by name.
     advisers: (kind: ForemanKind, project: ProjectId): Helper[] =>
       all()
@@ -76,10 +84,10 @@ export function createHelpers(o: {
     },
     // Its part of the instructions of its chats, as it is now.
     brief(id: HelperId) {
-      const x = get(id)
+      const x = o.on() ? get(id) : null
       return (
         x
-        && `You work as "${x.name.replace(/\s+/g, ' ')}", a helper that the human made. Their instruction for you:\n${x.prompt}`
+        && `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Their instruction for you:\n${x.prompt}`
       )
     },
     handlers: {
@@ -98,8 +106,8 @@ export function createHelpers(o: {
           others = all().filter((y) => y.id !== x.id)
         // a chat and a card name it: two of one name would hide who spoke
         if (others.some((y) => y.name.toLowerCase() === name.toLowerCase()))
-          throw new HostError('refused', `there is a helper named ${name} already`)
-        if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} helpers`)
+          throw new HostError('refused', `there is a bot named ${name} already`)
+        if (others.length >= MAX_HELPERS) throw new HostError('refused', `a host has at most ${MAX_HELPERS} bots`)
         const body = JSON.stringify({ ...x, name: o.redact(name), prompt: o.redact(x.prompt.trim()) })
         db.query('INSERT INTO helpers (id, body) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET body = ?2').run(
           x.id,
@@ -108,7 +116,7 @@ export function createHelpers(o: {
         return { helper: read({ body }) }
       },
       'helper.remove'({ id }: Params<'helper.remove'>): Result<'helper.remove'> {
-        if (!has(id)) throw new HostError('absent', `no helper ${id} on this host`)
+        if (!has(id)) throw new HostError('absent', `no bot ${id} on this host`)
         db.query('DELETE FROM helpers WHERE id = ?').run(id)
         return {}
       },

@@ -219,6 +219,7 @@ test('Feed, Automations, Factory and Work fit 390 px without horizontal overflow
       setId() {},
       close() {},
       openChat() {},
+      openLabs() {},
       confirm() {},
       login() {},
     }),

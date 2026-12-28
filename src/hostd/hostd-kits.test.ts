@@ -98,7 +98,7 @@ async function rig() {
 
 test('kit.apply places a kit for its agents; a new version removes what left it and leaves an edited file', async () => {
   const { c, claude, oc, send, starts } = await rig()
-  const design = (text: string) => ({ 'helpers/design.md': `---\nname: Design\nmodel: opus\n---\n${text}\n` })
+  const design = (text: string) => ({ 'bots/design.md': `---\nname: Design\nmodel: opus\n---\n${text}\n` })
   const v1 = await send(
     kit({
       ...SKILL,

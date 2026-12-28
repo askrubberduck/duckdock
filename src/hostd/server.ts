@@ -600,6 +600,7 @@ export async function startServer(
   const held = !!db.settings('hold').on
   const helpers = createHelpers({
     db: db.raw,
+    on: settings.botsOn,
     redact: (v) => settings.redact(v),
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
@@ -757,7 +758,8 @@ export async function startServer(
     known: (w) =>
       w.kind === 'automation' ? auto.has(w.id) : w.kind === 'helper' ? helpers.has(w.id) : !!db.project(w.id),
   })
-  const remembers = (w: NoteOwner) => (w.kind === 'automation' ? auto.remembers(w.id) : helpers.has(w.id as HelperId))
+  const remembers = (w: NoteOwner) =>
+    w.kind === 'automation' ? auto.remembers(w.id) : settings.botsOn() && helpers.has(w.id as HelperId)
   notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
   const look = createNotesLook({ db, notes, sessions, settings, remembers, asked: auto.asked })

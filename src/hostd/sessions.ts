@@ -94,7 +94,7 @@ export type Deps = {
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
   memory: MemoryOf // the notes that a chat's agent has
-  helpers: Pick<ReturnType<typeof createHelpers>, 'has' | 'free' | 'brief' | 'paid'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'has' | 'free' | 'spent' | 'brief' | 'paid'>
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -290,7 +290,7 @@ export function createSessions({
   boxes,
   boxPicks = () => [],
   memory = () => null,
-  helpers: theirs = { has: () => false, free: () => 'helper', brief: () => '', paid: () => {} },
+  helpers: theirs = { has: () => false, free: () => 'helper', spent: () => false, brief: () => '', paid: () => {} },
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {

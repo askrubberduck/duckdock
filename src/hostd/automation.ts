@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  actsAs,
   type Automation,
   type AutomationEvent,
   type AutomationHere,
@@ -85,6 +86,8 @@ export function createAutomations(
       ended: () => (changed(), pump()),
     })
 
+  // In a bot's name while the bots are off: it waits, and no time that passes comes later.
+  const asleep = (a: Automation) => !!actsAs(a) && !settings.botsOn()
   const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
   const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
 
@@ -92,6 +95,7 @@ export function createAutomations(
   // happened comes once, so it waits its turn.
   const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity, bot: Infinity }
   function fire(a: Automation, e: AutomationEvent, places = a.places) {
+    if (asleep(a)) return
     const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
       now = Date.now()
     for (const place of places) {
@@ -179,7 +183,7 @@ export function createAutomations(
       queueMicrotask(() => !down && (changed(), pump()))
     },
     run: store.ofKey,
-    helpers: { all: o.helpers, free: o.helper },
+    helpers: { all: () => (settings.botsOn() ? o.helpers() : []), free: o.helper },
     line: o.line,
     cards: o.cards,
   })
@@ -250,7 +254,7 @@ export function createAutomations(
           automations: specs()
             .filter((a) => p.id === undefined || a.id === p.id)
             .map((a): AutomationHere => {
-              const next = Math.min(...(on && a.on ? times(a, (s) => nextDue(s, now)) : []))
+              const next = Math.min(...(on && a.on && !asleep(a) ? times(a, (s) => nextDue(s, now)) : []))
               const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
                 looked = Math.min(...looks.map((x) => x?.at ?? Infinity)),
                 blind = looks.find((x) => x?.error)?.error
@@ -272,6 +276,7 @@ export function createAutomations(
         if (!settings.automationsOn())
           throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
         if (botOf(a)) throw new HostError('refused', `${a.name} waits for a message to its bot`)
+        if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,
           source = forgeOf(a)

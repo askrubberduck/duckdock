@@ -124,7 +124,7 @@ export interface SideActions {
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
-  helpers: { on: boolean; open: () => void } // the Helpers page
+  helpers: { on: boolean; open: () => void } | null // the Bots page; null: off in the Labs
   automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void } | null // null: its lab is off
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
@@ -635,7 +635,7 @@ export function Sidebar({
               factory.n.needs > 0 && <span className="badge-need">{factory.n.needs}</span>,
             )}
           {automations && pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
-          {pageRow('users', t('helper.title'), helpers, null)}
+          {helpers && pageRow('users', t('helper.title'), helpers, null)}
           {feed
             && pageRow(
               'board',

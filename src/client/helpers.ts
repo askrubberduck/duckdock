@@ -5,7 +5,6 @@ import { t, tn } from '../i18n/index.ts'
 import { asHelperId } from '../ids.ts'
 import type {
   AgentId,
-  Automation,
   ForemanKind,
   Helper,
   HelperId,
@@ -16,7 +15,7 @@ import type {
   Result,
   Session,
 } from '../protocol.ts'
-import { BOTS } from '../protocol.ts'
+import { actsAs, BOTS } from '../protocol.ts'
 import type { AutoRow } from './automations.ts'
 import { agentName, dayText } from './look.ts'
 import { modelLabel, type Slot, slotOf } from './models.ts'
@@ -118,7 +117,6 @@ export const chatEnd = (r: HelperRow, s: Session) => {
     .filter(Boolean)
     .join(' · ')
 }
-export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
 export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
   (autos ?? []).filter(({ a }) => actsAs(a) === id)
 

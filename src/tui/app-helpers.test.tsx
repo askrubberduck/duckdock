@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test'
 
 import { appHarness } from './app-harness.tsx'
 
-// Else a chat that the human starts as a helper goes without its instruction and memory, or with other rights.
-test('/helpers makes a helper, and a chat from its card works in its name', async () => {
-  const h = await appHarness()
+// Else a chat that the human starts as a bot goes without its instruction and memory, or with other rights.
+test('/bots makes a bot, and a chat from its card works in its name', async () => {
+  const h = await appHarness({ prefs: { labs: ['bots'] } })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
-  await h.type('/helpers')
+  await h.type('/bots')
   await h.keys('Enter')
-  await h.until('no helpers', (s) => s.includes('No helpers yet'))
+  await h.until('no bots', (s) => s.includes('No bots yet'))
   await h.keys('n')
   await h.type('Editor')
   await h.keys('Enter')
@@ -29,11 +29,11 @@ test('/helpers makes a helper, and a chat from its card works in its name', asyn
   expect(h.calls.find((x) => x[1] === 'session.create')![2]).not.toHaveProperty('permission')
   await h.until('its reply', (s) => /echo: hi\s/.test(s)) // the form is closed: it takes no more keys
   // the way back of a delete
-  await h.type('/helpers')
+  await h.type('/bots')
   await h.keys('Enter')
   await h.until('the list', (s) => s.includes('Write the notes'))
   await h.keys('d')
-  await h.until('the question', (s) => s.includes('Remove the helper'))
+  await h.until('the question', (s) => s.includes('Remove the bot'))
   h.later(1000)
   await h.keys('y')
   await h.until('it is gone', (s) => s.includes('is removed'))
