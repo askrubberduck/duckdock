@@ -155,6 +155,8 @@ export const remoteHostOk = (v: string) =>
 // proxy ("remoteProxy"): the origin of the human's own domain, an HTTPS proxy that leads to the port.
 // ways: how phones reach the panel (serve/front.ts), the first a code's by default. The domain once it is set; directly
 // unless turned off ("remoteDirect": false), which takes a domain: never none.
+// anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/relay.ts); relay
+// ("remoteRelay"): the origin of the human's own, absent: duckdock's.
 export const WAYS = ['proxy', 'rtc'] as const
 export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
@@ -163,6 +165,8 @@ export function readRemote(file = PREFS): {
   at?: string
   host?: string
   proxy?: string
+  anywhere: boolean
+  relay?: string
   ways: WayId[]
 } {
   const p = prefs(file),
@@ -175,6 +179,8 @@ export function readRemote(file = PREFS): {
     at: s(p.remoteAt),
     proxy,
     host: s(p.remoteHost) && remoteHostOk(p.remoteHost) ? p.remoteHost : undefined,
+    anywhere: p.remoteAnywhere === true,
+    relay: s(p.remoteRelay),
     ways: WAYS.filter((w) => (w === 'proxy' ? proxy : !proxy || p.remoteDirect !== false)),
   }
 }

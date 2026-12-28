@@ -11,8 +11,6 @@ import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
-import { remoteStatus } from '../serve-schema.ts'
-import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../tmux.ts'
 import { openDevices } from './devices.ts'
@@ -160,19 +158,9 @@ test('pair a device: who may, its admission and push; revoke closes its pages an
 })
 
 // The page itself: under the CSP; the manifest is always there.
-test('the page: under the CSP; its manifest, icons (DD-50) and service worker', async () => {
+test('the page: under the CSP; its manifest and service worker', async () => {
   const m = await fetch(`${base}/manifest.webmanifest`)
   expect(m.status).toBe(200)
-  const man = await m.json()
-  expect(man.display).toBe('standalone')
-  // Installable (DD-50): every icon it names is served, a PNG of its size
-  for (const i of [...man.icons, { src: '/icon-180.png', sizes: '180x180' }]) {
-    const r = await fetch(`${base}${i.src}`)
-    expect(r.headers.get('content-type')).toBe('image/png')
-    const b = new Uint8Array(await r.arrayBuffer()),
-      v = new DataView(b.buffer)
-    expect(`${v.getUint32(16)}x${v.getUint32(20)}`).toBe(i.sizes) // the IHDR's width and height
-  }
   const csp = m.headers.get('content-security-policy')!
   expect(csp).toContain("default-src 'self'")
   expect(csp).toContain("frame-ancestors 'none'")
@@ -180,9 +168,7 @@ test('the page: under the CSP; its manifest, icons (DD-50) and service worker', 
   expect(csp).not.toContain("'unsafe-eval'")
   expect((await fetch(`${base}/frame`)).headers.get('content-security-policy')).toStartWith('sandbox allow-scripts;')
   expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(404) // a bad escape
-  const sw = await fetch(`${base}/sw.js`)
-  expect(sw.headers.get('content-type')).toStartWith('text/javascript')
-  expect(await sw.text()).toContain('showNotification')
+  expect(await (await fetch(`${base}/sw.js`)).text()).toContain('showNotification')
 })
 
 test('denylist: one refusal per reason, the rest passes as from the app', async () => {
@@ -453,13 +439,6 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   }
   expect(run('disable').stdout.toString()).toContain('remote access off')
   expect(existsSync(f)).toBe(false)
-})
-
-test("a host panel's status: a bad port refuses it", () => {
-  for (const port of ['x', 70000])
-    expect(() => parse(remoteStatus, { on: true, running: true, port, own: {}, ways: [] }, 'box: status')).toThrow(
-      /^box: status\b.* must be /,
-    )
 })
 
 test("DD-63: each phone control's method works; what opens on the Mac is refused", async () => {

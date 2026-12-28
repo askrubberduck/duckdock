@@ -11,6 +11,7 @@
 // 127.0.0.1 and send it. A process of this user, an agent included, can write remote.db (devices.ts) and act as a
 // paired device: the same limit hostd/peer.ts admits.
 import './env.ts' // first: fixes PATH before anything spawns
+import { timingSafeEqual } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -25,10 +26,11 @@ import { openState, type Snapshot } from '../client/state.ts'
 import type { Screen, Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
-import { pairAsk, requestOp } from '../serve-schema.ts'
+import { callAsk, pairAsk, requestOp } from '../serve-schema.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { deniedWrite } from './denied-write.ts'
 import { openDevices } from './devices.ts'
+import { fingerprint } from './front-rtc.ts'
 import { type Front, fronts } from './front.ts'
 import {
   BACKPRESSURE,
@@ -47,6 +49,7 @@ import {
 } from './handlers.ts'
 import { csp, FRAME, FRAME_CSP, HEAD, ICONS, MANIFEST } from './page.ts'
 import { chatPushes, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
+import { callMac } from './relay-wire.ts'
 import { BUILT } from './remote-cli.ts'
 import {
   errorFrame,
@@ -342,6 +345,16 @@ export async function main() {
           const ask = pairAsk.safeParse(await req.json().catch(() => null)).data
           const r = ask && devices.pair(ask.code, way.id, ask.name)
           return r ? Response.json(r, { headers }) : deny()
+        }
+        // `serve --rtc` asks for the meeting service: is it a phone that may come in.
+        if (url.pathname === '/call' && way.id === 'rtc' && req.headers.get('origin') === origin) {
+          const ask = callAsk.safeParse(await req.json().catch(() => null)).data
+          if (!ask) return deny()
+          const keys = ask.fresh ? (devices.waits(way.id) ? [fingerprint()] : []) : devices.hashes(way.id),
+            macs = await Promise.all(keys.map((k) => callMac(k, ask.host, ask.room, ask.challenge)))
+          const same = (m: string) =>
+            m.length === ask.mac.length && timingSafeEqual(Buffer.from(m), Buffer.from(ask.mac))
+          return macs.some(same) ? new Response(null, { status: 204, headers }) : deny()
         }
         if (req.method !== 'GET') return deny()
         if (url.pathname === FRAME_PATH)

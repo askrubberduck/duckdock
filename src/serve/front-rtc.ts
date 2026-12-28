@@ -8,7 +8,9 @@ import { dirname, join } from 'node:path'
 import { PREFS, readRemote } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import type { Lifetime } from '../lifetime.ts'
+import { rtcSays } from '../serve-schema.ts'
 import type { Front } from './front.ts'
+import { RELAY_HOST } from './relay-wire.ts'
 import { writeInvite } from './rtc-wire.ts'
 import { stopped, tell, told, untell } from './way-state.ts'
 
@@ -24,6 +26,11 @@ const fingerprintOf = (certPem: string) =>
 export const fingerprint = (file = IDENTITY()) => fingerprintOf(JSON.parse(readFileSync(file, 'utf8')).certPem)
 // serve --rtc's exit code when another program has its UDP port.
 export const BUSY = 3
+// The meeting service's host, while access from other networks is on.
+export function relayHost() {
+  const { anywhere, relay } = readRemote()
+  return anywhere ? (relay ? new URL(relay).host : RELAY_HOST) : undefined
+}
 // This machine's addresses a phone may reach: the forwarded one, then IPv4 (home network, VPN, public). Two IPv6 at most: a machine has
 // several for one network. No <name>.local: browsers do not resolve it here.
 export function addresses(all = networkInterfaces()) {
@@ -35,6 +42,16 @@ export function addresses(all = networkInterfaces()) {
   return [...new Set([...(host ? [host] : []), ...of('IPv4'), ...of('IPv6').slice(0, 2)])]
 }
 
+async function hear(out: ReadableStream<Uint8Array>, take: (line: string, first: boolean) => void) {
+  const text = new TextDecoder()
+  let rest = '',
+    first = true
+  for await (const b of out) {
+    const lines = (rest + text.decode(b, { stream: true })).split('\n')
+    rest = lines.pop()!
+    for (const l of lines) (take(l, first), (first = false))
+  }
+}
 function keep(port: number, life: Lifetime) {
   let over = false
   untell('rtc')
@@ -45,10 +62,11 @@ function keep(port: number, life: Lifetime) {
       stdout: 'pipe',
       stderr: 'inherit',
     })
-    void child.stdout
-      .getReader()
-      .read()
-      .then((r) => !r.done && !over && tell('rtc', { pid: child.pid }))
+    void hear(child.stdout, (line, first) => {
+      if (over) return
+      const relay = first ? null : rtcSays.parse(JSON.parse(line)).relay
+      tell('rtc', { pid: child.pid, ...(relay && { relay }) })
+    })
     void child.exited.then((code) => code === BUSY && !over && tell('rtc', { busy: true }))
     return child
   }
@@ -76,7 +94,7 @@ export const rtc: Front = {
     const s = told('rtc'),
       { port } = readRemote()
     if (s?.busy) return { why: `another program has UDP port ${port}`, cause: { kind: 'udp', port } }
-    return s ? {} : stopped('direct access is not running')
+    return s ? { relay: s.relay } : stopped('direct access is not running')
   },
   keep,
   keys: {

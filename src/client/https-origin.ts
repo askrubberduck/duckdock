@@ -5,6 +5,8 @@ export const isHttpsOrigin = (v: string) =>
   && URL.canParse(v)
   && new URL(v).origin === v.replace(/\/$/, '')
   && /^([a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(new URL(v).hostname)
+// The human's own meeting service: its name goes into the pairing QR (serve/rtc-wire.ts writeInvite).
+export const isRelayOrigin = (v: string) => isHttpsOrigin(v) && /^[a-z0-9.:-]{1,60}$/.test(new URL(v).host)
 // The port the proxy leads to, and direct access's: not one that needs root, as the panel could not listen on it.
 export const panelPortOk = (n: unknown) => Number.isInteger(n) && Number(n) >= 1024 && Number(n) <= 65535
 export const bareHost = (origin: string) => origin.replace(/^https:\/\//, '')

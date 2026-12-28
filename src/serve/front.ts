@@ -4,7 +4,7 @@
 // The panel, its devices and its service know no way by name.
 import { readRemote, WAYS, type WayId } from '../client/prefs.ts'
 import type { Lifetime } from '../lifetime.ts'
-import type { RemoteDoubt } from '../serve-schema.ts'
+import type { RelayTrouble, RemoteDoubt } from '../serve-schema.ts'
 import { proxy } from './front-proxy.ts'
 import { rtc } from './front-rtc.ts'
 import type { Why } from './way-state.ts'
@@ -21,8 +21,8 @@ export interface Front {
   // What a QR carries: the page with a pairing code. None: not known yet.
   link(code: string): string | undefined
   // Of a running panel: why it serves no phone (none: it serves). doubt: it serves, but this machine could not make
-  // sure that a phone gets here.
-  status(): Partial<Why> & { doubt?: RemoteDoubt }
+  // sure that a phone gets here. relay: it serves, but not phones in other networks.
+  status(): Partial<Why> & { doubt?: RemoteDoubt; relay?: RelayTrouble }
   // serve --remote's: started, and kept in front of the port until stop.
   keep(port: number, life: Lifetime): { stop(): Promise<void> }
   // Its keys (base64; "": none): they move with the panel, so the paired devices know it. dir: the prefs' by default.

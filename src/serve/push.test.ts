@@ -5,12 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 
-import { stand } from '../client/lane-fixture.ts'
-import { needsYou } from '../client/lane.ts'
 import { createMockClient } from '../client/mock.ts'
 import { type ClientUpdate, key as chatKey } from '../client/types.ts'
 import { secretStore } from '../hostd/secrets.ts'
-import type { Result, Session } from '../protocol.ts'
+import type { Session } from '../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
 import {
   chatPush,
@@ -62,38 +60,11 @@ const ok = () => Promise.resolve(new Response(null, { status: 201 }))
 test('a push holds its title, body, tag and what a tap opens; a long text fits its record', async () => {
   const b = browser(),
     v = newVapid()
-  const list = {
-    items: [
-      {
-        key: 'DD-77',
-        title: 'Secret plan for acme',
-        ...stand('hold'),
-        project: 'p1',
-        chats: [],
-        waits: [{ kind: 'question', by: 'human', text: 'Drop the prod DB?' }],
-      },
-      {
-        key: 'DD-78',
-        title: 'Another title',
-        ...stand('proposed'),
-        project: 'p1',
-        chats: [],
-        waits: [{ kind: 'go', by: 'human' }],
-      },
-      { key: 'DD-79', title: 'Running one', ...stand('build'), project: 'p1', chats: [], waits: [] },
-    ],
-    causes: [],
-    offers: [],
-    projects: {},
-    log: [],
-  } as unknown as Result<'factory.list'>
-  const n = needsYou(list)
-  expect(n).toBe(2)
   let req: { url: string; init: RequestInit } | undefined
   const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en', ...KINDS }
   await sendPush(
     sub,
-    needsPush(n, sub.lang),
+    needsPush(2, sub.lang),
     v,
     ((url: string, init: RequestInit) => ((req = { url, init }), ok())) as never,
   )

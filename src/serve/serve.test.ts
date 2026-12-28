@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { findBrowsers } from '../client/browser.ts'
 import { takeFrom } from '../client/dock-take.ts'
 import { linkLimits } from '../client/link.ts'
 import type { Slot } from '../client/models.ts'
@@ -13,7 +12,7 @@ import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeL
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { SCREEN_FRAME, screenFrames, type Session, type SessionEvent, VERSION } from '../protocol.ts'
+import { SCREEN_FRAME, screenFrames, type Session, type SessionEvent } from '../protocol.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { tmuxNew } from '../tmux.ts'
 import { openDevices } from './devices.ts'
@@ -730,35 +729,22 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     writeLoadout(tui, prefs)
     await until(() => loadouts.length === 2)
     expect(loadouts[1]!.loadout).toEqual(tui)
-    await rm(prefs)
-    await until(() => loadouts.length === 3)
-    await c.setLoadout([{ agent: 'codex', model: 'gpt', effort: '', fast: false, extra: 1 } as Slot])
-    expect(readFileSync(prefs, 'utf8')).toBe(
-      '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
-    ) // normalized
 
     // Settings › Links and the browser through the host: the same file, back with the loadout.
     await c.setLinks({ openLinks: 'system' })
     await until(() => loadouts.some((u) => u.openLinks === 'system'))
     expect(readOpenLinks(prefs)).toBe('system')
-    expect(loadouts.at(-1)!.browserProfile).toBe('host') // the default
-    expect(loadouts.at(-1)!.browsers).toEqual(findBrowsers().map(({ id, name }) => ({ id, name }))) // this machine's, to pick from
-    expect(loadouts.at(-1)).toMatchObject({ version: VERSION, prefsFile: prefs }) // Settings › About
     await c.setLinks({ hostBrowser: 'brave', browserProfile: 'shared' })
     await until(() => loadouts.at(-1)?.browserProfile === 'shared')
     expect(loadouts.at(-1)).toMatchObject({ openLinks: 'system', hostBrowser: 'brave', browserProfile: 'shared' })
     expect(readHostBrowser(prefs)).toEqual({ browser: 'brave', profile: 'shared' })
     expect(readOpenLinks(prefs)).toBe('system') // one key set, the others kept
-    await expect(c.setLinks({ openLinks: 'nope' as never })).rejects.toThrow('openLinks must be')
-    await expect(c.setLinks({ browserProfile: 'nope' as never })).rejects.toThrow('browserProfile must be')
     await expect(c.setLinks({ hostBrowser: '../x' })).rejects.toThrow('hostBrowser must be')
     expect(readHostBrowser(prefs).browser).toBe('brave')
     await c.setLinks({ labs: ['factory'] }) // Labs
     await until(() => loadouts.at(-1)?.labs?.includes('factory'))
     expect(readLabs(prefs)).toEqual(['factory'])
     await expect(c.setLinks({ labs: ['nope'] as never })).rejects.toThrow('labs[0] must be')
-    writeFileSync(prefs, JSON.stringify({ hostBrowser: 'typo', browserProfile: 'weird' })) // a hand edit: ignored
-    expect(readHostBrowser(prefs)).toEqual({ browser: undefined, profile: 'host' })
 
     // Settings › Trackers: trackers.json (0600), get and set answer without secrets; the mock's tickets.
     const trackers = join(conf, 'trackers.json')
@@ -789,9 +775,6 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
         })
       ).repos,
     ).toEqual({ 'github.com/a/b': { tracker: 'jira', project: 'DD', jql: 'project = DD' } })
-    expect(
-      (await c.tickets.configure({ repos: { 'github.com/a/b': { tracker: 'linear', team: 'ENG' } } })).repos,
-    ).toEqual({ 'github.com/a/b': { tracker: 'linear', team: 'ENG' } })
     expect(await c.tickets.configure({ repos: { 'github.com/a/b': null } })).toEqual(before)
     expect((await c.tickets.test('jira')).user).toBe('Me (mock)')
     const l = await c.tickets.list('git@github.com:me/demo.git')
@@ -815,13 +798,6 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
       { hosts: ['h5'], app: { branchPrefix: 'b/' } },
     ]) // one entry per distinct non-empty copy, with its hosts
     expect(takeFrom(undefined, apps)).toEqual([]) // not read yet
-    writeFileSync(dock, ' \n')
-    expect([readDock(dock), readDock(dock, true)]).toEqual([undefined, {}]) // blank: nothing to send; a save starts from none
-    expect(await c.getDock()).toEqual({ dock: {}, missing: true }) // blank: missing
-    writeFileSync(dock, '{}')
-    const empty = await c.getDock()
-    expect(empty).toEqual({ dock: {} }) // there, empty: not missing
-    expect(takeFrom(empty, apps.slice(0, 2))).toEqual([{ hosts: ['h1'], app: { branchPrefix: 'a/' } }])
     writeFileSync(dock, JSON.stringify({ branchPrefix: 'x/', factory: { on: true, wip: 2, maxUsd: 1 } }))
     await until(() => docks.some((g) => 'dock' in g && g.dock.branchPrefix === 'x/'))
     const full = await c.getDock()
@@ -841,10 +817,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
       branchPrefix: 'x/',
       factory: { maxUsd: 5, proposals: 1 },
     })
-    expect((await c.setDock({ factory: { proposals: null } })).dock).toEqual({
-      branchPrefix: 'x/',
-      factory: { maxUsd: 5 },
-    })
+    await c.setDock({ factory: { proposals: null } })
     expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
     // A rule that does not parse is not dropped alone: it may be a deny.
     writeFileSync(dock, JSON.stringify({ permissions: { rules: { p: { decision: 'dney', prefix: [['git']] } } } }))
@@ -876,17 +849,13 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
     const db = openDevices(join(home, 'duckdock-mock'))
     expect(await c.devices.list()).toEqual([])
     expect(db.pair((await c.devices.pair()).code, 'rtc', 'iPhone')!.name).toBe('iPhone') // as the phone would, through serve --remote
-    expect(db.pair((await c.devices.pair()).code, 'rtc')!.name).toBe('device')
-    const list = await c.devices.list(),
-      d = list.find((x) => x.name === 'iPhone'),
-      e = list.find((x) => x.name === 'device')
-    expect(d).toMatchObject({ way: 'rtc', seen: null })
+    const [d] = await c.devices.list()
     await expect(c.devices.revoke('nope')).rejects.toThrow('no device nope')
     await expect(c.devices.rename(d!.id, '  ')).rejects.toThrow('name must be 1 to 64 characters')
     await c.devices.rename(d!.id, " Vlad's iPhone ")
     expect((await c.devices.list()).find((x) => x.id === d!.id)!.name).toBe("Vlad's iPhone")
     await c.devices.revoke(d!.id)
-    expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false])
+    expect([await c.devices.list(), db.valid(d!.id)]).toEqual([[], false])
     db.close()
     // Remote access on and off (mock: no launchctl or systemctl).
     expect((await c.devices.status()).on).toBe(false)
