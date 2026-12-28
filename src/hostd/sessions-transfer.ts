@@ -52,7 +52,7 @@ import { sessionOptsOf } from './settings-layers.ts'
 
 // A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {
-  const { db, home, settings, blobs, must, redact, broadcast } = cx
+  const { db, home, settings, blobs, helpers, must, redact, broadcast } = cx
   const forkTitle = (title: string) => (title.endsWith(' · fork') ? title : `${title} · fork`)
   // A fork's chat id gets the events up to its cut, then its forked event. A message unresolved at the cut stays the
   // source's to resolve: the copy is closed, never a second chance.
@@ -730,14 +730,23 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
       const { handoffFrom: _, limit: _limit, ...opts } = db.sessionOpts(src.id)
       if (p.sub && !opts.box?.sandbox) delete opts.box // it only reads: a sandbox alone runs its commands
+      // The copy works in the helper's name too, while it is here, and may do no more to its memory than the source.
+      if (opts.helper && !helpers.has(opts.helper)) delete opts.helper
+      const memory = opts.helper && opts.memory && { ...opts.memory, ...(p.sub && { read: true as const }) }
       // A subchat: untitled, so its first message names it; read-only, out of plan mode (read-only covers it).
       const make = (workspace: WorkspaceId) =>
         mods().api.create(
           { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !p.sub && !!opts.plan },
           check,
           p.sub
-            ? { handoffFrom: src.id, parent: src.id, readOnly: true, ...(p.ask && { aside: true }) }
-            : { handoffFrom: src.id, title: forkTitle(src.title), factory: opts.factory, factoryKey: opts.factoryKey },
+            ? { handoffFrom: src.id, parent: src.id, readOnly: true, memory, ...(p.ask && { aside: true }) }
+            : {
+                handoffFrom: src.id,
+                title: forkTitle(src.title),
+                factory: opts.factory,
+                factoryKey: opts.factoryKey,
+                memory,
+              },
         )
       let s: Session
       if (!p.newWorkspace) s = await make(src.workspace.id)
@@ -757,6 +766,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         at: p.seq,
         ...writerAt(db.events(src.id, 0), p.seq, { agent: src.agent, model: src.model }),
       })
+      db.looked(s.id, db.lastEvent(s.id, 'forked')!.seq) // the look back at the source covers what was copied
       if (!p.sub) mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent }) // a subchat leaves its parent's log alone
       if (p.ask)
         try {

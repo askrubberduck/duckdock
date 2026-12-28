@@ -17,7 +17,17 @@ import type {
   Workspace,
   HostTerm,
 } from '../../protocol.ts'
-import { builderOf, HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } from '../../protocol.ts'
+import {
+  builderOf,
+  type Helper,
+  type HelperId,
+  HostError,
+  hubPlaced,
+  inHubEpoch,
+  needOf,
+  ONCE,
+  ONCE_MS,
+} from '../../protocol.ts'
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
@@ -93,6 +103,7 @@ export type Ctx = Deps & {
     done(): void
   }
   blobHold(buf: Buffer): string
+  helperAt(host: string, id: HelperId, project: ProjectId): Helper // helpers.ts
   syncFolders(center: string): void // after its groups changed
 }
 export type Seed = ReturnType<typeof seedHosts>
@@ -198,8 +209,20 @@ export function createMockClient(
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
   const automations = createAutomations(deps, mods)
+  const { handlers: helperApi, helperAt } = createHelpers(deps)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods, demo)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
+  const helpers: Omit<Ctx, keyof Deps> = {
+    ...s,
+    ...f,
+    ...h,
+    ...w,
+    hubAsk,
+    hubDrop,
+    hubMembers,
+    joinedTo,
+    kitsMoveDir,
+    helperAt,
+  }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = {
     ...host,
@@ -210,7 +233,7 @@ export function createMockClient(
     ...kits,
     ...automations,
     ...createBots(deps),
-    ...createHelpers(deps),
+    ...helperApi,
     ...createNotes(demo ? seedNotes() : undefined),
   }
 

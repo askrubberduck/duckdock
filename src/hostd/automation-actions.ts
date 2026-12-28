@@ -20,6 +20,7 @@ import { type Forge, forgeOf } from './automation-forge.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts'
 import type { Db } from './db.ts'
 import { head } from './git.ts'
+import type { createHelpers } from './helpers.ts'
 import { limits } from './limits.ts'
 import { namedRun, runSteps, stepsBy } from './scripts.ts'
 import type { InBox } from './sessions-box.ts'
@@ -61,6 +62,7 @@ export type ActionDeps = {
   checkModel: Check
   machine: () => MachineId // this host's
   fileTicket: (project: ProjectId, title: string, body: string) => Promise<string> // its key
+  helper: ReturnType<typeof createHelpers>['free']
   enqueue: (project: ProjectId, key: string) => Promise<unknown> // the factory line, by the human's go
 }
 // The act returned: how the run ended, or the chat whose turn ends it; null: hostd winds down.
@@ -148,15 +150,20 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // word counts.
   async function chat(
     a: Automation,
-    { kind: _, reply: __, host: _h, sandbox: _s, ...opts }: Extract<Automation['action'], { kind: 'chat' }>,
+    { kind: _, reply: __, host: _h, sandbox: _s, helper: by, ...own }: Extract<Automation['action'], { kind: 'chat' }>,
     p: Project,
     r: AutomationRun,
   ): Promise<End> {
+    const helper = by ? o.helper(by, p.id) : undefined
+    if (typeof helper === 'string') throw new Skip(helper)
+    const { prompt: task, plan } = own,
+      { agent, model, effort, fast, permission } = helper ?? own,
+      opts = helper ? { agent, model, effort, fast, permission, helper: helper.id } : own
     const box = boxOf(a.action, o.machine())
     await sessions.boxReach(box)
     const event = forgeOf(a)?.event,
       pr = r.item?.pr && event !== 'pr-merged' ? await forge.head(p, r.item.id, r.item.pr, r.id) : undefined,
-      prompt = withEvent(opts.prompt, a, r)
+      prompt = withEvent(task, a, r)
     const on = r.item && event === 'pr-pushed' ? await goOn(prompt, r, pr) : null
     if (on) return on
     const fresh = { project: p.id, mode: 'worktree', label: a.name } as const
@@ -168,11 +175,16 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     store.set(r.id, { workspace: w.id }) // now: its setup may fail before the chat is made (ownsWorkspace)
     try {
       if (p.git) await begins(r, w.dir)
-      const s = await sessions.create({ ...opts, box, prompt, plan: !!opts.plan, workspace: w.id }, o.checkModel, {
+      const s = await sessions.create({ ...opts, box, prompt, plan: !!plan, workspace: w.id }, o.checkModel, {
         title: r.source === 'bot' ? titleOf(r.text ?? a.name) : r.item ? `${a.name} · ${itemRef(r.item)}` : a.name,
         automation: true,
         // what an issue or a PR says is someone else's: it leaves no note behind
-        ...(a.memory && { memory: { automation: a.id, ...(event && { read: true as const }) } }),
+        ...((helper || a.memory) && {
+          memory: {
+            owner: helper ? { kind: 'helper', id: helper.id } : { kind: 'automation', id: a.id },
+            ...(event && { read: true as const }),
+          },
+        }),
       })
       return { chat: { session: s.id, workspace: w.id } }
     } catch (e) {
@@ -201,6 +213,9 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
         if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
         if (!sessions.free(session)) throw new Skip('waits')
         await begins(r, s.workspace.dir)
+        // what an issue or a PR says is someone else's: from here on the chat changes no memory
+        const opts = db.sessionOpts(session)
+        if (forgeOf(a) && opts.memory) db.setSessionOpts(session, { ...opts, memory: { ...opts.memory, read: true } })
         await sessions.send(
           { session, text: withEvent(text, a, r), rid: ridOf(r) },
           { queue: true, calm: true, unasked: true },

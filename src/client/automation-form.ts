@@ -212,7 +212,8 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
   const { to, sandbox } = boxOf(f),
     box = { ...(typeof to === 'object' && { host: to }), ...(sandbox && { sandbox }) }
   const { agent, model, effort, fast } = f.slot,
-    options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options
+    options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options,
+    helper = was?.action.kind === 'chat' && was.action.helper
   const a = {
     id: f.id,
     on: f.on,
@@ -223,7 +224,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         ? f.repos.map((origin) => ({ kind: 'repo', origin }))
         : [place === 'folder' ? { kind: 'folder', path: f.folder.trim() } : { kind: 'own' }],
     ...(check && { check }),
-    ...(f.act === 'chat' && f.memory && { memory: true }),
+    ...(f.act === 'chat' && f.memory && !helper && { memory: true }),
     action:
       f.act === 'chat'
         ? {
@@ -237,6 +238,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
             ...(effort && { effort }),
             ...(fast && { fast }),
             ...(options && { options }),
+            ...(helper && { helper }),
             ...box,
           }
         : f.act === 'send'

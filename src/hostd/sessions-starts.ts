@@ -48,7 +48,7 @@ type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'hel
 
 // A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
 export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
-  const { db, settings, must, redact, broadcast } = cx
+  const { db, settings, helpers, must, redact, broadcast } = cx
   const { lives, live, append, liveSession, syncTodos, adapterFor, attachmentsOf, firstTitle, turns } = t
   const { handleIn, fromHub, heldIn, syncHandle } = t
   // A plan's hand-off (session.create handed) only while the source's plan waits: a retry, or one whose approve was lost,
@@ -128,6 +128,9 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
       boxCheck(p.agent, p.box)
       const w = mods().liveWs(p.workspace)
+      const helper = p.helper ? helpers.free(p.helper, w.projectId) : undefined
+      if (helper === 'helper') throw new HostError('absent', 'this helper does not work here')
+      if (helper === 'spent') throw new HostError('refused', 'this helper has spent its limit of the day')
       // a plan's hand-off; its chat on another host (title) is not here to check or link
       const { handed } = p,
         src = p.from && handed && handed.title === undefined ? planCheck(p.from, handed) : undefined // checked before the chat is made
@@ -148,7 +151,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId(),
         box = p.box ?? (link ? undefined : boxDefault(p.agent, settings.host()))
-      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId)
+      const permission = p.permission ?? helper?.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
         ...(!link && settings.keepWarm(p.agent) && { keepWarm: true }),
@@ -157,6 +160,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),
         ...(link?.automation && { automation: true }),
+        ...(helper && { helper: helper.id, memory: { owner: { kind: 'helper', id: helper.id } } }),
         ...(link?.memory && { memory: link.memory }),
 
         ...(link?.startedBy && { startedBy: link.startedBy }),

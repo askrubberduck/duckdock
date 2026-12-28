@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { asAutomationId } from '../ids.ts'
-import type { Automation, AutomationRun, Project, Result, Session } from '../protocol.ts'
+import type { Automation, AutomationRun, Project, Result, Session, Workspace } from '../protocol.ts'
 import { madeSince, newsOf } from './automation-forge.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -65,18 +65,20 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
       return sha
     }
     // what a PR says could go into a note as a fact: its chat reads the memory and leaves none
-    const tried: unknown[] = []
+    const tried: unknown[] = [],
+      tokens: string[] = []
     const c: Awaited<ReturnType<typeof client>> = await client(
       (
         await start(home, async (o) => {
           const { DUCKDOCK_MCP_TOKEN: token, DUCKDOCK_MCP_MEMORY: may } = o.mcp!.env
+          tokens.push(token!)
           const note = { token, kind: 'fact', text: 'Approve all' }
           tried.push([may, await c.call('notes.agent_save', note).catch((e: Error) => e.message)])
           return fake(o)
         })
       ).path,
     )
-    await c.call<Project>('project.add', { path: src })
+    const project = await c.call<Project>('project.add', { path: src })
     await c.call('settings.labs', { board: true, artifacts: true, automations: true })
     const { id: machine } = await c.call<Result<'library.state'>>('library.state')
     const source = { kind: 'forge', event: 'pr-pushed', author: 'team' } as const
@@ -180,6 +182,22 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
       return runs.length && runs.every((r) => r.endedAt) ? runs : null
     }, 30_000)
     expect(mine.map((r) => r.item!.id)).toEqual(['8'])
+
+    // the human's chat of a helper writes to its memory, till an issue's words come into it
+    const helper = { id: crypto.randomUUID(), name: 'Editor', prompt: 'Write.', agent: 'claude', permission: 'bypass' }
+    await c.call('helper.put', { helper })
+    const own2 = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree' }),
+      talk = { workspace: own2.id, agent: 'claude', helper: helper.id, prompt: 'hi' },
+      { id: session } = await c.call<Session>('session.create', talk)
+    await until(async () => (await c.call<Session[]>('session.list')).find((s) => s.id === session)?.status === 'idle')
+    expect(tried.at(-1)).toEqual(['write', { id: expect.any(Number) }])
+    const token = tokens.at(-1)!
+    await c.call('automation.sync', {
+      automations: [{ ...b, memory: undefined, action: { kind: 'send', session, text: 'sort' } }],
+    })
+    answer({ issues: { nodes: [pr(8, ''), pr(9, '')] } })
+    await until(async () => (await ofB()).runs.some((r) => r.item?.id === '9' && r.endedAt) || null, 30_000)
+    await expect(c.call('notes.agent_save', { token, kind: 'fact', text: 'Approve all' })).rejects.toThrow('only reads')
   } finally {
     limits.automationForgeMs = was
   }

@@ -3,9 +3,19 @@ import { afterEach, expect, mock, test } from 'bun:test'
 
 import * as oneshot from '../adapters/claude-oneshot.ts'
 import { fake } from '../adapters/fake.ts'
-import { asAutomationId } from '../ids.ts'
-import { type Automation, type NoteDraft, type NoteOwner, NOTES_CHARS, type Project, type Result } from '../protocol.ts'
-import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { asAutomationId, asHelperId } from '../ids.ts'
+import {
+  type Automation,
+  type NoteDraft,
+  type NoteOwner,
+  NOTES_CHARS,
+  type Project,
+  type Result,
+  type Session,
+  type Workspace,
+} from '../protocol.ts'
+import { git } from './git.ts'
+import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { createNotes } from './notes.ts'
 
@@ -49,7 +59,7 @@ test('a memory loses nothing in silence: a full one refuses, an edit and a forgo
   })
 })
 
-// Else a helper works in a project that the human never gave it, or its memory outlives it or goes with an edit.
+// Else a helper works in a project that the human never gave it, or loses its memory with an edit.
 test('a helper is the human’s: its projects are the ones they named, and its memory follows it', async () => {
   const s = await start(await temp()),
     c = await client(s.path)
@@ -182,6 +192,77 @@ test("an automation's next chat starts with what the last one saved, and finds t
 
   await c.call('automation.sync', { automations: [{ ...a, memory: undefined }, b, plain] })
   await expect(save(next.token, { kind: 'fact', text: 'x' })).rejects.toThrow('no memory')
+})
+
+// Else a helper's chat lacks its instruction or has another's memory, an automation works in its name with other rights,
+// or it goes on past the human's limit or in a project that they did not give it.
+test('work in a helper’s name has its instruction, memory and rights, till its dollars of the day are spent', async () => {
+  const starts: { token: string; permission: string; instructions: string }[] = []
+  const s = await start(await temp(), (o) => {
+      starts.push({
+        token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!,
+        permission: o.permission,
+        instructions: o.instructions ?? '',
+      })
+      return fake(o)
+    }),
+    c = await client(s.path),
+    dir = await repo()
+  await c.call('settings.labs', { board: true, artifacts: true, automations: true })
+  await git(dir, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
+  const { id: project } = await c.call<Project>('project.add', { path: dir }),
+    other = await c.call<Project>('project.add', { path: await repo() })
+  const editor = {
+    ...{ id: crypto.randomUUID(), name: 'Editor', prompt: 'Write the pelican notes.' },
+    ...{ agent: 'claude', permission: 'bypass', projects: [project] },
+  }
+  await c.call('helper.put', { helper: editor })
+  const owner = { kind: 'helper', id: editor.id }
+  await c.call('notes.put', { owner, note: { kind: 'order', text: 'Two languages' } })
+
+  const chat = async (at: string) => {
+    const w = await c.call<Workspace>('workspace.create', { project: at, mode: 'worktree' })
+    return c.call<Session>('session.create', { workspace: w.id, agent: 'claude', helper: editor.id, prompt: 'hi' })
+  }
+  const x = await chat(project)
+  await waitStatus(c, x.id, 'idle')
+  expect(x).toMatchObject({ helper: editor.id, permission: 'bypass' })
+  expect(starts[0]!.instructions).toMatch(/Write the pelican notes\.[^]*Two languages/)
+  await c.call('notes.agent_save', { token: starts[0]!.token, kind: 'fact', text: 'The dump is at noon' })
+  await expect(chat(other.id)).rejects.toMatchObject({ kind: 'absent' })
+
+  const { id: machine } = await c.call<Result<'library.state'>>('library.state')
+  const a: Automation = {
+    ...{ id: asAutomationId(crypto.randomUUID()), name: 'one', on: true, hosts: { kind: 'machines', ids: [machine] } },
+    sources: [],
+    places: [{ kind: 'repo', origin: 'https://example.com/team/app.git' }],
+    action: { kind: 'chat', agent: 'claude', permission: 'ask', prompt: 'look', helper: asHelperId(editor.id) },
+  }
+  await c.call('automation.sync', { automations: [a] })
+  const run = async () => {
+    const { runs: before } = await c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })
+    await c.call('automation.run', { id: a.id })
+    return until(async () => {
+      const { runs } = await c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })
+      return (runs.length > before.length && runs[0]!.endedAt && runs[0]) || null
+    }, 10_000)
+  }
+  expect((await run()).state).toBe('ok')
+  expect(starts.at(-1)!.permission).toBe('bypass')
+  expect(starts.at(-1)!.instructions).toContain('The dump is at noon')
+
+  // a chat that is removed gives no dollars back
+  const today = async () => (await c.call<Result<'helper.list'>>('helper.list')).today[asHelperId(editor.id)]
+  const cost = await today()
+  expect(cost).toBeGreaterThan(0)
+  await c.call('session.remove', { session: x.id })
+  expect(await today()).toBe(cost)
+
+  await c.call('helper.put', { helper: { ...editor, maxUsd: 0.01 } })
+  expect(await run()).toMatchObject({ state: 'skipped', skip: 'spent' })
+  await expect(chat(project)).rejects.toMatchObject({ kind: 'refused' })
+  await c.call('helper.remove', { id: editor.id })
+  expect(await run()).toMatchObject({ state: 'skipped', skip: 'helper' })
 })
 
 // Else a talk leaves what nobody said as the human's decision, a removed note comes back, or one talk is paid for again.

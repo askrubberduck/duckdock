@@ -404,6 +404,9 @@ export const ticketActs = z.discriminatedUnion(
   { error: (i) => `: unknown ticket act ${String((i.input as { op?: unknown } | undefined)?.op)}` },
 )
 export type TicketAct = z.infer<typeof ticketActs>
+// A uuid that the client mints, so that a repeated put makes no second one.
+export const helperId = rule<string>('a helper id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'HelperId'>()
+export type HelperId = z.infer<typeof helperId>
 export const id = { id: projectId },
   ws = { id: workspaceId },
   session = { session: sessionId },

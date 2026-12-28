@@ -579,14 +579,14 @@ const TOOLS = [
     text: (r) =>
       `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Automations.`,
   }),
-  // Only in a chat of an automation with a memory (DUCKDOCK_MCP_MEMORY).
+  // Only in a chat with a memory, an automation's or a helper's (DUCKDOCK_MCP_MEMORY).
   tool({
     name: 'memory_save',
     for: 'chat',
     memory: 'write',
     method: 'notes.agent_save',
     description:
-      "Save a note that this automation's later chats read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
+      "Save a note that later chats of this automation or helper read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
     args: PARAMS['notes.agent_save'].omit(noToken),
     send: withToken,
     text: (r) => `Saved as note #${r.id}.`,
@@ -606,7 +606,7 @@ const TOOLS = [
     for: 'chat',
     memory: 'read',
     method: 'notes.agent_find',
-    description: "Search the messages of this automation's own chats, this one too. It sees no other chat.",
+    description: 'Search the messages of the chats of this automation or helper, this one too. It sees no other chat.',
     args: PARAMS['notes.agent_find'].omit(noToken),
     send: withToken,
     text: (r) =>

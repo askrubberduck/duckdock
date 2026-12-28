@@ -2,8 +2,7 @@
 import { z } from 'zod'
 
 import { automationId } from './params-automation-schema.ts'
-import { P, chars, projectId, token } from './params-base-schema.ts'
-import { helperId } from './params-helper-schema.ts'
+import { P, chars, helperId, projectId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { NOTE_CHARS, NOTE_KINDS } from './protocol/notes.ts'
 import { bool, intRange } from './settings-schema.ts'

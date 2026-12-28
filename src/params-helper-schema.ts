@@ -2,15 +2,11 @@
 // RPC params of the helper domain (params-schema.ts PARAMS).
 import { z } from 'zod'
 
-import { P, chars, chatAgent, overZero, permission, projectId } from './params-base-schema.ts'
+import { P, chars, chatAgent, helperId, overZero, permission, projectId } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { FOREMAN_KINDS } from './protocol/factory-foreman.ts'
 import { HELPER_CHARS } from './protocol/helper.ts'
-import { bool, isStr, rule, str } from './settings-schema.ts'
-
-// A uuid that the client mints, so that a repeated put makes no second one.
-export const helperId = rule<string>('a helper id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'HelperId'>()
-export type HelperId = z.infer<typeof helperId>
+import { bool, str } from './settings-schema.ts'
 
 export const helper = z.strictObject(
   {

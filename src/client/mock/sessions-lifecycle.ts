@@ -93,6 +93,7 @@ export function createLifecycle(
       const w = ws(host, p.workspace)
       notArchived(w)
       ofTask(w)
+      const helper = p.helper && mods().helperAt(host, p.helper, w.projectId)
       // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, a decided one's
       // (again) linked unchecked, one from another host (title) neither checked nor linked
       const { handed } = p
@@ -124,7 +125,8 @@ export function createLifecycle(
           && planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
       )
         s.plan = true
-      s.permission = p.permission ?? permOf(host, p.agent, w.projectId)
+      if (helper) s.helper = helper.id
+      s.permission = p.permission ?? helper?.permission ?? permOf(host, p.agent, w.projectId)
       if (src) s.handoffFrom = src.id
       // hostd's: the agent's setting, for a chat the human starts (a fork's, a review's or a copy's has none)
       if (keepWarmDefault(p.agent, mods().hostOf(host))) s.keepWarm = true
@@ -184,6 +186,7 @@ export function createLifecycle(
         effort: src.effort,
         fast: src.fast,
         box: (!p.sub || src.box?.sandbox) && src.box ? src.box : {},
+        ...(cx.call(host, 'helper.list', {}).helpers.some((x) => x.id === src.helper) && { helper: src.helper }),
         ...(p.sub && { plan: false }),
       })
       if (p.sub) Object.assign(s, { parent: src.id, readOnly: true, ...(p.ask && { aside: true }) })

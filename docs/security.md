@@ -283,7 +283,13 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   foreman or in an act on a task.
 - A helper is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
-  the archive on another host brings the helpers too. Nothing runs in its name yet.
+  the archive on another host brings the helpers too.
+- A chat of yours or an automation can work in a helper's name. It then has the helper's instruction and memory. An
+  automation takes the helper's agent, model and permission too, not its own. An agent cannot start a chat in a helper's
+  name. A paired device can, as it can start any chat, and the agent of that chat can save notes.
+- A helper starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
+  goes on is not stopped. The chats that its agent starts count too. A chat that a forge's event started, or was sent to,
+  only reads the helper's memory.
 - Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.

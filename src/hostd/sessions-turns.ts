@@ -45,6 +45,7 @@ import {
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
 import { BOT_RID, isRunRid } from './automation-chats.ts'
+import { chargeOf } from './factory-policy.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { git } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
@@ -698,6 +699,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       known || (accP ? { id: PENDING_ACCOUNT, agent, kind: 'other' } : unknown),
       rows,
     )
+    const payer = s.helper ?? (s.parent && db.sessionOpts(s.parent).helper)
+    if (payer) cx.helpers.paid(payer, chargeOf({ costUsd, usage: use }))
     // Keep warm: a completed turn's cache lasts an hour if any of it was written so, else five minutes; none after a
     // turn cut short (a stop, an exit, a usage limit)
     l.warm =

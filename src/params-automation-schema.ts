@@ -2,7 +2,7 @@
 // automation domain (params-schema.ts PARAMS). A new source or action is one more member of its union.
 import { z } from 'zod'
 
-import { MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
+import { helperId, MAX_SEND, P, agent, chars, filled, permission, rid, sessionId, token } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import {
   DUCK_EVENTS,
@@ -108,6 +108,8 @@ const action = z.discriminatedUnion(
       effort: str.optional(),
       fast: bool.optional(),
       options: z.record(z.string(), str, TABLE).optional(),
+      // The chat works in its name: with its instruction, memory, agent, model and permission, not those above.
+      helper: helperId.optional(),
       ...box,
     }),
     z.strictObject({ kind: z.literal('run'), exec, ...box }),
@@ -137,7 +139,13 @@ export const automation = z
     TABLE,
   )
   .refine((a) => !a.draft || !a.on, { error: 'a draft, which is off' })
-  .refine((a) => !a.memory || a.action.kind === 'chat', { error: 'a memory for an automation that starts a chat' })
+  .refine((a) => !a.memory || (a.action.kind === 'chat' && !a.action.helper), {
+    error: 'a memory for an automation that starts a chat in no helper’s name',
+  })
+  .refine(
+    ({ action: x, hosts: h }) => x.kind !== 'chat' || !x.helper || (h.kind === 'machines' && h.ids.length === 1),
+    { error: 'one host for a helper: it is on that host alone' },
+  )
   .refine(
     (a) => {
       const execs = [a.check, a.action.kind === 'run' ? a.action.exec : undefined].filter((x) => !!x)

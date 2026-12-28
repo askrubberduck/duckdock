@@ -124,8 +124,9 @@ export const RUN_RAN = ['ok', 'error', 'unknown'] as const satisfies readonly Ru
 // Why a run was skipped. overlap: the place's last one still runs or waits for the human (an event's: RUN_QUEUE of
 // them do); nothing: the check found no work; waits: a message now would answer for the human, or give up the wait for
 // its agent's limit; place: this host has no such repository, folder or chat; hold: hostd started with the human's hold;
+// helper: the helper is gone or does not work in the project; spent: its dollars of the day are.
 // gone, off: the automation left this host, or was turned off (the Labs too), while the run was queued.
-export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off'
+export type RunSkip = 'overlap' | 'waits' | 'nothing' | 'place' | 'hold' | 'gone' | 'off' | 'helper' | 'spent'
 export type AutomationRun = AutomationEvent & {
   id: number // grows: a newer run's is greater
   automation: AutomationId

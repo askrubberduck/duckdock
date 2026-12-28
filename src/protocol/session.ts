@@ -1,4 +1,5 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
+import type { HelperId } from '../params-base-schema.ts'
 import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
@@ -762,6 +763,8 @@ export interface Session {
   // hostd renews its prompt cache while it waits (AGENT_TRAITS keepWarm only): session.create from the agent's setting,
   // session.configure keepWarm.
   keepWarm?: true
+  // It works in this helper's name (hostd/helpers.ts); a helper that is not on the host any more has no part in it.
+  helper?: HelperId
   handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
   // A fork with no user event at all since its forked event: session.configure changes its agent as a new chat's (its
   // permission and title too). Any user event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.

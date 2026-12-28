@@ -30,6 +30,7 @@ import type {
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import type { Blobs } from './blob.ts'
 import type { ChatMemory, Db, ProjectRow, QueuedRow } from './db.ts'
+import type { createHelpers } from './helpers.ts'
 import type { MemoryOf } from './notes-agent.ts'
 import type { Scripts } from './scripts.ts'
 import { createArtifacts } from './sessions-artifacts.ts'
@@ -93,6 +94,7 @@ export type Deps = {
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
   memory: MemoryOf // the notes that a chat's agent has
+  helpers: Pick<ReturnType<typeof createHelpers>, 'has' | 'free' | 'brief' | 'paid'>
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -267,7 +269,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks' | 'memory'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks' | 'memory' | 'helpers'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -288,6 +290,7 @@ export function createSessions({
   boxes,
   boxPicks = () => [],
   memory = () => null,
+  helpers: theirs = { has: () => false, free: () => 'helper', brief: () => '', paid: () => {} },
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {
@@ -304,6 +307,7 @@ export function createSessions({
     boxes,
     boxPicks,
     memory,
+    helpers: theirs,
     done,
     down: false,
     broadcast: (m, p, clients) => {
@@ -372,8 +376,8 @@ export function createSessions({
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...bx }
-  const cx: Ctx = Object.assign(deps, helpers)
+  const apis: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...pr, ...f, ...d, ...p, ...b, ...refs, ...a, ...bx }
+  const cx: Ctx = Object.assign(deps, apis)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).
   for (const s of db.list()) {
