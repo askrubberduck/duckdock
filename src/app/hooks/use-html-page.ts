@@ -43,7 +43,7 @@ export function useHtmlPage(
   return {
     full,
     page: got?.page,
-    toggle: () => setOwn(!full),
+    toggle: () => (setOwn(!full), setGot(undefined)), // on again reads the files beside it anew
     browse: () =>
       void client
         .openHtml(host, ws, path)
