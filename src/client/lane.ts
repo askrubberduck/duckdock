@@ -46,7 +46,6 @@ import {
   type TodoItem,
   whyText,
   isReviewFail,
-  prNumber,
   placeOf,
   atGate,
   takesWip,
@@ -247,13 +246,8 @@ export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
   return q[j + (d < 0 ? -1 : 2)]?.key ?? null
 }
 
-// A log row's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number.
+// A log row's reason as a link (an https URL alone: a PR's, the tracker's).
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
-export const prOf = (reason: string | null) => {
-  const url = linkOf(reason),
-    n = prNumber(url)
-  return url && n ? { url, n: String(n) } : null
-}
 // The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
 const BACKLOG_N = 6 // its rows a client shows at most
 export const backlogOf = (tickets: Ticket[], items: FactoryItem[], n = BACKLOG_N) => {

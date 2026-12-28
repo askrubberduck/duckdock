@@ -53,4 +53,3 @@ export function useFactory(m: FactoryModel) {
 
   return { fac, met, toggleLine, resumeProviders }
 }
-export type Factory = ReturnType<typeof useFactory>

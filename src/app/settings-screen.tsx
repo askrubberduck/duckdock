@@ -37,8 +37,6 @@ export function ScreenPage({
   const s = useSave()
   const c = screenSettings(hs?.screen)
   const put = (p: { [K in keyof NonNullable<HostSettings['screen']>]?: unknown }) => s.go(() => setHost({ screen: p }))
-  // a hostd before 0.14.0 knows no screen
-  if (h.connected && st && !('chrome' in st.tools)) return <p className="muted">{t('screen.set.old')}</p>
   return (
     <>
       <Err

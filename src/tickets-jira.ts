@@ -90,7 +90,7 @@ export const adfOf = (text: string) => ({
 
 // Jira's default priorities on Ticket.priority's scale; another name is the middle one.
 const JIRA_PRIORITY: Record<string, number> = { Highest: 1, High: 2, Medium: 3, Low: 4, Lowest: 5 }
-export function jiraTicket(i: JiraIssue, site: string): Ticket {
+function jiraTicket(i: JiraIssue, site: string): Ticket {
   const f = i.fields ?? {}
   return {
     key: i.key,

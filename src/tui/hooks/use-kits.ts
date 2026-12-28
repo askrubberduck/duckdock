@@ -57,7 +57,7 @@ export function useKits({
     fresh: acts.fresh,
     moves: k.moves,
     stop: acts.stop,
-    review: (name: string) => call(src(), 'kit.review', { name, items: true }),
+    review: (name: string) => call(src(), 'kit.review', { name }),
     approve: acts.approve,
     rerun: acts.rerun,
     answer: acts.answer,

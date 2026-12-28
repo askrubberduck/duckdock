@@ -330,8 +330,6 @@ export function createMockClient(
         hosts.push({
           name,
           home: HOME(name),
-          switchAgent: true,
-          compactNote: true,
           connected: true,
           projects: [],
           workspaces: [],

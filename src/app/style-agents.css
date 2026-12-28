@@ -348,9 +348,3 @@ details.adv[open] > summary {
   width: 100%;
   text-align: left;
 }
-.task-line {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
-  gap: var(--sp-3);
-  align-items: center;
-}

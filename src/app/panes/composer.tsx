@@ -423,7 +423,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             fixed={cur.session.agent}
             value={chatSel(cur)}
             set={(m) => switchModel(cur, m)}
-            other={otherAgent(cur.host, cur.session)}
+            other={otherAgent(cur.session)}
             reread={rereadNote(cur.session)}
             editLoadout={() => settings('models')}
           />

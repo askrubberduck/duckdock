@@ -832,17 +832,12 @@ export const dockSettings = table({
 export type DockSettings = z.infer<typeof dockSettings>
 // dock.json as hostd takes it (settings.dock): a top-level key this build does not know (a newer client's) is left
 // out and named (knownDock), never a refusal of the rest. A known key's bad value still refuses.
-// repos' views: a client before 0.14.0 sends them; left out too.
-export const dockInput = dockSettings
-  .extend({ repos: z.record(z.string(), repoSettings.extend({ views: z.unknown().optional() }), TABLE).optional() })
-  .loose()
+export const dockInput = dockSettings.loose()
 export const knownDock = (d: z.infer<typeof dockInput>): { dock: DockSettings; unknown: string[] } => {
   const unknown = Object.keys(d).filter((k) => !Object.hasOwn(dockSettings.shape, k))
-  const { repos, ...dock } = d
+  const dock = { ...d }
   for (const k of unknown) delete dock[k]
-  if (!repos) return { dock, unknown }
-  const kept = Object.entries(repos).map(([k, { views: _, ...s }]) => [k, s])
-  return { dock: { ...dock, repos: Object.fromEntries(kept) }, unknown }
+  return { dock, unknown }
 }
 
 type Issue = { path: PropertyKey[]; message: string }

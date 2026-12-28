@@ -14,7 +14,6 @@ test('routeSend: each draft and state goes one way, or nowhere', () => {
     missing: false,
     plan: false,
     subchat: true,
-    compactNote: true,
   }
   const cases: [string, Partial<SendCtx>, ReturnType<typeof routeSend>][] = [
     ['hello', {}, 'send'],
@@ -29,7 +28,6 @@ test('routeSend: each draft and state goes one way, or nowhere', () => {
     ['/compact', {}, 'compact'],
     ['/compact', { plan: true }, 'compact'],
     ['/compact keep the schema', { plan: true }, 'compact'],
-    ['/compact keep the schema', { compactNote: false }, 'send'], // a hostd before 0.14.0 would drop the words
     ['/compact keep this', { more: true }, 'send'], // the file would be lost
     ['/compactor', {}, 'send'],
     ['looks wrong', { plan: true }, 'deny'],

@@ -816,7 +816,10 @@ describe("an auto chat's reviewer", () => {
       c = await client((await start(home, m.factory)).path)
     await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
     await c.call('settings.setHost', {
-      patch: { typesafe: { url: 'http://review.test/v1' }, permissions: { review: { model: { agent: 'typesafe' } } } },
+      patch: {
+        decision: { typesafe: { url: 'http://review.test/v1' } },
+        permissions: { review: { model: { agent: 'typesafe' } } },
+      },
     })
     const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
     await c.call('session.send', { session: s.id, text: 'go' })
@@ -870,7 +873,10 @@ describe("an auto chat's reviewer", () => {
       c = await client((await start(home, m.factory)).path)
     await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
     await c.call('settings.setHost', {
-      patch: { typesafe: { url: 'http://review.test/v1' }, permissions: { review: { model: { agent: 'typesafe' } } } },
+      patch: {
+        decision: { typesafe: { url: 'http://review.test/v1' } },
+        permissions: { review: { model: { agent: 'typesafe' } } },
+      },
     })
     const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
     await c.call('session.send', { session: s.id, text: 'go' })
@@ -893,7 +899,7 @@ describe("an auto chat's reviewer", () => {
     await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
     await c.call('settings.setHost', {
       patch: {
-        typesafe: { url: 'http://review.test/v1' },
+        decision: { typesafe: { url: 'http://review.test/v1' } },
         permissions: {
           review: { model: { agent: 'typesafe' } },
           rules: { push: { decision: 'ask', prefix: [['push']] } },

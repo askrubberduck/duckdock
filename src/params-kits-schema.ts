@@ -14,7 +14,6 @@ import {
   kitAgent,
   nonNeg,
   posInt,
-  groupsAsked,
   token,
   vaultPath,
 } from './params-base-schema.ts'
@@ -35,9 +34,9 @@ import {
 } from './settings-schema.ts'
 
 export const KIT_PARAMS = {
-  'kit.list': P({ groups: groupsAsked }),
+  'kit.list': P({}),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
-  'kit.review': P({ name: kitName, items: bool.optional() }), // items: a hostd before 0.14.0 asks for true
+  'kit.review': P({ name: kitName }),
   'kit.approve': P({ name: kitName, exec: sha256Hex }),
   'kit.put': P({
     token: str,
@@ -174,7 +173,7 @@ export const KIT_PARAMS = {
       (v) => isStr(v) && v.length <= 1000 && !/[\x00-\x1f\x7f]/.test(v),
     ),
   }),
-  'vault.list': P({ groups: groupsAsked }),
+  'vault.list': P({}),
   'vault.set': P({
     kind: oneOf(['secret', 'file']),
     name: str, // a secret's name, a file's path (~/…)

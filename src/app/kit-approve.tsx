@@ -75,10 +75,7 @@ export function KitApprove({
 }) {
   const [r, setR] = useState<KitReview>()
   const s = useSave()
-  useEffect(
-    () => void s.go(() => client.call(src(), 'kit.review', { name: kit.name, items: true }).then(setR)),
-    [kit.version],
-  )
+  useEffect(() => void s.go(() => client.call(src(), 'kit.review', { name: kit.name }).then(setR)), [kit.version])
   const from = r?.from ?? null
   return (
     <Dialog

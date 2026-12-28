@@ -295,7 +295,7 @@ test("the hub sends its members the shared settings it has: none keeps the membe
     expect(isKind(await mac((m) => m.call(method, p)).catch((e: Error) => e), 'hub')).toBe(true)
   expect((await there()).app).toEqual({ branchPrefix: 'mac/' })
 
-  await c.call('settings.labs', { board: true, artifacts: false, views: false })
+  await c.call('settings.labs', { board: true, artifacts: false })
   await c.call('settings.dock', {
     dock: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
   })
@@ -394,7 +394,7 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   await Bun.sleep(limits.hubLeaveMs * 10) // the hub's ticks and joins
   expect([shared('m7'), kept('m7'), await hubIn(homes.m7!)]).toEqual(['', true, undefined])
   expect((await info(c)).hub?.map((x) => x.name)).toEqual(['m7']) // a hub still: its library has its source
-  expect(JSON.stringify(await c.call('vault.list', { groups: true }))).toContain('TOK')
+  expect(JSON.stringify(await c.call('vault.list', {}))).toContain('TOK')
   m6.close()
   m7.close()
   await c.call('hub.set', { members: [], epoch: 2 })

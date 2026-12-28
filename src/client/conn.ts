@@ -12,7 +12,6 @@ import { lifetime } from '../lifetime.ts'
 import { lineBuffer, rpcLine } from '../lines.ts'
 import {
   ALIVE,
-  dockBefore014,
   type DockSettings,
   HostError,
   type HostInfo,
@@ -472,20 +471,14 @@ export function createClient(
       // a missing or unparseable file wipes nothing
       if (!d) log?.(`${name}: no readable dock.json: app settings not sent`)
       else
-        dockError = await rpc('settings.dock', { dock: d })
-          .catch((e: unknown) => {
-            const old = state.outdated === 'hostd' && dockBefore014(d)
-            if (!old) throw e
-            return rpc('settings.dock', { dock: old })
-          })
-          .then(
-            () => undefined,
-            (e: unknown) => {
-              log?.(`${name}: app settings not synced: ${(e as Error)?.message ?? e}`)
-              // it joined a hub meanwhile, and says so (member): the hub's to send
-              return isKind(e, 'hub') ? undefined : String((e as Error)?.message ?? e)
-            },
-          )
+        dockError = await rpc('settings.dock', { dock: d }).then(
+          () => undefined,
+          (e: unknown) => {
+            log?.(`${name}: app settings not synced: ${(e as Error)?.message ?? e}`)
+            // it joined a hub meanwhile, and says so (member): the hub's to send
+            return isKind(e, 'hub') ? undefined : String((e as Error)?.message ?? e)
+          },
+        )
       await labsSent
       if (hub && labsOk && !dockError) hubTook.write(name, sha, warned)
       waits(sha)
@@ -639,8 +632,6 @@ export function createClient(
           version: info!.version,
           home: info!.home,
           root: info!.root,
-          switchAgent: info!.switchAgent,
-          compactNote: info!.compactNote,
           ...(!treesNoted && { trees: info!.trees }),
           hub: info!.hub?.map((m) => m.name),
           ...(!memberNoted && { member: info!.member }),

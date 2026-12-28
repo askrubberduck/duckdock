@@ -6,8 +6,6 @@ import { t } from '../i18n/index.ts'
 import { type FactoryItem, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 
-export const pct = (x: number) => Math.round(x * 100)
-
 // The run's latest review, with its reviewer chat's agent and model.
 export const ItemVerdict = ({ v, by }: { v: NonNullable<FactoryItem['verdict']>; by?: Session }) => (
   <Verdict

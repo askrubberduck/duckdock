@@ -35,7 +35,7 @@ export type FolderEnds = {
 // host: the ssh alias, here, of a machine that this hostd calls itself. None: one that joins.
 export type PairEnd = Params<'folders.pipe'> & { host?: string }
 
-export const TOO_OLD = 'update duckdock there: its version cannot sync folders'
+const TOO_OLD = 'update duckdock there: its version cannot sync folders'
 
 export function createFolderLink<S>(
   o: FolderEnds & {

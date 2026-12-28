@@ -168,8 +168,7 @@ export const relayChat = z.object({
   handle: handle.optional(),
   agent: chatAgent,
   title: upTo(500),
-  // role: a 0.13 host's
-  kind: z.preprocess((k) => (k === 'role' ? 'reviewer' : k), z.enum(BOARD_CHAT_KINDS)),
+  kind: z.enum(BOARD_CHAT_KINDS),
   branch: upTo(300).optional(),
 })
 export type RelayChat = z.infer<typeof relayChat>
@@ -230,8 +229,6 @@ export const agentKit = typed(
 ).describe("The kit's name, as in its kit.toml")
 // The host groups a kit or a vault entry goes to ([] none): kit.assign, vault.set.
 export const groups = z.array(groupId, { error: 'a list of group ids' }).max(1000)
-// kit.list's, vault.list's: nothing reads it, but a hostd before 0.14.0 refuses a call without it.
-export const groupsAsked = z.literal(true, { error: 'true' }).optional()
 // group.put's: a value sets a name, null takes it out; the names as the shared env's (sharedEnvSchema)
 export const envPatch = z.record(z.string(), str.nullable(), { error: 'a table' }).superRefine((e, ctx) => {
   const r = sharedEnvSchema.safeParse(Object.fromEntries(Object.keys(e).map((k) => [k, ''])))

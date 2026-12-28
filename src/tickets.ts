@@ -33,8 +33,7 @@ import {
   type TicketView,
 } from './tickets-shared.ts'
 export * from './tickets-shared.ts'
-export { adfOf, adfToMd, jiraTicket } from './tickets-jira.ts'
-export { linearTicket } from './tickets-linear.ts'
+export { adfOf, adfToMd } from './tickets-jira.ts'
 
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (runOp)
 

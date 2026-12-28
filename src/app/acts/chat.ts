@@ -130,7 +130,7 @@ export function chatActs(deps: ChatDeps) {
     if (!s || deps.why(s)) return
     if (deps.composing) return deps.setSel(s)
     const r = deps.cur
-    if (!r || (s.agent !== r.session.agent && agentWaits(otherAgent(r.host, r.session)))) return // the menu says why
+    if (!r || (s.agent !== r.session.agent && agentWaits(otherAgent(r.session)))) return // the menu says why
     switchModel(r, s)
   }
   function cycleEffort() {
@@ -564,7 +564,6 @@ export function chatActs(deps: ChatDeps) {
       missing: deps.missing,
       plan: deps.thePlan !== undefined,
       subchat: canSubchat(r.session),
-      compactNote: !!r.host.compactNote,
     })
     const host = r.host.name,
       session = r.session.id

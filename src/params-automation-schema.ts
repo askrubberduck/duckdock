@@ -61,7 +61,6 @@ const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool
 const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
 export type Schedule = z.infer<typeof schedule>
 export type ForgeSource = z.infer<typeof forge>
-export type BotSource = z.infer<typeof bot>
 export type AutomationSource = z.infer<typeof source>
 
 // groups: none left once the last one is deleted, and then no host has it.

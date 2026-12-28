@@ -41,7 +41,6 @@ export {
   type DecisionRow,
   type AdviceRow,
   type RuledRow,
-  type Dispute,
   type Due,
   type ItemPatch,
   type ItemRow,

@@ -75,14 +75,6 @@ function mergeAt(a: unknown, b: unknown, at: string): unknown {
   return out
 }
 
-// A patch of the host's [typesafe] table: a client before 0.14.0 sends it to a host with no decision key. Taken as
-// [decision.typesafe] before the merge, so its nulls clear that table's keys.
-export const typesafeShim = (v: unknown): unknown => {
-  if (!isObj(v) || !('typesafe' in v)) return v
-  const { typesafe, ...r } = v
-  return { ...r, decision: { ...(isObj(r.decision) && r.decision), typesafe } }
-}
-
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
 // line: takes what is wrong with its factory line (parse), else that throws too.

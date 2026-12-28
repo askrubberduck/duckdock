@@ -449,7 +449,7 @@ test("built-in subagents, duckdock picks: an open start runs its task's model, b
   await r.c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'k' })
   await r.c.call('settings.setHost', {
     patch: {
-      typesafe: { url: 'http://route.test/v1' },
+      decision: { typesafe: { url: 'http://route.test/v1' } },
       factory: { decide: { model: { agent: 'typesafe' } } },
       tasks: {
         search: { models: [{ agent: 'claude', model: 'claude-haiku-5', effort: 'low' }] },

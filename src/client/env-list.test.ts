@@ -44,7 +44,7 @@ test("the shared list: the vault's secrets and the groups' variables; «Into all
   }
   const list = async () =>
     envList({
-      entries: (await c.call('local', 'vault.list', { groups: true })).entries,
+      entries: (await c.call('local', 'vault.list', {})).entries,
       groups: await c.call('local', 'group.list', {}),
       group: {},
       hosts: [],
@@ -199,9 +199,7 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   const K = 'CLAUDE_API_KEY'
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
   const shared = async () =>
-    (await c.call('local', 'vault.list', { groups: true })).entries.map(
-      (e) => `${e.name}:${e.groups.length ? 'all' : 'none'}`,
-    )
+    (await c.call('local', 'vault.list', {})).entries.map((e) => `${e.name}:${e.groups.length ? 'all' : 'none'}`)
   await saveKey(c.call, c.on, 'server-1', K, 'host-key', false)
   expect([await own(), await shared()]).toEqual([[K], []])
   await saveKey(c.call, c.on, 'server-1', K, 'all-key', true)
@@ -215,7 +213,7 @@ test("an agent key for all hosts goes to the vault; the host's own one goes once
   const { id: review } = await c.call('local', 'group.put', { name: 'Review' })
   await c.call('local', 'vault.set', { kind: 'secret', name: K, groups: [review] })
   await saveKey(c.call, c.on, 'server-1', K, 'all-2', true)
-  const groups = (await c.call('local', 'vault.list', { groups: true })).entries.find((e) => e.name === K)?.groups
+  const groups = (await c.call('local', 'vault.list', {})).entries.find((e) => e.name === K)?.groups
   expect(groups).toEqual([review])
 })
 
@@ -234,7 +232,7 @@ test("a key's wait for the shared copy keeps an own value saved after it, and on
   const on = onOf(c)
   const own = async () => (await c.call('server-1', 'secret.list', {})).filter((x) => !x.from).map((x) => x.name)
   const landed = async () => {
-    const e = (await c.call('local', 'vault.list', { groups: true })).entries.find((x) => x.name === K)!
+    const e = (await c.call('local', 'vault.list', {})).entries.find((x) => x.name === K)!
     return (await c.call('server-1', 'vault.state', { secrets: [K], files: [] })).secrets[K]?.sha256 === e.sha256
   }
   const s = kitSync({ client: c, log: () => {} })

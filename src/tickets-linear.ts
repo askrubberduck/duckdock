@@ -11,7 +11,7 @@ const linearCat = (type?: string | null): Category =>
 const ISSUE = 'identifier title url branchName priority updatedAt createdAt state { name type } assignee { name }'
 const RELATIONS = `relations { nodes { id type relatedIssue { ${ISSUE} } } } inverseRelations { nodes { id type issue { ${ISSUE} } } }`
 
-export function linearTicket(n: LinearNode): Ticket {
+function linearTicket(n: LinearNode): Ticket {
   return {
     key: n.identifier,
     title: n.title,
