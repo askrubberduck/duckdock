@@ -15,8 +15,15 @@ export const USER = '1000:1000'
 export const PROXIES = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'FTP_PROXY', 'NO_PROXY'].flatMap((k) => [
   ...['-e', `${k}=`, '-e', `${k.toLowerCase()}=`],
 ])
-// $1: where the files lie, $2: HOME. Root of the container makes them: it owns / there.
-export const FOLDERS = ['sh', '-c', 'mkdir -p "$1" "$2" && chmod 777 "$1" "$2"', 'sh']
+// dir: where the files lie. The image may have them in another folder already (work): then dir is a link to that. Root of
+// the container makes them: it owns / there.
+export const folders = (dir: string, work?: string) => [
+  ...['sh', '-c'],
+  work && work !== dir
+    ? 'mkdir -p "$(dirname "$1")" "$2" && chmod 777 "$2" && ln -s "$3" "$1"'
+    : 'mkdir -p "$1" "$2" && chmod 777 "$1" "$2"',
+  ...['sh', dir, HOME, work ?? ''],
+]
 const TAIL = 64 << 10
 const CALL_MS = 60_000
 export const LONG_MS = 10 * 60_000
@@ -57,7 +64,7 @@ export type BoxEngine = {
   // Its network is source's until either goes; then it stops.
   net(name: string, source: End): Promise<void>
   // dir: where the files lie in it
-  create(name: string, image: string, l: Size, o: { dir: string; sandbox: boolean }): Promise<void>
+  create(name: string, image: string, l: Size, o: { dir: string; sandbox: boolean; work?: string }): Promise<void>
   up(name: string, l: Size): Promise<void>
   down(name: string): Promise<void>
   remove(name: string): Promise<void>

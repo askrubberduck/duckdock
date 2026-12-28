@@ -257,6 +257,8 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 - A sandbox of the pool can run on each host of the pool. Its code goes there, and no `.env` file. The files that a
   command changes come back to the chat's host as git objects in a folder of duckdock, never in the repository. duckdock reads
   no link, checks each name, runs no git filter on them and leaves out names that look secret. They never go into the workspace by themselves.
+- A build leaves the chat's host only if the project names its results. The chat's host then takes these paths alone,
+  with the checks of a named file: no link, nothing in `.git` or outside the workspace, and only what git ignores.
 - Such a program runs in a container outside a sandbox: the project's files and `.env` go there without a question for
   each command. A chat that only reads and a chat in plan mode send nothing.
 - The variables that the command line sets go too. Those that the shell had before it with the same value, paths, the

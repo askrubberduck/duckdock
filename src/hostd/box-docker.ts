@@ -13,7 +13,7 @@ import { HostError } from '../protocol.ts'
 import {
   type BoxEngine,
   engineCli,
-  FOLDERS,
+  folders,
   GONE,
   HOME,
   LONG_MS,
@@ -173,7 +173,10 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
       )
     },
     async disk() {
-      const all = await lines(['ps', '-as', '--filter', `label=${mine}`, '--format', '{{.Names}}\t{{.Size}}'])
+      // docker gives none if a file goes while it counts: the rest of the list does not wait for the sizes
+      const all = await lines(['ps', '-as', '--filter', `label=${mine}`, '--format', '{{.Names}}\t{{.Size}}']).catch(
+        () => [],
+      )
       return new Map(all.map((l) => [mineOf(l.split('\t')[0]!), bytesOf(l.split('\t')[1] ?? '')]))
     },
     async labels(image) {
@@ -232,7 +235,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
       const at = beside(name)
       if (await net.relay(at, [at, 'python3'], base ? ['guest', base] : ['all'], source)) await self.down(name)
     },
-    create: (name, image, l, { dir, sandbox }) =>
+    create: (name, image, l, { dir, sandbox, work }) =>
       inTurn(name, async () => {
         const f = await known(sandbox)
         await removeNow(name)
@@ -251,7 +254,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
             ...['-w', '/', '-e', `HOME=${HOME}`, '--entrypoint', 'tail', from, '-f', '/dev/null'],
           ])
           await docker(['start', box(name)])
-          await docker(['exec', '-u', '0', box(name), ...FOLDERS, dir, HOME]) // with no capability
+          await docker(['exec', '-u', '0', box(name), ...folders(dir, work)]) // with no capability
         } catch (e) {
           await removeNow(name).catch(() => {})
           throw e

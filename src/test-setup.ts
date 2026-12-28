@@ -93,6 +93,7 @@ Object.assign(limits, {
   poolLoadMs: 500,
   boxLostMs: 1500,
   poolRoomMs: 20_000,
+  poolPatienceMs: 0, // a scenario sees both sides of the wait
   poolReadyMs: 3_600_000, // a test's host installs nothing
   boxRoomMs: 500,
 })

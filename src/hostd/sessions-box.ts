@@ -53,6 +53,7 @@ const PREP_MS = 45_000 // a call waits this long at least for the container, wha
 const TIMEOUT_SEC = 120
 const SETUP_MS = 20 * 60_000
 const READY_MS = 8000 // a chat in the pool waits no longer for another host to begin
+const QUEUED_MS = 60_000 // the same for a command that waits for a place here meanwhile: it loses nothing by it
 const WARM_MS = 10 * 60_000
 const QUICK_MS = 60 * 60_000
 const KEEP_MS = 60_000
@@ -63,6 +64,8 @@ const WHOLE = `d="${KEPT}"; mkdir -p "$d" && : >"$d/out" && : >"$d/err" && ${TOO
 cd -- "$1" || exit 1; m=$2; shift 2
 [ "$m" ] && exec "$@" >"$d/out" 2>&1; exec "$@" >"$d/out" 2>"$d/err"`
 const WORK = '/work' // a sandbox's folder: no path of the host's
+const LATELY = 7 * 24 * 3_600_000
+const PROJECTS = 3 // that a host of the pool gets ready for, the last ones
 
 // One stream, so the output keeps its order.
 const shell = (cmd: string) => ['sh', '-c', 'exec sh -c "$1" 2>&1', 'sh', cmd]
@@ -233,9 +236,13 @@ export type QuickRun = {
   cmd: string // what the human of that host sees
   // It waits there for a place, past READY_MS too. claim, right before it begins: false if another host took it.
   claim?: () => boolean
+  stay?: boolean // it waits there until the container is ready too
+  warm?: true // it runs elsewhere: only a container that is not made yet gets ready
+  patience?: number // ms: it waits so long for the container, if that is more than READY_MS
+  outs?: string[] // the files and folders of the workspace that come back, if it passes: a build's
 }
-// ms: with the files. out, err: what it wrote, in files on this host.
-export type QuickEnd = { code: number; ms: number; out: string; err?: string; use?: BoxUse }
+// ms: with the files. out, err: what it wrote, in files on this host. lost: why its outs are not all here.
+export type QuickEnd = { code: number; ms: number; out: string; err?: string; use?: BoxUse; lost?: string }
 // A command in an automation's container: with env, within ms.
 export type InBox = (command: string, ms: number, env: Record<string, string>) => Promise<BoxExec>
 
@@ -294,16 +301,18 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // The project's image with its default branch's files and setup run. From the default branch alone: what a chat writes on
   // its branch gets into no other workspace's sandbox. No call waits for it: docker takes minutes to store one. The
   // sandbox that finds none runs setup itself, and then has it built for the next ones (build).
-  const building = new Map<string, AbortController>() // by host and image, as failed
+  const building = new Map<string, { ctl: AbortController; done: Promise<void> }>() // by host and image, as failed
   const failed = ttlCache<true>(60 * 60_000, Infinity) // a setup that fails there is not tried for each sandbox
   type Layer = { image: string; tree: string; locks: string }
+  // sandbox: false: for the pool's commands, whose setup may use this host's network, so no sandbox starts from it.
   async function layerOf(
     port: BoxPort,
     host: string,
-    w: Workspace,
+    w: Pick<Workspace, 'dir' | 'projectId'>,
     image: string,
     setup: string,
-  ): Promise<{ layer?: Layer; build?: () => void }> {
+    sandbox: boolean,
+  ): Promise<{ layer?: Layer; build?: () => Promise<void> }> {
     const o = settings.remote(w.projectId)
     const refs = [await symRef(w.dir, `refs/remotes/${o}/HEAD`), 'refs/heads/main', 'refs/heads/master']
     let at: string | null = null
@@ -312,7 +321,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     if (!at) return {}
     const tree = at,
       locks = await locksOf(w.dir, tree),
-      own = sha(w.projectId, image, setup, locks),
+      own = sha(w.projectId, image, setup, locks, ...(sandbox ? [] : ['open'])),
       name = `layer-${own}`
     const there = async () => {
       const { tree: had } = await port.image(name)
@@ -323,8 +332,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     const key = `${host} ${own}`
     const make = async (signal: AbortSignal) => {
       const project = db.project(w.projectId)?.name ?? ''
-      const { release } = await port.place({ name, project, sandbox: true, build: true }, signal)
-      const b = port.at(name, { dir: WORK, sandbox: true })
+      const { release } = await port.place({ name, project, sandbox, build: true }, signal)
+      const b = port.at(name, { dir: WORK, sandbox })
       try {
         if (await there()) return // another sandbox's build ended meanwhile
         await b.create(image)
@@ -334,18 +343,21 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         const r = await setupIn(b, '', setup, signal)
         signal.throwIfAborted()
         if (r.code !== 0) return void failed.set(key, true)
-        await b.commit(name, w.projectId, tree)
+        await b.commit(name, sandbox ? w.projectId : `${w.projectId}-open`, tree)
       } finally {
         await b.remove().finally(release)
       }
     }
-    const build = () => {
-      if (cx.down || failed.get(key) || building.has(key)) return
+    const build = async () => {
+      if (cx.down || failed.get(key)) return
+      const at = building.get(key)
+      if (at) return at.done
       const ctl = new AbortController()
-      building.set(key, ctl)
-      void make(ctl.signal)
-        .catch((err: unknown) => ctl.signal.aborted || complain(err))
+      const done = make(ctl.signal)
+        .catch((err: unknown) => void (ctl.signal.aborted || complain(err)))
         .finally(() => building.delete(key))
+      building.set(key, { ctl, done })
+      return done
     }
     return { build }
   }
@@ -373,10 +385,10 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       if (!st) return null
       for (const p of parts) if (p.setup && st.locks[p.at] !== (await locksOf(p.dir, p.tree))) return null
     }
-    let build: (() => void) | undefined
+    let build: (() => Promise<void>) | undefined
     if (!st) {
-      const one = b.sandbox && w.mode !== 'task' && parts[0]?.setup
-      const x = one ? await layerOf(port, o.to?.machine ?? '', w, image, one) : {},
+      const one = (b.sandbox || o.auto) && w.mode !== 'task' && parts[0]?.setup
+      const x = one ? await layerOf(port, o.to?.machine ?? '', w, image, one, b.sandbox) : {},
         { layer } = x
       build = x.build
       signal.throwIfAborted()
@@ -384,7 +396,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       if (!kept) drop(k)
       // no trees: until the files are back, each try begins here, wherever it goes
       else save(k, { ...was!, trees: undefined, locks: {}, on: o.to })
-      await b.create(layer?.image ?? image)
+      await b.create(layer?.image ?? image, layer && WORK)
       st = { ws: w.id, key, trees: layer ? { '': layer.tree } : {}, locks: layer ? { '': layer.locks } : {} }
       if (o.kept && o.to) st.on = o.to
       if (kept && !(await keptGood(k, kept, parts))) {
@@ -417,7 +429,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       const fresh = !now.kept || (!now.dirty && parts.some((p) => kept[p.at]?.base !== p.tree))
       if (!fresh || (await mark(b, parts, signal))) save(k, { ...now, kept, dirty: true })
     }
-    build?.()
+    void build?.()
     return held.filter((x) => !env.includes(x))
   }
   const keptGood = async (k: string, kept: NonNullable<State['kept']>, parts: Part[]) => {
@@ -683,7 +695,32 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // The pool (sessions-heavy.ts): one program of the chat on another host, if its container there is ready and free. If not,
   // null, and it gets ready for the next one. An error past the program's start is of kind unknown: it may have run.
   const cold = ttlCache<true>(30 * 60_000, Infinity) // one that could not get ready
+  const warming = new Map<string, Promise<boolean>>() // true: it is ready
   async function boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> {
+    const until = Date.now() + (x.patience ?? 0)
+    const r = await quickNow(s, to, x)
+    const left = until - Date.now()
+    const warm = !r && (x.stay || left > 0) && !x.signal.aborted && warming.get(`${to.machine}-${s.workspace.id}`)
+    if (!warm) return r
+    const cut = Promise.withResolvers<false>(),
+      end = () => cut.resolve(false),
+      timer = x.stay ? undefined : setTimeout(end, left)
+    x.signal.addEventListener('abort', end, { once: true })
+    const ready = await Promise.race([warm, cut.promise]).finally(() => {
+      clearTimeout(timer)
+      x.signal.removeEventListener('abort', end)
+    })
+    return ready && !x.signal.aborted ? quickNow(s, to, { ...x, patience: until - Date.now() }) : null
+  }
+  // The setup of a new container runs once for all the project's workspaces: those that come meanwhile wait for its image.
+  // They wait without a place: the image's own work needs one.
+  async function imageFirst(port: BoxPort, to: PeerHost, w: Workspace) {
+    if (w.mode === 'task' || read(`${to.machine}-${boxName(w)}-auto`)) return
+    const { sandbox } = settings.effective(w.projectId),
+      setup = sandbox?.setup ?? (await autoSetup(mods().dirOf(w)))
+    if (setup) await (await layerOf(port, to.machine, w, sandbox?.image ?? BOX_IMAGE, setup, false)).build?.()
+  }
+  async function quickNow(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> {
     const w = mods().liveWs(s.workspace.id)
     if (s.plan || !mayRun(s, { host: to })) return null
     for (const p of mods().partsOf(w)) if (!gitDirs(p.w.dir)) return null
@@ -716,17 +753,17 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       if (by) x.signal.addEventListener('abort', end, { once: true })
       let timer: Timer | undefined
       const begun = () => clearTimeout(timer),
-        start = () =>
+        start = (ms: number) =>
           void (timer = setTimeout(
             () => run.ctl.abort(new HostError('disconnected', 'the host was not ready in time')),
             ms,
           ))
       const waits = by && x.claim
-      if (!waits) start()
+      if (!waits) start(ms)
       runs.add(run)
       const a = { name, project: projectOf(w, to), workspace: w.id, sandbox: false, ...more }
       try {
-        return await placed(port, run, a, (there) => (waits && start(), f(run, there, begun)))
+        return await placed(port, run, a, (there) => (waits && start(QUEUED_MS), f(run, there, begun)))
       } finally {
         begun()
         x.signal.removeEventListener('abort', end)
@@ -736,7 +773,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     }
     let began = Date.now()
     const its = { need: x.need ?? { cores: 1 }, cmd: x.cmd }
-    const r = await go(READY_MS, s.id, its, async (run, there, begun) => {
+    const program = async (run: Run, there: boolean, begun: () => void) => {
       const { signal } = run.ctl
       const cut = new Promise<never>((_, no) =>
         signal.addEventListener('abort', () => no(signal.reason), { once: true }),
@@ -752,6 +789,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       run.at = 'run'
       try {
         const argv = ['sh', '-c', WHOLE, 'sh', x.at || '.', x.merged ? '1' : '', ...x.argv]
+        const outs = x.outs ?? []
+        // What a build left is there for no other command: here it may be another one by now.
+        const clear = async () => {
+          if (outs.length) await b.exec(['rm', '-rf', '--', ...outs.map((f) => `./${f}`)], { ms: 60_000, signal })
+        }
+        await clear()
         const r = await b.exec(argv, { env: x.env, ms: QUICK_MS, signal })
         if (r.code === null) throw new Error(signal.aborted ? 'the chat stopped it' : 'it ran too long')
         const get = async (what: 'out' | 'err') => {
@@ -760,10 +803,22 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
           await toFile(file, await b.out(['sh', '-c', `cat "${KEPT}/${what}"`], new Blob([]), signal))
           return file
         }
-        const out = await get('out')
+        const out = await get('out'),
+          err = x.merged ? undefined : await get('err')
+        let lost: string | undefined
+        if (outs.length && r.code === 0) {
+          const { taken, refused } = await take(b, b.dir, outs, tmp, signal).catch((e: Error) => {
+            if (isKind(e, 'disconnected')) throw e
+            return { taken: [], refused: [e.message] } // too many files: it builds here
+          })
+          signal.throwIfAborted()
+          lost = refused[0] ?? (taken.length ? undefined : 'it left no file')
+        }
+        await clear()
         return {
           ...{ code: r.code, ms: Date.now() - began, out },
-          ...(!x.merged && { err: await get('err') }),
+          ...(err && { err }),
+          ...(lost && { lost }),
           ...(r.use && { use: r.use }),
         }
       } catch (err) {
@@ -773,11 +828,31 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
           : redact((err as Error).message, mods().liveSecrets(s.id))
         throw new HostError('unknown', `${why} while the command ran on ${to.name}; duckdock does not run it again`)
       }
-    })
-    if (!r && !x.signal.aborted && !cold.get(k) && !cx.down && ![...runs].some((x) => x.box === k))
-      void go(WARM_MS, undefined, {}, (run, there) =>
-        prepare(port, b, k, w, { there, to, signal: run.ctl.signal, auto: true }),
-      ).catch((err: unknown) => (cold.set(k, true), complain(err)))
+    }
+    if (x.warm && read(k)) return null
+    const r = x.warm ? null : await go(Math.max(READY_MS, x.patience ?? 0), s.id, its, program)
+    const id = `${to.machine}-${w.id}`
+    if (
+      !r
+      && !x.signal.aborted
+      && !cold.get(k)
+      && !cx.down
+      && !warming.has(id)
+      && ![...runs].some((x) => x.box === k)
+    ) {
+      const warm = imageFirst(port, to, w)
+        .then(() =>
+          go(WARM_MS, undefined, {}, (run, there) =>
+            prepare(port, b, k, w, { there, to, signal: run.ctl.signal, auto: true }),
+          ),
+        )
+        .then(
+          () => true,
+          (err: unknown) => (cold.set(k, true), complain(err), false),
+        )
+        .finally(() => warming.delete(id))
+      warming.set(id, warm)
+    }
     return r
   }
 
@@ -790,6 +865,31 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     db.setSettings('boxHosts', { used: [...used.filter((x) => x.machine !== to.machine), to] })
   }
   const asked = ttlCache<true>(10 * 60_000, Infinity) // one that does not answer
+  // A host of the pool gets the images of the last projects before a chat needs them: a new host at once, the others
+  // once their default branch has other packages.
+  const looked = ttlCache<true>(60 * 60_000, Infinity)
+  async function ready() {
+    for (const to of cx.pool() ?? [])
+      for (const id of mods()
+        .heavyProjects(Date.now() - LATELY)
+        .slice(0, PROJECTS)) {
+        const p = db.project(id),
+          k = `${to.machine} ${id}`
+        const { sandbox, pool } = settings.effective(id)
+        if (cx.down || !p || pool === false || looked.get(k) || !gitDirs(p.path)) continue
+        looked.set(k, true)
+        const setup = sandbox?.setup ?? (await autoSetup(p.path))
+        if (!setup) continue
+        const w = { dir: p.path, projectId: id }
+        await layerOf(portOf(to), to.machine, w, sandbox?.image ?? BOX_IMAGE, setup, false).then(
+          (x) => void x.build?.(),
+          (e: unknown) => {
+            looked.delete(k)
+            if (!isKind(e, 'disconnected')) complain(e)
+          },
+        )
+      }
+  }
   async function sweep() {
     for (const f of readdirSync(dir)) {
       if (!f.endsWith('.json')) continue
@@ -848,9 +948,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         .room()
         .catch((e: unknown) => (isKind(e, 'disconnected') ? null : undefined)),
     boxSweep: (life: Lifetime) => {
-      life.every(limits.boxTickMs, () => void sweep().catch(complain), { name: 'boxes of chats' })
+      life.every(limits.boxTickMs, () => void sweep().then(ready).catch(complain), { name: 'boxes of chats' })
       life.add(() => {
-        for (const c of [...[...runs].map((r) => r.ctl), ...building.values()]) c.abort()
+        for (const c of [...[...runs].map((r) => r.ctl), ...[...building.values()].map((b) => b.ctl)]) c.abort()
         for (const p of ports.values()) p.stop()
       })
     },

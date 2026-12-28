@@ -85,11 +85,11 @@ export function createBoxServe(o: {
     },
     room: () => o.boxes.room(),
     load: ({ image, parts }, { e, take }) => ok(e.load(image, parts, take)),
-    async create({ name, image, dir }, { owner, e }) {
+    async create({ name, image, dir, work }, { owner, e }) {
       const { sandbox } = check(owner, name)
       const need = await e.need(image)
       if (need) return { need, arch: await e.arch() }
-      await e.create(name, image, await allow(), { dir, sandbox })
+      await e.create(name, image, await allow(), { dir, sandbox, ...(work && { work }) })
       return {}
     },
     async up({ name }, { owner, e }) {

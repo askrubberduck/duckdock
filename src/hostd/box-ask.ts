@@ -52,7 +52,7 @@ export const boxThere = (s: End) => ask(s, { op: 'state', ping: true }, { ms: li
 export type BoxAt = {
   dir: string
   sandbox: boolean
-  create(image: string): Promise<void>
+  create(image: string, work?: string): Promise<void> // work: the folder that the image has the files in
   up(): Promise<void>
   remove(): Promise<void>
   // argv in dir. Past ms all in it is killed.
@@ -122,10 +122,10 @@ export function boxPort(open: () => Promise<End>): BoxPort {
     at: (name, { dir, sandbox }) => ({
       dir,
       sandbox,
-      create: (image) =>
+      create: (image, work) =>
         making('create', async () => {
           for (let was = ''; ;) {
-            const { need, arch = '' } = await call({ op: 'create', name, image, dir })
+            const { need, arch = '' } = await call({ op: 'create', name, image, dir, ...(work && { work }) })
             if (!need) return
             if (need === was)
               throw new Error(`the ${need === 'net' ? "network's image" : `image ${image}`} was not made`)

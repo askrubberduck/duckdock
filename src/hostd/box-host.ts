@@ -551,7 +551,7 @@ export function createBoxHost(o: {
       }
       for (const h of held.values())
         if (h.build && h.owner === w)
-          out.push({ ...more(h.name), project: h.project, sandbox: true, state: 'build', at: Date.now() })
+          out.push({ ...more(h.name), project: h.project, sandbox: h.sandbox, state: 'build', at: Date.now() })
     }
     return out
   }

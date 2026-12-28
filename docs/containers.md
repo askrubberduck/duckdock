@@ -65,9 +65,13 @@ host where they end first.
 - The agent keeps its own shell: you and the agent change nothing. duckdock times each test and check program. It sends
   the program to another host if earlier runs say that it ends sooner there, or if the chat's host has no place. The first
   run is on the chat's host, unless that host has no place.
+- Commands of one project can wait for each other on one host, for example at a lock of the project's own. duckdock learns
+  this from earlier runs, and sends the next one to another host.
 - duckdock measures the cores and the memory of each run in a container. A host has a place for a command only if this
   much is free: the load of other programs counts too, and duckdock never gives out more cores or memory than the host
   has. A command that no container has measured yet runs alone on a host.
+- A command can wait for a host that is not ready yet: for half of the time that this host saves. It waits
+  a minute at most for all such hosts together.
 - If no host has a place, the command waits at each host that fits it, and takes the first place. The chat shows what is
   missing. On the chat's own host it waits two minutes at most, because the agent's shell has a limit. Then it runs there
   without a place.
@@ -76,7 +80,10 @@ host where they end first.
 - `duckdock pool explain "<command>"`, run in the folder of a project, says where the command would go now and why.
 - If a command fails to start on a host, duckdock tries another one. A command that started never runs a second time
   after a lost connection. A failure on another host runs again on the chat's host, unless it fails there too.
-- A program that writes files stays on the chat's host, and so does a build. Codex needs full access for the pool. In its
+- A program that changes files of the repository stays on the chat's host. So does a build, unless the project names what
+  the build leaves (`out` below). Then only these files and folders come back into the workspace, over the ones that are
+  there. Nothing is deleted. Git must ignore each of them. If one does not come back whole, the build runs again on the
+  chat's host. Codex needs full access for the pool. In its
   other modes all commands stay on the chat's host.
 - A sandbox of the pool goes to the chat's host if that has a place, else to the host with the most free cores. It stays
   there for all commands of the workspace. The host needs gVisor, or a Mac's VM.
@@ -89,6 +96,9 @@ host where they end first.
   host still use the other hosts.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
+- A host gets ready for the projects that ran tests, checks or builds in the last week, three at most: it makes an image
+  with the project's packages. It starts as the host comes into the pool. Until a host is ready for a workspace, the
+  commands of that workspace go to the other hosts, or wait if that still ends sooner.
 - A project can say what one command needs at least, and where it may run. The key is the command or its first words, in
   any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory` counts only after a first
   run in a container. `where` is `"here"` for the chat's host only, or a list of host names. The chat's host is always
@@ -99,7 +109,13 @@ host where they end first.
 memory = 6
 cores = 4
 where = ["build-1"]
+
+[sandbox.commands."bun run build"]
+out = ["dist"]
 ```
+
+`out` counts from the folder in which the command runs. Name all that the build writes: other files stay on the host that
+ran it.
 
 - A host that you remove from duckdock leaves the pool at once, and its commands on the other hosts stop. If it is
   disconnected at that time, the other hosts still refuse it.

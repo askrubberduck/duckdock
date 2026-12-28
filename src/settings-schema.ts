@@ -532,10 +532,16 @@ const projectBox = table({
   ),
   setup: str,
   // Its commands in the pool, over what duckdock measured: a key is the whole command or its first words. memory (GB),
-  // cores: what one takes. where: here (the chat's own host), or the names of the hosts that may run it.
+  // cores: what one takes. where: here (the chat's own host), or the names of the hosts that may run it. out: what a
+  // build leaves, from the folder it runs in: that comes back, so it may leave the chat's host.
   commands: z.record(
     z.string(),
-    table({ memory: part, cores: part, where: z.union([z.literal('here'), z.array(str).min(1).max(30)]) }),
+    table({
+      memory: part,
+      cores: part,
+      where: z.union([z.literal('here'), z.array(str).min(1).max(30)]),
+      out: z.array(str).min(1).max(30),
+    }),
     TABLE,
   ),
 })

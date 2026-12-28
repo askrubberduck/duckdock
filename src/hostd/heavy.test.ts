@@ -80,7 +80,7 @@ test('a program goes to another host only if that ends first and does the same',
   const NOW = 1e12,
     row = (host: string, sec: number, code = 0, more: Partial<Row> = {}): Row => ({
       ...{ host, session: 's', ms: sec * 1000, code, crowd: 1, changed: host ? null : 0, at: NOW },
-      ...{ cores: null, memory: null },
+      ...{ cores: null, memory: null, beside: 0 },
       ...more,
     })
   const a = { machine: 'a' },
@@ -96,6 +96,8 @@ test('a program goes to another host only if that ends first and does the same',
     ['a is quicker than b', [row('a', 40), row('b', 50), row('', 60)], 2, 'ab'],
     ['b is slow', [row('b', 170), row('', 60)], 3, 'a'],
     ['a failed there alone', [row('', 60), row('a', 9, 1), row('', 60)], 3, 'b'],
+    ['a has passed it: once is chance', [row('', 60), row('a', 9, 1), row('a', 40), row('', 60)], 3, 'ab'],
+    ['twice is not', [row('', 60), row('a', 9, 1), row('', 60), row('a', 9, 1), row('a', 40), row('', 60)], 3, 'b'],
     ['another chat ran it here meanwhile', [row('', 60), row('', 60, 1, { session: 't' }), row('a', 9, 1)], 3, 'b'],
     ['a week ago', [row('', 60), row('a', 9, 1, week), row('', 60)], 3, 'ab'],
     ['it failed on both', [row('', 60, 1), row('a', 9, 1), row('', 60)], 3, 'ab'],
@@ -108,8 +110,8 @@ test('a program goes to another host only if that ends first and does the same',
     })
   // where it runs, the best first; else ? and where it waits. The chat's own host is a dot.
   type Rooms = { home?: Partial<PoolRoom>; a?: Partial<PoolRoom> | null; b?: Partial<PoolRoom> }
-  const goes = (rows: Row[], crowd: number, r: Rooms = {}) => {
-    const { ms, others, fresh } = spotsOf(rows, [a, b], crowd, NOW),
+  const goes = (rows: Row[], crowd: number, r: Rooms = {}, beside = 0) => {
+    const { ms, others, fresh } = spotsOf(rows, [a, b], crowd, beside, NOW),
       rooms = { a: r.a === null ? null : room(r.a), b: room(r.b) }
     const { now, queue } = choosePlace(
       needOf(rows),
@@ -120,6 +122,9 @@ test('a program goes to another host only if that ends first and does the same',
     return (now.length ? now : ['?', ...queue]).map((x) => x || '.').join('')
   }
   for (const [why, rows, crowd, want] of cases) expect(goes(rows, crowd), why).toBe(`${want}.`)
+  // the project's own lock makes its commands wait for each other here, whatever is free
+  const locked = [row('', 90, 0, { beside: 2 }), row('', 60, 0, { beside: 1 }), row('', 30)]
+  expect([0, 1, 2].map((n) => goes(locked, 1, {}, n))).toEqual(['.', '.', 'ab.'])
   // The break: a host gets more than its memory holds, or a command waits here for ever while another host is free.
   const six = [row('a', 60, 0, { cores: 4, memory: 4.8 * GB }), row('', 60, 0, { cores: 4 })],
     busy = { cores: 1, running: 1 },
