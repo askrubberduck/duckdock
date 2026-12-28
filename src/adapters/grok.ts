@@ -23,6 +23,7 @@ import type {
 import { parse } from '../settings-schema.ts'
 import {
   acpAdapter,
+  acpPrompt,
   outputOf,
   type AcpAsk,
   type AcpNamedTool,
@@ -224,8 +225,20 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
     },
     usage: (r, model) => usageOf(r, windows, model),
     // A monitor can wake another model turn after session/prompt has returned. Its end is this, not another prompt result.
+    // grok 2 sends it as a session_notification.
     textEnd: (method, params) =>
-      method === '_x.ai/session/update' && acpPeek.safeParse(params).data?.update?.sessionUpdate === 'turn_completed',
+      (method === '_x.ai/session/update' || method === '_x.ai/session_notification')
+      && acpPeek.safeParse(params).data?.update?.sessionUpdate === 'turn_completed',
+    // It reads the text at its next step. One that comes after the turn's last step gets a turn of its own, without a
+    // session/prompt of ours: ownTurn begins it, textEnd ends it.
+    steer: (sessionId, text, images) => ({
+      method: '_x.ai/interject',
+      params: { sessionId, text, ...(images?.length && { content: acpPrompt(text, images) }) },
+    }),
+    ownTurn: (method, params) => {
+      const q = method === '_x.ai/queue/changed' ? grokResult.queue.safeParse(params).data : undefined
+      return !!q?.runningPromptId && q.runningKind === 'prompt'
+    },
     limitReset: grokLimitReset,
   })
 }

@@ -74,21 +74,25 @@ test('a recorded turn: its tools, edits and usage', async () => {
   }
 })
 
-// Catches: a message after session/prompt has returned staying in the buffer, so the last thought is what the chat shows.
-test('a message after the prompt returns is kept when turn_completed follows', async () => {
-  const c = await chat({ permission: 'bypass' })
-  try {
-    void c.a.send('late-answer')
-    await c.find('turn_complete')
-    await until(() => c.got.some((e) => e.type === 'assistant_text' && e.text === 'merged'))
-    expect(c.got.flatMap((e) => (e.type === 'assistant_text' ? [e.text] : []))).toEqual(['merged'])
-    expect(c.got.flatMap((e) => (e.type === 'thinking' ? [e.text] : []))).toEqual(['trees match'])
-    expect(c.got.filter((e) => e.type === 'turn_complete')).toHaveLength(1)
-    expect(c.got.filter((e) => e.type === 'error')).toEqual([])
-  } finally {
-    await c.stop()
-  }
-})
+// Catches: text after the prompt returned lost; a message mid-turn held to its end; one after it in a turn with no end.
+for (const [text, seen] of [
+  ['late-answer', ['end', 'trees match', 'merged']],
+  ['steer', ['got walrus', 'end']],
+  ['steer-late', ['end', 'got walrus', 'end']],
+  ['steer-stop', ['end', 'stopped']],
+] as const)
+  test(`${text}: what comes in or after the prompt's turn is kept, and each turn ends`, async () => {
+    const c = await chat({ permission: 'bypass' })
+    try {
+      void c.a.send(text)
+      if (text !== 'late-answer') await c.a.send('walrus')
+      if (text === 'steer-stop') await c.a.interrupt()
+      const got = () => c.got.flatMap((e) => ('text' in e ? [e.text] : e.type === 'turn_complete' ? ['end'] : []))
+      await until(() => Bun.deepEquals(got(), seen), 5000, seen.join())
+    } finally {
+      await c.stop()
+    }
+  })
 
 // Catches: the chat's env turning grok's Claude settings or its auto mode back on, so it runs tools unasked.
 test("the ask env stays, whatever the chat's env says", async () => {
