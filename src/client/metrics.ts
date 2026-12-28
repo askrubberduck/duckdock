@@ -20,7 +20,7 @@ import {
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import type { HostEntry } from './host-domain.ts'
-import { trimDollars } from './lane.ts'
+import { trimDollars } from './look.ts'
 import { useHostsLoad } from './scope.ts'
 import { span } from './store.ts'
 import { hotCause, type Loads } from './system.ts'

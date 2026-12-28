@@ -10,6 +10,7 @@ import {
   asks,
   autosOf,
   blankHelper,
+  chatEnd,
   chatsOf,
   dropHelper,
   HELPER_TEMPLATES,
@@ -39,11 +40,10 @@ import {
   useHelpers,
   worksIn,
 } from '../client/helpers.ts'
-import { dayText } from '../client/look.ts'
 import { type Notes, notesView, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
 import { labOn, loadModels } from '../client/scope.ts'
-import { lastActive, msg, state } from '../client/store.ts'
+import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   AGENTS,
@@ -518,11 +518,7 @@ function HelperSheet({
               >
                 <span className="trunc">{s.title || s.id}</span>
                 <span className="grow" />
-                <span className="xs muted">
-                  {[projects.find((p) => p.id === s.workspace.projectId)?.name, dayText(lastActive(host, s))]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <span className="xs muted">{chatEnd(row, s)}</span>
               </button>
             ))}
             {own.map(({ a }) => (

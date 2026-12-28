@@ -28,10 +28,10 @@ import { botLack, hasBot } from '../client/bots.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
 import { useHelpers, worksIn } from '../client/helpers.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
-import { agentName } from '../client/look.ts'
+import { agentName, namesHint } from '../client/look.ts'
 import { slotOf } from '../client/models.ts'
 import { loginName } from '../client/native.ts'
-import { readHost } from '../client/scope.ts'
+import { labOn, readHost } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import {
@@ -196,6 +196,7 @@ export function AutomationForm({
             : { kind: 'machines', ids: one ? [one.id] : ids.length ? ids : doing.map((m) => m.id) },
     })
   }
+  const names = namesHint(helpers.find((y) => y.host === at)?.x.name, labOn('factory'))
   // projects that the helper was not given: their runs are skipped
   const notIn =
     by && place === 'repo'
@@ -441,6 +442,7 @@ export function AutomationForm({
                     ? times.map((x) => atText(x)).join('  /  ')
                     : times[0] && t('auto.next', { at: atText(times[0]) })}
         </p>
+        {talks && names && <p className="xs muted">{names}</p>}
       </Part>
       {(f.act !== 'send' || git) && (
         <Part label={t('auto.f.where')}>

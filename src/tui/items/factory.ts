@@ -51,10 +51,9 @@ import {
   refine,
   resolveLabel,
   type ResolveAct,
-  trimDollars,
 } from '../../client/lane.ts'
 import { talkNow } from '../../client/line-talk.ts'
-import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
+import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
 import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'

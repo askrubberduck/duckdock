@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { asAutomationId, asMachineId } from '../ids.ts'
+import { asAutomationId, asHelperId, asMachineId } from '../ids.ts'
 import type { Automation, Bot, Project, Result, Session, SessionEvent } from '../protocol.ts'
 import { type AskEvent, askOut } from './bot-asks.ts'
 import { mailPace } from './bot-mail.ts'
@@ -198,6 +198,69 @@ test('an approval counts only from the human, for what the message shows whole; 
     await press(third, 'Allow')
     await until(() => /Answer in duckdock/.test(shown(third)))
     expect(await status()).toBe('needs-approval')
+  } finally {
+    slack.stop()
+  }
+})
+
+// Else a helper forgets the talk with each message, answers where nobody looks, or takes a word as the answer to what it
+// asked elsewhere.
+test('a helper called by its name has one talk: it goes on from any place, and begins anew once the human closed it', async () => {
+  const { slack, c, press } = await rig(['app', 'site'], { prompt: 'Be brief.' })
+  const helper = (name: string, more = {}) =>
+    c.call('helper.put', {
+      helper: {
+        ...{ id: asHelperId(crypto.randomUUID()), name, prompt: 'You edit.', agent: 'claude', permission: 'bypass' },
+        ...more,
+      },
+    })
+  try {
+    await helper('Editor')
+    const at = slack.say('editor, collect the notes'),
+      pick = await slack.posted((p) => p.thread === at && /Editor: in which project/.test(p.text))
+    // more words before the pick: the question moves with them, none is lost
+    const next = slack.say('Editor, and the bills'),
+      moved = await slack.posted((p) => p.thread === next && /Editor: in which project/.test(p.text))
+    await until(() => !shown(pick).includes('button'))
+    await press(moved, 'site')
+    const said = await slack.posted((p) => /echo/.test(p.text))
+    expect([said.thread, said.text]).toEqual([next, 'echo: collect the notes\n\nand the bills']) // no guide of the automation
+    await slack.posted((p) => p.thread === next && /Editor: done/.test(p.text))
+    const [chat] = await chats(c)
+    expect(chat!.helper).toBeDefined()
+
+    // it asks there; a word from another place goes on with the talk and answers nothing
+    slack.say('!edit x', { thread: at })
+    const go = await slack.posted((p) => p.thread === at && /Go on\?/.test(p.text)),
+      two = slack.say('Editor: add the bills')
+    await slack.posted((p) => p.thread === two && /Editor waits for your answer/.test(p.text))
+    slack.say('yes', { thread: two })
+    await until(() => slack.posts.filter((p) => p.thread === two && /waits for your answer/.test(p.text)).length === 2)
+    expect(shown(go)).toContain('button')
+    await press(go, 'yes')
+    await until(() => /Your answer: yes/.test(shown(go)))
+    await slack.posted((p) => p.thread === two && /echo: .*yes/s.test(p.text))
+    slack.say('and more', { thread: at })
+    await slack.posted((p) => p.thread === at && p.text === 'echo: and more')
+    expect((await chats(c)).length).toBe(1)
+    expect((await c.call<Result<'helper.list'>>('helper.list')).bots).toEqual({ [chat!.id]: 'slack' })
+
+    // closed in duckdock: the next word begins a new one, in the first place too
+    await c.call('session.archive', { session: chat!.id })
+    slack.say('are you there', { thread: at })
+    const anew = await slack.posted((p) => p.thread === at && p !== pick && /in which project/.test(p.text))
+    await press(anew, 'app')
+    await slack.posted((p) => /A new talk/.test(shown(p)))
+    await slack.posted((p) => p.text === 'echo: are you there')
+
+    // spent, or a name that is nobody's
+    await helper('Poor', { maxUsd: 0.000001, projects: [] })
+    const none = slack.say('Poor, go')
+    await slack.posted((p) => p.thread === none && /projects of the helper “Poor” are gone/.test(p.text))
+    const task = slack.say('Edit, go')
+    await slack.posted((p) => p.thread === task && p.text.startsWith('In which project'))
+    slack.say('Foreman, what waits?', { thread: at }) // in the thread of another too
+    await slack.posted((p) => p.thread === at && /factory is off/.test(p.text))
   } finally {
     slack.stop()
   }

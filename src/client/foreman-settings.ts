@@ -21,7 +21,7 @@ import {
 } from '../protocol.ts'
 import type { FactorySettings } from '../settings-schema.ts'
 import type { From } from './factory-keys.ts'
-import { trimDollars } from './lane.ts'
+import { trimDollars } from './look.ts'
 import { configName } from './models.ts'
 import { tasksUnder } from './tasks.ts'
 

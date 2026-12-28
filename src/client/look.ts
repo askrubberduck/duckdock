@@ -2,7 +2,7 @@
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { isAgent } from '../agents.ts'
-import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
+import { type Lang, locale, t, tn, type MsgKey } from '../i18n/index.ts'
 import type {
   AgentEvent,
   AgentAuth,
@@ -885,3 +885,13 @@ export const FOLDER_ROLE: Record<FolderState, Role> = {
 }
 export const folderWord = (r: Pick<FolderSync, 'state' | 'conflicts'>) =>
   t(`folders.state.${r.state}`, { n: r.conflicts })
+export const trimDollars = (n: number) => `$${+n.toFixed(2)}`
+// Whom the human may write to by name in a messenger. helper: one of theirs, as the example.
+export const namesHint = (helper: string | undefined, foreman: boolean, lang?: Lang) =>
+  helper && foreman
+    ? t('bots.names.both', { name: helper }, lang)
+    : helper
+      ? t('bots.names.helper', { name: helper }, lang)
+      : foreman
+        ? t('bots.names.foreman', undefined, lang)
+        : undefined

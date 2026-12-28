@@ -3,6 +3,7 @@ import {
   asks,
   autosOf,
   blankHelper,
+  chatEnd,
   chatsOf,
   helperEnd,
   type HelperForm,
@@ -26,10 +27,9 @@ import {
   spentText,
 } from '../../client/helpers.ts'
 import { lineDiff } from '../../client/kit-look.ts'
-import { dayText } from '../../client/look.ts'
 import type { Slot } from '../../client/models.ts'
 import type { Notes } from '../../client/notes.ts'
-import { type Key, key, lastActive } from '../../client/store.ts'
+import { type Key, key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -271,8 +271,7 @@ function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
 function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string, fg?: string) => Item[]): Item[] {
   const { host, x } = r,
     chats = chatsOf(r),
-    own = autosOf(m.autos, x.id),
-    names = projectsOf(r)
+    own = autosOf(m.autos, x.id)
   const out: Item[] = [
     ...text(helperLine(r), C.dim),
     ...(x.projects?.length === 0 ? text(t('helper.nowhere'), C.warn) : spent(r) ? text(spentText(r), C.warn) : []),
@@ -286,9 +285,7 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
     heading(t('helper.works')),
     ...chats.map((s): Item => ({
       left: s.title || s.id,
-      right: [names.find((p) => p.id === s.workspace.projectId)?.name, dayText(lastActive(host, s))]
-        .filter(Boolean)
-        .join(' · '),
+      right: chatEnd(r, s),
       keep: true,
       run: () => a.openChat(key(host, s.id)),
     })),

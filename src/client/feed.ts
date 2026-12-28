@@ -16,7 +16,8 @@ import {
 } from '../protocol.ts'
 import type { ScreenOther, ScreenTok } from './factory-screen.ts'
 import { foremanOf } from './foreman.ts'
-import { titleOf, trimDollars } from './lane.ts'
+import { titleOf } from './lane.ts'
+import { trimDollars } from './look.ts'
 
 // What an entry asks, in plain words: the foreman's question, else what its wait asks without the codes that its form
 // has. release: its tag; a text of the human's own (a builder's question, a document's) stands as it is.

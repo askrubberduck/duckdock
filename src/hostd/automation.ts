@@ -11,6 +11,7 @@ import {
   botOf,
   byHuman,
   type DuckEvent,
+  type Helper,
   HostError,
   type Params,
   type Result,
@@ -28,6 +29,7 @@ import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
+import type { LineTalk } from './bot-foreman.ts'
 import type { BotMail } from './bot-mail.ts'
 import { type BotTalk, createBotTalk } from './bot-talk.ts'
 import { errorHead } from './redact.ts'
@@ -38,6 +40,8 @@ export function createAutomations(
     & WatchDeps & {
       broadcast: Broadcast
       mail: BotMail
+      helpers: () => Helper[]
+      line: LineTalk // the bots' way to the foreman
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
     },
 ) {
@@ -136,7 +140,7 @@ export function createAutomations(
       const a = specOf(r.automation)
       if (!a) throw new Skip('gone')
       if (!a.on && r.source !== 'manual') throw new Skip('off')
-      const did = await act(a, r)
+      const did = await act(r.source === 'bot' && talk ? talk.as(a, r) : a, r)
       if (did && 'chat' in did) {
         chats.follow(r, did.chat)
         if (r.source === 'bot') talk?.chat(r, did.chat.session)
@@ -173,6 +177,8 @@ export function createAutomations(
       queueMicrotask(() => !down && (changed(), pump()))
     },
     run: store.ofKey,
+    helpers: { all: o.helpers, free: o.helper },
+    line: o.line,
   })
   talk = theirs
 

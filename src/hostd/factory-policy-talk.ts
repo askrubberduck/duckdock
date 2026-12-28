@@ -97,6 +97,7 @@ export function talkSays(
   queue: readonly string[],
   now: number,
   clean: <V>(v: V) => V,
+  calm = false,
 ): TalkSaid | null {
   const x = parsed(text, lineAnswer, clean),
     say = line(x?.say ?? '', SAY)
@@ -104,7 +105,7 @@ export function talkSays(
   const of = (n: number | null | undefined) => (n ? tasks.slice(0, TASKS)[n - 1] : undefined),
     later = (y: TalkTask) => queue.indexOf(y.key) > 0, // queued, and not first already
     // words with a question never move the queue, whatever the model read in a task's title: they get the button
-    asks = ask.includes('?'),
+    asks = calm || ask.includes('?'),
     first = (!asks && of(x.first)) || null
   const acts = [...(asks && x.first ? [{ do: 'first' as const, task: x.first }] : []), ...(x.acts ?? [])].flatMap(
     (a) => {
