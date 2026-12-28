@@ -70,7 +70,7 @@ import {
   type LineStep,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord } from './look.ts'
+import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from './look.ts'
 import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
@@ -375,7 +375,6 @@ export function standing(
 }
 
 // Dollars to the cent, trailing zeros cut ($14, $5.5): a cap and what spends against it, not a turn's cost (look.ts usd).
-export const trimDollars = (n: number) => `$${+n.toFixed(2)}`
 // Its epic as the row names it: key and title.
 export const epicOf = (i: FactoryItem) => [i.parent, i.parentTitle].filter(Boolean).join(' ')
 // Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.

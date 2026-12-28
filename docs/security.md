@@ -346,6 +346,12 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
+  - A message that begins with a helper's name goes to that helper. The helper works with its own model, rights, projects
+    and limit, as in duckdock. It has one lasting chat for the messenger. In the thread of a
+    project's own chat a name is plain text.
+  - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
+    make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
+    and you take it in duckdock.
   - Only you connect, link or remove a bot. An agent and a paired device cannot.
   - The tokens are in a file of the host with mode 0600. Agents, kits, the archive and other hosts do not get them.
   - The bot sends to the messenger the agent's answers, its questions and what it asks to do, with known secrets

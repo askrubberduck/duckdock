@@ -122,6 +122,7 @@ export type Deps = {
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
   helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory-writes.ts) wraps them.
+  answered: () => void // the foreman, to the human's question about the line
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
     project: ProjectId,
@@ -342,6 +343,7 @@ type FactoryArgs = Pick<
   | 'settings'
   | 'memory'
   | 'helpers'
+  | 'answered'
   | 'track'
   | 'fileTicket'
   | 'tell'
@@ -360,6 +362,7 @@ export function createFactory({
   settings,
   memory,
   helpers: advisers,
+  answered,
   track,
   fileTicket,
   tell,
@@ -521,6 +524,7 @@ export function createFactory({
     memory,
     helpers: advisers,
     sessions,
+    answered,
     track,
     fileTicket,
     tell,
@@ -572,7 +576,7 @@ export function createFactory({
   const ls = createSimilar(deps)
   const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: offers, ...of } = createOffers(deps, mods)
-  const { api: lineTalk } = createLineTalk(deps, mods)
+  const { api: lineTalk, lineAsk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
   const { api: did, ...dd } = createDid(deps, mods)
@@ -672,6 +676,7 @@ export function createFactory({
     ...causes,
     ...offers,
     ...lineTalk,
+    lineAsk,
     ...foreman,
     ...did,
     ...metrics,

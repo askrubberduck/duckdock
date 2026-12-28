@@ -10,7 +10,7 @@ type Say = (k: MsgKey, vars?: Record<string, string | number>) => string
 type AskRoom = { maxText: number; maxCode: number; approve: boolean; by: Place['by'] }
 
 // A character that shows nothing, or turns the order of those beside it, shows as its code.
-const visible = (s: string) =>
+export const visible = (s: string) =>
   s.replace(/(?![\n\t])[\p{Default_Ignorable_Code_Point}\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}\u2800]/gu, (c) => {
     const x = c.codePointAt(0)!.toString(16)
     return x.length > 4 ? `\\u{${x}}` : `\\u${x.padStart(4, '0')}`

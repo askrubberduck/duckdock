@@ -73,6 +73,9 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
     x.projects ? { ...x, projects: x.projects.filter((id) => project(host, id)) } : x
   const handlers: HelperHandlers = {
     'helper.list': (host) => ({
+      bots: Object.fromEntries(
+        cx.H(host).sessions.flatMap((s) => (seed.length && s.helper === EDITOR ? [[s.id, 'telegram' as const]] : [])),
+      ),
       kits: seed.some((s) => s.host === host) ? KITS : [],
       today: Object.fromEntries(seed.flatMap((s) => (s.host === host ? [[s.x.id, s.today]] : []))),
       helpers: of(host)

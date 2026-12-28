@@ -1050,7 +1050,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
     field each. Under them one muted line says when the event counts and which items match now, as links. The author
     "anyone" adds a `--warn` line. A host without the login, or without `gh` or `glab`, has a `.au-notice.warn`
     in place of the items, with Sign in.
-  - A message to a bot has the messenger as its second select. A line names the bot. A host without a bot that works has
+  - A message to a bot has the messenger as its second select. A line names the bot, and one says how to write to a
+    helper or the foreman by name. A host without a bot that works has
     a `.au-notice.warn` with the act that ends it: Connect, Continue or New token.
   - Where has the projects and one host. The host's select also has several hosts, groups and all. If more hosts than one
     do a scheduled task, a line says how many runs that makes.
@@ -1069,6 +1070,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   word of its health, and Disconnect. Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its
   tokens, your account. A step that is done has a check, and a later one is muted. The code is in `--t-lg` mono. The
   dialog that takes new tokens has only that step.
+- In the messenger, the words of a helper's card begin with its name: "Editor works", "Editor: done in 2 min". The
+  foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
+  buttons go and the note says "You: …" with the time. A helper's page names the messenger of its lasting chat.
 - A bot's automation has no Run now. Its line says the health of the bot. What the bot lacks is a `.au-notice.err`. A run
   whose messages the messenger did not take is Not delivered, in `--warn`.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none

@@ -58,6 +58,7 @@ export function createHelpers(o: {
   const has = (id: HelperId) => !!db.query<{ id: string }, Bind>('SELECT id FROM helpers WHERE id = ?').get(id)
 
   return {
+    all,
     has,
     free,
     // Those that give the foreman an opinion on a kind of decision in the project now, by name.
@@ -82,7 +83,7 @@ export function createHelpers(o: {
       )
     },
     handlers: {
-      'helper.list': (): Result<'helper.list'> => {
+      'helper.list': (): Omit<Result<'helper.list'>, 'bots'> => {
         const helpers = all()
         return {
           helpers,

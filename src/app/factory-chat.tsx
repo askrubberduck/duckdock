@@ -4,9 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { orStale } from '../client/factory-act.ts'
-import { trimDollars } from '../client/lane.ts'
 import { talkNow } from '../client/line-talk.ts'
-import { dayText } from '../client/look.ts'
+import { dayText, trimDollars } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'

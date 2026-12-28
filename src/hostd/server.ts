@@ -642,6 +642,7 @@ export async function startServer(
     track: trackers.move,
     fileTicket: trackers.create,
     tell: trackers.comment,
+    answered: () => automations?.talk.look(),
     ticketOf: trackers.get,
     released: trackers.release,
     listOf: trackers.list,
@@ -708,6 +709,7 @@ export async function startServer(
     redact: (s) => settings.redact(s),
     changed: () => (broadcast('bots', {}), broadcast('automations', {})),
     got: (kind) => automations?.talk.got(kind),
+    hint: (lang) => automations?.talk.hint(lang),
   })
   const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
     mail,
@@ -717,6 +719,13 @@ export async function startServer(
     sessions,
     checkModel,
     helper: helpers.free,
+    helpers: helpers.all,
+    line: {
+      projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
+      chat: line.chat,
+      ask: line.lineAsk,
+      act: line.chat_do,
+    },
     machine: () => library.state().id,
     broadcast,
     async fileTicket(project, title, body) {
@@ -1250,6 +1259,7 @@ export async function startServer(
     }),
     ...auto.handlers,
     ...helpers.handlers,
+    'helper.list': () => ({ ...helpers.handlers['helper.list'](), bots: auto.talk.talks() }),
     ...notesHandlers(notes),
     ...notesAgent.handlers,
     ...botHandlers({ mail, talk: auto.talk }),

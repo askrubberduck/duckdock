@@ -64,6 +64,7 @@ export function createBotMail(o: {
   redact: (s: string) => string
   changed: () => void // a bot's state, or what is unsent
   got: (kind: BotKind) => void // something new in undone
+  hint?: (lang: string) => string | undefined // under the first words after the link
 }) {
   const { db } = o
   table(
@@ -177,7 +178,8 @@ export function createBotMail(o: {
       e.at, // the messenger's clock, as every event's
       kind,
     )
-    put(kind, `link:${e.id}`, e.place, { text: t('bot.linked', undefined, langOf(rowOf(kind)?.lang)) })
+    const lang = rowOf(kind)?.lang ?? ''
+    put(kind, `link:${e.id}`, e.place, { text: t('bot.linked', undefined, langOf(lang)), note: o.hint?.(lang) })
     o.changed()
     return true
   }
@@ -400,6 +402,15 @@ export function createBotMail(o: {
       !!db
         .query('SELECT 1 FROM bot_out WHERE kind = ? AND place = ? AND error NOT NULL LIMIT 1')
         .get(kind, JSON.stringify(place)),
+    placeOf(kind: BotKind, key: string) {
+      const r = db.query<{ place: string }, Bind>('SELECT place FROM bot_out WHERE kind = ? AND key = ?').get(kind, key)
+      return r && (JSON.parse(r.place) as Place)
+    },
+    // What it says now.
+    body(kind: BotKind, key: string) {
+      const r = db.query<{ body: string }, Bind>('SELECT body FROM bot_out WHERE kind = ? AND key = ?').get(kind, key)
+      return r && (JSON.parse(r.body) as Outbound)
+    },
     has: (kind: BotKind, key: string) => !!db.query('SELECT 1 FROM bot_out WHERE kind = ? AND key = ?').get(kind, key),
     on: (kind: BotKind) => lines.has(kind),
 

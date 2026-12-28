@@ -17,7 +17,8 @@ import {
   type Quote,
 } from '../protocol.ts'
 import { doAct, orStale } from './factory-act.ts'
-import { resolveActs, resolveLabel, trimDollars, whyLine, type ResolveAct } from './lane.ts'
+import { resolveActs, resolveLabel, whyLine, type ResolveAct } from './lane.ts'
+import { trimDollars } from './look.ts'
 import type { Client } from './types.ts'
 
 // head: its line; reason, missing: the model's words. act: the main button's, does: what pressing it does, hostd's own

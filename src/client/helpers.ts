@@ -13,17 +13,26 @@ import type {
   NoteOwner,
   PermissionMode,
   ProjectId,
+  Result,
   Session,
 } from '../protocol.ts'
+import { BOTS } from '../protocol.ts'
 import type { AutoRow } from './automations.ts'
-import { agentName } from './look.ts'
+import { agentName, dayText } from './look.ts'
 import { modelLabel, type Slot, slotOf } from './models.ts'
 import { labOn, peekModels, readHost, useDomainValue } from './scope.ts'
 import { lastActive, state } from './store.ts'
 import type { Client } from './types.ts'
 
 // today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now.
-export type HelperRow = { host: string; x: Helper; today: number; kit?: KitHelper }
+// bots: the chats that are a helper's talk in a messenger.
+export type HelperRow = {
+  host: string
+  x: Helper
+  today: number
+  kit?: KitHelper
+  bots?: Result<'helper.list'>['bots']
+}
 export type Offer = { host: string; k: KitHelper } // a kit's helper that the human has not enabled
 const isFrom = (x: Helper, k: KitHelper) => x.from?.kit === k.kit && x.from.file === k.file
 export const helperOwner = (id: HelperId): NoteOwner => ({ kind: 'helper', id })
@@ -57,6 +66,7 @@ export function useHelpers(call: Client['call'], active = true, on?: Client['on'
         return (v?.helpers ?? []).map((x): HelperRow => ({
           ...{ host, x, today: v!.today[x.id] ?? 0 },
           kit: v!.kits.find((k) => isFrom(x, k)),
+          bots: v!.bots,
         }))
       })
       .toSorted((a, b) => a.x.name.localeCompare(b.x.name)),
@@ -97,6 +107,17 @@ export const chatsOf = ({ host, x }: HelperRow): Session[] =>
   (state.hosts.find((h) => h.name === host)?.sessions ?? [])
     .filter((s) => s.helper === x.id && !s.archivedAt)
     .toSorted((a, b) => lastActive(host, b) - lastActive(host, a))
+// Where a chat of its is and when it was last active.
+export const chatEnd = (r: HelperRow, s: Session) => {
+  const bot = r.bots?.[s.id]
+  return [
+    bot && BOTS[bot].name,
+    projectsOf(r).find((p) => p.id === s.workspace.projectId)?.name,
+    dayText(lastActive(r.host, s)),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)
 export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
   (autos ?? []).filter(({ a }) => actsAs(a) === id)

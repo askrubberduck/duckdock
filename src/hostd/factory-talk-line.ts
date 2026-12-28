@@ -75,7 +75,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     return `The tasks that moved in the last 7 days cost ${usd(week)} in all, each over its whole life. ${cap ? `Of that, ${usd(mods().weekSpent(project))} of ${usd(cap)} a week went on work that the line took with no go from the human. ` : ''}You yourself spent ${usd(store.adviceUsd(project, now - DAY))} in the last day.`
   }
 
-  async function answer(project: ProjectId, id: number, asked: string) {
+  async function answer(project: ProjectId, id: number, asked: string, calm: boolean) {
     const c = config(project),
       model = foremanModel(c?.foreman)!,
       now = Date.now()
@@ -113,7 +113,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman')).call(TALK_SYSTEM, text, [])
     if (cx.down) return
     store.putCauseUsd(project, out.usd, Date.now()) // the foreman's, by the project
-    const x = talkSays(out.text, asked, tasks, queue, Date.now(), clean)
+    const x = talkSays(out.text, asked, tasks, queue, Date.now(), clean, calm)
     if (!x) return store.setLineTalk(id, { state: 'failed' })
     const { first, say, ...rest } = x
     // the human's order, on the queue as it is now: hostd says how it went, the model never
@@ -122,7 +122,30 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     store.setLineTalk(id, { state: 'ready', say, body: JSON.stringify({ ...rest, did } satisfies Body) })
   }
 
+  // The answer comes with the next read: the store's change tells the clients.
+  function put(p: Params<'factory.chat_ask'>, calm: boolean): Result<'factory.chat_ask'> {
+    const text = settings.redact(p.text.trim())
+    if (!text) throw new Error('say something to the foreman')
+    if (!foremanModel(config(p.project)?.foreman)) throw new Error('the foreman is off in this project')
+    if (flying.has(p.project)) throw new HostError('busy', 'the foreman still answers')
+    if (mods().spent(p.project)) throw new Error("the foreman's daily limit is spent")
+    if (p.again !== undefined) store.dropLineTalk(row(p.project, p.again).id)
+    const id = store.putLineTalk(p.project, text, Date.now())
+    flying.set(p.project, id)
+    void answer(p.project, id, text, calm)
+      .catch(() => {
+        if (!cx.down) store.setLineTalk(id, { state: 'failed' })
+      })
+      .finally(() => {
+        flying.delete(p.project)
+        if (!cx.down) cx.answered()
+      })
+    return { id }
+  }
+
   return {
+    // calm: the human's words move nothing, even an order: it is offered as a step.
+    lineAsk: (p: Params<'factory.chat_ask'>, { calm }: { calm: boolean }) => put(p, calm),
     api: {
       chat(p: Params<'factory.chat'>): Result<'factory.chat'> {
         const c = config(p.project)
@@ -133,23 +156,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
           maxUsd: c?.foreman?.maxUsd ?? FOREMAN_USD,
         }
       },
-      // The answer comes with the next read: the store's change tells the clients.
-      chat_ask(p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> {
-        const text = settings.redact(p.text.trim())
-        if (!text) throw new Error('say something to the foreman')
-        if (!foremanModel(config(p.project)?.foreman)) throw new Error('the foreman is off in this project')
-        if (flying.has(p.project)) throw new HostError('busy', 'the foreman still answers')
-        if (mods().spent(p.project)) throw new Error("the foreman's daily limit is spent")
-        if (p.again !== undefined) store.dropLineTalk(row(p.project, p.again).id)
-        const id = store.putLineTalk(p.project, text, Date.now())
-        flying.set(p.project, id)
-        void answer(p.project, id, text)
-          .catch(() => {
-            if (!cx.down) store.setLineTalk(id, { state: 'failed' })
-          })
-          .finally(() => flying.delete(p.project))
-        return { id }
-      },
+      chat_ask: (p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> => put(p, false),
       chat_do(p: Params<'factory.chat_do'>): Result<'factory.chat_do'> {
         const x = row(p.project, p.id),
           b = bodyOf(x)
