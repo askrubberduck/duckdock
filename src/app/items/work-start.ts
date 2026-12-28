@@ -12,12 +12,12 @@ import type { MenuItems } from '../ui/menu.tsx'
 type StartModel = {
   card: Card
   all: Group[] // every project group (groups(state.hosts))
-  trackerOf: (g: Group) => Tracker | undefined // its repo's mapped tracker (Trackers.repos); undefined: unmapped
+  trackersOf: (g: Group) => readonly Tracker[] // its repo's mapped trackers (Trackers.repos); empty: unmapped
 }
 type StartActions = { start: (host: string, p: Project, x: Ticket) => void }
 
 export function startItems(
-  { card: c, all, trackerOf }: StartModel,
+  { card: c, all, trackersOf }: StartModel,
   { start }: StartActions,
 ): { label: string; hint: string; act: () => void } | MenuItems | undefined {
   const x = c.ticket
@@ -28,7 +28,7 @@ export function startItems(
     hint: y.h.name,
     act: () => start(y.h.name, y.p, x),
   })
-  const mapped = (g: Group) => trackerOf(g) === x.tracker,
+  const mapped = (g: Group) => trackersOf(g).includes(x.tracker),
     at = (y: { h: HostState; p: Project }) => `${y.h.name}/${y.p.id}`
   // the card's own projects count only when mapped to its ticket's tracker; unmapped, they are among any
   const mine = on(c.projects.filter(mapped)),

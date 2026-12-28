@@ -89,8 +89,8 @@ export function createTrackers<S>(o: {
   const ownLogin = (host: string, p: Params<'issues.api'>) =>
     o.login?.(host)?.(p) ?? Promise.reject(new Error(`it signs in on ${host || 'this host'}, and ${NO_CLIENT}`))
   // An op whose tracker signs in on a host with no way there from here: a client or the hub may have one.
-  const away = (c: ReturnType<typeof synced>, args: TrackerArgs) =>
-    !!c && loginsFor(c, args).some((host) => !o.login?.(host))
+  const away = (c: ReturnType<typeof synced>, args: TrackerArgs, op: (typeof TRACKER_OPS)[number]) =>
+    !!c && loginsFor(c, args, op).some((host) => !o.login?.(host))
   // One tickets client while the synced trackers and their tokens hold (its listings and views cached by origin), a new
   // one once they move: keyed by their hash, as it holds the tokens.
   let client: { key: string; t: ReturnType<typeof createTickets> } | undefined
@@ -108,7 +108,7 @@ export function createTrackers<S>(o: {
   ): Promise<unknown> => {
     const c = synced()
     // a listing with nobody to ask still has the trackers served here, the other's failure in its error
-    if (c && !(away(c, args) && (offering.size || op !== 'search')))
+    if (c && !(away(c, args, op) && (offering.size || op !== 'search')))
       return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
@@ -133,7 +133,7 @@ export function createTrackers<S>(o: {
   ): Promise<T | null> => {
     const origin = o.origin(project)
     if (!origin || (write && !o.settings.trusted(project)) || !reachable()) return null
-    if (!offering.size && away(synced(), { ...args, origin })) return null
+    if (!offering.size && away(synced(), { ...args, origin, mapped: true }, op)) return null
     return run(op, { ...args, origin, mapped: true }, write || o.settings.trusted(project)) as Promise<T>
   }
   const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown
@@ -296,7 +296,7 @@ export function createTrackers<S>(o: {
         throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`)
       const line = TRACKER_WRITES.includes(p.op) && o.factory?.(id) // no one approves a line chat's write: the line's rules or gate
       const a = p.args ?? {}
-      const key = p.op === 'create' ? undefined : (a.key ?? sessionTicket(s))
+      const key = p.op === 'create' || p.op === 'search' ? undefined : (a.key ?? sessionTicket(s))
       if (p.op !== 'search' && p.op !== 'create' && !key) throw new Error('no ticket key given or attached')
       const origin = o.origin(s.workspace.projectId)
       const tracker = key && p.op !== 'search' && !line ? sessionTracker(s, key) : undefined

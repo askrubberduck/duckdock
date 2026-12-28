@@ -4,7 +4,7 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 
 import { originKey } from '../protocol.ts'
-import { prefixOf, ticketId, ticketIn, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
+import { prefixOf, ticketId, ticketIn, ticketPrefixes, type RepoEntry, type Ticket } from '../tickets-shared.ts'
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case; none before a "…", where a cut row may have lost digits. TICKET_KEY: a whole string that is one.
@@ -29,7 +29,7 @@ const NOT_PROSE = new RegExp(
 
 // The Linear teams and Jira projects mapped to repos (Trackers.repos, the lists domain's repos): their keys link with
 // no ticket listed. The app sets it from trackers.get and each trackers.set, the TUI from trackers.json.
-export const setTicketRepos = (r: Record<string, RepoMap>) => void scope.emit('lists.repos', r).catch(() => {})
+export const setTicketRepos = (r: Record<string, RepoEntry>) => void scope.emit('lists.repos', r).catch(() => {})
 
 // The index below is built once per listings and map: the domain replaces each on a change.
 type Lists = ReturnType<typeof peekLists>

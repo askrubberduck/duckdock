@@ -1,15 +1,18 @@
 // The trackers' config (trackers.json, client/prefs.ts): the human's patch over it, what leaves serve, what a host keeps
 // of it, and which login an op goes through.
-import { originKey, type SyncedTrackers, type TrackerArgs } from './protocol.ts'
+import { originKey, type SyncedTrackers, type TrackerArgs, type TrackerOp } from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
 import { repoOn } from './tickets-issues.ts'
 import {
   ISSUE_SITE,
   ISSUE_TRACKERS,
   issueTracker,
+  mapsForKey,
+  mapsOf,
   outerParent,
   TRACKER_NAME,
   TRACKERS,
+  type RepoMap,
   type Tracker,
   type Trackers,
   type TrackersView,
@@ -133,16 +136,19 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
     const repos = { ...c.repos }
     // Keys are originKeys as the caller computed them, used as is: originKey is not idempotent (foo.git.git keys to
     // foo.git, whose own key is foo), so keying a key again can name another repository.
+    const one = (v: RepoMap): RepoMap => ({
+      tracker: v.tracker,
+      ...(v.scope && { scope: v.scope }),
+      ...Object.fromEntries(
+        (['team', 'project', 'jql'] as const).flatMap((x) => (v[x] === undefined ? [] : [[x, v[x].trim()]])),
+      ),
+    })
     for (const [k, v] of Object.entries(p.repos)) {
       if (v === null) delete repos[k]
-      else
-        repos[k] = {
-          tracker: v.tracker,
-          ...(v.scope && { scope: v.scope }),
-          ...Object.fromEntries(
-            (['team', 'project', 'jql'] as const).flatMap((x) => (v[x] === undefined ? [] : [[x, v[x].trim()]])),
-          ),
-        }
+      else {
+        const ms = (Array.isArray(v) ? v : [v]).map(one)
+        repos[k] = ms.length === 1 ? ms[0]! : ms
+      }
     }
     out.repos = repos
   }
@@ -153,14 +159,33 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 // The hosts whose login an op's trackers go through ('': this one): the ticket's own tracker, the repo's mapped one or
 // the key's; a listing without a mapping reads each that has the repo. A create has no key of its own: its outer
 // parent's, and with neither it needs a login only where no other tracker could take it.
-export function loginsFor(c: Trackers, a: TrackerArgs): string[] {
-  const key = (a.key ?? (a.items && outerParent(a.items)))?.toUpperCase(),
+export function loginsFor(c: Trackers, a: TrackerArgs, op: TrackerOp): string[] {
+  // An older hostd still puts the workspace ticket on search, and query may be absent.
+  const key = op === 'search' ? undefined : (a.key ?? (a.items && outerParent(a.items)))?.toUpperCase(),
     byKey = key && issueTracker(key),
-    one =
-      a.tracker
-      ?? (a.origin && c.repos?.[originKey(a.origin) ?? '']?.tracker)
-      ?? (byKey && c[byKey] ? byKey : undefined)
-  if (!one && !key && a.items && configured(c).length > 1) return []
-  const xs = one ? [one] : key ? [] : ISSUE_TRACKERS.filter((x) => c[x] && repoOn(c[x].site, a.origin))
-  return xs.flatMap((x) => loginHost(c, x) ?? [])
+    maps = mapsOf(a.origin ? c.repos?.[originKey(a.origin) ?? ''] : undefined),
+    hits = key ? mapsForKey(maps, key) : [],
+    hosts = (xs: Tracker[]) => xs.flatMap((x) => loginHost(c, x) ?? []),
+    first = () => (maps.find((m) => c[m.tracker]) ?? maps[0])!.tracker
+  if (a.tracker) return hosts([a.tracker])
+  // mapped: a repo with no map, or a key no map owns, needs no login. A create still names its maps.
+  if (a.mapped && !maps.length) return []
+  if (hits.length === 1) return hosts([hits[0]!.tracker])
+  // Several hits: the op may ask any of them. A key no map owns does not take every map's login.
+  if (hits.length > 1) return hosts(hits.map((m) => m.tracker))
+  if (!key && a.items) {
+    if (maps.length) return hosts([first()])
+    if (configured(c).length > 1) return []
+  }
+  // A listing of a mapped repo reads those maps, not every tracker on the origin's site.
+  if (!key && maps.length) return hosts(maps.map((m) => m.tracker))
+  if (key && maps.length > 1) {
+    if (a.mapped) return []
+    if (a.items) return hosts([byKey && maps.some((m) => m.tracker === byKey) ? byKey : first()])
+    return byKey && c[byKey] ? hosts([byKey]) : []
+  }
+  if (a.mapped && key && !a.items && !hits.length) return []
+  if (maps.length === 1) return hosts([maps[0]!.tracker])
+  if (key) return byKey && c[byKey] ? hosts([byKey]) : []
+  return hosts(ISSUE_TRACKERS.filter((x) => c[x] && repoOn(c[x].site, a.origin)))
 }

@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.ts'
 import { originKey, sameTicket, type Workspace } from '../protocol.ts'
-import { keyOf, prefixOf, prefixOfMap, TRACKERS, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { keyOf, mapsForKey, mapsOf, TRACKERS, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { peekLists } from './scope.ts'
 import { TICKET_KEY } from './ticket-links.ts'
 
@@ -17,13 +17,15 @@ export async function ticketChoices(
 ) {
   const { tickets } = await list().catch(() => ({ tickets: [] }))
   const key = !w.ticket && keyOf(w.branch)
-  const map = origin && peekLists().repos[originKey(origin) ?? '']
-  if (!key || !map || prefixOfMap(map) !== prefixOf(key)) return { tickets }
-  const suggested = await view(key, origin, true, map.tracker).then(
+  const map = origin ? peekLists().repos[originKey(origin) ?? ''] : undefined
+  const hits = key ? mapsForKey(mapsOf(map), key) : [],
+    hit = hits.length === 1 ? hits[0] : undefined
+  if (!key || !hit) return { tickets }
+  const suggested = await view(key, origin, true, hit.tracker).then(
     (v) => v.ticket,
     () => undefined,
   )
-  if (!suggested || suggested.key !== key || suggested.tracker !== map.tracker) return { tickets }
+  if (!suggested || suggested.key !== key || suggested.tracker !== hit.tracker) return { tickets }
   return { suggested, tickets: [suggested, ...tickets.filter((x) => !sameTicket(x, suggested))] }
 }
 export async function resolveTicket(value: string | Ticket, xs: Ticket[], origin: string | undefined, view: View) {

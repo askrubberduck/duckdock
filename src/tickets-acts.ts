@@ -34,7 +34,8 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
       const a = parse(OP_ARGS.search, raw, '')
       if (a.mapped && !t.mappedRepo(a.origin)) return null
       const l = await t.list(a.origin, a.query ?? '', true)
-      return a.mapped ? { ...l, tickets: l.tickets.filter((x) => t.mapped(x.key, a.origin)) } : l
+      // A listing that already failed stays a TicketList: mapped() throws on a mapped tracker that is not set up.
+      return a.mapped && !l.error ? { ...l, tickets: l.tickets.filter((x) => t.mapped(x.key, a.origin)) } : l
     }
     case 'comment': {
       const a = parse(OP_ARGS.comment, raw, '')
@@ -61,11 +62,12 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
         a.origin,
         a.was && { title: a.was.title, body: a.was.body },
         a.tracker,
+        a.mapped === true,
       )
     }
     case 'link': {
       const a = parse(OP_ARGS.link, raw, '')
-      return t.link(a.key.toUpperCase(), linkOf(a), a.origin, a.tracker)
+      return t.link(a.key.toUpperCase(), linkOf(a), a.origin, a.tracker, a.mapped === true)
     }
   }
   throw new Error(`unknown tracker op ${op}`)

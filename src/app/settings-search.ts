@@ -61,8 +61,8 @@ export const TERMS: Record<PageK, () => string[]> = {
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
   trackers: () => [
-    'linear jira atlassian ticket issue token api key',
-    'agents mcp relay sync repo repository project team filter',
+    'linear jira atlassian github gitlab ticket issue token api key',
+    'agents mcp relay sync repo repository project team filter add',
     t('trackers.test'),
     t('trackers.agents'),
     t('trackers.repos'),

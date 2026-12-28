@@ -26,7 +26,7 @@ import {
 import { en } from '../i18n/en.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
-import { parseTicketId, type RepoMap, type Ticket } from '../tickets-shared.ts'
+import { entryOf, mapsOf, parseTicketId, type RepoMap, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
@@ -99,10 +99,14 @@ export function Work({
     (g) => !!repos?.[rk(g)] || cards.some((c) => c.projects.some((x) => x.key === g.key)),
   ) // groups() makes new objects per call
   const sel = projects.find((g) => g.key === proj),
-    m = sel && repos?.[rk(sel)]
-  const scope = (g: Group, { scope: _, ...m }: RepoMap, s: '' | 'free' | 'all') =>
+    ms = mapsOf(sel ? repos?.[rk(sel)] : undefined)
+  const scope = (g: Group, maps: RepoMap[], s: '' | 'free' | 'all') =>
     void client.tickets
-      .configure({ repos: { [rk(g)]: { ...m, ...(s && { scope: s }) } } })
+      .configure({
+        repos: {
+          [rk(g)]: entryOf(maps.map(({ scope: _, ...m }) => ({ ...m, ...(s && { scope: s }) }))),
+        },
+      })
       .then(reload)
       .then(
         () => g.on.forEach(({ p }) => p.approvedOrigin && void loadTickets(client.tickets.list, p.approvedOrigin)),
@@ -110,7 +114,10 @@ export function Work({
       )
 
   const starts = (c: Card) =>
-    startItems({ card: c, all: groups(state.hosts), trackerOf: (g) => repos?.[rk(g)]?.tracker }, { start })
+    startItems(
+      { card: c, all: groups(state.hosts), trackersOf: (g) => mapsOf(repos?.[rk(g)]).map((m) => m.tracker) },
+      { start },
+    )
   const startBtn = (c: Card, label: string, cls = 'btn sm') => {
     const s = starts(c)
     return !s ? null : Array.isArray(s) ? (
@@ -463,18 +470,21 @@ export function Work({
             { value: '-', label: t('work.noProject') },
           ]}
         />
-        {sel && m && !m.jql && (
-          <Seg
-            name="scope"
-            value={m.scope ?? ''}
-            onChange={(s) => scope(sel, m, s)}
-            options={[
-              { value: '' as const, label: t('trackers.scopeMine') },
-              { value: 'free' as const, label: t('trackers.scopeFree') },
-              { value: 'all' as const, label: t('trackers.scopeAll') },
-            ]}
-          />
-        )}
+        {sel
+          && ms.length > 0
+          && ms.every((m) => !m.jql)
+          && ms.every((m) => (m.scope ?? '') === (ms[0]!.scope ?? '')) && (
+            <Seg
+              name="scope"
+              value={ms[0]!.scope ?? ''}
+              onChange={(s) => scope(sel, ms, s)}
+              options={[
+                { value: '' as const, label: t('trackers.scopeMine') },
+                { value: 'free' as const, label: t('trackers.scopeFree') },
+                { value: 'all' as const, label: t('trackers.scopeAll') },
+              ]}
+            />
+          )}
         <input
           type="search"
           className="input"

@@ -408,7 +408,7 @@ export function createClient(
       const r = await asked.once(a.id, false, async () => {
         try {
           const c = trackers!.read(),
-            logins = loginsFor(c, a.args ?? {}),
+            logins = loginsFor(c, a.args ?? {}, a.op),
             mode = c.agents ?? 'relay'
           if (!tickets || via?.out?.(name) || !(mode === 'relay' || (mode === 'sync' && logins.length)))
             throw new Error('this duckdock client does not relay tickets')

@@ -6,20 +6,20 @@ import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type { Result } from '../protocol.ts'
-import type { RepoMap, TicketList } from '../tickets-shared.ts'
+import type { RepoEntry, TicketList } from '../tickets-shared.ts'
 
 type List = 'prs' | 'tickets'
 type ListsState = {
   prs: Record<string, Result<'pr.list'>> // "host/projectId"
   tickets: Record<string, TicketList> // by Project.approvedOrigin (its tracker scope)
   asked: Record<List, Record<string, number>> // the latest read of each listing; its answer alone lands
-  repos: Record<string, RepoMap> // Trackers.repos (by originKey)
+  repos: Record<string, RepoEntry> // Trackers.repos (by originKey)
 }
 type ListsActions = {
   ask: Reduce<{ list: List; k: string; n: number }>
   prs: Reduce<{ k: string; n: number; r: Result<'pr.list'> }>
   tickets: Reduce<{ k: string; n: number; r: TicketList }>
-  repos: Reduce<Record<string, RepoMap>>
+  repos: Reduce<Record<string, RepoEntry>>
   reset: Reduce
 }
 

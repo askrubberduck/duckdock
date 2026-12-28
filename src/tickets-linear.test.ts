@@ -1,6 +1,3 @@
-// Linear through createTickets (tickets.ts, tickets-linear.ts) on the harness's fakeFetch: a Linear workspace that keeps
-// its issues, comments, states and relations, so one flow reads what the steps before it wrote. Also the ops' checks
-// before any write, the shared rules (keys, criteria) and trackers.json, which hold for both trackers.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -14,7 +11,7 @@ import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
 import { KEY } from './params-schema.ts'
 import { originKey, type Place } from './protocol.ts'
 import { toServe } from './serve-schema.ts'
-import { parse } from './settings-schema.ts'
+import { parse, trackersFile } from './settings-schema.ts'
 import { runOp, ticketAct } from './tickets-acts.ts'
 import { patchTrackers, trackersView } from './tickets-config.ts'
 import {
@@ -29,7 +26,6 @@ import {
   STATUS_HEAD,
   type Trackers,
 } from './tickets.ts'
-
 const LIN = 'lin_api_SECRETSECRET123'
 const JT = 'ATATT3xJIRASECRET456'
 const JIRA = { site: 'https://acme.atlassian.net', email: 'me@acme.com', token: JT }
@@ -38,9 +34,6 @@ const MAPPED: Trackers = {
   linear: { apiKey: LIN },
   repos: { 'github.com/acme/web': { tracker: 'linear', team: 'ENG' } },
 }
-
-// Linear's workspace: team ENG and its states, issues by identifier (their id "id-<identifier>"), comments, relations
-// (from blocks/relates to). answer: a test's own reply in its place, while set.
 const STATES = [
   { id: 's-review', name: 'In Review', type: 'started', position: 3 },
   { id: 's-prog', name: 'In Progress', type: 'started', position: 2 },
@@ -233,18 +226,13 @@ beforeEach(seed)
 const tickets = (c: Trackers) => createTickets(() => c)
 const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
 const mutations = () => calls.filter((c) => String(c.body?.query).startsWith('mutation'))
-
 const dir = await mkdtemp(join(tmpdir(), 'dd-tickets-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
-
 const EDITED =
   'Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new review\n- a hostd test covers it'
-
 describe('a Linear ticket from the list to its links', () => {
   test('list, view, create under parents with relations, comment, edit (a stale one refused), move, link', async () => {
     const t = tickets(MAPPED)
-
-    // The list: my open issues of the repo's team, a personal key sent bare; cached 60 s, refresh asks again.
     const r = await t.list('git@github.com:acme/web.git')
     expect(r).toEqual({
       tickets: [
@@ -274,8 +262,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect((await t.list(ORIGIN, 'nothing')).tickets).toEqual([])
     await t.list(ORIGIN, '', true)
     expect(calls.length).toBe(2)
-
-    // The view: comments oldest first, its meta and parent; the draft an agent gets.
     const v = await t.view('ENG-1')
     expect([v.body, v.comments.map((x) => x.author)]).toEqual(['Body **md**', ['A', 'B']])
     expect([v.priority, v.labels, v.reporter, v.createdAt, v.parent, v.parentTitle]).toEqual([
@@ -289,8 +275,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(draftOf(v)).toBe(
       'ENG-1: Fix login\n\nhttps://linear.app/acme/issue/ENG-1\n\nBody **md**\n\nComments:\n\nA (2026-10-01):\nfirst\n\nB (2026-10-03):\nlater',
     )
-
-    // One ticket under an existing parent (ticketAct, the app's act): no repo given, the parent's team.
     calls.splice(0)
     expect(await ticketAct(t, { op: 'ticket.create', title: ' T ', body: 'b', parent: 'eng-1' })).toEqual({
       ref: 'new',
@@ -300,9 +284,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(mutations().map((x) => x.body.variables.input)).toEqual([
       { teamId: 'team-eng', title: 'T', description: 'b', parentId: 'id-ENG-1' },
     ])
-
-    // An epic and its tickets in the repo's team: parents by id, an existing key looked up, then the relations by id,
-    // the blocker as issueId.
     calls.splice(0)
     const tree = await t.create(
       [
@@ -332,16 +313,12 @@ describe('a Linear ticket from the list to its links', () => {
       { issueId: 'id-ENG-14', relatedIssueId: 'id-ENG-13', type: 'related' }, // b relates a: from b
     ])
     expect(keys((await t.view('ENG-13')).blockedBy)).toEqual(['ENG-14', 'ENG-1'])
-
-    // The epic's view lists its children; the breakdown draft lists them too.
     const epic = await t.view('ENG-12')
     expect(keys(epic.children)).toEqual(['ENG-13'])
     const d = decomposeDraft(epic)
     expect(d).toContain(draftOf(epic))
     expect(d).toContain('- ENG-13 [Todo] A')
     expect(d).toContain('parent ENG-12') // the new ones go under it
-
-    // A comment (ticketAct: its key normalized) on the issue's id; with its id, an edit of it; a deleted one made anew.
     calls.splice(0)
     expect(await ticketAct(t, { op: 'ticket.comment', key: 'eng-1', text: 'Done in #12', origin: 'o' })).toEqual({
       id: 'linear c-3',
@@ -353,8 +330,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(await t.comment('ENG-1', 'v3', undefined, false, 'linear gone')).toEqual({ id: 'linear c-4' })
     expect(calls.length).toBe(4) // the edit, the failed edit, the issue, the create
     expect((await t.view('ENG-1', undefined, true)).comments.map((c) => c.body).slice(-2)).toEqual(['v2', 'v3'])
-
-    // An edit: issueUpdate on the issue's id with title and description, read back; one of them alone sends only it.
     expect(await runOp(t, 'edit', { key: 'eng-1', title: ' New ', body: EDITED })).toEqual({})
     expect(calls.at(-1)!.body).toMatchObject({
       variables: { id: 'id-ENG-1', input: { title: 'New', description: EDITED } },
@@ -367,7 +342,6 @@ describe('a Linear ticket from the list to its links', () => {
     ])
     await runOp(t, 'edit', { key: 'ENG-1', body: 'x' })
     expect(calls.at(-1)!.body.variables.input).toEqual({ description: 'x' })
-    // The ticket changed in the tracker since its question: refused, nothing written; as it is, it writes.
     const n = mutations().length
     await expect(runOp(t, 'edit', { key: 'ENG-1', body: 'mine', was: { title: 'New', body: EDITED } })).rejects.toThrow(
       'ENG-1 changed in the tracker since the question was asked',
@@ -375,9 +349,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(mutations().length).toBe(n)
     await runOp(t, 'edit', { key: 'ENG-1', body: 'mine', was: { title: 'New', body: 'x' } })
     expect(mutations().at(-1)!.body.variables.input).toEqual({ description: 'mine' })
-
-    // Move: the team's first state of that type; the app's statuses in order and moveTo; an id not offered is
-    // refused, nothing sent.
     expect(await t.move('ENG-1', 'started')).toEqual({ state: 'In Progress' })
     expect(calls.at(-1)!.body).toMatchObject({ variables: { id: 'id-ENG-1', input: { stateId: 's-prog' } } })
     expect(await t.move('ENG-1', 'done')).toEqual({ state: 'Done' })
@@ -394,9 +365,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(mutations().length).toBe(m)
     expect((await t.view('ENG-1', undefined, true)).ticket.state).toBe('In Review')
     expect(calls.every((c) => c.auth === LIN && c.url === 'https://api.linear.app/graphql')).toBe(true)
-
-    // Relations both ways (a duplicate is none of them), the draft lists them; link skips what exists, makes the
-    // others by id, and unlink deletes relations either way.
     const s = await t.view('ENG-7')
     expect([s.blockedBy, s.blocks, s.related].map(keys)).toEqual([['ENG-6'], ['ENG-2'], ['ENG-3', 'ENG-4']])
     expect(draftOf(s)).toContain(
@@ -412,8 +380,6 @@ describe('a Linear ticket from the list to its links', () => {
     const after = await t.view('ENG-7', undefined, true)
     expect([after.blockedBy, after.blocks, after.related].map(keys)).toEqual([['ENG-5'], ['ENG-2'], ['ENG-4']])
   })
-
-  // The app's and the TUI's edit form (client/ticket-edit.ts) on the tracker they use: tickets' view, edit, moveTo, link.
   test('save the edit form: one edit, a move, a link per change; nothing for what is unchanged or changed since', async () => {
     const t = tickets(MAPPED),
       log: unknown[][] = []
@@ -446,14 +412,10 @@ describe('a Linear ticket from the list to its links', () => {
     const saved = await t.view('ENG-20', ORIGIN, true)
     expect([saved.ticket.title, saved.body, saved.ticket.state]).toEqual(['New', 'b', 'In Progress'])
     expect([saved.blockedBy, saved.related, saved.blocks].map(keys)).toEqual([['ENG-2', 'ENG-9'], undefined, ['ENG-7']])
-
-    // Unchanged: the read alone.
     log.length = 0
     const n = mutations().length
     expect(await saveTicket(ops, saved, { title: 'New', body: 'b' }, ORIGIN)).toEqual({ wrote: [] })
     expect([log.map((c) => c[0]), mutations().length]).toEqual([['view'], n])
-
-    // Removing one of two relations to a ticket keeps the other: unlink takes both, the kept one is made again.
     const two = await t.view('ENG-21', ORIGIN)
     log.length = 0
     expect(
@@ -470,9 +432,6 @@ describe('a Linear ticket from the list to its links', () => {
     ])
     const kept = await t.view('ENG-21', ORIGIN, true)
     expect([kept.blockedBy, kept.related].map(keys)).toEqual([undefined, ['ENG-2']])
-
-    // Changed in the tracker since it was read (another client's edit, move and unlink): nothing written, and what
-    // changed said. A later read alone is no change.
     await t.edit('ENG-20', { title: 'Theirs' })
     await t.moveTo('ENG-20', 's-done')
     await t.link('ENG-20', { blockedBy: [], relates: [], unlink: ['ENG-9'] })
@@ -491,7 +450,6 @@ describe('a Linear ticket from the list to its links', () => {
     expect(changedSince(kept, await t.view('ENG-21', ORIGIN, true))).toEqual([])
   })
 })
-
 describe('Linear create, its other teams and failures', () => {
   test('a create that fails part way returns what was created, and the error', async () => {
     let n = 0
@@ -513,7 +471,6 @@ describe('Linear create, its other teams and failures', () => {
       error: 'linear: 200 title too long',
     })
   })
-
   test("no team mapped and no parent says where to set one; a mapped team that isn't there fails, never the parent's", async () => {
     await expect(tickets({ linear: { apiKey: LIN } }).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow(
       "linear: no team: set this repo's team in Settings › Trackers",
@@ -521,6 +478,18 @@ describe('Linear create, its other teams and failures', () => {
     await expect(
       tickets({ linear: { apiKey: LIN }, jira: JIRA }).create([{ ref: 'a', title: 'A', body: '' }]),
     ).rejects.toThrow('which tracker?')
+    const two: Trackers = {
+      linear: { apiKey: LIN },
+      jira: JIRA,
+      repos: {
+        'github.com/acme/web': [
+          { tracker: 'linear', team: 'ENG' },
+          { tracker: 'jira', project: 'API' },
+        ],
+      },
+    }
+    expect(keys((await tickets(two).create([{ ref: 'a', title: 'A', body: '' }], ORIGIN)).created)).toEqual(['ENG-11'])
+    calls.splice(0)
     const mapped: Trackers = {
       linear: { apiKey: LIN },
       repos: { 'github.com/acme/web': { tracker: 'linear', team: 'enng' } },
@@ -531,7 +500,6 @@ describe('Linear create, its other teams and failures', () => {
     expect(calls[0]!.body.variables).toEqual({ k: 'ENNG' })
     expect(mutations()).toEqual([])
   })
-
   test('every existing parent is looked up before the first write', async () => {
     await expect(
       tickets({ linear: { apiKey: LIN } }).create([
@@ -541,8 +509,6 @@ describe('Linear create, its other teams and failures', () => {
     ).rejects.toThrow('linear: no issue ENG-404')
     expect(mutations()).toEqual([])
   })
-
-  // The factory line's comment (runOp, as a relaying client runs it too): the repo's mapped tracker and team only.
   test("a mapped comment: nothing sent unmapped or to another team's key; the mapped team's key gets it", async () => {
     const origin = 'git@github.com:acme/app.git'
     for (const [repos, sent] of [
@@ -558,11 +524,45 @@ describe('Linear create, its other teams and failures', () => {
       await runOp(t, 'comment', { key: 'ENG-1', text: 'the document', origin, mapped: true })
       expect(calls.length).toBe(sent)
     }
+    const k = originKey(origin)!,
+      say = (c: Trackers, key: string) =>
+        runOp(tickets(c), 'comment', { key, text: 'x', origin, mapped: true }).catch(() => {})
+    calls.splice(0)
+    await say(
+      {
+        linear: { apiKey: LIN },
+        github: { site: 'https://github.com', token: 'gh' },
+        repos: { [k]: [{ tracker: 'linear' }, { tracker: 'jira', project: 'API' }] },
+      },
+      'GH-1',
+    )
+    expect(calls.length > 0 && calls.every((c) => c.url.startsWith('https://api.linear.app/'))).toBe(true)
+    calls.splice(0)
+    await say(
+      { linear: { apiKey: LIN }, repos: { [k]: [{ tracker: 'linear', team: 'ENG' }, { tracker: 'jira' }] } },
+      'ENG-1',
+    )
+    expect(calls.length).toBe(2)
+    const two = tickets({
+      linear: { apiKey: LIN },
+      github: { site: 'https://github.com', token: 'gh' },
+      repos: {
+        [k]: [
+          { tracker: 'linear', team: 'ENG' },
+          { tracker: 'jira', project: 'API' },
+        ],
+      },
+    })
+    calls.splice(0)
+    expect(await runOp(two, 'edit', { key: 'GH-1', title: 'x', origin, mapped: true })).toBe(null)
+    expect(await runOp(two, 'link', { key: 'GH-1', blockedBy: ['GH-2'], origin, mapped: true })).toBe(null)
+    expect(calls).toEqual([])
+    expect(await runOp(two, 'link', { key: 'ENG-404', blockedBy: ['ENG-1'], origin, mapped: true })).toBe(null)
+    await expect(
+      runOp(two, 'link', { key: 'ENG-1', blockedBy: ['ENG-2', 'ENG-404'], origin, mapped: true }),
+    ).rejects.toThrow('linear: no issue ENG-404')
   })
 })
-
-// What an agent or the app asks, checked before anything reaches a tracker (runOp's parse, serve's toServe). A message
-// "no tracker is set up": the ask passed, on to no tracker.
 test('the ops check each param before any write: one table of refusals', async () => {
   const t = tickets({})
   const create = (items: object[]) => runOp(t, 'create', { items } as never)
@@ -603,7 +603,6 @@ test('the ops check each param before any write: one table of refusals', async (
         ]),
       "items[0].parent must be an earlier item's ref or a ticket key",
     ],
-    // a parent naming a later or its own item's ref is refused, even shaped like a key
     [
       () =>
         create([
@@ -632,7 +631,6 @@ test('the ops check each param before any write: one table of refusals', async (
       'items[1].parent must be',
     ],
     [() => create([{ ref: 'a', title: ' ', body: '' }]), 'items[0].title must be'],
-    // blockedBy and relates name other items or keys, never the item itself
     [
       () => create([{ ref: 'a', title: 'A', body: '', blockedBy: ['a'] }]),
       "items[0].blockedBy must name other items' refs or ticket keys",
@@ -645,7 +643,6 @@ test('the ops check each param before any write: one table of refusals', async (
     [() => runOp(t, 'edit', { key: 'ENG-1' }), 'give title, body or both'],
     [() => runOp(t, 'edit', { key: 'ENG-1', title: ' ' }), 'title must be 1 to 255 characters'],
     [() => runOp(t, 'edit', { key: 'ENG-1', body: 'x'.repeat(30_001) }), 'body must be up to 30000 characters'],
-    // passed: an earlier ref named in another case is that item; a later item's ref in any case, and a key
     [
       () =>
         create([
@@ -676,7 +673,6 @@ test('the ops check each param before any write: one table of refusals', async (
   expect(calls).toEqual([])
   expect(await runOp(t, 'search', {})).toMatchObject({ tickets: [], unset: true })
 })
-
 test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate's and a finished one's free", () => {
   const of = (p: Place) => onLineOf(stand(p))
   expect([of('build'), of('pr'), of('accept'), of('hold'), of('queued')]).toEqual([
@@ -695,7 +691,6 @@ test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate
     '',
   ])
 })
-
 test('keyOf, KEY and slugOf: a branch names its key, a title makes a branch name that git takes, one key shape everywhere', () => {
   expect(
     [
@@ -709,16 +704,11 @@ test('keyOf, KEY and slugOf: a branch names its key, a title makes a branch name
       null,
     ].map(keyOf),
   ).toEqual(['ENG-123', 'ENG-42', 'ENG-1', 'X-7', 'A-2', undefined, undefined, undefined])
-  // A-2: a renamed branch's -2 after a one-letter word reads as a key, the cost of one-letter teams
-  // one key shape for the ticket tools and factory params alike: a one-letter team's too
   expect(['X-1', 'ENG-12', 'ENG', '1-2', 'ENG-1a'].map((k) => KEY.test(k))).toEqual([true, true, false, false, false])
   expect(slugOf({ key: 'API-7', title: 'Paginate the audit-log export: CSV & JSON!' })).toBe(
     'api-7-paginate-the-audit-log-export-csv-json',
   )
 })
-
-// The factory's criteria are the description's own list: a relation row, a comment's list or fenced code never becomes
-// one; nor a Kind line. criteria and kind of each body.
 test("criteria and Kind: the description's list and line only", () => {
   const t = {
     key: 'DD-35',
@@ -756,8 +746,6 @@ test("criteria and Kind: the description's list and line only", () => {
   ]
   expect(cases.map(([b]) => [acceptanceOf(b), kindOfBody(b)])).toEqual(cases.map(([, c, k]) => [c, k]))
 })
-
-// The factory's status comment is edited in place and the brief already carries the run: it takes no comment slot.
 test("draftOf drops the factory's own status comment before it keeps the last five", () => {
   const c = (body: string, i: number) => ({ author: 'A', createdAt: `2026-10-0${i}`, body })
   const status = `${STATUS_HEAD('ENG-1')}\n\nState: building`
@@ -775,7 +763,6 @@ test("draftOf drops the factory's own status comment before it keeps the last fi
   expect(d).not.toContain('edited as it goes')
   expect(d).toContain('n1')
 })
-
 describe('trackers.json', () => {
   test("repos: keys are used as is, so a repo whose origin is another's key stays its own", () => {
     const short = { tracker: 'jira' as const, project: 'SHORT' },
@@ -786,7 +773,6 @@ describe('trackers.json', () => {
     c = patchTrackers(c, { repos: { [ks[0]!]: null } }) // Clear on the foo.git row
     expect(c.repos).toEqual({ '/srv/git/foo.git': long })
     expect(() => patchTrackers({}, { repos: { '': short } })).toThrow(/non-empty/)
-    // a repo's scope: free or all; another refused, and a bad project not dropped (it would widen the query)
     expect(patchTrackers({}, { repos: { k: { tracker: 'jira', scope: 'all' } } }).repos).toEqual({
       k: { tracker: 'jira', scope: 'all' },
     })
@@ -794,8 +780,22 @@ describe('trackers.json', () => {
     expect(() =>
       patchTrackers({}, { repos: { k: { tracker: 'jira', scope: 'all', project: false as never } } }),
     ).toThrow(/project/)
+    const maps = [
+      { tracker: 'linear' as const, team: 'ENG' },
+      { tracker: 'jira' as const, project: 'DD' },
+    ]
+    expect(patchTrackers({}, { repos: { k: maps } }).repos).toEqual({ k: maps })
+    expect(() =>
+      patchTrackers({}, { repos: { k: [{ tracker: 'jira' }, { tracker: 'jira', project: 'DD' }] } }),
+    ).toThrow(/tracker/)
+    const clash = [
+      { tracker: 'linear' as const, team: 'ENG ' },
+      { tracker: 'jira' as const, project: 'eng' },
+    ]
+    expect(() => patchTrackers({}, { repos: { k: clash } })).toThrow(/prefix/)
+    expect(() => parse(trackersFile, { repos: { k: { tracker: 'jira', extra: 1 } } }, '')).toThrow('unknown setting')
+    expect(() => parse(trackersFile, { repos: { k: [] } }, '')).toThrow('a list of one or more maps')
   })
-
   test('patched, validated, shown without secrets, written 0600', () => {
     let c = patchTrackers(
       {},
@@ -811,7 +811,6 @@ describe('trackers.json', () => {
     expect(c.jira).toEqual({ site: 'https://acme.atlassian.net', email: 'new@acme.com', token: JT })
     expect(() => patchTrackers({}, { jira: { site: 'https://x.atlassian.net', email: 'a@b.c' } })).toThrow(/token/)
     expect(() => patchTrackers({}, { agents: 'on' as never })).toThrow()
-    // the saved token never goes to another site: a new one needs its own
     expect(() => patchTrackers(c, { jira: { site: 'evil.example' } })).toThrow('a new Jira site needs its API token')
     expect(patchTrackers(c, { jira: { site: 'acme.atlassian.net' } }).jira).toEqual(c.jira)
     expect(patchTrackers(c, { jira: { site: 'b.atlassian.net', token: 'b-token' } }).jira).toEqual({
@@ -834,7 +833,6 @@ describe('trackers.json', () => {
     expect(statSync(f).mode & 0o777).toBe(0o600)
     expect(readTrackers(f)).toEqual(c)
   })
-
   test('off its shape: a stray key or a bad repo map drops alone, tokens and repos survive a trackers.set', () => {
     const f = join(dir, 'odd', 'trackers.json'),
       logs: string[] = []

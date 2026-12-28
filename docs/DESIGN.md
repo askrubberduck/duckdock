@@ -991,6 +991,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   the hosts whose chats run commands on it.
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
   own page. Labs has the Factory alone.
+- Trackers: a list of the trackers that are set. A closed row shows the name and the state. The form opens under the
+  row. Add opens a tracker that is not set. With none set, the page shows Add and one hint. Agents stay one row with a
+  `Seg`. Repositories are a second list. A repository may list several trackers.
 
 ### 7.13 Usage report
 
