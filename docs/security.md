@@ -27,6 +27,7 @@ separate OS user or a sandbox limits that.
 | Sandbox → host                       | A container with no mount, no capability and no address of the host.                                  | The internet, while you leave it on.                                                           |
 | Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.               | See [Commands in containers](#commands-in-containers).                                         |
 | Paired device → panel                | A token for each device, stored as a hash.                                                            | See [remote.md](remote.md).                                                                    |
+| Relay service → machine              | The service gets no token and no chat. The machine itself checks each device.                         | The service sees addresses and the traffic volume, and can refuse to connect.                  |
 | Messenger → host                     | A bot hears the id of one linked account. You link it with a code that you read in duckdock.          | Whoever gets into that account is you to the bot.                                              |
 | Hub → member host                    | The hub's key can run the bridge only.                                                                | The bridge reaches the member's hostd.                                                         |
 
@@ -45,6 +46,12 @@ separate OS user or a sandbox limits that.
   admits a request. A browser page must also be a page of this machine (`src/serve/main.ts`).
 - **A paired device.** [remote.md](remote.md) describes the two ways in, pairing, what a device may do and the
   known limits.
+- **The relay service.** It is off by default. A machine proves its room with the key of its certificate. A device
+  proves its token with an HMAC of a random challenge. Both proofs name the service and the room, so another service
+  cannot use them. The process that reads packets from the network asks the panel to check a proof. It never opens the
+  devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/relay.ts`).
+- **The static page.** Its CSP lets it open a WebSocket to any host, because the relay can be your own. A CSP does not
+  limit WebRTC, so it is not the page's protection against data that leaves.
 
 ## What an agent may tell hostd
 
@@ -481,9 +488,9 @@ An agent's output is untrusted.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The
   workflows pin each action by its commit.
-- Two workflows have one more token. The Homebrew workflow writes the tap. The page workflow publishes
-  `app.duckdock.dev`, whose code holds the tokens of paired devices. The job with that token runs no code of the
-  repository, only the CLI of the hosting service.
+- Three workflows have one more token. The Homebrew workflow writes the tap. The page workflow publishes
+  `app.duckdock.dev`, whose code holds the tokens of paired devices. The relay workflow publishes the relay service, by
+  hand only. The jobs with the last two tokens run no code of the repository, only the CLI of the hosting service.
 
 **Known limits:**
 

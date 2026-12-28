@@ -23,6 +23,7 @@ flowchart LR
     serve["duckdock serve"]
   end
   phone["Phone<br/>paired device"]
+  meet["Relay service<br/>optional"]
   subgraph host["Each host"]
     hostd["hostd"]
     db[("Database")]
@@ -31,6 +32,8 @@ flowchart LR
   end
   app -- "WebSocket, token" --> serve
   phone -- "WebRTC or your HTTPS proxy" --> serve
+  phone -. "asks for a way" .-> meet
+  serve -. "waits for its phones" .-> meet
   serve -- "JSON-RPC: local socket or SSH" --> hostd
   tui -- "JSON-RPC: local socket or SSH" --> hostd
   hostd --> db
@@ -39,6 +42,8 @@ flowchart LR
   mcp -- "the agent's methods only" --> hostd
 ```
 
+- The relay service helps a phone in another network find your machine. It never reads the traffic. It is off until you
+  turn it on.
 - The host `local` is your own machine. It has the same `hostd`.
 - An agent reaches duckdock through its MCP server. hostd gives it fewer methods than it gives you.
 

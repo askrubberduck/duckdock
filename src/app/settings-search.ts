@@ -132,6 +132,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('devices.proxy'),
     t('devices.way.rtc'),
     t('devices.host'),
+    t('devices.anywhere'),
+    t('devices.relay'),
     t('devices.add'),
     t('devices.paired'),
     t('devices.revoke'),

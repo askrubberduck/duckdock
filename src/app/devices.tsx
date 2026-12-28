@@ -4,13 +4,14 @@
 // move, asked first; what the host lacks listed, then nothing moved). Devices: Add a device makes a one-time code (one
 // device, five minutes) in a card on the page, with a QR of its link (the device: pair.tsx, direct.tsx); it goes once a
 // device pairs. Each paired one opens to its name, its terminal (asked before it goes on) and Revoke. Connection, folded: the port,
-// the own domain, direct access and the external IP (remote-cli.ts setAddr), always the same rows; what is wrong with one
+// the own domain, direct access, the external IP and the own relay (remote-cli.ts setAddr), always the same rows; what is wrong with one
 // stands under it (look.ts troubles) and opens the fold once.
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
 import { bareHost } from '../client/https-origin.ts'
 import {
+  anywhere,
   devicePlaces,
   deviceWhere,
   type Down,
@@ -23,12 +24,13 @@ import {
   wayOff,
 } from '../client/look.ts'
 import type { WayId } from '../client/prefs.ts'
-import { typedDomain, typedPort, useRemoteAccess } from '../client/remote-access.ts'
+import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../client/remote-access.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr } from '../serve-schema.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
+import { RELAY_HOST } from '../serve/relay-wire.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { lab } from './models.tsx'
@@ -165,6 +167,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
     serving = st ? servingWays(st) : [],
     wrong = st ? troubles(st) : [],
     direct = !!st?.ways.some((x) => x.way === 'rtc' && x.on),
+    any = st ? anywhere(st) : undefined,
     domain = st?.own.proxy
   const s = useSave()
   const nm = useSave() // apart: a click right after the name must not find its control busy
@@ -204,12 +207,20 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
       .then((ok) => !ok && (stale(), setMoving(null)))
 
   // Connection's rows, each with a save of its own. A pending code's link holds the old address: it goes.
-  const saves = { port: useSave(), proxy: useSave(), direct: useSave(), host: useSave() }
+  const saves = {
+    port: useSave(),
+    proxy: useSave(),
+    direct: useSave(),
+    host: useSave(),
+    anywhere: useSave(),
+    relay: useSave(),
+  }
   const addr = (k: keyof typeof saves, a: () => RemoteAddr) =>
     saves[k].go(async () => setSt(await api.addr(a()))).then((ok) => (ok ? setCode(null) : stale(), ok))
   // A stopped way may be starting: it opens the fold only if it stays so.
   const fold = useState(false)
-  const trouble = !wrong.length ? '' : wrong.every((x) => x.copy) ? 'stopped' : 'wrong'
+  const inFold = wrong.filter((x) => x.at !== 'anywhere'),
+    trouble = !inFold.length ? '' : inFold.every((x) => x.copy) ? 'stopped' : 'wrong'
   useEffect(() => {
     if (!trouble) return
     const open = setTimeout(() => fold[1](true), trouble === 'stopped' ? 8000 : 0)
@@ -251,6 +262,28 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               value={at}
               options={devicePlaces(hosts, at).map((h) => ({ value: h, label: deviceWhere(h), disabled: mv.busy }))}
               onChange={(h) => h !== at && setMoveAsk(h)}
+            />
+          </Row>
+        )}
+        {st?.on && any && (
+          <Row
+            id="anywhere"
+            title={t('devices.anywhere')}
+            tag={<span className="lab-tag beta">{t('settings.beta')}</span>}
+            desc={any.hint}
+            mark={
+              <>
+                <Troubles of={wrong.filter((x) => x.at === 'anywhere')} />
+                <Err e={saves.anywhere.err} />
+              </>
+            }
+          >
+            <Switch
+              name="remote-anywhere"
+              aria-label={t('devices.anywhere')}
+              checked={any.on}
+              disabled={!any.able || saves.anywhere.busy}
+              onChange={(e) => void addr('anywhere', () => ({ anywhere: e.target.checked }))}
             />
           </Row>
         )}
@@ -525,6 +558,20 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               disabled={!direct}
               save={(x) => addr('host', () => ({ host: x || null }))}
             />
+            {any && (
+              <ConnField
+                id="relay"
+                title={t('devices.relay')}
+                desc={t('devices.relay.hint')}
+                s={saves.relay}
+                name="remote-relay"
+                inputMode="url"
+                value={bareHost(st.own.relay ?? '')}
+                placeholder={RELAY_HOST}
+                disabled={!any.on}
+                save={(x) => addr('relay', () => typedRelay(x))}
+              />
+            )}
           </ChipFold>
         </section>
       )}
