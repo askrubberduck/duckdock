@@ -89,6 +89,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createMutagenFiles } from './mutagen-files.ts'
 import { createMutagen, forgetPairs } from './mutagen.ts'
+import { createNotes, notesHandlers } from './notes.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, transcriptRoots, userHome, which, within } from './proc.ts'
@@ -710,6 +711,13 @@ export async function startServer(
   }))
   if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
+  const notes = createNotes({
+    db: db.raw,
+    redact: (s) => settings.redact(s),
+    redactStored: settings.redactStored,
+    known: (w) => (w.kind === 'automation' ? auto.has(w.id) : !!db.project(w.id)),
+  })
+  life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
@@ -1212,6 +1220,7 @@ export async function startServer(
       redact: (s) => settings.redact(s),
     }),
     ...auto.handlers,
+    ...notesHandlers(notes),
     ...botHandlers({ mail, talk: auto.talk }),
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({

@@ -21,6 +21,7 @@ import type { FolderMethods } from './rpc-folders.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
+import type { NotesMethods } from './rpc-notes.ts'
 import type { ScreenMethods } from './rpc-screen.ts'
 import type { SessionMethods } from './rpc-session.ts'
 import type { WorkspaceMethods } from './rpc-workspace.ts'
@@ -42,7 +43,8 @@ interface Methods
     FolderMethods,
     BoxMethods,
     ScreenMethods,
-    AutomationMethods {}
+    AutomationMethods,
+    NotesMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
@@ -189,6 +191,10 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'automation.sync',
   'automation.put',
   'automation.delete',
+  // an order to an automation or the foreman is what it does
+  'notes.put',
+  'notes.forget',
+  'notes.restore',
   // A bot speaks as the human: a device neither makes one nor sees the code that links it.
   'bot.connect',
   'bot.link',
