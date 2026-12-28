@@ -20,6 +20,7 @@ import {
   settled,
   type Schedule,
   type Session,
+  type SessionId,
 } from '../protocol.ts'
 import { type ActionDeps, boxOf, createActions, Skip } from './automation-actions.ts'
 import { createRunChats } from './automation-chats.ts'
@@ -202,6 +203,8 @@ export function createAutomations(
     stop: () => void (down = true),
     has: (id: Automation['id']) => !!specOf(id),
     remembers: (id: Automation['id']) => !!specOf(id)?.memory,
+    // The human's words that a bot's chat began with.
+    asked: (id: SessionId) => store.botRun(id)?.text,
     // Off or on: the human's word for the host holds as long as the automation is here.
     boxHosts: () => specs().flatMap((a) => boxOf(a.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.

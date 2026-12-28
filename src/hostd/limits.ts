@@ -22,6 +22,8 @@ export const limits = {
   automationForgeMs: 60_000, // how often a repository of GitHub or GitLab is asked for news (automation-forge.ts)
   automationCheckMs: 10 * 60_000, // an automation's check's cap
   automationRunMs: 60 * 60_000, // and its command's
+  notesQuietMs: 30 * 60_000, // how long a talk is quiet before its look back (notes-look.ts)
+  notesTickMs: 60_000, // how often the quiet ones are looked for; read at start
   usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,

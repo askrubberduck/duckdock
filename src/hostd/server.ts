@@ -90,6 +90,7 @@ import { createMcpRunner } from './mcp-run.ts'
 import { createMutagenFiles } from './mutagen-files.ts'
 import { createMutagen, forgetPairs } from './mutagen.ts'
 import { createNotesAgent } from './notes-agent.ts'
+import { createNotesLook } from './notes-look.ts'
 import { createNotes, notesHandlers } from './notes.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
@@ -728,6 +729,9 @@ export async function startServer(
   })
   notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers: auto.remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
+  const look = createNotesLook({ db, notes, sessions, settings, remembers: auto.remembers, asked: auto.asked })
+  life.add(look.stop)
+  life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what

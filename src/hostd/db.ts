@@ -216,7 +216,8 @@ export function openDb(home: string) {
       events_cost REAL NOT NULL DEFAULT 0,
       events_turns INTEGER NOT NULL DEFAULT 0,
       handle TEXT NOT NULL DEFAULT '',
-      aliases TEXT NOT NULL DEFAULT '[]'
+      aliases TEXT NOT NULL DEFAULT '[]',
+      looked INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -956,6 +957,23 @@ export function openDb(home: string) {
         .query<{ id: SessionId }, Bind>("SELECT id FROM sessions WHERE json_extract(opts, '$.memory.automation') = ?")
         .all(id)
         .map((r) => r.id),
+    // The settled chats that may write to an automation's memory, with news since the last look back (looked, a seq) and
+    // none after before.
+    quietTalks: (before: number) =>
+      db
+        .query<{ id: SessionId; automation: AutomationId; looked: number; seq: number; floor: number }, Bind>(`
+          SELECT s.id, json_extract(s.opts, '$.memory.automation') AS automation, s.looked, e.seq, s.events_floor AS floor
+          FROM sessions s
+          JOIN events e ON e.session_id = s.id AND e.seq = (SELECT max(seq) FROM events WHERE session_id = s.id)
+          WHERE automation NOT NULL
+            AND json_extract(s.opts, '$.memory.read') IS NULL
+            AND s.status IN ('idle', 'error')
+            AND s.chat_moved_to IS NULL
+            AND e.seq > s.looked
+            AND e.ts <= ?
+        `)
+        .all(before),
+    looked: (id: SessionId, seq: number) => db.query('UPDATE sessions SET looked = ? WHERE id = ?').run(seq, id),
     turns: (session: SessionId) =>
       db.query<{ n: number }, Bind>(`SELECT events_turns + (${TURNS}) AS n FROM sessions s WHERE id = ?`).get(session)
         ?.n ?? 0,

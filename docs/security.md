@@ -276,6 +276,9 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - An automation can have a memory: notes that its chats read and write. No other automation, chat or host reads them.
   An agent saves decisions and facts, and only you write a standing order. A note gives no right.
 - A chat that an issue, a PR or a release started only reads the memory.
+- When a talk in a chat that writes to the memory is quiet for 30 minutes, a model without tools looks back at it. Your
+  words and the agent's replies go to Claude, with the notes. It may save up to three notes, and never a standing order.
+  A note needs a quote that the talk has. A decision needs your own words, and so does a note that replaces one.
 - `chat_find` searches the chats of the same automation that had its memory, and no other chat. A known secret goes out
   of a note and of a found message.
 - Known limit: an agent can read a false statement on a page and save it as a fact or as
