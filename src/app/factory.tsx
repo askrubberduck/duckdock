@@ -62,6 +62,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { Causes } from './factory-cause.tsx'
+import { LineTalk } from './factory-chat.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { feedView, HeldForm, QuestionForm } from './factory-feed.tsx'
 import {
@@ -1088,6 +1089,17 @@ export function Factory({
                   />
                 )),
               ],
+              talk: (
+                <LineTalk
+                  client={client}
+                  projects={projects
+                    .filter((p) => p.config)
+                    .map((p) => ({ host: p.host, id: p.id, name: where(p) || p.name }))}
+                  open={(p, key) => (setOpen(''), setRel(''), setPicked(`${p.host}/${p.id}/${key}`))}
+                  setUp={(p) => setUp(p.host, p.id)}
+                  changed={touched}
+                />
+              ),
               memory: projects.map((p) => (
                 <ForemanMemory
                   key={`${p.host}/${p.id}`}

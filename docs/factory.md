@@ -76,6 +76,14 @@ The foreman also proposes by itself, three times a day at most:
 Nothing changes before your yes. A new proposal needs new messages or stops: those of an earlier one do
 not count again. `foreman.model = false` stops all of it.
 
+You can talk with the foreman about the whole line, under its questions. It sees the tasks, the queue, what landed, the
+money and its own notes. It has no tools, so it answers from these alone.
+
+- An answer can have buttons: open a task that waits for you, or put a queued task first.
+- If you tell it to put a task first, duckdock does so at once. Words with a question mark get a button instead.
+- If you give it a standing order, it asks before it remembers the order.
+- The talk shows for a day. duckdock keeps the last 100 questions of a project.
+
 ## Check the line first
 
 ```bash

@@ -132,11 +132,12 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
   // the feed: each entry in place of the strip
   const feed = factoryLayout({ ...m, fv: 'feed' }, a)
-  expect(feed.order.map((c) => c.id)).toEqual(
-    factoryLayout({ ...m, all: true }, a)
+  expect(feed.order.map((c) => c.id)).toEqual([
+    ...factoryLayout({ ...m, all: true }, a)
       .order.slice(0, 4)
       .map((c) => c.id),
-  )
+    'talk/box/p1',
+  ])
   expect(feed.rows.map((r) => txt(paint(r))).join('\n')).toContain(t('factory.feed.waits', { n: 4 }))
   // settings that do not read, on no line yet: still an entry
   const unread = { box: list([], { projects: { [p1]: lineProject({ settingsError: 'line 2' }) } }) }
@@ -146,11 +147,31 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const offered = { box: list([], { offers: [{ ...offer, quotes: [], usd: 0, ts: 1, updatedAt: 9 }] as never }) }
   const cards: Pop[] = [],
     said: unknown[][] = []
-  factoryItems({ ...m, fac: offered, fv: 'feed' }, acts(cards, said)).at(-1)!.run!()
+  factoryItems({ ...m, fac: offered, fv: 'feed' }, acts(cards, said)).at(-2)!.run!()
   const card = cards.at(-1)
   if (card?.k !== 'choose') throw new Error(`the proposal, not ${card?.k}`)
   card.opts['1']!()
   expect(said).toContainEqual(['box', 'factory.offer', { project: p1, id: 7, at: 9, do: 'take' }])
+  // under them the talk about the line: an answer's step by its number, w asks
+  const line = { id: 4, ts: Date.now(), ask: 'what waits?', say: 'Two tasks.', state: 'ready', did: null, order: null },
+    first = { do: 'first', key: 'DD-3', title: 'Log in' },
+    talks: Pop[] = [],
+    told: unknown[][] = [],
+    talker = acts(talks, told),
+    reply = { lines: [{ ...line, acts: [first] }], off: false, spent: false, maxUsd: 5 }
+  const call = ((...x: unknown[]) => (
+    told.push(x),
+    Promise.resolve(x[1] === 'factory.chat' ? reply : x[1] === 'factory.list' ? list([]) : {})
+  )) as never
+  await factoryItems({ ...m, fac: offered, fv: 'feed' }, { ...talker, call }).at(-1)!.run!()
+  const talk = talks.at(-1)
+  if (talk?.k !== 'choose') throw new Error(`the talk, not ${talk?.k}`)
+  expect(talk.doc).toContain('Two tasks.')
+  talk.opts['1']!()
+  expect(told).toContainEqual(['box', 'factory.chat_do', { project: p1, id: 4, do: 'first', key: 'DD-3' }])
+  talk.opts.w!()
+  await (talks.at(-1) as Extract<Pop, { k: 'rename' }>).save(' and now? ')
+  expect(told).toContainEqual(['box', 'factory.chat_ask', { project: p1, text: 'and now?' }])
   // tickets that hold the queue off the line: an entry of the feed, l queues them
   const why = because('blockers', { keys: 'DD-20 (Backlog)', off: 'DD-20' })
   const stuck = {
@@ -160,7 +181,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   }
   const asked: Pop[] = [],
     sent: unknown[][] = []
-  factoryItems({ ...m, fac: stuck, fv: 'feed' }, acts(asked, sent)).at(-1)!.run!()
+  factoryItems({ ...m, fac: stuck, fv: 'feed' }, acts(asked, sent)).at(-2)!.run!()
   const put = asked.at(-1)
   if (put?.k !== 'choose') throw new Error(`the tickets to queue, not ${put?.k}`)
   put.opts.l!()

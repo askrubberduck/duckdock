@@ -133,6 +133,11 @@ paths:
   earlier proposal serve no new one (`fresh`), so a no holds in other words too.
 - A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
   The line's own chats never get it: "merge on green" would send a builder past the review.
+- The talk about the line (`src/hostd/factory-talk-line.ts`) is one call without tools an answer. The model names tasks
+  by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
+  acts at once: the queue's order can always go back. Any other act stays on the task's own card.
+- The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
+  (`order`) only on the human's yes.
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.

@@ -57,6 +57,8 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
+- In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
+  button does the rest. An agent cannot write into that talk.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that
   only you can read. It never goes on a command line. A stopped agent's token is void.

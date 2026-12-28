@@ -68,6 +68,44 @@ button.tok {
   font-size: var(--t-lg);
   line-height: var(--lh-lg);
 }
+/* the talk about the line: the foreman's words behind a rule, the question's field at the feed's foot */
+.fac-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  overflow-wrap: anywhere;
+}
+.fac-talk p {
+  margin: 0;
+}
+.fac-talk-him {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border-strong);
+}
+.fac-talk-him > .hrow {
+  flex-wrap: wrap;
+}
+.fac-talk-him > .hrow > .btn {
+  height: auto;
+  min-height: var(--h-xs);
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+/* over the scroller's own padding, so that nothing shows under it */
+.fac-say {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
 /* the foreman's question: each answer a whole row that says what it does */
 .fac-q {
   display: flex;
@@ -329,6 +367,9 @@ button.tok {
   }
   .floor-wrap {
     padding: var(--sp-3);
+  }
+  .fac-say {
+    bottom: calc(-1 * var(--sp-3));
   }
   .stations {
     grid-template-columns: minmax(0, 1fr);

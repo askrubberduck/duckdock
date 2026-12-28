@@ -95,6 +95,7 @@ import {
   type Out,
   type RunRow,
 } from './factory-store.ts'
+import { createLineTalk } from './factory-talk-line.ts'
 import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
@@ -310,6 +311,7 @@ export type Ctx = Deps & {
   // factory-offers.ts: what the foreman proposes by itself.
   offersOpen(project: ProjectId | undefined): FactoryOffer[]
   offersLook(): Promise<void>
+  goFirst(project: ProjectId, key: string, reason?: string): boolean
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
@@ -556,6 +558,7 @@ export function createFactory({
   const ls = createSimilar(deps)
   const { api: causes, ...cs } = createCauses(deps, mods)
   const { api: offers, ...of } = createOffers(deps, mods)
+  const { api: lineTalk } = createLineTalk(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const { api: foreman, ...fm } = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
@@ -652,6 +655,7 @@ export function createFactory({
     ...cut,
     ...causes,
     ...offers,
+    ...lineTalk,
     ...foreman,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.
