@@ -550,11 +550,13 @@ export function useMenus(d: {
           hosts: state.hosts,
           open: m.auto,
           runs: automations.runs,
+          memory: automations.memory,
           wide: Math.min(cols, 72) - 8,
         },
         {
           start: automations.acts.run,
           turn: automations.acts.turn,
+          put: automations.acts.put,
           remove: automations.acts.remove,
           openChat: (k) => (setPop(null), nav.tabTo(k)),
           clock: Date.now,

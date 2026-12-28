@@ -16,6 +16,7 @@ import {
   itemRef,
   kindsOf,
   type MachineId,
+  type Note,
   originKey,
   RUN_ACTIVE,
   RUN_RAN,
@@ -65,6 +66,7 @@ export const seedAutomations = (local: MachineId): Automation[] => [
     hosts: { kind: 'machines', ids: [local] },
     places: [DEMO],
     action: chat('Collect the changes of the last day.'),
+    memory: true,
   },
   {
     id: id(6),
@@ -95,6 +97,26 @@ export const seedAutomations = (local: MachineId): Automation[] => [
     draft: 'b004' as never,
   },
 ]
+// What the digest's runs and the foreman remember in the running app.
+export const seedNotes = (): Record<string, Note[]> => {
+  const at = (days: number) => Date.now() - days * 24 * HOUR
+  const n = (id: number, kind: Note['kind'], text: string, x: Partial<Note> = {}): Note => ({
+    ...{ id, line: id, kind, text, by: 'agent', at: at(4), uses: 3 },
+    ...x,
+  })
+  return {
+    [`local/automation/${id(3)}`]: [
+      n(1, 'order', 'Write the digest in two lines: what changed, and what you need from me.', { by: 'human' }),
+      n(2, 'fact', 'The checks take about 8 minutes.', { at: at(9), gone: at(1) }),
+      n(3, 'decision', 'We do not update React before 20.1.', { at: at(2), ends: 'React 20.1 is out' }),
+      n(4, 'fact', 'The checks take about 14 minutes. After 25 minutes they hang.', { line: 2, at: at(1) }),
+    ],
+    'local/foreman/p1': [
+      n(5, 'decision', 'Does the shop have a test account? Not yet', { by: 'human', at: at(5) }),
+      n(6, 'order', 'Propose no release before January.', { by: 'human', until: Date.now() + 9 * 24 * HOUR }),
+    ],
+  }
+}
 // What the repositories have now, by origin.
 const ITEMS: readonly (Pick<ForgeItem, 'kind' | 'id' | 'title' | 'labels' | 'me' | 'team'> & {
   origin: string

@@ -1018,6 +1018,11 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - Runs (`.au-log`): one line an event, with what started it: a PR, an issue or a release is a link. An event with one run shows its host, project, result and
   chat at once. More runs open to a line for each host and project. A host without the project shows only if no other
   host has it. Events in a row with the same skip fold into one line with their count.
+- Remembers (`notes.tsx`), above the runs: the notes of one host, picked by a `Chip` if the automation has several. The
+  instructions and the decisions show, the facts and the removed notes are folded. A note is its text, then one muted
+  line with who left it, when, and until when it holds. That line's menu has Edit, Open chat and Remove, with no question:
+  a toast restores the note. The form (`.mem-form`) opens in the note's place. A paired device only reads the notes.
+- The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
   Then the name, which has a default, and More: the time zone of a schedule and the check.
   - When has two selects: the source, then its period or its event. A schedule says its next time under them.
@@ -1035,7 +1040,7 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
     on (off by default), and the model and permission chips are under the text. Where the
     commands run is the box chip (`BoxChip`), for a project only: a new chat has it beside them, a command under its
     scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
-    the choice costs. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
+    the choice costs. The switch "Remember past runs" is on for a new automation. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
   - A bot's automation has no `Seg` and no More: it starts a chat. The task box takes instructions and can stay empty.
     Under it is the switch "Approvals from the messenger", on by default, with what it means.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
@@ -1050,7 +1055,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   does, it is a `.meta` with the time to the next run.
 - TUI (`/automations`): the same list in a popup, two lines a row. Enter opens one: its facts, its task whole and its
   runs, where enter opens a run's chat. `r` runs it, `o` turns it on or off, `d` deletes it after a question. A draft
-  turns on only where its task shows. The TUI has no form.
+  turns on only where its task shows. The TUI has no form. The notes of its first host are above the runs: `a` adds one,
+  `e` changes, `d` removes, `u` restores, `m` turns the memory on or off.
 
 ## 8. Status language
 

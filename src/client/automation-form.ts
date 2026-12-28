@@ -90,7 +90,7 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   box: {},
   session: null,
   check: null,
-  memory: false,
+  memory: true,
 })
 // The name of one that the human gave none: when it runs, and in what. Its own text alone, so that formOf knows it again.
 const NAME_MAX = 100
@@ -133,7 +133,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     ...((x.kind === 'run' || x.kind === 'chat') && { box: { to: x.host, sandbox: x.sandbox } }),
     ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
     check: a.check ? execForm(a.check) : null,
-    memory: !!a.memory,
+    memory: a.memory ?? !!a.draft,
   }
 }
 export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) => !!fixedPlace(f.source, f.act)

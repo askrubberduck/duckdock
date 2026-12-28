@@ -358,3 +358,44 @@ html.phone .au-under {
 .bot-step a.btn {
   text-decoration: none;
 }
+/* what an automation or the foreman remembers (notes.tsx) */
+.mem-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mem-note {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding-block: var(--sp-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.mem-note > .grow {
+  min-width: 0;
+}
+.mem-note > button {
+  flex: none;
+}
+.mem-cap {
+  margin: var(--sp-2) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+.mem-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+}
+.mem-form > .seg {
+  align-self: flex-start;
+}
+.mem-form textarea {
+  height: auto;
+  padding: var(--sp-2);
+  resize: vertical;
+}

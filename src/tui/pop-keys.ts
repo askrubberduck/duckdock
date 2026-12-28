@@ -20,6 +20,7 @@ import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
 import { parentOf, connectedHosts, scrolls } from './nav.ts'
 
+const saving = new WeakSet<(v: string) => Promise<unknown>>() // a rename's save under way
 type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>
   & Pick<Composer, 'compose'>
   & Pick<Prompts, 'approveKey'>
@@ -188,8 +189,16 @@ export function popKeys(m: PopKeysModel) {
     }
     if (pop.k === 'rename') {
       if (id === 'escape') popBack(pop)
-      else if (id === 'return') void run(pop.save(pop.q).then(() => setPop((m) => (m === pop ? (pop.up ?? null) : m)))) // back; a save that opened another popup keeps it
-      else if (pop.picks?.length && (id === 'left' || id === 'right')) {
+      else if (id === 'return') {
+        const { save } = pop
+        if (saving.has(save)) return true // a second enter before the host answers
+        saving.add(save)
+        void run(
+          save(pop.q)
+            .then(() => setPop((m) => (m === pop ? (pop.up ?? null) : m))) // back; a save that opened another popup keeps it
+            .finally(() => saving.delete(save)),
+        )
+      } else if (pop.picks?.length && (id === 'left' || id === 'right')) {
         const n = pop.picks.length,
           i = pop.picks.indexOf(pop.q)
         setPop({ ...pop, q: pop.picks[(i + (id === 'left' ? n - 1 : 1) + (i < 0 && id === 'left' ? 1 : 0)) % n]! })

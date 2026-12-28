@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // One automation (automations.tsx): when and where it runs, what needs the human, its task and its journal.
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { autoActs, type Automations, pickedOf, useAutoRuns, useForgeItems } from '../client/automation-reads.ts'
 import {
@@ -26,6 +26,7 @@ import {
 } from '../client/automations.ts'
 import { autoBot, healthText } from '../client/bots.ts'
 import { AUTO_LOOK } from '../client/look.ts'
+import { automationOwner, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
 import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -34,9 +35,10 @@ import type { WsClient } from './app-types.ts'
 import { BotNotice } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
 import { Link } from './markdown.tsx'
+import { NotesPanel } from './notes.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { Chip, MenuButton } from './ui/menu.tsx'
 import { Empty, Fold, Switch } from './ui/ui.tsx'
 
 const AUTO_ICON: Record<AutoState, IconName> = {
@@ -212,6 +214,15 @@ export function AutomationSheet({
         {taskText(a) && <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>}
         {how && <p className="xs muted au-how">{how}</p>}
       </section>
+      {!a.draft && a.action.kind === 'chat' && (
+        <Memory
+          client={client}
+          autos={autos}
+          row={row}
+          again={`${runs[0]?.id}/${runs[0]?.state}`}
+          openChat={openChat}
+        />
+      )}
       {!a.draft && (
         <section>
           <h3>{t('auto.log')}</h3>
@@ -232,6 +243,70 @@ export function AutomationSheet({
         </section>
       )}
     </article>
+  )
+}
+
+// What its runs remember, on one of its hosts at a time: each host has its own notes.
+function Memory({
+  client,
+  autos,
+  row: { a, hosts },
+  again,
+  openChat,
+}: {
+  client: WsClient
+  autos: Automations
+  row: AutoRow
+  again: string
+  openChat: (host: string, s: Session) => void
+}) {
+  const [picked, setPicked] = useState<string>(),
+    host = picked && hosts.includes(picked) ? picked : hosts[0],
+    notes = useNotes(client.call, a.memory ? host : undefined, automationOwner(a.id), again)
+  const title = <h3>{t('notes.title')}</h3>
+  if (!a.memory)
+    return (
+      <section className="vstack gap-2">
+        {title}
+        <div className="hstack gap-2">
+          <p className="grow muted">{t('notes.off')}</p>
+          {!isRemote && (
+            <button
+              type="button"
+              className="btn sm"
+              disabled={!autos.live}
+              onClick={() => run(autoActs(client.call).put({ ...a, memory: true }))}
+            >
+              {t('notes.turnOn')}
+            </button>
+          )}
+        </div>
+      </section>
+    )
+  if (!host) return null
+  return (
+    <section className="vstack gap-2">
+      <NotesPanel
+        key={host}
+        notes={notes}
+        host={host}
+        none={a.sources[0]?.kind === 'forge' ? t('notes.noneRead') : undefined}
+        openChat={openChat}
+        head={
+          <>
+            {title}
+            {hosts.length > 1 && (
+              <Chip
+                value={host}
+                prefix={t('box.on')}
+                options={hosts.map((h) => ({ value: h, label: h }))}
+                onChange={setPicked}
+              />
+            )}
+          </>
+        }
+      />
+    </section>
   )
 }
 

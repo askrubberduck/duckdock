@@ -640,6 +640,18 @@ export function AutomationForm({
           </label>
         )}
         {canReply(f) && f.reply && <p className="xs muted">{t('auto.f.replyNote', { forge })}</p>}
+        {f.act === 'chat' && (
+          <>
+            <label className="au-on">
+              <Switch
+                checked={f.memory}
+                onChange={() => put({ memory: !f.memory })}
+              />
+              {t('auto.f.memory')}
+            </label>
+            {f.memory && <p className="xs muted">{t(git ? 'auto.f.memoryRead' : 'auto.f.memoryNote')}</p>}
+          </>
+        )}
         {tellsEvent(f) && <p className="xs muted">{t('auto.f.eventText')}</p>}
       </Part>
       <Part label={t('auto.f.name')}>

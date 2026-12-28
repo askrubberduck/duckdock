@@ -254,6 +254,7 @@ export const feedView = ({
   open,
   queueAll,
   now,
+  memory,
 }: {
   cards: FeedCard[]
   picked?: string // the open card's k
@@ -263,6 +264,7 @@ export const feedView = ({
   open: (k: string) => void // a ticket's whole card
   queueAll: (x: OffLine) => unknown
   now: number
+  memory?: ReactNode // what the foreman remembers, folded
 }) => (
   <div
     className="fac-feed"
@@ -338,5 +340,6 @@ export const feedView = ({
     ))}
     {rowsOf(t('factory.feed.leads'), goingOn(toks), open)}
     {rowsOf(t('factory.feed.done'), doneToday(toks, now), open)}
+    {memory}
   </div>
 )
