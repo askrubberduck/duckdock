@@ -16,6 +16,7 @@ import type {
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
+import { PRODUCT, SECURITY } from './helpers.ts'
 
 export function seedFactory(
   fItems: LineItem[],
@@ -106,6 +107,16 @@ export function seedFactory(
           label: 'No, make it fast',
           other: { act: 'toPr', label: 'Yes, ship it slow' },
         },
+        opinions: [
+          {
+            ...{ helper: PRODUCT, name: 'Product', act: 'toPr', usd: 0.01 },
+            text: 'Clients wait for the export. Two seconds do not stop them.',
+          },
+          {
+            ...{ helper: SECURITY, name: 'Security', act: 'rework', usd: 0.01 },
+            text: 'A slow export holds the database, and anyone can start many.',
+          },
+        ],
         quotes: [
           { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
           { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
@@ -164,6 +175,12 @@ export function seedFactory(
         reason: 'The ticket does not say where the store goes. An agent would have to guess.',
         note: 'Which module owns the session store after the change?',
         say: { question: 'Where does the session store go?', label: 'Ask the author' },
+        opinions: [
+          {
+            ...{ helper: SECURITY, name: 'Security', act: 'clarify', usd: 0.01 },
+            text: 'Nobody says who may read the sessions there.',
+          },
+        ],
         quotes: [{ from: 'ticket', text: 'The /login fix needs the session store out of the router first.' }],
       },
       prompt:

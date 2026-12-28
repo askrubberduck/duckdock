@@ -3,7 +3,16 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import * as oneshot from '../adapters/claude-oneshot.ts'
-import { AGENT_METHODS, type FactoryItem, type SessionEvent, type Talk, type Workspace, waitOf } from '../protocol.ts'
+import { asHelperId } from '../ids.ts'
+import {
+  AGENT_METHODS,
+  type FactoryItem,
+  type Result,
+  type SessionEvent,
+  type Talk,
+  type Workspace,
+  waitOf,
+} from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { act, agent, aTick, cleanup, client, commit, fakeGh, ids, line, start, until, seats } from './hostd-harness.ts'
@@ -68,12 +77,24 @@ describe('a dispute and an acceptance', () => {
     return { ...l, token, end, sent, work, judge, dispute, decide, reasons, deliver }
   }
 
-  test("the foreman's advice on a dispute and on a question, both the human's at once", async () => {
+  // Else a helper's opinion acts for the human, costs the foreman's dollars, or hides that it is missing.
+  test("the foreman's advice on a dispute and on a question, both the human's at once, with their helpers' opinions", async () => {
     const real = { ...oneshot },
-      cases: string[] = []
+      cases: string[] = [],
+      helper = (name: string) => ({
+        id: asHelperId(crypto.randomUUID()),
+        name,
+        prompt: `Watch the ${name}.`,
+        agent: 'claude' as const,
+        permission: 'ask' as const,
+        kinds: ['dispute' as const],
+      }),
+      [safety, product] = [helper('Safety'), helper('Product')]
     void mock.module('../adapters/claude-oneshot.ts', () => ({
       ...real,
       oneShot: async (o: Parameters<typeof oneshot.oneShot>[0]) => {
+        if (o.system.startsWith('You are "Safety"')) return { text: '{"do":"keep","why":"Links leak."}', usd: 0.01 }
+        if (o.system.startsWith('You are "Product"')) return { text: 'I think so', usd: 0.02 }
         if (!o.system.startsWith('You are the foreman')) return { text: '{}', usd: 0.001 } // the cause's name
         cases.push(o.text)
         const does = o.text.includes('- answer:') ? { do: 'answer', note: 'Keep them.' } : { do: 'dropCriterion' }
@@ -82,6 +103,7 @@ describe('a dispute and an acceptance', () => {
     }))
     try {
       const { c, p, home, item, work, judge, sent, dispute, decide, token } = await on({})
+      for (const x of [safety, product]) await c.call('helper.put', { helper: x })
       await work(0)
       await judge(1, ['c1'])
       await sent(1)
@@ -100,7 +122,18 @@ describe('a dispute and an acceptance', () => {
           `the advice on the ${kind}`,
         )
       await dispute('c1', 'the proxy redirects')
-      expect(await advised('dispute')).toMatchObject({ act: 'dropCriterion', quotes: [{}] })
+      expect(await advised('dispute')).toMatchObject({
+        act: 'dropCriterion',
+        quotes: [{}],
+        usd: 0.001,
+        opinions: [
+          { helper: product.id, name: 'Product', usd: 0.02 },
+          { helper: safety.id, name: 'Safety', act: 'keep', text: 'Links leak.', usd: 0.01 },
+        ],
+      })
+      expect(cases[0]).toContain('Safety (keep): Links leak.')
+      const today = async () => (await c.call<Result<'helper.list'>>('helper.list')).today
+      expect(await today()).toEqual({ [safety.id]: 0.01, [product.id]: 0.02 })
       expect(cases[0]).toContain('the builder disputes criterion c1')
       expect(cases[0]).toContain('The builder: the proxy redirects')
       await decide('drop')
@@ -110,6 +143,7 @@ describe('a dispute and an acceptance', () => {
       await c.call('factory.ask', { token, question: 'Keep the v1 columns?' })
       expect(await advised('question')).toMatchObject({ act: 'answer', note: 'Keep them.' })
       expect(cases[1]).toContain('Keep the v1 columns?')
+      expect(await today()).toEqual({ [safety.id]: 0.01, [product.id]: 0.02 }) // no kind of theirs
     } finally {
       void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
     }

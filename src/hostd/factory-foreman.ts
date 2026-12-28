@@ -28,6 +28,7 @@ import {
   type ProjectId,
   type Need,
   type Note,
+  type Opinion,
   type Quote,
 } from '../protocol.ts'
 import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../tickets.ts'
@@ -38,6 +39,7 @@ import {
   foremanCase,
   foremanFacts,
   foremanSays,
+  type ForemanCase,
   specAsk,
   specBody,
   specLacks,
@@ -62,6 +64,7 @@ import { limitsOf, overWeek } from './factory-policy-line.ts'
 import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { cut, DAY, descOf, isDoc } from './factory-policy.ts'
+import { createRoles } from './factory-roles.ts'
 import { nearest } from './factory-similar.ts'
 import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
@@ -78,6 +81,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
+  const roles = createRoles(cx, mods)
   // The human's words on r, for the foreman's next cases in the project; whether they are kept. about: what they answer: a
   // new answer takes the place of their earlier one. Not kept (too long to keep whole, a full memory): the log says why,
   // and the words still count here.
@@ -175,6 +179,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
             say: was.say,
             quotes: was.quotes,
             proof: was.proof,
+            opinions: was.opinions,
             state: 'ready',
           }
         : { state: 'none' }),
@@ -451,7 +456,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       cap = c && limitsOf(r, c).maxUsd,
       open = all.includes('swap') && !(c && (await mods().canSwap(r, c))) ? all.filter((x) => x !== 'swap') : all,
       leads = kind === 'review' && leadsOn(r.project) ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
-    const text = foremanCase({
+    const about: ForemanCase = {
       key: r.key,
       ticket: clean(r.prompt),
       facts,
@@ -470,7 +475,19 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       now: a.ask && was ? clean(adviceOf(was)) : null,
       ask: a.ask && clean(a.ask),
       asks: !!asked,
-    })
+      opinions: [],
+    }
+    // The helpers' opinions, once a wait: the human's word asks for none anew. A stop that the foreman may settle itself
+    // shows no card, so nobody would read them.
+    const kept = a.opinions ?? store.opinionsBefore(a),
+      got = kept ? (JSON.parse(kept) as Opinion[]) : [],
+      keep = (xs: Opinion[]) => store.setAdvice(a.id, { opinions: JSON.stringify(xs) })
+    if (a.ask || leads.length || !advisesOn(c?.foreman, kind)) {
+      about.opinions = got
+      if (got.length) keep(got)
+    } else about.opinions = await roles.opinions(r, kind, about, clean, got, keep)
+    if (cx.down || !waits(r, a.wait)) return // closed meanwhile; a halted line asks again once it runs
+    const text = foremanCase(about)
     const b = backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
     let usd = 0,
       bad = ''

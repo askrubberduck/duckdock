@@ -905,6 +905,12 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 
 - **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
   option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Opinions** (`factory-views.tsx`): what the human's helpers think, over the options. Of one mind with the foreman,
+  they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
+  `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
+  names the helper and the option that it would take. An opinion that did not come says so. If they pick the same option
+  and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
+  agreement.
 - **Talk about the line** (`.fac-talk`): under the feed, the human's words and the foreman's answer behind a 2px
   `--border-strong` rule. Its steps are `.btn.sm`. An order to remember is a card with two options. The field
   (`.fac-say`) sticks to the foot of the feed. With several projects it starts with their `Chip`.
@@ -1082,7 +1088,10 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   works.
 - A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
 - Delete asks, and names the automations that stop. The toast after it brings the helper back with its memory.
-- Form: Name, What it does with the model and permission chips under it, Where, and dollars a day. A name that is
+- A helper that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
+  end. Its card lists the kinds. The words and the form's row show only while Factory is on.
+- Form: Name, What it does with the model and permission chips under it, Where, what it advises the foreman on
+  (`Toggles`, for a helper on Claude alone), and dollars a day. A name that is
   taken says so under its field. A paired device has no form.
 - A new chat's composer has the helper's chip after the model. A pick brings the helper's model and permission, and
   you can change both for this chat. The chip is not there while no helper works in the project. In an open chat the

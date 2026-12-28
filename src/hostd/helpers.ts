@@ -2,9 +2,11 @@
 import type { Database } from 'bun:sqlite'
 
 import {
+  type ForemanKind,
   type Helper,
   type HelperId,
   HostError,
+  MAX_ADVISERS,
   MAX_HELPERS,
   type Params,
   type ProjectId,
@@ -56,7 +58,12 @@ export function createHelpers(o: {
   return {
     has,
     free,
-    // A turn of a chat of its, or of a subchat of one, cost this.
+    // Those that give the foreman an opinion on a kind of decision in the project now, by name.
+    advisers: (kind: ForemanKind, project: ProjectId): Helper[] =>
+      all()
+        .filter((x) => x.kinds?.includes(kind) && typeof free(x.id, project) === 'object')
+        .slice(0, MAX_ADVISERS),
+    // A turn of a chat of its or of a subchat of one, or an opinion, cost this.
     paid(id: HelperId, usd: number) {
       if (usd > 0)
         db.query(`

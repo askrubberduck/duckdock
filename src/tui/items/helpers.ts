@@ -1,5 +1,6 @@
 import type { AutoRow } from '../../client/automations.ts'
 import {
+  asks,
   autosOf,
   blankHelper,
   chatsOf,
@@ -145,9 +146,9 @@ function type(
     },
   }))
 }
-const whole = (m: HelperModel, f: HelperForm, was?: Helper): Helper => {
+const whole = (m: HelperModel, f: HelperForm): Helper => {
   if (nameTaken(m.list.rows, f)) throw new Error(t('helper.f.taken', { name: f.name.trim() }))
-  const x = helperFrom(f, was)
+  const x = helperFrom(f)
   if (!x) throw new Error(helperLack(f))
   return x
 }
@@ -174,7 +175,7 @@ function create(host: string, m: HelperModel, a: HelperActions) {
 function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
   const f = helperForm({ host, x, today: 0 }),
     lines = x.prompt.includes('\n'), // this field has one line: it would lose the others
-    put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }, x))
+    put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }))
   const field = (k: 'name' | 'prompt' | 'max', label: string, hint?: string) => {
     const q = f[k].replace(/\s+/g, ' ') // one line: saved as it is, it would lose the instruction's lines
     return {
@@ -213,6 +214,9 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
     ...(x.projects?.length === 0 ? text(t('helper.nowhere'), C.warn) : spent(r) ? text(spentText(r), C.warn) : []),
     heading(t('helper.what')),
     ...text(x.prompt),
+    ...(asks(x).length
+      ? [heading(t('helper.f.asks')), ...text(asks(x).join(', ')), ...text(t('helper.asksNote'), C.dim)]
+      : []),
     ...noteList({ title: t('notes.title'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
     heading(t('helper.works')),
     ...chats.map((s): Item => ({

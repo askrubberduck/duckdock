@@ -6,6 +6,7 @@ import type { ActId, FactoryAct } from './factory-acts.ts'
 import { takesWip, type Place } from './factory-steps.ts'
 import type { Need } from './factory-waits.ts'
 import { isReviewFail, type FactoryWhy, type FactoryWhyCode } from './factory-why.ts'
+import type { HelperId } from './helper.ts'
 import type { NoteKind } from './notes.ts'
 
 // What it may advise. drop: the human's button alone does it, never a rule (RULED).
@@ -56,6 +57,16 @@ export interface Quote {
   // model's. of: the task off the line; tasks: those that wait, the first ones by title; more: how many are left out.
   signal?: { code: 'heldBy' | 'holds'; of?: string; tasks: string[]; more: number }
 }
+// What one of the human's helpers thinks of the case (hostd's factory-roles.ts): the act that it would take, null: none
+// fits, and why. It acts on nothing. No text: it gave no opinion. usd: its own dollars.
+export interface Opinion {
+  helper: HelperId
+  name: string // as it was then
+  act?: AdvisedAct | null
+  text?: string
+  usd?: number
+}
+export const MAX_ADVISERS = 3 // asked on one case
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),
 // of the answer to its question, of what the ticket's author must clarify, or of the
@@ -86,6 +97,7 @@ export interface Advice {
     answers?: { label: string; act?: AnswerAct }[]
   }
   at?: number
+  opinions?: Opinion[] // asked before it advised, once a wait
   quotes: Quote[]
 }
 // What may go ahead with the human's answer to its question: an act that needs no words, and that a later one undoes.

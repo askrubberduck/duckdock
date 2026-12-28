@@ -6,6 +6,8 @@ import type { Deps, Handlers } from './index.ts'
 type HelperHandlers = Pick<Handlers, `helper.${string}` & keyof Handlers>
 type HelperSeed = { host: string; today: number; x: Helper }
 export const EDITOR = asHelperId('5e1f0000-0000-4000-8000-000000000001')
+export const SECURITY = asHelperId('5e1f0000-0000-4000-8000-000000000002')
+export const PRODUCT = asHelperId('5e1f0000-0000-4000-8000-000000000003')
 const one = (host: string, today: number, x: Omit<Helper, 'agent'>): HelperSeed => ({
   ...{ host, today },
   x: { agent: 'claude', ...x },
@@ -22,20 +24,22 @@ export const seedHelpers = (): HelperSeed[] => [
     model: 'opus',
   }),
   one('local', 0.4, {
-    id: asHelperId('5e1f0000-0000-4000-8000-000000000002'),
+    id: SECURITY,
     name: 'Security',
     prompt: 'Check whether a decision opens access to data or secrets.',
     permission: 'ask',
     model: 'sonnet',
     maxUsd: 2,
+    kinds: ['review', 'gate'],
   }),
   one('local', 1, {
-    id: asHelperId('5e1f0000-0000-4000-8000-000000000003'),
+    id: PRODUCT,
     name: 'Product',
     prompt: 'Check whether the task solves the client’s problem. Name what is missing and what can wait.',
     permission: 'auto',
     model: 'sonnet',
     maxUsd: 1,
+    kinds: ['review'],
   }),
 ]
 export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {

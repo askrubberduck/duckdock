@@ -158,6 +158,14 @@ button.tok {
   white-space: pre-wrap;
   margin: var(--sp-2) 0 0;
 }
+/* the helpers' opinions over the buttons, where they are not of one mind; off: not the foreman's act */
+:is(.fac-q, .fac-foreman) blockquote[data-side] {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border-strong);
+}
+:is(.fac-q, .fac-foreman) blockquote[data-side="off"] {
+  border-color: var(--warn);
+}
 /* the last tasks that a review judged, a mark each: failed for the card's cause, for another one, passed */
 .trail,
 .trail-key,

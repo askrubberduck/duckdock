@@ -47,6 +47,8 @@ export const foremanAnswer = obj({
     .catch(null),
   settled: z.boolean().nullish(),
 })
+// A helper's opinion on the case (hostd/factory-roles.ts): an open act or none, and why.
+export const foremanRole = obj({ do: s, why: s })
 // What the foreman proposes by itself (hostd/factory-offers.ts): a rule for the chats, the messages that ask for it by
 // number; a new task, the facts that show it by number.
 export const ruleOffer = obj({ offer: obj({ question: s, rule: s, messages: z.array(n) }).nullable() })

@@ -8,6 +8,7 @@ import { dropAnswer, keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, needOf, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
+import { Opinions, Said } from './factory-views.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Select } from './ui/menu.tsx'
 
@@ -205,6 +206,8 @@ export function ForemanCard({
         >
           {f.head}
         </div>
+        <Said v={f.views} />
+        {f.views && !f.views.open && <Opinions v={f.views} />}
         {field}
       </>
     )
@@ -265,7 +268,8 @@ export function ForemanCard({
       {f.guard && <b>{f.guard}</b>}
       {f.reason && <div>{f.reason}</div>}
       {f.missing && <div>{f.missing}</div>}
-      {(f.quotes.length > 0 || f.cost) && (
+      <Said v={f.views} />
+      {(f.quotes.length > 0 || f.cost || f.views) && (
         <details>
           <summary>
             <Chev />
@@ -277,6 +281,8 @@ export function ForemanCard({
               <div>{q.text}</div>
             </blockquote>
           ))}
+          {f.views && !f.views.open && <Opinions v={f.views} />}
+          {f.views?.cost && <div className="xs muted">{f.views.cost}</div>}
           {f.cost && <div className="xs muted">{f.cost}</div>}
         </details>
       )}
