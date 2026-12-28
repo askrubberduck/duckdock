@@ -93,6 +93,7 @@ export type Deps = {
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (boxes.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
+  pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (pool.ts)
   memory: MemoryOf // the notes that a chat's agent has
   helpers: Pick<ReturnType<typeof createHelpers>, 'has' | 'free' | 'spent' | 'brief' | 'paid'>
   must: (id: SessionId) => Session
@@ -231,7 +232,7 @@ export type Ctx = Deps & {
   // sessions-box.ts: where the chats' commands run.
   boxFor(s: Session): BoxChoice | undefined // sessions-agent.ts: its agent has box_run
   boxWay(s: Session): 'tool' | 'auto' | undefined // sessions-agent.ts: what its agent gets of the choice
-  boxAuto(s: Session): PeerHost[] | undefined // sessions-heavy.ts: where its heavy programs may go; none: not on «Auto»
+  boxPool(s: Session): PeerHost[] | undefined // sessions-heavy.ts: where its heavy programs may go; none: not in the pool
   boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> // sessions-heavy.ts
   filesNow(s: Session): Promise<string | null> // its workspace's files, as one word; null: a merge is under way
   boxPicked(c: BoxChoice | undefined): void // sessions-agent.ts, sessions-starts.ts: a chat's choice
@@ -269,7 +270,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks' | 'memory' | 'helpers'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done' | 'boxes' | 'boxPicks' | 'pool' | 'memory' | 'helpers'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -289,6 +290,7 @@ export function createSessions({
   held = false,
   boxes,
   boxPicks = () => [],
+  pool = () => undefined,
   memory = () => null,
   helpers: theirs = { has: () => false, free: () => 'helper', spent: () => false, brief: () => '', paid: () => {} },
 }: SessionsArgs) {
@@ -306,6 +308,7 @@ export function createSessions({
     remote,
     boxes,
     boxPicks,
+    pool,
     memory,
     helpers: theirs,
     done,

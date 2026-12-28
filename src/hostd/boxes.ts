@@ -5,12 +5,15 @@ import { hostname } from 'node:os'
 
 import type { Lifetime } from '../lifetime.ts'
 import { HostError, type MachineId, type Params, type Result, type WorkspaceId } from '../protocol.ts'
-import type { BoxSettings, PeerHost } from '../settings-schema.ts'
+import type { BoxSettings, PeerHost, PoolHost } from '../settings-schema.ts'
 import { boxState } from './box-ask.ts'
 import { createBoxHost, OWN } from './box-host.ts'
 import { createBoxLink } from './box-link.ts'
 import { createBoxServe } from './box-serve.ts'
 import type { Way } from './dial.ts'
+import { limits } from './limits.ts'
+import { createPool } from './pool.ts'
+import { runFile } from './proc.ts'
 import { errorHead } from './redact.ts'
 import { type End, endPair } from './splice.ts'
 
@@ -22,6 +25,10 @@ export function createBoxes<S>(o: {
   alive: (w: WorkspaceId) => boolean
   // The hosts whose chats may run commands here, and only the human lets one in.
   grants: { get: () => PeerHost[]; set: (l: PeerHost[]) => void }
+  pool: { get: () => Record<string, PoolHost[]>; set: (l: Record<string, PoolHost[]>) => void }
+  poolChanged: () => void
+  // gVisor, once, as this host comes into the pool: the pool's sandboxes need it.
+  gvisor: { tried: () => boolean; install: () => void }
   way: (host: string) => Way
   raw: (s: S) => End
   redact: (s: string) => string
@@ -31,9 +38,27 @@ export function createBoxes<S>(o: {
   let down = false
   const boxes = createBoxHost({
     ...o,
-    nameOf: (m) => get().find((x) => x.machine === m)?.name,
+    nameOf: (m) => get().find((x) => x.machine === m)?.name ?? pool.nameOf(m),
     complain: (e) => void (down || o.log(`containers: ${errorHead(e, o.redact)}`)),
   })
+  const pool = createPool({
+    ...{ machine: o.machine, kept: o.pool, give: () => o.settings()?.give !== false, near: (m) => link.near(m) },
+    changed: () => (
+      link.sync(),
+      o.poolChanged(),
+      clearTimeout(soon),
+      (soon = setTimeout(sandboxes, limits.poolReadyMs))
+    ),
+  })
+  let soon: Timer | undefined
+  // With no password to ask for: else the human's button does it, and the host takes the pool's other commands.
+  async function sandboxes() {
+    if (down || !pool.hosts().length || o.gvisor.tried()) return
+    if ((await boxes.state().catch(() => null))?.state !== 'gvisor') return
+    const root = process.getuid?.() === 0 || (await runFile(['sudo', '-n', 'true'], { timeoutMs: 10_000 })).code === 0
+    if (root && !down) o.gvisor.install()
+  }
+  // Not one of the pool: it stays as long as the human has it in duckdock.
   const revoke = (m: MachineId) => {
     const had = get(),
       left = had.filter((x) => x.machine !== m)
@@ -42,14 +67,17 @@ export function createBoxes<S>(o: {
     link.sync()
   }
   const serve = createBoxServe({ ...o, boxes, leave: (w) => void (w !== OWN && revoke(w)) })
-  const link = createBoxLink<S>({ ...o, from: get, serve })
+  const link = createBoxLink<S>({ ...o, from: () => [...get(), ...pool.from()], serve })
   boxes.start(o.life)
   o.life.add(() => {
     down = true
+    clearTimeout(soon)
     link.stop()
   })
   link.sync()
   return {
+    pool,
+    settingsChanged: () => link.sync(), // give
     // A new stream to a host's containers; none: this one's.
     open: async (to?: PeerHost) => {
       if (to) return link.open(to)
@@ -67,12 +95,17 @@ export function createBoxes<S>(o: {
         return { fresh: !had.some((x) => x.machine === from.machine) }
       },
       'box.revoke': ({ machine }: Params<'box.revoke'>) => (revoke(machine), {}),
+      'box.pool': ({ set: l }: Params<'box.pool'>): Result<'box.pool'> => {
+        if (l) pool.set(l)
+        return { machine: o.machine(), on: pool.given() }
+      },
       'box.check': async ({ to }: Params<'box.check'>) => boxState(await link.open(to)),
       'box.list': async ({ refresh }: Params<'box.list'>): Promise<Result<'box.list'>> => ({
         machine: o.machine(),
         hostname: hostname().replace(/\.(local|lan)$/, ''),
         from: get(),
         auto: true,
+        pool: { hosts: pool.hosts(), give: o.settings()?.give !== false },
         ...(await boxes.list(refresh)),
       }),
       'box.stop': async (p: Params<'box.stop'>) => (await boxes.stop(p.machine ?? OWN, p.name), {}),

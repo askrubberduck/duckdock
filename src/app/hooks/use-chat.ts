@@ -148,7 +148,7 @@ export function useChat({
   }
   const agent = pickSel.agent
   const defPerm = defaultPerm(hostView, agent, project?.trustMode === 'unsafe')
-  const defBox = pickOf(boxDefault(agent, hostView?.host))
+  const defBox = pickOf(boxDefault(agent, hostView?.pool))
   const reviewer = hasReviewer(hostView) // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, host?.name, project?.id, screen?.k === 'settings')
   // what a new chat gets: the pick, else the project's setting (unread: hostd's default); a plan handed off, none

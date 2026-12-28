@@ -208,8 +208,8 @@ Apple's containers on a Mac (`src/hostd/box-apple.ts`):
 
 Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
 
-- An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, or
-  as they save an automation. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
+- An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, as
+  they save an automation, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
 - The source gives its access up when no chat and no automation of its uses the executor. The executor's human can end it at any time. Then
   the connection closes at once.
 - The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
@@ -225,9 +225,20 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
-"Auto" in a chat (`src/hostd/sessions-heavy.ts`):
+The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-heavy.ts`):
 
-- It stands for the hosts that the human let in with that choice. The rules for another host apply to each of them.
+- While the beta is on, each host that you have in duckdock can run containers on each other one, with no more questions.
+  Add only machines of your own.
+- An added host gets the code and the `.env` files of the projects whose chats use the pool. A `.env` file never goes
+  into a sandbox. Turn a project's **Pool** off to keep it on its chat's host. A file in the repository cannot set this.
+- Only your client and the hub give a host its list of the others. An agent, a paired device and another host cannot.
+  The hub gives lists only while your client has turned the pool on there. The hub of a member can let any host of its
+  own in.
+- **Give power to the pool** closes a host to the pool's commands at once. A paired device changes neither this switch nor the one of a project.
+- A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
+  disconnected then loses its own list when the hub finds it again.
+- On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
+- The rules for another host apply to each host of the pool.
 - A wrapper on the `PATH` of the agent's shell gives test and check programs to the chat's host. The agent's own
   permissions apply first, because the shell starts the wrapper.
 - The chat's host decides what may leave. It takes the class of the program from its own list, never from the wrapper.
@@ -248,7 +259,8 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
   duckdock deletes it after the run.
 - Root of the executor reads what is in a container: the project's files and the commands' memory. Use only an executor
   that you trust.
-- On Linux a container outside a sandbox has Docker's own isolation, without gVisor. Let in only a source that you trust.
+- On Linux a container outside a sandbox has Docker's own isolation, without gVisor. In the pool, this
+  applies to each host that gives its power.
 - A connection to a shut port of another host opens first and then breaks. A shut port of `localhost` refuses at once.
 
 ## Screens

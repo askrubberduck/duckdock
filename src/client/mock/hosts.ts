@@ -58,6 +58,7 @@ import type {
   ProjectSettings,
   BoxRow,
   PeerHost,
+  PoolHost,
   SettingsSource,
   ToolStatus,
   Trust,
@@ -343,6 +344,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     return boxes.get(host) ?? boxes.set(host, host === 'local' ? seeded() : []).get(host)!
   }
   const grants = new Map<string, PeerHost[]>()
+  const pools = new Map<string, Record<string, PoolHost[]>>() // each host's, by who gave the list
+  const poolOn = (host: string) => Object.keys(pools.get(host) ?? {}).length > 0
+  const poolOf = (host: string) => Object.values(pools.get(host) ?? {}).flat()
 
   const noLink = (): never => {
     throw new Error('no other hosts in mock mode')
@@ -354,7 +358,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const machine = (h: string) => cx.call(h, 'library.state', {}).id
       const there = cx.hosts.find((h) => machine(h.name) === to.machine)?.name
       if (!there) throw new HostError('disconnected', `${to.name} is not connected`)
-      if (!grants.get(there)?.some((x) => x.machine === machine(host)))
+      if (![...(grants.get(there) ?? []), ...poolOf(there)].some((x) => x.machine === machine(host)))
         throw new HostError(
           'refused',
           'this host does not run commands for that one: the human chooses it in the chat again',
@@ -365,6 +369,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const had = grants.get(host) ?? []
       grants.set(host, [...had.filter((x) => x.machine !== from.machine), from])
       return { fresh: !had.some((x) => x.machine === from.machine) }
+    },
+    'box.pool': (host, { set }) => {
+      if (set) {
+        const { [set.by]: was = [], ...rest } = pools.get(host) ?? {}
+        const next = [...(set.hosts ?? []), ...was.filter((x) => set.away?.includes(x.name))]
+        pools.set(host, set.hosts ? { ...rest, [set.by]: next } : rest)
+      }
+      return { machine: cx.call(host, 'library.state', {}).id, on: poolOn(host) }
     },
     'box.revoke': (host, p) => {
       grants.set(
@@ -391,6 +403,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       from: grants.get(host) ?? [],
       boxes: boxesOf(host),
       auto: true,
+      pool: { hosts: poolOf(host), give: hostSettings.get(host)?.box?.give !== false },
     }),
     'box.stop': (host, p) => {
       for (const b of boxesOf(host))
@@ -858,6 +871,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           effective: effective(h, null, undefined, shared),
           source: null,
           from: layersFrom(h, null, undefined, a),
+          ...(poolOn(host) && { pool: true as const }),
           ...(Object.keys(missing).length && { mcpMissing: missing }),
         }
       }

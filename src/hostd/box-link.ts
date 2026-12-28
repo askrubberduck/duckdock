@@ -1,6 +1,6 @@
 // The connections for commands on another host (protocol/box.ts), one for a pair of machines, apart from the chats'.
 // The side that reaches the other one opens it. Whoever did, the chat's host (the source) asks and the other one (the
-// executor) serves: it opens no stream itself. The executor serves only whom its human let in (box.grant).
+// executor) serves: it opens no stream itself. The executor serves only whom its human let in (box.grant, box.pool).
 import { ALIVE, HostError, type MachineId, type Params } from '../protocol.ts'
 import type { PeerHost } from '../settings-schema.ts'
 import { createDialer, type Way } from './dial.ts'
@@ -73,7 +73,7 @@ export function createBoxLink<S>(o: {
       if (!stop.aborted) await Bun.sleep(wait)
     }
   }
-  // The human or the source changed the grants: a source that is let in no more loses its connection, and what runs for it ends.
+  // The human, the pool or the source changed the grants: a source that is let in no more loses its connection, and what runs for it ends.
   function sync() {
     if (down) return
     for (const { machine, mux } of sources.values()) if (!allowed(machine)) mux.kill()
@@ -113,6 +113,7 @@ export function createBoxLink<S>(o: {
       if (!mux) throw new HostError('disconnected', `${to.name} is not connected`)
       return mux.open()
     },
+    near: (m: MachineId) => joined.has(m),
     sync,
     stop() {
       down = true

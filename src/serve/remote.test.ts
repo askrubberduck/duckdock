@@ -494,15 +494,14 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
     { decision: { typesafe: { url: x } } },
     { decision: { typesafe: { key: 'DUCKDOCK_JIRA_TOKEN' } } },
     { agents: null },
-    { agents: { claude: null } },
-    { decision: { typesafe: null } },
+    ...[{ agents: { claude: null } }, { decision: { typesafe: null } }, { box: { give: true } }],
   ])
     await refused(setHost(patch))
   // nor does it send a chat's commands to another host; a sandbox on the chat's own it may choose
   const at = { machine: '11111111-1111-4111-8111-111111111111', name: 'x', host: 'x' }
   for (const box of [{ host: at }, { host: at, sandbox: true }])
     await refused({ ...setHost({}), method: 'session.configure', params: { session: 's1', box } })
-  for (const method of ['box.grant', 'box.revoke'])
+  for (const method of ['box.grant', 'box.revoke', 'box.pool'])
     await refused({ ...setHost({}), method, params: { from: at, machine: at.machine } })
   await refused({ ...setHost({}), method: 'group.put', params: { env: { A: '1' } } })
   await refused({ op: 'trackers.set', patch: { agents: 'sync' } })

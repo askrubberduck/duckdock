@@ -1,4 +1,4 @@
-// A project on «Auto» that names no setup of its own: its JavaScript packages, by the lock file at its root, with the
+// A project in the pool that names no setup of its own: its JavaScript packages, by the lock file at its root, with the
 // package manager this host has. The container's image has node and npm. Anything else needs the project's own image and
 // setup; without them its commands fail there once, and stay here (heavy.ts).
 import { existsSync } from 'node:fs'

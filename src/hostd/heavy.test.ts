@@ -1,4 +1,4 @@
-// «Auto»'s two rules: what counts as heavy, and where it runs.
+// The pool's two rules: what counts as heavy, and where it runs.
 import { expect, test } from 'bun:test'
 
 import { heavyClass } from './heavy-class.ts'

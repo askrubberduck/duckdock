@@ -1,7 +1,6 @@
 // Containers that chats run commands in: /run's chooser and the host popup's section.
 import { bytes } from '../../client/archive-rule.ts'
 import {
-  autoHint,
   BOX_LIMITS,
   boxFoot,
   boxKey,
@@ -12,7 +11,6 @@ import {
   engineDown,
   engineName,
   isBoxAt,
-  putAuto,
 } from '../../client/box.ts'
 import { installKey, installOf } from '../../client/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
@@ -34,24 +32,24 @@ export function boxItems(
   { source, all, now, busy, pick }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const { auto, hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
+  const { pool, hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
   const flip = () => !sandbox.off && set(sandbox.pick)
-  const going = (h: string) => busy && !busy.auto && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
+  const going = (h: string) => busy && !busy.pool && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
   const head = t('box.m.head', { source })
   return [
     { left: head, right: '', head: true, lines: lines(head).map((x) => [[x, C.dim]]) },
-    ...(auto
+    ...(pool
       ? [
           {
-            id: 'auto',
-            left: `${auto.on ? '✓' : ' '} ${t('box.auto')}`,
-            right: busy?.auto ? t('common.loading') : '',
-            cur: auto.on,
+            id: 'pool',
+            left: `${pool.on ? '✓' : ' '} ${t('box.pool')}`,
+            right: busy?.pool ? t('common.loading') : '',
+            cur: pool.on,
             keep: true,
-            ...(auto.off ? { fg: C.dim } : { run: () => set(auto.pick, true) }),
+            ...(pool.off ? { fg: C.dim } : { run: () => set(pool.pick, true) }),
             keys: { space: flip },
           },
-          ...wrapped('auto', auto.note ?? '', '    ', { keys: { space: flip } }),
+          ...wrapped('pool', pool.note ?? '', '    ', { keys: { space: flip } }),
         ]
       : []),
     ...hosts.map((x): Item => ({
@@ -99,7 +97,7 @@ export function hostBoxItems(
   const put = (box: object) => call(host, 'settings.setHost', { patch: { box } }).then(() => reread(host))
   const ask = (text: string, act: () => Promise<unknown>) =>
     setPop((m) => ({ k: 'choose', at: Date.now(), text, up: m ?? undefined, opts: { y: act } }))
-  const flag = (k: 'apple' | 'battery' | 'network', def: boolean): Item[] => {
+  const flag = (k: 'apple' | 'battery' | 'give' | 'network', def: boolean): Item[] => {
     const on = own?.[k] ?? def
     return [
       {
@@ -141,18 +139,7 @@ export function hostBoxItems(
             putIn('apple-container', t('box.f.apple'), t('box.appleInstall'), t('box.f.appleHint')),
             ...wrapped('box/apple', t('box.f.appleHint'), '  '),
           ]),
-    ...(l.auto
-      ? [
-          {
-            id: 'box/auto',
-            left: `${t('box.f.auto')}: ${t(own?.auto ? 'tui.on' : 'tui.off')}`,
-            right: '↻',
-            keep: true,
-            run: () => run(putAuto(call, host, hosts, !own?.auto, put)),
-          },
-          ...wrapped('box/auto', autoHint(own?.auto), '  '),
-        ]
-      : []),
+    ...(l.pool ? flag('give', true) : []),
     ...BOX_LIMITS.map(([k, unit]): Item => {
       const v = String(own?.[k] ?? l.limits[k])
       return {

@@ -27,6 +27,7 @@ export type Inherited = Required<
     | 'feed'
     | 'artifactCopy'
     | 'commentWake'
+    | 'pool'
   >
 >
 // The text fields' inherited values, their placeholders on the project page; never the env.
@@ -81,6 +82,7 @@ export interface SettingsView {
   // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by
   // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).
   mcpMissing?: Record<string, string[]>
+  pool?: true // without project: this host is in a pool, where a new chat here starts (agents.ts boxDefault)
   // Without project: the MCP servers this host's kits bring (hostd/kits.ts), kit: whose; one the app or the host names
   // too is not here (theirs runs).
   kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }>

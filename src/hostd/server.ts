@@ -321,7 +321,7 @@ export async function startServer(
     db.setSettings('trees', { on: true })
     // another machine's: its human let that one join and open its folders, not this; and what it knew of its sync
     // nor did its human let anybody run commands here
-    for (const k of ['boxGrants', 'boxHosts', 'folderHub', 'folders', 'folderHosts', 'folderSync'] as const)
+    for (const k of ['boxGrants', 'boxPool', 'boxHosts', 'folderHub', 'folders', 'folderHosts', 'folderSync'] as const)
       db.deleteSettings(k)
     forgetPairs(home)
   }
@@ -627,6 +627,7 @@ export async function startServer(
     done: once.done,
     boxes: (to) => boxes.open(to),
     boxPicks: () => automations?.boxHosts() ?? [],
+    pool: () => (boxes.pool.on() ? boxes.pool.hosts() : undefined),
     memory: (id) => notesAgent?.of(id) ?? null,
     helpers,
     held,
@@ -888,6 +889,15 @@ export async function startServer(
     grants: {
       get: () => db.settings('boxGrants').from ?? [],
       set: (from) => db.setSettings('boxGrants', { from }),
+    },
+    pool: { get: () => db.settings('boxPool'), set: (l) => db.setSettings('boxPool', l) },
+    poolChanged: () => hub.poolChanged(),
+    gvisor: {
+      tried: () => !!db.settings('boxGvisor').tried,
+      install: () => {
+        db.setSettings('boxGvisor', { tried: true })
+        ops['tool.install']({ tool: 'gvisor' })
+      },
     },
     way: wayTo,
     raw,
@@ -1179,6 +1189,7 @@ export async function startServer(
       hub,
       member,
       line,
+      boxes,
       library,
       blobs,
       archive,
@@ -1233,6 +1244,7 @@ export async function startServer(
       hub,
       member,
       line,
+      boxes,
       relay,
       mcpAgent: createMcpAgent({
         db,

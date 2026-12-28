@@ -44,7 +44,7 @@ export interface Step {
   instruction?: string // an instruction file's path (.agents/rules/*.md, AGENTS.md, …)
   fromRead?: true // a skill step recognized from a file read (readNote counts its lines when output exists)
   act?: DuckAct // a duckdock call's (tools.ts)
-  on?: string // the other hosts that parts of a command ran on (a chat on «Auto»)
+  on?: string // the other hosts that parts of a command ran on (a chat in the pool)
   glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
   saw?: string // a duckdock read's not failed: what it read, as its fold says it
   did?: TicketDid // a done write to tickets, as its fold says it

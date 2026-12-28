@@ -461,11 +461,11 @@ export const keepWarmCheck = (a: AgentId, p: { keepWarm?: boolean }) => {
   if (p.keepWarm && !traitsOf(a).keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
 // Its commands go to a container by a tool that takes minutes: only for an agent whose MCP client waits for one.
-type AnyBox = { host?: unknown; sandbox?: boolean; auto?: unknown }
-export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.auto) // {}: as ever
-// A new chat's, by its host's own setting: only for a chat that the human starts without a choice.
-export const boxDefault = (a: AgentId, host: HostSettings | undefined): BoxChoice | undefined =>
-  traitsOf(a).longMcp && host?.box?.auto ? { auto: host.box.auto } : undefined
+type AnyBox = { host?: unknown; sandbox?: boolean; pool?: boolean; auto?: unknown }
+export const boxSet = (box: AnyBox | undefined) => !!(box?.host || box?.sandbox || box?.pool || box?.auto) // {}: as ever
+// A new chat's while its host is in a pool: only for a chat that the human starts without a choice.
+export const boxDefault = (a: AgentId, pool: boolean | undefined): BoxChoice | undefined =>
+  traitsOf(a).longMcp && pool ? { pool: true } : undefined
 export const boxCheck = (a: AgentId, box: AnyBox | undefined) => {
   if (boxSet(box) && !traitsOf(a).longMcp)
     throw new HostError('refused', `${a} runs its commands on the chat's host alone`)

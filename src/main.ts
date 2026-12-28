@@ -72,7 +72,7 @@ switch (cmd) {
   case 'open': // a chat's BROWSER, set by hostd (src/mcp-open.ts)
     await (await import('./mcp-open.ts')).open(rest)
     break
-  case 'heavy': // hidden: a heavy program of a chat on «Auto» (src/mcp-heavy.ts)
+  case 'heavy': // hidden: a heavy program of a chat in the pool (src/mcp-heavy.ts)
     await (await import('./mcp-heavy.ts')).heavy(rest)
     break
   case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/browse-keeper.ts)

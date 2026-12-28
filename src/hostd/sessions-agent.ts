@@ -221,7 +221,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           server.env.DUCKDOCK_MCP_TOKEN!,
           settings.spawnOf(s.workspace.projectId).native === 'duckdock' ? ROUTE_MS + HOOK_MS : HOOK_MS,
         )
-      // «Auto»: wrappers of the heavy programs, first on the PATH of the agent's shell (heavy-shim.ts).
+      // The pool: wrappers of the heavy programs, first on the PATH of the agent's shell (heavy-shim.ts).
       const env = { ...process.env, ...start.env }
       const heavy =
         server

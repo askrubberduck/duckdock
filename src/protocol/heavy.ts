@@ -1,4 +1,4 @@
-// «Auto» for a chat's commands (Session.box auto): its agent's heavy programs go where they end first (hostd/sessions-heavy.ts).
+// The pool for a chat's commands (Session.box pool): its agent's heavy programs go where they end first (hostd/sessions-heavy.ts).
 // Free of zod and node imports.
 
 // The exit code by which `duckdock heavy` tells its wrapper to run the program itself (hostd/heavy-shim.ts).

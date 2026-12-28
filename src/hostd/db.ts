@@ -41,7 +41,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost, PoolHost } from '../settings-schema.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
 import { heavyTables } from './heavy-log.ts'
@@ -790,7 +790,7 @@ export function openDb(home: string) {
         .all()
         .flatMap((r) => {
           const { host, auto = [] } = JSON.parse(r.box) as BoxChoice
-          return host ? [host] : auto
+          return host ? [host] : auto // auto: a chat of before 0.16.0
         }),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>
@@ -1090,6 +1090,8 @@ type Scopes = {
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
   boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (boxes.ts)
+  boxPool: Record<string, PoolHost[]> // the pool's other hosts, by who gave the list (pool.ts)
+  boxGvisor: { tried?: true } // its install started by itself (boxes.ts)
   boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions-box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)

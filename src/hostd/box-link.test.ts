@@ -22,7 +22,7 @@ import {
   type Session,
   type Workspace,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost, PoolHost } from '../settings-schema.ts'
 import { setEnv, sh } from '../test-hostd.ts'
 import { boxDocker } from './box-docker.ts'
 import { git } from './git.ts'
@@ -131,6 +131,35 @@ test('a host serves only those that its human let in, whichever side calls, and 
   // the alias leads to another machine now
   expect(await check(mac, mac.id, 'server')).toStartWith('stale')
   expect(await check(mac, server.id, 'gone')).toBe('disconnected: ssh: no route to gone')
+
+  // The pool, with no choice of the human's: both lists let both ways in. The breaks: a chat that lets its host go shuts the
+  // pool's way too, and a host that is out of the pool, or gives nothing to it, still runs commands.
+  await mac.c.call('box.revoke', { machine: server.id })
+  await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'nobody in')
+  const pool = (h: Hostd, hosts: PoolHost[], away: string[] = []) =>
+    h.c.call('box.pool', { set: { by: 'client', hosts, away } })
+  await pool(mac, [{ machine: server.id, name: 'server', host: 'server', calls: true }])
+  await pool(server, [{ machine: mac.id, name: 'mac' }])
+  await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the pool')
+  expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
+  await mac.c.call('box.revoke', { machine: server.id })
+  await pool(mac, [], ['server']) // the client does not see it now
+  await Bun.sleep(ALIVE.pingMs)
+  expect(await check(server, mac.id)).toMatch(ENGINE)
+  await mac.c.call('settings.setHost', { patch: { box: { give: false } } })
+  await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'nothing given')
+  expect(await check(mac, server.id, 'server')).toMatch(ENGINE) // it takes still
+  await mac.c.call('settings.setHost', { patch: { box: { give: null } } })
+  await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'given again')
+  await mac.c.call('host.forget', {})
+  await pool(server, [])
+  await until(async () => (await check(server, mac.id)).startsWith('disconnected'), 10_000, 'out of the pool')
+  await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the Mac out of it')
+  // a hub that is gone says no more: the next one's list takes the place of its own
+  await server.c.call('box.pool', { set: { by: 'hub:a', hosts: [{ machine: mac.id, name: 'mac' }], away: [] } })
+  expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
+  await server.c.call('box.pool', { set: { by: 'hub:b', hosts: [], away: [] } })
+  await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the last hub’s out')
 }, 60_000)
 
 // A project of server's, and chats of one workspace there.
@@ -309,7 +338,7 @@ test.skipIf(!docker)(
 
 // The breaks: a command that began on another host runs again here, or one that this host alone can run fails the chat.
 test.skipIf(!docker)(
-  '«Auto»: a heavy program goes to the host where it ends first, with its own exit code, and never twice',
+  'the pool: a heavy program of a new chat goes to the host where it ends first, with its own exit code, and never twice',
   async () => {
     const was = process.env.PATH,
       bin = await temp()
@@ -319,12 +348,14 @@ test.skipIf(!docker)(
     const there = 'echo "there $CI"; echo err >&2; sleep $(cat nap); exit $(cat code)'
     const at = '$HOME/.duckdock-tools/node_modules/.bin'
     const setup = `mkdir -p ${at}; printf '#!/bin/sh\\n%s\\n' '${there}' >${at}/pytest; chmod +x ${at}/pytest`
-    const { server, mac, w, chat } = await chats({ code: '0\n', nap: '0\n' }, { image: 'alpine:3.23', setup })
+    const { server, mac, p, w, chat } = await chats({ code: '0\n', nap: '0\n' }, { image: 'alpine:3.23', setup })
     await mac.c.call('settings.setHost', { patch: { box: { memory: 1, max: 2, battery: true } } })
-    await grant(mac, server.id, 'server')
+    const peer = { machine: server.id, name: 'server', host: 'server', calls: true as const }
+    await mac.c.call('box.pool', { set: { by: 'client', hosts: [peer], away: [] } })
+    await server.c.call('box.pool', { set: { by: 'client', hosts: [{ machine: mac.id, name: 'mac' }], away: [] } })
     await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
     try {
-      const s = await chat({ box: { auto: [{ machine: mac.id, name: 'mac' }] } })
+      const s = await chat()
       const env = join(server.home, 'hooks', `${s.id}.heavy/env.sh`)
       const shell = async (cmd: string) => {
         const p = Bun.spawn(['sh', '-c', `. '${env}'; ${cmd}`], {
@@ -380,6 +411,16 @@ test.skipIf(!docker)(
       process.kill(Number(pids('server').at(-1)), 'SIGKILL')
       expect(await lost).toMatchObject({ out: '', err: expect.stringContaining('does not run it again'), code: 1 })
       expect(await shell(cmd)).toEqual(red) // out of reach: here
+      // the human closes the project to the pool: no command of it is timed or leaves
+      await server.c.call('settings.setLocal', { project: p.id, patch: { pool: false } })
+      const runs = () => {
+        const d = new Database(join(server.home, 'state.db'))
+        const n = d.query('SELECT count(*) FROM heavy_runs').values().flat()[0]
+        d.close()
+        return n
+      }
+      const was = runs()
+      expect([await shell(cmd), runs()]).toEqual([red, was])
     } finally {
       process.env.PATH = was
       await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()

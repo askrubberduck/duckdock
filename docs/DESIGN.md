@@ -847,8 +847,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Foot (`.dock-foot`): the add menu, the model chip (max 40ch), the plan badge and chips at the left. The context
   ring (15px) and Send at the right.
 - The box chip (`.box-chip`, behind its lab) follows the permission: where the chat runs its commands. It says
-  "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. With "Auto" it has a gauge glyph, and
-  the sandbox is off. The Auto row is first and names the hosts. A command's row names the host that ran a part of it.
+  "Commands: <host>" with a processor glyph, or adds "Sandbox" with a box glyph. With "Pool" it has the processor glyph too, and
+  the sandbox is off. The Pool row is first and says how many hosts it has. A command's row names the host that ran a part of it.
   The menu says over the items that the host gives the processor, memory and disk, and that the chat stays where it
   is. It picks one host, and the sandbox is a switch apart from it. It spins while the choice is checked and is
   `--warn` when that host is down. A phone shows its glyph alone. A choice that failed leaves a `.strip-note.warn`
@@ -997,7 +997,7 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - Screen: the switch, then a row for each host. A row has Chrome and adb with their install rings, agent access, the
   browser, the idle time, and the project profiles with their size.
 - Containers: the switch, then, while it is on, a row for each host: the engine's state, Apple's containers
-  on a Mac that can run them, the limits, the containers there and
+  on a Mac that can run them, the switch "Give power to the pool", the limits, the containers there and
   the hosts whose chats run commands on it.
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
   own page. Labs has the Factory and the Bots.

@@ -117,7 +117,7 @@ export function createLifecycle(
       if (p.model) s.model = p.model
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
-      const box = p.box ?? boxDefault(p.agent, mods().hostOf(host))
+      const box = p.box ?? boxDefault(p.agent, cx.call(host, 'box.pool', {}).on)
       if (boxSet(box)) s.box = box
       if (
         p.plan

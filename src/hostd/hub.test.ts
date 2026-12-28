@@ -10,6 +10,7 @@ import { fake, fakeSends } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
 import { forgetHost } from '../client/hub.ts'
 import {
+  type BoxList,
   type AdapterStart,
   type BoardChat,
   type FactoryRoom,
@@ -359,6 +360,21 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
   ]
   const kept = (n: string) => readFileSync(join(homes[n]!, 'secrets.json'), 'utf8').includes('own-value')
 
+  // The breaks: the hub opens the hosts to each other though nobody turned the pool on, or to a host that is removed.
+  const pool = async (m: typeof c) => (await m.call<BoxList>('box.list', {})).pool!.hosts.map((x) => x.name).sort()
+  expect([await pool(m6), await pool(m7)]).toEqual([[], []])
+  const { machine } = await m6.call<Result<'box.pool'>>('box.pool', {})
+  await c.call('box.pool', { set: { by: 'client', hosts: [{ machine, name: 'm6', host: 'm6' }], away: [] } })
+  for (const [m, n] of [
+    [m6, 'm7'],
+    [m7, 'm6'],
+  ] as const)
+    await until(async () => (await pool(m)).filter((x) => x === n || x === 'm8').length === 2 || null, 20_000)
+
+  const m8 = await client(join(homes.m8!, 'hostd.sock'))
+  await m8.call('box.pool', { set: { by: 'client', hosts: [{ machine, name: 'm6' }], away: [] } })
+  m8.close()
+
   // off line: the hub lets it go now, and it leaves once it is back; its secrets stay
   writeFileSync(join(dir, 'm8.home'), '/nonexistent/duckdock-member')
   await stopHostd(homes.m8!)
@@ -380,9 +396,15 @@ test("a host removed from duckdock: its shared secrets go and stay gone, its own
     }
   }, 60_000)
   expect(shared('m8')).toContain('first-value')
+  await until(async () => !(await pool(m7)).includes('m8') || null, 20_000)
+  const back = await client(join(homes.m8!, 'hostd.sock')) // it lets nobody in, for no client tells it any more
+  expect(await pool(back)).toEqual([])
+  back.close()
 
   await forgetHost(call, hosts(['m6', 'm7']), 'm6')
   expect([shared('m6'), kept('m6'), await hubIn(homes.m6!)]).toEqual(['', true, undefined])
+  expect(await pool(m6)).toEqual([])
+  await until(async () => !(await pool(m7)).includes('m6') || null, 20_000)
   // a push of the connection that was open then cannot put them back
   expect(isKind(await m6.call('vault.secrets', { values: { TOK: 'late' } }).catch((e: Error) => e), 'hub')).toBe(true)
   await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'second-value' })

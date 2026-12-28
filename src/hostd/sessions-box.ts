@@ -16,6 +16,7 @@ import {
   HostError,
   isKind,
   type MachineId,
+  onPool,
   THIS_HOST,
   type Params,
   type Project,
@@ -46,7 +47,7 @@ const RUN_MS = 600_000 // the command's end, then what it takes
 const PREP_MS = 45_000 // a call waits this long at least for the container, whatever its command's timeout
 const TIMEOUT_SEC = 120
 const SETUP_MS = 20 * 60_000
-const READY_MS = 8000 // «Auto» waits no longer for another host to begin
+const READY_MS = 8000 // a chat in the pool waits no longer for another host to begin
 const WARM_MS = 10 * 60_000
 const QUICK_MS = 60 * 60_000
 const KEPT = '$HOME/.duckdock-run'
@@ -256,7 +257,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // MCP client waits for it.
   const boxFor = (s: Session) => {
     const c = choiceOf(s)
-    return c && !c.auto && mayRun(s, c) && traitsOf(s.agent).longMcp ? c : undefined
+    return c && !onPool(c) && mayRun(s, c) && traitsOf(s.agent).longMcp ? c : undefined
   }
 
   // The project's image with its default branch's files and setup run. From the default branch alone: what a chat writes on
@@ -388,7 +389,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     async boxRun(p: Params<'box.run'>): Promise<Result<'box.run'>> {
       const s = must(mods().caller(p.token))
       const c = choiceOf(s)
-      if (!c || c.auto) throw new HostError('refused', "this chat's commands run on its own host: use your own shell")
+      if (!c || onPool(c))
+        throw new HostError('refused', "this chat's commands run on its own host: use your own shell")
       if (!mayRun(s, c) || (s.plan && !c.sandbox))
         throw new HostError('refused', 'this chat only reads: it runs commands in a sandbox alone')
       const w = mods().liveWs(s.workspace.id)
@@ -497,7 +499,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     },
   }
 
-  // «Auto» (sessions-heavy.ts): one program of the chat on another host, if its container there is ready and free. If not,
+  // The pool (sessions-heavy.ts): one program of the chat on another host, if its container there is ready and free. If not,
   // null, and it gets ready for the next one. An error past the program's start is of kind unknown: it may have run.
   const cold = ttlCache<true>(30 * 60_000, Infinity) // one that could not get ready
   async function boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> {
@@ -581,7 +583,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
 
   // What a workspace that is gone left here, and the hosts that no chat and no automation picks any more: each lets this
   // one go.
-  const picked = () => [...db.boxHosts(), ...cx.boxPicks(), ...(settings.host().box?.auto ?? [])]
+  const picked = () => [...db.boxHosts(), ...cx.boxPicks()]
   const use = (to: PeerHost) => {
     const { used = [] } = db.settings('boxHosts')
     if (used.some((x) => x.machine === to.machine && x.host === to.host)) return
@@ -631,7 +633,13 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       )
       return all.some((x) => !x) ? null : all.map((x) => x!.tree).join(' ')
     },
-    boxAuto: (s: Session) => choiceOf(s)?.auto,
+    // A chat of before 0.16.0 names its hosts itself: they hold until the pool has a host.
+    boxPool(s: Session) {
+      const c = choiceOf(s)
+      if (!onPool(c) || settings.effective(s.workspace.projectId).pool === false) return undefined
+      const all = cx.pool()
+      return all?.length ? all : (c?.auto ?? [])
+    },
     boxSweep: (life: Lifetime) => {
       life.every(limits.boxTickMs, () => void sweep().catch(complain), { name: 'boxes of chats' })
       life.add(() => {
@@ -640,9 +648,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       })
     },
     boxFor,
-    // What of it the agent gets at its start: the tool, or the wrappers of «Auto».
+    // What of it the agent gets at its start: the tool, or the wrappers of the pool.
     boxWay(s: Session): 'tool' | 'auto' | undefined {
-      if (choiceOf(s)?.auto) return readsOnly(db.sessionOpts(s.id)) ? undefined : 'auto'
+      if (onPool(choiceOf(s))) return readsOnly(db.sessionOpts(s.id)) ? undefined : 'auto'
       return boxFor(s) && 'tool'
     },
     // The human chose it for a chat: the host is told once no chat picks it.

@@ -90,6 +90,7 @@ Object.assign(limits, {
   folderProbeMs: 1000,
   eofMs: 500,
   boxTickMs: 500,
+  poolReadyMs: 3_600_000, // a test's host installs nothing
   boxRoomMs: 500,
 })
 

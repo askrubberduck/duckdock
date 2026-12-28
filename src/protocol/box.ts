@@ -3,7 +3,7 @@
 // names and logins stay the chat's host's. A sandbox is for code that nobody trusts: the project's files and the public
 // internet, nothing else. Free of zod and node imports.
 import type { WorkspaceId } from '../params-schema.ts'
-import type { BoxSettings, MachineId, PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, BoxSettings, MachineId, PeerHost } from '../settings-schema.ts'
 
 // What a project that names no image gets: git, a compiler, Python, Node and npm.
 export const BOX_IMAGE = 'node:26.13.0-trixie'
@@ -20,7 +20,7 @@ export type BoxEngineState = {
 }
 
 // HostSettings.box's values where the human set none: three quarters of Docker's memory (GB), all its cores but one.
-type BoxLimits = Required<Omit<BoxSettings, 'auto' | 'apple'>>
+type BoxLimits = Required<Omit<BoxSettings, 'auto' | 'apple' | 'give'>>
 export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; cpus: number }): BoxLimits => ({
   memory: s?.memory ?? Math.max(1, Math.floor(docker.memory * 0.75)),
   cpus: s?.cpus ?? Math.max(1, docker.cpus - 1),
@@ -29,6 +29,9 @@ export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; 
   keepDays: s?.keepDays ?? 1,
   network: s?.network ?? true,
 })
+
+// Whether a chat's commands may go to the pool. auto: a chat of before 0.16.0.
+export const onPool = (b: BoxChoice | undefined) => !!(b?.pool || b?.auto)
 
 // A container on this host. machine: the host whose chat it is for, none: this one's own. name: that host's word for it.
 // from: the host's name. project: the project and the workspace, as the human sees them there. at: its last use. disk:
@@ -56,6 +59,8 @@ export type BoxList = {
   from: PeerHost[]
   boxes: BoxRow[]
   auto?: true // its chats can be on «Auto»; absent: a hostd before 0.15.0
+  // The other hosts of the pool, none while it is off. give: this one takes the pool's commands. Absent: before 0.16.0.
+  pool?: { hosts: PeerHost[]; give: boolean }
 }
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this

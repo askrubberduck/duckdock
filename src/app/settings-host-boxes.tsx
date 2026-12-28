@@ -2,19 +2,8 @@
 // Settings › Containers, a host's row: what the containers of chats' commands may take here, whether Docker can
 // run them, gVisor's install, the containers there are and the hosts whose chats run commands here.
 import { bytes } from '../client/archive-rule.ts'
-import {
-  autoHint,
-  BOX_LIMITS,
-  boxKey,
-  boxLook,
-  boxName,
-  endBox,
-  engineDown,
-  engineName,
-  putAuto,
-} from '../client/box.ts'
+import { BOX_LIMITS, boxKey, boxLook, boxName, endBox, engineDown, engineName } from '../client/box.ts'
 import { useHostLoad } from '../client/scope.ts'
-import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -113,21 +102,18 @@ export function BoxesPage({ client, h, install }: Props) {
                   )}
                 </Row>
               )}
-              {l.auto && !isRemote && (
+              {l.pool && !isRemote && (
                 <Row
-                  id="box-auto"
-                  title={t('box.f.auto')}
-                  desc={autoHint(hs?.box?.auto)}
+                  id="box-give"
+                  title={t('box.f.give')}
+                  desc={t('box.f.giveHint')}
                 >
                   <Switch
-                    name="boxAuto"
-                    aria-label={t('box.f.auto')}
-                    checked={!!hs?.box?.auto}
+                    name="boxGive"
+                    aria-label={t('box.f.give')}
+                    checked={l.pool.give}
                     disabled={s.busy}
-                    onChange={(x) => {
-                      const on = x.target.checked
-                      void s.go(() => putAuto(client.call, h.name, state.hosts, on, (box) => setHost({ box })))
-                    }}
+                    onChange={(x) => void put({ give: x.target.checked ? null : false })}
                   />
                 </Row>
               )}

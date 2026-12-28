@@ -73,6 +73,7 @@ const UNSET = {
   feed: true,
   artifactCopy: true,
   commentWake: 'always' as const,
+  pool: true,
   artifactDir: '.duckdock/artifacts',
 }
 

@@ -1,5 +1,6 @@
 // JSON-RPC methods of the commands' containers (protocol/box.ts): name -> result (rpc.ts Methods). After join and use the
 // connection is no RPC: it carries many streams (hostd/mux.ts). The one of the two hosts that reaches the other calls.
+import type { MachineId } from '../settings-schema.ts'
 import type { BoxEngineState, BoxList, BoxRun } from './box.ts'
 
 export interface BoxMethods {
@@ -13,6 +14,11 @@ export interface BoxMethods {
   // on. fresh: it did not before. That host gives it up once no chat there runs commands here. revoke: the human does.
   'box.grant': { fresh: boolean }
   'box.revoke': {}
+  // The pool: the hosts that take each other's commands, all of them that the human has in duckdock. From the human's
+  // client, and from the hub for its members: set is the whole list as by sees it, in place of the one that by gave
+  // before; one with no other host in it is a pool too. away: names that by could not ask for their machine now, which stay as they were. on: a client gave a list
+  // here, so the pool is on.
+  'box.pool': { machine: MachineId; on: boolean }
   // From the human's client, to the chat's host: whether the other one answers and what it can run. Kind disconnected:
   // there is no way there now.
   'box.check': BoxEngineState
@@ -23,7 +29,7 @@ export interface BoxMethods {
   // The MCP server's box_run: a command in the container of the caller's workspace, where the human chose for the chat
   // (Session.box). A host that does not answer: kind disconnected, at once; one that goes away meanwhile: the same.
   'box.run': BoxRun
-  // The wrapper of a heavy program in a chat on «Auto» (hostd/heavy.ts), before it runs. No id: not heavy, it runs as
+  // The wrapper of a heavy program in a chat of the pool (hostd/heavy.ts), before it runs. No id: not heavy, it runs as
   // ever. there: it ran on another host; out, err: files on this host with what it wrote, the wrapper's to delete. Kind
   // unknown: it began there and its end is not known, so it never runs again by itself. end: it ran here.
   'heavy.start': { id?: string; there?: { head: string; code: number; out: string; err?: string } }

@@ -1,5 +1,5 @@
-// «Auto» (Session.box auto): each heavy program (heavy-class.ts) that the chat's agent starts is timed, and runs on this
-// host or on one of those the human let the chat use, whichever ends first by the journal (heavy-log.ts). The wrapper on
+// The pool (Session.box pool): each heavy program (heavy-class.ts) that the chat's agent starts is timed, and runs on this
+// host or on another one of the pool, whichever ends first by the journal (heavy-log.ts). The wrapper on
 // the agent's PATH asks (heavy-shim.ts, mcp-heavy.ts). Nothing waits for another host: one that is not ready now gets
 // ready for the next time (sessions-box.ts boxQuick).
 import { realpathSync, rmSync } from 'node:fs'
@@ -70,7 +70,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
     api: {
       async heavyStart(p: Params<'heavy.start'>, c: object): Promise<Result<'heavy.start'>> {
         const s = cx.must(mods().caller(p.token)),
-          hosts = mods().boxAuto(s)
+          hosts = mods().boxPool(s)
         if (!hosts) return {}
         const root = realpathSync(mods().dirOf(mods().liveWs(s.workspace.id))),
           cwd = realpathSync(p.cwd),
