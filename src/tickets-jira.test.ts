@@ -691,7 +691,7 @@ describe('both trackers', () => {
     await tickets(maps)
       .create([{ ref: 'a', title: 'A', body: '', parent: 'GH-1' }], ORIGIN)
       .catch(() => {})
-    expect(calls.some((c) => c.url.includes('api.github.com'))).toBe(false)
+    expect(calls.some((c) => new URL(c.url).hostname === 'api.github.com')).toBe(false)
   })
 })
 test('ADF to markdown: each node type; adfOf round trips', () => {
