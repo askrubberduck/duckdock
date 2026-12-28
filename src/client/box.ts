@@ -22,6 +22,16 @@ export const boxName = (b: BoxRow, h?: Pick<HostState, 'workspaces'>) => {
   const w = !b.machine && h?.workspaces.find((x) => x.id === b.workspace)
   return [b.project, w && (w.label ?? w.name)].filter(Boolean).join(' / ')
 }
+// Why no command runs there, and what to do.
+export const engineDown = (e: BoxEngineState, host: string) => ({
+  why: t(e.kind === 'apple' ? 'box.appleDown' : 'box.docker', { host, error: e.error ?? '' }),
+  hint: t(e.kind === 'apple' ? 'box.appleDownHint' : 'box.dockerHint'),
+})
+// The engine that works there, as its settings name it.
+export const engineName = (e: BoxEngineState) =>
+  [t('box.ready'), e.version && `${e.kind === 'apple' ? 'Apple container' : 'Docker'} ${e.version}`]
+    .filter(Boolean)
+    .join(' · ')
 export const boxKey = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
 // The limits that a host's settings show, each with its unit.
 export const BOX_LIMITS = [
@@ -167,7 +177,7 @@ export function boxFoot({ to, sandbox, auto }: BoxPick, source: string, now: Box
 }
 
 function canRun(e: BoxEngineState, sandbox: boolean | undefined, host: string) {
-  if (e.state === 'docker') throw new HostError('refused', t('box.docker', { host, error: e.error ?? '' }))
+  if (e.state === 'docker') throw new HostError('refused', engineDown(e, host).why)
   if (e.state === 'gvisor' && sandbox) throw new HostError('refused', t('box.m.gvisor', { host }))
 }
 const TRIES = 5,

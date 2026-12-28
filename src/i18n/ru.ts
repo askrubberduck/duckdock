@@ -2088,6 +2088,12 @@ export const ru: Record<keyof typeof en, string> = {
   'box.docker': 'Docker не работает на {host}. {error}',
   'box.dockerHint': 'Установите Docker на этот хост и запустите его.',
   'box.install': 'Установить gVisor',
+  'box.f.apple': 'Контейнеры Apple',
+  'box.f.appleHint':
+    'Своя ВМ у каждого контейнера. Без дела память Мака не занимают. Выключено: Docker. При переключении контейнеры здесь удаляются.',
+  'box.appleDown': 'Контейнеры Apple не работают на {host}. {error}',
+  'box.appleDownHint': 'Выключите их, чтобы работать через Docker.',
+  'box.appleInstall': 'Установить контейнеры Apple',
   'box.f.memory': 'Память',
   'box.f.memoryHint': 'Предел одного контейнера.',
   'box.f.cpus': 'Ядра',

@@ -86,7 +86,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('screen.set.profiles'),
   ],
   boxes: () => [
-    'container sandbox docker gvisor cpu memory',
+    'container sandbox docker gvisor apple cpu memory',
     t('labs.boxes'),
     t('labs.boxes.note'),
     ...(lab('boxes') ? [t('box.f.network'), t('box.f.battery')] : []),

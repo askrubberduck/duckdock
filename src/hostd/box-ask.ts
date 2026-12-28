@@ -3,7 +3,7 @@
 // the network's.
 import { afterAnswer } from '../lines.ts'
 import { HostError } from '../protocol.ts'
-import type { BoxExec } from './box-docker.ts'
+import type { BoxExec } from './box-engine.ts'
 import { NET_BASE, serveNet } from './box-net.ts'
 import type { Answers, Ask, Op } from './box-serve.ts'
 import { pullImage } from './image-pull.ts'

@@ -20,6 +20,7 @@ import {
 import {
   installCmd,
   installResult,
+  isEngineTool,
   launches,
   npmAgentCmd,
   SUDO_EXIT,
@@ -281,9 +282,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   }
   const ACP_NEXT = '1.1.0' // an agent over ACP: its update
   const put = new Map<string, Set<Updatable>>()
-  // hostd's: gvisor is no tool of host.status, the containers' engine's state has it
+  // hostd's: gVisor and Apple's container are no tools of host.status, the containers' engine's state has them
   const toolOn = (host: string, t: Updatable): ToolStatus | null | undefined => {
-    if (t === 'gvisor') return putOf(host).has(t) ? { path: 'docker', version: null } : null
+    if (isEngineTool(t)) return putOf(host).has(t) ? { path: t, version: null } : null
     const st = api['host.status'](host)
     return isAcpId(t) ? st.acp?.[t] : st.tools[t]
   }
@@ -375,7 +376,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'box.list': (host) => ({
       machine: cx.call(host, 'library.state', {}).id,
       hostname: host === 'local' ? 'macbook' : host,
-      engine: { state: host === 'local' || isThere(host, 'gvisor') ? 'ready' : 'gvisor', version: '29.1.3' },
+      engine: {
+        state: host === 'local' || isThere(host, 'gvisor') ? 'ready' : 'gvisor',
+        version: '29.1.3',
+        ...(host === 'local' && { apple: isThere(host, 'apple-container') }),
+        ...(host === 'local'
+          && isThere(host, 'apple-container')
+          && hostSettings.get(host)?.box?.apple !== false && { kind: 'apple', version: '1.8.0' }),
+      },
       limits: boxLimits(
         hostSettings.get(host)?.box,
         host === 'local' ? { memory: 16, cpus: 10 } : { memory: 32, cpus: 12 },
@@ -737,7 +745,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
               },
             }
       for (const t of putOf(host))
-        if (t !== 'gvisor' && !isAcpId(t)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
+        if (!isEngineTool(t) && !isAcpId(t)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
       // an agent over ACP: as one installed from npm, unless its command only launches it
       st.acp = Object.fromEntries(

@@ -1,6 +1,7 @@
 // The containers that commands run in on this host, whoever asks for them: its own chats, or another host's
 // (box-serve.ts). How many run at one time, which idle one stops for a new one, when an idle one goes, what ends as the
-// disk fills up, and what this machine's human sees and ends. box-docker.ts makes each one.
+// disk fills up, and what this machine's human sees and ends. Docker (box-docker.ts) or, on a Mac that has it, Apple's
+// container (box-apple.ts) makes each one.
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
@@ -10,7 +11,9 @@ import type { Lifetime } from '../lifetime.ts'
 import type { BoxAsk } from '../params-box-schema.ts'
 import { boxLimits, type BoxList, type BoxRow, HostError, type MachineId, type WorkspaceId } from '../protocol.ts'
 import { type BoxSettings, machineId, parse } from '../settings-schema.ts'
-import { type BoxEngine, boxDocker } from './box-docker.ts'
+import { appleFits, appleThere, boxApple } from './box-apple.ts'
+import { boxDocker } from './box-docker.ts'
+import type { BoxEngine } from './box-engine.ts'
 import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
@@ -61,11 +64,61 @@ export function createBoxHost(o: {
   if (!existsSync(idFile)) writeFileSync(idFile, randomBytes(6).toString('hex'), { mode: 0o600 })
   const id = readFileSync(idFile, 'utf8').trim()
 
-  const engines = new Map<Owner, BoxEngine>()
-  const engineOf = (w: Owner) =>
-    engines.get(w)
-    ?? engines.set(w, boxDocker(w === OWN ? { id, pulls: true } : { id: `for-${w}`, pulls: false })).get(w)!
-  const state = (refresh?: boolean) => engineOf(OWN).state(refresh)
+  type Kind = 'apple' | 'docker'
+  const engines = new Map<Owner, { kind: Kind; e: BoxEngine }>()
+  const make = (kind: Kind, w: Owner) => {
+    const whose = w === OWN ? { id, pulls: true } : { id: `for-${w}`, pulls: false }
+    return kind === 'apple' ? boxApple({ ...whose, home: o.home }) : boxDocker(whose)
+  }
+  // apple: whose containers are Apple's, for the two know nothing of each other's. due: what an owner has left on the
+  // other one, to clear once that answers.
+  type Moves = { apple: Owner[]; due: { owner: Owner; kind: Kind }[] }
+  const movesFile = join(o.home, 'box-engines.json')
+  const moves = (): Moves =>
+    existsSync(movesFile) ? (JSON.parse(readFileSync(movesFile, 'utf8')) as Moves) : { apple: [], due: [] }
+  const move = (f: (m: Moves) => Moves) => writeFileSync(movesFile, JSON.stringify(f(moves())))
+  let clearing = '' // the engine that an owner leaves for good just now
+  function engineOf(w: Owner): BoxEngine {
+    const was: Kind = moves().apple.includes(w) ? 'apple' : 'docker',
+      had = engines.get(w)
+    // One on Apple's stays there though its program is away for a moment (an update).
+    const kind = o.settings()?.apple !== false && (was === 'apple' || appleThere(o.home)) ? 'apple' : 'docker'
+    if (had && (had.kind === kind || [...held.values()].some((h) => h.owner === w) || clearing === `${w} ${kind}`))
+      return had.e
+    const e = make(kind, w)
+    engines.set(w, { kind, e })
+    if (was !== kind) {
+      // Those of the other one go, with their files: each command brings the project's again.
+      rmSync(join(dir, w), { recursive: true, force: true })
+      move(({ apple, due }) => ({
+        apple: [...apple.filter((x) => x !== w), ...(kind === 'apple' ? [w] : [])],
+        due: [...due.filter((x) => x.owner !== w), { owner: w, kind: was }],
+      }))
+      void clearOld().catch(o.complain)
+    }
+    return e
+  }
+  const clears = turns<'old'>()
+  const clearOld = () =>
+    clears('old', async () => {
+      for (const { owner, kind } of moves().due) {
+        if (engines.get(owner)?.kind === kind) continue // it came back
+        clearing = `${owner} ${kind}`
+        try {
+          const old = make(kind, owner),
+            up = (await old.state()).state !== 'docker'
+          if (!up && Bun.which(kind === 'apple' ? 'container' : 'docker')) continue // it does not answer now
+          if (up) await old.clear()
+          move((m) => ({ ...m, due: m.due.filter((x) => x.owner !== owner || x.kind !== kind) }))
+        } finally {
+          clearing = ''
+        }
+      }
+    })
+  const state = async (refresh?: boolean) => {
+    const s = await engineOf(OWN).state(refresh)
+    return appleFits() ? { ...s, apple: s.kind === 'apple' || appleThere(o.home) } : s
+  }
   const allow = async () => boxLimits(o.settings(), await state())
 
   // A file for each container: what it is for, and by its time the last use. Without one no docker runs here.
@@ -209,7 +262,8 @@ export function createBoxHost(o: {
         gone = !!b.workspace && !o.alive(b.workspace),
         idle = Date.now() - b.at
       if (gone || (!busy && idle > keepDays * DAY_MS)) await remove(w, b.name)
-      else if (up && !busy && (idle > limits.boxIdleMs || !known.has(key(w, b.name)))) await e.down(b.name)
+      else if (up && !busy && (idle > (e.idleMs ?? limits.boxIdleMs) || !known.has(key(w, b.name))))
+        await e.down(b.name)
     }
     for (const name of there.keys()) if (!held.has(key(w, name))) await remove(w, name)
     if (kept(w).length || [...held.values()].some((h) => h.owner === w)) return
@@ -287,6 +341,7 @@ export function createBoxHost(o: {
     },
     start(life: Lifetime) {
       life.every(limits.boxTickMs, each(owners, sweep), { name: 'boxes' })
+      life.every(limits.boxTickMs, () => void clearOld().catch(o.complain), { name: 'boxes of the other engine' })
       life.every(
         limits.boxRoomMs,
         each(() => awake, guard),

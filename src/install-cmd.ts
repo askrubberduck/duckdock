@@ -182,8 +182,31 @@ const GVISOR = (hidden?: boolean) =>
     '"$r" --version',
   ].join('; ')
 
-// Not a Tool: host.status does not look for it, its state is the containers' engine's (box.list).
-export type Installable = Tool | 'gvisor'
+// Apple's container (hostd/box-apple.ts): the program by Homebrew, then its service and the Linux kernel of its VMs. Its
+// storage is in duckdock's folder, unless this Mac's human has one already.
+export const MIN_APPLE = '1.8.0' // an older one has no commit, or tells less
+const APPLE = [
+  'set -e; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
+  'm=0; [ "$(uname -sm)" = "Darwin arm64" ] && m=$(sw_vers -productVersion | cut -d. -f1)',
+  `[ "$m" -ge 26 ] || { echo "duckdock: Apple's container needs macOS 26 or newer and Apple silicon"; exit 1; }`,
+  `v=$(container --version 2>/dev/null | sed -n 's/.*version \\([0-9.]*\\).*/\\1/p')`,
+  `if [ "$(printf '%s\\n' ${MIN_APPLE} "$v" | sort -V | head -1)" != ${MIN_APPLE} ]; then command -v brew >/dev/null || { echo "duckdock: no Homebrew on this Mac. Install the package from https://github.com/apple/container/releases, then try again"; exit 1; }`,
+  // a new program does not work with the service of the old one
+  '[ -z "$v" ] || [ -z "$(container ls -q 2>/dev/null)" ] || { echo "duckdock: this Mac runs containers on an older version. Stop them, then try again"; exit 1; }',
+  '[ -z "$v" ] || container system stop >/dev/null 2>&1 || true',
+  'if brew list container >/dev/null 2>&1; then brew upgrade container; else brew install container; fi; fi',
+  'r="${DUCKDOCK_HOME:-$HOME/.duckdock}/apple"; t="$HOME/Library/Application Support/com.apple.container"',
+  '[ -z "$(ls "$r/kernels" 2>/dev/null)" ] && [ -d "$t" ] && r=$t; mkdir -p "$r"',
+  'container system status >/dev/null 2>&1 || container system start --app-root "$r" --enable-kernel-install --timeout 60',
+  '[ -n "$(ls "$r/kernels" 2>/dev/null)" ] || container system kernel set --recommended',
+  'container --version',
+].join('; ')
+
+// Not a Tool: host.status does not look for them, their state is the containers' engine's (box.list).
+const ENGINES = ['gvisor', 'apple-container'] as const
+export type EngineTool = (typeof ENGINES)[number]
+export const isEngineTool = (t: string): t is EngineTool => (ENGINES as readonly string[]).includes(t)
+export type Installable = Tool | EngineTool
 // What the host's queue takes: an agent over ACP from the catalog too (hostd/acp-registry.ts).
 export type Updatable = Installable | AcpId
 // A program that only starts an agent (`npx pkg`, `docker run …`, a version manager's shim): its version and its package
@@ -207,7 +230,7 @@ export const INSTALLABLE = [
   'graphify',
   'floorplan',
 ] as const satisfies readonly Tool[]
-export const INSTALLS = [...INSTALLABLE, 'gvisor'] as const satisfies readonly Installable[]
+export const INSTALLS = [...INSTALLABLE, ...ENGINES] as const satisfies readonly Installable[]
 export const hasInstall = (t: string): t is Installable => (INSTALLS as readonly string[]).includes(t)
 export const installable = (t: string): t is Tool => (INSTALLABLE as readonly string[]).includes(t)
 
@@ -295,11 +318,13 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
                 ? ['sh', '-c', FLOORPLAN]
                 : t === 'gvisor'
                   ? ['sh', '-c', GVISOR(hidden)]
-                  : t === 'chrome'
-                    ? ['sh', '-c', CHROME(hidden)]
-                    : t === 'adb'
-                      ? ['sh', '-c', ADB(hidden)]
-                      : ['sh', '-c', PKG(hidden), 'sh', t],
+                  : t === 'apple-container'
+                    ? ['sh', '-c', APPLE]
+                    : t === 'chrome'
+                      ? ['sh', '-c', CHROME(hidden)]
+                      : t === 'adb'
+                        ? ['sh', '-c', ADB(hidden)]
+                        : ['sh', '-c', PKG(hidden), 'sh', t],
     hidden,
   )
 }

@@ -28,7 +28,7 @@ import {
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { quote } from '../shell-words.ts'
 import { type BoxAt, type BoxPort, boxPort, boxState } from './box-ask.ts'
-import { type BoxExec, sha } from './box-docker.ts'
+import { type BoxExec, sha } from './box-engine.ts'
 import { hasTree, locksOf, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
 import type { BoxUse } from './box-use.ts'
 import { readsOnly } from './db.ts'

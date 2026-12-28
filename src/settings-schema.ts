@@ -552,7 +552,8 @@ const autoHosts = z.array(peerHost).min(1).max(30)
 // The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets
 // one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
 // power too. keepDays: one without a command so long goes. network: the public internet for sandboxes. auto:
-// what a new chat on this host gets (boxChoice), none: it runs its commands here.
+// what a new chat on this host gets (boxChoice), none: it runs its commands here. apple: false: Docker, where Apple's
+// container is installed too.
 const box = table({
   memory: intRange(1, 1024),
   cpus: intRange(1, 512),
@@ -560,6 +561,7 @@ const box = table({
   battery: bool,
   keepDays: intRange(1, 365),
   network: bool,
+  apple: bool,
   auto: autoHosts,
 })
 export type BoxSettings = z.infer<typeof box>

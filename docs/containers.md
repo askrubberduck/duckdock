@@ -1,6 +1,6 @@
 # Commands in a container
 
-A chat can run its commands in a Docker container. You choose two things in the chat: the host, and a sandbox or not.
+A chat can run its commands in a container. You choose two things in the chat: the host, and a sandbox or not.
 The choice stays until you change it. A new chat runs its commands on its own host, without a container. This is a beta
 feature: turn on "Commands in a container" in Settings › Containers.
 
@@ -17,7 +17,11 @@ the container. Claude Code and Codex have this tool. The agent gets it, or loses
 gives its processor, memory and disk. A command never uses the network of that host.
 
 - The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: Settings › Containers
-  installs it. A Mac uses the VM of Docker Desktop.
+  installs it. A Mac without Apple's containers uses the VM of Docker Desktop.
+- A Mac with macOS 26 or newer and Apple silicon can use Apple's `container` in place of Docker. Settings › Containers
+  installs it with Homebrew. Each container then has a VM of its own. The Mac gets the memory back when the VM stops.
+  duckdock uses Apple's containers as soon as they are installed. To go back to Docker, turn them off on the same page.
+  A switch deletes the containers and the images that duckdock made on that host.
 - The workspace must be a git repository. Its files go in as git sees them. `.git`, ignored files and new files with a
   secret's name stay out. Outside a sandbox, the `.env` files go in too.
 - What a command changes stays in the container. The agent names the files that it wants in the workspace, and only a
@@ -27,7 +31,7 @@ gives its processor, memory and disk. A command never uses the network of that h
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
 - Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
   host.
-- Auto uses each connected host that has Docker. The agent keeps its own shell: you and the agent change nothing.
+- Auto uses each connected host that can run containers. The agent keeps its own shell: you and the agent change nothing.
   duckdock times each test and check program, and sends it to another host only if earlier runs say that it ends sooner
   there. The first run is always on the chat's host.
 - With Auto, a program that writes files stays on the chat's host, and so does a build. Codex needs full access for Auto.
@@ -46,7 +50,7 @@ setup = "npm ci"
 
 - The first container runs this setup. The next sandboxes start from an image that has the setup's result. duckdock makes
   this image from the default branch.
-- A container stops after 15 minutes without a command. duckdock removes it after a day without a command, or when you
+- A container stops after 15 minutes without a command, and Apple's after a minute. duckdock removes it after a day without a command, or when you
   archive its workspace on the same host. The next command makes a new one.
 - The settings of a host hold its limits: memory, cores, commands at one time, work on battery, days to keep.
 - If the disk under the containers has less than 2 GB free, duckdock stops what runs in them.

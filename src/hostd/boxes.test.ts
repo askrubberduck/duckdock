@@ -1,5 +1,6 @@
 // The containers that commands run in (box-host.ts, box-docker.ts, box-net.ts) on this machine's Docker, else skipped;
-// with SANDBOX_TESTS (CI) it fails instead. Another host and the chat's are two ends of one socket.
+// with SANDBOX_TESTS (CI) it fails instead. BOX_ENGINE=apple: on Apple's container (box-apple.ts), whose service runs
+// already. Another host and the chat's are two ends of one socket.
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -20,7 +21,9 @@ import { cleanup, temp, until } from './hostd-harness.ts'
 import { createMux } from './mux.ts'
 import { endPair, socketEnd } from './splice.ts'
 
-const ready = !!process.env.SANDBOX_TESTS || (await boxDocker({ id: 'none', pulls: true }).state()).state === 'ready'
+const apple = process.env.BOX_ENGINE === 'apple'
+const ready =
+  apple || !!process.env.SANDBOX_TESTS || (await boxDocker({ id: 'none', pulls: true }).state()).state === 'ready'
 const made: (() => Promise<void>)[] = []
 afterEach(cleanup)
 afterAll(() => Promise.all(made.map((clear) => clear())))
@@ -30,8 +33,9 @@ async function setup(far: boolean, more: BoxSettings = {}) {
   const home = await temp(),
     machine = asMachineId(randomUUID()),
     owner: Owner = far ? machine : OWN
-  const conf: BoxSettings = { memory: 1, cpus: 1, max: 1, battery: true, ...more }
+  const conf: BoxSettings = { memory: 1, cpus: 1, max: 1, battery: true, apple, ...more }
   mkdirSync(join(home, 'tmp'), { recursive: true })
+  if (apple) mkdirSync(join(home, 'apple/kernels/its'), { recursive: true }) // as one installed whole
   const boxes = createBoxHost({
     home,
     settings: () => conf,
@@ -117,9 +121,9 @@ test.skipIf(!ready).each([
       await c.create('alpine:3.23')
       await c.up()
       const at = (await shOf(c)("ip -4 -o addr show | grep -o '198[0-9.]*' | head -1")).output.trim()
-      expect(at).toStartWith('198.')
+      expect(at).toMatch(apple ? /^$/ : /^198\./) // Apple's has no network at all
       await shOf(c)('(while :; do echo own | nc -l -p 8099; done) >/dev/null 2>&1 &')
-      expect((await shOf(c)(`nc -w 3 ${at} 8099 </dev/null`)).output).toBe('own\n')
+      if (at) expect((await shOf(c)(`nc -w 3 ${at} 8099 </dev/null`)).output).toBe('own\n')
       expect((await sh(`nc -w 3 ${at} 8099 </dev/null`)).output).not.toContain('own')
 
       // a timeout ends all of it, and its files stay

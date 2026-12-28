@@ -7,7 +7,7 @@ import { chmod, copyFile, mkdir, mkdtemp, open, rename, rm } from 'node:fs/promi
 import { basename, dirname, join } from 'node:path'
 
 import type { BoxAt } from './box-ask.ts'
-import { sha } from './box-docker.ts'
+import { sha } from './box-engine.ts'
 import { git, gitLimits, snapshot, tryGit } from './git.ts'
 import { treePath } from './path.ts'
 import { runFile } from './proc.ts'
