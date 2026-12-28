@@ -91,6 +91,7 @@ Object.assign(limits, {
   eofMs: 500,
   boxTickMs: 500,
   poolLoadMs: 500,
+  boxLostMs: 1500,
   poolRoomMs: 20_000,
   poolReadyMs: 3_600_000, // a test's host installs nothing
   boxRoomMs: 500,

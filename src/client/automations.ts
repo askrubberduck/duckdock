@@ -258,7 +258,8 @@ export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto
 // Under its task: what does it, and the check before.
 // by: the helper's name, whose model and permission the chat has.
 export function howText({ action: x, check }: Pick<Automation, 'action' | 'check'>, by?: string) {
-  const box = (x.kind === 'chat' || x.kind === 'run') && boxPickName({ to: x.host, sandbox: x.sandbox }, '')
+  const box =
+    (x.kind === 'chat' || x.kind === 'run') && boxPickName({ to: x.host, sandbox: x.sandbox, pool: x.pool }, '')
   const does =
     x.kind === 'chat'
       ? [

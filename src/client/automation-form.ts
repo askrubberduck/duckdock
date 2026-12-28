@@ -127,7 +127,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
     ...(x.kind === 'run' && { exec: execForm(x.exec) }),
-    ...((x.kind === 'run' || x.kind === 'chat') && { box: { to: x.host, sandbox: x.sandbox } }),
+    ...((x.kind === 'run' || x.kind === 'chat') && { box: { to: x.host, sandbox: x.sandbox, pool: x.pool } }),
     ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
     check: a.check ? execForm(a.check) : null,
     memory: a.memory ?? !!a.draft,
@@ -167,7 +167,7 @@ export const boxOf = (f: Pick<AutoForm, 'source' | 'act' | 'place' | 'slot' | 'b
 // Whether an edit leaves alone where the commands run, and for which hosts and places.
 export const sameBox = (a: Automation, b: Automation) => {
   const of = ({ action: x, hosts, places }: Automation) =>
-    JSON.stringify([hosts, places, (x.kind === 'run' || x.kind === 'chat') && [x.host, !!x.sandbox]])
+    JSON.stringify([hosts, places, (x.kind === 'run' || x.kind === 'chat') && [x.host, !!x.sandbox, !!x.pool]])
   return of(a) === of(b)
 }
 // was: what the human edits, for the parts that the form does not show. A field that lacks its value: its label.
@@ -203,8 +203,12 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
     || (!!f.check && !check && 'auto.f.check')
   if (lacks) return { lacks }
   // a host that the human has just picked has no address yet: its save finds that (automation-reads.ts)
-  const { to, sandbox } = boxOf(f),
-    box = { ...(typeof to === 'object' && { host: to }), ...(sandbox && { sandbox }) }
+  const { to, sandbox, pool } = boxOf(f),
+    box = {
+      ...(typeof to === 'object' && { host: to }),
+      ...(sandbox && { sandbox }),
+      ...(pool && { pool: true as const }),
+    }
   const helper = asOf(f),
     // hostd takes a helper's own agent: one over ACP has no place in an automation's action
     slot: AutoForm['slot'] = helper && !isAgent(f.slot.agent) ? { agent: 'claude', model: '' } : f.slot,

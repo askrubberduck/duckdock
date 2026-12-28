@@ -166,10 +166,10 @@ export function AutomationForm({
     many = f.hosts.kind !== 'machines' || (several && !oneHost(f)),
     hostPick: Many | MachineId | '' = many ? f.hosts.kind : (ids[0] ?? '')
   // Where its commands run: a host by its name here, if this client has it, and none if it is the automation's one.
-  const { to: had, sandbox } = boxOf(f),
+  const { to: had, sandbox, pool } = boxOf(f),
     to = typeof had === 'object' ? (machines.find((m) => m.id === had.machine)?.host ?? had) : had,
     own = !many && machines.find((m) => m.id === ids[0])?.host === to,
-    box: BoxPick = { to: own ? undefined : to, sandbox }
+    box: BoxPick = { to: own ? undefined : to, sandbox, pool }
   const whole = automationOf({ ...f, box }, was),
     lacks = 'lacks' in whole ? whole.lacks : undefined
   const setHosts = (v: Many | MachineId | '') => {

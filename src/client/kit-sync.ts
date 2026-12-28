@@ -82,9 +82,14 @@ export function kitSync(o: {
       const send = (automations: Automation[]) => o.call(host, 'automation.sync', { automations })
       // before 0.15.0 a host knows no other host for them, nor a chat's sandbox: it gets the rest, and the log says why
       await send(mine).catch(async (e) => {
-        // before 0.16.0 a host knows no memory: its chats start without one
-        const bare = (xs: Automation[]) => xs.map(({ memory: _, ...a }) => a)
-        if (mine.some((a) => a.memory)) {
+        // before 0.16.0 a host knows no memory, and no pool: its chats start without one, its sandboxes are its own
+        const inPool = ({ action: x }: Automation) => (x.kind === 'chat' || x.kind === 'run') && !!x.pool
+        const bare = (xs: Automation[]) =>
+          xs.map(({ memory: _, ...a }) => {
+            const { action: x } = a
+            return x.kind === 'chat' || x.kind === 'run' ? { ...a, action: { ...x, pool: undefined } } : a
+          })
+        if (mine.some((a) => a.memory || inPool(a))) {
           const sent = await send(bare(mine)).then(
             () => true,
             () => false,

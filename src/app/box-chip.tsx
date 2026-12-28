@@ -39,14 +39,14 @@ export function boxItems(
     now: BoxesNow
     pick: BoxPick
     busy?: boolean
-    form?: boolean // an automation's: no pool, its hosts are fixed
+    form?: boolean // an automation's: its hosts are fixed
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick })
+  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, fixed: form })
   return [
-    ...(pool && !form
+    ...(pool
       ? [
           {
             label: t('box.pool'),

@@ -232,7 +232,7 @@ export function createBoxHost(o: {
   // For one more command: in a container, or at home in none. A command takes what it needs, or what it took if that is
   // more. The load past them is somebody else's.
   async function room(home = false): Promise<PoolRoom> {
-    const [now, l] = await Promise.all([load(!home), home ? null : allow()])
+    const [now, l, can] = await Promise.all([load(!home), home ? null : allow(), home ? null : state()])
     const total = l ? { cores: l.cpus, memory: l.memory * GB } : { cores: cpus().length, memory: totalmem() }
     let cores = 0,
       memory = 0,
@@ -261,6 +261,7 @@ export function createBoxHost(o: {
       running: all.length,
       waiting: line(),
       ...(all.some((h) => !h.bare && h.need.memory === undefined) && { alone: true as const }),
+      ...(can?.state === 'ready' && { sandbox: true as const }),
     }
   }
   const recent: PoolNeed[] = [] // the last commands' here

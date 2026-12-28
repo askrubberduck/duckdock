@@ -74,7 +74,7 @@ export type BoxHop = z.infer<typeof boxHop>
 export const boxAsk = z.discriminatedUnion(
   'op',
   [
-    op('state', {}),
+    op('state', { ping: z.literal(true).optional() }), // ping: only whether that hostd answers
     // held until the stream ends: a place among the commands that run there. project: what its human sees of it. build:
     // for the making of an image, one at a time and past the others' limit
     op('place', {

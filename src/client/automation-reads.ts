@@ -165,7 +165,7 @@ export const autoActs = (call: Client['call']) => ({
           notify(t('auto.memoryOld', { host: src() }))
         })
     if (!box || (x.kind !== 'chat' && x.kind !== 'run')) return send(a)
-    const { host: _, sandbox: __, ...rest } = x
+    const { host: _, sandbox: __, pool: ___, ...rest } = x
     return withBoxOn(call, box.on, box.pick, (more) => send({ ...a, action: { ...rest, ...more } }))
   },
   // On or off; a draft on: the human accepts it.
