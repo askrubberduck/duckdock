@@ -67,6 +67,10 @@ const image = chars(1, 300),
 const need = P({ cores: z.number().positive().max(4096), memory: size.optional() })
 const imageParts = P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) })
 export type ImageParts = z.infer<typeof imageParts> // what an image is made of
+// Before an ask, on a stream between hosts that cannot reach each other (hostd/box-link.ts). relay: join it to that
+// machine. from: whose it is, as the one that joins says.
+export const boxHop = z.discriminatedUnion('op', [op('relay', { to: machineId }), op('from', { machine: machineId })])
+export type BoxHop = z.infer<typeof boxHop>
 export const boxAsk = z.discriminatedUnion(
   'op',
   [

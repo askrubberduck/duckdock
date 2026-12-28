@@ -78,8 +78,8 @@ host where they end first.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
 - A project can say what one command needs at least, and where it may run. The key is the command or its first words, in
-  any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory`
-  counts only after a first run in a container. `where` is `"here"` for the chat's host only, or a list of host names. The chat's host is always
+  any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory` counts only after a first
+  run in a container. `where` is `"here"` for the chat's host only, or a list of host names. The chat's host is always
   allowed:
 
 ```toml
@@ -92,7 +92,10 @@ where = ["build-1"]
 - A host that you remove from duckdock leaves the pool at once, and its commands on the other hosts stop. If it is
   disconnected at that time, the other hosts still refuse it.
 - With a hub, the hub tells its members about each other when no client is open. Without one, an open client does it.
-- Two hosts work together only if one of them can reach the other over SSH.
+- If two hosts cannot reach each other over SSH, the hub connects them. Without a hub, the computer where duckdock is open
+  does it. The files of the commands then go through that machine. A host tries a direct connection first, if it knows an
+  address of the other one.
+- A computer that no host can reach, such as your Mac, needs no open port. It calls the other hosts itself.
 - If a Linux host lacks gVisor and needs no sudo password, duckdock installs gVisor when the host comes into the pool. If
   sudo needs a password, the host runs commands, but no sandboxes. **Install** in Settings › Containers then opens a
   terminal.

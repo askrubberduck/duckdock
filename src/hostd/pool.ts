@@ -42,6 +42,13 @@ export function createPool(o: {
     given: () => Object.keys(o.kept.get()).some((x) => !isHub(x)),
     // Those whose chats may run commands here, each with its address if this hostd is the one that calls.
     from: () => (o.give() ? all().map((x) => peer(x, !!x.calls)) : []),
+    // Those that this hostd calls, and joins for each other, whether it takes commands itself or not.
+    relay: () => all().flatMap((x) => (x.calls ? [peer(x)] : [])),
+    // Who can join this host and m: the hub first, for it is always there.
+    via: (m: MachineId) =>
+      Object.entries(o.kept.get())
+        .sort(([a], [b]) => Number(isHub(b)) - Number(isHub(a)))
+        .flatMap(([, l]) => l.flatMap((x) => (x.machine === m && x.via) || [])),
     nameOf: (m: MachineId) => all().find((x) => x.machine === m)?.name,
     // Those that the chats here may use, each once: by its own connection to here if it has one, else as this one calls it.
     hosts: () => {

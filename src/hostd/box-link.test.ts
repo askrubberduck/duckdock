@@ -52,7 +52,7 @@ DUCKDOCK_HOME="$(cat ${dir}/$1.home)" exec ${process.execPath} ${MAIN} hostd --b
   )
 })
 afterEach(async () => {
-  for (const a of ['server', 'mac']) rmSync(join(dir, `${a}.home`), { force: true })
+  for (const a of ['server', 'mac', 'hub']) rmSync(join(dir, `${a}.home`), { force: true })
   Bun.spawnSync(['pkill', '-KILL', '-P', String(process.pid), '-f', 'hostd --bridge'])
   await cleanup()
 })
@@ -160,6 +160,38 @@ test('a host serves only those that its human let in, whichever side calls, and 
   expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
   await server.c.call('box.pool', { set: { by: 'hub:b', hosts: [], away: [] } })
   await until(async () => (await check(mac, server.id, 'server')).startsWith('refused'), 10_000, 'the last hub’s out')
+
+  // Neither reaches the other: the hub joins them, though it runs nothing itself. The breaks: a host lets in one that its
+  // own list lacks, for the hub says so, or the hub joins one that is not its own.
+  const hub = await hostd('hub')
+  await hub.c.call('settings.setHost', { patch: { box: { give: false } } })
+  const calls2 = [server, mac].map((h, i) => ({
+    machine: h.id,
+    name: 'x',
+    host: ['server', 'mac'][i]!,
+    calls: true as const,
+  }))
+  const by = (h: Hostd, hosts: PoolHost[]) => h.c.call('box.pool', { set: { by: 'hub:c', hosts, away: [] } })
+  const far = (h: Hostd) => ({ machine: h.id, name: 'far', via: hub.id })
+  const hubs = { machine: hub.id, name: 'hub' }
+  await by(server, [hubs, far(mac)])
+  await by(mac, [hubs])
+  await by(hub, calls2)
+  await until(async () => (await check(server, mac.id)).startsWith('refused'), 10_000, 'the way to the hub')
+  await by(mac, [hubs, far(server)])
+  expect([await check(server, mac.id), await check(mac, server.id)]).toEqual(
+    Array(2).fill(expect.stringMatching(ENGINE)),
+  )
+  expect(await check(server, hub.id)).toStartWith('disconnected')
+  expect(await check(mac, server.id, 'gone')).toMatch(ENGINE) // an alias that leads nowhere
+  // The break: a host that its human let in by itself is refused, for the pool has another way to there.
+  await server.c.call('settings.setHost', { patch: { box: { give: false } } })
+  await until(async () => (await check(mac, server.id)).startsWith('refused'), 10_000, 'nothing given to the pool')
+  await grant(server, mac.id)
+  expect(await check(mac, server.id, 'server')).toMatch(ENGINE)
+  await by(hub, calls2.slice(0, 1))
+  await until(async () => (await check(mac, server.id)).startsWith('disconnected'), 10_000, 'the Mac left the hub')
+  expect(await check(server, mac.id)).toStartWith('refused')
 }, 60_000)
 
 // A project of server's, and chats of one workspace there.
