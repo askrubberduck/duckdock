@@ -25,6 +25,7 @@ export interface Foreman {
   guard?: string // the protected files that the human lets through, or that hostd could not list, in its own words: never folded
   reason?: string
   missing?: string
+  cost?: string // what the advice cost
   act?: AdvisedAct & ResolveAct // a park's: its card has the button
   pick?: AdvisedAct // another wait's: that wait's own form has the button
   does?: string
@@ -49,6 +50,7 @@ export interface PlainAnswer {
   best: boolean
   does: string
   words?: string
+  was?: string // the criterion's old words, which words replace
   send: FactoryAct
 }
 // An advised act whole, with the foreman's words in it; null: it needs words that the foreman left out.
@@ -78,7 +80,16 @@ function plainOf(i: FactoryItem, a: Advice): Plain | undefined {
       const send = open.includes(act) ? wholeOf(act, note, a.amend) : null,
         words = send && wordsOf(send)
       return send
-        ? [{ label: label ?? actLabel(i, act), best, does: doesOf(i, act), ...(words && { words }), send }]
+        ? [
+            {
+              label: label ?? actLabel(i, act),
+              best,
+              does: doesOf(i, act),
+              ...(words && { words }),
+              ...(send.do === 'amend' && a.amend && { was: a.amend.from }),
+              send,
+            },
+          ]
         : []
     },
     answers = [
@@ -103,7 +114,9 @@ export const doesOf = (i: FactoryItem, a: AdvisedAct) => {
   const why = waitOf(i, 'hold')?.why
   return a === 'toPr' && !isReviewFail(why)
     ? t(why?.code === 'protected' ? 'foreman.does.toPrPaths' : 'foreman.does.toPrStop')
-    : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
+    : i.doc && (a === 'amend' || a === 'rework' || a === 'reviewAgain')
+      ? t(`foreman.does.${a}Doc`, { usd: trimDollars(i.limits.maxUsd) })
+      : t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 }
 export function foremanOf(i: FactoryItem): Foreman | null {
   const n = needOf(i)
@@ -153,6 +166,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     tone: '',
     reason: a.reason,
     ...(a.missing && { missing: a.missing }),
+    ...(a.usd && { cost: t('foreman.cost', { usd: `$${a.usd.toFixed(2)}` }) }),
     ...(act && { act }),
     ...(pick && { pick }),
     ...(does && { does: doesOf(i, does) }),

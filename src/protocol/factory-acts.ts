@@ -70,11 +70,11 @@ export const ACTS: Record<ActId, ActRow> = {
   // in its workspace: its document handed in, or its branch's commits (sha: its last claim's); a done-already claim's
   // sha is the base's
   reviewAgain: { ...parked, offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha) && !isDone(i) },
-  // a criterion of the task's own after a failed review: the same work judged by the new words
+  // a criterion of the task's own after a failed review: the same work judged by the new words, a document too
   amend: {
     ...parked,
     when: (i) => parked.when(i) && !!waitOf(i, 'hold')?.criteria?.length,
-    offer: (i) => !!i.workspace && !!i.sha,
+    offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha),
   },
   requeue: parked,
   toPr: { ...parked, offer: (i) => !!i.workspace && !i.doc && !isDone(i) },

@@ -97,7 +97,7 @@ export function laneAnswer(
         : failedReview(i) && { verdict: i.verdict }),
       hint: [answerKeys(f), resolveKeys(i, acts), askKey(i)].filter(Boolean).join(' · '),
       opts: {
-        ...answerOpts(f, send),
+        ...answerOpts(i.key, f, send, setPop),
         ...resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
         // asked: this choice shows the state from before
         ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
@@ -115,7 +115,7 @@ export function laneAnswer(
       ...((f?.reason || f?.talk.length) && { card: headOf(f), note: f.does ?? '', doc: foremanDoc(f) }),
       hint: `↑↓ ${t('factory.scroll')}${answerKeys(f) && ` · ${answerKeys(f)}`} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
       opts: {
-        ...answerOpts(f, send),
+        ...answerOpts(i.key, f, send, setPop),
         k: send({ do: 'keep' }),
         d: send({ do: 'dropCriterion' }),
         ...(f?.asks && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
@@ -136,7 +136,7 @@ export function laneAnswer(
       ...((f?.reason || f?.talk.length) && { card: headOf(f), note: f.does ?? '', doc: foremanDoc(f) }),
       hint: [answerKeys(f), keyWords(acts), askKey(i)].filter(Boolean).join(' · '),
       opts: {
-        ...answerOpts(f, send),
+        ...answerOpts(i.key, f, send, setPop),
         ...needOpts(i, acts, { host, setPop, call, did, after: laneBump }),
         ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
       },
@@ -236,8 +236,14 @@ export const answersOf = (f: Foreman | null) =>
   )
 const answerKeys = (f: Foreman | null) => keyWordsOf(answersOf(f))
 const keyWordsOf = (xs: [string, string, FactoryAct][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')
-const answerOpts = (f: Foreman | null, send: (x: FactoryAct) => () => unknown) =>
-  Object.fromEntries(answersOf(f).map(([k, , x]) => [k, send(x)]))
+// A drop asks first, as its own key does.
+export const answerOpts = (key: string, f: Foreman | null, send: (x: FactoryAct) => () => unknown, setPop: SetPop) =>
+  Object.fromEntries(
+    answersOf(f).map(([k, , x]) => {
+      const d = x.do === 'drop' && dropAsk(key, send(x))
+      return [k, d ? () => sure(setPop, d.text, d.act) : send(x)]
+    }),
+  )
 // The foreman's advice whole, what it rests on quoted.
 export const foremanDoc = (f: Foreman) =>
   [
@@ -245,8 +251,9 @@ export const foremanDoc = (f: Foreman) =>
     ...(f.plain?.answers ?? []).map((a, n) =>
       [
         `${a.send.do === 'answer' ? '–' : n + 1} ${a.label}${a.best ? ` · ${t('factory.feed.best')}` : ''}`,
-        a.does,
+        a.was && t('factory.amendWas', { text: a.was }),
         a.words && `«${a.words}»`,
+        a.does,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -259,6 +266,7 @@ export const foremanDoc = (f: Foreman) =>
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),
+    f.cost,
   ]
     .filter(Boolean)
     .join('\n\n')

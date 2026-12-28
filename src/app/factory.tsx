@@ -650,7 +650,11 @@ export function Factory({
           plain={f.plain}
           i={x.i}
           prim={prim}
-          send={(a) => (a.send.do === 'toPr' ? resolve(x.p.host, k, x.i, 'toPr') : send(x.p.host, x.i, a.send))}
+          send={(a) =>
+            a.send.do === 'toPr' || a.send.do === 'drop'
+              ? resolve(x.p.host, k, x.i, a.send.do)
+              : send(x.p.host, x.i, a.send)
+          }
           ask={(text) => {
             // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
             // error shown aside

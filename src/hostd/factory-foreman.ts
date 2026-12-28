@@ -46,7 +46,7 @@ import { limitsOf, overWeek } from './factory-policy-line.ts'
 import { deadOf } from './factory-policy-merge.ts'
 import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
-import { DAY, descOf } from './factory-policy.ts'
+import { DAY, descOf, isDoc } from './factory-policy.ts'
 import { adviceOf, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -63,7 +63,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   const flying = new Set<ProjectId>()
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
-    const i = mods().lightView(r),
+    const i = isDoc(r) && r.hold ? mods().view(r) : mods().lightView(r), // a document's acts need its text
       n = needOf(i) ?? (r.hold ? (waitOf(i, 'hold') as Need | undefined) : undefined), // one that it leads is not the human's
       kind = foremanKind(n)
     // a write batch is no ticket: its rows are the human's to read

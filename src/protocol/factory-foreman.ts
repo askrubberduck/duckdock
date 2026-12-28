@@ -5,7 +5,7 @@ import type { ActId } from './factory-acts.ts'
 import type { Need } from './factory-waits.ts'
 import { isReviewFail } from './factory-why.ts'
 
-// What it may advise: never the item's end (kill, drop), which has no way back.
+// What it may advise. drop: the human's button alone does it, never a rule (RULED).
 export const ADVISED = [
   'rework',
   'swap',
@@ -22,6 +22,7 @@ export const ADVISED = [
   'clarify',
   'defer',
   'research',
+  'drop',
 ] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
 
@@ -50,6 +51,7 @@ export interface Advice {
   amend?: { id: string; from: string; to: string }
   ask?: string
   answer?: string
+  usd?: number // what the advice cost
   say?: { question: string; label?: string; other?: { act: AdvisedAct; label: string; note?: string } }
   quotes: Quote[]
 }

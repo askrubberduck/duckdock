@@ -237,6 +237,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   }
   const noteText = (note?: string) => (note?.trim() ? `: ${note.trim()}` : '')
   const noteWhy = (note?: string) => (note?.trim() ? because('other', { text: note.trim() }) : HUMAN)
+  // A document that a review failed goes as its work goes on (hostd's refusedDoc).
+  const refuse = (i: LineItem) => {
+    if (i.verdict?.criteria.some((x) => !x.pass)) i.result = null
+  }
   // Each of the human's acts, as hostd's (its Effects): the checks hostd's I/O makes are these facts here.
   const effects: {
     [K in ActId]: (host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>) => unknown
@@ -343,9 +347,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     rework: (_, i) => {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
+      refuse(i)
       fMove(i, 'build', HUMAN, 'the human')
     },
-    swap: (_, i) => (fMove(i, 'build', HUMAN, 'the human'), (i.attempts = 0)),
+    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, 'the human'), (i.attempts = 0)),
     already: (_, i) => {
       if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
       fMove(i, 'already', HUMAN, 'the human')
@@ -375,7 +380,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `criterion ${id} changed: ${to}`)
       talk(i, 'amend', { criterion: id, from, to })
     },
-    requeue: (_, i) => (fMove(i, 'queued', HUMAN, 'the human'), (i.attempts = 0)),
+    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, 'the human'), (i.attempts = 0)),
     toPr: (_, i) => {
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)

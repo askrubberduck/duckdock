@@ -554,7 +554,11 @@ describe('claim and review', () => {
     })
     const vs = [v(1, 0, 'a', []), v(1, 1, 'a', ['c1']), v(2, 0, 'b', ['c2'])]
     const at = (round: number, seat: number, by: AgentKind = 'codex', asked = ['c1', 'c2']) => {
-      const x = sinceOwn(vs, { round, seat, sha: 'c', criteria: JSON.stringify(asked.map((id) => ({ id }))) }, by)
+      const x = sinceOwn(
+        vs,
+        { round, seat, sha: 'c', criteria: JSON.stringify(asked.map((id) => ({ id, text: id }))) },
+        by,
+      )
       return x && [x.sha, ...x.found.map((y) => y.evidence)]
     }
     expect(at(2, 0)).toBeNull() // one failed round: the whole work again
@@ -563,9 +567,13 @@ describe('claim and review', () => {
     expect(at(3, 1, 'codex', ['c2'])).toEqual(['a', 'c2 at b']) // c1 dropped
     expect([at(3, 0, 'claude'), at(3, 2)]).toEqual([null, null]) // first read: the whole work
     // a document's commit never moves: code there is not new work, the document is
-    const still = { round: 3, seat: 0, sha: 'b', criteria: '[{"id":"c1"},{"id":"c2"}]' }
+    const still = { round: 3, seat: 0, sha: 'b', criteria: '[{"id":"c1","text":"c1"},{"id":"c2","text":"c2"}]' }
     expect(sinceOwn(vs, still, 'codex')).toBeNull()
     expect(sinceOwn(vs, still, 'codex', true)?.found.map((y) => y.evidence)).toEqual(['c2 at b'])
+    // new words for a criterion: the whole document by them
+    expect(
+      sinceOwn(vs, { ...still, criteria: still.criteria.replace('"text":"c2"', '"text":"new"') }, 'codex', true),
+    ).toBeNull()
   })
   test('the repeat that a park names', () => {
     // the criterion with the longest run up to the last round, by its text

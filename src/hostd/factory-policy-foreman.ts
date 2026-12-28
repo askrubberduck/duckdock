@@ -162,6 +162,7 @@ const DOES: Record<AdvisedAct, string> = {
     'an agent first studies the question and writes a document, with no code. Right when the way to do the task is unknown and the repository can tell it.',
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
+  drop: 'the task leaves the line, and its ticket stays in the tracker. Right when no agent can do the work: it needs the human\'s own accounts, signature, payment or secrets; when the human said that they do it or do not want it now; or when a task that it needs left the line and nobody brings it back. In "missing" say what the human does on their own, or which tasks leave for the same cause.',
 }
 // The foreman's model, claude's default when unset: its advice, and the causes of failed runs. null: off.
 export const foremanModel = (f: FactorySettings['foreman']) =>
@@ -305,9 +306,15 @@ export const foremanCase = (o: ForemanCase) =>
     `The human reads one question and presses one of two buttons, with no other context. "question": that question, at most 12 words, about the product or the risk. "label": what your act means as an answer to it, 1 to 4 words. "other": the next best act that is open, its label and its note, if it takes one. `
       + 'In "question", "label" and "reason" use plain words: no criterion ids, commit hashes, round numbers, file names, model names or act names. Say what goes wrong for whom, not which check failed.',
     'Rules: a repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
+      + (o.open.includes('amend')
+        ? 'If one criterion failed three rounds or more and each round found another small mismatch, the criterion has no end, and neither one more rework nor another builder ends it: advise amend, with words that say which mismatches fail the work and which do not. If the work is right and what failed only cannot be checked here, advise toPr when it is open. '
+        : '')
+      + (o.open.includes('drop')
+        ? 'If the facts say that the work needs the human themselves, or the human said that they take it, advise drop, not none and not one more rework. '
+        : '')
       + "Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. \"note\" is for the builder: what exactly to change, in English, or the answer to its question in the question's language; for clarify it is for the ticket's author, in the ticket's language. "
       + 'Answer with one JSON object and nothing else: '
-      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none and amend only"' : '"missing": "for none only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}, "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
+      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none, drop and amend only"' : '"missing": "for none and drop only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}, "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
   ].join('\n\n')
 
 type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'quotes' | 'answer' | 'say'> & {
@@ -368,7 +375,7 @@ export function foremanSays(
       }),
       reason: cut(a.reason.trim(), 600),
       ...(asked && { answer: cut(a.answer!.trim(), 1200) }),
-      ...((!act || act === 'amend') && a.missing?.trim() && { missing: cut(a.missing.trim(), 600) }),
+      ...((!act || act === 'amend' || act === 'drop') && a.missing?.trim() && { missing: cut(a.missing.trim(), 600) }),
       ...(act === 'amend' && { amend: { id: was!.id, from: was!.text, to: to! } }),
       ...(NOTED.some((x) => x === act) && a.note?.trim() && { note: cut(a.note.trim(), 2000) }),
       quotes: quotes.slice(0, 3).map((q) => ({ ...q!, text: cut(q!.text.trim(), QUOTE_CHARS) })),

@@ -265,7 +265,7 @@ export function ForemanCard({
       {f.guard && <b>{f.guard}</b>}
       {f.reason && <div>{f.reason}</div>}
       {f.missing && <div>{f.missing}</div>}
-      {f.quotes.length > 0 && (
+      {(f.quotes.length > 0 || f.cost) && (
         <details>
           <summary>
             <Chev />
@@ -277,6 +277,7 @@ export function ForemanCard({
               <div>{q.text}</div>
             </blockquote>
           ))}
+          {f.cost && <div className="xs muted">{f.cost}</div>}
         </details>
       )}
       {f.talk.map((x, n) => (
