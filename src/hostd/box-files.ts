@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path'
 
 import type { BoxAt } from './box-ask.ts'
 import { sha } from './box-engine.ts'
-import { git, gitLimits, snapshot, tryGit } from './git.ts'
+import { git, gitDirs, gitLimits, snapshot, tryGit } from './git.ts'
 import { treePath } from './path.ts'
 import { runFile } from './proc.ts'
 
@@ -26,8 +26,9 @@ export const secret = (path: string) =>
 const LOCKS =
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|deno\.lock|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Pipfile\.lock|requirements[^/]*\.txt|Gemfile\.lock|composer\.lock|mix\.lock|gradle\.lockfile|packages\.lock\.json|pubspec\.lock|Package\.resolved)$/
 
-// A repository of the workspace: its folder in the container ('' the workspace's own), and its files now.
-export type Part = { dir: string; at: string; tree: string }
+// A repository of the workspace: its folder in the container ('' the workspace's own), and its files now. env: git's, for
+// trees that lie outside the repository (keep).
+export type Part = { dir: string; at: string; tree: string; env?: Record<string, string> }
 // null: a merge or a rebase is under way there. held: the files that it has not as they are here (secret).
 export const treeOf = (dir: string, tmp: string) => snapshot(dir, tmp, gitLimits.longMs, secret)
 
@@ -37,19 +38,33 @@ export async function locksOf(repo: string, tree: string) {
   return sha(all.split('\0').filter((l) => LOCKS.test(l.slice(l.indexOf('\t') + 1))))
 }
 // What the repository keeps encrypted (git-crypt) stays so: of its filters only LFS's runs.
-async function noFilters(repo: string) {
+async function noFilters(repo: string, lfs: boolean) {
   const all = (await tryGit(repo, ['config', '--name-only', '--get-regexp', '^filter\\..*\\.(smudge|process)$'])) ?? ''
   const names = new Set(all.split('\n').flatMap((l) => /^filter\.(.+)\.\w+$/.exec(l)?.[1] ?? []))
-  names.delete('lfs')
+  if (lfs) names.delete('lfs')
   return [...names].flatMap((n) => ['smudge=', 'process=', 'required=false'].flatMap((x) => ['-c', `filter.${n}.${x}`]))
 }
-export const hasTree = async (repo: string, tree: string) => (await tryGit(repo, ['cat-file', '-t', tree])) === 'tree'
+export const hasTree = async (repo: string, tree: string, env?: Record<string, string>) =>
+  (await tryGit(repo, ['cat-file', '-t', tree], env)) === 'tree'
 
-// A repository's files in the container go from one tree to another; from null: it has none.
-export async function send(b: Pick<BoxAt, 'exec'>, p: Part, from: string | null, tmp: string, signal: AbortSignal) {
+// A repository's files in the container go from one tree to another; from null: it has none. plain: the tree is a
+// container's own work (keep): what it says of filters starts none here, LFS neither, which would call an address of its choice.
+export async function send(
+  b: Pick<BoxAt, 'exec'>,
+  p: Part,
+  from: string | null,
+  tmp: string,
+  signal: AbortSignal,
+  plain = false,
+) {
   const base = from ?? (await git(p.dir, ['hash-object', '-t', 'tree', '/dev/null'])).trim()
   if (base === p.tree) return
-  const raw = await git(p.dir, ['diff-tree', '-r', '-z', '--raw', '--no-renames', base, p.tree], {}, gitLimits.callMs)
+  const raw = await git(
+    p.dir,
+    ['diff-tree', '-r', '-z', '--raw', '--no-renames', base, p.tree],
+    p.env,
+    gitLimits.callMs,
+  )
   const f = raw.split('\0')
   const all: string[] = [],
     put: string[] = []
@@ -69,10 +84,10 @@ export async function send(b: Pick<BoxAt, 'exec'>, p: Part, from: string | null,
   const t = await mkdtemp(join(tmp, 'box-'))
   try {
     const files = join(t, 'files'),
-      env = { GIT_INDEX_FILE: join(t, 'index') }
+      env = { ...p.env, GIT_INDEX_FILE: join(t, 'index') }
     mkdirSync(join(files, p.at), { recursive: true })
     await git(p.dir, ['read-tree', p.tree], env, gitLimits.callMs)
-    const only = await noFilters(p.dir)
+    const only = await noFilters(p.dir, !plain)
     const argv = ['git', ...only, 'checkout-index', '-f', '-q', '-z', '--stdin', `--prefix=${join(files, p.at)}/`]
     const stdin = new Blob([put.map((x) => `${x}\0`).join('')])
     const out = await runFile(argv, { cwd: p.dir, env, stdin, timeoutMs: gitLimits.longMs })
@@ -165,19 +180,43 @@ export async function take(b: Pick<BoxAt, 'out'>, dir: string, paths: string[], 
     }
   }
   if (!all.size) return { taken, refused }
-  const list = [...all],
-    root = realpathSync(dir)
+  const root = realpathSync(dir)
+  try {
+    await bring(b, [...all], MAX_TAKE, tmp, signal, async (path, got) => {
+      if (typeof got === 'string') return void refused.push(`${path}: ${got}`)
+      await put(got.file, root, path, got.runs).then(
+        () => taken.push(path),
+        (e: unknown) => refused.push(said(e)),
+      )
+      await rm(got.file, { force: true })
+    })
+  } catch (e) {
+    refused.push(signal.aborted ? 'the other files did not come in time' : said(e))
+  }
+  return { taken, refused }
+}
+// The container's files of list, one after another: each a file here that lasts until bring ends, or why it did not come.
+async function bring(
+  b: Pick<BoxAt, 'out'>,
+  list: string[],
+  max: number, // bytes of all
+  tmp: string,
+  signal: AbortSignal,
+  each: (path: string, got: { file: string; runs: boolean } | string) => Promise<void>,
+  done?: () => Promise<void>,
+) {
   const src = frames(await b.out(['sh', '-c', READ, 'sh'], new Blob([list.map((x) => `./${x}\0`).join('')]), signal))
   const half = await mkdtemp(join(tmp, 'take-'))
-  let left = MAX_TAKE
+  let left = max
   try {
     for (const [i, path] of list.entries()) {
       const [kind, size] = await src.head()
       if (kind === '-') {
-        refused.push(`${path}: ${size ? `larger than ${MAX_FILE >> 20} MB` : 'a link, or not to be read'}`)
+        await each(path, size ? `larger than ${MAX_FILE >> 20} MB` : 'a link, or not to be read')
         continue
       }
-      if ((left -= size) < 0) throw new Error('the files are larger than 2 GB in all')
+      if ((left -= size) < 0)
+        throw new Error(`the files are larger than ${max < 2 ** 30 ? `${max >> 20} MB` : `${max / 2 ** 30} GB`} in all`)
       const file = join(half, String(i)),
         w = await open(file, 'wx', 0o600)
       try {
@@ -185,19 +224,208 @@ export async function take(b: Pick<BoxAt, 'out'>, dir: string, paths: string[], 
       } finally {
         await w.close()
       }
-      await put(file, root, path, kind === 'x').then(
-        () => taken.push(path),
-        (e: unknown) => refused.push(said(e)),
-      )
-      await rm(file, { force: true })
+      await each(path, { file, runs: kind === 'x' })
     }
-  } catch (e) {
-    refused.push(signal.aborted ? 'the other files did not come in time' : said(e))
+    await done?.()
   } finally {
     await src.close()
     await rm(half, { recursive: true, force: true })
   }
-  return { taken, refused }
+}
+
+// What a sandbox has, as git sees it, for another one in its place (sessions-box.ts): a list of its files with their
+// times stays in it, and the next look brings what is new since. Names that git ignores at any depth are not looked into.
+const DEEP = ['node_modules', '.venv', 'venv', 'target', 'dist', 'build', '.next', '.cache', '.turbo', '__pycache__']
+const KEEP_MAX = 100 << 20
+const OBJECTS_MAX_KB = 1 << 20
+const SEEN = `s="$HOME/.duckdock-seen"`
+const LOOK = `${SEEN}; export LC_ALL=C; command -v comm >/dev/null || exit 1; stat -c %z . >/dev/null || exit 1
+for n; do set -- "$@" -name "$n" -o; shift; done
+find . \\( "$@" -name .git \\) -prune -o -type f -exec stat -c '%z|%s|%n' {} + 2>/dev/null | sort >"$s.new"`
+const deepOf = async (parts: Part[]) => {
+  const all = await Promise.all(
+    parts.map((p) => tryGit(p.dir, ['check-ignore', '--no-index', ...DEEP.map((n) => `duckdock-any/${n}/`)])),
+  )
+  return DEEP.filter((n) => all.every((x) => x?.split('\n').includes(`duckdock-any/${n}/`)))
+}
+// From here on what changes is new. False: its image lacks what this takes.
+export async function mark(b: Pick<BoxAt, 'exec'>, parts: Part[], signal: AbortSignal) {
+  const argv = ['sh', '-c', `${LOOK}; mv "$s.new" "$s"`, 'sh', ...(await deepOf(parts))]
+  return (await b.exec(argv, { ms: 120_000, signal })).code === 0
+}
+// Each part's files as a tree: was's, by its folder, with what the workspace changed since was's base and what is new in the
+// container since the last look. Its secrets stay there. The trees lie in each part's env, never in the repository.
+// missed: what did not come, for its size.
+export async function keep(
+  b: Pick<BoxAt, 'exec' | 'out'>,
+  parts: Part[],
+  was: Record<string, { tree: string; base: string }>,
+  tmp: string,
+  signal: AbortSignal,
+  // The trees are whole. Only after it the next look begins here: whatever cuts this, nothing is passed over.
+  save: (got: { trees: Record<string, string>; missed: string[]; put: ReadonlySet<string> }) => void,
+) {
+  const bits: Uint8Array[] = [],
+    missed: string[] = []
+  let size = 0
+  const look = ['sh', '-c', `${LOOK}; comm -3 "$s" "$s.new"; printf '.\\n'`, 'sh', ...(await deepOf(parts))]
+  for await (const x of await b.out(look, new Blob([]), signal)) {
+    if ((size += x.length) > MAX_NAMES) break
+    bits.push(x)
+  }
+  const lines = Buffer.concat(bits).toString().split('\n')
+  if (size > MAX_NAMES) (missed.push('too many files changed at once'), (lines.length = 0))
+  else if (lines.at(-2) !== '.') throw new Error('the list of the files came cut')
+  const put = new Set<string>(),
+    gone = new Set<string>()
+  let bytes = 0
+  const sizes = new Map<string, number>()
+  for (const l of lines.slice(0, -2)) {
+    const m = /^(\t?)[^|]*\|(\d+)\|\.\/(.+)$/.exec(l),
+      x = m?.[3]
+    if (!x || !treePath(x) || x.includes('\ufffd') || secret(x)) continue
+    ;(m[1] ? put : gone).add(x)
+    if (m[1]) sizes.set(x, Number(m[2]))
+  }
+  const last = `${SEEN}; mv "$s.new" "$s"`
+  const t = await mkdtemp(join(tmp, 'keep-')),
+    deep = parts.toSorted((a, c) => c.at.length - a.at.length)
+  const ownOf = (x: string) => deep.find((p) => x.startsWith(p.at))
+  try {
+    const repos = new Map<Part, { run: (args: string[], stdin?: string) => Promise<string>; list: string[] }>()
+    for (const [i, p] of parts.entries()) {
+      const work = join(t, `w${i}`),
+        own = (await git(p.dir, ['rev-parse', '--absolute-git-dir'])).trim(),
+        env = { ...p.env, GIT_DIR: own, GIT_WORK_TREE: work, GIT_INDEX_FILE: join(t, `i${i}`) }
+      mkdirSync(work)
+      const run = async (args: string[], stdin = '', more: Record<string, string> = {}) => {
+        signal.throwIfAborted()
+        const o = { cwd: work, env: { ...env, ...more }, stdin, signal, timeoutMs: gitLimits.longMs }
+        const r = await runFile(['git', ...args], o)
+        // check-ignore: 1 for none
+        if (r.code !== 0 && !(args[0] === 'check-ignore' && r.code === 1))
+          throw new Error(`git ${args[0]}: ${r.stderr}`)
+        return r.stdout
+      }
+      const { tree, base } = was[p.at]!
+      await run(['read-tree', tree])
+      const raw = (await run(['diff-tree', '-r', '-z', '--raw', '--no-renames', base, p.tree])).split('\0')
+      let rows = ''
+      for (let j = 0; j + 1 < raw.length; j += 2) {
+        const [, mode, , to] = raw[j]!.split(' ')
+        rows += `${mode === '000000' ? '0' : mode} ${to}\t${raw[j + 1]}\0`
+      }
+      if (rows) await run(['update-index', '--replace', '-z', '--index-info'], rows)
+      const mine = [...put, ...gone].filter((x) => ownOf(x) === p).map((x) => x.slice(p.at.length))
+      // The rules above them alone, in a folder without links: a name of the container's leads nowhere in it. From an index
+      // without its .gitattributes: what that says of filters starts none here.
+      const names = mine.toSorted((x, y) => (x < y ? -1 : 1))
+      const above = (rule: string) => {
+        const at = rule.slice(0, -'.gitignore'.length)
+        let lo = 0
+        for (let hi = names.length; lo < hi;) {
+          const mid = (lo + hi) >> 1
+          if (names[mid]! < at) lo = mid + 1
+          else hi = mid
+        }
+        return !!names[lo]?.startsWith(at)
+      }
+      const rules = (await run(['ls-files', '-s', '-z', '--', ':(glob)**/.gitignore']))
+        .split('\0')
+        .filter((l) => l.startsWith('100') && above(l.slice(l.indexOf('\t') + 1)))
+      if (rules.length) {
+        const own = { GIT_INDEX_FILE: join(t, `r${i}`) }
+        await run(['update-index', '--add', '-z', '--index-info'], rules.map((l) => `${l}\0`).join(''), own)
+        await run([...(await noFilters(p.dir, false)), 'checkout-index', '-a', '-f', '-q'], '', own)
+      }
+      const no = new Set(
+        mine.length
+          ? (await run(['check-ignore', '-z', '--stdin'], mine.map((x) => `${x}\0`).join(''))).split('\0')
+          : [],
+      )
+      repos.set(p, { run, list: mine.filter((x) => !no.has(x)) })
+    }
+    const got = new Map<string, { file: string; runs: boolean }>(),
+      trees: Record<string, string> = {}
+    const all = new Set([...repos].flatMap(([p, r]) => r.list.map((x) => p.at + x)).filter((x) => put.has(x)))
+    const want = [...all].filter((x) => {
+      if (bytes + sizes.get(x)! > KEEP_MAX) return (missed.push(x), false)
+      bytes += sizes.get(x)!
+      return true
+    })
+    const write = async () => {
+      for (const [p, { run, list }] of repos) {
+        const has = list.filter((x) => got.has(p.at + x)),
+          files = has.map((x) => got.get(p.at + x)!)
+        const shas = has.length
+          ? (
+              await run(
+                ['hash-object', '-w', '--no-filters', '--stdin-paths'],
+                files.map((f) => `${f.file}\n`).join(''),
+              )
+            )
+              .trim()
+              .split('\n')
+          : []
+        const none = '0'.repeat(p.tree.length)
+        const rows = [
+          ...list.filter((x) => gone.has(p.at + x) && !put.has(p.at + x)).map((x) => `0 ${none}\t${x}\0`),
+          ...has.map((x, i) => `${files[i]!.runs ? '100755' : '100644'} ${shas[i]}\t${x}\0`),
+        ]
+        if (rows.length) await run(['update-index', '--replace', '-z', '--index-info'], rows.join(''))
+        trees[p.at] = (await run(['write-tree'])).trim()
+      }
+    }
+    if (want.length)
+      await bring(
+        b,
+        want,
+        2 * KEEP_MAX, // some grew since
+        tmp,
+        signal,
+        async (x, f) => void (typeof f !== 'string' && got.set(x, f)),
+        write,
+      )
+    else await write()
+    save({ trees, missed, put: new Set(got.keys()) })
+    await b.exec(['sh', '-c', last], { ms: 60_000, signal })
+    for (const p of parts) await thin(p, trees[p.at]!)
+  } finally {
+    await rm(t, { recursive: true, force: true })
+  }
+}
+// The folder of p's own objects, where git writes them: the repository gets none of a container's files.
+export function objectsAt(p: Part, dir: string): Part {
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  return {
+    ...p,
+    env: { GIT_OBJECT_DIRECTORY: dir, GIT_ALTERNATE_OBJECT_DIRECTORIES: join(gitDirs(p.dir)!.common, 'objects') },
+  }
+}
+// Past a limit, those of tree alone stay there.
+async function thin(p: Part, tree: string) {
+  const dir = p.env?.GIT_OBJECT_DIRECTORY
+  if (!dir) return
+  const { stdout } = await runFile(['du', '-sk', dir], { timeoutMs: gitLimits.callMs })
+  if (!(Number.parseInt(stdout) > OBJECTS_MAX_KB)) return
+  const next = `${dir}.new`
+  await rm(next, { recursive: true, force: true })
+  await mkdir(join(next, 'pack'), { recursive: true })
+  const raw = await git(
+    p.dir,
+    ['diff-tree', '-r', '-t', '-z', '--raw', '--no-renames', p.tree, tree],
+    p.env,
+    gitLimits.longMs,
+  )
+  const ids = raw.split('\0').flatMap((x) => /^:\d+ \d+ \w+ (\w*[1-9a-f]\w*) /.exec(x)?.[1] ?? [])
+  const r = await runFile(['git', 'pack-objects', '-q', join(next, 'pack/pack')], {
+    ...{ cwd: p.dir, env: p.env!, stdin: [tree, ...ids].map((x) => `${x}\n`).join(''), timeoutMs: gitLimits.longMs },
+  })
+  if (r.code !== 0) throw new Error(`git pack-objects: ${r.stderr}`)
+  await rm(`${dir}.old`, { recursive: true, force: true })
+  await rename(dir, `${dir}.old`)
+  await rename(next, dir)
+  await rm(`${dir}.old`, { recursive: true, force: true })
 }
 async function put(file: string, root: string, path: string, runs: boolean) {
   const to = join(root, path)

@@ -579,8 +579,8 @@ const box = table({
 })
 export type BoxSettings = z.infer<typeof box>
 // Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
-// trusts, on either. pool: alone, its heavy commands may go to any host of the pool (hostd/sessions-heavy.ts). auto: the
-// same, before 0.16.0: the hosts were named in the chat.
+// trusts, on either. pool: its heavy commands may go to any host of the pool (hostd/sessions-heavy.ts); with sandbox, that
+// is on any of them (hostd/sessions-box.ts). auto: the first, before 0.16.0: the hosts were named in the chat.
 export const boxChoice = z
   .strictObject(
     {
@@ -591,7 +591,8 @@ export const boxChoice = z
     },
     TABLE,
   )
-  .refine((x) => !(x.auto || x.pool) || (!x.host && !x.sandbox), 'the pool goes with no host and no sandbox')
+  .refine((x) => !(x.auto || x.pool) || !x.host, 'the pool goes with no host')
+  .refine((x) => !x.auto || !x.sandbox, 'named hosts go with no sandbox')
 export type BoxChoice = z.infer<typeof boxChoice>
 export const hostSettings = table({
   // this host's group on the kits' source (protocol/groups.ts groupOf: none, or one gone, reads as its main)

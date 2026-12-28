@@ -2,6 +2,8 @@
 // choice, made at the first box_run, one command at a time. The files go in before each command (box-files.ts) and what
 // a command changes stays in there until fresh, but for what take names. The host that runs it is asked the same way
 // wherever it is (box-ask.ts): how many run at one time and how long an idle one stays is that host's (box-host.ts).
+// A sandbox of the pool stays on one host too, the first that had a place. What its commands change comes back as git
+// trees, so that it goes on elsewhere if that host is lost.
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,11 +18,13 @@ import {
   HostError,
   isKind,
   type MachineId,
+  noPlace,
   onPool,
   type PoolNeed,
   THIS_HOST,
   type Params,
   type Project,
+  type ProjectId,
   type Result,
   type Session,
   type SessionId,
@@ -29,9 +33,9 @@ import {
 } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { quote } from '../shell-words.ts'
-import { type BoxAt, type BoxPort, boxPort, boxState } from './box-ask.ts'
+import { type BoxAt, type BoxPort, boxPort, boxState, boxThere } from './box-ask.ts'
 import { type BoxExec, sha } from './box-engine.ts'
-import { hasTree, locksOf, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
+import { hasTree, keep, locksOf, mark, objectsAt, type Part, send, sendEnv, take, treeOf } from './box-files.ts'
 import type { BoxUse } from './box-use.ts'
 import { readsOnly } from './db.ts'
 import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
@@ -51,6 +55,8 @@ const SETUP_MS = 20 * 60_000
 const READY_MS = 8000 // a chat in the pool waits no longer for another host to begin
 const WARM_MS = 10 * 60_000
 const QUICK_MS = 60 * 60_000
+const KEEP_MS = 60_000
+const SOME: PoolNeed = { cores: 1, memory: 2 ** 30 } // what a sandbox's first command finds free, on a host picked for it
 const KEPT = '$HOME/.duckdock-run'
 // $1: the folder, $2: its stderr is its stdout, then the program. Its output goes to files: exec gives the end of it alone.
 const WHOLE = `d="${KEPT}"; mkdir -p "$d" && : >"$d/out" && : >"$d/err" && ${TOOLS_PATH}
@@ -65,8 +71,20 @@ const setupIn = (b: BoxAt, at: string, cmd: string, signal: AbortSignal) =>
 
 // A container's state, a file on the chat's host: the git tree each repository in it has, by its folder ('' the
 // workspace's own), and the lock files its setup ran for. key: the image and setups it was made with. No trees: a send was
-// cut.
-type State = { ws: WorkspaceId; key: string; trees?: Record<string, string>; locks: Record<string, string> }
+// cut. on: the host of a pool's sandbox, none: this one. kept: what the sandbox there had after its last command, by the
+// same folders, and the tree that the workspace had then. missed: of that, what is not in kept. dirty: a command ran, and
+// what it changed is not in kept yet. anew: BoxRun's, until an answer has told it.
+type State = {
+  ws: WorkspaceId
+  key: string
+  trees?: Record<string, string>
+  locks: Record<string, string>
+  on?: PeerHost
+  kept?: Record<string, { tree: string; base: string }>
+  missed?: string[]
+  dirty?: true
+  anew?: { missed?: string[] }
+}
 type SetPart = Part & { setup?: string }
 // The workspace's repositories as they are now. held: the files that git's way gives no container as they are here (treeOf).
 async function partsNow(w: Workspace, mods: Ctx, settings: Deps['settings'], tmp: string, auto?: boolean) {
@@ -138,7 +156,8 @@ function createCalls() {
   async function call<R>(
     who: Pick<Run, 'by' | 'box' | 'to'>,
     o: { timeoutSec?: number; fresh?: boolean; clean: (s: string) => string },
-    f: (run: Run, began: number) => Promise<R | null>,
+    // answer: the call's, before f ends: what f still does then holds the next call back.
+    f: (run: Run, began: number, answer: (r: R) => void) => Promise<R | null>,
   ): Promise<R | None> {
     const { box } = who
     const told = why.get(box)
@@ -151,8 +170,9 @@ function createCalls() {
     const run: Run = { ...who, ctl: new AbortController(), at: 'queue', late: false }
     runs.add(run)
     const { signal } = run.ctl
-    const work = inTurn(box, async () => (run.late || signal.aborted ? null : f(run, began))).finally(() =>
-      runs.delete(run),
+    const early = Promise.withResolvers<R>()
+    const work = inTurn(box, async () => (run.late || signal.aborted ? null : f(run, began, early.resolve))).finally(
+      () => runs.delete(run),
     )
     const none = (state: None['state']): None => ({ state, code: null, output: '' })
     // Behind a call that prepares the container, this one waits for the same preparation.
@@ -172,7 +192,7 @@ function createCalls() {
       signal.addEventListener('abort', end, { once: true })
     })
     try {
-      const r = await Promise.race([work, late])
+      const r = await Promise.race([work, late, early.promise])
       if (r) return r
       work.catch((err: Error) => void (signal.aborted || why.set(box, o.clean(err.message))))
       return stopped()
@@ -233,7 +253,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     }
   }
   const save = (k: string, s: State) => writeFileSync(file(k), JSON.stringify(s))
-  const drop = (k: string) => rmSync(file(k), { force: true })
+  const objects = (k: string) => join(dir, `${k}.objects`) // of its kept trees
+  const drop = (k: string) => {
+    rmSync(objects(k), { recursive: true, force: true })
+    rmSync(file(k), { force: true })
+  }
+  const keptIn = <P extends Part>(k: string, p: P): P => ({ ...p, ...objectsAt(p, join(objects(k), sha(p.at))) })
   const complain = (err: unknown) =>
     void (cx.down || console.error(`duckdock hostd: containers: ${errorHead(err, (x) => redact(x))}`))
 
@@ -332,13 +357,17 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     b: BoxAt,
     k: string,
     w: Workspace,
-    o: { there: boolean; to?: PeerHost; signal: AbortSignal; auto?: boolean; quick?: boolean },
+    // kept: its files come back after its commands (State.kept)
+    o: { there: boolean; to?: PeerHost; signal: AbortSignal; auto?: boolean; quick?: boolean; kept?: boolean },
   ) {
     const { signal } = o
     const image = settings.effective(w.projectId).sandbox?.image ?? BOX_IMAGE
     const { parts, held } = await partsNow(w, mods(), settings, tmp, o.auto)
     const key = sha(image, b.dir, ...parts.map((p) => [p.at, p.setup]))
-    let st = await stillGood(read(k), key, o.there, parts)
+    const was = read(k)
+    // of a pool's: one left on a host that it went away from is an old one
+    const same = !o.kept || was?.on?.machine === o.to?.machine
+    let st = await stillGood(was, key, o.there && same, parts)
     signal.throwIfAborted()
     if (o.quick) {
       if (!st) return null
@@ -351,16 +380,130 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         { layer } = x
       build = x.build
       signal.throwIfAborted()
-      drop(k)
+      const kept = o.kept && was?.key === key ? was.kept : undefined
+      if (!kept) drop(k)
+      // no trees: until the files are back, each try begins here, wherever it goes
+      else save(k, { ...was!, trees: undefined, locks: {}, on: o.to })
       await b.create(layer?.image ?? image)
       st = { ws: w.id, key, trees: layer ? { '': layer.tree } : {}, locks: layer ? { '': layer.locks } : {} }
+      if (o.kept && o.to) st.on = o.to
+      if (kept && !(await keptGood(k, kept, parts))) {
+        st.anew = { missed: ['all that its commands changed'] } // git's gc took it
+        drop(k)
+      } else if (kept) {
+        // The workspace as it was then, and the changes of the one before; then fill brings what the workspace changed since.
+        await b.up()
+        for (const p of parts) {
+          const { tree, base } = kept[p.at]!
+          await send(b, { ...p, tree: base }, st.trees![p.at] ?? null, tmp, signal)
+          await send(b, keptIn(k, { ...p, tree }), base, tmp, signal, true)
+        }
+        st.trees = Object.fromEntries(parts.map((p) => [p.at, kept[p.at]!.base]))
+        const missed = was!.missed && { missed: was!.missed }
+        st.anew = { ...missed }
+        // Here nothing is lost with a host: the container alone has them from now on.
+        if (o.to && (await mark(b, parts, signal))) Object.assign(st, { kept, ...missed })
+        else drop(k)
+      }
       save(k, st)
     }
     await b.up()
     const env = b.sandbox ? [] : await sendEnv(b, parts, tmp, signal)
     await fill(b, st, parts, { save: (x) => save(k, x), tmp, signal })
+    const now = read(k)
+    if (o.kept && o.to && now?.trees) {
+      // What the workspace brought is no change of a command's.
+      const kept = now.kept ?? Object.fromEntries(parts.map((p) => [p.at, { tree: p.tree, base: p.tree }]))
+      const fresh = !now.kept || (!now.dirty && parts.some((p) => kept[p.at]?.base !== p.tree))
+      if (!fresh || (await mark(b, parts, signal))) save(k, { ...now, kept, dirty: true })
+    }
     build?.()
     return held.filter((x) => !env.includes(x))
+  }
+  const keptGood = async (k: string, kept: NonNullable<State['kept']>, parts: Part[]) => {
+    for (const p of parts)
+      for (const x of [kept[p.at]?.tree, kept[p.at]?.base])
+        if (!x || !(await hasTree(p.dir, x, keptIn(k, p).env))) return false
+    return true
+  }
+  // After a command in a pool's sandbox on another host: its files come here.
+  async function keepNow(b: BoxAt, k: string, w: Workspace, signal: AbortSignal) {
+    const st = read(k)
+    if (!st?.kept || !st.trees) return
+    const { trees, kept } = st,
+      parts = mods()
+        .partsOf(w)
+        .map((x) => keptIn(k, { dir: x.w.dir, at: x.at, tree: trees[x.at] ?? '' }))
+    if (parts.some((p) => !p.tree || !kept[p.at])) return
+    await keep(b, parts, kept, tmp, signal, (now) => {
+      const { missed: _, dirty: __, ...rest } = st,
+        missed = [...new Set([...(st.missed ?? []).filter((x) => !now.put.has(x)), ...now.missed])].slice(0, 50)
+      save(k, {
+        ...rest,
+        kept: Object.fromEntries(parts.map((p) => [p.at, { tree: now.trees[p.at]!, base: p.tree }])),
+        ...(missed.length && { missed }),
+      })
+    })
+  }
+
+  // Where a sandbox of the pool goes. The one that has it already, as long as it answers; else this host if it has a
+  // place, else the one with the most free. off: those that failed just now.
+  const siteName = (to?: PeerHost) => to?.machine ?? ''
+  async function siteOf(hosts: PeerHost[], st: State | null, off: ReadonlySet<string>, signal: AbortSignal) {
+    // Its Docker may answer late under load: its hostd alone tells whether the host is there.
+    const alive = (h: PeerHost) =>
+      streamTo(h)
+        .then(boxThere)
+        .then(
+          () => true,
+          (e: unknown) => !isKind(e, 'disconnected'),
+        )
+    const roomOf = (h?: PeerHost) =>
+      portOf(h)
+        .room()
+        .catch(() => null)
+    const on = st && (st.on ? hosts.find((h) => h.machine === st.on!.machine) : st.trees ? null : undefined) // null: this host
+    if (on !== undefined && st && !off.has(siteName(on ?? undefined))) {
+      if (!on) return undefined
+      for (const end = Date.now() + limits.boxLostMs; ; await Bun.sleep(1000)) {
+        signal.throwIfAborted()
+        if (await alive(on)) return on
+        if (Date.now() > end) break
+      }
+    }
+    const all = [undefined, ...hosts].filter((h) => !off.has(siteName(h)))
+    const spots = await Promise.all(all.map(async (h) => ({ h, room: await roomOf(h) })))
+    const able = spots.flatMap(({ h, room }) => (room?.sandbox ? [{ h, room }] : []))
+    if (!able.length)
+      throw new HostError(
+        'refused',
+        'no host of the pool can run a sandbox now: tell the human to look in the settings',
+      )
+    const free = able.filter((x) => !x.room.waiting && !noPlace(x.room, SOME))
+    const lines = (x: (typeof able)[number]) => x.room.running + x.room.waiting
+    return (
+      free.find((x) => !x.h)
+      ?? free.toSorted((a, c) => c.room.cores - a.room.cores)[0]
+      ?? able.toSorted((a, c) => lines(a) - lines(c))[0]!
+    ).h
+  }
+  // f on one host of the pool after another, until its command begins on one.
+  async function onSite<T>(p: ProjectId, run: Run, st: () => State | null, f: (to?: PeerHost) => Promise<T>) {
+    const off = new Set<string>(),
+      { signal } = run.ctl
+    for (;;) {
+      const hosts = settings.effective(p).pool === false ? [] : (cx.pool() ?? [])
+      const to = await siteOf(hosts, st(), off, signal)
+      run.to = to
+      try {
+        return await f(to)
+      } catch (e) {
+        const moves = isKind(e, 'disconnected') || isKind(e, 'refused')
+        if (!to || !moves || run.at === 'run' || signal.aborted) throw e
+        off.add(siteName(to))
+        run.at = 'queue'
+      }
+    }
   }
 
   const boxName = (w: Workspace) => w.id.replace(/[^\w.-]/g, '-')
@@ -377,7 +520,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     return null
   }
   // alone: no command goes to this host instead
-  const lost = (to: PeerHost, alone: boolean, ran: boolean) => {
+  const lost = (to: PeerHost, alone: boolean, ran: boolean, pool = false) => {
+    if (pool && ran)
+      return new HostError(
+        'disconnected',
+        `no connection to ${to.name}: the command stopped there, and duckdock does not run it again. The next box_run may be on another host, with the files as they were before this command, but for what the next answer names`,
+      )
     const why = ran
       ? 'the command stopped there, and duckdock does not run it again'
       : alone
@@ -409,21 +557,33 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       const bad = names.find((x) => !treePath(x))
       if (bad) throw new HostError('refused', `take: ${bad} is no path inside the workspace, outside .git`)
 
-      const to = c.host,
-        sandbox = !!c.sandbox,
-        port = portOf(to),
+      const sandbox = !!c.sandbox,
+        pool = sandbox && !!c.pool,
         at = mods().dirOf(w)
       // Of its own for each choice: two chats of one workspace may have chosen differently.
-      const name = `${boxName(w)}${sandbox ? '' : '-open'}`,
-        k = `${to?.machine ?? 'here'}-${name}`
-      const b = port.at(name, { dir: sandbox ? WORK : at, sandbox })
+      const name = `${boxName(w)}${pool ? '-pool' : sandbox ? '' : '-open'}`,
+        k = `${pool ? 'pool' : (c.host?.machine ?? 'here')}-${name}`
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
-      return call({ by: s.id, box: k, to }, { ...p, clean }, async (run, began): Promise<BoxRun | null> => {
+      const who = { by: s.id, box: k, to: c.host }
+      return call<Ran>(who, { ...p, clean }, async (run, began, answer) => {
+        if (!pool) return ranOn(c.host, run, began, answer)
+        if (p.fresh) drop(k)
+        return onSite(
+          s.workspace.projectId,
+          run,
+          () => read(k),
+          (to) => ranOn(to, run, began, answer),
+        )
+      })
+      type Ran = Exclude<BoxRun, None>
+      async function ranOn(to: PeerHost | undefined, run: Run, began: number, answer: (r: Ran) => void) {
         const { signal } = run.ctl
-        const project = projectOf(w, to)
-        return placed(port, run, { name, project, workspace: w.id, sandbox }, async (there): Promise<BoxRun | null> => {
+        const project = projectOf(w, to),
+          port = portOf(to),
+          b = port.at(name, { dir: sandbox ? WORK : at, sandbox })
+        return placed(port, run, { name, project, workspace: w.id, sandbox }, async (there): Promise<Ran | null> => {
           const t0 = Date.now()
-          const held = (await prepare(port, b, k, w, { there: there && !p.fresh, to, signal })) ?? []
+          const held = (await prepare(port, b, k, w, { there: there && !p.fresh, to, signal, kept: pool })) ?? []
           if (run.late || signal.aborted) return null
           run.at = 'run'
           const t1 = Date.now()
@@ -438,8 +598,10 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
                   return { taken: [], refused: [err.message] }
                 })
               : { taken: [], refused: [] }
-          const some = (l: string[]) => l.slice(0, 50).map(clean)
-          return {
+          const some = (l: string[]) => l.slice(0, 50).map(clean),
+            st = pool ? read(k) : null,
+            anew = st?.anew
+          const got: Ran = {
             state: signal.aborted ? 'stopped' : r.timedOut ? 'timeout' : 'done',
             host: to?.name ?? THIS_HOST,
             sandbox,
@@ -449,13 +611,23 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
             ...(files.taken.length && { taken: files.taken.map(clean) }),
             ...(files.refused.length && { refused: some(files.refused) }),
             ...(held.length && { held: some(held) }),
+            ...(anew && { anew: anew.missed ? { missed: some(anew.missed) } : {} }),
           }
+          if (st?.anew) {
+            const { anew: _, ...rest } = st
+            save(k, rest)
+          }
+          if (pool && to) {
+            answer(got) // the agent waits for none of it
+            await keepNow(b, k, w, AbortSignal.any([signal, AbortSignal.timeout(KEEP_MS)])).catch(complain)
+          }
+          return got
         }).catch((err: unknown) => {
-          if (to && isKind(err, 'disconnected') && !signal.aborted)
-            throw lost(to, sandbox || !!db.sessionOpts(s.id).automation, run.at === 'run')
+          if (to && isKind(err, 'disconnected') && !signal.aborted && (!pool || run.at === 'run'))
+            throw lost(to, sandbox || !!db.sessionOpts(s.id).automation, run.at === 'run', pool)
           throw err
         })
-      })
+      }
     },
 
     // An automation's run (automation-actions.ts): f in a new container where c says, with the project's files as git sees
@@ -473,15 +645,14 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         baseBranch: null,
       }
       mods().holdsHome(w)
-      const to = c.host,
-        sandbox = !!c.sandbox,
-        port = portOf(to),
-        b = port.at(name, { dir: sandbox ? WORK : p.path, sandbox })
-      const run: Run = { box: name, to, ctl: new AbortController(), at: 'queue', late: false },
+      const sandbox = !!c.sandbox
+      const run: Run = { box: name, to: c.host, ctl: new AbortController(), at: 'queue', late: false },
         { signal } = run.ctl
       runs.add(run)
-      try {
-        return await placed(port, run, { name, project: p.name || p.id, sandbox }, async () => {
+      const on = (to?: PeerHost) => {
+        const port = portOf(to),
+          b = port.at(name, { dir: sandbox ? WORK : p.path, sandbox })
+        return placed(port, run, { name, project: p.name || p.id, sandbox }, async () => {
           try {
             await prepare(port, b, name, w, { there: false, to, signal })
             run.at = 'run'
@@ -495,7 +666,11 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
             drop(name)
           }
         })
+      }
+      try {
+        return await (c.pool ? onSite(p.id, run, () => null, on) : on(c.host))
       } catch (err) {
+        const { to } = run
         if (!to || !isKind(err, 'disconnected') || signal.aborted) throw err
         const what = run.at === 'run' ? 'the command stopped there' : 'the command did not run'
         throw new HostError('disconnected', `no connection to ${to.name}: ${what}`)
@@ -617,6 +792,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   const asked = ttlCache<true>(10 * 60_000, Infinity) // one that does not answer
   async function sweep() {
     for (const f of readdirSync(dir)) {
+      if (!f.endsWith('.json')) continue
       const k = f.replace(/\.json$/, ''),
         ws = read(k)?.ws,
         w = ws && db.workspace(ws)

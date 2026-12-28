@@ -99,7 +99,16 @@ const boxText = (r: Result<'box.run'>) =>
               : []),
             ...(r.refused ? [`Not copied: ${r.refused.join('; ')}`] : []),
             ...(r.held ? [`Not there as they are here, for their names say a secret: ${r.held.join(', ')}`] : []),
-            ...(r.output ? [BOX_DATA, r.output] : ['No output.']),
+            ...(r.anew
+              ? [
+                  `This sandbox is a new one: the last one is lost. It has what the commands changed there, but for ignored files${r.anew.missed ? ' and those named below' : ''}.`,
+                ]
+              : []),
+            ...(r.output || r.anew?.missed ? [BOX_DATA] : []),
+            ...(r.anew?.missed
+              ? [`Lost with the last sandbox: ${r.anew.missed.map((x) => JSON.stringify(x.slice(0, 200))).join(', ')}`]
+              : []),
+            r.output || 'No output.',
           ].join('\n')
 
 // One tool of the server: all of it in one place. `for`: whose chat is offered it (a line's chat gets no chat tools but

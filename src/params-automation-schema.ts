@@ -91,8 +91,9 @@ const exec = z.union(
 )
 export type AutomationExec = z.infer<typeof exec>
 // Where the commands run, as a chat's box (settings-schema.ts boxChoice): in a container on another host, in a sandbox, or
-// both. The human who saves it lets the automation's hosts in there. A run's: with its check, in a container of its own.
-const box = { host: peerHost.optional(), sandbox: bool.optional() }
+// both. The human who saves it lets the automation's hosts in there. pool: its sandbox is on any host of the pool. A run's:
+// with its check, in a container of its own.
+const box = { host: peerHost.optional(), sandbox: bool.optional(), pool: z.literal(true).optional() }
 const action = z.discriminatedUnion(
   'kind',
   [
@@ -173,6 +174,9 @@ export const automation = z
       (x.kind !== 'run' && x.kind !== 'chat') || (!x.host && !x.sandbox) || places.every((p) => p.kind === 'repo'),
     { error: 'a repository for another host or a sandbox: they get the files that git sees' },
   )
+  .refine(({ action: x }) => (x.kind !== 'run' && x.kind !== 'chat') || !x.pool || (!!x.sandbox && !x.host), {
+    error: 'a sandbox and no host for the pool',
+  })
 export type Automation = z.infer<typeof automation>
 const itemOf = {
   origin: chars(1, 2000),

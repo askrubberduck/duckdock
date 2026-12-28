@@ -52,7 +52,11 @@ export class Skip extends Error {
 // Where the action's commands run. me: an automation of several hosts may name one of them, which runs them itself.
 export function boxOf(x: Automation['action'], me: MachineId): BoxChoice {
   if (x.kind !== 'chat' && x.kind !== 'run') return {}
-  return { ...(x.host && x.host.machine !== me && { host: x.host }), ...(x.sandbox && { sandbox: true }) }
+  return {
+    ...(x.host && x.host.machine !== me && { host: x.host }),
+    ...(x.sandbox && { sandbox: true }),
+    ...(x.pool && { pool: true }),
+  }
 }
 export type ActionDeps = {
   home: string
@@ -150,7 +154,15 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // word counts.
   async function chat(
     a: Automation,
-    { kind: _, reply: __, host: _h, sandbox: _s, helper: by, ...own }: Extract<Automation['action'], { kind: 'chat' }>,
+    {
+      kind: _,
+      reply: __,
+      host: _h,
+      sandbox: _s,
+      pool: _p,
+      helper: by,
+      ...own
+    }: Extract<Automation['action'], { kind: 'chat' }>,
     p: Project,
     r: AutomationRun,
   ): Promise<End> {

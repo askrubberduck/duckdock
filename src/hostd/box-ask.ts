@@ -46,6 +46,7 @@ async function ask<O extends Op>(
   }
 }
 export const boxState = (s: End) => ask(s, { op: 'state' }, { ms: limits.folderDialMs })
+export const boxThere = (s: End) => ask(s, { op: 'state', ping: true }, { ms: limits.folderDialMs })
 
 // A container there. Its calls but remove need its place. dir: where its files lie.
 export type BoxAt = {

@@ -70,7 +70,8 @@ export function createBoxServe(o: {
   const ok = async (p: Promise<unknown>) => (await p, {})
   const network = async (sandbox: boolean) => !sandbox || (await allow()).network
   const answers: { [O in Op]: (a: Ask<O>, x: Cx) => Answers[O] | Promise<Answers[O]> } = {
-    state: async (_, { e }) => {
+    state: async ({ ping }, { e }) => {
+      if (ping) return { state: 'ready' }
       const { state, version, error } = await e.state(true)
       return { state, ...(version && { version }), ...(error && { error: o.redact(error) }) }
     },

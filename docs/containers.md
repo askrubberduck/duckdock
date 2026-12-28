@@ -1,6 +1,7 @@
 # Commands in a container
 
-A chat can run its commands in a container. You choose two things in the chat: the host, and a sandbox or not.
+A chat can run its commands in a container. You choose two things in the chat: the pool or the chat's host, and a
+sandbox or not.
 The choice stays until you change it. This is a beta feature: turn on "Commands in a container" in Settings › Containers.
 While it is on, your hosts are one [pool](#the-pool), and a new chat of Claude Code or Codex uses it.
 
@@ -11,6 +12,10 @@ While it is on, your hosts are one [pool](#the-pool), and a new chat of Claude C
 | another host | a container there | the project's files, `.env`, and the network and `localhost` of the chat's host |
 | another host, sandbox | a container there | the project's files and the public internet |
 | Pool | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host |
+| Pool, sandbox | a container on a host of the pool that has a place | the project's files and the public internet |
+
+The menu offers another host by its name only if the chat uses it already, or if the hostd of the chat is before 0.16.0.
+An automation can still name one.
 
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
 the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
@@ -31,8 +36,8 @@ gives its processor, memory and disk. A command never uses the network of that h
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
 - Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
   host.
-- An automation has the same choice, without the pool, for its command and for its new chat. A command runs in a new container, which goes
-  when the run ends.
+- An automation has the same choice for its command and for its new chat. It uses the pool only for a sandbox. A command
+  runs in a new container, which goes when the run ends.
 - A project names its image and its setup in its settings, under Scripts, or in `.duckdock/settings.toml`. This setup is
   not `[scripts.setup]`:
 
@@ -73,6 +78,13 @@ host where they end first.
   after a lost connection. A failure on another host runs again on the chat's host, unless it fails there too.
 - A program that writes files stays on the chat's host, and so does a build. Codex needs full access for the pool. In its
   other modes all commands stay on the chat's host.
+- A sandbox of the pool goes to the chat's host if that has a place, else to the host with the most free cores. It stays
+  there for all commands of the workspace. The host needs gVisor, or a Mac's VM.
+- After each command, duckdock copies the files that the command changed in such a sandbox to the chat's host, as git sees
+  them. If the host of the sandbox does not answer for 15 seconds, or refuses the command, the sandbox goes on another
+  host with these files. The setup runs again there. Ignored files, links and files with a secret's name are not copied.
+  Neither is what one command changes past 100 MB. The agent is told that the sandbox is a new one. A
+  command that ran at that moment does not run again.
 - To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
   host still use the other hosts.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository

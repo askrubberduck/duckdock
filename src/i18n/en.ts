@@ -2164,7 +2164,11 @@ export const en = {
   'box.m.netOff': 'No internet: the settings of the host turn it off.',
   'box.m.poolNote': 'Tests and checks run on one of {n} hosts, where they end first',
   'box.m.poolNone': 'This needs another connected host with Docker.',
-  'box.m.poolSandbox': 'Not available in the pool. Choose one host.',
+  'box.m.poolSandbox': 'Not available in the pool: update duckdock on the host of the chat.',
+  'box.m.poolGvisor': 'No host of the pool can run a sandbox. Install gVisor in the settings.',
+  'box.m.poolFixed': 'A sandbox on any host of the pool that has a place.',
+  'box.m.footPoolSandbox':
+    'The code can go to any host of the pool, .env does not. The keys, git and the network stay on {source}.',
   'box.m.footPool': 'The code and .env can go to any host of the pool. The keys, git and the network stay on {source}.',
   'box.m.keep': 'for up to {days} d after the last command',
   'box.m.keepSome': 'for some time after the last command',

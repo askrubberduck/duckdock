@@ -177,8 +177,8 @@ Each container (`src/hostd/box-docker.ts`, `src/hostd/box-apple.ts`, `src/hostd/
   stops.
 - duckdock copies files in and never mounts them. It copies the workspace as git sees it, without `.git`. A new file with
   a secret's name stays out.
-- Nothing comes back by itself. A file comes out only if the agent names it, and only in a chat whose edits need no
-  approval. The source checks each path: nothing goes into `.git`, through a link or out of the workspace. It accepts no
+- Nothing comes into the workspace by itself. A file gets there only if the agent names it, and only in a chat whose
+  edits need no approval. The source checks each path: nothing goes into `.git`, through a link or out of the workspace. It accepts no
   links and applies a size limit.
 
 A sandbox, for code that you do not trust:
@@ -254,6 +254,9 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
   permissions apply first, because the shell starts the wrapper.
 - The chat's host decides what may leave. It takes the class of the program from its own list, never from the wrapper.
   The wrapper has the token of its chat and no more.
+- A sandbox of the pool can run on each host of the pool. Its code goes there, and no `.env` file. The files that a
+  command changes come back to the chat's host as git objects in a folder of duckdock, never in the repository. duckdock reads
+  no link, checks each name, runs no git filter on them and leaves out names that look secret. They never go into the workspace by themselves.
 - Such a program runs in a container outside a sandbox: the project's files and `.env` go there without a question for
   each command. A chat that only reads and a chat in plan mode send nothing.
 - The variables that the command line sets go too. Those that the shell had before it with the same value, paths, the

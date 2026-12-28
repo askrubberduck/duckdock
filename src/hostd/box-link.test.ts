@@ -12,6 +12,7 @@ import {
   ALIVE,
   type Automation,
   HostError,
+  THIS_HOST,
   type BoxEngineState,
   type BoxList,
   type BoxRun,
@@ -363,6 +364,53 @@ test.skipIf(!docker)(
       expect(await open.run('cat a.txt')).toMatchObject({ output: '3\n' })
     } finally {
       await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()
+    }
+  },
+  180_000,
+)
+
+// The break: a sandbox's host is lost, and with it all that the agent's commands made there.
+test.skipIf(!docker)(
+  'a sandbox of the pool goes to a host with a place, and goes on elsewhere with its files if that host is lost',
+  async () => {
+    const files = { 'a.txt': '1\n', 'b.txt': '1\n', 'c.txt': '1\n', '.gitignore': 'node_modules\n.env\n' }
+    const { server, mac, w, chat } = await chats(files, { image: 'alpine:3.23', setup: 'echo ran >>~/setups' })
+    for (const h of [server, mac])
+      await h.c.call('settings.setHost', { patch: { box: { memory: 1, max: 1, battery: true } } })
+    const peer = { machine: server.id, name: 'server', host: 'server', calls: true as const }
+    await mac.c.call('box.pool', { set: { by: 'client', hosts: [peer], away: [] } })
+    await server.c.call('box.pool', { set: { by: 'client', hosts: [{ machine: mac.id, name: 'mac' }], away: [] } })
+    await until(async () => ENGINE.test(await check(server, mac.id)), 10_000, 'the way to the Mac')
+    try {
+      const full = await chat({ box: { sandbox: true } }), // it fills its own host
+        rest = full.run('sleep 100')
+      const busy = async (h: Hostd) => (await h.c.call<BoxList>('box.list', {})).boxes.some((b) => b.state === 'run')
+      await until(() => busy(server), 60_000, 'its command')
+      const s = await chat({ box: { pool: true, sandbox: true } })
+      // the human's own filter, which a sandbox's files start on no host
+      await git(w.dir, ['config', 'filter.own.smudge', `touch ${join(dir, 'filtered')}; cat`])
+      const made = `echo 2 >a.txt; rm b.txt; mkdir -p new/node_modules; echo x >new/é; echo x >new/node_modules/x
+        echo KEY >.env; ln -s /etc/passwd link; echo '* filter=own' >.gitattributes; printf '#!/bin/sh\necho ran\n' >go; chmod +x go; exit 3`
+      expect(await s.run(made)).toMatchObject({ state: 'done', host: 'mac', sandbox: true, code: 3 })
+      expect(await s.run('./go; echo 3 >>a.txt')).toMatchObject({ host: 'mac', output: 'ran\n' })
+      expect(await s.run('cat a.txt')).toMatchObject({ host: 'mac', output: '2\n3\n' }) // the files of the last one are here
+      rmSync(join(dir, 'server.home'))
+      process.kill(Number(pids('server').at(-1)), 'SIGKILL')
+      writeFileSync(join(w.dir, 'c.txt'), '9\n')
+      await server.c.call('session.interrupt', { session: full.id })
+      await rest
+      const got = await s.run('cat a.txt c.txt ~/setups; ./go; ls -A . new')
+      expect(got).toMatchObject({
+        ...{ host: THIS_HOST, sandbox: true },
+        anew: {},
+        output: '2\n3\n9\nran\nran\n.:\n.gitattributes\n.gitignore\nREADME.md\na.txt\nc.txt\ngo\nnew\n\nnew:\né\n',
+      })
+      expect(readFileSync(join(w.dir, 'a.txt'), 'utf8')).toBe('1\n') // nothing comes into the workspace unasked
+      expect(existsSync(join(dir, 'filtered'))).toBe(false)
+    } finally {
+      await boxDocker({ id: `for-${server.id}`, pulls: false }).clear()
+      const own = readFileSync(join(server.home, 'box-id'), 'utf8').trim()
+      await boxDocker({ id: own, pulls: true }).clear()
     }
   },
   180_000,

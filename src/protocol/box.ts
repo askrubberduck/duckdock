@@ -31,8 +31,9 @@ export const boxLimits = (s: BoxSettings | undefined, docker: { memory: number; 
   network: s?.network ?? true,
 })
 
-// Whether a chat's commands may go to the pool. auto: a chat of before 0.16.0.
-export const onPool = (b: BoxChoice | undefined) => !!(b?.pool || b?.auto)
+// Whether a chat's own shell gives its heavy commands to the pool. auto: a chat of before 0.16.0. A sandbox in the pool
+// runs only what box_run brings.
+export const onPool = (b: BoxChoice | undefined) => !b?.sandbox && !!(b?.pool || b?.auto)
 
 // A container on this host. machine: the host whose chat it is for, none: this one's own. name: that host's word for it.
 // from: the host's name. project: the project and the workspace, as the human sees them there. at: its last use. disk:
@@ -68,7 +69,8 @@ export type BoxList = {
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this
 // container. host: where it ran. ms: files: what went before the command. taken: the files that take brought; refused:
-// why others did not; held: files that are not there as they are here, for their names say a secret.
+// why others did not; held: files that are not there as they are here, for their names say a secret. anew: the sandbox took
+// the place of one that is lost, with what its commands had changed but for missed.
 export type BoxRun =
   | { state: 'preparing' | 'waiting' | 'stopped'; code: null; output: '' }
   | {
@@ -81,6 +83,7 @@ export type BoxRun =
       taken?: string[]
       refused?: string[]
       held?: string[]
+      anew?: { missed?: string[] }
     }
 // BoxRun.host where that is the chat's own.
 export const THIS_HOST = 'this host'

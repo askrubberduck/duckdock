@@ -46,6 +46,7 @@ export const limits = {
   folderProbeMs: 5000, // how long a synced folder's disk has to answer (folder-place.ts)
   mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
   boxLinkMs: 10 * 60_000, // a connection to the host that runs commands, without a stream so long, ends (box-link.ts)
+  boxLostMs: 15_000, // a sandbox's host in the pool that does not answer, before the sandbox goes to another one
   boxStraightMs: 5000, // a host that has another way too, to answer straight
   boxDirectMs: 5 * 60_000, // a host that did not answer straight: for so long no stream waits for that way if there is another (box-link.ts)
   boxRetryMs: 1000, // a host's first wait to call again one that it runs commands for (box-link.ts); it doubles up to 30 s

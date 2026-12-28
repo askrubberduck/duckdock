@@ -6,7 +6,8 @@
 // measured it yet.
 export type PoolNeed = { cores: number; memory?: number }
 // What a host has for one more now: past the load that is not the pool's and what its commands may take. total: what its
-// human gives. alone: one that nobody has measured runs there now, and nothing beside it.
+// human gives. alone: one that nobody has measured runs there now, and nothing beside it. sandbox: it can run
+// sandboxes.
 export type PoolRoom = {
   cores: number
   memory: number
@@ -14,6 +15,7 @@ export type PoolRoom = {
   running: number
   waiting: number
   alone?: true
+  sandbox?: true
 }
 // One that runs now. from: the host of its chat, '' for this one.
 export type PoolRun = PoolNeed & { cmd: string; from: string; at: number }

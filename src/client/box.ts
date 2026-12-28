@@ -7,7 +7,6 @@ import {
   type BoxRow,
   HostError,
   isKind,
-  onPool,
   type PoolRun,
   type PoolWait,
   type PoolWhy,
@@ -100,16 +99,16 @@ export const endBox = (call: Call, host: string, b: BoxRow) =>
   call(host, b.state === 'run' ? 'box.stop' : 'box.drop', { machine: b.machine, name: b.name })
 
 // Where a chat is to run its commands. to: another host, by its name here as the human picks it, or as the chat has it.
-// pool: alone, its heavy commands may go to any host of the pool. auto: with it, on a host before 0.16.0, which has the
+// pool: its heavy commands may go to any host of the pool, or its sandbox. auto: with it, on a host before 0.16.0, which has the
 // hosts named, in the same two ways.
 export type BoxPick = { to?: string | PeerHost; sandbox?: boolean; pool?: boolean; auto?: (string | PeerHost)[] }
 export const pickOf = (b: BoxChoice | undefined): BoxPick => ({
   ...{ to: b?.host, sandbox: b?.sandbox },
-  ...(onPool(b) && { pool: true }),
+  ...((b?.pool || b?.auto) && { pool: true }),
 })
 const hostName = (x: string | PeerHost) => (typeof x === 'object' ? x.name : x)
 export const boxPickName = ({ to, sandbox, pool }: BoxPick, source: string) =>
-  pool ? t('box.pool') : [to ? hostName(to) : source, sandbox && t('step.sandbox')].filter(Boolean).join(' · ')
+  [pool ? t('box.pool') : to ? hostName(to) : source, sandbox && t('step.sandbox')].filter(Boolean).join(' · ')
 
 // Each host's containers, as it last said.
 export type BoxesNow = Record<string, BoxList | undefined>
@@ -145,7 +144,8 @@ const spec = (host: string) => {
 // The hosts that a chat before 0.16.0 names for the pool: connected, and with Docker as far as is known.
 const autoHosts = (others: HostState[], now: BoxesNow = {}) =>
   others.filter((h) => h.connected && now[h.name]?.engine.state !== 'docker').map((h) => h.name)
-// The chooser's rows: the pool (none with no other host), the chat's host, the others, and the sandbox.
+// The chooser's rows: the pool (none with no other host), the chat's host, the sandbox, and the other hosts: only those
+// that the chat has already, unless its host is before 0.16.0 or fixed. fixed: an automation's, whose pool is for sandboxes.
 // others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
 // choice that the row makes.
 export type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
@@ -154,40 +154,52 @@ export function boxOptions({
   others,
   now,
   pick: { to, sandbox, pool },
+  fixed,
 }: {
   source: string
   others: HostState[]
   now: BoxesNow
   pick: BoxPick
+  fixed?: boolean
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
   const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
   const target = to ? at?.name : source,
     there = target === undefined ? undefined : now[target],
     engine = there?.engine.state
-  const noBox =
-    engine === 'docker'
+  // an automation of several hosts has no source: any of them tells the pool
+  const mine = now[source] ?? (fixed ? Object.values(now).find((l) => l?.pool?.hosts.length) : undefined),
+    old = mine?.auto && !mine.pool ? autoHosts(others, now) : undefined,
+    n = old?.length ?? mine?.pool?.hosts.length ?? 0
+  const lists = [source, ...others.map((h) => h.name)].flatMap((h) => now[h] ?? []),
+    inPool = lists.filter((l) => l === mine || mine?.pool?.hosts.some((x) => x.machine === l.machine)),
+    known = inPool.filter((l) => l.pool?.room)
+  const noBox = pool
+    ? old
+      ? t('box.m.poolSandbox')
+      : inPool.length > n && inPool.every((l) => l.engine.state !== 'ready')
+        ? t('box.m.poolGvisor')
+        : undefined
+    : engine === 'docker'
       ? t('box.m.noDocker', { host: target! })
       : engine === 'gvisor'
         ? t('box.m.gvisor', { host: target! })
         : undefined
   const net = there && t(there.limits.network ? 'box.m.netOn' : 'box.m.netOff')
-  const mine = now[source],
-    old = mine?.auto && !mine.pool ? autoHosts(others, now) : undefined,
-    n = old?.length ?? mine?.pool?.hosts.length ?? 0
-  const known = [source, ...others.map((h) => h.name)]
-    .map((h) => now[h])
-    .filter((l) => l?.pool?.room && (l === mine || mine?.pool?.hosts.some((x) => x.machine === l.machine))) as BoxList[]
+  // The pool has them all: one that the chat names already stays to be seen.
+  const shown = fixed || !mine?.pool ? others : others.filter((h) => h === at)
   return {
-    ...((pool || n || (others.length && mine?.auto)) && {
+    ...((fixed ? pool || (n && !old) : pool || n || (others.length && mine?.auto)) && {
       pool: {
         on: !!pool,
         off: !n,
-        note: !n
-          ? t('box.m.poolNone')
-          : known.length > 1
-            ? t('pool.free', { size: poolSize(poolFree(known)), hosts: tn('pool.hosts', known.length) })
-            : t('box.m.poolNote', { n: n + 1 }),
-        pick: { pool: true, ...(old && { auto: old }) },
+        note: fixed
+          ? t('box.m.poolFixed')
+          : !n
+            ? t('box.m.poolNone')
+            : known.length > 1
+              ? t('pool.free', { size: poolSize(poolFree(known)), hosts: tn('pool.hosts', known.length) })
+              : t('box.m.poolNote', { n: n + 1 }),
+        pick: { pool: true, ...(old ? { auto: old } : { sandbox: fixed || sandbox }) },
       },
     }),
     hosts: [
@@ -198,7 +210,7 @@ export function boxOptions({
         note: sandbox ? undefined : t('box.m.thisNote'),
         pick: { sandbox },
       },
-      ...others.map((h) => {
+      ...shown.map((h) => {
         const l = now[h.name],
           me = now[source],
           on = h === at,
@@ -221,17 +233,15 @@ export function boxOptions({
     ],
     sandbox: {
       on: !!sandbox,
-      off: !!pool || (!sandbox && !!noBox),
-      note: pool
-        ? t('box.m.poolSandbox')
-        : (!sandbox && noBox) || [t('box.m.sandboxNote'), net].filter(Boolean).join(' '),
-      pick: { to, sandbox: !sandbox },
+      off: !sandbox && !!noBox,
+      note: (!sandbox && noBox) || [t('box.m.sandboxNote'), net].filter(Boolean).join(' '),
+      pick: { to, pool: pool && !fixed, sandbox: !sandbox },
     },
   }
 }
 // What the choice means for the chat, under the rows.
 export function boxFoot({ to, sandbox, pool }: BoxPick, source: string, now: BoxesNow) {
-  if (pool) return t('box.m.footPool', { source })
+  if (pool) return t(sandbox ? 'box.m.footPoolSandbox' : 'box.m.footPool', { source })
   if (!to) return t('box.m.foot')
   const days = Object.entries(now).find(([h]) => isBoxAt(to, h, now))?.[1]?.limits.keepDays
   return t(sandbox ? 'box.m.footThereSandbox' : 'box.m.footThere', {
@@ -298,7 +308,7 @@ export async function withBox<T>(
   f: (box: BoxChoice) => Promise<T>,
 ): Promise<T> {
   const more = sandbox ? { sandbox: true as const } : {}
-  if (pool && !auto) return f({ pool: true })
+  if (pool && !auto) return f({ pool: true, ...more })
   if (!auto && (!to || to === source)) {
     if (sandbox) canRun((await call(source, 'box.list', { refresh: true })).engine, true, source)
     return f(more)

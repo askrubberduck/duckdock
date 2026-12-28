@@ -270,7 +270,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
     Object.assign(r, { state: 'running', startedAt: Date.now() })
     if (a.action.kind !== 'chat' || !p)
       return void setTimeout(() => end({ state: 'ok', note: 'done' }), 1000 / mockLimits.speed)
-    const { prompt, plan = false, host: to, sandbox, helper: by } = a.action
+    const { prompt, plan = false, host: to, sandbox, pool, helper: by } = a.action
     let own: Pick<Helper, 'agent' | 'permission'> = a.action
     if (by)
       try {
@@ -279,7 +279,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
         return end({ state: 'skipped', skip: 'helper' })
       }
     const { agent, permission } = own,
-      box = { ...(to && { host: to }), ...(sandbox && { sandbox: true as const }) },
+      box = { ...(to && { host: to }), ...(sandbox && { sandbox: true as const }), ...(pool && { pool }) },
       w = cx.call(host, 'workspace.create', { project: p.id, mode: p.git ? 'worktree' : 'folder' }),
       s = cx.call(host, 'session.create', { workspace: w.id, agent, permission, plan, prompt, box, helper: by })
     Object.assign(r, { session: s.id, workspace: w.id })
