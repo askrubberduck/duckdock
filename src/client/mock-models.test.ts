@@ -15,6 +15,7 @@ test('handOff opens a new chat on the other agent with the whole conversation', 
   const copied = await c.call('local', 'session.events', { session: n!.id, since: 0 })
   expect(copied.map((e) => e.seq)).toEqual(expect.arrayContaining(before.map((e) => e.seq)))
   const after = await c.call('local', 'session.events', { session: src.id, since: 0 })
-  expect(after.at(-1)).toMatchObject({ type: 'handoff', to: n!.id })
+  // the source still works: its next event may come after the handoff
+  expect(after).toContainEqual(expect.objectContaining({ type: 'handoff', to: n!.id }))
   expect((await c.call('local', 'session.list', {})).find((s) => s.id === src.id)!.agent).toBe('claude')
 })
