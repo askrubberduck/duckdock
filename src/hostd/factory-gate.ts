@@ -1,6 +1,7 @@
 import {
   type AgentKind,
   because,
+  deadBlockerOf,
   HostError,
   isKind,
   whyText,
@@ -457,6 +458,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       })
       log({ project, key, run }, null, 'proposed', why)
     })()
+    // those parked for it leave their park now, not at the next poll
+    if (store.deadBlocked().some((x) => x.project === project && deadBlockerOf(whyOf(x.why)) === key))
+      setTimeout(mods().prPoll)
     return must(project, key)
   }
   // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any

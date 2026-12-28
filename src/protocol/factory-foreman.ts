@@ -33,6 +33,9 @@ export interface Quote {
   round?: number
   id?: string
   text: string
+  // what hostd saw in the line (factory-policy-signals.ts), for the screens to say in the human's language; text is the
+  // model's. of: the task off the line; tasks: those that wait, the first ones by title; more: how many are left out.
+  signal?: { code: 'heldBy' | 'holds'; of?: string; tasks: string[]; more: number }
 }
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),

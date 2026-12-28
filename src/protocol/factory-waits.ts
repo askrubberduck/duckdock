@@ -2,6 +2,7 @@
 import type { AskOption, SessionId } from '../params-schema.ts'
 import type { AgentId } from './base.ts'
 import type { Advice } from './factory-foreman.ts'
+import { isOffLine, type Place } from './factory-steps.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { Question, UsageLimit } from './session.ts'
 
@@ -74,3 +75,19 @@ export const needsHuman = (i: Waiting) => !!needOf(i)
 // A table by kind, read for one wait.
 export const perKind = <K extends WaitKind, R>(table: { [P in K]: (w: WaitOf<P>) => R }, w: WaitOf<K>): R =>
   table[w.kind](w)
+
+// The tasks still on the line that cannot go on without key, through others too, the nearest first. blockedBy: what each
+// still waits for.
+export function waitingOn<T extends { key: string; place: Place; blockedBy: readonly string[] }>(
+  key: string,
+  tasks: readonly T[],
+): T[] {
+  const found = new Set<T>() // a cycle ends here
+  let at = [key]
+  while (at.length) {
+    const next = tasks.filter((x) => !found.has(x) && !isOffLine(x.place) && x.blockedBy.some((k) => at.includes(k)))
+    for (const x of next) found.add(x)
+    at = next.map((x) => x.key)
+  }
+  return [...found]
+}

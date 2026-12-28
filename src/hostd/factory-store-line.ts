@@ -18,9 +18,9 @@ import {
   type ProjectId,
   type SessionId,
   whyText,
+  deadBlockerOf,
   loggedAs,
 } from '../protocol.ts'
-import { DEAD_BLOCKER } from './factory-policy-merge.ts'
 import { unready } from './factory-policy.ts'
 import {
   type ItemRow,
@@ -255,7 +255,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       raw
         .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'hold' AND blocked = 1`)
         .all()
-        .filter((r) => DEAD_BLOCKER.includes(whyOf(r.why)?.code ?? '')),
+        .filter((r) => deadBlockerOf(whyOf(r.why)) !== null),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'queued' AND blocked = 1`).all(),
     // The merged runs held, the items' then the runs' rows.

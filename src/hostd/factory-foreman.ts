@@ -8,6 +8,7 @@ import {
   FOREMAN_USD,
   placeOf,
   waitOf,
+  deadBlockerOf,
   needOf,
   foremanKind,
   actsOf,
@@ -43,7 +44,6 @@ import {
   stopText,
 } from './factory-policy-foreman.ts'
 import { limitsOf, overWeek } from './factory-policy-line.ts'
-import { deadOf } from './factory-policy-merge.ts'
 import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY, descOf, isDoc } from './factory-policy.ts'
@@ -269,15 +269,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           : [],
       // each task's text redacted whole, with its own chats' secrets, before its title is cut from it
       line = signalFacts({
-        me: { key: r.key, dead: deadOf(whyOf(r.why)) },
+        me: { key: r.key, dead: deadBlockerOf(whyOf(r.why)) },
         tasks: store.linksOf(r.project).map((x) => {
-          const wipe = cleaner(r, get(r.project, x.key))
+          const wipe = cleaner(r, get(r.project, x.key)),
+            dead = deadBlockerOf(whyOf(x.why)) // a link made after its enqueue is in its park alone
           return {
             key: x.key,
             title: titleOf(wipe(x.prompt)),
             place: placeOf(x),
             why: x.reason && wipe(x.reason),
-            blockedBy: x.blocked ? keysOf(x.blocked_by) : [], // blocked_by outlives the wait
+            blockedBy: x.blocked ? [...keysOf(x.blocked_by), ...(dead === null ? [] : [dead])] : [], // blocked_by outlives the wait
             done: whyOf(x.why)?.code === 'outside',
           }
         }),

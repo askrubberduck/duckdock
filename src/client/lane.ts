@@ -11,6 +11,7 @@ import {
   builderOf,
   reviewerOf,
   because,
+  deadBlockerOf,
   factOf,
   type AgentKind,
   FACTORY_CLASSES,
@@ -114,6 +115,22 @@ export const titleOf = (i: FactoryItem) => {
 
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
+// The tasks parked for one blocker that never lands wait for one decision: the first stands for them all (held-by.ts).
+export function oncePerBlocker<T>(
+  xs: readonly T[],
+  of: (x: T) => Pick<FactoryItem, 'project' | 'waits'>,
+  host: (x: T) => string = () => '',
+): T[] {
+  const seen = new Set<string>()
+  return xs.filter((x) => {
+    const i = of(x),
+      n = needOf(i),
+      key = n?.kind === 'hold' ? deadBlockerOf(n.why) : null
+    if (key === null) return true
+    const k = `${host(x)}/${i.project}/${key}`
+    return !seen.has(k) && !!seen.add(k)
+  })
+}
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
 // TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Proposed
 // causes, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
@@ -124,9 +141,10 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
 ) {
   const ids = (f: (p: CountedProject) => unknown) =>
     Object.entries(r.projects).flatMap(([id, p]) => (f(p) ? [asProjectId(id)] : []))
-  const items: R['items'] = r.items.filter(needsHuman)
+  const all = r.items.filter(needsHuman),
+    items: R['items'] = oncePerBlocker(all, (i) => i)
   // the chats an owed item's one entry stands for
-  const theirs = new Set(items.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
+  const theirs = new Set(all.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
   return {
     items,
     signoffs: ids((p) => p.signoff),

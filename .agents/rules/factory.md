@@ -114,6 +114,9 @@ paths:
 - What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory-policy-signals.ts`): code finds
   it, with no model. A new signal needs real cases that it is right on: words that two titles share do not find a
   duplicate.
+- Tasks that one task off the line holds up ask the human one question, not one each (`heldBy`, `src/client/held-by.ts`).
+  `waitingOn` finds them for the foreman and for the screens. A queued task that waits for a blocker drops with them.
+- A quote from the line has two texts: `text` for the model, `signal` for the screens to say in the human's language.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.
 - The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory-causes.ts`). Only
