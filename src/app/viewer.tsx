@@ -2,13 +2,15 @@
 // A workspace file shown by its type: md rendered, html in a sandbox (page: with its scripts), pdf and images from their bytes (workspace.read
 // as 'bytes'), the rest as text. The file is the agent's, so untrusted: html runs no script and gets an opaque origin,
 // svg goes through <img> (no script there), never inline.
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { readFile } from '../client/artifacts.ts'
+import { FRAME_PATH } from '../client/html-page.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import type { Client } from '../client/types.ts'
 import { byteType, type FileContent, isHtml, isMd, type WorkspaceId } from '../protocol.ts'
 import type { Focus } from './diff.tsx'
+import type { HtmlPage } from './hooks/use-html-page.ts'
 import { Markdown } from './markdown.tsx'
 
 // the diff's chunk (@pierre/diffs + shiki); until it loads, the plain text
@@ -74,7 +76,29 @@ export function viewOf(file: FileContent, source: boolean): 'pdf' | 'image' | 'm
   return 'text'
 }
 
-// page: an HTML file's URL from serve, once the human asked for it whole (hooks/use-html-page.ts).
+// An HTML file whole on a paired device: its text goes to the frame's own page (serve/page.ts FRAME) each time that asks.
+function HtmlFrame({ title, html }: { title: string; html: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  useLayoutEffect(() => {
+    const on = (e: MessageEvent) => {
+      const to = frame.current?.contentWindow
+      if (to && e.source === to && e.data === 'ready') to.postMessage(html, '*') // an opaque origin has no name
+    }
+    addEventListener('message', on)
+    return () => removeEventListener('message', on)
+  }, [html])
+  return (
+    <iframe
+      ref={frame}
+      className="viewer-frame"
+      title={title}
+      sandbox="allow-scripts"
+      src={FRAME_PATH}
+    />
+  )
+}
+
+// page: an HTML file whole, once the human asked for it whole (hooks/use-html-page.ts).
 export function Viewer({
   file,
   source,
@@ -84,7 +108,7 @@ export function Viewer({
   file: FileContent
   source: boolean
   lines?: LineComment
-  page?: string
+  page?: HtmlPage
 }) {
   const view = viewOf(file, source)
   const url = useBlobUrl(file.data, file.data === undefined ? undefined : byteType(file.path))
@@ -115,13 +139,19 @@ export function Viewer({
         </div>
       )
     case 'html':
-      return page ? (
+      return page?.html !== undefined ? (
+        <HtmlFrame
+          key={page.html} // the file changed: loaded again
+          title={file.path}
+          html={page.html}
+        />
+      ) : page ? (
         <iframe
           key={file.text} // the file changed: loaded again
           className="viewer-frame"
           title={file.path}
           sandbox="allow-scripts"
-          src={page}
+          src={page.url}
         />
       ) : (
         <iframe

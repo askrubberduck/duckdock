@@ -93,8 +93,8 @@ export function FileView({
     thread: newThread,
   }
   const [source, setSource] = useState<'preview' | 'source'>('preview')
-  const html = isHtml(path) && !isRemote
-  const page = useHtmlPage(client, host, ws.id, path, html && active)
+  const html = isHtml(path)
+  const page = useHtmlPage(client, host, ws.id, path, html && active, file?.text)
   const running = html && page.full && source === 'preview'
   // a chip's click on a comment here: its lines are in the source (a rendered md or html has none)
   useEffect(() => {
@@ -147,11 +147,13 @@ export function FileView({
                   aria-pressed={page.full}
                   onClick={page.toggle}
                 />
-                <IconButton
-                  icon="globe"
-                  label={t('panel.htmlBrowser')}
-                  onClick={page.browse}
-                />
+                {!isRemote && ( // the Mac's browser
+                  <IconButton
+                    icon="globe"
+                    label={t('panel.htmlBrowser')}
+                    onClick={page.browse}
+                  />
+                )}
               </>
             )}
             {comment && (
@@ -201,14 +203,14 @@ export function FileView({
               ref={view}
               className="viewer-wrap"
             >
-              {running && !page.url ? (
+              {running && !page.page ? (
                 <Loading />
               ) : (
                 <Viewer
                   file={file}
                   source={source === 'source'}
                   lines={lines}
-                  page={running ? page.url : undefined}
+                  page={running ? page.page : undefined}
                 />
               )}
             </div>

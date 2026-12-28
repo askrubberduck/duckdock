@@ -3,12 +3,11 @@
 // (html.open), and the CSP's sandbox gives it an opaque origin, in the browser too.
 import { posix } from 'node:path'
 
-import { inside } from '../hostd/path.ts'
+import { type Folder, folderOf, readBeside } from '../client/html-page.ts'
 import type { FileContent, WorkspaceId } from '../protocol.ts'
 
 type File = { host: string; ws: WorkspaceId; path: string }
-// folder: the file's own, as its path names it; real: the same with links resolved, for a file outside the workspace.
-type Page = Omit<File, 'path'> & { folder: string; real?: string }
+type Page = Omit<File, 'path'> & { folder: Folder }
 
 const HEADERS = {
   'Content-Security-Policy': 'sandbox allow-scripts',
@@ -26,20 +25,15 @@ export function createHtmlPages(read: (f: File) => Promise<FileContent>) {
   const none = () => new Response('not found', { status: 404, headers: HEADERS })
 
   async function answer(rest: string): Promise<Response> {
-    let token: string | undefined, names: string[]
-    try {
-      ;[token, ...names] = rest.split('/').map(decodeURIComponent)
-    } catch {
-      return none()
-    }
-    const page = pages.get(token ?? '')
-    // a dot file (.env, .git) never goes out, nor a path that leaves the folder
-    if (!page || !names.length || names.some((n) => !n || n.startsWith('.') || /[/\\\0]/.test(n))) return none()
-    const { host, ws, folder, real } = page
-    const f = await read({ host, ws, path: posix.join(folder, ...names) }).catch(() => null)
-    if (f?.data === undefined || (real && !(f.real && inside(real, f.real)))) return none()
-    return new Response(Buffer.from(f.data, 'base64'), {
-      headers: { ...HEADERS, 'Content-Type': Bun.file(names.at(-1)!).type },
+    const cut = rest.indexOf('/'),
+      at = rest.slice(cut + 1),
+      page = pages.get(rest.slice(0, cut))
+    if (!page) return none()
+    const { host, ws, folder } = page
+    const data = await readBeside((path) => read({ host, ws, path }), folder, at)
+    if (data === undefined) return none()
+    return new Response(Buffer.from(data, 'base64'), {
+      headers: { ...HEADERS, 'Content-Type': Bun.file(at).type },
     })
   }
 
@@ -49,7 +43,7 @@ export function createHtmlPages(read: (f: File) => Promise<FileContent>) {
       const f = await read({ host, ws, path })
       if (f.data === undefined) throw new Error(`file too large: ${path}`)
       const token = crypto.randomUUID()
-      pages.set(token, { host, ws, folder: posix.dirname(path), ...(f.real && { real: posix.dirname(f.real) }) })
+      pages.set(token, { host, ws, folder: folderOf(path, f) })
       return `${PREFIX}${token}/${encodeURIComponent(posix.basename(path))}`
     },
     // The answer to a request for a page or a file beside it; undefined: not one of these.

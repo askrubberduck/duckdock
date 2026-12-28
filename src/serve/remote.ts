@@ -17,6 +17,7 @@ import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
 
+import { FRAME_PATH } from '../client/html-page.ts'
 import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
@@ -44,7 +45,7 @@ import {
   isShared,
   sharedOp,
 } from './handlers.ts'
-import { csp, HEAD, ICONS, MANIFEST } from './page.ts'
+import { csp, FRAME, FRAME_CSP, HEAD, ICONS, MANIFEST } from './page.ts'
 import { chatPushes, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT } from './remote-cli.ts'
 import {
@@ -343,6 +344,10 @@ export async function main() {
           return r ? Response.json(r, { headers }) : deny()
         }
         if (req.method !== 'GET') return deny()
+        if (url.pathname === FRAME_PATH)
+          return new Response(FRAME, {
+            headers: { ...headers, 'Content-Security-Policy': FRAME_CSP, 'Content-Type': 'text/html;charset=utf-8' },
+          })
         if (url.pathname === '/sw.js')
           return new Response(SW, { headers: { ...headers, 'Content-Type': 'text/javascript' } })
         if (url.pathname === '/manifest.webmanifest')

@@ -73,7 +73,8 @@ A paired device is a control panel, as the app is. It may do these things:
 - read and post on the feed;
 - change most settings and trust;
 - approve and assign kits, and manage projects;
-- run scripts, install tools and restart a host.
+- run scripts, install tools and restart a host;
+- load an HTML file in full. Its scripts then run in the device's browser, away from the device's token.
 
 The panel refuses five kinds of calls (`REMOTE_DENIED` in `src/protocol/rpc.ts`, `REMOTE_DENIED_OPS` in
 `src/serve/wire.ts`, `src/serve/denied-write.ts`). "This machine" is the one that runs the panel:

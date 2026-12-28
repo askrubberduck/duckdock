@@ -403,7 +403,11 @@ An agent's output is untrusted.
 - The file viewer shows an HTML file in a frame with an empty `sandbox`. The frame runs no script and has an
   opaque origin. You can load the file in full: for one tab, for each file with a setting of the app, or in the
   browser. Its scripts then run, still with an opaque origin. `serve` gives the page at a loopback URL with a random
-  token (`src/serve/html-page.ts`). A paired device cannot ask for one. An SVG goes through `<img>` (`src/app/viewer.tsx`).
+  token (`src/serve/html-page.ts`). A paired device cannot ask for one.
+  The device reads the file and the files of its folder that the file names, and puts them into one page
+  (`src/client/html-page.ts`). That page runs in a frame with a policy of its own (`src/serve/page.ts`). Its origin is
+  opaque, so its scripts cannot reach the device's token.
+- An SVG goes through `<img>` (`src/app/viewer.tsx`).
 - **Known limit:** the scripts of an HTML file loaded in full can read its folder and the folders below it, and can
   send what they read to the network. They get no file or folder whose name starts with a dot, and no duckdock API.
 - The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its

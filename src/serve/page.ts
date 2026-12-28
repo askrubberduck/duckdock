@@ -12,9 +12,26 @@ export function csp(origin: string | undefined, html = '') {
   const ws = origin ? ` ${origin.replace(/^https:/, 'wss:')}` : ''
   return (
     `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join('')}; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; `
-    + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
+    + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
   )
 }
+// The frame of an HTML file shown whole on a paired device (app/viewer.tsx): a page of its own, as srcdoc and blob: inherit
+// the app's CSP, which runs no script of the file. It holds what the app sends it. Its origin is opaque by the CSP and
+// by the frame's sandbox; without either it takes nothing, since this origin holds the device's token.
+export const FRAME_CSP = "sandbox allow-scripts; frame-ancestors 'self'"
+export const FRAME = `<!doctype html>
+<script>
+  if (self.origin === "null") {
+    addEventListener("message", (e) => {
+      if (e.source !== parent) return
+      document.open()
+      document.write(e.data)
+      document.close()
+    })
+    parent.postMessage("ready", "*")
+  }
+</script>
+`
 // Installable (DD-50): standalone, its icons served below; iOS reads the apple-touch-icon and the meta index.html gets.
 export const ICONS: Record<string, string> = {
   '/icon-180.png': icon180,
