@@ -10,7 +10,7 @@ import { networkInterfaces } from 'node:os'
 
 import { HostError } from '../protocol.ts'
 import { createMux } from './mux.ts'
-import { type End, socketEnd, taker, through } from './splice.ts'
+import { type End, endPair, socketEnd, taker, through } from './splice.ts'
 
 // What the relay's image is made of (box-docker.ts): Python's, and iptables from Alpine by the source's network, which
 // may come up a moment later.
@@ -65,11 +65,11 @@ async function allowed(host: string, reach: Reach): Promise<LookupAddress[]> {
   return reach === 'all' ? all : all.filter((x) => isPublic(x.address))
 }
 const DIAL_MS = 15_000
-async function dial(host: string, port: number, reach: Reach): Promise<Socket | null> {
+async function dial(host: string, port: number, reach: Reach, ms = DIAL_MS): Promise<Socket | null> {
   for (const { address } of await allowed(host, reach)) {
     const x = connect({ host: address, port, allowHalfOpen: true, noDelay: true })
     const up = await new Promise<boolean>((r) => {
-      const late = setTimeout(() => r(false), DIAL_MS)
+      const late = setTimeout(() => r(false), ms)
       x.once('connect', () => (clearTimeout(late), r(true))).on('error', () => (clearTimeout(late), r(false)))
     })
     if (up) return x
@@ -98,13 +98,60 @@ export async function serveNet(c: End, reach: Reach) {
     },
   }
 }
-// One connection or one name (port 0) that a command asked for. The first byte back: 0, it is there.
-async function one(s: End, reach: Reach) {
+// What a connection or a name asks for: the port, 0 for a name, and the host.
+async function asked(s: End) {
   const { take, rest } = taker(s.read)
   const bytes = async (n: number) => Buffer.concat(await Array.fromAsync(take(n)))
   const head = await bytes(3),
-    port = head.readUInt16BE(0),
-    host = (await bytes(head[2]!)).toString()
+    name = await bytes(head[2]!)
+  return { head: Buffer.concat([head, name]), port: head.readUInt16BE(0), host: name.toString(), rest }
+}
+// Where an image's build gets its packages: these serve files that anybody may read, and take nothing without a login.
+const PACKAGES = new Set([
+  ...['registry.npmjs.org', 'registry.yarnpkg.com', 'npm.jsr.io', 'nodejs.org'],
+  ...['pypi.org', 'files.pythonhosted.org', 'rubygems.org', 'index.rubygems.org', 'repo.packagist.org'],
+  ...['index.crates.io', 'static.crates.io', 'crates.io', 'static.rust-lang.org', 'proxy.golang.org', 'sum.golang.org'],
+  ...['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'services.gradle.org', 'api.nuget.org'],
+  ...['deb.debian.org', 'security.debian.org', 'archive.ubuntu.com', 'security.ubuntu.com', 'ports.ubuntu.com'],
+  ...['dl-cdn.alpinelinux.org'],
+])
+// The source of a build's network, as the relay sees it: this host goes to PACKAGES by itself, for its way there may be
+// a hundred times faster than through the source. All else goes to the source, as every command's does, and so does what
+// this host does not reach: a firewall may hold it.
+export function buildNet(source: End, mine: ReadonlySet<string> = PACKAGES): End {
+  const [given, at] = endPair(),
+    shut = new Set<string>()
+  // To one of PACKAGES from here, a name (port 0) or a connection; false: not from here.
+  async function direct(s: End, host: string, port: number) {
+    if (!mine.has(host) || shut.has(host) || ![0, 80, 443].includes(port)) return false
+    const x = port ? await dial(host, port, 'public', 5000) : (await allowed(host, 'public')).length > 0
+    if (!x) return (shut.add(host), false)
+    await s.write(new Uint8Array([0]))
+    if (x === true) await s.end()
+    else await through(socketEnd(x), s)
+    return true
+  }
+  void (async () => {
+    const { line, rest } = taker(at.read)
+    await source.write(new TextEncoder().encode(`${await line()}\n`))
+    const near = createMux({ ...at, read: rest() }, true, (s) => void route(s).catch(s.kill))
+    const far = createMux(source, false, (s) => void through(s, near.open()))
+    async function route(s: End) {
+      const { head, port, host, rest } = await asked(s)
+      const on = { ...s, read: rest() }
+      if (await direct(on, host.toLowerCase(), port)) return
+      const to = far.open()
+      void to.write(head)
+      await through(on, to)
+    }
+    void near.closed.then(far.kill)
+    void far.closed.then(near.kill)
+  })().catch(() => (source.kill(), at.kill()))
+  return given
+}
+// One connection or one name (port 0) that a command asked for. The first byte back: 0, it is there.
+async function one(s: End, reach: Reach) {
+  const { port, host, rest } = await asked(s)
   const say = (ok: boolean) => s.write(new Uint8Array([ok ? 0 : 1]))
   if (!port) {
     await say((await allowed(host, reach)).length > 0)

@@ -172,7 +172,7 @@ the host that runs the container.
 Each container (`src/hostd/box-docker.ts`, `src/hostd/box-apple.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
 
 - It has no root, no capability, no mount, no Docker socket and no variable of either host.
-- It has no network of the executor's. A relay in a container beside it passes each connection and each name to the
+- A command in it has no network of the executor's. A relay in a container beside it passes each connection and each name to the
   source, which connects by itself. When the connection between the hosts ends, there is no network, and the command
   stops.
 - duckdock copies files in and never mounts them. It copies the workspace as git sees it, without `.git`. A new file with
@@ -216,7 +216,10 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
   it, only the source asks.
 - The source never gets the executor's Docker socket. It can ask only for the operations in `boxAsk`
   (`src/params-box-schema.ts`).
-- The executor downloads nothing for another host. An image that it lacks comes from the source.
+- To make an image, the executor uses its own internet for two things: base images from a fixed list of public
+  registries, and packages from a fixed list of public package registries (`src/hostd/image-pull.ts`,
+  `src/hostd/box-net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
+  through the source. So do the commands of a chat, always. An image that the executor cannot get comes from the source.
 - The name of each container and image has its owner's id in it. A source cannot reach another one's, nor the
   executor's own.
 - The executor's human sets the limits: memory, cores, commands at one time, work on battery, how long an idle container

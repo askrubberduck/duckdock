@@ -15,11 +15,11 @@ import { type BoxAt, boxPort } from './box-ask.ts'
 import { boxDocker } from './box-docker.ts'
 import { take } from './box-files.ts'
 import { createBoxHost, OWN, type Owner } from './box-host.ts'
-import { isPublic } from './box-net.ts'
+import { buildNet, isPublic } from './box-net.ts'
 import { createBoxServe } from './box-serve.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { createMux } from './mux.ts'
-import { endPair, socketEnd } from './splice.ts'
+import { type End, endPair, socketEnd, taker } from './splice.ts'
 
 const apple = process.env.BOX_ENGINE === 'apple'
 const ready =
@@ -85,6 +85,37 @@ test('a sandbox goes to public addresses alone', () => {
   ])
     expect([a, isPublic(a, own)]).toEqual([a, false])
   for (const a of ['1.1.1.1', '2606:4700:4700::1111']) expect([a, isPublic(a, own)]).toEqual([a, true])
+})
+
+// The break: an image's build for another host's chats reaches this host's own network, or goes out here past the registries.
+test('a build goes out from its own host to the package registries alone', async () => {
+  const [source, chat] = endPair()
+  const relay = buildNet(source, new Set(['registry.npmjs.org', 'localhost']))
+  void relay.write(new TextEncoder().encode('ok\n'))
+  const { line, rest } = taker(chat.read)
+  expect(await line()).toBe('ok')
+  const seen: string[] = []
+  const say = async (s: End) => {
+    for await (const b of s.read)
+      (seen.push(new TextDecoder().decode(b.subarray(3))), void s.write(new Uint8Array([7])))
+  }
+  const far = createMux({ ...chat, read: rest() }, true, (s) => void say(s).catch(() => {}))
+  const net = createMux(relay, false, () => {})
+  const ask = async (host: string, port = 0) => {
+    const s = net.open()
+    void s.write(Buffer.concat([Buffer.from([port >> 8, port & 255, host.length]), Buffer.from(host)]))
+    for await (const b of s.read) return b[0]
+  }
+  try {
+    // 0: this host's word; 7: the source's, for what this host may not reach or does not
+    expect([await ask('registry.npmjs.org'), await ask('localhost', 80), await ask('registry.npmjs.org', 22)]).toEqual([
+      ...[0, 7, 7],
+    ])
+    expect([await ask('db.internal', 5432), await ask('evil.registry.npmjs.org', 443)]).toEqual([7, 7])
+    expect(seen).toEqual(['localhost', 'registry.npmjs.org', 'db.internal', 'evil.registry.npmjs.org'])
+  } finally {
+    far.kill()
+  }
 })
 
 test.skipIf(!ready).each([

@@ -20,7 +20,8 @@ An automation can still name one.
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
 the container. Each agent has this tool. It gets the tool, or loses it, before its next turn. Claude Code and Codex wait
 for the command's end. The other agents get an answer within 40 seconds, and ask again while the command runs. Another host
-gives its processor, memory and disk. A command never uses the network of that host.
+gives its processor, memory and disk. A command never uses the network of that host. Only the
+making of an image does, and only for public base images and packages.
 
 - The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: Settings › Containers
   installs it. A Mac without Apple's containers uses the VM of Docker Desktop.

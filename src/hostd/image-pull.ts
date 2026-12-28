@@ -1,5 +1,5 @@
-// An image out of its registry without a Docker, and into one: for another host's containers (box-serve.ts), which
-// downloads nothing itself. With no login: a private image is refused by its registry, and the error says so.
+// An image out of its registry without a Docker, and into one: for another host's containers (box-serve.ts). With no
+// login: a private image is refused by its registry, and the error says so.
 import { z } from 'zod'
 
 import type { ImageParts } from '../params-box-schema.ts'
@@ -31,6 +31,13 @@ function refOf(image: string) {
     ref: at ?? tag ?? 'latest',
   }
 }
+
+// The registries that a host asks by itself for another one's containers. Any other address may be of its own network.
+const PUBLIC = new Set([
+  ...['registry-1.docker.io', 'ghcr.io', 'quay.io', 'gcr.io', 'mcr.microsoft.com', 'public.ecr.aws', 'registry.k8s.io'],
+  'registry.gitlab.com',
+])
+export const inPublic = (image: string) => PUBLIC.has(refOf(image).host)
 
 export async function pullImage(image: string, arch: string, signal: AbortSignal) {
   const { host, path, ref } = refOf(image)
