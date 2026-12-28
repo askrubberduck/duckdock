@@ -62,15 +62,21 @@ function matchOf(q: string) {
 }
 
 // snippet: the hit's whole text; the handler redacts it, then snippetOf.
-export function searchChats(db: Database, p: Params<'session.search'>): { hits: MessageHit[]; total: number } {
+// among: these chats alone.
+export function searchChats(
+  db: Database,
+  p: Params<'session.search'>,
+  among?: SessionId[],
+): { hits: MessageHit[]; total: number } {
   const match = matchOf(p.q)
   if (!match) return { hits: [], total: 0 }
+  const bound = [match, ...(among ? [JSON.stringify(among)] : [])]
   const from = `
     FROM chat_search
     JOIN events e ON e.rowid = chat_search.rowid
-    WHERE chat_search MATCH ? AND ${LIVE}
+    WHERE chat_search MATCH ?${among ? ' AND e.session_id IN (SELECT value FROM json_each(?))' : ''} AND ${LIVE}
   `
-  const { n } = db.query<{ n: number }, Bind>(`SELECT count(*) AS n ${from}`).get(match)!
+  const { n } = db.query<{ n: number }, Bind>(`SELECT count(*) AS n ${from}`).get(...bound)!
   const after = p.mode === 'recent' && p.after
   const rows = db
     .query<HitRow, Bind>(`
@@ -79,7 +85,11 @@ export function searchChats(db: Database, p: Params<'session.search'>): { hits: 
       ORDER BY ${p.mode === 'best' ? 'bm25(chat_search)' : 'e.ts DESC, e.session_id DESC, e.seq DESC'}
       LIMIT ?
     `)
-    .all(match, ...(after ? [after.ts, after.session, after.seq] : []), p.mode === 'best' ? SEARCH_BEST : SEARCH_PAGE)
+    .all(
+      ...bound,
+      ...(after ? [after.ts, after.session, after.seq] : []),
+      p.mode === 'best' ? SEARCH_BEST : SEARCH_PAGE,
+    )
   return {
     hits: rows.map((r) => ({
       session: r.session,

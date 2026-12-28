@@ -89,6 +89,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createMutagenFiles } from './mutagen-files.ts'
 import { createMutagen, forgetPairs } from './mutagen.ts'
+import { createNotesAgent } from './notes-agent.ts'
 import { createNotes, notesHandlers } from './notes.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
@@ -323,6 +324,7 @@ export async function startServer(
   let review: ReturnType<typeof createReview> | undefined // as remote
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
   let automations: ReturnType<typeof createAutomations> | undefined // as remote
+  let notesAgent: ReturnType<typeof createNotesAgent> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'output' || method === 'pending' || method === 'live') {
       const id = (params as Notifications['output']).session
@@ -610,6 +612,7 @@ export async function startServer(
     done: once.done,
     boxes: (to) => boxes.open(to),
     boxPicks: () => automations?.boxHosts() ?? [],
+    memory: (id) => notesAgent?.of(id) ?? null,
     held,
   })
   remote = createRemote(db, sessions)
@@ -717,6 +720,7 @@ export async function startServer(
     redactStored: settings.redactStored,
     known: (w) => (w.kind === 'automation' ? auto.has(w.id) : !!db.project(w.id)),
   })
+  notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers: auto.remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
@@ -1221,6 +1225,7 @@ export async function startServer(
     }),
     ...auto.handlers,
     ...notesHandlers(notes),
+    ...notesAgent.handlers,
     ...botHandlers({ mail, talk: auto.talk }),
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({

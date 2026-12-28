@@ -56,6 +56,7 @@ export type AutoForm = {
   box: BoxPick // where its commands run
   session: SessionId | null
   check: ExecForm | null
+  memory: boolean
 }
 type ExecForm = { scripts: string[]; command: string }
 const NO_EXEC: ExecForm = { scripts: [], command: '' }
@@ -89,6 +90,7 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   box: {},
   session: null,
   check: null,
+  memory: false,
 })
 // The name of one that the human gave none: when it runs, and in what. Its own text alone, so that formOf knows it again.
 const NAME_MAX = 100
@@ -131,6 +133,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     ...((x.kind === 'run' || x.kind === 'chat') && { box: { to: x.host, sandbox: x.sandbox } }),
     ...(x.kind === 'ticket' && { title: x.title, text: x.body }),
     check: a.check ? execForm(a.check) : null,
+    memory: !!a.memory,
   }
 }
 export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) => !!fixedPlace(f.source, f.act)
@@ -220,6 +223,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         ? f.repos.map((origin) => ({ kind: 'repo', origin }))
         : [place === 'folder' ? { kind: 'folder', path: f.folder.trim() } : { kind: 'own' }],
     ...(check && { check }),
+    ...(f.act === 'chat' && f.memory && { memory: true }),
     action:
       f.act === 'chat'
         ? {

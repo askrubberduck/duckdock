@@ -273,6 +273,13 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - Automations are in the kit library. Each host gets only those that name it, and a machine is named by its lasting id.
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
+- An automation can have a memory: notes that its chats read and write. No other automation, chat or host reads them.
+  An agent saves decisions and facts, and only you write a standing order. A note gives no right.
+- A chat that an issue, a PR or a release started only reads the memory.
+- `chat_find` searches the chats of the same automation that had its memory, and no other chat. A known secret goes out
+  of a note and of a found message.
+- Known limit: an agent can read a false statement on a page and save it as a fact or as
+  a decision. Later chats read it as data, with its date, and you can delete it.
 - A repository runs only its own run scripts, under the approval of its settings file. A command of yours runs in a
   folder that you named, or in a folder that hostd keeps for the automation.
 - You can put a command of an automation in a container, with its check: on another host, in a sandbox, or both. It gets a

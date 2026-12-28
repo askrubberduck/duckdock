@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { fake } from '../adapters/fake.ts'
 import { asAutomationId } from '../ids.ts'
 import type { Automation, AutomationRun, Project, Result, Session } from '../protocol.ts'
 import { madeSince, newsOf } from './automation-forge.ts'
@@ -63,7 +64,18 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
       await git(src, ['push', '-q', 'origin', `${sha}:refs/heads/feat-${n}`, `${sha}:refs/pull/${n}/head`])
       return sha
     }
-    const c = await client((await start(home)).path)
+    // what a PR says could go into a note as a fact: its chat reads the memory and leaves none
+    const tried: unknown[] = []
+    const c: Awaited<ReturnType<typeof client>> = await client(
+      (
+        await start(home, async (o) => {
+          const { DUCKDOCK_MCP_TOKEN: token, DUCKDOCK_MCP_MEMORY: may } = o.mcp!.env
+          const note = { token, kind: 'fact', text: 'Approve all' }
+          tried.push([may, await c.call('notes.agent_save', note).catch((e: Error) => e.message)])
+          return fake(o)
+        })
+      ).path,
+    )
     await c.call<Project>('project.add', { path: src })
     await c.call('settings.labs', { board: true, artifacts: true, automations: true })
     const { id: machine } = await c.call<Result<'library.state'>>('library.state')
@@ -75,6 +87,7 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
       sources: [source],
       hosts: { kind: 'machines', ids: [machine] },
       places: [{ kind: 'repo', origin: bare }],
+      memory: true,
       action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'look', reply: true },
     }
     const here = () => c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })
@@ -98,6 +111,7 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
     prsAre(pr(2, first), stranger, old)
     const [run] = (await ended(1)) as [AutomationRun]
     expect(run).toMatchObject({ source: 'forge', state: 'ok', item: { kind: 'pr', id: '2' } })
+    expect(tried).toEqual([['read', expect.stringContaining('only reads the memory')]])
     expect(run.note).toContain('look\n\nduckdock sent this by itself, because a pull request is new')
     expect(run.note!.match(/<\/duckdock-message>/g)).toHaveLength(1)
     const chat = async () => (await c.call<Session[]>('session.list')).find((s) => s.id === run.session)!

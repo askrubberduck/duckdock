@@ -16,7 +16,7 @@ import {
   type WorkspaceId,
   titleOf,
 } from '../protocol.ts'
-import { newSessionId } from './db.ts'
+import { type ChatMemory, newSessionId } from './db.ts'
 import type { checkFiles } from './files.ts'
 import type { checkImages } from './images.ts'
 import type { createAsks } from './sessions-asks.ts'
@@ -113,6 +113,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         factoryKey?: string
         reviewer?: boolean
         automation?: boolean
+        memory?: ChatMemory
         startedBy?: SessionId
         reviewOf?: SessionId
         itemReviewOf?: SessionId
@@ -156,6 +157,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),
         ...(link?.automation && { automation: true }),
+        ...(link?.memory && { memory: link.memory }),
 
         ...(link?.startedBy && { startedBy: link.startedBy }),
         ...(link?.reviewOf && { reviewOf: link.reviewOf }),

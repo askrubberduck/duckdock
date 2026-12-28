@@ -131,11 +131,13 @@ export const automation = z
       places: z.array(place).min(1).max(50),
       check: exec.optional(), // before the action: exit 0 goes on, 75 (EX_TEMPFAIL) says there is no work
       action,
+      memory: bool.optional(), // its chats keep notes between runs (hostd/notes-agent.ts)
       draft: sessionId.optional(), // the chat whose agent proposes it: no host gets it till the human puts it without
     },
     TABLE,
   )
   .refine((a) => !a.draft || !a.on, { error: 'a draft, which is off' })
+  .refine((a) => !a.memory || a.action.kind === 'chat', { error: 'a memory for an automation that starts a chat' })
   .refine(
     (a) => {
       const execs = [a.check, a.action.kind === 'run' ? a.action.exec : undefined].filter((x) => !!x)
