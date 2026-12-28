@@ -726,6 +726,13 @@ export async function startServer(
       ask: line.lineAsk,
       act: line.chat_do,
     },
+    cards: {
+      projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
+      rev: () => line!.rev(),
+      items: (project) => line!.list({ project }).items,
+      act: line.act,
+      tell: line.foreman_ask,
+    },
     machine: () => library.state().id,
     broadcast,
     async fileTicket(project, title, body) {
@@ -756,6 +763,7 @@ export async function startServer(
   const look = createNotesLook({ db, notes, sessions, settings, remembers, asked: auto.asked })
   life.add(look.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
+  life.every(limits.botCardsTickMs, auto.talk.tick, { unref: true, name: 'timer bot cards' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what

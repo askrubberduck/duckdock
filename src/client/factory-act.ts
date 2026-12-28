@@ -1,6 +1,5 @@
 import { t } from '../i18n/index.ts'
 import {
-  adviceFor,
   type FactoryAct,
   type FactoryCause,
   type FactoryOffer,
@@ -10,10 +9,10 @@ import {
   type Params,
   type ProjectId,
   type Session,
-  waitIdOf,
 } from '../protocol.ts'
 import { readFactory } from './factory-reads.ts'
-import { whyLine } from './lane.ts'
+import { actParams, askParams, whyLine } from './factory-words.ts'
+import type { Told } from './foreman.ts'
 import type { Client } from './types.ts'
 
 // The human's act on an item, at: the item, or its builder chat's question, as the screen shows it. Pass the one it
@@ -26,21 +25,15 @@ export function doAct(
   act: FactoryAct,
   draft?: string,
 ) {
-  const wait = draft ?? ('waits' in at ? waitIdOf(at, act.do) : at.id)
-  const advice = 'waits' in at ? adviceFor(at, act.do) : undefined
-  return orStale(
-    call,
-    host,
-    at,
-    call(host, 'factory.act', {
-      project: at.project,
-      key: at.key,
-      ...(wait !== undefined && { wait }),
-      ...(advice !== undefined && { advice }),
-      act,
-    }),
-  )
+  const p = 'waits' in at ? actParams(at, act) : { project: at.project, key: at.key, wait: at.id, act }
+  return orStale(call, host, at, call(host, 'factory.act', { ...p, ...(draft !== undefined && { wait: draft }) }))
 }
+// The human's word to the foreman, on the stop that the item was drawn with.
+export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string, pick?: number) =>
+  orStale(call, host, i, call(host, 'factory.foreman_ask', askParams(i, text, pick)))
+// What a button of the question sends.
+export const sendTold = (call: Client['call'], host: string, i: FactoryItem, x: Told) =>
+  x.do === 'tell' ? askForeman(call, host, i, x.text, x.pick) : doAct(call, host, i, x)
 // A call on what the screen drew: refused as stale, the line is read again and the human told so.
 export const orStale = <T>(
   call: Client['call'],

@@ -352,6 +352,11 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
+  - With the switch "The foreman's questions", the bot sends you what the factory line waits for, to its own channel with
+    you alone. A bot from before stays without it. It needs the approvals from the messenger. A button is for that one question as
+    you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
+    them. To accept work over its review, to
+    skip a step, to merge, to release and to remove a task you go to duckdock.
   - Only you connect, link or remove a bot. An agent and a paired device cannot.
   - The tokens are in a file of the host with mode 0600. Agents, kits, the archive and other hosts do not get them.
   - The bot sends to the messenger the agent's answers, its questions and what it asks to do, with known secrets

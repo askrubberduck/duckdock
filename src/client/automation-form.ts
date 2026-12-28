@@ -1,4 +1,3 @@
-// The automation's form: its fields, the automation that they make, the sentence under them, and the templates.
 import { builtIn, isAgent, traitsOf } from '../agents.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import { asAutomationId } from '../ids.ts'
@@ -24,6 +23,8 @@ import { autoLine, placesText, type Repo } from './automations.ts'
 import { type BoxPick, boxPickName } from './box.ts'
 import { AGENT_NAME } from './look.ts'
 import { type Slot, slotOf } from './models.ts'
+// The automation's form: its fields, the automation that they make, the sentence under them, and the templates.
+import { labOn } from './scope.ts'
 
 // The form: every field of each action, so that a switch between them loses nothing.
 export const SOURCES = ['schedule', 'forge', 'bot', 'duckdock'] as const satisfies readonly AutomationSource['kind'][]
@@ -42,6 +43,7 @@ export type AutoForm = {
   label: string | null
   bot: BotKind // a messenger's, with approve
   approve: boolean
+  foreman: boolean // with approve: the factory's questions too
   hosts: Automation['hosts']
   place: AutomationPlace['kind']
   repos: string[] // origins
@@ -77,6 +79,7 @@ export const blankForm = (slot: Slot, host?: MachineId): AutoForm => ({
   label: null,
   bot: 'slack',
   approve: true,
+  foreman: labOn('factory'),
   hosts: { kind: 'machines', ids: host ? [host] : [] },
   place: 'repo',
   repos: [],
@@ -117,7 +120,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       branch: s.branch ?? null,
       label: s.label ?? null,
     }),
-    ...(s?.kind === 'bot' && { source: s.kind, bot: s.bot, approve: s.approve }),
+    ...(s?.kind === 'bot' && { source: s.kind, bot: s.bot, approve: s.approve, foreman: !!s.foreman }),
     hosts: a.hosts,
     place: places[0]!.kind,
     repos: places.flatMap((p) => (p.kind === 'repo' ? [p.origin] : [])),
@@ -189,7 +192,7 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
         : f.source === 'forge'
           ? gitSource(f)
           : f.source === 'bot'
-            ? { kind: 'bot', bot: f.bot, approve: f.approve }
+            ? { kind: 'bot', bot: f.bot, approve: f.approve, ...(f.approve && f.foreman && { foreman: true }) }
             : { kind: 'duckdock', event: f.event }
   const place = placeOf(f)
   const exec = (x: ExecForm): AutomationExec | null =>

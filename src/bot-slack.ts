@@ -252,7 +252,7 @@ export function slackBot(bot: string, app: string): BotPort {
     },
     send: ({ channel, thread }, m) =>
       write(m, async (content) => {
-        const args = { channel, thread_ts: thread, unfurl_links: 'false', unfurl_media: 'false' }
+        const args = { channel, ...(thread && { thread_ts: thread }), unfurl_links: 'false', unfurl_media: 'false' }
         return (await call('chat.postMessage', slackSent, { ...args, ...content })).ts
       }),
     edit: ({ channel }, ts, m) =>

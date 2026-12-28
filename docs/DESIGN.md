@@ -1063,7 +1063,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
     scripts. If the automation has several hosts, the menu's first row is "its own host". A muted line under it says what
     the choice costs. The switch "Remember past runs" is on for a new automation. Without the lab `boxes`, a command's menu has the sandbox alone, and a new chat has no chip.
   - A bot's automation has no `Seg` and no More: it starts a chat. The task box takes instructions and can stay empty.
-    Under it is the switch "Approvals from the messenger", on by default, with what it means.
+    Under it is the switch "Approvals from the messenger", on by default, with what it means. With the factory on, the
+    switch "The foreman's questions" follows: on for a new bot, disabled without the approvals.
   - The foot (`.au-foot`) sticks to the dialog's bottom. It says what will happen, or which field is empty, beside the
     buttons.
 - Bots (`bots.tsx`): a section in Settings › Automations, one row a bot: whose it is and where, its `.dot` with the
@@ -1073,6 +1074,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - In the messenger, the words of a helper's card begin with its name: "Editor works", "Editor: done in 2 min". The
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time. A helper's page names the messenger of its lasting chat.
+- The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
+  duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
+  a new card in the thread of the first one. The old one loses its buttons.
 - A bot's automation has no Run now. Its line says the health of the bot. What the bot lacks is a `.au-notice.err`. A run
   whose messages the messenger did not take is Not delivered, in `--warn`.
 - Rail: one row after Factory, with no list under it. Its end is a `.badge-need` with how many need the human. If none

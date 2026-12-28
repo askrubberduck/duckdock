@@ -273,6 +273,7 @@ export function howText({ action: x, check, sources }: Pick<Automation, 'action'
           x.plan && t('chat.planMode'),
           x.reply && t('auto.replies'),
           botOf({ sources })?.approve && t('auto.approves'),
+          botOf({ sources })?.foreman && t('auto.cards'),
         ]
       : []
   return [...does, box && `${t('box.on')} ${box}`, check && t('auto.checkBy', { what: execText(check) })]

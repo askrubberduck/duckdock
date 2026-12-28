@@ -12,13 +12,13 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { answerOffer, enqueueAll, doAct } from '../client/factory-act.ts'
+import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import { didsOf } from '../client/foreman-did.ts'
-import { askForeman, foremanOf, sendTold } from '../client/foreman.ts'
+import { foremanOf } from '../client/foreman.ts'
 import { heldBy } from '../client/held-by.ts'
 import {
   actsFor,

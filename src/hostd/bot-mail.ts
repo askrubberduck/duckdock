@@ -192,7 +192,7 @@ export function createBotMail(o: {
     const threads = db
       .query<{ thread: string }, Bind>(
         `SELECT place ->> 'thread' AS thread FROM bot_out
-         WHERE kind = ? AND place ->> 'channel' = ? AND at > ?
+         WHERE kind = ? AND place ->> 'channel' = ? AND place ->> 'thread' <> '' AND at > ?
          GROUP BY thread ORDER BY MAX(at) DESC LIMIT ${THREADS}`,
       )
       .all(kind, r.dm, since)
@@ -298,6 +298,9 @@ export function createBotMail(o: {
         .run(message, error, r.dirty, r.seq)
     const went = (message: string) => {
       settle(message, null)
+      // a message that no one's began a dialog of its own
+      if (!place.thread)
+        db.query('UPDATE bot_out SET place = ? WHERE seq = ?').run(JSON.stringify({ ...place, thread: message }), r.seq)
       if (r.error) o.changed() // unsent no more
     }
     try {
@@ -402,6 +405,11 @@ export function createBotMail(o: {
       !!db
         .query('SELECT 1 FROM bot_out WHERE kind = ? AND place = ? AND error NOT NULL LIMIT 1')
         .get(kind, JSON.stringify(place)),
+    // Where a message goes that answers none: the bot's own channel with the human. Its thread is that message.
+    home(kind: BotKind): Place | null {
+      const r = rowOf(kind)
+      return r?.account && r.dm ? { channel: r.dm, thread: '', by: kind === 'slack' ? 'write' : 'reply' } : null
+    },
     placeOf(kind: BotKind, key: string) {
       const r = db.query<{ place: string }, Bind>('SELECT place FROM bot_out WHERE kind = ? AND key = ?').get(kind, key)
       return r && (JSON.parse(r.place) as Place)

@@ -14,6 +14,16 @@ const FORMS: Record<Lang, Intl.LDMLPluralRule[]> = { en: ['one', 'other'], ru: [
 let lang: Lang = 'en'
 export const setLang = (l: Lang) => void (lang = l)
 export const locale = () => lang // BCP 47 tag for Intl
+// f in another language than the UI's: hostd's words for one messenger. f is synchronous.
+export function inLang<T>(l: Lang, f: () => T): T {
+  const was = lang
+  lang = l
+  try {
+    return f()
+  } finally {
+    lang = was
+  }
+}
 // "ru", "ru-RU", "ru_RU.UTF-8" → ru; anything else (or nothing) → en.
 export const langOf = (tag?: string | null): Lang => (tag?.toLowerCase().startsWith('ru') ? 'ru' : 'en')
 

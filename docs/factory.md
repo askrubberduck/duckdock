@@ -103,6 +103,9 @@ The foreman also proposes by itself, three times a day at most:
 Nothing changes before your yes. A new proposal needs new messages or stops: those of an earlier one do
 not count again. `foreman.model = false` stops all of it.
 
+The foreman can bring its questions to your messenger. Turn on **The foreman's questions** in the bot's automation. You answer
+with a button or in your own words.
+
 You can talk with the foreman about the whole line, under its questions. It sees the tasks, the queue, what landed, the
 money and its own notes. It has no tools, so it answers from these alone.
 
