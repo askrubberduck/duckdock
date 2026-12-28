@@ -44,6 +44,7 @@ import {
   queueHolds,
   type SessionId,
   type WorkspaceId,
+  type HelperId,
 } from '../../protocol.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../attach.tsx'
@@ -103,6 +104,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     perm: '' | PermissionMode
     box: BoxPick | null // a new chat's; null: its host's default, which hostd gives it
     plan: PlanPick
+    helper?: HelperId // a new chat works in its name
     place: Placed // the New workspace screen's (no workspace row)
     setPlace: Dispatch<SetStateAction<Placed>>
   }
@@ -515,6 +517,7 @@ export function chatActs(deps: ChatDeps) {
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
+        ...(deps.helper && { helper: deps.helper }),
         ...(m.model && { model: m.model }),
         ...(m.effort && { effort: m.effort }),
         ...(fast && { fast: true }),

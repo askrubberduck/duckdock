@@ -1,4 +1,5 @@
 import { autoActs, useAutomations as useAutoList, useAutoRuns } from '../../client/automation-reads.ts'
+import { actsAs, helperAt, type HelperRow } from '../../client/helpers.ts'
 import { automationOwner, useNotes } from '../../client/notes.ts'
 import type { Client } from '../../client/types.ts'
 import type { Pop } from '../items/pop.ts'
@@ -17,5 +18,7 @@ export function useAutomations(client: Client, pop: Pop | null) {
       row ? automationOwner(row.a.id) : undefined,
       `${runs[0]?.id}/${runs[0]?.state}`,
     )
-  return { list, runs, acts: autoActs(client.call), ...(remembers && host && { memory: { host, notes } }) }
+  // the name of the helper that it works for
+  const helper = (rows: readonly HelperRow[]) => (row ? helperAt(rows, host, actsAs(row.a))?.x.name : undefined)
+  return { helper, list, runs, acts: autoActs(client.call), ...(remembers && host && { memory: { host, notes } }) }
 }

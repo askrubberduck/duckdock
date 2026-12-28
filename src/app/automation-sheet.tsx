@@ -25,6 +25,7 @@ import {
   there,
 } from '../client/automations.ts'
 import { autoBot, healthText } from '../client/bots.ts'
+import { actsAs, helperAt, useHelpers } from '../client/helpers.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { automationOwner, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
@@ -108,7 +109,9 @@ export function AutomationSheet({
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
     bot = autoBot(a, row.hosts[0], autos.bots),
     next = bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
-    how = howText(a)
+    by = actsAs(a),
+    helper = helperAt(useHelpers(client.call, !!by).rows, row.hosts[0], by),
+    how = howText(a, helper?.x.name)
   return (
     <article className="au-sheet">
       <button
@@ -214,7 +217,7 @@ export function AutomationSheet({
         {taskText(a) && <div className={`au-task-text${a.action.kind === 'run' ? ' mono' : ''}`}>{taskText(a)}</div>}
         {how && <p className="xs muted au-how">{how}</p>}
       </section>
-      {!a.draft && a.action.kind === 'chat' && (
+      {!a.draft && a.action.kind === 'chat' && !by && (
         <Memory
           client={client}
           autos={autos}

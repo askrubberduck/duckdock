@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { asAutomationId, asGroupId, asMachineId, asSessionId } from '../ids.ts'
+import { asAutomationId, asGroupId, asHelperId, asMachineId, asSessionId } from '../ids.ts'
 import { automation as schema } from '../params-automation-schema.ts'
-import type { Automation, AutomationRun, RunState } from '../protocol.ts'
+import type { AgentId, Automation, AutomationRun, RunState } from '../protocol.ts'
 import { automationOf, autoName, formOf } from './automation-form.ts'
 import { autoActs } from './automation-reads.ts'
 import { cronOf, whenOf } from './automation-when.ts'
@@ -49,6 +49,7 @@ test('the form gives back every kind of automation whole', () => {
     base({ places: [{ kind: 'folder', path: '~/x' }], check: { scripts: ['a'] } }),
     base({ hosts: one, places: [{ kind: 'own' }], action: { kind: 'send', session: chat, text: 't' } }),
     base({ hosts: one, action: { kind: 'ticket', title: 't', body: '' } }),
+    base({ hosts: one, action: { ...prompt, helper: asHelperId(crypto.randomUUID()) } }),
     base({ sources: [{ kind: 'schedule', cron: '*/45 * * * *', tz: 'UTC' }] }),
     base({ sources: [{ kind: 'duckdock', event: 'script-failed' }] }),
     base({ name: autoName(base({})) }),
@@ -56,6 +57,10 @@ test('the form gives back every kind of automation whole', () => {
   const back = all.map((a) => automationOf(formOf(a, { agent: 'claude', model: '' }), a))
   expect(back).toEqual(all)
   expect(back.every((a) => schema.safeParse(a).success)).toBe(true)
+  // a helper over ACP: hostd takes the agent from it, and the form must not fail on it
+  const named = all.find((a) => a.action.kind === 'chat' && a.action.helper)!,
+    acp = { ...formOf(named, { agent: 'claude', model: '' }), slot: { agent: 'acp:x' as AgentId, model: 'm' } }
+  expect(automationOf(acp)).toMatchObject({ action: { agent: 'claude', helper: acp.helper } })
   // a name that the human gave none follows the edit
   const own = formOf(all.at(-1)!, { agent: 'claude', model: '' })
   expect(automationOf({ ...own, repos: ['git@github.com:me/app.git'] })).toMatchObject({

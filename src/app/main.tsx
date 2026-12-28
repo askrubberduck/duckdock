@@ -15,6 +15,7 @@ import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel } from '../client/layout.ts'
+import { slotOf } from '../client/models.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { portUrl } from '../client/ports.ts'
@@ -25,7 +26,14 @@ import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/ticket-links.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
+import {
+  type Helper,
+  type HelperId,
+  type PermissionMode,
+  type Project,
+  type ProjectId,
+  type ProjectLayout,
+} from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
@@ -161,6 +169,9 @@ function App({ client }: { client: WsClient }) {
   const [box, setBox] = useState<BoxPick | null>(null)
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
+  const [helper, putHelper] = useState<HelperId>()
+  // its model and permission come with it; the human may change them for this chat
+  const setHelper = (x?: Helper) => (putHelper(x?.id), setSel(x ? slotOf(x) : null), setPerm(x?.permission ?? ''))
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
   const [place, setPlace] = useState<Placed>(FOLDER)
   const [preset, setPreset] = useState<Ticket | null>(null)
@@ -241,6 +252,8 @@ function App({ client }: { client: WsClient }) {
     setPlan,
     sel,
     setSel,
+    helper,
+    setHelper,
     place,
     setPlace,
     preset,
@@ -709,6 +722,7 @@ function App({ client }: { client: WsClient }) {
     work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
     report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
     accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
+    helpers: { on: screen?.k === 'helpers', open: () => setScreen({ k: 'helpers' }) },
     automations: autoLab
       ? {
           rows: autos.rows,
@@ -1081,6 +1095,7 @@ function App({ client }: { client: WsClient }) {
   const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
   const boardsModel: BoardsModel = { client, autos, screen, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
+    startAs: (host, p, x) => void newChatIn(host, p, () => setHelper(x)),
     setScreen,
     setFacN,
     setCtx,

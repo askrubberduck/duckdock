@@ -42,6 +42,7 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
 const LETTERS = new Set([
   'archive',
   'automations',
+  'helpers',
   'groups',
   'kits',
   'env',

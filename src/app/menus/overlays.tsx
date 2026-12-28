@@ -11,7 +11,7 @@ import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Workspace, ProjectId, PullRequest } from '../../protocol.ts'
+import type { Helper, Project, Workspace, ProjectId, PullRequest } from '../../protocol.ts'
 import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -24,6 +24,7 @@ import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import type { Confirm } from '../changes.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
+import { HelpersPage } from '../helpers.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { ImportModal } from '../import-modal.tsx'
 import type { FileMenus } from '../items/files.tsx'
@@ -69,6 +70,7 @@ export type BoardsActions = {
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
   newWsIn: WorkspaceActs['newWsIn']
+  startAs: (host: string, p: Project, x: Helper) => void // a new chat in the helper's name
   facSetUp: (host: string, id?: string) => void
   projectSettings: (host: string, id: ProjectId, sec?: string) => void
   settings: OpenSettings
@@ -129,6 +131,7 @@ export const boards = (
     pickChat,
     archiveWs,
     newWsIn,
+    startAs,
     facSetUp,
     projectSettings,
     settings,
@@ -250,6 +253,26 @@ export const boards = (
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
           confirm={confirm}
           login={login}
+        />
+      </Boundary>
+    )}
+    {screen?.k === 'helpers' && (
+      <Boundary
+        key="helpers"
+        className="work"
+        close={() => setScreen(null)}
+      >
+        <HelpersPage
+          client={client}
+          autos={autos.rows}
+          id={screen.id}
+          setId={(id) => setScreen({ k: 'helpers', ...(id && { id }) })}
+          close={() => setScreen(null)}
+          nav={nav}
+          openChat={(h, s) => (setScreen(null), pickChat(h, s))}
+          openAuto={(id) => setScreen({ k: 'automations', id })}
+          startChat={(h, p, x) => (setScreen(null), startAs(h, p, x))}
+          confirm={confirm}
         />
       </Boundary>
     )}

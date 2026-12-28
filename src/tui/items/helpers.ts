@@ -1,0 +1,232 @@
+import type { AutoRow } from '../../client/automations.ts'
+import {
+  autosOf,
+  blankHelper,
+  chatsOf,
+  helperEnd,
+  type HelperForm,
+  helperForm,
+  helperFrom,
+  helperLack,
+  helperLine,
+  type HelperRow,
+  type Helpers,
+  helperTask,
+  nameTaken,
+  projectsOf,
+  removeText,
+  spent,
+  spentText,
+} from '../../client/helpers.ts'
+import { dayText } from '../../client/look.ts'
+import type { Slot } from '../../client/models.ts'
+import type { Notes } from '../../client/notes.ts'
+import { type Key, key, lastActive } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import { type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
+import { C } from '../views.tsx'
+import { addNote, noteList } from './notes.ts'
+import { closeBoth, heading, type Item, note, type Run, type SetPop } from './pop.ts'
+import { line } from './usage.ts'
+
+type HelperModel = {
+  list: Helpers
+  open?: HelperId // the one shown; none: the list
+  row?: HelperRow // it, while it is there
+  autos: readonly AutoRow[] | null
+  notes: Notes // of the one shown
+  slot: () => Slot // a new one's model
+  wide: number // a wrapped text's width
+}
+type HelperActions = {
+  start: (r: HelperRow, p: Project) => unknown // the new-chat form in its name
+  put: (host: string, x: Helper) => Promise<unknown>
+  remove: (host: string, id: HelperId) => Promise<unknown>
+  openChat: (k: Key) => unknown
+  clock: () => number
+  run: Run
+  setPop: SetPop
+}
+
+// /helpers: the list, enter opens one; then its facts, its instruction, its notes with keys of their own (noteList) and
+// where it works. c: a chat in its name; n: a new one; e: change it; d: delete (y). Its projects and its model are the
+// app's to pick: one made here works in every project.
+export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
+  const { rows, loading, off, hosts } = m.list,
+    text = (s: string, fg?: string) =>
+      Bun.wrapAnsi(s, m.wide, { hard: true, trim: false })
+        .split('\n')
+        .map((x) => line(x, fg))
+  if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t(loading ? 'common.loading' : 'helper.none'))]
+  const away = off.flatMap((host) => text(t('helper.away', { host }), C.dim)),
+    make: Item['keys'] = hosts[0] ? { n: () => create(hosts[0]!, m, a) } : {}
+  if (!rows.length)
+    return [...(loading ? [note(t('common.loading'))] : text(t('tui.helper.none'))), ...away].map((x) => ({
+      ...x,
+      keys: make,
+    }))
+  return [
+    ...rows.map((r): Item => {
+      const end = helperEnd(r)
+      return {
+        id: r.x.id,
+        left: r.x.name,
+        right: '',
+        lines: [
+          [[r.x.name, C.text], ...(end ? [[`  ${end}`, spent(r) ? C.warn : C.dim] as [string, string]] : [])],
+          [[`  ${helperTask(r.x)}`, C.dim]],
+        ],
+        keys: { ...make, ...keysOf(r, m, a, false) },
+        run: () =>
+          a.setPop({ k: 'menu', kind: 'helpers', host: r.host, helper: r.x.id, title: r.x.name, q: '', idx: 0 }),
+      }
+    }),
+    ...away,
+  ]
+}
+
+const numbered = (xs: readonly { label: string; act: () => unknown }[]) => ({
+  hint: xs.map((x, i) => `${i + 1} ${x.label}`).join(' · '),
+  opts: Object.fromEntries(xs.map((x, i) => [String(i + 1), x.act])),
+})
+function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean): Item['keys'] {
+  const all = projectsOf(r),
+    projects = all.slice(0, 9), // a key each
+    up = m.list.hosts.includes(r.host)
+  if (!up) return {}
+  return {
+    ...(projects.length
+      && !spent(r) && {
+        c: () =>
+          projects.length === 1
+            ? a.start(r, projects[0]!)
+            : a.setPop((p) => ({
+                k: 'choose',
+                text: t('newChat.where'),
+                at: a.clock(),
+                ...(all.length > projects.length && { note: t('tui.helper.more') }),
+                ...numbered(projects.map((x) => ({ label: x.name, act: () => a.start(r, x) }))),
+                up: p ?? undefined,
+              })),
+      }),
+    ...(shown && { e: () => change(r, m, a) }),
+    d: () =>
+      a.setPop((p) => ({
+        k: 'choose',
+        text: removeText(r, m.autos),
+        at: a.clock(),
+        opts: {
+          y: () =>
+            a.remove(r.host, r.x.id).then(() =>
+              a.setPop({
+                ...{ k: 'choose', text: t('helper.removed', { name: r.x.name }), at: a.clock() },
+                hint: `u ${t('notes.restore')}`,
+                opts: { u: () => a.put(r.host, r.x) },
+                up: (shown ? p?.up : p) ?? undefined,
+              }),
+            ),
+        },
+        up: p ?? undefined,
+      })),
+  }
+}
+
+// A field of the form, typed in a popup: what the form makes of it is saved at once.
+function type(
+  a: HelperActions,
+  o: { text: string; q: string; note?: string; to: (v: string) => Promise<unknown>; stay?: true },
+) {
+  a.setPop((p) => ({
+    ...{ k: 'rename', text: o.text, q: o.q, up: p ?? undefined },
+    ...(o.note && { note: o.note }),
+    save: async (v) => {
+      await o.to(v)
+      if (!o.stay) a.setPop(closeBoth)
+    },
+  }))
+}
+const whole = (m: HelperModel, f: HelperForm, was?: Helper): Helper => {
+  if (nameTaken(m.list.rows, f)) throw new Error(t('helper.f.taken', { name: f.name.trim() }))
+  const x = helperFrom(f, was)
+  if (!x) throw new Error(helperLack(f))
+  return x
+}
+// Its name, then what it does.
+function create(host: string, m: HelperModel, a: HelperActions) {
+  const f = blankHelper(host, m.slot())
+  type(a, {
+    ...{ text: `${t('helper.new')}: ${t('helper.f.name')}`, q: '', stay: true },
+    to: async (name) => {
+      if (!name.trim()) throw new Error(t('auto.f.lacks', { what: t('helper.f.name') }))
+      if (nameTaken(m.list.rows, { ...f, name })) throw new Error(t('helper.f.taken', { name: name.trim() }))
+      a.setPop({
+        ...{ k: 'rename', text: `${name.trim()}: ${t('helper.what')}`, q: '', note: t('tui.helper.new') },
+        save: (prompt) =>
+          a
+            .put(host, whole(m, { ...f, name, prompt }))
+            .then(() =>
+              a.setPop({ k: 'menu', kind: 'helpers', host, helper: f.id, title: name.trim(), q: '', idx: 0 }),
+            ),
+      })
+    },
+  })
+}
+function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
+  const f = helperForm({ host, x, today: 0 }),
+    lines = x.prompt.includes('\n'), // this field has one line: it would lose the others
+    put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }, x))
+  const field = (k: 'name' | 'prompt' | 'max', label: string, hint?: string) => {
+    const q = f[k].replace(/\s+/g, ' ') // one line: saved as it is, it would lose the instruction's lines
+    return {
+      label,
+      act: () => type(a, { text: label, q, note: hint, to: async (v) => void (v !== q && (await put({ [k]: v }))) }),
+    }
+  }
+  a.setPop((p) => ({
+    k: 'choose',
+    text: `${t('helper.edit')}. ${t(lines ? 'tui.helper.appLines' : 'tui.helper.app')}`,
+    at: a.clock(),
+    ...numbered([
+      field('name', t('helper.f.name')),
+      ...(lines ? [] : [field('prompt', t('helper.what'))]),
+      field('max', t('helper.f.max'), t('helper.f.maxNote')),
+      {
+        label: t('common.permission'),
+        act: () =>
+          a.setPop({
+            ...{ k: 'choose', text: t(`helper.perm.${x.permission}`), at: a.clock(), up: p ?? undefined },
+            ...numbered(PERMISSIONS.map((k) => ({ label: t(`perm.${k}`), act: () => put({ permission: k }) }))),
+          }),
+      },
+    ]),
+    up: p ?? undefined,
+  }))
+}
+
+function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string, fg?: string) => Item[]): Item[] {
+  const { host, x } = r,
+    chats = chatsOf(r),
+    own = autosOf(m.autos, x.id),
+    names = projectsOf(r)
+  const out: Item[] = [
+    ...text(helperLine(r), C.dim),
+    ...(x.projects?.length === 0 ? text(t('helper.nowhere'), C.warn) : spent(r) ? text(spentText(r), C.warn) : []),
+    heading(t('helper.what')),
+    ...text(x.prompt),
+    ...noteList({ title: t('notes.title'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
+    heading(t('helper.works')),
+    ...chats.map((s): Item => ({
+      left: s.title || s.id,
+      right: [names.find((p) => p.id === s.workspace.projectId)?.name, dayText(lastActive(host, s))]
+        .filter(Boolean)
+        .join(' · '),
+      keep: true,
+      run: () => a.openChat(key(host, s.id)),
+    })),
+    ...own.map(({ a: y }): Item => ({ left: y.name, right: t('helper.auto') })),
+    ...(chats.length + own.length ? [] : text(t('helper.worksNone'), C.dim)),
+    ...text(t('tui.helper.foot'), C.dim),
+  ]
+  const keys = { ...keysOf(r, m, a, true), ...(m.notes.v && { a: () => addNote(m.notes, a) }) }
+  return out.map((y) => (y.head ? y : { ...y, keys: { ...keys, ...y.keys } }))
+}

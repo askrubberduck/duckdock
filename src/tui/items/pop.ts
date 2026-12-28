@@ -17,6 +17,7 @@ import {
   type Result,
   type WorkspaceId,
   type WaitOf,
+  type HelperId,
 } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 import { C } from '../views.tsx'
@@ -126,6 +127,7 @@ export type Pop = { up?: Pop } & (
         | 'devicesPick' // /devices' places, or one device's acts
         | 'archive'
         | 'automations'
+        | 'helpers'
         | 'groups'
         | 'kits'
         | 'kitEdit'
@@ -181,6 +183,7 @@ export type Pop = { up?: Pop } & (
       group?: GroupId // /groups: the open group (its folders); folder: the open folder of it
       folder?: string
       auto?: AutomationId // /automations: the one shown
+      helper?: HelperId // /helpers: the one shown, on host
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

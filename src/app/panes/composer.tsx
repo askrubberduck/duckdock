@@ -16,7 +16,15 @@ import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { isAcpId, midTurn, type AgentId, type PermissionMode, type Project } from '../../protocol.ts'
+import {
+  isAcpId,
+  midTurn,
+  type AgentId,
+  type Helper,
+  type HelperId,
+  type PermissionMode,
+  type Project,
+} from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import { loginTip } from '../agents-hosts.tsx'
@@ -26,6 +34,7 @@ import { QueueStrip } from '../chat-queue.tsx'
 import { PlanBlock } from '../chat-rows.tsx'
 import { ChildrenChip, type ChildActs } from '../children.tsx'
 import { DraftComposer } from '../composer.tsx'
+import { HelperLabel, HelperPick } from '../helpers.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
@@ -55,6 +64,7 @@ export type ComposerPaneModel = {
   phone: boolean
   perm: '' | PermissionMode
   box: BoxPick // a new chat's
+  helper: HelperId | undefined // and its helper
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
@@ -92,6 +102,7 @@ export type ComposerPaneActions = {
   setDialog: SetDialog
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
   setBox: (p: BoxPick) => void
+  setHelper: (x?: Helper) => void
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
   call: WsClient['call']
@@ -208,10 +219,17 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       }
       chips={
         <>
+          <HelperPick
+            call={call}
+            host={at.host.name}
+            project={at.project.id}
+            value={m.helper}
+            set={a.setHelper}
+          />
           <PermChip
             value={perm}
             set={setPerm}
-            def={defPerm}
+            def={m.helper ? undefined : defPerm} // a helper's own is what hostd falls back to
             reviewer={reviewer}
           />
           <BoxChip
@@ -406,6 +424,13 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           </span>
         ) : (
           <>
+            {cur.session.helper && (
+              <HelperLabel
+                call={call}
+                host={cur.host.name}
+                id={cur.session.helper}
+              />
+            )}
             <ChatPerm
               call={call}
               row={cur}

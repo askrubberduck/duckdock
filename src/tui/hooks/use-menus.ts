@@ -6,6 +6,7 @@ import { journal } from '../../client/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
+import { NEW_BRANCH, SPOT_LABEL } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
 import { prefsRead } from '../../client/scope.ts'
@@ -32,6 +33,7 @@ import { dirItems } from '../items/dirs.ts'
 import { factorySettingsItems, modelPickItems } from '../items/factory-settings.ts'
 import { factoryItems } from '../items/factory.ts'
 import { groupsItems } from '../items/groups.ts'
+import { helpersItems } from '../items/helpers.ts'
 import { kitsItems } from '../items/kits.ts'
 import { labsItems } from '../items/labs.ts'
 import { modelItems } from '../items/models.ts'
@@ -66,6 +68,7 @@ import { type useDevices } from './use-devices.ts'
 import { type useFactorySettings } from './use-factory-settings.ts'
 import { type useFactory } from './use-factory.ts'
 import { type useForm } from './use-form.tsx'
+import { type useHelpers } from './use-helpers.ts'
 import { type useHostInfo } from './use-host-info.ts'
 import { type useHostKeep } from './use-host-keep.ts'
 import { type useKits } from './use-kits.ts'
@@ -85,6 +88,7 @@ export function useMenus(d: {
   addp: ReturnType<typeof useAddProject>
   archiveHub: ReturnType<typeof useArchiveHub>
   automations: ReturnType<typeof useAutomations>
+  helpers: ReturnType<typeof useHelpers>
   board: ReturnType<typeof useBoard>
   box: Box
   changes: ReturnType<typeof useChanges>
@@ -124,6 +128,7 @@ export function useMenus(d: {
     addp,
     archiveHub,
     automations,
+    helpers,
     board,
     box,
     changes,
@@ -551,6 +556,7 @@ export function useMenus(d: {
           hosts: state.hosts,
           open: m.auto,
           runs: automations.runs,
+          helper: automations.helper(helpers.list.rows),
           memory: automations.memory,
           wide: Math.min(cols, 72) - 8,
         },
@@ -559,6 +565,38 @@ export function useMenus(d: {
           turn: automations.acts.turn,
           put: automations.acts.put,
           remove: automations.acts.remove,
+          openChat: (k) => (setPop(null), nav.tabTo(k)),
+          clock: Date.now,
+          run,
+          setPop,
+        },
+      ),
+    helpers: (m) =>
+      helpersItems(
+        {
+          list: helpers.list,
+          open: m.helper,
+          row: helpers.row,
+          autos: helpers.autos,
+          notes: helpers.notes,
+          slot: () => loadout.slots?.[0] ?? { agent: 'claude', model: '' },
+          wide: Math.min(cols, 72) - 8,
+        },
+        {
+          start: ({ host, x }, p) => {
+            const label = t(SPOT_LABEL[p.git ? 'new' : 'folder'])
+            form.openForm(
+              'new',
+              undefined,
+              undefined,
+              { host, project: p.id, at: p.git ? NEW_BRANCH.at : { k: 'folder' }, label: `${p.name}: ${label}` },
+              undefined,
+              undefined,
+              x.name,
+            )
+          },
+          put: helpers.put,
+          remove: helpers.remove,
           openChat: (k) => (setPop(null), nav.tabTo(k)),
           clock: Date.now,
           run,

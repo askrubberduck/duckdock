@@ -1,10 +1,46 @@
 // The mock's helpers on each host, by hostd's rules (hostd/helpers.ts).
+import { asHelperId, asProjectId } from '../../ids.ts'
 import { type Helper, type HelperId, HostError, MAX_HELPERS, type ProjectId } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 
 type HelperHandlers = Pick<Handlers, `helper.${string}` & keyof Handlers>
-export function createHelpers(cx: Deps) {
+type HelperSeed = { host: string; today: number; x: Helper }
+export const EDITOR = asHelperId('5e1f0000-0000-4000-8000-000000000001')
+const one = (host: string, today: number, x: Omit<Helper, 'agent'>): HelperSeed => ({
+  ...{ host, today },
+  x: { agent: 'claude', ...x },
+})
+// The running app's.
+export const seedHelpers = (): HelperSeed[] => [
+  one('local', 1.2, {
+    id: EDITOR,
+    name: 'Editor',
+    prompt:
+      'Write the release notes. Collect the tasks that reached the main branch after the last release. One sentence for each task, without numbers.',
+    projects: [asProjectId('p1')],
+    permission: 'ask',
+    model: 'opus',
+  }),
+  one('local', 0.4, {
+    id: asHelperId('5e1f0000-0000-4000-8000-000000000002'),
+    name: 'Security',
+    prompt: 'Check whether a decision opens access to data or secrets.',
+    permission: 'ask',
+    model: 'sonnet',
+    maxUsd: 2,
+  }),
+  one('local', 1, {
+    id: asHelperId('5e1f0000-0000-4000-8000-000000000003'),
+    name: 'Product',
+    prompt: 'Check whether the task solves the client’s problem. Name what is missing and what can wait.',
+    permission: 'auto',
+    model: 'sonnet',
+    maxUsd: 1,
+  }),
+]
+export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
   const kept = new Map<string, Helper[]>()
+  for (const { host, x } of seed) kept.set(host, [...(kept.get(host) ?? []), x])
   const of = (host: string) => kept.get(host) ?? []
   const project = (host: string, id: ProjectId) => cx.H(host).projects.some((p) => p.id === id)
   // a removed project is left out, as in hostd
@@ -12,7 +48,7 @@ export function createHelpers(cx: Deps) {
     x.projects ? { ...x, projects: x.projects.filter((id) => project(host, id)) } : x
   const handlers: HelperHandlers = {
     'helper.list': (host) => ({
-      today: {},
+      today: Object.fromEntries(seed.flatMap((s) => (s.host === host ? [[s.x.id, s.today]] : []))),
       helpers: of(host)
         .map((x) => read(host, x))
         .toSorted((a, b) => a.name.localeCompare(b.name)),

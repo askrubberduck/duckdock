@@ -25,6 +25,7 @@ import {
   samePlace,
   settled,
 } from '../../protocol.ts'
+import { EDITOR } from './helpers.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { HOUR, mockLimits } from './seed.ts'
 
@@ -111,6 +112,12 @@ export const seedNotes = (): Record<string, Note[]> => {
       n(2, 'fact', 'The checks take about 8 minutes.', { at: at(9), gone: at(1) }),
       n(3, 'decision', 'We do not update React before 20.1.', { at: at(2), ends: 'React 20.1 is out' }),
       n(4, 'fact', 'The checks take about 14 minutes. After 25 minutes they hang.', { line: 2, at: at(1) }),
+    ],
+    [`local/helper/${EDITOR}`]: [
+      n(8, 'order', 'Write the notes in two languages.', { by: 'human' }),
+      n(9, 'decision', 'The notes leave out changes of tests.', { at: at(2) }),
+      n(10, 'fact', 'The release goes out on Thursday.', { at: at(3) }),
+      n(11, 'fact', 'The site takes the notes from the tag.', { at: at(6) }),
     ],
     'local/foreman/p1': [
       n(5, 'decision', 'Does the shop have a test account? Not yet', { by: 'human', at: at(5) }),

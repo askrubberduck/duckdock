@@ -25,6 +25,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   liveEvents,
+  type HelperId,
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
 import { type Ticket, type TicketList } from '../tickets-shared.ts'
@@ -773,6 +774,7 @@ export async function newChat(
     model?: string
     effort?: string
     fast?: boolean
+    helper?: HelperId
     options?: Record<string, string>
     plan?: boolean
   },
@@ -791,6 +793,7 @@ export async function newChat(
       ...(p.model && { model: p.model }),
       ...(p.effort && { effort: p.effort }),
       ...(p.fast && { fast: true }),
+      ...(p.helper && { helper: p.helper }),
       ...(p.options && { options: p.options }),
       ...(p.plan !== undefined && { plan: p.plan }),
     },

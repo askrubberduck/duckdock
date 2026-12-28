@@ -39,6 +39,7 @@ import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import type { FileView, TabFile } from '../file-view.tsx'
+import { HelperMemory } from '../helpers.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { LineItem } from '../item-body.tsx'
@@ -292,6 +293,15 @@ export const chatBanners = (
             </button>
           </div>
         ))}
+    {view === 'chat' && !composing && cur?.session.helper && (
+      <HelperMemory
+        key={cur.key}
+        call={client.call}
+        host={cur.host.name}
+        s={cur.session}
+        openChat={(_, s) => chatLink(s.id).open?.()}
+      />
+    )}
     {view === 'chat'
       && !composing
       && cur

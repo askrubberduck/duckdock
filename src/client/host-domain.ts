@@ -68,6 +68,7 @@ export type HostEntry = {
 // What each read of scope.ts readHost answers: settings.get, kit.status, kit.list (on the kits' source,
 // kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.talk, factory.ready, workspace.artifacts, script.list,
 // factory.counts, workspace.files, board.remote, secret.list, workspace.status, automation.list, automation.runs,
+// helper.list,
 // library.state.
 export type Reads = {
   settings: SettingsView
@@ -90,6 +91,7 @@ export type Reads = {
   wsStatus: WorkspaceStatus
   autos: Result<'automation.list'> // on the kits' source
   autoRuns: Result<'automation.runs'>
+  helpers: Result<'helper.list'>
   library: Result<'library.state'> // its machine id
   bots: Result<'bot.list'>
   catalog: Result<'agent.catalog'>

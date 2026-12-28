@@ -1,5 +1,5 @@
 // The automation's form: its fields, the automation that they make, the sentence under them, and the templates.
-import { traitsOf, builtIn } from '../agents.ts'
+import { builtIn, isAgent, traitsOf } from '../agents.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import { asAutomationId } from '../ids.ts'
 import {
@@ -13,6 +13,7 @@ import {
   type ForgeAuthor,
   type ForgeEvent,
   type ForgeSource,
+  type HelperId,
   isPrEvent,
   type MachineId,
   type PermissionMode,
@@ -57,6 +58,7 @@ export type AutoForm = {
   session: SessionId | null
   check: ExecForm | null
   memory: boolean
+  helper?: HelperId // the chat works in its name: with its model, permission and memory
 }
 type ExecForm = { scripts: string[]; command: string }
 const NO_EXEC: ExecForm = { scripts: [], command: '' }
@@ -127,6 +129,7 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
       plan: !!x.plan,
       reply: !!x.reply,
       slot: slotOf(x),
+      helper: x.helper,
     }),
     ...(x.kind === 'send' && { text: x.text, session: x.session }),
     ...(x.kind === 'run' && { exec: execForm(x.exec) }),
@@ -136,7 +139,9 @@ export function formOf(a: Automation, slot: Slot): AutoForm {
     memory: a.memory ?? !!a.draft,
   }
 }
-export const oneHost = (f: Pick<AutoForm, 'source' | 'act'>) => !!fixedPlace(f.source, f.act)
+// a helper lives on one host
+export const oneHost = (f: Pick<AutoForm, 'source' | 'act' | 'helper'>) => !!fixedPlace(f.source, f.act) || !!asOf(f)
+export const asOf = (f: Pick<AutoForm, 'act' | 'helper'>) => (f.act === 'chat' ? f.helper : undefined)
 export const placeOf = (f: Pick<AutoForm, 'source' | 'act' | 'place'>) => fixedPlace(f.source, f.act) ?? f.place
 // The forge's source as the form has it so far.
 export const gitSource = (f: Pick<AutoForm, 'git' | 'who' | 'branch' | 'label'>): ForgeSource => {
@@ -211,9 +216,11 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
   // a host that the human has just picked has no address yet: its save finds that (automation-reads.ts)
   const { to, sandbox } = boxOf(f),
     box = { ...(typeof to === 'object' && { host: to }), ...(sandbox && { sandbox }) }
-  const { agent, model, effort, fast } = f.slot,
-    options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options,
-    helper = was?.action.kind === 'chat' && was.action.helper
+  const helper = asOf(f),
+    // hostd takes a helper's own agent: one over ACP has no place in an automation's action
+    slot: AutoForm['slot'] = helper && !isAgent(f.slot.agent) ? { agent: 'claude', model: '' } : f.slot,
+    { agent, model, effort, fast } = slot,
+    options = was?.action.kind === 'chat' && was.action.agent === agent && was.action.options
   const a = {
     id: f.id,
     on: f.on,
@@ -253,13 +260,13 @@ export function automationOf(f: AutoForm, was?: Automation): Automation | { lack
 // One sentence of what will happen, under the form.
 export function sumText(
   a: Automation,
-  o: { hosts: string; repos: readonly Repo[]; chat?: string; box: BoxPick },
+  o: { hosts: string; repos: readonly Repo[]; chat?: string; agent?: string; box: BoxPick }, // agent: a helper's
 ): string {
   if (!a.on) return t('auto.sum.off')
   const { action: x } = a,
     act =
       x.kind === 'chat'
-        ? t(x.plan ? 'auto.sum.plan' : 'auto.sum.chat', { agent: AGENT_NAME[x.agent] })
+        ? t(x.plan ? 'auto.sum.plan' : 'auto.sum.chat', { agent: o.agent ?? AGENT_NAME[x.agent] })
         : x.kind === 'send'
           ? t('auto.sum.send', { chat: o.chat ?? '—' })
           : x.kind === 'ticket'
