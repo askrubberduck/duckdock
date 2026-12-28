@@ -1,4 +1,4 @@
-// The memory of an automation or a project's foreman, in hostd's database. A note is an observation: it gives no right,
+// The memory of an automation, a helper or a project's foreman, in hostd's database. A note is an observation: it gives no right,
 // no access and no approval. Each text is redacted before it is stored.
 import type { Database } from 'bun:sqlite'
 

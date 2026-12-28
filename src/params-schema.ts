@@ -7,6 +7,7 @@ import { BOARD_PARAMS } from './params-board-schema.ts'
 import { BOX_PARAMS } from './params-box-schema.ts'
 import { FACTORY_PARAMS } from './params-factory-schema.ts'
 import { FOLDER_PARAMS } from './params-folders-schema.ts'
+import { HELPER_PARAMS } from './params-helper-schema.ts'
 import { HOST_PARAMS } from './params-host-schema.ts'
 import { HUB_PARAMS } from './params-hub-schema.ts'
 import { KIT_PARAMS } from './params-kits-schema.ts'
@@ -54,6 +55,7 @@ export type { MovedChat } from './params-workspace-schema.ts'
 
 export const PARAMS = {
   ...HOST_PARAMS,
+  ...HELPER_PARAMS,
   ...WORKSPACE_PARAMS,
   ...SESSION_PARAMS,
   ...BOARD_PARAMS,

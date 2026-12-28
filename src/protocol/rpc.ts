@@ -18,6 +18,7 @@ import type { BoardMethods } from './rpc-board.ts'
 import type { BoxMethods } from './rpc-box.ts'
 import type { FactoryMethods } from './rpc-factory.ts'
 import type { FolderMethods } from './rpc-folders.ts'
+import type { HelperMethods } from './rpc-helper.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
@@ -44,6 +45,7 @@ interface Methods
     BoxMethods,
     ScreenMethods,
     AutomationMethods,
+    HelperMethods,
     NotesMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
@@ -196,7 +198,9 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'automation.sync',
   'automation.put',
   'automation.delete',
-  // an order to an automation or the foreman is what it does
+  // an order to an automation, a helper or the foreman is what it does, and so is a helper's own instruction
+  'helper.put',
+  'helper.remove',
   'notes.put',
   'notes.forget',
   'notes.restore',

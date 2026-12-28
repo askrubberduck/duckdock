@@ -1,8 +1,9 @@
-// hostd's RPC params of the notes domain (params-schema.ts PARAMS): what an automation or a project's foreman remembers.
+// hostd's RPC params of the notes domain (params-schema.ts PARAMS): what an automation, a project's foreman or a helper remembers.
 import { z } from 'zod'
 
 import { automationId } from './params-automation-schema.ts'
 import { P, chars, projectId, token } from './params-base-schema.ts'
+import { helperId } from './params-helper-schema.ts'
 import type { Method } from './protocol.ts'
 import { NOTE_CHARS, NOTE_KINDS } from './protocol/notes.ts'
 import { bool, intRange } from './settings-schema.ts'
@@ -13,8 +14,9 @@ const owner = z.discriminatedUnion(
   [
     z.strictObject({ kind: z.literal('automation'), id: automationId }),
     z.strictObject({ kind: z.literal('foreman'), id: projectId }),
+    z.strictObject({ kind: z.literal('helper'), id: helperId }),
   ],
-  { error: 'an automation or a foreman' },
+  { error: 'an automation, a foreman or a helper' },
 )
 export type NoteOwner = z.infer<typeof owner>
 const id = intRange(1, Number.MAX_SAFE_INTEGER)
