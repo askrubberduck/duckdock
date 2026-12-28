@@ -10,8 +10,9 @@ import { CipherContext, type RTCDataChannel, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../protocol.ts'
 import { rtcAsk } from '../serve-schema.ts'
-import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY } from './front-rtc.ts'
+import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY, relayHost } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
+import { relay } from './relay.ts'
 import { BIN, control, CTL, FIN, pageOffer, piece, readUfrag, SCREEN_CHANNEL, type Told } from './rtc-wire.ts'
 import { isLossy } from './wire.ts'
 
@@ -231,7 +232,20 @@ export async function main([panelPort, udpPort]: string[]) {
     paths.set(key, path)
     return path
   }
+  const host = relayHost(),
+    meet =
+      host === undefined
+        ? undefined
+        : relay({
+            host,
+            outer,
+            id,
+            panel,
+            shaken: (ufrag) => pages.get(ufrag)?.shaken ?? closed.has(ufrag),
+            tell: (t) => console.log(JSON.stringify({ relay: t })),
+          })
   outer.on('message', (b, r) => {
+    if (meet?.took(b)) return
     const key = `${r.address}|${r.port}`
     void pathOf(key, b, r.address, r.port)?.then(
       ({ sock, port, page: p }) => {
@@ -243,12 +257,14 @@ export async function main([panelPort, udpPort]: string[]) {
   })
 
   const stop = () => {
+    meet?.stop()
     for (const p of [...pages.values()]) p.close()
     process.exit(0)
   }
   process.on('SIGTERM', stop)
   process.on('SIGINT', stop)
   process.stdin.on('end', stop).resume() // serve --remote gone, however it ended
+  // The first line: relay.ts says nothing before its first timer.
   console.log(JSON.stringify({ port: outer.address().port, fingerprint: fingerprint() }))
 }
 

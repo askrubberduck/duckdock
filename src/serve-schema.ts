@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { clipboardFiles, loadout } from './client-schema.ts'
 import { PREP_STEPS } from './client/host-prep.ts'
-import { isHttpsOrigin, panelPortOk } from './client/https-origin.ts'
+import { isHttpsOrigin, isRelayOrigin, panelPortOk } from './client/https-origin.ts'
 import type { Op } from './client/journal.ts'
 import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
@@ -16,6 +16,7 @@ import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-k
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import { SCREEN_PARAMS, screenInput } from './params-screen-schema.ts'
 import { BROWSER_IDS, type Method } from './protocol.ts'
+import { limit } from './relay-schema.ts'
 import type { Prep } from './serve/prep.ts'
 import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings-schema.ts'
 
@@ -70,7 +71,7 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remotePort, remoteHost, remoteProxy and remoteDirect (remote-cli.ts setAddr): remote.addr's, and
+// prefs.json's remotePort, remoteHost, remoteProxy, remoteDirect, remoteAnywhere and remoteRelay (remote-cli.ts setAddr): remote.addr's, and
 // `duckdock remote addr`'s stdin.
 // An origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
 const httpsOrigin = rule<string>(
@@ -85,6 +86,10 @@ export const remoteAddr = z.object({
     .optional(),
   proxy: httpsOrigin.nullable().optional(),
   direct: bool.optional(),
+  anywhere: bool.optional(),
+  relay: rule<string>('an https origin of at most 60 characters', (v) => isStr(v) && isRelayOrigin(v))
+    .nullable()
+    .optional(),
 })
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
@@ -103,11 +108,23 @@ const remoteDoubt = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('other'), text: str }),
 ])
 export type RemoteDoubt = z.infer<typeof remoteDoubt>
+// Why no phone gets here from another network (serve/relay.ts), while the way itself serves. checking: the service was
+// asked just now; silent: no word from it; udp: this network lets no UDP out; limit: the traffic is used up.
+const relayTrouble = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('checking') }),
+  z.object({ kind: z.literal('silent') }),
+  z.object({ kind: z.literal('udp') }),
+  z.object({ kind: z.literal('limit'), limit }),
+])
+export type RelayTrouble = z.infer<typeof relayTrouble>
+// What `serve --rtc` prints for serve --remote after its first line.
+export const rtcSays = z.object({ relay: relayTrouble.nullable() })
 // A way's state file (serve/way-state.ts). busy: another program has its port.
 export const wayState = z.object({
   pid: z.number(),
   busy: z.literal(true).optional(),
   doubt: remoteDoubt.optional(),
+  relay: relayTrouble.optional(),
 })
 export type WayState = z.infer<typeof wayState>
 const way = z.enum(WAYS)
@@ -119,6 +136,8 @@ export const remoteStatus = z.object({
     port: panelPort.optional(),
     host: str.optional(),
     proxy: str.optional(),
+    anywhere: bool.optional(), // before 0.16.0: absent
+    relay: str.optional(),
   }),
   why: str.optional(),
   cause: remoteCause.optional(),
@@ -132,6 +151,7 @@ export const remoteStatus = z.object({
       why: str.optional(),
       cause: remoteCause.optional(),
       doubt: remoteDoubt.optional(),
+      relay: relayTrouble.optional(),
     }),
   ),
 })
@@ -143,6 +163,8 @@ const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/
 // POST /pair, by any way. name: what the device calls itself (app/pair.tsx deviceName).
 export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)
 export const pairAsk = z.object({ code: str, name: deviceName.optional() })
+// POST /call, from `serve --rtc`: whether the panel knows the phone that made this HMAC (relay-wire.ts callMac).
+export const callAsk = z.object({ mac: str, fresh: bool, host: str, room: str, challenge: str })
 export const rtcAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('who'), token: token.optional() }),
   z.object({ op: z.literal('pair'), ...pairAsk.shape }),

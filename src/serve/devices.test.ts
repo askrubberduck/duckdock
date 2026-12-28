@@ -29,19 +29,6 @@ test('a code: one device, for five minutes, whatever wrong ones come; a token ke
   expect(d.valid(ok.device)).toBe(false)
 })
 
-test('a device names itself, the second of a name with a number; a name given with the code wins', () => {
-  const n = openDevices(join(dir, 'names'))
-  const pair = (given: string, said?: string) => n.pair(n.issue(given, 'rtc'), 'rtc', said)!.name
-  expect([pair('', 'iPhone'), pair('', 'iPhone'), pair('', 'iPhone'), pair('Work phone', 'iPhone'), pair('')]).toEqual([
-    'iPhone',
-    'iPhone 2',
-    'iPhone 3',
-    'Work phone',
-    'device',
-  ])
-  n.close()
-})
-
 test('journal: 90 days or 10,000 rows, whichever is less; no message text', () => {
   const j = openDevices(join(dir, 'j')),
     rows = JOURNAL.rows

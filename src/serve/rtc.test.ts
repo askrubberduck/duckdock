@@ -8,20 +8,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { constants, inflateRawSync } from 'node:zlib'
 
-import { RTCPeerConnection } from 'werift'
+import { parseMessage, RTCPeerConnection } from 'werift'
 
 import { directBoot } from '../app/direct.tsx'
 import { qr } from '../app/qr.ts'
-import type { WayId } from '../client/prefs.ts'
+import { type WayId, writePrefs } from '../client/prefs.ts'
 import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
 import { createWsClient } from '../client/ws.ts'
 import { ALIVE } from '../protocol.ts'
+import type { FromPhone, ToPhone } from '../relay-schema.ts'
 import type { RtcAsk } from '../serve-schema.ts'
 import { until } from '../test-hostd.ts'
 import { openDevices } from './devices.ts'
 import { doubtOf } from './front-proxy.ts'
 import { APP_ORIGIN } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
+import { relayFixture } from './relay-fixture.ts'
+import { callMac, relayUrl, roomOf } from './relay-wire.ts'
 import {
   BIN,
   control,
@@ -59,6 +62,7 @@ const env = {
   DUCKDOCK_HOME: home,
   TMPDIR: home,
 }
+const service = await relayFixture()
 const devices = openDevices(conf)
 const panel = await spawnServe(env, ['--remote'])
 const rtc = await spawnServe(env, ['--rtc', String(panel.ports.rtc), '0'])
@@ -67,6 +71,7 @@ afterAll(async () => {
   await Promise.all(pcs.map((pc) => pc.close()))
   rtc.p.kill('SIGKILL')
   panel.p.kill('SIGKILL')
+  await service.stop()
   await rm(home, { recursive: true, force: true })
 })
 
@@ -296,6 +301,54 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
     Object.assign(g, was)
   }
 }, 60_000)
+
+test('from any network: off, not a request leaves; on, the machine lets in the phones it knows and opens the way to them', async () => {
+  expect(service.state.asked).toBe(0) // by `rtc`, all this file long
+  writePrefs({ remoteAnywhere: true, remoteRelay: `http://${service.host}` }, join(conf, 'prefs.json'))
+  const on = await spawnServe(env, ['--rtc', String(panel.ports.rtc), '0'])
+  const room = await roomOf(rtc.fingerprint)
+  async function call(key: string, fresh = false, host = service.host) {
+    const ws = new WebSocket(relayUrl(service.host, room, 'phone')),
+      told: ToPhone[] = []
+    ws.onmessage = (e) => told.push(JSON.parse(String(e.data)))
+    const next = (n: number) => until(() => told[n], 5000, 'the service')
+    const asked = await next(0)
+    const say = (m: FromPhone) => ws.send(JSON.stringify(m))
+    say({ op: 'call', mac: await callMac(key, host, room, asked.op === 'challenge' ? asked.challenge : ''), fresh })
+    return { say, answer: await next(1) }
+  }
+  const sha = (s: string) => new Bun.CryptoHasher('sha256').update(s).digest('hex')
+  const phone = createSocket('udp4')
+  try {
+    const why = (m: ToPhone) => (m.op === 'no' ? m.why : m.op)
+    await until(async () => why((await call('nobody')).answer) === 'refused', 5000, 'the machine')
+    const { token, device } = devices.pair(devices.issue('phone', 'rtc'), 'rtc')!,
+      other = devices.pair(devices.issue('phone', 'proxy'), 'proxy')!
+    // A device of the other way, a call made for another service, a new phone with no code waiting.
+    expect(why((await call(sha(other.token))).answer)).toBe('refused')
+    expect(why((await call(sha(token), false, 'elsewhere.example')).answer)).toBe('refused')
+    expect(why((await call(rtc.fingerprint, true)).answer)).toBe('refused')
+    devices.issue('', 'rtc')
+    expect((await call(rtc.fingerprint, true)).answer.op).toBe('turn')
+
+    const { say, answer } = await call(sha(token))
+    expect(answer).toMatchObject({ addr: { ip: '127.0.0.1', port: on.port } })
+    const got: Buffer[] = []
+    phone.on('message', (b) => got.push(b))
+    await new Promise<void>((ok) => phone.bind(0, '127.0.0.1', ok))
+    const pwd = 'p'.repeat(24),
+      mine = machineUfrag(pwd, 'A'.repeat(43))
+    say({ op: 'cands', ufrag: 'page', pwd, mine, list: [{ ip: '127.0.0.1', port: phone.address().port }] })
+    // Signed as the browser wants it: werift reads it only with the right key.
+    const asks = parseMessage(await until(() => got[0], 5000, 'the machine’s request'), Buffer.from(pwd))
+    expect(asks?.getAttributeValue('USERNAME')).toBe(`page:${mine}`)
+    devices.revoke(device)
+    expect(why((await call(sha(token))).answer)).toBe('refused')
+  } finally {
+    phone.close()
+    on.p.kill('SIGKILL')
+  }
+}, 30_000)
 
 // A page's first packet: a STUN binding request with its USERNAME, unsigned.
 function hello(n: number) {

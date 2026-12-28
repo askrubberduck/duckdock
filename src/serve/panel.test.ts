@@ -145,7 +145,8 @@ async function tests() {
     const phone = d.pair(d.issue('iPhone', 'rtc'), 'rtc')!
     d.close()
     writeFileSync(IDENTITY(), 'NODE-KEYS')
-    writePrefs({ remotePort: 9000, remoteProxy: 'https://duck.example.com', remoteDirect: false })
+    const own = { remoteAnywhere: true, remoteRelay: 'https://relay.example.com' }
+    writePrefs({ remotePort: 9000, remoteProxy: 'https://duck.example.com', remoteDirect: false, ...own })
     await setRemote(true)
     expect(existsSync(service())).toBe(true)
     writeFileSync(join(conf, 'dock.json'), '{"branchPrefix":"mine/"}')
@@ -171,7 +172,7 @@ async function tests() {
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
     expect(box.bundle.dock).toBe('{"branchPrefix":"mine/"}')
-    expect(box.bundle.proxy).toMatchObject({ remotePort: 9000 })
+    expect(box.bundle.proxy).toMatchObject({ remotePort: 9000, ...own })
     expect(box.bundle.prefs.remoteHost).toBeUndefined() // this network's
     expect(existsSync(service())).toBe(false) // stopped here
     expect(readRemote().at).toBe('box')

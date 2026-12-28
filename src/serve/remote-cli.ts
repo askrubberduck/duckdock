@@ -6,11 +6,12 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { bareHost } from '../client/https-origin.ts'
 import { PREFS, dockCopied, dockCopyMark, readRemote, type WayId, WAYS, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { deviceName, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
+import { deviceName, type RelayTrouble, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { loginHost } from '../tickets-config.ts'
 import { TRACKERS } from '../tickets-shared.ts'
@@ -19,6 +20,7 @@ import { CODE_MS, openDevices } from './devices.ts'
 import { doubtWhy } from './front-proxy.ts'
 import { allFronts, fronts } from './front.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
+import { RELAY_HOST } from './relay-wire.ts'
 import { LOG, stopped } from './way-state.ts'
 import type { Issued } from './wire.ts'
 
@@ -110,7 +112,7 @@ const ours = () => {
 export function remoteStatus(): RemoteStatus {
   const on = ours(),
     r = readRemote(),
-    own = { port: r.ownPort, host: r.host, proxy: r.proxy },
+    own = { port: r.ownPort, host: r.host, proxy: r.proxy, anywhere: r.anywhere, relay: r.relay },
     up = on && (!!process.env.DUCKDOCK_MOCK || running()),
     ways = allFronts().map((f) => {
       const live = r.ways.includes(f.id)
@@ -180,9 +182,16 @@ export function setAddr(a: RemoteAddr): RemoteStatus {
   if (a.proxy !== undefined) v.remoteProxy = a.proxy?.replace(/\/$/, '') ?? null
   if (!(a.proxy === undefined ? was.proxy : a.proxy)) v.remoteDirect = null
   else if (a.direct !== undefined) v.remoteDirect = a.direct ? null : false
+  if (a.anywhere !== undefined) v.remoteAnywhere = a.anywhere || null
+  if (a.relay !== undefined) {
+    const own = a.relay?.replace(/\/$/, '')
+    v.remoteRelay = own && own !== `https://${RELAY_HOST}` ? own : null
+  }
   writePrefs(v)
   const now = readRemote()
-  const changed = now.port !== was.port || now.proxy !== was.proxy || now.ways.length !== was.ways.length
+  const changed =
+    (['port', 'proxy', 'anywhere', 'relay'] as const).some((k) => now[k] !== was[k])
+    || now.ways.length !== was.ways.length
   if (changed && ours() && !process.env.DUCKDOCK_MOCK) restart()
   return remoteStatus()
 }
@@ -207,7 +216,14 @@ export function issue(name: string, way?: WayId): Issued {
 export type Bundle = {
   devices: string
   keys?: Partial<Record<WayId, string>>
-  proxy?: { remoteProxy: string | null; remotePort: number | null; remoteDirect: false | null } // its devices know them
+  // its devices know them
+  proxy?: {
+    remoteProxy: string | null
+    remotePort: number | null
+    remoteDirect: false | null
+    remoteAnywhere: true | null
+    remoteRelay: string | null
+  }
   vapid?: string
   prefs?: Record<string, unknown>
   hosts?: string[]
@@ -238,6 +254,8 @@ export function exportPanel(): Exported {
       remoteProxy: r.proxy ?? null,
       remotePort: r.ownPort ?? null,
       remoteDirect: r.ways.includes('rtc') ? null : (false as const),
+      remoteAnywhere: r.anywhere || null,
+      remoteRelay: r.relay ?? null,
     }
   return { devices, keys, proxy, vapid: vapidSecret() }
 }
@@ -314,6 +332,14 @@ async function trackersFail(t: Trackers): Promise<string[]> {
     )
   ).filter(Boolean)
 }
+const relayWhy = (t: RelayTrouble) => {
+  if (t.kind === 'checking') return 'asking the service'
+  if (t.kind === 'silent') return 'no answer from the service'
+  if (t.kind === 'udp') return 'this network lets no UDP out'
+  const { limit: l } = t
+  if (l.of === 'off') return 'the service gives no access now'
+  return `${l.of === 'day' ? `the ${l.gb} GB of today are` : 'the traffic of this month is'} used up, till ${new Date(l.until).toLocaleString()}`
+}
 const say = (s: RemoteStatus) =>
   console.log(
     !s.on
@@ -323,13 +349,13 @@ const say = (s: RemoteStatus) =>
           ...(s.cause?.kind === 'stopped' && !s.running ? [`not serving: ${s.why}`] : []),
           ...(s.ways ?? []).map(
             (w) =>
-              `${w.way}: ${w.on ? `on${w.origin ? `, ${w.origin}` : ''}${w.way === 'proxy' ? `, from http://127.0.0.1:${s.port}` : `, UDP port ${s.port}`}${w.why ? `, not serving: ${w.why}` : w.doubt ? `, not checked: ${doubtWhy(w.doubt)}` : ''}` : 'off'}`,
+              `${w.way}: ${w.on ? `on${w.origin ? `, ${w.origin}` : ''}${w.way === 'proxy' ? `, from http://127.0.0.1:${s.port}` : `, UDP port ${s.port}`}${w.why ? `, not serving: ${w.why}` : w.doubt ? `, not checked: ${doubtWhy(w.doubt)}` : ''}${w.way === 'rtc' && s.own.anywhere ? `, from any network by ${bareHost(s.own.relay ?? RELAY_HOST)}${w.relay ? `: ${relayWhy(w.relay)}` : ''}` : ''}` : 'off'}`,
           ),
         ].join('\n'),
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | screen <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | screen <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?, anywhere?, relay?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
