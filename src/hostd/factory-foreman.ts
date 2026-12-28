@@ -17,6 +17,7 @@ import {
   HostError,
   isOffLine,
   RULE_REST,
+  titleOf,
   type Params,
   type ProjectId,
   type Need,
@@ -42,9 +43,11 @@ import {
   stopText,
 } from './factory-policy-foreman.ts'
 import { limitsOf, overWeek } from './factory-policy-line.ts'
+import { deadOf } from './factory-policy-merge.ts'
+import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY, descOf } from './factory-policy.ts'
-import { adviceOf, disputeOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
+import { adviceOf, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -264,7 +267,22 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
                 .map((x) => ({ key: x.key, prompt: cleaner(r, get(r.project, x.key))(x.prompt) })),
             )
           : [],
-      facts = [...at, ...foremanFacts(thread)].map((q) => ({
+      // each task's text redacted whole, with its own chats' secrets, before its title is cut from it
+      line = signalFacts({
+        me: { key: r.key, dead: deadOf(whyOf(r.why)) },
+        tasks: store.linksOf(r.project).map((x) => {
+          const wipe = cleaner(r, get(r.project, x.key))
+          return {
+            key: x.key,
+            title: titleOf(wipe(x.prompt)),
+            place: placeOf(x),
+            why: x.reason && wipe(x.reason),
+            blockedBy: x.blocked ? keysOf(x.blocked_by) : [], // blocked_by outlives the wait
+            done: whyOf(x.why)?.code === 'outside',
+          }
+        }),
+      }),
+      facts = [...line, ...at, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),

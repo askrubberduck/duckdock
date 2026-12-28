@@ -18,7 +18,7 @@ import {
   type Talk,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody } from '../tickets-shared.ts'
-import { DAY, data, DRAFTED, type Kinds } from './factory-policy.ts'
+import { cut, DAY, data, DRAFTED, type Kinds } from './factory-policy.ts'
 import { whyOf, type ItemRow, type RuledRow, type SpecRow } from './factory-store.ts'
 
 // The foreman's case and its answer checked (factory-foreman.ts). No I/O.
@@ -28,7 +28,6 @@ const FACTS = 80, // the newest of a run
   QUOTE_CHARS = 600,
   TICKET_CHARS = 20_000,
   AMEND_CHARS = 1000 // the act's own limit
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 // Not the human's: a rule's.
 const who = (by: string): Quote['from'] => (by === 'human' || by === 'the human' ? 'human' : 'line')
 

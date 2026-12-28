@@ -5,7 +5,7 @@ import type { z } from 'zod'
 import { causeFix, causeNames } from '../external-foreman-schema.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen } from '../protocol.ts'
 import { acceptanceOf } from '../tickets-shared.ts'
-import { data, gist } from './factory-policy.ts'
+import { cut, data, gist } from './factory-policy.ts'
 import type { CauseRow, FailureRow } from './factory-store.ts'
 
 export const CAUSE_TASKS = 2, // so many tasks failed for one cause: the human is asked
@@ -16,7 +16,6 @@ const NAME = 80,
   QUOTE = 600,
   TASK = 4000
 
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const line = (s: string, n: number) => cut(s.replace(/\s+/g, ' ').trim(), n)
 
 // A task's title whole, without its key: the human's card has no codes.
