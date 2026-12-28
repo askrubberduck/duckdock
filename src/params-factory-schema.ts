@@ -152,4 +152,11 @@ export const FACTORY_PARAMS = {
   'factory.providerResume': P({ key: str }),
   'factory.causes': P(project),
   'factory.cause': P({ ...project, id: num, at: num, do: oneOf(['make', 'decline', 'ask']), text: str.optional() }),
+  'factory.offer': P({
+    ...project,
+    id: num,
+    at: num,
+    do: oneOf(['take', 'decline', 'ask', 'undo']),
+    text: str.optional(),
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>

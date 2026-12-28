@@ -18,6 +18,7 @@ import {
   titleOf,
   outcomeText,
 } from '../client/lane.ts'
+import { offerText } from '../client/offer.ts'
 import { t } from '../i18n/index.ts'
 import {
   builderOf,
@@ -29,6 +30,7 @@ import {
   type FactoryAct,
   type FactoryItem,
   type FactoryCause,
+  type FactoryOffer,
   type Session,
   type SessionId,
 } from '../protocol.ts'
@@ -37,6 +39,7 @@ import { Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { causeForm } from './factory-cause.tsx'
 import { AmendAct, ForemanCard } from './factory-foreman.tsx'
+import { offerForm, type TakenRule } from './factory-offer.tsx'
 import { ItemVerdict, type FactoryProject } from './factory-parts.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
@@ -55,6 +58,7 @@ type NeedsModel = {
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
   causes: { p: FactoryProject; c: FactoryCause }[]
+  offers: { p: FactoryProject; o: FactoryOffer }[]
 }
 type NeedsActions = {
   openChat: (host: string, s: Session) => void
@@ -65,6 +69,7 @@ type NeedsActions = {
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
+  taken: (x: TakenRule) => void
   where: (p: FactoryProject) => string
   openItem: (k: string) => (() => void) | undefined
 }
@@ -76,8 +81,8 @@ export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
 export const inboxOf = (
-  { client, notes, going, needs, causes }: NeedsModel,
-  { openChat, act, send, sendNoted, resolve, chatOf, prim, note, where, openItem }: NeedsActions,
+  { client, notes, going, needs, causes, offers }: NeedsModel,
+  { openChat, act, send, sendNoted, resolve, chatOf, prim, note, taken, where, openItem }: NeedsActions,
 ): NeedEntry[] => [
   ...causes.map(({ p, c }) => ({
     k: `${p.host}/${c.project}/cause/${c.id}`,
@@ -94,6 +99,14 @@ export const inboxOf = (
         prim,
         open: (key) => openItem(`${p.host}/${p.id}/${key}`),
       }),
+  })),
+  ...offers.map(({ p, o }) => ({
+    k: `${p.host}/${o.project}/offer/${o.id}`,
+    key: t('factory.offer.name'),
+    where: where(p),
+    attr: { 'data-need': `offer/${o.id}` },
+    why: offerText(o).question,
+    body: () => offerForm({ client, host: p.host, o, act: (q) => act(p.host, q), prim, taken }),
   })),
   ...needs.map(({ p, i, k, n: need }) => ({
     k,

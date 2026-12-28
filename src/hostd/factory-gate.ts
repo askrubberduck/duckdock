@@ -571,12 +571,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const sameAs = (project: ProjectId, prompt: string, but = '') =>
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
-  // A task that the human read whole and said yes to (a repeated cause's, from: a task that failed for it): its key, queued;
-  // within the caller's transaction.
-  const putMade = (project: ProjectId, from: string, prompt: string) => {
+  // A task that the human read whole and said yes to (by: a repeated cause's, the foreman's; from: a task that it rests
+  // on): its key, queued; within the caller's transaction.
+  const putMade = (project: ProjectId, from: string, prompt: string, by: string) => {
     const same = sameAs(project, prompt)
     if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-    const key = putFp({ project, key: from }, prompt, 'code', 'commits', 'a repeated cause'),
+    const key = putFp({ project, key: from }, prompt, 'code', 'commits', by),
       w = { by: 'the human' }
     go(must(project, key), because('by', w), {}, w)
     store.journalHuman(must(project, key), 'gate', titleOf(prompt), 'go', null, null, '', Date.now())

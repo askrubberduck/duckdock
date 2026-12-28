@@ -12,7 +12,7 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { enqueueAll, doAct } from '../client/factory-act.ts'
+import { answerOffer, enqueueAll, doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
@@ -80,6 +80,7 @@ import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { formNeed, inboxOf } from './factory-needs.tsx'
+import { justTaken, type TakenRule } from './factory-offer.tsx'
 import { type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
@@ -151,6 +152,7 @@ export function Factory({
   onCounts?: (n: FactoryCounts) => void
 }) {
   const [err, setErr] = useState('')
+  const [taken, setTaken] = useState<TakenRule[]>([]) // rules taken since the screen opened
   const [noted, setNoted] = useState(0),
     touched = () => setNoted((n) => n + 1)
   const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
@@ -288,6 +290,7 @@ export function Factory({
         return n ? [{ p, i, k, n }] : []
       }),
       causes: projects.flatMap((p) => p.r.causes.filter((c) => c.project === p.id).map((c) => ({ p, c }))),
+      offers: projects.flatMap((p) => p.r.offers.filter((o) => o.project === p.id).map((o) => ({ p, o }))),
     },
     {
       openChat,
@@ -298,6 +301,7 @@ export function Factory({
       chatOf,
       prim,
       note,
+      taken: (x) => setTaken((xs) => [...xs, x]),
       where,
       openItem: (k) => (byK.has(k) ? () => setOpen(k) : undefined),
     },
@@ -636,6 +640,7 @@ export function Factory({
         btn,
         open: btn.act,
         ...(e.what === 'cause' && { ts: e.cause.updatedAt }),
+        ...(e.what === 'offer' && { ts: e.offer.updatedAt }),
       }
     }),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
@@ -1051,25 +1056,38 @@ export function Factory({
               open: setOpen,
               queueAll: ({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys)),
               now: Date.now(),
-              kept: projects.map((p) => (
-                <JustKept
-                  key={`${p.host}/${p.id}`}
-                  client={client}
-                  p={p}
-                  again={notesAt(p)}
-                  task={(key) => {
-                    const x = toks.find((y) => y.p === p && y.i.key === key)
-                    return (
-                      x && {
-                        title: titleOf(x.i),
-                        word: placeWord(placeOf(x.i), x.i.steps),
-                        open: () => setOpen(x.k),
-                      }
-                    )
-                  }}
-                  changed={touched}
-                />
-              )),
+              kept: [
+                ...taken
+                  .filter((x) => projects.some((p) => p.host === x.host && p.id === x.offer.project))
+                  .map((x) =>
+                    justTaken(x, () => {
+                      const undone = answerOffer(client.call, x.host, x.offer, { do: 'undo' })
+                      void act(
+                        x.host,
+                        undone.then(() => setTaken((xs) => xs.filter((y) => y !== x))),
+                      )
+                    }),
+                  ),
+                ...projects.map((p) => (
+                  <JustKept
+                    key={`${p.host}/${p.id}`}
+                    client={client}
+                    p={p}
+                    again={notesAt(p)}
+                    task={(key) => {
+                      const x = toks.find((y) => y.p === p && y.i.key === key)
+                      return (
+                        x && {
+                          title: titleOf(x.i),
+                          word: placeWord(placeOf(x.i), x.i.steps),
+                          open: () => setOpen(x.k),
+                        }
+                      )
+                    }}
+                    changed={touched}
+                  />
+                )),
+              ],
               memory: projects.map((p) => (
                 <ForemanMemory
                   key={`${p.host}/${p.id}`}

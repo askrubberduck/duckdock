@@ -764,6 +764,9 @@ export const projectSettings = table({
   files: globs, // globs of gitignored files copied into new worktrees
   branchPrefix,
   prompt: str, // general instructions, appended to the agent's system prompt
+  // One sentence each, after the prompt. Every layer's hold together: none hides another's. The foreman's proposed rule
+  // that the human takes joins the local ones (factory.offer).
+  agentRules: z.array(str, { error: 'a list of rules' }),
   // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge: bool,

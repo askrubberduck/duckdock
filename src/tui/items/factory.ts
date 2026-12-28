@@ -1,4 +1,4 @@
-import { answerCause, doAct, enqueueAll } from '../../client/factory-act.ts'
+import { answerCause, answerOffer, doAct, enqueueAll } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -52,6 +52,7 @@ import {
   type ResolveAct,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
+import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
@@ -504,6 +505,50 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
       opts: Object.fromEntries(acts.map(([k, , f]) => [k, () => a.run(f().then(reload(a, e.host)))])),
       ...o,
     })
+  if (e.what === 'offer') {
+    const o = e.offer,
+      x = offerText(o)
+    const send = (y: Parameters<typeof answerOffer>[3]) =>
+      answerOffer(a.call, e.host, o, y).then(async (r) => {
+        await readFactory(a.call, e.host)
+        // the rule it took may go at once
+        a.setPop(
+          r.did === 'take' && o.kind === 'rule'
+            ? {
+                k: 'choose',
+                at: Date.now(),
+                title: e.name,
+                text: `${o.rule}\n${t('factory.offer.taken')}`,
+                hint: `u ${t('factory.offer.undo')}`,
+                opts: { u: () => a.run(answerOffer(a.call, e.host, o, { do: 'undo' })) },
+              }
+            : null,
+        )
+      })
+    const own = () =>
+      a.setPop({
+        k: 'rename',
+        text: t('factory.feed.own'),
+        q: '',
+        save: (y) => send({ do: 'ask', text: y.trim() }),
+      })
+    return pop([], {
+      text: x.lead,
+      card: x.question,
+      note: '',
+      doc: [
+        `1 ${x.yes.label} · ${t('factory.feed.best')}\n${x.yes.does}`,
+        `2 ${x.no.label}\n${x.no.does}`,
+        ...x.quotes.map((q) => `${q.by}:\n${q.text.replace(/^/gm, '> ')}`),
+        x.cost,
+        x.task && `${t('factory.cause.task')}:\n\n${x.task}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      hint: `1 ${x.yes.label} · 2 ${x.no.label} · w ${t('factory.feed.own')}`,
+      opts: { 1: () => a.run(send({ do: 'take' })), 2: () => a.run(send({ do: 'decline' })), w: own },
+    })
+  }
   if (e.what === 'cause') {
     const c = e.cause,
       send = (x: Parameters<typeof answerCause>[3]) => answerCause(a.call, e.host, c, x).then(reload(a, e.host))

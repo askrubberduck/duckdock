@@ -270,6 +270,15 @@ export type CauseRow = {
   ts: number
   updated_at: number
 }
+export type OfferRow = {
+  id: number
+  project: ProjectId
+  body: string
+  state: 'open' | 'taken' | 'declined' | 'gone'
+  usd: number
+  ts: number
+  updated_at: number
+}
 export type FailureRow = {
   cause: number
   project: ProjectId

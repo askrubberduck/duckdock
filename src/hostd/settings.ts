@@ -419,6 +419,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       fast?: boolean
       options?: Record<string, string>
       plan?: boolean
+      factory?: boolean
     },
   ) {
     const l = strict(projectId)
@@ -446,8 +447,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.plan && { plan: true }),
       ...(ag.compactAt && traitsOf(a).compactAt && { compactAt: COMPACT_TOKENS[ag.compactAt] }),
       instructions:
-        [STYLE_TEXT[eff.style ?? STYLE_DEFAULT], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
-        || undefined,
+        [
+          STYLE_TEXT[eff.style ?? STYLE_DEFAULT],
+          eff.prompt,
+          // of the human's own chats: the line tells its builders and reviewers what to do, a merge or a push never
+          !s.factory && eff.agentRules?.map((x) => `- ${x}`).join('\n'),
+          ...kits.instructions(),
+        ]
+          .filter(Boolean)
+          .join('\n\n') || undefined,
       trusted: isTrusted(l),
       secrets: used,
     }

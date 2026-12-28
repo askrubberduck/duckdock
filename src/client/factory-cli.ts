@@ -9,6 +9,7 @@ import {
   type FactoryCauseSeen,
   type FactoryItem,
   type FactoryLineView,
+  type FactoryOffer,
   type FactoryMetrics,
   type FactoryRoute,
   GATE_VERDICTS,
@@ -27,6 +28,7 @@ import { HIDDEN } from '../settings-schema.ts'
 import { termText } from './board.ts'
 import { decisionLine } from './decisions.ts'
 import { causeCount, causeNow } from './feed.ts'
+import { offerText } from './offer.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
@@ -44,6 +46,8 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] resume <project>
        duckdock factory [--host H] causes <project>
        duckdock factory [--host H] cause <project> <id> make|decline
+       duckdock factory [--host H] offers <project>
+       duckdock factory [--host H] offer <project> <id> take|decline|undo
        duckdock factory [--host H] report [project] [--days N]
        duckdock factory [--host H] route [project]
        line shows the line, or the way of one ticket on it. With an error in the settings it exits with 1.
@@ -163,6 +167,20 @@ const causeText = (c: FactoryCause) =>
   ]
     .map(clean)
     .join('\n')
+
+// A proposal of the foreman's that waits for the human: its number and question, why, what a yes does, what it rests on.
+const offerLines = (o: FactoryOffer) => {
+  const x = offerText(o)
+  return [
+    `${o.id}  ${x.question}`,
+    `  ${x.lead}`,
+    `  ${x.yes.does}`,
+    ...x.quotes.map((q) => `  ${q.by}: ${q.text}`),
+    ...(x.task?.split('\n').map((y) => `  | ${y}`) ?? []),
+  ]
+    .map(clean)
+    .join('\n')
+}
 
 // A cause that waits for nothing: its number, how it stands, its count and name.
 const seenText = (c: FactoryCauseSeen) =>
@@ -305,6 +323,18 @@ export async function main(argv: string[]) {
     const c = (await call('factory.list', { project: pid(project) })).causes.find((x) => `${x.id}` === rest[0])
     if (!c) throw new Error(`no cause ${rest[0]} waits for you in this project`)
     const r = await call('factory.cause', { project: c.project, id: c.id, at: c.updatedAt, do: rest[1] })
+    if (r.key) console.log(r.key)
+  } else if (cmd === 'offers' && !rest.length) {
+    for (const o of (await call('factory.list', { project: pid(project) })).offers) console.log(offerLines(o))
+  } else if (
+    cmd === 'offer'
+    && rest.length === 2
+    && (rest[1] === 'take' || rest[1] === 'decline' || rest[1] === 'undo')
+  ) {
+    const id = pid(project),
+      o = (await call('factory.list', { project: id })).offers.find((x) => `${x.id}` === rest[0])
+    if (!o && rest[1] !== 'undo') throw new Error(`no proposal ${rest[0]} waits for you in this project`)
+    const r = await call('factory.offer', { project: id, id: Number(rest[0]), at: o?.updatedAt ?? 0, do: rest[1] })
     if (r.key) console.log(r.key)
   } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
     await act(rest[0]!, { do: RESOLVE[rest[1]!]! })

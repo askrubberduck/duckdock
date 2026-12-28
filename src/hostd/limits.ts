@@ -23,6 +23,7 @@ export const limits = {
   automationCheckMs: 10 * 60_000, // an automation's check's cap
   automationRunMs: 60 * 60_000, // and its command's
   notesQuietMs: 30 * 60_000, // how long a talk is quiet before its look back (notes-look.ts)
+  offersTickMs: 10 * 60_000, // how often the foreman looks whether a proposal of its own is due (factory-offers.ts); read at start
   notesTickMs: 60_000, // how often the quiet ones are looked for; read at start
   usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
   prsTtl: 60_000,

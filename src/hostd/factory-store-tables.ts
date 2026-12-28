@@ -304,6 +304,20 @@ export function factoryTables(raw: Database) {
       updated_at INTEGER NOT NULL
     )
   `)
+  // The foreman's own proposals (FactoryOffer): body, its kind's fields and quotes as JSON; state: open waits for the
+  // human. factory_offer_looks: when the foreman last looked for one.
+  raw.run(`
+    CREATE TABLE IF NOT EXISTS factory_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project TEXT NOT NULL,
+      body TEXT NOT NULL,
+      state TEXT NOT NULL DEFAULT 'open',
+      usd REAL NOT NULL DEFAULT 0,
+      ts INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `)
+  raw.run('CREATE TABLE IF NOT EXISTS factory_offer_looks (project TEXT PRIMARY KEY, ts INTEGER NOT NULL)')
   // The failures of each cause, one a run: title, what: the model's words; quote: the reviewer's.
   raw.run(`
     CREATE TABLE IF NOT EXISTS factory_failures (

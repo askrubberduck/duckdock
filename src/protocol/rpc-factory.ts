@@ -6,6 +6,7 @@ import type {
   FactoryCounted,
   FactoryItem,
   FactoryCause,
+  FactoryOffer,
   FactoryCauseSeen,
   FactoryLog,
   FactoryMetrics,
@@ -56,7 +57,7 @@ export interface FactoryMethods {
   'factory.release': FactoryItem
   // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
   // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. causes: those
-  // proposed (the human's to answer). providers: the host's out ones. A fact of one project goes into LineProject, one
+  // proposed (the human's to answer). offers: the foreman's own proposals that wait for the human. providers: the host's out ones. A fact of one project goes into LineProject, one
   // of the host into host: the factory notification (server.ts factorySeen) then sees it.
   'factory.list': {
     items: FactoryItem[]
@@ -65,6 +66,7 @@ export interface FactoryMethods {
     log: FactoryLog[]
     events: FactoryEvent[]
     causes: FactoryCause[]
+    offers: FactoryOffer[]
     providers: ProviderOut[]
   }
   // factory.list cut to what its counts read (FactoryCounted): no log, events or verdicts. The closed Factory's
@@ -154,4 +156,10 @@ export interface FactoryMethods {
   // kind stale). make: its task goes on the line, key; decline: asked again once two more tasks fail for it; ask: worded
   // again by the human's words (text). Never an agent's.
   'factory.cause': { key?: string }
+  // The human's answer to the foreman's proposal (FactoryOffer), on the text that they read (at: its updatedAt; changed
+  // since: kind stale). take: the task goes on the line (key), the rule into the project's local settings, or the
+  // queued task to the head; decline: never proposed again; ask: the human's words (text), which the foreman's model
+  // reads as one of these or words the proposal again by them; undo: a taken rule goes. did: which of them it was.
+  // Never an agent's.
+  'factory.offer': { key?: string; did: 'take' | 'decline' | 'ask' | 'undo' }
 }

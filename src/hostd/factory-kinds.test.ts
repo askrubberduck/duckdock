@@ -15,6 +15,9 @@ import {
   type Talk,
   type EndId,
   type AdapterFactory,
+  type AdapterStart,
+  type FactoryOffer,
+  type SettingsView,
   AGENT_METHODS,
   isAgentMethod,
   isKind,
@@ -55,6 +58,7 @@ import {
   seats,
   worded,
 } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset, prIs } = fakeGh()
@@ -701,6 +705,7 @@ describe('causes', () => {
     advises: () => string = () => '', // the foreman's answer
     needs: string[] = [], // what it says only the human can give, at a start
     keeps: (asked: string) => object = () => ({ keep: false }), // whether the human's words are for its memory
+    offers: (asked: string) => object = () => ({ offer: null }), // what the foreman proposes by itself
     bodies: Parameters<typeof claude.oneShot>[0][] = []
   const real = { ...claude }
   // in beforeAll: this file's other describes keep the real one
@@ -711,12 +716,22 @@ describe('causes', () => {
         oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
           if (o.text.includes('only this human can give')) return { text: JSON.stringify({ needs }), usd: 0 }
           if (o.system.startsWith('You keep the memory')) return { text: JSON.stringify(keeps(o.text)), usd: 0 }
+          if (o.system.includes('spare the human work')) return { text: JSON.stringify(offers(o.text)), usd: 0.01 }
           bodies.push(o)
           return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
         },
       })),
   )
-  afterEach(() => void ((says = advises = () => ''), (bodies = []), (needs = []), (keeps = () => ({ keep: false }))))
+  afterEach(
+    () =>
+      void (
+        (says = advises = () => ''),
+        (bodies = []),
+        (needs = []),
+        (keeps = () => ({ keep: false })),
+        (offers = () => ({ offer: null }))
+      ),
+  )
   afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
   // The reviewer's latest brief answered, fail failing, and its turn ended.
@@ -805,6 +820,61 @@ describe('causes', () => {
     expect((await l.list()).projects[l.p.id]!.failedAt).toBe(c.fails.at(-1)!.ts)
     const again = await answer(c.updatedAt).catch((e: Error) => e)
     expect(isKind(again, 'stale')).toBe(true) // a second press makes no second task
+  }, 30_000)
+
+  test('the foreman proposes by itself: what the human keeps asking becomes a rule of the chats on their yes alone, and goes with their undo; a task that others wait for goes first', async () => {
+    expect(isAgentMethod('factory.offer')).toBe(false)
+    const tick = limits.offersTickMs
+    limits.offersTickMs = 50
+    try {
+      const starts: AdapterStart[] = []
+      const l = await line('held', {}, undefined, (f) => (s) => (starts.push(s), f(s)))
+      await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+      const ws = await l.c.call<Workspace>('workspace.create', { project: l.p.id, mode: 'worktree' }),
+        chat = (prompt: string) => l.c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt })
+      for (const x of ['merge on green', `PR, merge on green ${SECRET}`, 'merge once the CI is green']) await chat(x)
+      // the first one a day earlier: a wish of one day is no habit
+      openDb(l.home).raw.run(
+        "UPDATE events SET ts = ts - 86400000 WHERE type = 'user' AND json_extract(payload, '$.text') = 'merge on green'",
+      )
+      // ENG-1 is built; ENG-3 holds two others and stands behind ENG-2
+      for (const k of ['ENG-1', 'ENG-2', 'ENG-3']) await l.enqueue(k, `Do ${k}.`)
+      for (const k of ['ENG-4', 'ENG-5']) await l.enqueue(k, `Do ${k}.`, { blockedBy: ['ENG-3'] })
+      const RULE = 'The agents of the project merge their PRs when the CI is green.'
+      let asked = ''
+      offers = (text) => {
+        if (!text.includes('Short messages')) return { offer: null }
+        asked = text
+        return { offer: { question: 'Merge on green without you?', rule: RULE, messages: [1, 2, 3] } }
+      }
+      await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { foreman: CAUSES } } })
+      const [first, rule] = await until(
+        async () => ((x) => (x.length === 2 ? x : null))((await l.list()).offers),
+        10_000,
+        'two proposals',
+      )
+      expect(first).toMatchObject({ kind: 'first', key: 'ENG-3', waits: 2, place: 2 })
+      expect(rule).toMatchObject({ kind: 'rule', rule: RULE, quotes: [{ text: 'merge on green' }, {}, {}] })
+      expect(asked + JSON.stringify(rule)).not.toContain(SECRET)
+      const rules = async () =>
+          (await l.c.call<SettingsView>('settings.get', { project: l.p.id })).effective.agentRules ?? [],
+        answer = (o: FactoryOffer, how: string, at = o.updatedAt) =>
+          l.c.call('factory.offer', { project: l.p.id, id: o.id, at, do: how })
+      expect(await rules()).toEqual([]) // nothing holds before the yes
+      expect(isKind(await answer(rule!, 'take', rule!.updatedAt - 1).catch((e: Error) => e), 'stale')).toBe(true)
+      await answer(rule!, 'take')
+      expect(await rules()).toEqual([RULE])
+      await chat('go')
+      await until(() => starts.at(-1)?.instructions?.includes(RULE) || null, 10_000, 'a new chat with the rule')
+      await answer(rule!, 'undo')
+      expect(await rules()).toEqual([])
+      await answer(first!, 'take')
+      const queue = (await l.list()).items.filter((i) => i.state === 'queued').sort((a, b) => a.rank - b.rank)
+      expect(queue[0]!.key).toBe('ENG-3')
+      expect((await l.list()).offers).toEqual([])
+    } finally {
+      limits.offersTickMs = tick
+    }
   }, 30_000)
 
   test('a ticket without a kind and criteria: the foreman writes them once for its text; the human lets them go, and the builder gets them', async () => {

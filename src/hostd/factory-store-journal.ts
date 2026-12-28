@@ -7,6 +7,7 @@ import {
   type SpecRow,
   type CauseRow,
   type FailureRow,
+  type OfferRow,
   type TicketRow,
   type SearchRow,
   type SeqRow,
@@ -144,6 +145,29 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'SELECT key, pass, ts FROM factory_verdicts WHERE project = ? ORDER BY ts, rowid',
         )
         .all(project),
+
+    // factory_offers: the foreman's own proposals.
+    offer: (id: number) => raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE id = ?').get(id),
+    offersOf: (project: string) =>
+      raw.query<OfferRow, Bind>('SELECT * FROM factory_offers WHERE project = ? ORDER BY id').all(project),
+    offersOpen: (project: string | undefined) => {
+      const w = whereOf(project)
+      return raw
+        .query<OfferRow, Bind>(`
+          SELECT * FROM factory_offers
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'open'
+          ORDER BY id
+        `)
+        .all(...w[1])
+    },
+    putOffer: (project: string, body: string, usd: number, now: number) =>
+      raw
+        .query('INSERT INTO factory_offers (project, body, usd, ts, updated_at) VALUES (?, ?, ?, ?, ?)')
+        .run(project, body, usd, now, now),
+    offersLooked: (project: string) =>
+      raw.query<{ ts: number }, Bind>('SELECT ts FROM factory_offer_looks WHERE project = ?').get(project)?.ts ?? 0,
+    lookedOffers: (project: string, now: number) =>
+      raw.query('INSERT OR REPLACE INTO factory_offer_looks (project, ts) VALUES (?, ?)').run(project, now),
 
     // factory_decisions: the journal.
     // The human's own verdict on a matter.

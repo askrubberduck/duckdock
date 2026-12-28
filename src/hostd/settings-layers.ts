@@ -219,6 +219,8 @@ export const effective = (
     (x, l) => merge(x, l ?? {}),
     merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
+  const said = [repo, project, local].flatMap((l) => l?.agentRules ?? [])
+  if (said.length) e.agentRules = [...new Set(said)]
   const { decide: _d, ...base } = hostLayersFactory(app, host)
   const f = merge(base, own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
@@ -297,6 +299,7 @@ const SOURCED = [
   'sandbox',
   'files',
   'prompt',
+  'agentRules',
   'plan',
   'style',
   'layout',

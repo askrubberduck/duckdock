@@ -10,6 +10,7 @@ import type {
   CauseMark,
   FactoryCause,
   FactoryCauseSeen,
+  FactoryOffer,
   Talk,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
@@ -23,6 +24,7 @@ export function seedFactory(
   fCauses: FactoryCause[],
   fSeen: FactoryCauseSeen[],
   fTalk: Map<string, Talk[]>,
+  fOffers: FactoryOffer[],
 ) {
   const at = Date.now() - 40 * 60_000,
     item = (key: string, state: Place, o: Partial<LineItem> = {}): LineItem =>
@@ -426,6 +428,49 @@ export function seedFactory(
       'Keep a list of the moved routes. A test asks for each one and expects a redirect.',
       'A removed redirect fails the test.',
     ),
+  )
+  // the foreman's own proposals: what the human keeps asking the agents, and a task that would stop what keeps stopping
+  fOffers.push(
+    {
+      id: 1,
+      project: asProjectId('p1'),
+      kind: 'rule',
+      question: 'Merge a PR on a green CI without asking you?',
+      rule: 'Agents in the chats of the project merge their own PRs when all checks pass.',
+      quotes: [
+        { from: 'human', text: 'merge on green', ts: at - 9 * DAY },
+        { from: 'human', text: 'PR, merge on green', ts: at - 6 * DAY },
+        { from: 'human', text: 'merge it when the CI is green', ts: at - 2 * DAY },
+      ],
+      usd: 0.01,
+      ts: at,
+      updatedAt: at,
+    },
+    {
+      id: 2,
+      project: asProjectId('p1'),
+      kind: 'task',
+      question: 'Add a task so that no letter goes out twice?',
+      why: 'Two tasks stopped for one reason: when a step runs again, its letter goes out once more.',
+      task: [
+        'Send each letter one time',
+        'Keep the id of each letter that went out. The mail step skips an id that is there.',
+        '## Why\n\n- Invoices of the month: the second run sent the invoice again\n- Reminders: a letter went out twice after a crash',
+        '## Acceptance criteria\n\n- A second run of the mail step sends no letter.',
+      ].join('\n\n'),
+      quotes: [
+        {
+          from: 'line',
+          title: 'Invoices of the month',
+          text: 'The second run of the step sent the invoice again.',
+          ts: at - 4 * DAY,
+        },
+        { from: 'line', title: 'Reminders', text: 'A letter went out twice after a crash.', ts: at - 2 * DAY },
+      ],
+      usd: 0.03,
+      ts: at,
+      updatedAt: at,
+    },
   )
   // and those past an answer: the change holds, too few tasks since, a no
   const seen = (

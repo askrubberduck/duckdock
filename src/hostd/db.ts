@@ -923,6 +923,20 @@ export function openDb(home: string) {
         .query<EventRow, Bind>(`SELECT * FROM events WHERE session_id = ? AND type = ? AND ${OWN} ORDER BY seq`)
         .all(session, type)
         .map(toEvent) as Extract<SessionEvent, { type: T }>[],
+    // What was sent to the project's chats since then in at most chars characters each, oldest first. A fork's copy of a
+    // message has its time: one of them.
+    sentIn: (project: ProjectId, since: number, chars: number) =>
+      db
+        .query<EventRow, Bind>(`
+          SELECT e.* FROM workspaces w
+          JOIN sessions s ON s.workspace_id = w.id
+          JOIN events e ON e.session_id = s.id AND e.type = 'user'
+          WHERE w.project_id = ? AND e.ts >= ? AND length(json_extract(e.payload, '$.text')) <= ?
+          GROUP BY e.ts
+          ORDER BY e.ts
+        `)
+        .all(project, since, chars)
+        .map(toEvent) as Extract<SessionEvent, { type: 'user' }>[],
     // before: the newest one under that seq
     lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T, before = Number.MAX_SAFE_INTEGER) =>
       one(

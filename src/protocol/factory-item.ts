@@ -100,12 +100,14 @@ export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
 export interface FactoryCounted {
   items: CountedItem[]
   causes: Pick<FactoryCause, 'id'>[]
+  offers: Pick<FactoryOffer, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
   items: FactoryItem[]
   causes: Pick<FactoryCause, 'id'>[]
+  offers: Pick<FactoryOffer, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }): FactoryCounted => ({
   items: r.items.map((i) => ({
@@ -120,6 +122,7 @@ export const counted = (r: {
     ...(i.review && { review: i.review }),
   })),
   causes: r.causes.map((c) => ({ id: c.id })),
+  offers: r.offers.map(({ id }) => ({ id })),
   projects: Object.fromEntries(
     Object.entries(r.projects).map(([id, { signoff, settingsError }]) => [
       id,
@@ -225,6 +228,23 @@ export interface FactoryCauseSeen extends Pick<FactoryCause, 'id' | 'project' | 
   form: FactoryCause['form'] | null
   item: string | null
 }
+// What the foreman proposes by itself (factory.offer): task, a new task for the line (its first line the title); rule, a
+// sentence that joins the instructions of the project's agents (ProjectSettings.agentRules), for what the human keeps
+// asking; first, a queued task (key) that others wait for goes to the head of its queue (waits: how many; place: its
+// own, from 1). question, why, task, rule: a model's words, untrusted. quotes: what it rests on, hostd's own copy, the
+// human's words or the line's (title: the task's), oldest first. updatedAt: which text it is.
+export type FactoryOffer = {
+  id: number
+  project: ProjectId
+  quotes: { from: 'human' | 'line'; title?: string; text: string; ts: number }[]
+  usd: number
+  ts: number
+  updatedAt: number
+} & (
+  | { kind: 'task'; question: string; why: string; task: string }
+  | { kind: 'rule'; question: string; rule: string }
+  | { kind: 'first'; key: string; title: string; waits: number; place: number }
+)
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's

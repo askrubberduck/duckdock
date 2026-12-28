@@ -199,6 +199,7 @@ test('the ticket page: an answer goes to the wait it shows, and the need goes wi
     log,
     projects: {},
     causes: [],
+    offers: [],
   })
   const client = {
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
