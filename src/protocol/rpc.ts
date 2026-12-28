@@ -231,6 +231,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'box.grant',
   'box.revoke',
   'box.pool',
+  'pool.explain',
   // A folder's stream, the hub that gets it from this machine, and the folders open here: between hostds, and the human's
   // own client.
   'folders.pipe',

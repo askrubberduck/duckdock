@@ -42,6 +42,7 @@ async function setup(far: boolean, more: BoxSettings = {}) {
     alive: () => true,
     nameOf: () => 'server',
     complain: () => {},
+    meter: () => 0, // the tests' own machine can be full
   })
   const engine = boxes.engineOf(owner)
   made.push(engine.clear)
@@ -243,6 +244,41 @@ test.skipIf(!ready)(
     }
   },
   180_000,
+)
+
+// The breaks: commands take more memory than the host gives, or one that waits no more holds the others back.
+test.skipIf(!ready)(
+  'a host gives no place above its memory, and one that stops to wait leaves the line',
+  async () => {
+    const { port, boxes } = await setup(true, { cpus: 4 }),
+      { signal } = new AbortController()
+    const { memory: free } = await boxes.room() // others' containers may hold some
+    const part = (n: number) => Math.floor(free * n)
+    const place = (name: string, memory?: number, stop = signal) =>
+      port.place(
+        { name, project: 'app', sandbox: false, cmd: name, need: { cores: 0.1, ...(memory && { memory }) } },
+        stop,
+      )
+    const now = async () => (await boxes.now()).runs.map((r) => r.cmd).sort()
+    const a = await place('a', part(0.5))
+    const gone = new AbortController(),
+      b = place('b', part(0.6), gone.signal).catch(() => 'gone')
+    await until(async () => (await boxes.room()).waiting === 1, 10_000, 'b in the line')
+    const c = place('c', part(0.1))
+    expect(await now()).toEqual(['a'])
+    gone.abort()
+    expect(await b).toBe('gone')
+    const last = await c
+    expect(await now()).toEqual(['a', 'c'])
+    // one that nobody measured has the host to itself
+    const d = place('d')
+    a.release()
+    await until(async () => (await now()).join() === 'c', 10_000, 'a is over')
+    last.release()
+    expect([(await d).there, (await boxes.room()).alone]).toEqual([false, true])
+    await expect(place('e', 2 ** 31)).rejects.toThrow('more memory')
+  },
+  60_000,
 )
 
 // The break: the files came in part, and the agent reads that none did.

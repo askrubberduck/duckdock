@@ -102,21 +102,6 @@ export function BoxesPage({ client, h, install }: Props) {
                   )}
                 </Row>
               )}
-              {l.pool && !isRemote && (
-                <Row
-                  id="box-give"
-                  title={t('box.f.give')}
-                  desc={t('box.f.giveHint')}
-                >
-                  <Switch
-                    name="boxGive"
-                    aria-label={t('box.f.give')}
-                    checked={l.pool.give}
-                    disabled={s.busy}
-                    onChange={(x) => void put({ give: x.target.checked ? null : false })}
-                  />
-                </Row>
-              )}
               {BOX_LIMITS.map(([k, unit]) => (
                 <Row
                   key={k}

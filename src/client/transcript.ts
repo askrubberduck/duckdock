@@ -5,6 +5,7 @@ import {
   midTurn,
   REFS_HEAD,
   type ApprovalDecision,
+  type PoolWait,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -411,14 +412,14 @@ export function foldPreview(g: Group, live: boolean, bg: (id: string) => boolean
 // The turn line at the transcript's end (app chat.tsx, TUI working.tsx): what it shows; absent, none. It stays after
 // the turn while a background command runs (bg). last: the chat's newest event, a retry or compaction going on.
 export type TurnLine =
-  | { k: 'work'; todos?: TodoItem[] }
+  | { k: 'work'; todos?: TodoItem[]; pool?: PoolWait } // pool: its command waits for a place
   | { k: 'retry'; text: string }
   | { k: 'compact' }
   | { k: 'ask'; plan: boolean }
   | { k: 'off' }
   | { k: 'bg'; n: number }
 export function turnLine(
-  s: Pick<Session, 'status' | 'bg' | 'todos' | 'planSeq'>,
+  s: Pick<Session, 'status' | 'bg' | 'todos' | 'planSeq' | 'poolWait'>,
   connected: boolean,
   last?: SessionEvent,
 ): TurnLine | undefined {
@@ -429,7 +430,7 @@ export function turnLine(
   if (last?.type === 'notice' && last.kind === 'retry') return { k: 'retry', text: noticeLine(last).text }
   if (last?.type === 'notice' && last.kind === 'compact') return { k: 'compact' }
   const todos = openTodos(s)
-  return todos ? { k: 'work', todos } : { k: 'work' }
+  return { k: 'work', ...(todos && { todos }), ...(s.poolWait && { pool: s.poolWait }) }
 }
 
 // The calls whose rows the running turn shows now (no fold hides them): a background command among them shows

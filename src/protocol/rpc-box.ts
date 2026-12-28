@@ -2,6 +2,7 @@
 // connection is no RPC: it carries many streams (hostd/mux.ts). The one of the two hosts that reaches the other calls.
 import type { MachineId } from '../settings-schema.ts'
 import type { BoxEngineState, BoxList, BoxRun } from './box.ts'
+import type { PoolPlan } from './pool.ts'
 
 export interface BoxMethods {
   // To the chat's host, from one that runs its commands and calls it: this connection is the way there. A newer one
@@ -34,4 +35,6 @@ export interface BoxMethods {
   // unknown: it began there and its end is not known, so it never runs again by itself. end: it ran here.
   'heavy.start': { id?: string; there?: { head: string; code: number; out: string; err?: string } }
   'heavy.end': {}
+  // From the human's client: where command would run now, from the folder cwd of a project here, without a run.
+  'pool.explain': PoolPlan
 }

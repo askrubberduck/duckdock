@@ -5,11 +5,24 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
 
+import { ttlCache } from '../cache.ts'
 import type { Lifetime } from '../lifetime.ts'
 import type { BoxAsk } from '../params-box-schema.ts'
-import { boxLimits, type BoxList, type BoxRow, HostError, type MachineId, type WorkspaceId } from '../protocol.ts'
+import {
+  boxLimits,
+  type BoxList,
+  type BoxRow,
+  HostError,
+  type MachineId,
+  type PoolNeed,
+  noPlace,
+  type PoolRun,
+  type PoolRoom,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { type BoxSettings, machineId, parse } from '../settings-schema.ts'
 import { appleFits, appleThere, boxApple } from './box-apple.ts'
 import { boxDocker } from './box-docker.ts'
@@ -17,8 +30,14 @@ import type { BoxEngine } from './box-engine.ts'
 import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
+import { available, cpuMeter } from './system.ts'
 
 const DAY_MS = 24 * 3_600_000
+const GB = 2 ** 30
+const YOUNG_MS = 10_000 // the load does not show a command that began so lately
+const MIN_CORES = 0.5
+const MIN_MEMORY = 128 * 2 ** 20
+const TYPICAL = 10 // commands that tell what one more takes
 
 // Whose a container is: this host's own chats', or another host's.
 export const OWN = 'own'
@@ -56,6 +75,7 @@ export function createBoxHost(o: {
   alive: (w: WorkspaceId) => boolean
   nameOf: (m: MachineId) => string | undefined // a host that may run commands here
   complain: (e: unknown) => void
+  meter?: () => number // the part of all cores that is busy since its last call
 }) {
   const dir = join(o.home, 'boxes')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -136,7 +156,17 @@ export function createBoxHost(o: {
   const owners = () => readdirSync(dir).map((x): Owner => (x === OWN ? OWN : parse(machineId, x, 'owner')))
 
   // Those with a place: a command runs in one, or its files go in or out. why: what ended it here.
-  type Held = Kept & { owner: Owner; name: string; build: boolean; why?: HostError }
+  // need: what it is counted with. bare: a command of a chat of this host, in no container. cmd: one of the pool.
+  type Held = Kept & {
+    owner: Owner
+    name: string
+    build: boolean
+    need: PoolNeed
+    at: number
+    bare?: true
+    cmd?: string
+    why?: HostError
+  }
   const held = new Map<string, Held>()
   const key = (w: Owner, name: string) => `${w} ${name}`
   // One that is up though this hostd gave it no place may still run a command of the hostd before: it stops.
@@ -147,28 +177,183 @@ export function createBoxHost(o: {
   // One at a time, in the order they came: one that place stops is not one that another call has just taken. A build
   // comes past max, one at a time.
   const placing = turns<'place' | 'build'>()
+  let waiting = 0,
+    stuck_ = 0 // of those, one that looked and found no place: all behind it wait too
+  const line = () => (stuck_ ? waiting : 0)
+  const looks = new Set<AbortController>() // those that wait for nothing (reserve's now)
+
+  // What the machine does now, and each command's own part of it. An old mark says nothing of now: a short look does.
+  const meter = o.meter ?? cpuMeter()
+  let marked = 0
+  type Load = {
+    at: number
+    busy: number
+    own: Map<string, { cpu: number; rss: number }>
+    free: number
+    vm: boolean // the containers' memory is not this machine's
+  }
+  // One reading for both kinds of load: a second one right after it would find nothing to count.
+  const cpu = ttlCache<Promise<{ at: number; busy: number }>>(limits.poolLoadMs, 1)
+  const busyNow = () =>
+    cpu.once('', false, async () => {
+      if (Date.now() - marked > 10 * limits.poolLoadMs) {
+        meter()
+        await Bun.sleep(300)
+      }
+      marked = Date.now()
+      return { at: marked, busy: meter() * cpus().length }
+    })
+  const loads = ttlCache<Promise<Load>>(limits.poolLoadMs, 2)
+  // all: with what is free for containers, which takes Docker Desktop two seconds.
+  const load = (all: boolean) =>
+    loads.once(String(all), false, async () => {
+      const { at, busy } = await busyNow(),
+        own = new Map<string, { cpu: number; rss: number }>(),
+        by = new Map<Owner, string[]>()
+      for (const h of held.values()) if (!h.bare && !h.build) by.set(h.owner, [...(by.get(h.owner) ?? []), h.name])
+      const [free, vm] = await Promise.all([
+        all
+          ? engineOf(OWN)
+              .free()
+              .catch(() => 0)
+          : available(),
+        engineOf(OWN)
+          .vm()
+          .catch(() => false),
+        ...[...by].map(async ([w, names]) => {
+          const got = await engineOf(w)
+            .stats(names)
+            .catch(() => new Map<string, { cpu: number; rss: number }>())
+          for (const [n, x] of got) own.set(key(w, n), x)
+        }),
+      ])
+      return { at, busy, own, free, vm }
+    })
+  // For one more command: in a container, or at home in none. A command takes what it needs, or what it took if that is
+  // more. The load past them is somebody else's.
+  async function room(home = false): Promise<PoolRoom> {
+    const [now, l] = await Promise.all([load(!home), home ? null : allow()])
+    const total = l ? { cores: l.cpus, memory: l.memory * GB } : { cores: cpus().length, memory: totalmem() }
+    let cores = 0,
+      memory = 0,
+      busy = 0,
+      used = 0
+    // one that is over since holds nothing now
+    for (const x of now.own.values()) {
+      busy += x.cpu / 100
+      if (!home || !now.vm) used += x.rss
+    }
+    const all = [...held.values()].filter((h) => !h.build)
+    for (const h of all) {
+      const x = now.own.get(key(h.owner, h.name)),
+        old = now.at - h.at > YOUNG_MS,
+        cpu = h.bare ? (old ? h.need.cores : 0) : (x?.cpu ?? 0) / 100
+      cores += Math.max(h.need.cores, cpu)
+      // Nothing tells what one at home holds: once it is not young, what is free shows it.
+      if ((!now.vm || home === !!h.bare) && !(h.bare && old)) memory += Math.max(h.need.memory ?? 0, x?.rss ?? 0)
+      if (h.bare) busy += cpu
+    }
+    const others = Math.max(0, now.busy - busy)
+    return {
+      cores: Math.max(0, Math.min(total.cores, cpus().length - others) - cores),
+      memory: Math.max(0, Math.min(total.memory, now.free + used) - memory),
+      total,
+      running: all.length,
+      waiting: line(),
+      ...(all.some((h) => !h.bare && h.need.memory === undefined) && { alone: true as const }),
+    }
+  }
+  const recent: PoolNeed[] = [] // the last commands' here
+  const middle = (l: number[]) => l.toSorted((a, b) => a - b)[l.length >> 1]!
+  // How many more of a usual one fit; undefined: none ran here since hostd's start.
+  function more(r: PoolRoom) {
+    if (!recent.length) return undefined
+    const need = { cores: middle(recent.map((x) => x.cores)), memory: middle(recent.map((x) => x.memory ?? 0)) }
+    if (r.waiting || noPlace(r, need)) return 0
+    return Math.max(1, Math.floor(Math.min(r.cores / need.cores, need.memory ? r.memory / need.memory : Infinity)))
+  }
+  const fullFor = (r: PoolRoom, need: PoolNeed, home = false) => {
+    const no = noPlace(r, need, home)
+    if (no?.k === 'big' && home) return r.running > 0 // it has nowhere else to go
+    if (no?.k === 'big') throw new HostError('refused', 'the command needs more memory than that host gives')
+    return !!no
+  }
+  // Until full says no: at each command's end, and as the rest of the machine's load goes.
+  async function turnFor(full: () => Promise<boolean>, signal: AbortSignal, build = false) {
+    let stuck = false
+    try {
+      for (;;) {
+        signal.throwIfAborted()
+        const full_ = await full()
+        signal.throwIfAborted()
+        if (!full_) return
+        if (!stuck && !build) {
+          stuck = true
+          stuck_++
+          for (const l of looks) l.abort(new HostError('busy', 'another command waits here'))
+        }
+        let timer: Timer | undefined
+        const next = new Promise<void>((r) => (freed.add(r), (timer = setTimeout(r, limits.poolLoadMs))))
+        await orAbort(next, signal).finally(() => clearTimeout(timer))
+      }
+    } finally {
+      if (stuck) stuck_--
+    }
+  }
+  function take(k: string, h: Held) {
+    held.set(k, h)
+    if (h.cmd && h.need.memory !== undefined) recent.splice(0, Math.max(0, recent.push(h.need) - TYPICAL))
+  }
+  function free(k: string, h: Held) {
+    if (held.get(k) !== h) return false
+    held.delete(k)
+    for (const f of freed) f()
+    freed.clear()
+    return true
+  }
   async function placeNow(w: Owner, a: Omit<Extract<BoxAsk, { op: 'place' }>, 'op'>, signal: AbortSignal) {
-    const { name, project, sandbox, build = false } = a
+    const { name, project, sandbox, build = false, cmd } = a
     signal.throwIfAborted()
     if (w !== OWN && !o.settings()?.battery && (await onBattery()))
       throw new HostError('refused', 'that host runs on its battery, and takes no command then')
     const k = key(w, name),
-      { max } = await allow()
-    const same = () => [...held.values()].filter((h) => h.build === build).length
-    while (same() >= (build ? 1 : max) || held.has(k)) await orAbort(new Promise<void>((r) => freed.add(r)), signal)
-    signal.throwIfAborted()
+      { max, cpus: cores, memory } = await allow()
+    const same = () => [...held.values()].filter((h) => h.build === build && !h.bare).length
+    // Another host's word, or a repo's: never so little that they all fit.
+    const need = a.need
+      ? {
+          cores: Math.max(MIN_CORES, a.need.cores),
+          ...(a.need.memory !== undefined && { memory: Math.max(MIN_MEMORY, a.need.memory) }),
+        }
+      : { cores: cores / max, memory: (memory * GB) / max }
+    await turnFor(
+      async () => {
+        if (held.has(k)) return true
+        if (build) return same() >= 1
+        if (a.need) return fullFor(await room(), need)
+        // Not of the pool: a share of what the human gives, whatever else the machine does.
+        const all = [...held.values()].filter((h) => !h.build && !h.bare)
+        if (all.some((h) => h.need.memory === undefined)) return true
+        const sum = (f: (n: PoolNeed) => number) => all.reduce((n, h) => n + f(h.need), 0)
+        const past = (x: number, all: number) => x > all * 1.001 // a share of three has no exact third
+        return (
+          !!all.length
+          && (past(sum((n) => n.cores) + need.cores, cores)
+            || past(sum((n) => n.memory ?? 0) + need.memory!, memory * GB))
+        )
+      },
+      signal,
+      build,
+    )
     const workspace = w === OWN ? (a.workspace as WorkspaceId | undefined) : undefined
     const it: Kept = { project, sandbox, ...(workspace && { workspace }) }
-    const mine: Held = { ...it, owner: w, name, build }
-    held.set(k, mine)
+    const mine: Held = { ...it, owner: w, name, build, need, at: Date.now(), ...(cmd && { cmd }) }
+    take(k, mine)
     awake.add(w)
     const release = () => {
-      if (held.get(k) !== mine) return
-      held.delete(k)
+      if (!free(k, mine)) return
       const now = new Date()
       if (timeOf(w, name) !== undefined) utimesSync(file(w, name), now, now)
-      for (const f of freed) f()
-      freed.clear()
     }
     try {
       mkdirSync(join(dir, w), { recursive: true, mode: 0o700 })
@@ -195,8 +380,9 @@ export function createBoxHost(o: {
     }
   }
   // there: the container is there already. The caller calls release, once it has it.
-  async function place(w: Owner, a: Parameters<typeof placeNow>[1], signal: AbortSignal) {
-    const got = placing(a.build ? 'build' : 'place', () => placeNow(w, a, signal))
+  async function inLine<T extends { release: () => void }>(build: boolean, f: () => Promise<T>, signal: AbortSignal) {
+    if (!build) waiting++
+    const got = placing(build ? 'build' : 'place', f)
     try {
       return await orAbort(got, signal)
     } catch (e) {
@@ -205,6 +391,66 @@ export function createBoxHost(o: {
         () => {},
       )
       throw e
+    } finally {
+      if (!build) waiting--
+    }
+  }
+  const place = (w: Owner, a: Parameters<typeof placeNow>[1], signal: AbortSignal) =>
+    inLine(!!a.build, () => placeNow(w, a, signal), signal)
+  const homeNeed = (): PoolNeed => ({ cores: Math.max(1, cpus().length / 2) })
+  function hold(need: PoolNeed, x: { project: string; cmd: string }) {
+    const name = `home-${randomBytes(6).toString('hex')}`,
+      k = key(OWN, name),
+      h: Held = { ...x, owner: OWN, name, sandbox: false, build: false, need, at: Date.now(), bare: true }
+    take(k, h)
+    return { release: () => void free(k, h) }
+  }
+  // A command of a chat of this host that runs here in no container: it takes a place too, and past ms it goes without
+  // one. need: none known.
+  async function reserve(
+    need: PoolNeed | undefined,
+    x: { project: string; cmd: string },
+    signal: AbortSignal,
+    ms: number,
+  ) {
+    const its = need ?? homeNeed(),
+      got = () => hold(its, x)
+    const late = AbortSignal.timeout(ms)
+    const turn = async () => {
+      await turnFor(async () => fullFor(await room(true), its, true), AbortSignal.any([signal, late]))
+      return got()
+    }
+    return inLine(false, turn, AbortSignal.any([signal, late])).then(
+      (x) => x.release,
+      (e) => {
+        if (signal.aborted || !late.aborted) throw e
+        return got().release
+      },
+    )
+  }
+
+  // The same, but null when there is no place at once: the caller looks elsewhere.
+  async function reserveNow(need: PoolNeed | undefined, x: { project: string; cmd: string }, signal: AbortSignal) {
+    if (line()) return null
+    const look = new AbortController()
+    looks.add(look)
+    const both = AbortSignal.any([signal, look.signal])
+    const turn = async () => {
+      const its = need ?? homeNeed()
+      both.throwIfAborted()
+      const full = fullFor(await room(true), its, true)
+      both.throwIfAborted()
+      return full ? { release: () => {}, got: null } : { ...hold(its, x), got: true }
+    }
+    try {
+      const { got, release } = await inLine(false, turn, both)
+      return got && release
+    } catch (e) {
+      signal.throwIfAborted()
+      if (look.signal.aborted) return null
+      throw e
+    } finally {
+      looks.delete(look)
     }
   }
 
@@ -214,6 +460,16 @@ export function createBoxHost(o: {
     if (!h) throw new HostError('refused', 'the command has no place on that host')
     if (h.why) throw h.why
     return h
+  }
+  // What its container may take. A command that is measured gets some more cores than it needs: programs choose their
+  // number of threads by it.
+  async function sizeOf(w: Owner, name: string) {
+    const l = await allow(),
+      h = held.get(key(w, name))
+    if (!h?.cmd || h.need.memory === undefined) return l
+    // Twice what it is counted with: one that grew still ends, and one that takes far more than it said does not.
+    const memory = Math.min(l.memory, Math.max(1, Math.ceil((h.need.memory * 2) / GB)))
+    return { memory, cpus: Math.min(l.cpus, Math.max(2, Math.ceil(h.need.cores * 1.5))) }
   }
   async function end(w: Owner, name: string, why: HostError) {
     const h = held.get(key(w, name))
@@ -233,7 +489,7 @@ export function createBoxHost(o: {
       'refused',
       "the disk under the containers is almost full: the human frees space, or a chat passes fresh to drop its container's files",
     )
-  async function room(w: Owner, name: string) {
+  async function diskRoom(w: Owner, name: string) {
     if (((await engineOf(w).room(name)) ?? Infinity) >= limits.boxRoom) return
     await engineOf(w).down(name)
     throw noRoom()
@@ -322,6 +578,10 @@ export function createBoxHost(o: {
     place,
     check,
     room,
+    reserve,
+    reserveNow,
+    diskRoom,
+    sizeOf,
     remove,
     state,
     async list(refresh?: boolean): Promise<Pick<BoxList, 'engine' | 'limits' | 'boxes'>> {
@@ -331,6 +591,15 @@ export function createBoxHost(o: {
         limits: boxLimits(o.settings(), { cpus, memory }),
         boxes: engine.state === 'docker' ? [] : await rows(),
       }
+    },
+    // For the page of this host's human: what it has now, and the pool's commands here.
+    async now() {
+      const r = await room(),
+        n = more(r)
+      const runs = [...held.values()].flatMap((h): PoolRun[] =>
+        h.cmd ? [{ cmd: h.cmd, from: h.owner === OWN ? '' : (o.nameOf(h.owner) ?? h.owner), at: h.at, ...h.need }] : [],
+      )
+      return { room: r, runs, ...(n !== undefined && { more: n }) }
     },
     stop: (w: Owner, name: string) =>
       end(w, name, new HostError('refused', 'the human of the host that runs it stopped the command')),
@@ -351,3 +620,4 @@ export function createBoxHost(o: {
   }
 }
 export type BoxHost = ReturnType<typeof createBoxHost>
+export type Places = { room: () => Promise<PoolRoom>; reserve: BoxHost['reserve']; reserveNow: BoxHost['reserveNow'] }

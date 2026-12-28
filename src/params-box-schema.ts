@@ -55,6 +55,7 @@ export const BOX_PARAMS = {
     ms: z.number().min(0),
     cpu: z.number().min(0).optional(),
   }),
+  'pool.explain': P({ cwd: dir, command: chars(1, 2000) }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 // The first line of a stream to the host that runs the commands (hostd/box-serve.ts): what the chat's host asks. The
@@ -63,6 +64,7 @@ const op = <O extends string, S extends z.ZodRawShape>(o: O, s: S) => P({ op: z.
 const image = chars(1, 300),
   size = z.number().int().min(0),
   part = P({ digest: z.string().regex(/^sha256:[0-9a-f]{64}$/), size })
+const need = P({ cores: z.number().positive().max(4096), memory: size.optional() })
 const imageParts = P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) })
 export type ImageParts = z.infer<typeof imageParts> // what an image is made of
 export const boxAsk = z.discriminatedUnion(
@@ -77,7 +79,11 @@ export const boxAsk = z.discriminatedUnion(
       workspace: chars(1, 200).optional(),
       sandbox: bool,
       build: bool.optional(),
+      // one of the pool, by what it needs (protocol/pool.ts); none: a share of the host (HostSettings.box.max)
+      need: need.optional(),
+      cmd: chars(1, 300).optional(), // what its human sees of it
     }),
+    op('room', {}), // what the host has for one more
     // then the image's bytes (hostd/image-pull.ts)
     op('load', { image, parts: imageParts }),
     op('create', { name, image, dir }),

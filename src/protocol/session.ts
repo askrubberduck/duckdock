@@ -8,6 +8,7 @@ import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
 import type { FactoryCriterion } from './factory-item.ts'
 import type { WaitOf } from './factory-waits.ts'
 import { agentSettingsOf } from './host.ts'
+import type { PoolWait } from './pool.ts'
 import type { Disputed, TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
@@ -811,6 +812,8 @@ export interface Session {
   // The running turn's files so far (its start checkpoint against the working tree), read again after each edit of the
   // agent's; gone at the turn's end, whose turn_end carries the turn's diffstat. workspace.diff's turn shows them whole.
   turnStat?: { turn: number; stat: DiffStat[] }
+  // A heavy command of its agent that waits for a place in the pool. Absent: none does.
+  poolWait?: PoolWait
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string

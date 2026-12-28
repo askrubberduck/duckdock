@@ -1,8 +1,9 @@
 // The pool's two rules: what counts as heavy, and where it runs.
 import { expect, test } from 'bun:test'
 
+import { choosePlace, noPlace, type PoolRoom } from '../protocol.ts'
 import { heavyClass } from './heavy-class.ts'
-import { better, failsHere, type Row } from './heavy-log.ts'
+import { failsHere, needOf, type Row, spotsOf } from './heavy-log.ts'
 
 // The break: a command with effects outside the project, or one that never ends, runs on another host or twice.
 test('only a known test, check or build is heavy', () => {
@@ -100,13 +101,43 @@ test('a program goes to another host only if that ends first and does the same',
     ['it failed on both', [row('', 60, 1), row('a', 9, 1), row('', 60)], 3, 'ab'],
     ['the runs here were crowded', [row('', 120, 0, { crowd: 4 })], 1, ''],
   ]
-  for (const [why, rows, crowd, want] of cases)
-    expect(
-      better(rows, [a, b], crowd, NOW)
-        .map((h) => h.machine)
-        .join(''),
-      why,
-    ).toBe(want)
+  const GB = 2 ** 30,
+    room = (o: Partial<PoolRoom> = {}): PoolRoom => ({
+      ...{ cores: 8, memory: 16 * GB, total: { cores: 8, memory: 16 * GB }, running: 0, waiting: 0 },
+      ...o,
+    })
+  // where it runs, the best first; else ? and where it waits. The chat's own host is a dot.
+  type Rooms = { home?: Partial<PoolRoom>; a?: Partial<PoolRoom> | null; b?: Partial<PoolRoom> }
+  const goes = (rows: Row[], crowd: number, r: Rooms = {}) => {
+    const { ms, others, fresh } = spotsOf(rows, [a, b], crowd, NOW),
+      rooms = { a: r.a === null ? null : room(r.a), b: room(r.b) }
+    const { now, queue } = choosePlace(
+      needOf(rows),
+      { id: '', ms, room: room(r.home) },
+      others.map((x) => ({ ...x, room: rooms[x.id as 'a' | 'b'] })),
+      fresh,
+    )
+    return (now.length ? now : ['?', ...queue]).map((x) => x || '.').join('')
+  }
+  for (const [why, rows, crowd, want] of cases) expect(goes(rows, crowd), why).toBe(`${want}.`)
+  // The break: a host gets more than its memory holds, or a command waits here for ever while another host is free.
+  const six = [row('a', 60, 0, { cores: 4, memory: 4.8 * GB }), row('', 60, 0, { cores: 4 })],
+    busy = { cores: 1, running: 1 },
+    small = { memory: 5 * GB, running: 1 }
+  const places: [string, Row[], Rooms, string][] = [
+    ['no cores here', six, { home: busy }, 'ab'],
+    ['no memory here', six, { home: small }, 'ab'],
+    ['a has none either', six, { home: busy, a: small }, 'b'],
+    ['nor b: it waits at each', six, { home: busy, a: small, b: busy }, '?ab.'],
+    ['a never holds it', six, { home: busy, a: { total: { cores: 8, memory: 5 * GB } }, b: busy }, '?b.'],
+    ['a says nothing', six, { home: busy, a: null, b: busy }, '?b.'],
+    ['others wait there first', six, { home: busy, a: { waiting: 1 }, b: busy }, '?ab.'],
+    ['no measure: it wants a host to itself', [], { home: busy, a: { running: 1 } }, 'b'],
+    ['one without a measure runs there', six, { home: busy, a: { running: 1, alone: true } }, 'b'],
+  ]
+  for (const [why, rows, r, want] of places) expect(goes(rows, 1, r), why).toBe(want)
+  // somebody else's load takes the cores, not the turn of the only command
+  expect(noPlace(room({ cores: 0 }), { cores: 4, memory: GB })).toBeNull()
   // The break: a failure of another host's own reaches the agent as the program's.
   const known: [Row[], boolean][] = [
     [[row('', 60)], false],

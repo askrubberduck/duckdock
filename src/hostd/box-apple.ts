@@ -32,6 +32,7 @@ import { imageTar } from './image-pull.ts'
 import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { toFile } from './splice.ts'
+import { available } from './system.ts'
 import { newer } from './updates.ts'
 
 const CAPS = ['NET_ADMIN', 'NET_BIND_SERVICE', 'SYS_CHROOT', 'DAC_READ_SEARCH', 'FOWNER']
@@ -189,6 +190,8 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
       if (f.state !== 'ready') facts.delete('')
       return f
     },
+    free: available,
+    vm: () => Promise.resolve(false), // each takes this machine's as it runs
     arch: () => Promise.resolve('arm64'),
     boxes: async () => ((await self.state()).state === 'ready' ? boxes() : []),
     async stats(names) {

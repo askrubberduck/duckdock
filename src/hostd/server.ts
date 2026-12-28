@@ -64,6 +64,7 @@ import { createOutbox } from './board-store.ts'
 import { createBotMail } from './bot-mail.ts'
 import { appleThere } from './box-apple.ts'
 import { boxDocker } from './box-docker.ts'
+import type { Places } from './box-host.ts'
 import { createBoxes } from './boxes.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { openDb, readsOnly } from './db.ts'
@@ -626,6 +627,11 @@ export async function startServer(
     },
     done: once.done,
     boxes: (to) => boxes.open(to),
+    places: {
+      room: () => boxes.places.room(),
+      reserve: (...a: Parameters<Places['reserve']>) => boxes.places.reserve(...a),
+      reserveNow: (...a: Parameters<Places['reserveNow']>) => boxes.places.reserveNow(...a),
+    },
     boxPicks: () => automations?.boxHosts() ?? [],
     pool: () => (boxes.pool.on() ? boxes.pool.hosts() : undefined),
     memory: (id) => notesAgent?.of(id) ?? null,
@@ -1279,6 +1285,7 @@ export async function startServer(
     ...boxes.handlers,
     'heavy.start': sessions.heavyStart,
     'heavy.end': sessions.heavyEnd,
+    'pool.explain': sessions.poolExplain,
     ...folderHost.handlers,
     ...createFolderFiles({
       home,

@@ -95,6 +95,7 @@ const artifactKeys = { artifactCopy: bool, artifactDir, commentWake: oneOf(['alw
 const minutes = rule<number>('a number of minutes over 0', (v) => isNum(v) && v > 0)
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
 const limitUsd = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
+const part = rule<number>('a number over 0, up to 4096', (v) => isNum(v) && v > 0 && v <= 4096)
 export const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v)
 const turns = rule<number>('a whole number, 1 or more', (v) => whole(v) && v >= 1)
 const count = rule<number>('a whole number, 0 or more', (v) => whole(v) && v >= 0)
@@ -530,6 +531,13 @@ const projectBox = table({
     (v) => isStr(v) && v.length <= 300 && /^[a-z0-9][\w./:@-]*$/i.test(v),
   ),
   setup: str,
+  // Its commands in the pool, over what duckdock measured: a key is the whole command or its first words. memory (GB),
+  // cores: what one takes. where: here (the chat's own host), or the names of the hosts that may run it.
+  commands: z.record(
+    z.string(),
+    table({ memory: part, cores: part, where: z.union([z.literal('here'), z.array(str).min(1).max(30)]) }),
+    TABLE,
+  ),
 })
 // A host group's id (protocol/groups.ts): a uuid the source mints (group.put), a brand of its own.
 export const groupId = rule<string>('a group id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'GroupId'>()

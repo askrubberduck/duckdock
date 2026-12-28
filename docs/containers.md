@@ -46,7 +46,8 @@ setup = "npm ci"
   this image from the default branch.
 - A container stops after 15 minutes without a command, and Apple's after a minute. duckdock removes it after a day without a command, or when you
   archive its workspace on the same host. The next command makes a new one.
-- The settings of a host hold its limits: memory, cores, commands at one time, work on battery, days to keep.
+- The settings of a host hold its limits: memory, cores, commands at one time outside the pool, work on battery, days to
+  keep.
 - If the disk under the containers has less than 2 GB free, duckdock stops what runs in them.
 
 ## The pool
@@ -57,14 +58,37 @@ host where they end first.
 - A host that you add to duckdock comes into the pool by itself. It takes commands of all chats at once, the open ones
   too. Host groups do not matter.
 - The agent keeps its own shell: you and the agent change nothing. duckdock times each test and check program. It sends
-  the program to another host only if earlier runs say that it ends sooner there. The first run is always on the chat's
-  host.
+  the program to another host if earlier runs say that it ends sooner there, or if the chat's host has no place. The first
+  run is on the chat's host, unless that host has no place.
+- duckdock measures the cores and the memory of each run in a container. A host has a place for a command only if this
+  much is free: the load of other programs counts too, and duckdock never gives out more cores or memory than the host
+  has. A command that no container has measured yet runs alone on a host.
+- If no host has a place, the command waits at each host that fits it, and takes the first place. The chat shows what is
+  missing. On the chat's own host it waits two minutes at most, because the agent's shell has a limit. Then it runs there
+  without a place.
+- Settings › Containers shows for each host what is free, how many commands run and about how many more fit. Open a row to
+  see the commands. **Memory** and **Cores** there are all that the host gives to commands.
+- `duckdock pool explain "<command>"`, run in the folder of a project, says where the command would go now and why.
+- If a command fails to start on a host, duckdock tries another one. A command that started never runs a second time
+  after a lost connection. A failure on another host runs again on the chat's host, unless it fails there too.
 - A program that writes files stays on the chat's host, and so does a build. Codex needs full access for the pool. In its
   other modes all commands stay on the chat's host.
 - To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
   host still use the other hosts.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
+- A project can say what one command needs at least, and where it may run. The key is the command or its first words, in
+  any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory`
+  counts only after a first run in a container. `where` is `"here"` for the chat's host only, or a list of host names. The chat's host is always
+  allowed:
+
+```toml
+[sandbox.commands."bun run test:ui"]
+memory = 6
+cores = 4
+where = ["build-1"]
+```
+
 - A host that you remove from duckdock leaves the pool at once, and its commands on the other hosts stop. If it is
   disconnected at that time, the other hosts still refuse it.
 - With a hub, the hub tells its members about each other when no client is open. Without one, an open client does it.

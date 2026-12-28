@@ -52,6 +52,9 @@ switch (cmd) {
   case 'factory':
     await (await import('./client/factory-cli.ts')).main(rest)
     break
+  case 'pool':
+    await (await import('./client/pool-cli.ts')).main(rest)
+    break
   case 'serve':
     if (rest[0] === '--remote') await (await import('./serve/remote.ts')).main()
     else if (rest[0] === '--rtc') await (await import('./serve/rtc.ts')).main(rest.slice(1))
@@ -83,7 +86,7 @@ switch (cmd) {
     break
   default:
     console.error(
-      'usage: duckdock [hostd [--bridge] | host add|rm|on|off|hub|unhub <ssh-alias> | host add ssh://[user@]host[:port] [--name <alias>] | host on|off local | host ls | usage | factory | kit ls|open|pack|import | serve [--remote] | remote | mcp | --version]',
+      'usage: duckdock [hostd [--bridge] | host add|rm|on|off|hub|unhub <ssh-alias> | host add ssh://[user@]host[:port] [--name <alias>] | host on|off local | host ls | usage | pool explain <command> | factory | kit ls|open|pack|import | serve [--remote] | remote | mcp | --version]',
     )
     process.exit(2)
 }

@@ -27,8 +27,10 @@ import { NET_ADD, NET_BASE } from './box-net.ts'
 import { imageTar } from './image-pull.ts'
 import { turns } from './in-turn.ts'
 import { exitOf, pipeWrite } from './proc.ts'
+import { available } from './system.ts'
 
 const MIN_DOCKER = 28 // the first with gateway_mode isolated
+const VM_OWN = 0.5 // GB that Docker Desktop's VM takes for itself
 const NETS = 128 // of 1024 addresses each in 198.18.0.0/15, a range that is nobody's
 
 // pulls: this Docker gets the images itself; else the source brings them (box-ask.ts).
@@ -128,6 +130,14 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
       if (f.state !== 'ready') facts.delete('')
       return f
     },
+    // Docker Desktop's VM tells nobody what is free in it: all less what its containers hold, whoever's they are.
+    async free() {
+      const f = await facts.once('', false, read)
+      if (!f.vm) return available()
+      const all = await lines(['stats', '--no-stream', '--format', '{{.MemUsage}}'])
+      return (f.memory - VM_OWN) * 2 ** 30 - all.reduce((n, l) => n + bytesOf(l), 0)
+    },
+    vm: async () => !!(await facts.once('', false, read)).vm,
     arch: () => docker(['version', '--format', '{{.Server.Arch}}']),
     async boxes() {
       const f = '{{.Names}}\t{{.State}}'

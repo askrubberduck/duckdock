@@ -109,6 +109,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(bg && { bg }),
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
+      ...(mods().poolWait(s.id) && { poolWait: mods().poolWait(s.id) }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
       ...(l?.mcp?.length && { mcp: l.mcp }),
       ...(l?.adapter

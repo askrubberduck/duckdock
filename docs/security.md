@@ -239,6 +239,11 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
   disconnected then loses its own list when the hub finds it again.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
 - The rules for another host apply to each host of the pool.
+- Each host of the pool can ask another one how many cores and how much memory it has free, and how many commands run
+  there. The human of a host sees the line of each command that runs there, with known secrets removed.
+- A project's file can say what a command needs and on which hosts it may run (`sandbox.commands`). It can keep a
+  command off a host, or ask for more than duckdock measured, never for less. No container
+  goes above the memory limit that the human of the host set.
 - A wrapper on the `PATH` of the agent's shell gives test and check programs to the chat's host. The agent's own
   permissions apply first, because the shell starts the wrapper.
 - The chat's host decides what may leave. It takes the class of the program from its own list, never from the wrapper.

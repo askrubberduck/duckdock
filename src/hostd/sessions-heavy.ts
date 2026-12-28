@@ -1,27 +1,34 @@
 // The pool (Session.box pool): each heavy program (heavy-class.ts) that the chat's agent starts is timed, and runs on this
 // host or on another one of the pool, whichever ends first by the journal (heavy-log.ts). The wrapper on
-// the agent's PATH asks (heavy-shim.ts, mcp-heavy.ts). Nothing waits for another host: one that is not ready now gets
-// ready for the next time (sessions-box.ts boxQuick).
-import { realpathSync, rmSync } from 'node:fs'
+// the agent's PATH asks (heavy-shim.ts, mcp-heavy.ts). One that is not ready now gets ready for the next time
+// (sessions-box.ts boxQuick). With no place anywhere, the command waits at each host that it fits and takes the first.
+import { existsSync, realpathSync, rmSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { relative } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import {
+  choosePlace,
   envTaken,
   HostError,
   heavyHead,
   isKind,
   type Params,
   type PeerHost,
+  type PoolNeed,
+  type PoolSpot,
+  type PoolWait,
+  type ProjectId,
   type Result,
   secretArgs,
   type Session,
+  type SessionId,
 } from '../protocol.ts'
-import { heavyClass, scriptsAt } from './heavy-class.ts'
-import { better, changesOf, failsHere, heavyLog, type HeavyRun } from './heavy-log.ts'
+import { type HeavyClass, heavyClass, scriptsAt } from './heavy-class.ts'
+import { changesOf, failsHere, heavyLog, type HeavyRun, needOf, spotsOf } from './heavy-log.ts'
+import { limits } from './limits.ts'
 import { errorHead } from './redact.ts'
-import type { QuickRun } from './sessions-box.ts'
+import type { QuickEnd, QuickRun } from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // What the command line set for the program (CI=1; mcp-heavy.ts leaves out what its shell had before): neither this
@@ -40,12 +47,20 @@ const envThere = (env: Record<string, string>, clean: (x: string) => string) =>
         && clean(v) === v,
     ),
   )
+// The project's word on a command: by all of it, else by the most of its first words.
+export const commandRule = <R>(rules: Record<string, R> | undefined, cmd: string): R | undefined =>
+  Object.entries(rules ?? {})
+    .filter(([k]) => cmd === k || cmd.startsWith(`${k} `))
+    .sort(([a], [b]) => b.length - a.length)[0]?.[1]
 const crowdNow = () => Math.max(1, loadavg()[0]! / cpus().length)
 
 export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
   const log = heavyLog(cx.db.raw)
   const away = ttlCache<true>(60_000, Infinity) // a host that did not answer
-  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd'> & { files?: string | null }
+  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd'> & {
+    files?: string | null
+    release: () => void
+  }
   type Conn = { runs: Map<string, Run>; ctl: AbortController }
   const conns = new WeakMap<object, Conn>() // the wrappers', one a program
   const connOf = (c: object) => conns.get(c) ?? conns.set(c, { runs: new Map(), ctl: new AbortController() }).get(c)!
@@ -61,10 +76,111 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       .catch((e: Error) => {
         x.signal.throwIfAborted()
         if (isKind(e, 'unknown')) throw e
-        away.set(h.machine, true)
+        if (!isKind(e, 'refused')) away.set(h.machine, true) // its word on this command alone
         console.error(`duckdock hostd: a heavy command on ${h.name}: ${errorHead(e, clean)}`)
         return null
       })
+
+  // The commands that wait for a place, by chat.
+  const waits = new Map<SessionId, Map<string, PoolWait>>()
+  const waitOf = (id: SessionId) => [...(waits.get(id)?.values() ?? [])][0]
+  function setWait(id: SessionId, run: string, w: PoolWait | null) {
+    const its = waits.get(id) ?? new Map<string, PoolWait>()
+    if (w) its.set(run, w)
+    else if (!its.delete(run)) return
+    if (its.size) waits.set(id, its)
+    else waits.delete(id)
+    if (cx.db.has(id)) cx.broadcast('session', cx.must(id))
+  }
+
+  // What the choice says for cmd now. asks: the others' rooms too, if the answer can depend on them.
+  async function chosen(
+    p: {
+      project: ProjectId
+      cmd: string
+      line: string // cmd without its folder
+      cls: HeavyClass
+      hosts: PeerHost[]
+      off?: ReadonlySet<string>
+      taken?: boolean // the place here has just gone to another one
+    },
+    all = false,
+  ) {
+    const rows = log.rows(p.project, p.cmd),
+      rule = commandRule(cx.settings.effective(p.project).sandbox?.commands, p.line),
+      need = needOf(rows, rule)
+    const { ms, others, fresh } = spotsOf(rows, p.hosts, crowdNow(), Date.now())
+    const spots = others.map((x): PoolSpot => {
+      const { name } = p.hosts.find((h) => h.machine === x.id)!
+      const k =
+        p.cls === 'build'
+          ? 'build'
+          : rule?.where && (rule.where === 'here' || !rule.where.includes(name))
+            ? 'rule'
+            : p.off?.has(x.id)
+              ? 'unready'
+              : away.get(x.id)
+                ? 'away'
+                : undefined
+      return k ? { ...x, off: { k } } : x
+    })
+    const room = await cx.places.room(),
+      home = { id: '', ms, room: p.taken ? { ...room, waiting: Math.max(1, room.waiting) } : room }
+    let got = choosePlace(need, home, spots, fresh)
+    if (all || got.now[0] !== '') {
+      const rooms = await Promise.all(
+        spots.map(async (x): Promise<PoolSpot> => {
+          if (x.off) return x
+          const room = await mods().boxRoom(p.hosts.find((h) => h.machine === x.id)!)
+          if (room === null) away.set(x.id, true)
+          return { ...x, room }
+        }),
+      )
+      got = choosePlace(need, home, rooms, fresh)
+    }
+    return { ...got, rows, need }
+  }
+
+  // The first place among hosts and here; r null: h had the place first, and could not begin.
+  async function firstOf(
+    s: Session,
+    hosts: PeerHost[],
+    x: QuickRun,
+    need: PoolNeed | undefined,
+    label: { project: string; cmd: string },
+    clean: (x: string) => string,
+    again: boolean, // with none of hosts ready there are others to try
+    ms: number, // no longer for the place here
+    begun: () => void,
+  ): Promise<{ release: () => void } | { h: PeerHost; r: QuickEnd | null }> {
+    const ctls = new Map(['', ...hosts.map((h) => h.machine)].map((m) => [m, new AbortController()]))
+    let winner: string | undefined
+    const claim = (m: string) => {
+      if (winner !== undefined) return winner === m
+      winner = m
+      begun()
+      for (const [k, ctl] of ctls) if (k !== m) ctl.abort(new HostError('stale', 'another host took the command'))
+      return true
+    }
+    const signalOf = (m: string) => AbortSignal.any([x.signal, ctls.get(m)!.signal])
+    return new Promise((done, no) => {
+      const fail = (e: unknown) => {
+        claim('failed') // nothing begins after this
+        no(e as Error)
+      }
+      cx.places.reserve(need, label, signalOf(''), ms).then(
+        (release) => (claim('') ? done({ release }) : release()),
+        (e: unknown) => (winner === undefined || x.signal.aborted) && fail(e),
+      )
+      for (const h of hosts) {
+        const m = h.machine
+        there(s, h, { ...x, signal: signalOf(m), claim: () => claim(m) }, clean).then(
+          (r) => (winner === m || (!r && again && claim(m))) && done({ h, r }),
+          (e: unknown) => (winner === m || x.signal.aborted) && fail(e),
+        )
+      }
+    })
+  }
 
   return {
     api: {
@@ -81,24 +197,65 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         const clean = (x: string) => cx.redact(x, mods().liveSecrets(s.id))
         const line = clean([p.name, ...p.args].join(' ')),
           cmd = `${at && `${at}: `}${line}`.slice(0, 2000)
-        const run: Run = { project: s.workspace.projectId, session: s.id, cmd, cls, crowd: crowdNow() }
         const { runs, ctl } = connOf(c),
           id = crypto.randomUUID(),
-          rows = log.rows(run.project, cmd)
-        const near = cls === 'build' ? [] : hosts.filter((h) => !away.get(h.machine))
-        for (const h of better(rows, near, run.crowd, Date.now())) {
-          const x = {
+          project = s.workspace.projectId,
+          label = { project: s.workspace.name, cmd: line.slice(0, 200) }
+        const off = new Set<string>()
+        let until = 0, // the end of its wait for a place here, over all its tries
+          taken = false
+        const left = () => Math.max(0, (until ||= Date.now() + limits.poolHomeMs) - Date.now())
+        let release: (() => void) | undefined
+        while (!release) {
+          const { now, queue, why, rows, need } = await chosen({ project, cmd, line, cls, hosts, off, taken })
+          ctl.signal.throwIfAborted()
+          const x: QuickRun = {
             argv: [p.name, ...p.args],
             at,
             env: envThere(p.env, clean),
             merged: !!p.merged,
             signal: ctl.signal,
+            cmd: label.cmd,
+            ...(need && { need }),
           }
-          const r = await there(s, h, x, clean)
-          if (!r) continue
+          const host = (m: string) => hosts.find((h) => h.machine === m)!
+          let h: PeerHost | undefined, r: QuickEnd | null
+          if (now[0] === '') {
+            const got = await cx.places.reserveNow(need, label, ctl.signal)
+            if (got) {
+              release = got
+              break
+            }
+            taken = true // others came first: it waits in the line
+            continue
+          }
+          if (now.includes('')) {
+            h = host(now[0]!)
+            r = await there(s, h, x, clean)
+          } else {
+            setWait(s.id, id, { cmd: label.cmd, why: why['']! })
+            try {
+              const at = now.length ? now.slice(0, 1) : queue.filter(Boolean),
+                over = () => setWait(s.id, id, null),
+                again = !!now.length && now.length + queue.length > 2 // another host than at
+              const got = await firstOf(s, at.map(host), x, need, label, clean, again, left(), over)
+              if ('release' in got) {
+                release = got.release
+                break
+              }
+              ;({ h, r } = got)
+            } finally {
+              setWait(s.id, id, null)
+            }
+          }
+          if (!r) {
+            off.add(h.machine)
+            continue
+          }
           const { out, err, code, ms, use } = r,
             took = { cores: use?.cores ?? null, memory: use?.memory ?? null },
             gone = ctl.signal.aborted
+          const run = { project, session: s.id, cmd, cls, crowd: 1 }
           if (!gone) log.put({ ...run, ...took, code, ms, host: h.machine, changed: null })
           // A failure may be that host's own: the program runs here too, unless it fails here as it is.
           if (!gone && (r.code === 0 || failsHere(rows, s.id))) {
@@ -107,10 +264,19 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           }
           for (const f of [out, err]) if (f) rmSync(f, { force: true })
           ctl.signal.throwIfAborted()
-          break
+          release = await cx.places.reserve(need, label, ctl.signal, left())
         }
-        if (cls !== 'build' && changesOf(rows) !== 0) run.files = await files(s)
-        runs.set(id, { ...run, crowd: crowdNow() })
+        const run: Run = { project, session: s.id, cmd, cls, crowd: crowdNow(), release }
+        // The wrapper may have gone meanwhile: nobody else gives the place back.
+        try {
+          ctl.signal.throwIfAborted()
+          if (cls !== 'build' && changesOf(log.rows(project, cmd)) !== 0) run.files = await files(s)
+          ctl.signal.throwIfAborted()
+        } catch (e) {
+          release()
+          throw e
+        }
+        runs.set(id, run)
         return { id }
       },
       async heavyEnd(p: Params<'heavy.end'>, c: object): Promise<Result<'heavy.end'>> {
@@ -118,14 +284,48 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           run = runs.get(p.id)
         if (!run) throw new HostError('absent', 'no such run')
         runs.delete(p.id)
-        const { files: was, ...r } = run,
+        run.release()
+        const { files: was, release: _, ...r } = run,
           now = was ? await files(cx.must(r.session)) : null
         const took = { cores: p.cpu === undefined ? null : p.cpu / Math.max(1, p.ms), memory: null }
         log.put({ ...r, ...took, host: '', ms: p.ms, code: p.code, changed: was && now ? was !== now : null })
         return {}
       },
+      async poolExplain(p: Params<'pool.explain'>): Promise<Result<'pool.explain'>> {
+        const cwd = realpathSync(p.cwd)
+        const under = (dir: string) => existsSync(dir) && !relative(realpathSync(dir), cwd).startsWith('..')
+        const w = cx.db.workspaces().find((x) => !x.archivedAt && under(x.dir)),
+          own = w ? undefined : cx.db.projects().find((x) => under(x.path)),
+          project = w?.projectId ?? own?.id
+        if (!project) throw new HostError('absent', 'this folder is in no project of this host')
+        const root = realpathSync(w?.dir ?? own!.path),
+          sub = relative(root, cwd)
+        const [name = '', ...args] = p.command.trim().split(/\s+/),
+          cls = heavyClass(name, args, scriptsAt(cwd, root)),
+          line = [name, ...args].join(' '),
+          cmd = `${sub && `${sub}: `}${line}`
+        const open = cx.settings.effective(project).pool !== false
+        if (!cls || secretArgs(args) || !open) return { cmd: line, heavy: false, hosts: [] }
+        const hosts = cx.pool() ?? [],
+          { now, why, need } = await chosen({ project, cmd, line, cls, hosts }, true)
+        return {
+          cmd: line,
+          heavy: true,
+          ...(need && { need }),
+          hosts: ['', ...hosts.map((h) => h.machine)].map((m) => ({
+            host: hosts.find((h) => h.machine === m)?.name ?? '',
+            chosen: now[0] === m,
+            why: why[m]!,
+          })),
+        }
+      },
       // The wrapper went: the agent's shell was stopped, and what runs elsewhere for it ends.
-      heavyClosed: (c: object) => conns.get(c)?.ctl.abort(new HostError('unknown', 'the command was stopped')),
+      heavyClosed(c: object) {
+        const its = conns.get(c)
+        its?.ctl.abort(new HostError('unknown', 'the command was stopped'))
+        for (const r of its?.runs.values() ?? []) r.release()
+      },
     },
+    poolWait: waitOf,
   }
 }
