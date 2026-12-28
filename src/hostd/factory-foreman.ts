@@ -580,7 +580,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           .call(SPEC_SYSTEM, specAsk(settings.redact(draftOf(v)), ks), [])
           .catch(() => null)
         if (!out || cx.down) return
-        const x = specSays(settings.redact(out.text), ks) ?? { kind: 'code', criteria: '[]' }
+        const x = specSays(out.text, ks, settings.redact) ?? { kind: 'code', criteria: '[]' }
         store.putSpec({ project, key: at[1], desc, ...x, usd: out.usd, ts: Date.now() })
       })
     const x = !cx.down && store.specOn(...at)
@@ -598,7 +598,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       .catch(() => null)
     if (!out || cx.down) return []
     store.putNeedsAsked(...at, out.usd, Date.now())
-    return needsSay(settings.redact(out.text))
+    return needsSay(out.text, settings.redact)
   }
   return {
     specTicket,

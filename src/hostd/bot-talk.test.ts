@@ -296,6 +296,7 @@ test('a bot that was an automation becomes one of the human’s bots, once, with
       { kind: 'slack', helper: made!.id, approve: false, foreman: false },
     ])
     expect((await c.call<Result<'automation.runs'>>('automation.runs')).automations).toEqual([])
+    await expect(c.call('automation.run', { id: a.id })).rejects.toThrow(/is a bot now/)
     slack.say('hello')
     const chat = await until(async () => (await chats(c))[0])
     expect(chat.helper).toBe(made!.id)

@@ -78,6 +78,7 @@ test('only the linked account is heard, each message once, whatever the connecti
     mail.put('slack', 'bad', place, { text: 'nobody reads it' })
     mail.put('slack', 'a', place, { text: 'done <!channel>', buttons: [{ id: 'x', label: 'More' }] })
     await until(() => a.edits)
+    expect(mail.list()[0]!.unsent).toBe(1) // else what the messenger refused is lost in silence
     expect(JSON.stringify(a.blocks)).not.toContain('<!')
     slack.press(a, 'More', 'UEVE')
     slack.press(a, 'More')

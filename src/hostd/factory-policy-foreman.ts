@@ -28,7 +28,7 @@ import {
   type Talk,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody } from '../tickets-shared.ts'
-import { line, parsed } from './factory-policy-causes.ts'
+import { endOfDay, line, parsed } from './factory-policy-causes.ts'
 import { cut, DAY, data, DRAFTED, type Kinds } from './factory-policy.ts'
 import { whyOf, type ItemRow, type RuledRow, type SpecRow } from './factory-store.ts'
 
@@ -241,8 +241,9 @@ export const specAsk = (ticket: string, ks: Kinds) =>
     `Its acceptance criteria: 1 to ${SPEC_CRITERIA} checks that a reviewer can answer with yes or no on the finished work. Take them from the ticket alone, in its language, one line each. Add no scope. If the ticket does not say what to do, answer an empty list.`,
     'Answer with one JSON object and nothing else: {"kind": "<kind>", "criteria": ["<check>"]}',
   ].join('\n')
-export function specSays(text: string, ks: Kinds): Pick<SpecRow, 'kind' | 'criteria'> | null {
-  const p = parsed(text, foremanSpec)
+// clean: the redaction, of the parsed words (JSON may escape a secret's own characters).
+export function specSays(text: string, ks: Kinds, clean: <V>(v: V) => V): Pick<SpecRow, 'kind' | 'criteria'> | null {
+  const p = parsed(text, foremanSpec, clean)
   if (!p) return null
   const list = p.criteria.map((x) => line(x, AMEND_CHARS)).filter(Boolean)
   return {
@@ -260,8 +261,8 @@ export const needsAsk = (ticket: string) =>
       + 'List a thing only if the finished work of this very ticket depends on it. Not: an approval, a sign-off or a choice between options, which the line asks for by itself; a review, a merge, a deploy; access to the ticket tracker, the repository or a document that the ticket names; a check that a test or a fake can replace; a secret that the code only reads by name. If you are not sure, leave it out.',
     'Answer with one JSON object and nothing else: {"needs": ["<up to 8 words, in the ticket\'s language>"]}, an empty list if nothing.',
   ].join('\n\n')
-export const needsSay = (text: string): string[] =>
-  (parsed(text, foremanNeeds)?.needs ?? [])
+export const needsSay = (text: string, clean: <V>(v: V) => V): string[] =>
+  (parsed(text, foremanNeeds, clean)?.needs ?? [])
     .map((x) => line(x, 100))
     .filter(Boolean)
     .slice(0, NEEDS)
@@ -302,9 +303,10 @@ export const keepsAsk = (o: { ticket: string; about: string; words: string; know
 export function keepsSay(text: string, known: readonly Note[], now: number): { until?: number; was?: Note } | null {
   const x = parsed(text, foremanKeeps)
   if (!x?.keep) return null
-  const until = x.until ? Date.parse(`${x.until}T23:59:59`) : NaN,
+  const until = x.until ? endOfDay(x.until, now) : undefined,
     was = known.find((y) => y.id === x.replaces)
-  return { ...(until > now && { until }), ...(was && { was }) }
+  if (until === null) return null // never one for good in its place
+  return { ...(until && { until }), ...(was && { was }) }
 }
 // What the ticket lacks. A kind that the project does not have is the ticket's own word: readOf refuses it.
 export const specLacks = (body: string) => ({ kind: !kindOfBody(body), criteria: !acceptanceOf(body).length })

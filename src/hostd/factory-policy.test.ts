@@ -34,7 +34,7 @@ import {
   type StepId,
 } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
-import { faultAct, foremanSays, keptText, wordsIn } from './factory-policy-foreman.ts'
+import { faultAct, foremanSays, keepsSay, keptText, needsSay, specSays, wordsIn } from './factory-policy-foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
@@ -1537,4 +1537,20 @@ test("the foreman's own proposal stands on real records, and never comes again a
     rule: 'Ask first.',
   })
   expect([againSaid('{"do": "again"}', now, same), againSaid('yes', now, same)]).toEqual([null, null])
+})
+
+// Else a secret that JSON escapes is stored and goes to the tracker, or a wish for a day that has passed holds for good.
+test("the foreman's answer: a secret goes after the parse, and a decision with a dead date is not kept", () => {
+  const key = 'pa"ss\\word',
+    clean = <V>(v: V): V =>
+      JSON.parse(JSON.stringify(v), (_, x) => (typeof x === 'string' ? x.replaceAll(key, '***') : x))
+  expect(needsSay(JSON.stringify({ needs: [`rotate ${key}`] }), clean)).toEqual(['rotate ***'])
+  expect(specSays(JSON.stringify({ kind: 'code', criteria: [`uses ${key}`] }), {}, clean)!.criteria).toBe(
+    '["uses ***"]',
+  )
+  const now = Date.parse('2026-12-10T12:00:00'),
+    keeps = (until: string | null) => keepsSay(JSON.stringify({ keep: true, until }), [], now)
+  expect(keeps(null)).toEqual({})
+  expect(keeps('2026-12-10')).toEqual({ until: Date.parse('2026-12-10T23:59:59') })
+  expect([keeps('2026-12-09'), keeps('2026-02-31'), keeps('in May')]).toEqual([null, null, null])
 })

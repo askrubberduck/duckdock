@@ -1,6 +1,6 @@
 import { lineAnswer } from '../external-foreman-schema.ts'
 import { type FactoryLineTalk, type Note, type Place, waitingOn } from '../protocol.ts'
-import { line, parsed } from './factory-policy-causes.ts'
+import { endOfDay, line, parsed } from './factory-policy-causes.ts'
 import { data, gist } from './factory-policy.ts'
 
 // The human's talk with the foreman about the whole line: the question to its model and the answer checked. No I/O.
@@ -116,13 +116,12 @@ export function talkSays(
   )
   const order = line(x.remember?.text ?? '', ORDER),
     day = x.remember?.until,
-    until = day ? Date.parse(`${day}T23:59:59`) : Infinity,
-    // a day that has passed, or that is none: no order, never one for good in its place
-    holds = !day || (until > now && new Date(until).toLocaleDateString('sv') === day)
+    until = day ? endOfDay(day, now) : undefined
   return {
     say,
     first,
     acts: acts.filter((a, n) => acts.findIndex((b) => b.do === a.do && b.key === a.key) === n).slice(0, ACTS),
-    order: order && holds ? { text: order, ...(day && { until }), state: 'open' } : null,
+    // null: never one for good in its place
+    order: order && until !== null ? { text: order, ...(until && { until }), state: 'open' } : null,
   }
 }

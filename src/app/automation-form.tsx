@@ -311,7 +311,6 @@ export function AutomationForm({
       aria-busy={busy}
       dirty={typed !== init}
       onClose={close}
-      onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
     >
       <div className="dialog-head">
         <b className="grow">{t(was ? 'auto.f.edit' : 'auto.f.new')}</b>

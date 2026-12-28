@@ -5926,6 +5926,7 @@ export const ru: Record<keyof typeof en, string> = {
   'bots.live': 'На связи',
   'bots.down': 'Нет связи с {at}',
   'bots.refused': '{name} отклонил токен',
+  'bots.unsent': 'Не доставлено за 7 дней: {n}. Прочитайте их в duckdock.',
   'bots.remove': 'Отключить',
   'bots.removeAsk':
     'Отключить {name} от бота «{bot}»? Токены удалятся. Чаты останутся, но продолжить их из мессенджера будет нельзя.',

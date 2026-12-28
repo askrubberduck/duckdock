@@ -1,5 +1,5 @@
 import type { AutoRow } from '../../client/automations.ts'
-import { botLack, healthText, lackText } from '../../client/bots.ts'
+import { botLack, healthText, lackText, unsentText } from '../../client/bots.ts'
 import {
   asks,
   autosOf,
@@ -290,7 +290,10 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
     ...(mailOf(r).length ? [heading(t('bots.title'))] : []),
     ...mailOf(r).flatMap((b) => {
       const lack = botLack(b)
-      return text(`${BOTS[b.kind].name}: ${lack ? lackText(lack, b.kind) : healthText(b)}`, lack ? C.warn : undefined)
+      return [
+        ...text(`${BOTS[b.kind].name}: ${lack ? lackText(lack, b.kind) : healthText(b)}`, lack ? C.warn : undefined),
+        ...(unsentText(b) ? text(unsentText(b), C.warn) : []),
+      ]
     }),
     ...text(t('tui.helper.foot'), C.dim),
   ]
