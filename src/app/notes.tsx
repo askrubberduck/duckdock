@@ -8,6 +8,7 @@ import {
   ended,
   foremanOwner,
   goneMeta,
+  justKept,
   noRoom,
   NOTE_TERMS,
   noteMeta,
@@ -29,6 +30,15 @@ import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, Select } from './ui/menu.tsx'
 import { Empty, Loading } from './ui/ui.tsx'
 
+const forget = (notes: Notes, n: Note) =>
+  run(
+    notes.forget(n.id).then(() => {
+      notify(t('notes.gone'), 'info', {
+        act: { label: t('notes.restore'), run: () => void run(notes.restore(n.id)) },
+      })
+    }),
+  )
+
 export function NotesPanel({
   notes,
   host,
@@ -49,14 +59,6 @@ export function NotesPanel({
     was = edit?.was && live.find((x) => x.id === edit.was!.id) // none: a new note, or the one edited is gone
   const chat = (n: Note) =>
     n.session && state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === n.session)
-  const forget = (n: Note) =>
-    run(
-      notes.forget(n.id).then(() =>
-        notify(t('notes.gone'), 'info', {
-          act: { label: t('notes.restore'), run: () => void run(notes.restore(n.id)) },
-        }),
-      ),
-    )
   const begin = (n?: Note) => setEdit({ was: n, kind: n?.kind ?? 'order', text: n?.text ?? '', term: termOf(n) })
   const form = edit && (
     <NoteForm
@@ -88,7 +90,7 @@ export function NotesPanel({
               return [
                 ...(isRemote ? [] : [{ label: t('auto.edit'), act: () => begin(n) }]),
                 ...(s ? [{ label: t('auto.openChat'), act: () => openChat(host, s) }] : []),
-                ...(isRemote ? [] : [{ label: t('common.remove'), danger: true, act: () => void forget(n) }]),
+                ...(isRemote ? [] : [{ label: t('common.remove'), danger: true, act: () => void forget(notes, n) }]),
               ]
             }}
           >
@@ -259,16 +261,18 @@ export function ForemanMemory({
   client,
   p,
   again,
+  changed,
   name,
   openChat,
 }: {
   client: WsClient
   p: { host: string; id: ProjectId }
   again: string // useNotes'
+  changed: () => void // and its
   name?: string
   openChat: (host: string, s: Session) => void
 }) {
-  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again),
+  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again, changed),
     n = notes.v && notesView(notes.v.notes).live.length
   if (!notes.v || (name && !n)) return null // of several projects, those with notes
   return (
@@ -287,4 +291,60 @@ export function ForemanMemory({
       </div>
     </details>
   )
+}
+
+// What the foreman kept of the human's words at a task a moment ago: under the questions, each with its way back.
+// task: the task's title, how it stands and its card, while it is on the line; changed: useNotes'.
+export function JustKept({
+  client,
+  p,
+  again,
+  task,
+  changed,
+}: {
+  client: WsClient
+  p: { host: string; id: ProjectId }
+  again: string // useNotes'
+  task: (key: string) => { title: string; word: string; open: () => void } | undefined
+  changed: () => void
+}) {
+  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again, changed)
+  return justKept(notes.v?.notes ?? []).map((n) => {
+    const x = task(n.task!)
+    return (
+      <article
+        key={n.id}
+        className="card"
+      >
+        <div className="spread">
+          {x ? (
+            <button
+              className="link"
+              title={n.task}
+              onClick={x.open}
+            >
+              {x.title}
+            </button>
+          ) : (
+            <span>{n.task}</span>
+          )}
+          {x && <span className="muted">{x.word}</span>}
+        </div>
+        <div className="fac-q">
+          <p>{n.text}</p>
+          <div className="hstack">
+            <span className="grow muted">{t('notes.kept')}</span>
+            {!isRemote && (
+              <button
+                className="btn sm"
+                onClick={() => void forget(notes, n)}
+              >
+                {t('notes.forget')}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    )
+  })
 }

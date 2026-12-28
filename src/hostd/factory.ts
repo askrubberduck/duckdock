@@ -267,6 +267,8 @@ export type Ctx = Deps & {
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
   // factory-foreman.ts: whether its dollars of the day are used, with more, at a share of them.
   spent(project: ProjectId, more?: number, share?: number): boolean
+  // The human's words at a choice, for the foreman's memory; about: what they answer.
+  keepWords(r: ItemRow, about: string, words: string): Promise<void>
   // factory-journal.ts: the journal, the week cap's count.
   weekSpent(project: ProjectId): number
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>

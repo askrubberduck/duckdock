@@ -26,11 +26,13 @@ import {
   type SessionId,
   baseOf,
   LINE,
+  NOTE_CHARS,
   placeOf,
   standingAt,
   type StepId,
 } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
+import { keptText, wordsIn } from './factory-policy-foreman.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
@@ -1413,4 +1415,28 @@ test('placeSql reads each place as placeOf does, parked or not', () => {
     return db.query<{ p: Place }, []>(`SELECT ${placeSql()} AS p FROM t`).get()!.p
   })
   expect(bySql).toEqual(rows.map((r) => baseOf(placeOf(r))))
+})
+
+// Else what the foreman's model or a builder wrote enters every later case as the human's own decision.
+test("the human's words are never a draft of the foreman, and are kept whole or not at all", () => {
+  const seen = {
+    note: 'Keep the\n  query.',
+    say: {
+      question: 'Is it so?',
+      other: { act: 'rework' as const, label: 'No', note: 'Use the old API.' },
+      answers: [{ label: 'Yes', act: 'rework' as const }],
+    },
+  }
+  const said = (note: string) => wordsIn({ do: 'rework', note }, seen)
+  expect(['Keep the query.', 'Use the old API.', 'Is it so? Yes', ' Use CSV. '].map(said)).toEqual([
+    '',
+    '',
+    '',
+    'Use CSV.',
+  ])
+  expect(wordsIn({ do: 'split', note: 'A part.' }, undefined)).toBe('')
+  const long = keptText('why '.repeat(1000), 'CSV only.')!
+  expect(long.text).toEndWith(' CSV only.')
+  expect(long.text).toStartWith(long.asked)
+  expect(keptText('', 'x'.repeat(NOTE_CHARS + 1))).toBeNull()
 })

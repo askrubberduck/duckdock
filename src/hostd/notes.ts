@@ -30,6 +30,7 @@ type Row = {
   author: NoteBy
   at: number
   session: SessionId | null
+  task: string | null
   project: ProjectId | null
   until: number | null
   ends: string | null
@@ -45,6 +46,7 @@ const toNote = (r: Row): Note => ({
   by: r.author,
   at: r.at,
   ...(r.session && { session: r.session }),
+  ...(r.task && { task: r.task }),
   ...(r.project && { project: r.project }),
   ...(r.until && { until: r.until }),
   ...(r.ends && { ends: r.ends }),
@@ -59,7 +61,7 @@ export interface MemoryPort {
   // The live notes that hold in project, or without one those that hold everywhere: orders, then decisions, then facts,
   // the newest first. Each counts as used.
   recall(owner: NoteOwner, project?: ProjectId): Note[]
-  save(owner: NoteOwner, draft: NoteDraft, from: { by: NoteBy; session?: SessionId }): Note
+  save(owner: NoteOwner, draft: NoteDraft, from: { by: NoteBy; session?: SessionId; task?: string }): Note
   forget(owner: NoteOwner, id: number, by: NoteBy): void
   // A note that is gone, live again as it was: the live one of its line goes.
   restore(owner: NoteOwner, id: number): void
@@ -90,6 +92,7 @@ export function createNotes(o: {
       author TEXT NOT NULL,
       at INTEGER NOT NULL,
       session TEXT,
+      task TEXT,
       project TEXT,
       until INTEGER,
       ends TEXT,
@@ -149,8 +152,8 @@ export function createNotes(o: {
         if (was) leave(was.id)
         const { lastInsertRowid } = db
           .query(`
-            INSERT INTO notes (owner_kind, owner, line, kind, text, author, at, session, project, until, ends)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO notes (owner_kind, owner, line, kind, text, author, at, session, task, project, until, ends)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `)
           .run(
             w.kind,
@@ -161,6 +164,7 @@ export function createNotes(o: {
             from.by,
             now(),
             from.session ?? null,
+            from.task ?? null,
             d.project ?? null,
             d.until ?? null,
             ends || null,

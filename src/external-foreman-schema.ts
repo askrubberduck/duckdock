@@ -8,6 +8,8 @@ import { str as s } from './settings-schema.ts'
 export const foremanSpec = obj({ kind: s, criteria: z.array(s) })
 // What a ticket needs that only the human can give or do.
 export const foremanNeeds = obj({ needs: z.array(s) })
+// Whether the human's words at one task hold for the project's others: till when (a date), which earlier ones they replace.
+export const foremanKeeps = obj({ keep: z.boolean(), until: s.nullish(), replaces: n.nullish() })
 // Why a review failed (hostd/factory-causes.ts): each cause, a known one's id or a new name, and the criterion that shows it.
 export const causeNames = obj({
   causes: z.array(obj({ id: n.nullish(), name: s.nullish(), criterion: s, what: s })),

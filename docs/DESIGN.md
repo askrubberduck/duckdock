@@ -1023,6 +1023,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   line with who left it, when, and until when it holds. That line's menu has Edit, Open chat and Remove, with no question:
   a toast restores the note. The form (`.mem-form`) opens in the note's place. A paired device only reads the notes.
 - The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
+- Just kept (`JustKept`), under the questions for a day, three at most: a card with the task and how it stands, the
+  human's words, and Forget.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
   Then the name, which has a default, and More: the time zone of a schedule and the check.
   - When has two selects: the source, then its period or its event. A schedule says its next time under them.

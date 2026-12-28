@@ -18,7 +18,6 @@ import {
   type FactoryItem,
   type ForemanKind,
   HostError,
-  NOTE_CHARS,
   noteHolds,
   isOffLine,
   RULE_REST,
@@ -26,6 +25,7 @@ import {
   type Params,
   type ProjectId,
   type Need,
+  type Note,
 } from '../protocol.ts'
 import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../tickets.ts'
 import { backendOf } from './decide.ts'
@@ -41,6 +41,10 @@ import {
   specSays,
   SPEC_SYSTEM,
   gateFacts,
+  KEEP_SYSTEM,
+  keepsAsk,
+  keepsSay,
+  keptText,
   leadsBy,
   memoryFacts,
   needsAsk,
@@ -68,21 +72,54 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
-  // The human's answer to the foreman's question, for its next cases in the project: it takes the place of their earlier
-  // answer to the same one. Not kept (a full memory): the log says why, and the answer still counts here.
-  const remember = (r: ItemRow, question: string, answer: string) => {
+  // The human's words on r, for the foreman's next cases in the project; whether they are kept. about: what they answer: a
+  // new answer takes the place of their earlier one. Not kept (too long to keep whole, a full memory): the log says why,
+  // and the words still count here.
+  const remember = (r: ItemRow, about: string, words: string, x: { until?: number; was?: Note } = {}): boolean => {
     const clean = cleaner(r),
-      asked = `${clean(question).replace(/\s+/g, ' ')} `,
-      text = cut(asked + clean(answer).replace(/\s+/g, ' '), NOTE_CHARS),
-      owner = { kind: 'foreman' as const, id: r.project }
+      note = keptText(clean(about), clean(words))
     try {
-      const was = cx.memory
-        .list(owner)
-        .notes.find((x) => x.kind === 'decision' && noteHolds(x, Date.now()) && x.text.startsWith(asked))
-      cx.memory.save(owner, { kind: 'decision', text, ...(was && { was: was.id }) }, { by: 'human' })
+      if (!note) throw new Error('it is too long for a note')
+      const was = x.was ?? (note.asked ? decisions(r.project).find((y) => y.text.startsWith(note.asked)) : undefined)
+      cx.memory.save(
+        { kind: 'foreman', id: r.project },
+        { kind: 'decision', text: note.text, ...(x.until && { until: x.until }), ...(was && { was: was.id }) },
+        { by: 'human', task: r.key },
+      )
+      return true
     } catch (e) {
       logHere(r, `the foreman did not remember the answer: ${cut((e as Error).message, 200)}`)
+      return false
     }
+  }
+  const decisions = (project: ProjectId) =>
+    cx.memory
+      .list({ kind: 'foreman', id: project })
+      .notes.filter((x) => x.kind === 'decision' && noteHolds(x, Date.now()))
+  // The human's own words at a choice: the foreman's model says whether they hold for other tasks, and hostd keeps them
+  // as they are. A failed call or no dollars left: they are not kept.
+  async function keepWords(r: ItemRow, about: string, words: string) {
+    const model = foremanModel(config(r.project)?.foreman),
+      clean = cleaner(r)
+    if (!model || !words || cx.down || spent(r.project)) return
+    const known = decisions(r.project)
+    const out = await backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
+      .call(
+        KEEP_SYSTEM,
+        keepsAsk({
+          ...clean({ ticket: r.prompt, about, words }),
+          known,
+          today: new Date().toLocaleDateString('sv'),
+        }),
+        [],
+      )
+      .catch(() => null)
+    if (!out || cx.down) return
+    store.putCauseUsd(r.project, out.usd, Date.now()) // the foreman's, by the project
+    const x = keepsSay(out.text, known, Date.now())
+    if (!x || !remember(r, about, words, x)) return
+    const now = get(r.project, r.key) // it may be gone, or elsewhere, by now
+    if (now) logHere(now, "the foreman remembers the human's words", { by: FOREMAN_BY }) // the screens read the memory again
   }
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
@@ -443,6 +480,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     foreman: look,
     leading,
     spent,
+    keepWords,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem | Promise<FactoryItem> {
@@ -469,6 +507,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         if (halted(r.project)) throw new Error('the line is halted: the foreman answers once it runs')
         if (spent(r.project)) throw new Error("the foreman's daily limit is spent")
         if (q && one) remember(r, q.question, one.label)
+        else if (!q) void keepWords(r, '', text)
         store.putAdvice(r, p.wait, cleaner(r)(text))
         bindings.shown(r)
         look(r) // or the tick, after the call under way
