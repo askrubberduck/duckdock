@@ -120,6 +120,7 @@ export function seedFactory(
         quotes: [
           { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
           { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
+          { from: 'script', id: 'stats', text: 'Sign-in failed for 212 people this week.' },
         ],
       },
       reviewer: asSessionId('b004'),

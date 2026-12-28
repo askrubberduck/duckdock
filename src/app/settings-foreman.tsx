@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import {
   factName,
+  failWords,
   fixedHint,
   fixedName,
   fixedWord,
@@ -15,6 +16,7 @@ import {
   limitOf,
   limitWord,
   pastWords,
+  scriptsWith,
   weekWords,
 } from '../client/foreman-settings.ts'
 import { t } from '../i18n/index.ts'
@@ -22,7 +24,7 @@ import { FACTORY_DEFAULTS, levelsOf, type Result } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
 import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Toggles } from './ui/menu.tsx'
 
 export function ForemanSec({
   tab,
@@ -143,6 +145,37 @@ export function ForemanSec({
               </span>
             </Row>
           ))}
+      </Sec>
+      <Sec
+        id="learns"
+        title={t('foreman.learns')}
+      >
+        {tab.scripts.names.length ? (
+          row(
+            'scripts',
+            t('foreman.scripts'),
+            t('foreman.scriptsHint'),
+            tab.scripts,
+            (xs) => xs.join(', ') || t('foreman.scripts.no'),
+            (xs) => (
+              <Toggles
+                label={t('foreman.scripts')}
+                on={xs}
+                options={tab.scripts.names.map((x) => ({ value: x, label: x }))}
+                onChange={(x) => void s.go(() => write(keySet(tab.scripts, scriptsWith(xs, x))))}
+              />
+            ),
+            { text: '', over: failWords(past?.fails) },
+          )
+        ) : (
+          <Row
+            id="scripts"
+            title={t('foreman.scripts')}
+            desc={t('foreman.scriptsNone')}
+          >
+            {null}
+          </Row>
+        )}
       </Sec>
       <Sec
         id="limits"

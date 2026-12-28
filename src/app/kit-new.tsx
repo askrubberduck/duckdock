@@ -65,6 +65,7 @@ export function KitImport({
             {!!k.parts.skills && <span className="badge">{t('kits.skills', { n: k.parts.skills })}</span>}
             {!!k.parts.agents && <span className="badge">{t('kits.agents', { n: k.parts.agents })}</span>}
             {!!k.parts.commands && <span className="badge">{t('kits.commands', { n: k.parts.commands })}</span>}
+            {!!k.parts.helpers && <span className="badge">{t('kits.helpers', { n: k.parts.helpers })}</span>}
             {!!k.parts.instructions && (
               <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
             )}

@@ -12,6 +12,7 @@ import {
   pathFor,
   PART_GROUP,
   PICK_GROUPS,
+  WRITE_KINDS,
   type Picks,
   picksPaths,
 } from '../client/kit-edit.ts'
@@ -246,7 +247,7 @@ export function FromKit({
 
 // A part written here, or read from a file on this computer: a skill's SKILL.md, an agent, a command, the instructions.
 export function WritePart({ close, add }: { close: () => void; add: (path: string, text: string) => void }) {
-  const [kind, setKind] = useState<'skills' | 'agents' | 'commands' | 'instructions'>('skills')
+  const [kind, setKind] = useState<(typeof WRITE_KINDS)[number]>('skills')
   const [name, setName] = useState('')
   const [text, setText] = useState('')
   const okName = kind === 'instructions' || PART_NAME.test(name)
@@ -263,7 +264,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
           name="kit-write-kind"
           value={kind}
           onChange={setKind}
-          options={(['skills', 'agents', 'commands', 'instructions'] as const).map((k) => ({
+          options={WRITE_KINDS.map((k) => ({
             value: k,
             label: t(`kits.part.${k}`),
           }))}
@@ -297,7 +298,13 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
       <textarea
         className="textarea mono kit-text"
         value={text}
-        placeholder={kind === 'skills' ? `---\nname: ${name || 'my-skill'}\ndescription: …\n---\n` : ''}
+        placeholder={
+          kind === 'skills'
+            ? `---\nname: ${name || 'my-skill'}\ndescription: …\n---\n`
+            : kind === 'helpers'
+              ? `---\nname: ${name || 'design'}\n---\n`
+              : ''
+        }
         aria-label={t('kits.addText')}
         onChange={(e) => setText(e.target.value)}
       />

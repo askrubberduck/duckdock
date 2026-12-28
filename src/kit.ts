@@ -1,4 +1,5 @@
-// A kit (.ddkit): a zstd tar of kit.toml, skills/<a>/…, agents/<a>.md, commands/<a>.md, instructions.md and install.sh.
+// A kit (.ddkit): a zstd tar of kit.toml, skills/<a>/…, agents/<a>.md, commands/<a>.md, helpers/<a>.md, instructions.md
+// and install.sh.
 // Read strictly at the boundary (readKit): regular files and dirs only, the allowed paths only, ENTRIES and BYTES at
 // most. Its version is the sha256 of its canonical tar (paths sorted, mtime 0, owner 0, mode 0644 or 0755), so the
 // same files make the same version whoever packs them.
@@ -9,7 +10,15 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { setupPlan } from './client/setup-kit.ts'
 import { kitManifest, type KitManifest } from './kit-schema.ts'
-import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts'
+import {
+  HELPER_CHARS,
+  type KitExec,
+  type KitHelper,
+  type KitParts,
+  type KitShow,
+  type KitTools,
+  type Params,
+} from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
@@ -28,13 +37,14 @@ function kitPathError(p: string): string | null {
   const s = p.split('/')
   if (s.some((x) => x === '.' || x === '..' || !SEG.test(x))) return bad
   if (s[0] === 'skills') return s.length >= 3 && PART.test(s[1]!) ? null : bad
-  if (s[0] === 'agents' || s[0] === 'commands')
+  if (s[0] === 'agents' || s[0] === 'commands' || s[0] === 'helpers')
     return s.length === 2 && s[1]!.endsWith('.md') && PART.test(s[1]!.slice(0, -3)) ? null : bad
   return bad
 }
 // A dir entry: one a path above may need.
 const dirOk = (d: string) =>
-  ['skills', 'agents', 'commands'].includes(d) || (d.startsWith('skills/') && kitPathError(`${d}/x`) === null)
+  ['skills', 'agents', 'commands', 'helpers'].includes(d)
+  || (d.startsWith('skills/') && kitPathError(`${d}/x`) === null)
 
 // ustar: a 512-byte header per file, its data padded to 512, two zero blocks at the end.
 const BLOCK = 512
@@ -134,9 +144,10 @@ export function unpackTar(tar: Uint8Array): KitFiles {
 
 // A Markdown file's frontmatter (between its first two --- lines) names hooks: an agent's or a skill's hooks run
 // commands by themselves (Claude Code), so they run what the kit holds as install.sh would.
+export const FRONT = /^---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/
 const HOOKS = /^hooks\s*:/m
 const hasHooks = (f: KitFile) => {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(new TextDecoder().decode(f.data))
+  const m = FRONT.exec(new TextDecoder().decode(f.data))
   return !!m && HOOKS.test(m[1]!)
 }
 // What a version may run: install.sh, an MCP server or a frontmatter's hooks can start any file of the kit, so the
@@ -160,6 +171,23 @@ const canonical = (v: unknown): string =>
           .join(',')}}`
       : JSON.stringify(v)
 
+// The helpers that a kit offers: each one's instruction, and its name from the frontmatter, else the file's. The rest of
+// the frontmatter does nothing: a kit gives a helper no rights, no model and no memory.
+export const kitHelpers = (files: KitFiles): Pick<KitHelper, 'file' | 'name' | 'prompt' | 'sha'>[] =>
+  [...files].flatMap(([p, f]) => {
+    const file = /^helpers\/(.+)\.md$/.exec(p)?.[1]
+    if (!file) return []
+    const text = new TextDecoder().decode(f.data),
+      front = FRONT.exec(text),
+      name = /^name[ \t]*:[ \t]*(.+)$/m
+        .exec(front?.[1] ?? '')?.[1]
+        ?.trim()
+        .replace(/^(["'])(.*)\1$/, '$2')
+        .slice(0, 100)
+    const prompt = text.slice(front?.[0].length ?? 0).trim()
+    return [{ file, name: name || file, prompt, sha: sha(prompt) }]
+  })
+
 function manifestOf(files: KitFiles): KitManifest {
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
@@ -181,6 +209,9 @@ export function kitOf(files: KitFiles): Kit {
   const manifest = manifestOf(files)
   if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
     throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
+  for (const x of kitHelpers(files))
+    if (!x.prompt || x.prompt.length > HELPER_CHARS)
+      throw new Error(`helpers/${x.file}.md needs an instruction of 1 to ${HELPER_CHARS} characters`)
   const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
   for (const p of files.keys()) {
     if ([...lower].some((x) => x.startsWith(`${p.toLowerCase()}/`)))
@@ -267,6 +298,7 @@ export const kitParts = (k: Kit | null): KitParts => {
     skills: new Set(n('skills').map((p) => p.split('/')[1])).size,
     agents: n('agents').length,
     commands: n('commands').length,
+    ...(n('helpers').length && { helpers: n('helpers').length }),
     instructions: text ? new TextDecoder().decode(text.data).trim().split('\n').length : 0,
   }
 }

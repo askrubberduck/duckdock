@@ -65,6 +65,11 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - A helper that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.
+- A kit can offer a helper. It is off until you enable it. The kit gives its instruction alone: you pick the rights, the
+  model, the projects and the limit. If the kit changes the instruction, the former one works until you take the new one.
+- Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
+  the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
+  foreman reads the output as data, and it is never the proof that an act without you needs.
 - In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.

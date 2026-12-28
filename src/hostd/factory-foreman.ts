@@ -65,6 +65,7 @@ import { signalFacts } from './factory-policy-signals.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { cut, DAY, descOf, isDoc } from './factory-policy.ts'
 import { createRoles } from './factory-roles.ts'
+import { createScriptFacts } from './factory-scripts.ts'
 import { nearest } from './factory-similar.ts'
 import { adviceOf, askingOf, closing, disputeOf, keysOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
@@ -81,7 +82,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
-  const roles = createRoles(cx, mods)
+  const roles = createRoles(cx, mods),
+    scripts = createScriptFacts({ config, db: cx.db, logHere, settings, down: () => cx.down })
   // The human's words on r, for the foreman's next cases in the project; whether they are kept. about: what they answer: a
   // new answer takes the place of their earlier one. Not kept (too long to keep whole, a full memory): the log says why,
   // and the words still count here.
@@ -416,6 +418,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     own: { id: string; text: string }[],
     kind: ForemanKind,
   ) {
+    const ran = await scripts.facts(r)
+    if (cx.down || !waits(r, a.wait)) return // closed meanwhile
     const clean = cleaner(r),
       was = store.adviceBefore(a),
       vs = store.verdictsAfter(r, 0),
@@ -448,7 +452,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       }),
       asked = a.ask && was ? askedBy(adviceOf(was)) : undefined,
       known = memoryFacts(cx.memory.recall({ kind: 'foreman', id: r.project }, r.project)),
-      facts = [...known, ...line, ...at, ...foremanFacts(thread)].map((q) => ({
+      facts = [...known, ...line, ...at, ...ran, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),
@@ -605,6 +609,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     leading,
     spent,
     keepWords,
+    factFails: scripts.fails,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem | Promise<FactoryItem> {

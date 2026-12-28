@@ -23,7 +23,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
 import { kitPlugins } from '../client/setup-kit.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import { type Kit, readKit, sha256 } from '../kit.ts'
+import { type Kit, kitHelpers, readKit, sha256 } from '../kit.ts'
 import {
   agentOn,
   type AgentKind,
@@ -31,6 +31,7 @@ import {
   type HostKit,
   type HostSettings,
   type KitConflict,
+  type KitHelper,
   type KitRef,
   type Params,
 } from '../protocol.ts'
@@ -444,6 +445,12 @@ export function createKits(o: {
       }
       return out
     },
+    // The helpers that the kits here offer.
+    helpers: (): KitHelper[] =>
+      q.installs.all().flatMap((i) => {
+        const { title } = JSON.parse(i.manifest) as KitManifest
+        return kitHelpers(placedKit(i)?.files ?? new Map()).map((x) => ({ kit: i.name, ...(title && { title }), ...x }))
+      }),
     root: (a: AgentKind) => kitRoot(a, o.host()), // an agent's kit dir, as its chats get it (sessions-peers.ts ownAgent)
     // Every kit's instructions.md here, by name: the chats' instructions after the style.
     instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),

@@ -14,6 +14,7 @@ import {
   pathFor,
   type Picks,
   PICK_GROUPS,
+  WRITE_KINDS,
   picksPaths,
   removeMcp,
   removePart,
@@ -366,11 +367,11 @@ export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts,
           })),
         }))
       : a.note(t('kits.noOther'))
-  // "skills/name", "agents/name", "commands/name" or "instructions": its file in $EDITOR, from a template.
+  // "skills/name", "agents/name", "commands/name", "helpers/name" or "instructions": its file in $EDITOR, from a template.
   const write = () =>
     prompt(t('tui.kits.writePrompt'), '', (line) => {
       const [kind, name = ''] = line.trim().split('/')
-      const k = (['skills', 'agents', 'commands', 'instructions'] as const).find((x) => x === kind)
+      const k = WRITE_KINDS.find((x) => x === kind)
       if (!k || (k !== 'instructions' && !PART_NAME.test(name))) return a.note(t('tui.kits.writePrompt'))
       const path = pathFor(k, name)
       void a.run(

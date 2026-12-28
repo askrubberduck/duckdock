@@ -46,9 +46,10 @@ export const didUndo = (kind: RuledKind, at: Place) =>
       : kind !== 'fault' && takesWip(at) && 'stop') || undefined
 
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
-// hostd quotes it from its own records. id: a criterion's.
+// hostd quotes it from its own records. id: a criterion's;
+// a script's name.
 export interface Quote {
-  from: 'review' | 'builder' | 'human' | 'line' | 'ticket' | 'memory'
+  from: 'review' | 'builder' | 'human' | 'line' | 'ticket' | 'memory' | 'script'
   note?: NoteKind // memory's: what the note is
   round?: number
   id?: string
@@ -219,6 +220,11 @@ export interface ForemanPast {
   helped: number
   undone: number
   rests?: number
+}
+// A script of factory.foreman.facts whose last run gave the foreman nothing. late: it did not end in time.
+export interface FactFail {
+  name: string
+  late: boolean
 }
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

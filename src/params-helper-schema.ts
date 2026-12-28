@@ -21,6 +21,9 @@ export const helper = z
       effort: str.optional(),
       fast: bool.optional(),
       maxUsd: overZero.optional(), // its dollars a day; absent: no limit
+      from: z // the kit's file that it was enabled from; sha: of the text that the human took last
+        .strictObject({ kit: chars(1, 100), file: chars(1, 64), sha: chars(64, 64) }, { error: 'a table' })
+        .optional(),
       kinds: z // the kinds of decision that it gives the foreman an opinion on
         .array(z.enum(FOREMAN_KINDS, { error: `one of ${FOREMAN_KINDS.join(', ')}` }))
         .max(FOREMAN_KINDS.length)

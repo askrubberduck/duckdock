@@ -5,6 +5,7 @@ import {
   type ForemanKind,
   type Helper,
   type HelperId,
+  type KitHelper,
   HostError,
   MAX_ADVISERS,
   MAX_HELPERS,
@@ -19,6 +20,7 @@ export function createHelpers(o: {
   redact: <T>(v: T) => T
   redactStored: <T>(v: T) => T // on the way out, with today's secrets
   project: (id: ProjectId) => boolean // this host has it
+  kits: () => KitHelper[] // what the kits here offer
 }) {
   const { db } = o
   table(db, 'CREATE TABLE IF NOT EXISTS helpers (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
@@ -82,7 +84,11 @@ export function createHelpers(o: {
     handlers: {
       'helper.list': (): Result<'helper.list'> => {
         const helpers = all()
-        return { helpers, today: Object.fromEntries(helpers.map((x) => [x.id, today(x.id)])) }
+        return {
+          helpers,
+          today: Object.fromEntries(helpers.map((x) => [x.id, today(x.id)])),
+          kits: o.redactStored(o.kits()),
+        }
       },
       'helper.put'({ helper: x }: Params<'helper.put'>): Result<'helper.put'> {
         const gone = x.projects?.find((id) => !o.project(id))

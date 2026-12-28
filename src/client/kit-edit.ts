@@ -25,16 +25,17 @@ import type { HostState } from './types.ts'
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
 export const captureHosts = (hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'member'>[]) =>
   hosts.filter((h) => h.connected && !hubPlaced(h)).map((h) => h.name)
-type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
+type PartGroup = 'skills' | 'agents' | 'commands' | 'helpers' | 'mcp'
 export const PART_GROUP = {
   skills: 'kits.newSkills',
   agents: 'kits.newAgents',
   commands: 'kits.newCommands',
+  helpers: 'kits.part.helpers',
   mcp: 'kits.partMcp',
 } as const satisfies Record<PartGroup, string>
 export type Picks = Record<PartGroup, string[]>
-export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }
-export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'mcp']
+export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], helpers: [], mcp: [] }
+export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'helpers', 'mcp']
 
 // A kit path's part: a skill is its dir, the rest their files.
 const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
@@ -45,16 +46,19 @@ const partGroup = (p: string) =>
       ? 'agents'
       : p.startsWith('commands/')
         ? 'commands'
-        : p === 'instructions.md'
-          ? 'instructions'
-          : p === 'install.sh'
-            ? 'install'
-            : 'toml'
+        : p.startsWith('helpers/')
+          ? 'helpers'
+          : p === 'instructions.md'
+            ? 'instructions'
+            : p === 'install.sh'
+              ? 'install'
+              : 'toml'
 const partName = (p: string) => (p.includes('/') ? p.split('/')[1]!.replace(/\.md$/, '') : p)
 // The file a part's text is: a skill's SKILL.md.
 export const textPath = (p: string) => (p.startsWith('skills/') ? `${p}/SKILL.md` : p)
 // A new part's file, by its kind and name.
-export const pathFor = (kind: 'skills' | 'agents' | 'commands' | 'instructions', name: string) =>
+export const WRITE_KINDS = ['skills', 'agents', 'commands', 'helpers', 'instructions'] as const
+export const pathFor = (kind: (typeof WRITE_KINDS)[number], name: string) =>
   kind === 'skills' ? `skills/${name}/SKILL.md` : kind === 'instructions' ? 'instructions.md' : `${kind}/${name}.md`
 export const PART_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/ // as src/kit.ts PART
 // Picked names as kit paths (a skill: its dir).
@@ -62,12 +66,13 @@ export const picksPaths = (p: Picks) => [
   ...p.skills.map((n) => `skills/${n}`),
   ...p.agents.map((n) => `agents/${n}.md`),
   ...p.commands.map((n) => `commands/${n}.md`),
+  ...p.helpers.map((n) => `helpers/${n}.md`),
 ]
 // A kit's parts by group, as a pick offers them (another kit's, for take).
 export function kitPicks(show: KitShow): Picks {
   const parts = [...new Set(show.files.map((f) => partOf(f.path)))]
   const of = (g: string) => parts.filter((p) => partGroup(p) === g).map(partName)
-  return { skills: of('skills'), agents: of('agents'), commands: of('commands'), mcp: show.mcp }
+  return { skills: of('skills'), agents: of('agents'), commands: of('commands'), helpers: of('helpers'), mcp: show.mcp }
 }
 const enc = (s: string) => new TextEncoder().encode(s).toBase64()
 export const dec = (b: string) => new TextDecoder().decode(Uint8Array.fromBase64(b))
@@ -317,7 +322,7 @@ function capturesOf(d: KitDraft): Capture[] {
   const out: Capture[] = []
   const at = (host: string, agent: AgentKind) =>
     out.find((c) => c.host === host && c.agent === agent)
-    ?? (out.push({ host, agent, picks: { skills: [], agents: [], commands: [], mcp: [] }, market: [] }), out.at(-1)!)
+    ?? (out.push({ host, agent, picks: NO_PICKS, market: [] }), out.at(-1)!)
   const h = d.fromHost
   if (h && Object.values(h.picks).some((l) => l.length)) at(h.host, h.agent).picks = { ...h.picks }
   for (const [a, l] of Object.entries(d.hostSkills) as [AgentKind, string[]][])

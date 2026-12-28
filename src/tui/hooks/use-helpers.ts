@@ -11,7 +11,7 @@ import type { Pop } from '../items/pop.ts'
 // automations for /helpers, and the notes of the one that it shows.
 export function useHelpers(client: Client, pop: Pop | null) {
   const at = pop?.k === 'menu' && pop.kind === 'helpers' ? pop : undefined
-  const list = useList(client.call),
+  const list = useList(client.call, true, client.on),
     row = at && helperAt(list.rows, at.host, at.helper),
     autos = useAutomations(client, !!at && labOn('automations')).rows,
     notes = useNotes(client.call, row?.host, row && helperOwner(row.x.id), row && String(chatsOf(row)[0]?.lastSeq))

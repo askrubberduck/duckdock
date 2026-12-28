@@ -933,7 +933,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ]
         }),
       ) as Record<ForemanKind, ForemanPast>
-      return { kinds, week: weekOf(p.project) }
+      return { kinds, week: weekOf(p.project), fails: [] }
     },
     'factory.foreman_undo': (host, p) => {
       const n = fDid.findIndex((x) => x.id === p.id && x.project === p.project),

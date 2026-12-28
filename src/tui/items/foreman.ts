@@ -1,5 +1,6 @@
 import {
   factName,
+  failWords,
   fixedName,
   fixedWord,
   type ForemanTab,
@@ -9,6 +10,7 @@ import {
   limitOf,
   limitWord,
   pastWords,
+  scriptsWith,
 } from '../../client/foreman-settings.ts'
 import { t } from '../../i18n/index.ts'
 import { levelsOf, type Result } from '../../protocol.ts'
@@ -40,6 +42,16 @@ export function foremanItems(
     }),
     note(t('foreman.yours')),
     ...tab.fixed.filter((x) => !x.line).map((x) => still(fixedName(x), fixedWord(x))),
+    ...(tab.scripts.names.length ? [note(t('foreman.scripts'))] : []),
+    ...tab.scripts.names.map((x): Item => ({
+      left: x,
+      right: right(t(tab.scripts.value.includes(x) ? 'tui.on' : 'tui.off'), tab.scripts),
+      ...(tab.scripts.byFile
+        ? { fg: C.dim }
+        : { run: () => run(write(keySet(tab.scripts, scriptsWith(tab.scripts.value, x)))) }),
+      keep: true,
+    })),
+    ...(past?.fails.length ? [note(failWords(past.fails)!)] : []),
     ...tab.limits.map((k): Item => ({
       left: t(`foreman.limit.${k.id}`),
       right: right(limitWord(k.value), k),
