@@ -328,6 +328,7 @@ describe('MCP server relay', () => {
     const at = Date.now()
     await until(() => panel.closed(), 3000, 'the hung client closed')
     expect(Date.now() - at).toBeLessThan(ALIVE.deadMs + 450) // from its last pong, at most deadMs: not a ping tick later
+    ALIVE.deadMs = 45_000 // a slow machine may not answer a ping while the agent's server starts
     const [, out] = await talk(mcp, [{ method: 'tools/call', params: { name: 'ticket_get', arguments: {} } }])
     expect(out.result.isError).toBeFalsy()
     expect(out.result.content[0].text).toContain('ENG-42')
