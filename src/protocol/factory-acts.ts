@@ -56,6 +56,8 @@ export const ACTS: Record<ActId, ActRow> = {
   defer: { ...gate, offer: isProposed },
   clarify: { ...gate, offer: isProposed },
   research: { ...gate, offer: (i) => gated(i) && !i.writes }, // a write batch never runs
+  // a task that needs what only the human has: its part that an agent can do becomes one of its own
+  split: { ...gate, when: (i) => isProposed(i) && i.why?.code === 'owner' },
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
   rerun: fast, // the step again
   skip: fast, // on past it, as if it had passed

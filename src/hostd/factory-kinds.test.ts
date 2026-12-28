@@ -5,7 +5,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
+import { foremanOf } from '../client/foreman.ts'
 import {
+  because,
   type Talk,
   type EndId,
   type AdapterFactory,
@@ -693,6 +695,7 @@ describe('causes', () => {
   // The model: says() is its answer on a cause; each call's options kept (text: what it was asked).
   let says: (asked: string) => string = () => '',
     advises: () => string = () => '', // the foreman's answer
+    needs: string[] = [], // what it says only the human can give, at a start
     bodies: Parameters<typeof claude.oneShot>[0][] = []
   const real = { ...claude }
   // in beforeAll: this file's other describes keep the real one
@@ -700,13 +703,14 @@ describe('causes', () => {
     () =>
       void mock.module('../adapters/claude-oneshot.ts', () => ({
         ...real,
-        oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
-          bodies.push(o),
-          o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
-        ),
+        oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
+          if (o.text.includes('only this human can give')) return { text: JSON.stringify({ needs }), usd: 0 }
+          bodies.push(o)
+          return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
+        },
       })),
   )
-  afterEach(() => void ((says = advises = () => ''), (bodies = [])))
+  afterEach(() => void ((says = advises = () => ''), (bodies = []), (needs = [])))
   afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
   // The reviewer's latest brief answered, fail failing, and its turn ended.
@@ -813,6 +817,41 @@ describe('causes', () => {
     await act(l.c, l.p.id, 'ENG-1', { do: 'go' })
     expect(await first(l, 'Fix the login.')).toContain('- the login works')
     expect(bodies).toHaveLength(asked) // the start reads the ticket again: the same text, no second call
+  }, 30_000)
+
+  test('a ticket that needs what only the human has: asked once for its text before any work; its part for an agent is split off', async () => {
+    const part = 'Check the keys\n\n## Acceptance criteria\n- a missing key is named',
+      say = (o: object) =>
+        JSON.stringify({ reason: 'It needs your account.', facts: [1], question: 'Do you take it?', ...o })
+    needs = ['register an account']
+    advises = () => say({ do: 'defer', label: 'Yes', other: { do: 'split', label: 'Split', note: part } })
+    const l = await line('held', { foreman: { levels: { review: 'human' } } })
+    const owner = (key: string) =>
+      until(
+        async () => ((i) => (waitOf(i, 'go')?.advice?.state === 'ready' ? i : null))((await l.item(key))!),
+        10_000,
+        key,
+      )
+    // queued with an older text: the gate shows the one that was asked about
+    await l.c.call('factory.halt', { project: l.p.id, on: true })
+    await l.enqueue('ENG-1', 'Old text.')
+    l.tk.put('ENG-1', 'Register the app.')
+    await l.c.call('factory.halt', { project: l.p.id, on: false })
+    const i = await owner('ENG-1')
+    expect(i.prompt).toContain('Register the app.')
+    expect([i.state, i.why, i.workspace]).toEqual(['proposed', because('owner', { what: 'register an account' }), null])
+    const other = foremanOf(i)!.plain!.answers.find((x) => !x.best)!
+    await act(l.c, l.p.id, 'ENG-1', other.send)
+    expect((await l.item('ENG-1'))!.state).toBe('deferred')
+    expect((await l.list()).items.find((x) => x.spawnedFrom === 'ENG-1')).toMatchObject({
+      state: 'proposed',
+      prompt: part,
+    })
+    // the human's go over it starts the same text with no second question
+    await l.enqueue('ENG-2', 'Register it too.')
+    await owner('ENG-2')
+    await act(l.c, l.p.id, 'ENG-2', { do: 'go' })
+    await l.reach('ENG-2', 'build')
   }, 30_000)
 
   test("a run starts only on the foreman's criteria that the item showed before the human's go", async () => {

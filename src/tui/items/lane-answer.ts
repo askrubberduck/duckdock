@@ -262,7 +262,7 @@ export const foremanDoc = (f: Foreman) =>
     f.missing,
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note
-      && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
+      && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick === 'split' ? 'foreman.draftSplit' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),

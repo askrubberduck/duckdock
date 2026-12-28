@@ -438,6 +438,20 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  // The ticket texts (descOf) that the foreman read for what only the human can give: once each.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_needs (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      desc TEXT NOT NULL,
+      usd REAL NOT NULL,
+      ts INTEGER NOT NULL,
+      PRIMARY KEY (project, key, desc)
+    )
+  `,
+  )
   // What hostd did by a rule of the foreman's (factory-foreman.ts): RuledRow.
   table(
     raw,

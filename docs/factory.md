@@ -56,6 +56,10 @@ The classes `light` and `deep` have limits of their own.
 The foreman is a model that advises you on a task that waits, and can send failed work back to its builder. The file
 cannot set its rights. Only you set them, in duckdock's settings.
 
+Before the first start of a ticket, the foreman reads what it needs from you alone: an account, a payment, a signature
+or a secret. It does so only while it advises you on new tasks. If it finds such a need, the task waits for you before
+any work. You can keep the task, split off the part that an agent can do, or start it as it is.
+
 ## Check the line first
 
 ```bash

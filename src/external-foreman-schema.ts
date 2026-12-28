@@ -6,6 +6,8 @@ import { str as s } from './settings-schema.ts'
 
 // What the foreman's model writes for a ticket that lacks it (hostd/factory-foreman.ts): its kind and its criteria.
 export const foremanSpec = obj({ kind: s, criteria: z.array(s) })
+// What a ticket needs that only the human can give or do.
+export const foremanNeeds = obj({ needs: z.array(s) })
 // Why a review failed (hostd/factory-causes.ts): each cause, a known one's id or a new name, and the criterion that shows it.
 export const causeNames = obj({
   causes: z.array(obj({ id: n.nullish(), name: s.nullish(), criterion: s, what: s })),

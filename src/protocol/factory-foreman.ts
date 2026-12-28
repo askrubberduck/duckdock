@@ -22,6 +22,7 @@ export const ADVISED = [
   'clarify',
   'defer',
   'research',
+  'split',
   'drop',
 ] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
@@ -39,7 +40,8 @@ export interface Quote {
 }
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),
-// of the answer to its question, or of what the ticket's author must clarify.
+// of the answer to its question, of what the ticket's author must clarify, or of the
+// task that split makes (its title, an empty line, its text).
 // amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
 // advice answers in answer. say: the same as one plain question to the human, with the main button's words (label) and the
 // next best act (other; note: as note); none: the model left it out. ready with a why: it gave no answer, and the advice is the one before.
