@@ -3,7 +3,7 @@
 A chat can run its commands in a container. You choose two things in the chat: the pool or the chat's host, and a
 sandbox or not.
 The choice stays until you change it. This is a beta feature: turn on "Commands in a container" in Settings › Containers.
-While it is on, your hosts are one [pool](#the-pool), and a new chat of Claude Code or Codex uses it.
+While it is on, your hosts are one [pool](#the-pool), and a new chat uses it.
 
 | Choice | Where a command runs | What it can reach |
 |---|---|---|
@@ -18,7 +18,8 @@ The menu offers another host by its name only if the chat uses it already, or if
 An automation can still name one.
 
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
-the container. Claude Code and Codex have this tool. The agent gets it, or loses it, before its next turn. Another host
+the container. Each agent has this tool. It gets the tool, or loses it, before its next turn. Claude Code and Codex wait
+for the command's end. The other agents get an answer within 40 seconds, and ask again while the command runs. Another host
 gives its processor, memory and disk. A command never uses the network of that host.
 
 - The host that runs the container needs Docker 28 or newer. On Linux, a sandbox also needs gVisor: Settings › Containers

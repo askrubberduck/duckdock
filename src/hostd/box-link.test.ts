@@ -272,8 +272,6 @@ test('only a sandbox runs unasked, or for a chat that reads', async () => {
   expect([await fork(open.id, false), await fork(open.id, true)]).toEqual([{ host }, undefined])
   await open.box({ sandbox: true })
   expect(await fork(open.id, true)).toEqual({ sandbox: true })
-  const other = { ...{ workspace: (await get(open.id)).workspace.id, agent: 'grok' }, box: { sandbox: true } }
-  await expect(server.c.call('session.create', other)).rejects.toThrow('alone')
 }, 60_000)
 
 // On this machine's Docker, else skipped; with SANDBOX_TESTS (CI) it fails instead.
@@ -323,6 +321,20 @@ test.skipIf(!docker)(
     try {
       expect(await ran(3)).toMatchObject({ state: 'ok', note: `${p.path}\nKEY=2\nran\n1` })
       expect([existsSync(join(p.path, 'made')), (await mac.c.call<BoxList>('box.list', {})).boxes]).toEqual([false, []])
+      // the agent's MCP client gives up early: the same call again waits on, and nothing runs twice
+      const early = await chat({ agent: 'opencode', box: { host } })
+      const long = () => early.run('sleep 4; echo x >>/tmp/once; cat /tmp/once')
+      expect(await long()).toMatchObject({ state: 'running' })
+      // another call meanwhile takes no answer from the first one
+      await until(
+        async () => !/^(waiting|running)$/.test(String(((await early.run('true')) as { state?: string }).state)),
+        60_000,
+      )
+      const end = await until(async () => {
+        const r = await long()
+        return typeof r === 'object' && r.state === 'running' ? null : r
+      }, 60_000)
+      expect(end).toMatchObject({ state: 'done', output: 'x\n', ago: expect.any(Number) })
       const cmd = 'pwd; cat a.txt .env setups; echo 3 >a.txt; mkdir dist; echo x >dist/x; exit 3'
       expect(await open.run(cmd)).toMatchObject({
         ...{ state: 'done', host: 'mac', sandbox: false, code: 3 },

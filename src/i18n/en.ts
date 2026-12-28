@@ -2113,7 +2113,6 @@ export const en = {
   'box.chip': 'Where commands run',
   'box.on': 'Commands:',
   'box.chipDown': '{host} is not connected. Commands fail until it is back.',
-  'box.chipNo': "{agent} runs its commands on the chat's host alone",
   'box.sandbox': 'Sandbox',
   'box.pool': 'Pool',
   'pool.waits': '{cmd} waits for a place: {why}',

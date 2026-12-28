@@ -513,7 +513,7 @@ export function chatActs(deps: ChatDeps) {
         atts = deps.att.atts,
         chips = deps.quotes.save()
       const fast = fastOf(host, m, project),
-        pick = traitsOf(m.agent).longMcp ? deps.box : null // as its chip shows
+        pick = deps.box
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),

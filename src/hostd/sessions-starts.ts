@@ -1,4 +1,4 @@
-import { AGENT_TRAITS, boxCheck, boxDefault, boxSet, traitsOf } from '../agents.ts'
+import { AGENT_TRAITS, boxDefault, boxSet, traitsOf } from '../agents.ts'
 import { defaultNamed } from '../ducks.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -126,7 +126,6 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
-      boxCheck(p.agent, p.box)
       const w = mods().liveWs(p.workspace)
       const helper = p.helper ? helpers.free(p.helper, w.projectId) : undefined
       if (helper === 'bots') throw new HostError('refused', 'the bots are off: turn them on in Labs')
@@ -151,7 +150,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
       if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId(),
-        box = p.box ?? (link ? undefined : boxDefault(p.agent, !!cx.pool()))
+        box = p.box ?? (link ? undefined : boxDefault(!!cx.pool()))
       const permission = p.permission ?? helper?.permission ?? settings.defaultPermission(p.agent, w.projectId)
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,

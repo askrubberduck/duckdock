@@ -72,7 +72,7 @@ export type BoxList = {
 // why others did not; held: files that are not there as they are here, for their names say a secret. anew: the sandbox took
 // the place of one that is lost, with what its commands had changed but for missed.
 export type BoxRun =
-  | { state: 'preparing' | 'waiting' | 'stopped'; code: null; output: '' }
+  | { state: 'preparing' | 'waiting' | 'running' | 'stopped'; code: null; output: '' }
   | {
       state: 'done' | 'timeout' | 'stopped'
       host: string
@@ -84,6 +84,7 @@ export type BoxRun =
       refused?: string[]
       held?: string[]
       anew?: { missed?: string[] }
+      ago?: number // ms since it began: an answer kept from an earlier call
     }
 // BoxRun.host where that is the chat's own.
 export const THIS_HOST = 'this host'

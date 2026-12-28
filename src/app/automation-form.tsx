@@ -298,7 +298,6 @@ export function AutomationForm({
     <BoxChip
       call={client.call}
       source={many ? t('auto.f.boxOwn') : at}
-      agent={f.act === 'run' ? 'claude' : f.slot.agent}
       pick={box}
       set={(box) => put({ box })}
       form={{ hosts: lab('boxes') || box.to ? state.hosts : [] }}

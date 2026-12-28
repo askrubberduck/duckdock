@@ -2,7 +2,6 @@
 
 import {
   agentSwitchCheck,
-  boxCheck,
   boxDefault,
   boxSet,
   keepWarmCheck,
@@ -88,7 +87,6 @@ export function createLifecycle(
   const api = {
     'session.create': (host, p) => {
       if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
-      boxCheck(p.agent, p.box)
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       notArchived(w)
@@ -117,7 +115,7 @@ export function createLifecycle(
       if (p.model) s.model = p.model
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
-      const box = p.box ?? boxDefault(p.agent, cx.call(host, 'box.pool', {}).on)
+      const box = p.box ?? boxDefault(cx.call(host, 'box.pool', {}).on)
       if (boxSet(box)) s.box = box
       if (
         p.plan
@@ -271,7 +269,6 @@ export function createLifecycle(
       }
       if (p.box !== undefined) {
         if (Object.keys(p).some((k) => k !== 'session' && k !== 'box')) throw new Error('box changes alone')
-        boxCheck(s.agent, p.box)
         if (boxSet(p.box)) s.box = p.box
         else delete s.box
         emit(row(host, s))
@@ -292,7 +289,6 @@ export function createLifecycle(
         for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
         Object.assign(s, plans)
         if (!traitsOf(p.agent).keepWarm) delete s.keepWarm
-        if (!traitsOf(p.agent).longMcp) delete s.box
         // a started chat keeps its title and its permission, never a wider one
         if (s.agentOpen) {
           s.title = handoffTitle(s, p.agent)

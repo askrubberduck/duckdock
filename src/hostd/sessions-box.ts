@@ -57,6 +57,7 @@ const QUEUED_MS = 60_000 // the same for a command that waits for a place here m
 const WARM_MS = 10 * 60_000
 const QUICK_MS = 60 * 60_000
 const KEEP_MS = 60_000
+const LONG_KEEP_MS = 10 * 60_000 // an answer that nobody took
 const SOME: PoolNeed = { cores: 1, memory: 2 ** 30 } // what a sandbox's first command finds free, on a host picked for it
 const KEPT = '$HOME/.duckdock-run'
 // $1: the folder, $2: its stderr is its stdout, then the program. Its output goes to files: exec gives the end of it alone.
@@ -291,11 +292,10 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   // Its command reaches this host's network, with no ask of the agent's: never for a chat that only reads.
   const mayRun = (s: Session, c: BoxChoice) => c.sandbox || !readsOnly(db.sessionOpts(s.id))
 
-  // Whether the chat's agent gets box_run, and where that runs. A command there takes minutes: only for an agent whose
-  // MCP client waits for it.
+  // Whether the chat's agent gets box_run, and where that runs.
   const boxFor = (s: Session) => {
     const c = choiceOf(s)
-    return c && !onPool(c) && mayRun(s, c) && traitsOf(s.agent).longMcp ? c : undefined
+    return c && !onPool(c) && mayRun(s, c) ? c : undefined
   }
 
   // The project's image with its default branch's files and setup run. From the default branch alone: what a chat writes on
@@ -546,6 +546,39 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     return new HostError('disconnected', `no connection to ${to.name}: ${why}`)
   }
 
+  // For an agent whose MCP client gives up early: a call answers in time, and the same call again waits on for the answer.
+  type Long = { work: Promise<BoxRun>; began: number; ended?: number }
+  const longs = new Map<SessionId, Map<string, Long>>() // by the call's input: each answer waits for its own call
+  async function inParts(id: SessionId, key: string, start: () => Promise<BoxRun>): Promise<BoxRun> {
+    const its = longs.get(id) ?? new Map<string, Long>(),
+      now = Date.now()
+    longs.set(id, its)
+    for (const [k, x] of its) if (x.ended && now - x.ended > LONG_KEEP_MS) its.delete(k)
+    let l = its.get(key)
+    if (!l) {
+      if ([...its.values()].some((x) => !x.ended)) return { state: 'waiting', code: null, output: '' }
+      const mine: Long = (l = { work: start(), began: now }),
+        ended = () => void (mine.ended = Date.now())
+      its.set(key, mine)
+      mine.work.then(ended, ended)
+    }
+    const { work, began, ended: old } = l
+    let timer: Timer | undefined
+    const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), limits.boxAnswerMs)))
+    const drop = () => its.get(key) === l && its.delete(key)
+    try {
+      const r = await Promise.race([work, late])
+      if (!r) return { state: 'running', code: null, output: '' }
+      drop()
+      return old && 'host' in r ? { ...r, ago: now - began } : r
+    } catch (e) {
+      drop()
+      throw e
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   const left = new Set<BoxAt>() // the containers of runs that ended with no way to their host
   const api = {
     // Whether the other host answers, before an automation makes a chat for it.
@@ -577,16 +610,19 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         k = `${pool ? 'pool' : (c.host?.machine ?? 'here')}-${name}`
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
       const who = { by: s.id, box: k, to: c.host }
-      return call<Ran>(who, { ...p, clean }, async (run, began, answer) => {
-        if (!pool) return ranOn(c.host, run, began, answer)
-        if (p.fresh) drop(k)
-        return onSite(
-          s.workspace.projectId,
-          run,
-          () => read(k),
-          (to) => ranOn(to, run, began, answer),
-        )
-      })
+      const start = () =>
+        call<Ran>(who, { ...p, clean }, async (run, began, answer) => {
+          if (!pool) return ranOn(c.host, run, began, answer)
+          if (p.fresh) drop(k)
+          return onSite(
+            s.workspace.projectId,
+            run,
+            () => read(k),
+            (to) => ranOn(to, run, began, answer),
+          )
+        })
+      const { token: _, ...input } = p
+      return traitsOf(s.agent).longMcp ? start() : inParts(s.id, JSON.stringify([k, input]), start)
       type Ran = Exclude<BoxRun, None>
       async function ranOn(to: PeerHost | undefined, run: Run, began: number, answer: (r: Ran) => void) {
         const { signal } = run.ctl
@@ -967,6 +1003,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     },
     // The human stopped the chat's turn: its command ends too.
     boxStop(id: SessionId) {
+      longs.delete(id)
       for (const r of runs) if (r.by === id) r.ctl.abort(r.pool && new HostError('unknown', 'the chat stopped it'))
     },
   }

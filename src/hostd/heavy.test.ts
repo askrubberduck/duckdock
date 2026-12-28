@@ -1,9 +1,15 @@
 // The pool's two rules: what counts as heavy, and where it runs.
 import { expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
+import { heavyEnv } from '../adapters/agent-mcp.ts'
+import { setNow } from '../heavy-had.ts'
 import { choosePlace, noPlace, type PoolRoom } from '../protocol.ts'
 import { heavyClass } from './heavy-class.ts'
 import { failsHere, needOf, type Row, spotsOf } from './heavy-log.ts'
+import { makeShim } from './heavy-shim.ts'
 
 // The break: a command with effects outside the project, or one that never ends, runs on another host or twice.
 test('only a known test, check or build is heavy', () => {
@@ -153,4 +159,19 @@ test('a program goes to another host only if that ends first and does the same',
     [[row('a', 9, 1), row('a', 9), row('', 60)], false],
   ]
   for (const [rows, want] of known) expect(failsHere(rows, 's')).toBe(want)
+})
+
+// The break: a variable that the adapter or the agent sets (the chat's token) goes to another host with a command.
+test('only what the command line sets goes with a program', async () => {
+  const at = mkdtempSync(join(tmpdir(), 'dd-shim-')),
+    base = { PATH: process.env.PATH, HOME: at, SHELL: '/bin/sh', KEY: 'old' },
+    heavy = makeShim(join(at, 'x.heavy'), join(at, 'ask.json'), base)
+  const env = heavyEnv(heavy, { ...base, KEY: 'token', CONFIG: '{"token":"a"}' })
+  // as the agent starts it, with a name of its own
+  const p = Bun.spawn([env.SHELL!, '-c', 'CI=1 env -0'], { env: { ...env, AGENT_KEY: 'b' }, stdout: 'pipe' })
+  const got = (await new Response(p.stdout).text()).split('\0').filter(Boolean)
+  const all = Object.fromEntries(got.map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]))
+  expect([all.KEY, all.AGENT_KEY]).toEqual(['token', 'b'])
+  const sent = setNow(all, readFileSync(heavy.had, 'utf8'), all.DUCKDOCK_HAD!)
+  expect([sent.CI, sent.KEY, sent.CONFIG, sent.AGENT_KEY]).toEqual(['1', undefined, undefined, undefined])
 })

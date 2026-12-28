@@ -42,6 +42,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
+import { heavyEnv } from './agent-mcp.ts'
 import {
   COMPACTION_LOOP,
   eventOf,
@@ -344,6 +345,7 @@ async function serve(o: {
   binary?: string
   cwd: string
   env?: Record<string, string>
+  heavy?: AdapterStart['heavy']
   signal?: AbortSignal
   spawned?: (pid: number) => () => void
   untrusted?: boolean
@@ -353,12 +355,12 @@ async function serve(o: {
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('hex')
   const p = Bun.spawn([o.binary ?? 'opencode', 'serve', '--port', '0', '--hostname', '127.0.0.1'], {
     cwd: o.cwd,
-    env: {
+    env: heavyEnv(o.heavy, {
       ...process.env,
       ...o.env,
       OPENCODE_SERVER_PASSWORD: password,
       ...(o.untrusted && { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }),
-    },
+    }),
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
@@ -477,7 +479,11 @@ async function start(from: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model)
   let effort = opts.effort
   let agent = opts.options?.agent
-  const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp, opts.servers), untrusted: !opts.trusted })
+  const srv = await serve({
+    ...opts,
+    env: opencodeEnv(opts.env, opts.mcp, opts.servers),
+    untrusted: !opts.trusted,
+  })
   const { p, auth, api } = srv
   let stopped = false
   const st = newState()

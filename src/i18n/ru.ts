@@ -2125,7 +2125,6 @@ export const ru: Record<keyof typeof en, string> = {
   'box.chip': 'Где выполняются команды',
   'box.on': 'Команды:',
   'box.chipDown': '{host} не подключён. Команды получают ошибку, пока он не вернётся.',
-  'box.chipNo': '{agent} запускает команды только на хосте чата',
   'box.sandbox': 'Песочница',
   'box.pool': 'Пул',
   'pool.waits': '{cmd} ждёт места: {why}',

@@ -28,6 +28,7 @@ import {
   type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { heavyEnv } from './agent-mcp.ts'
 import { editGuard, type EditRules } from './edit-guard.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
@@ -322,7 +323,7 @@ export async function acpAdapter(start: AdapterStart, h: AcpHooks): Promise<Adap
   const opts = { ...start } // configure changes its permission
   const p = Bun.spawn(h.argv(opts), {
     cwd: opts.cwd,
-    env: { ...process.env, ...opts.env, ...h.env },
+    env: heavyEnv(opts.heavy, { ...process.env, ...opts.env, ...h.env }),
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
