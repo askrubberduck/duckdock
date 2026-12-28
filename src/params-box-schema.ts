@@ -90,7 +90,7 @@ export const boxAsk = z.discriminatedUnion(
     op('room', {}), // what the host has for one more
     // then the image's bytes (hostd/image-pull.ts)
     op('load', { image, parts: imageParts }),
-    op('create', { name, image, dir }),
+    op('create', { name, image, dir, work: dir.optional() }),
     op('up', { name }),
     op('remove', { name }),
     // an image that commit made here: the git tree that it has the files of

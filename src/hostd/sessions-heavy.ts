@@ -24,9 +24,11 @@ import {
   type Session,
   type SessionId,
 } from '../protocol.ts'
+import { tryGit } from './git.ts'
 import { type HeavyClass, heavyClass, scriptsAt } from './heavy-class.ts'
 import { changesOf, failsHere, heavyLog, type HeavyRun, needOf, spotsOf } from './heavy-log.ts'
 import { limits } from './limits.ts'
+import { treePath } from './path.ts'
 import { errorHead } from './redact.ts'
 import type { QuickEnd, QuickRun } from './sessions-box.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -52,18 +54,21 @@ export const commandRule = <R>(rules: Record<string, R> | undefined, cmd: string
   Object.entries(rules ?? {})
     .filter(([k]) => cmd === k || cmd.startsWith(`${k} `))
     .sort(([a], [b]) => b.length - a.length)[0]?.[1]
+const WARM_FROM_MS = 20_000 // a shorter command gains nothing on another host
 const crowdNow = () => Math.max(1, loadavg()[0]! / cpus().length)
 
 export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
   const log = heavyLog(cx.db.raw)
   const away = ttlCache<true>(60_000, Infinity) // a host that did not answer
-  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd'> & {
+  type Run = Pick<HeavyRun, 'project' | 'session' | 'cmd' | 'cls' | 'crowd' | 'beside'> & {
     files?: string | null
     release: () => void
   }
   type Conn = { runs: Map<string, Run>; ctl: AbortController }
   const conns = new WeakMap<object, Conn>() // the wrappers', one a program
   const connOf = (c: object) => conns.get(c) ?? conns.set(c, { runs: new Map(), ctl: new AbortController() }).get(c)!
+  const here = new Map<string, ProjectId>() // those that run on this host, by id
+  const beside = (p: ProjectId) => [...here.values()].filter((x) => x === p).length
   const files = (s: Session) =>
     mods()
       .filesNow(s)
@@ -100,6 +105,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       cmd: string
       line: string // cmd without its folder
       cls: HeavyClass
+      outs?: string[] | undefined // of a build that may leave
       hosts: PeerHost[]
       off?: ReadonlySet<string>
       taken?: boolean // the place here has just gone to another one
@@ -109,11 +115,11 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
     const rows = log.rows(p.project, p.cmd),
       rule = commandRule(cx.settings.effective(p.project).sandbox?.commands, p.line),
       need = needOf(rows, rule)
-    const { ms, others, fresh } = spotsOf(rows, p.hosts, crowdNow(), Date.now())
+    const { ms, others, fresh } = spotsOf(rows, p.hosts, crowdNow(), beside(p.project), Date.now())
     const spots = others.map((x): PoolSpot => {
       const { name } = p.hosts.find((h) => h.machine === x.id)!
       const k =
-        p.cls === 'build'
+        p.cls === 'build' && !p.outs
           ? 'build'
           : rule?.where && (rule.where === 'here' || !rule.where.includes(name))
             ? 'rule'
@@ -138,7 +144,24 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       )
       got = choosePlace(need, home, rooms, fresh)
     }
-    return { ...got, rows, need }
+    // How long the command waits for m to get ready, though it could begin here: half of what m saves it.
+    const waitFor = (m: string) => {
+      const far = spots.find((x) => x.id === m)?.ms ?? null
+      return ms === null || far === null ? 0 : Math.max(0, (ms - far) / 2)
+    }
+    return { ...got, rows, need, waitFor }
+  }
+
+  // What a build leaves, by the project's word (sandbox.commands' out), as paths of the workspace. Only what git ignores
+  // whole: another host changes no file of the repository. None: the build stays here.
+  async function outsOf(project: ProjectId, line: string, cwd: string, at: string) {
+    const out = commandRule(cx.settings.effective(project).sandbox?.commands, line)?.out
+    if (!out) return undefined
+    for (const x of out) {
+      const all = treePath(x) && (await tryGit(cwd, ['check-ignore', '--', x, `${x}/any`]))
+      if (!all || (await tryGit(cwd, ['ls-files', '--', x])) !== '') return undefined
+    }
+    return out.map((x) => (at ? `${at}/${x}` : x))
   }
 
   // The first place among hosts and here; r null: h had the place first, and could not begin.
@@ -174,7 +197,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       )
       for (const h of hosts) {
         const m = h.machine
-        there(s, h, { ...x, signal: signalOf(m), claim: () => claim(m) }, clean).then(
+        there(s, h, { ...x, signal: signalOf(m), claim: () => claim(m), stay: !again }, clean).then(
           (r) => (winner === m || (!r && again && claim(m))) && done({ h, r }),
           (e: unknown) => (winner === m || x.signal.aborted) && fail(e),
         )
@@ -200,14 +223,26 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         const { runs, ctl } = connOf(c),
           id = crypto.randomUUID(),
           project = s.workspace.projectId,
-          label = { project: s.workspace.name, cmd: line.slice(0, 200) }
+          label = { project: s.workspace.name, cmd: line.slice(0, 200) },
+          outs = cls === 'build' ? await outsOf(project, line, cwd, at) : undefined
         const off = new Set<string>()
         let until = 0, // the end of its wait for a place here, over all its tries
           taken = false
         const left = () => Math.max(0, (until ||= Date.now() + limits.poolHomeMs) - Date.now())
+        // One wait for all the hosts that are not ready, and a part of the time above.
+        const patience = (ms: number) => Math.min(ms, Math.max(0, left() - limits.poolHomeMs + limits.poolPatienceMs))
         let release: (() => void) | undefined
         while (!release) {
-          const { now, queue, why, rows, need } = await chosen({ project, cmd, line, cls, hosts, off, taken })
+          const { now, queue, why, rows, need, waitFor } = await chosen({
+            project,
+            cmd,
+            line,
+            cls,
+            outs,
+            hosts,
+            off,
+            taken,
+          })
           ctl.signal.throwIfAborted()
           const x: QuickRun = {
             argv: [p.name, ...p.args],
@@ -217,6 +252,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
             signal: ctl.signal,
             cmd: label.cmd,
             ...(need && { need }),
+            ...(outs && { outs }),
           }
           const host = (m: string) => hosts.find((h) => h.machine === m)!
           let h: PeerHost | undefined, r: QuickEnd | null
@@ -224,6 +260,15 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
             const got = await cx.places.reserveNow(need, label, ctl.signal)
             if (got) {
               release = got
+              // The workspace's next one may go: the host that would end this one first gets ready while it runs.
+              const at = why[''],
+                slower = hosts.flatMap((h) => {
+                  const x = why[h.machine]
+                  return x?.k === 'slower' ? [{ h, sec: x.sec }] : []
+                }),
+                next = slower.sort((a, b) => a.sec - b.sec)[0]?.h
+              if (next && at?.k === 'first' && at.sec * 1000 >= WARM_FROM_MS)
+                void there(s, next, { ...x, warm: true }, clean).catch(() => {})
               break
             }
             taken = true // others came first: it waits in the line
@@ -231,7 +276,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           }
           if (now.includes('')) {
             h = host(now[0]!)
-            r = await there(s, h, x, clean)
+            r = await there(s, h, { ...x, patience: patience(waitFor(now[0]!)) }, clean)
           } else {
             setWait(s.id, id, { cmd: label.cmd, why: why['']! })
             try {
@@ -252,13 +297,14 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
             off.add(h.machine)
             continue
           }
-          const { out, err, code, ms, use } = r,
+          const { out, err, code, ms, use, lost } = r,
             took = { cores: use?.cores ?? null, memory: use?.memory ?? null },
             gone = ctl.signal.aborted
-          const run = { project, session: s.id, cmd, cls, crowd: 1 }
-          if (!gone) log.put({ ...run, ...took, code, ms, host: h.machine, changed: null })
+          const run = { project, session: s.id, cmd, cls, crowd: 1, beside: 0 }
+          if (!gone) log.put({ ...run, ...took, code: lost ? 1 : code, ms, host: h.machine, changed: null })
+          if (lost) console.error(`duckdock hostd: a build on ${h.name}, again here: ${clean(lost)}`)
           // A failure may be that host's own: the program runs here too, unless it fails here as it is.
-          if (!gone && (r.code === 0 || failsHere(rows, s.id))) {
+          if (!gone && !lost && (code === 0 || failsHere(rows, s.id))) {
             const head = heavyHead({ name: line.slice(0, 80), host: h.name, ms: r.ms })
             return { id, there: { head, code: r.code, out, ...(err && { err }) } }
           }
@@ -266,14 +312,19 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           ctl.signal.throwIfAborted()
           release = await cx.places.reserve(need, label, ctl.signal, left())
         }
-        const run: Run = { project, session: s.id, cmd, cls, crowd: crowdNow(), release }
+        const free = release,
+          run: Run = {
+            ...{ project, session: s.id, cmd, cls, crowd: crowdNow(), beside: beside(project) },
+            release: () => (here.delete(id), free()),
+          }
+        here.set(id, project)
         // The wrapper may have gone meanwhile: nobody else gives the place back.
         try {
           ctl.signal.throwIfAborted()
-          if (cls !== 'build' && changesOf(log.rows(project, cmd)) !== 0) run.files = await files(s)
+          if ((cls !== 'build' || outs) && changesOf(log.rows(project, cmd)) !== 0) run.files = await files(s)
           ctl.signal.throwIfAborted()
         } catch (e) {
-          release()
+          run.release()
           throw e
         }
         runs.set(id, run)
@@ -307,7 +358,8 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         const open = cx.settings.effective(project).pool !== false
         if (!cls || secretArgs(args) || !open) return { cmd: line, heavy: false, hosts: [] }
         const hosts = cx.pool() ?? [],
-          { now, why, need } = await chosen({ project, cmd, line, cls, hosts }, true)
+          outs = cls === 'build' ? await outsOf(project, line, cwd, sub) : undefined,
+          { now, why, need } = await chosen({ project, cmd, line, cls, outs, hosts }, true)
         return {
           cmd: line,
           heavy: true,
@@ -327,5 +379,6 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
       },
     },
     poolWait: waitOf,
+    heavyProjects: log.projects,
   }
 }

@@ -239,6 +239,7 @@ export type Ctx = Deps & {
   boxPool(s: Session): PeerHost[] | undefined // sessions-heavy.ts: where its heavy programs may go; none: not in the pool
   boxRoom(to: PeerHost): Promise<PoolRoom | null | undefined> // sessions-heavy.ts
   poolWait(id: SessionId): PoolWait | undefined // sessions-turns.ts: its command that waits for a place
+  heavyProjects(since: number): ProjectId[] // sessions-box.ts: those with a heavy program since then, the last first
   boxQuick(s: Session, to: PeerHost, x: QuickRun): Promise<QuickEnd | null> // sessions-heavy.ts
   filesNow(s: Session): Promise<string | null> // its workspace's files, as one word; null: a merge is under way
   boxPicked(c: BoxChoice | undefined): void // sessions-agent.ts, sessions-starts.ts: a chat's choice
@@ -367,7 +368,7 @@ export function createSessions({
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts, ...a } = createArtifacts(deps, mods)
   const { api: box, boxSweep, ...bx } = createSessionBox(deps, mods)
-  const { api: heavy, poolWait } = createSessionHeavy(deps, mods)
+  const { api: heavy, poolWait, heavyProjects } = createSessionHeavy(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -406,6 +407,7 @@ export function createSessions({
     ...a,
     ...bx,
     poolWait,
+    heavyProjects,
   }
   const cx: Ctx = Object.assign(deps, apis)
 

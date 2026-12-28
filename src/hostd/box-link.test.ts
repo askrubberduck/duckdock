@@ -471,19 +471,24 @@ test('the pool: with no place a command waits its turn, leaves the line with its
   }
 }, 90_000)
 
-// The breaks: a command that began on another host runs again here, or one that this host alone can run fails the chat.
+// The breaks: a command that began on another host runs again here, one that this host alone can run fails the chat, or a
+// build elsewhere passes and its files are not here.
 test.skipIf(!docker)(
   'the pool: a heavy program of a new chat goes to the host where it ends first, with its own exit code, and never twice',
   async () => {
     const was = process.env.PATH,
       bin = await temp()
     writeFileSync(join(bin, 'pytest'), '#!/bin/sh\necho "here $CI"; exit $(cat code)\n', { mode: 0o755 })
+    writeFileSync(join(bin, 'tsc'), '#!/bin/sh\nmkdir -p dist; echo here >dist/x\n', { mode: 0o755 })
     process.env.PATH = `${bin}:${was}`
     // the same program there: it says what it got, and ends as the workspace's file tells it
     const there = 'echo "there $CI"; echo err >&2; sleep $(cat nap); exit $(cat code)'
     const at = '$HOME/.duckdock-tools/node_modules/.bin'
-    const setup = `mkdir -p ${at}; printf '#!/bin/sh\\n%s\\n' '${there}' >${at}/pytest; chmod +x ${at}/pytest`
-    const { server, mac, p, w, chat } = await chats({ code: '0\n', nap: '0\n' }, { image: 'alpine:3.23', setup })
+    const setup = `mkdir -p ${at}; printf '#!/bin/sh\\n%s\\n' '${there}' >${at}/pytest; printf '#!/bin/sh\nls; mkdir -p dist; echo there >dist/x\n' >${at}/tsc; chmod +x ${at}/*`
+    const { server, mac, p, w, chat } = await chats(
+      { code: '0\n', nap: '0\n', '.gitignore': 'dist\n' },
+      { image: 'alpine:3.23', setup, commands: { tsc: { out: ['dist'] } } },
+    )
     await mac.c.call('settings.setHost', { patch: { box: { memory: 1, max: 2, battery: true } } })
     const peer = { machine: server.id, name: 'server', host: 'server', calls: true as const }
     await mac.c.call('box.pool', { set: { by: 'client', hosts: [peer], away: [] } })
@@ -534,6 +539,12 @@ test.skipIf(!docker)(
       const took = db.query('SELECT DISTINCT host FROM heavy_runs WHERE cores > 0 ORDER BY host').values().flat()
       db.close()
       expect(took).toEqual(['', mac.id])
+      const built = async () => ({ ...(await shell('tsc')), x: readFileSync(join(w.dir, 'dist/x'), 'utf8') })
+      expect(await built()).toMatchObject({ out: '', x: 'here\n' })
+      slow(false)
+      // no dist there: what one build left is for no later command
+      for (const _ of [1, 2])
+        expect(await built()).toMatchObject({ out: 'README.md\ncode\nnap\n', code: 0, x: 'there\n' })
       writeFileSync(join(w.dir, 'code'), '3\n')
       const red = { ...home, code: 3 }
       expect(await shell(cmd)).toEqual(red) // a failure there is tried here

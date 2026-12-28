@@ -17,7 +17,7 @@ import { HostError } from '../protocol.ts'
 import {
   type BoxEngine,
   engineCli,
-  FOLDERS,
+  folders,
   GONE,
   HOME,
   LONG_MS,
@@ -284,7 +284,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
       if (await net.relay(name, ['-e', TOOLS_PATH, ...root(name), 'chroot', ROOT, 'python3'], ['all'], source))
         await inTurn(name, async () => run(name) === its && (await downNow(name)))
     },
-    create: (name, image, l, { dir }) =>
+    create: (name, image, l, { dir, work }) =>
       inTurn(name, async () => {
         await known()
         await removeNow(name)
@@ -294,7 +294,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
           const took = await blocks(name)
           note((n) => (n.base[name] = took))
           await must(['start', box(name)])
-          await asRoot(name, [...FOLDERS, dir, HOME], 'folders')
+          await asRoot(name, folders(dir, work), 'folders')
           // It has no switch against new privileges: a program that gives root does not here.
           const plain = 'find / -xdev -type f -perm /6000 -exec chmod a-s {} +'
           await asRoot(name, ['sh', '-c', plain], 'rights')

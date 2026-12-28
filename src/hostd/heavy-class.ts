@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 // build: it leaves files that git mostly ignores (a report too), which would stay on the other host, so it is timed and
-// never moved.
+// moved only if the project names them (sessions-heavy.ts outsOf).
 export type HeavyClass = 'test' | 'check' | 'build'
 
 const has = (a: string[], ...x: string[]) => a.some((v) => x.includes(v))
