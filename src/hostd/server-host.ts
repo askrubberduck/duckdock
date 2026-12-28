@@ -76,6 +76,7 @@ type HostDeps = Pick<
   mcpChanged: <T>(r: T, ...secrets: string[]) => T
   factorySeen: (all?: boolean) => void
   forgetAutomations: () => void
+  botsTurned: () => void // the Labs' switch moved
   channelsChanged: () => void // the agents' channels into their configs (server.ts)
 }
 
@@ -123,6 +124,7 @@ export function hostHandlers(d: HostDeps) {
     agentProviders,
     signins,
     forgetAutomations,
+    botsTurned,
     workspaceList,
   } = d
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
@@ -301,7 +303,9 @@ export function hostHandlers(d: HostDeps) {
       return r
     },
     'settings.labs': (p) => {
-      const r = settings.setLabs(p)
+      const was = settings.botsOn(),
+        r = settings.setLabs(p)
+      if (settings.botsOn() !== was) botsTurned()
       hub.copyChanged()
       return r
     },

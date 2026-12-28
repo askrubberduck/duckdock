@@ -33,7 +33,8 @@ import { createWatch, type WatchDeps } from './automation-watch.ts'
 import type { LineCards } from './bot-cards.ts'
 import type { LineTalk } from './bot-foreman.ts'
 import type { BotMail } from './bot-mail.ts'
-import { type BotTalk, createBotTalk } from './bot-talk.ts'
+import { createBotMove } from './bot-move.ts'
+import { type BotLine, type BotTalk, createBotTalk } from './bot-talk.ts'
 import { errorHead } from './redact.ts'
 import type { Broadcast } from './settings.ts'
 
@@ -42,7 +43,7 @@ export function createAutomations(
     & WatchDeps & {
       broadcast: Broadcast
       mail: BotMail
-      helpers: () => Helper[]
+      helpers: { all: () => Helper[]; put: (x: Helper) => unknown }
       line: LineTalk // the bots' way to the foreman
       cards: LineCards
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
@@ -125,9 +126,10 @@ export function createAutomations(
     if (down) return
     const queued = store.active().filter((r) => r.state === 'queued')
     if (!queued.length) return
-    if (!settings.automationsOn()) {
-      for (const r of queued) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
-      return changed()
+    const off = settings.automationsOn() ? [] : queued.filter((r) => r.source !== 'bot')
+    if (off.length) {
+      for (const r of off) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
+      changed()
     }
     // read again each time: a run that ends at once has pumped the next one already
     while (busy() < RUN_SLOTS) {
@@ -143,10 +145,10 @@ export function createAutomations(
     changed()
     let end: RunPatch | null = null
     try {
-      const a = specOf(r.automation)
-      if (!a) throw new Skip('gone')
+      const a = r.source === 'bot' ? talk?.work(r) : specOf(r.automation)
+      if (!a) throw new Skip(r.source === 'bot' ? 'helper' : 'gone')
       if (!a.on && r.source !== 'manual') throw new Skip('off')
-      const did = await act(r.source === 'bot' && talk ? talk.as(a, r) : a, r)
+      const did = await act(a, r)
       if (did && 'chat' in did) {
         chats.follow(r, did.chat)
         if (r.source === 'bot') talk?.chat(r, did.chat.session)
@@ -177,24 +179,36 @@ export function createAutomations(
     mail,
     sessions,
     redact: (s) => settings.redact(s),
-    automation: (kind) => (settings.automationsOn() ? specs().find((a) => a.on && botOf(a)?.bot === kind) : undefined),
-    begin(a, e, place) {
-      fire(a, e, [place])
+    owner(kind): BotLine | undefined {
+      const own = settings.botsOn() ? mail.owner(kind) : undefined,
+        helper = own && o.helpers.all().find((x) => x.id === own.helper)
+      return helper && { ...own, helper }
+    },
+    begin(id, e, place) {
+      store.add(id, e, place, { state: 'queued' })
       queueMicrotask(() => !down && (changed(), pump()))
     },
     run: store.ofKey,
-    helpers: { all: () => (settings.botsOn() ? o.helpers() : []), free: o.helper },
+    helpers: { all: () => (settings.botsOn() ? o.helpers.all() : []), free: o.helper },
     line: o.line,
     cards: o.cards,
   })
   talk = theirs
+  const move = createBotMove({
+    db: db.raw,
+    mail,
+    helpers: o.helpers,
+    projects: () => db.projects().map((p) => ({ ...p, origin: p.git ? settings.approvedOrigin(p) : null })),
+  })
 
   return {
     talk: theirs,
+    // Those that the last hostd was sent.
+    move: () => move(specs()),
     tick() {
       const now = Date.now()
       watch.tick() // while they are off too: what happens then starts none later
-      if (!settings.automationsOn()) return (store.passAll(now), store.unlook(), pump())
+      if (!settings.automationsOn()) return (store.passAll(now), store.unlook(), chats.look(), pump())
       for (const { spec: a, since } of store.all()) {
         const due = Math.max(...(a.on ? times(a, (s) => lastDue(s, since, now)) : []))
         if (due === -Infinity) continue
@@ -227,6 +241,7 @@ export function createAutomations(
     handlers: {
       // A new schedule, or one turned on again, starts from now: no time before it was missed.
       'automation.sync': ({ automations }: Params<'automation.sync'>) => {
+        move(automations)
         const was = new Map(store.all().map((k) => [k.spec.id, k])),
           now = Date.now()
         if (JSON.stringify(automations) === JSON.stringify([...was.values()].map((k) => k.spec))) return {}
@@ -252,7 +267,7 @@ export function createAutomations(
           on = settings.automationsOn()
         return {
           automations: specs()
-            .filter((a) => p.id === undefined || a.id === p.id)
+            .filter((a) => !botOf(a) && (p.id === undefined || a.id === p.id))
             .map((a): AutomationHere => {
               const next = Math.min(...(on && a.on && !asleep(a) ? times(a, (s) => nextDue(s, now)) : []))
               const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
@@ -261,12 +276,12 @@ export function createAutomations(
               return {
                 id: a.id,
                 ...(next < Infinity && { next }),
-                stopped: botOf(a) ? [] : a.places.filter((x) => standsStill(store.ran(a.id, x))),
+                stopped: a.places.filter((x) => standsStill(store.ran(a.id, x))),
                 ...(looked < Infinity && { looked }),
                 ...(blind && { blind }),
               }
             }),
-          runs: store.journal(p.id, p.limit).map((r) => (theirs.unsent(r) ? { ...r, unsent: true as const } : r)),
+          runs: store.journal(p.id, p.limit).filter((r) => r.source !== 'bot'),
         }
       },
       'automation.items': forge.items,
@@ -275,7 +290,6 @@ export function createAutomations(
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         if (!settings.automationsOn())
           throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
-        if (botOf(a)) throw new HostError('refused', `${a.name} waits for a message to its bot`)
         if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,

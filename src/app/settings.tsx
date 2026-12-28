@@ -24,7 +24,6 @@ import { type AcpId, AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '.
 import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { AutoUpdateRow } from './auto-update.tsx'
-import { BotsSec } from './bots.tsx'
 import { DevicesPage } from './devices.tsx'
 import { kbd, keyChar } from './keys.ts'
 import { lab, Loadout, loadout, offHosts } from './models.tsx'
@@ -754,12 +753,7 @@ export function Settings({
                 {lab('board') && overrides('feed')}
               </>
             )}
-            {page.k === 'automations' && (
-              <>
-                <LabRow lab="automations" />
-                {lab('automations') && !isRemote && <BotsSec client={client} />}
-              </>
-            )}
+            {page.k === 'automations' && <LabRow lab="automations" />}
             {page.k === 'artifacts' && (
               <ArtifactsPage
                 dock={layer}

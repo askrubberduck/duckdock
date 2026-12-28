@@ -1,4 +1,7 @@
-// The human's messenger bots: at most one of each messenger on a host. Free of zod and node imports: the app bundles it.
+// The messengers of a host: at most one account of each, which speaks for one of the human's bots (helper.ts). Free of
+// zod and node imports: the app bundles it.
+import type { HelperId } from './helper.ts'
+
 export const BOT_KINDS = ['slack', 'discord', 'telegram'] as const
 export type BotKind = (typeof BOT_KINDS)[number]
 // tokens: what bot.connect takes, by the names that bots.json keeps them under.
@@ -19,4 +22,7 @@ export type Bot = {
   health: BotHealth
   since: number // when health became so
   why?: string // of a health that is not live; redacted
+  helper?: HelperId // the bot that answers there; none: of a client before 0.16.0 that has not named it yet
+  approve?: boolean // the human may answer the agent's asks there
+  foreman?: boolean // the factory's questions come there; only with approve
 }

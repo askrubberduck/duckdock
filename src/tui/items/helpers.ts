@@ -1,4 +1,5 @@
 import type { AutoRow } from '../../client/automations.ts'
+import { botLack, healthText, lackText } from '../../client/bots.ts'
 import {
   asks,
   autosOf,
@@ -6,6 +7,8 @@ import {
   chatEnd,
   chatsOf,
   helperEnd,
+  mailNames,
+  mailOf,
   type HelperForm,
   helperForm,
   helperFrom,
@@ -31,7 +34,7 @@ import type { Slot } from '../../client/models.ts'
 import type { Notes } from '../../client/notes.ts'
 import { type Key, key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
+import { BOTS, type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList } from './notes.ts'
 import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
@@ -75,7 +78,7 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
     }))
   return [
     ...rows.map((r): Item => {
-      const end = helperEnd(r)
+      const end = [helperEnd(r), mailNames(r)].filter(Boolean).join(' · ')
       return {
         id: r.x.id,
         left: r.x.name,
@@ -237,7 +240,7 @@ function create(host: string, m: HelperModel, a: HelperActions) {
   })
 }
 function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
-  const f = helperForm({ host, x, today: 0 }),
+  const f = helperForm({ host, x, today: 0, mail: [] }),
     lines = x.prompt.includes('\n'), // this field has one line: it would lose the others
     put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }))
   const field = (k: 'name' | 'prompt' | 'max', label: string, hint?: string) => {
@@ -291,6 +294,11 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
     })),
     ...own.map(({ a: y }): Item => ({ left: y.name, right: t('helper.auto') })),
     ...(chats.length + own.length ? [] : text(t('helper.worksNone'), C.dim)),
+    ...(mailOf(r).length ? [heading(t('bots.title'))] : []),
+    ...mailOf(r).flatMap((b) => {
+      const lack = botLack(b)
+      return text(`${BOTS[b.kind].name}: ${lack ? lackText(lack, b.kind) : healthText(b)}`, lack ? C.warn : undefined)
+    }),
     ...text(t('tui.helper.foot'), C.dim),
   ]
   const keys = { ...keysOf(r, m, a, true), ...(m.notes.v && { a: () => addNote(m.notes, a) }) }

@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { asAutomationId, asHelperId, asMachineId } from '../ids.ts'
-import type { Automation, Bot, Project, Result, Session, SessionEvent } from '../protocol.ts'
+import type { Automation, Bot, Helper, Project, Result, Session, SessionEvent } from '../protocol.ts'
 import { type AskEvent, askOut } from './bot-asks.ts'
 import { mailPace } from './bot-mail.ts'
 import { pieces } from './bot-talk.ts'
@@ -18,9 +18,9 @@ afterEach(async () => {
 })
 
 type Client = Awaited<ReturnType<typeof client>>
-const labs = (c: Client) => c.call('settings.labs', { board: true, artifacts: true, automations: true })
-// A host with projects of these names, a linked bot and its automation.
-async function rig(names: string[], action: Partial<Extract<Automation['action'], { kind: 'chat' }>> = {}) {
+const labs = (c: Client, bots: boolean) => c.call('settings.labs', { board: true, artifacts: true, bots })
+// A host with projects of these names, and a linked messenger of the bot Duck; own: none yet, as a client before 0.16.0.
+async function rig(names: string[], own: Partial<Helper> | null = {}) {
   mailPace.firstMs = 20
   const slack = fakeSlack(),
     home = await temp(),
@@ -31,9 +31,19 @@ async function rig(names: string[], action: Partial<Extract<Automation['action']
     await git(path, ['remote', 'add', 'origin', `https://example.com/team/${name}.git`])
     await c.call<Project>('project.add', { path })
   }
-  await labs(c)
+  const duck: Helper = {
+    ...{
+      id: asHelperId(crypto.randomUUID()),
+      name: 'Duck',
+      prompt: 'You help.',
+      agent: 'claude',
+      permission: 'bypass',
+    },
+    ...own,
+  }
+  if (own) await c.call('helper.put', { helper: duck })
   await c.call('bot.connect', {
-    kind: 'slack',
+    ...{ kind: 'slack', ...(own && { helper: duck.id }) },
     tokens: { SLACK_BOT_TOKEN: 'bot', SLACK_APP_TOKEN: 'app' },
     lang: 'en',
   })
@@ -41,16 +51,6 @@ async function rig(names: string[], action: Partial<Extract<Automation['action']
   await until(async () => (await c.call<{ bots: Bot[] }>('bot.list')).bots[0]?.health === 'live')
   slack.say(code)
   await slack.posted((p) => /linked/.test(p.text))
-  const a: Automation = {
-    id: asAutomationId(crypto.randomUUID()),
-    name: 'From Slack',
-    on: true,
-    sources: [{ kind: 'bot', bot: 'slack', approve: true }],
-    hosts: { kind: 'machines', ids: [asMachineId(crypto.randomUUID())] },
-    places: names.map((n) => ({ kind: 'repo', origin: `https://example.com/team/${n}.git` })),
-    action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: '', ...action },
-  }
-  await c.call('automation.sync', { automations: [a] })
   // Slack shows a message before hostd hears its id: a tap in between is on no message, which no human is quick enough for.
   const known = async (p: Posted) => {
     const db = new Database(join(home, 'state.db'), { readonly: true })
@@ -61,7 +61,7 @@ async function rig(names: string[], action: Partial<Extract<Automation['action']
     }
   }
   const press = async (...x: Parameters<typeof slack.press>) => (await known(x[0]), slack.press(...x))
-  return { slack, home, s, c, a, known, press }
+  return { slack, home, s, c, duck, known, press }
 }
 const chats = (c: Client) => c.call<Session[]>('session.list')
 const shown = (p: Posted) => JSON.stringify(p.blocks)
@@ -69,14 +69,14 @@ const inThread = (slack: ReturnType<typeof fakeSlack>, thread: string) => slack.
 
 // Else a task goes to the wrong project or chat, runs twice, or its answer is lost.
 test('a thread is one chat: the project by a button, the answer, what the human adds, a stop, a restart', async () => {
-  const { slack, home, s, c, a, known, press } = await rig(['app', 'site'], { prompt: 'Be brief.' })
+  const { slack, home, s, c, duck, known, press } = await rig(['app', 'site'])
   try {
     const at = slack.say('fix the login')
-    const pick = await slack.posted((p) => p.thread === at && /In which project/.test(p.text))
+    const pick = await slack.posted((p) => p.thread === at && /Duck: in which project/.test(p.text))
     await press(pick, 'site')
-    const card = await slack.posted((p) => p.thread === at && /Done/.test(p.text))
+    const card = await slack.posted((p) => p.thread === at && /Duck: done/.test(p.text))
     const said = await slack.posted((p) => p.thread === at && /echo/.test(p.text))
-    expect(said.text).toContain('Be brief.\n\nfix the login')
+    expect(said.text).toBe('echo: fix the login')
     expect(shown(card)).toMatch(/site · Claude Code/)
     expect(shown(pick)).not.toContain('button')
     await press({ ...pick, blocks: [{ elements: [{ text: { text: 'app' }, value: 'p0' }] }] }, 'app') // too late
@@ -97,22 +97,21 @@ test('a thread is one chat: the project by a button, the answer, what the human 
     const go = await slack.posted((p) => p.thread === at && /Go on\?/.test(p.text))
     await press(go, 'yes')
     await until(() => /Your answer: yes/.test(shown(go)))
-    await until(() => !inThread(slack, at).some((p) => /Working|Waits for you/.test(p.text))) // the next card is another
+    await until(() => !inThread(slack, at).some((p) => /Duck works(?! in)|waits for you/.test(p.text))) // the next card is another
     slack.say('!edit y', { thread: at })
-    const waits = await slack.posted((p) => p.thread === at && /Waits for you/.test(p.text))
+    const waits = await slack.posted((p) => p.thread === at && /waits for you/.test(p.text))
     await press(waits, 'Stop')
-    await until(() => /You stopped it/.test(waits.text))
+    await until(() => /you stopped it/i.test(waits.text))
     expect(inThread(slack, at).some((p) => p.text.includes('from the desk'))).toBe(false)
     expect((await chats(c)).length).toBe(1)
 
     // hostd starts again: nothing is said twice, and the thread is still that chat
     slack.say('!sleep', { thread: at })
-    const cut = await slack.posted((p) => p.thread === at && /Working/.test(p.text))
+    const cut = await slack.posted((p) => p.thread === at && /Duck works(?! in)/.test(p.text))
     await known(cut) // else it is sent again
     await s.stop()
     const c2 = await client((await start(home)).path)
-    await labs(c2) // the harness starts without
-    await until(() => /Stopped with an error/.test(cut.text)) // the turn that the stop cut short
+    await until(() => /stopped with an error/i.test(cut.text)) // the turn that the stop cut short
     expect(shown(cut)).not.toContain('button')
     await until(() => inThread(slack, at).some((p) => /Write here to go on/.test(shown(p))))
     const before = slack.posts.length
@@ -121,12 +120,23 @@ test('a thread is one chat: the project by a button, the answer, what the human 
     expect((await chats(c2)).length).toBe(1)
     expect(slack.posts.length).toBe(before + 2) // a card and an answer
 
-    // off: the bot starts nothing and goes on with nothing
-    await c2.call('automation.sync', { automations: [{ ...a, on: false }] })
+    // off in the Labs: nobody listens, and what was written meanwhile starts nothing later
+    await labs(c2, false)
     slack.say('more', { thread: at })
     slack.say('a new one')
-    await until(() => slack.posts.filter((p) => /is off in duckdock/.test(p.text)).length === 2)
+    await Bun.sleep(200)
+    await labs(c2, true)
+    await until(async () => (await c2.call<{ bots: Bot[] }>('bot.list')).bots[0]?.health === 'live')
+    await Bun.sleep(1100) // Slack's clock and ours may differ by a tick
+    slack.say('and now')
+    await slack.posted((p) => p.text === 'echo: and now')
+    expect(slack.posts.length).toBe(before + 4)
     expect((await chats(c2)).length).toBe(1)
+
+    // its bot is removed: the messenger says so
+    await c2.call('helper.remove', { id: duck.id })
+    slack.say('anyone')
+    await slack.posted((p) => /not connected to a bot/.test(p.text))
   } finally {
     slack.stop()
   }
@@ -134,7 +144,7 @@ test('a thread is one chat: the project by a button, the answer, what the human 
 
 // Else an agent acts on the word of a stranger, or on one that the human gave for something else or did not see whole.
 test('an approval counts only from the human, for what the message shows whole; the first answer wins', async () => {
-  const { slack, c, a, press } = await rig(['app'], { permission: 'ask' })
+  const { slack, c, press } = await rig(['app'], { permission: 'ask' })
   const ask = (n: number) =>
     until(() => slack.posts.filter((p) => /Needs your approval/.test(p.text))[n], 10_000, 'an ask')
   try {
@@ -192,9 +202,7 @@ test('an approval counts only from the human, for what the message shows whole; 
     await until(() => /You declined it/.test(shown(long)))
     slack.say('third', { thread: at })
     const third = await ask(3)
-    await c.call('automation.sync', {
-      automations: [{ ...a, sources: [{ kind: 'bot', bot: 'slack', approve: false }] }],
-    })
+    await c.call('bot.set', { kind: 'slack', approve: false, foreman: true })
     await press(third, 'Allow')
     await until(() => /Answer in duckdock/.test(shown(third)))
     expect(await status()).toBe('needs-approval')
@@ -206,7 +214,7 @@ test('an approval counts only from the human, for what the message shows whole; 
 // Else a helper forgets the talk with each message, answers where nobody looks, or takes a word as the answer to what it
 // asked elsewhere.
 test('a helper called by its name has one talk: it goes on from any place, and begins anew once the human closed it', async () => {
-  const { slack, c, press } = await rig(['app', 'site'], { prompt: 'Be brief.' })
+  const { slack, c, press } = await rig(['app', 'site'])
   const helper = (name: string, more = {}) =>
     c.call('helper.put', {
       helper: {
@@ -224,7 +232,7 @@ test('a helper called by its name has one talk: it goes on from any place, and b
     await until(() => !shown(pick).includes('button'))
     await press(moved, 'site')
     const said = await slack.posted((p) => /echo/.test(p.text))
-    expect([said.thread, said.text]).toEqual([next, 'echo: collect the notes\n\nand the bills']) // no guide of the automation
+    expect([said.thread, said.text]).toEqual([next, 'echo: collect the notes\n\nand the bills'])
     await slack.posted((p) => p.thread === next && /Editor: done/.test(p.text))
     const [chat] = await chats(c)
     expect(chat!.helper).toBeDefined()
@@ -258,9 +266,42 @@ test('a helper called by its name has one talk: it goes on from any place, and b
     const none = slack.say('Poor, go')
     await slack.posted((p) => p.thread === none && /projects of the bot “Poor” are gone/.test(p.text))
     const task = slack.say('Edit, go')
-    await slack.posted((p) => p.thread === task && p.text.startsWith('In which project'))
+    await slack.posted((p) => p.thread === task && p.text.startsWith('Duck: in which project'))
     slack.say('Foreman, what waits?', { thread: at }) // in the thread of another too
     await slack.posted((p) => p.thread === at && /factory is off/.test(p.text))
+  } finally {
+    slack.stop()
+  }
+})
+
+// Else a bot of 0.15 is gone after the update, comes twice, or may do more than the human let it.
+test('a bot that was an automation becomes one of the human’s bots, once, with its words, projects and rights', async () => {
+  const { slack, c } = await rig(['app', 'site'], null)
+  try {
+    const a: Automation = {
+      id: asAutomationId(crypto.randomUUID()),
+      name: 'From Slack',
+      on: true,
+      sources: [{ kind: 'bot', bot: 'slack', approve: false }],
+      hosts: { kind: 'machines', ids: [asMachineId(crypto.randomUUID())] },
+      places: [{ kind: 'repo', origin: 'https://example.com/team/site.git' }],
+      action: { kind: 'chat', agent: 'claude', permission: 'bypass', sandbox: true, prompt: 'Be brief.' },
+    }
+    await c.call('automation.sync', { automations: [a] })
+    const helpers = async () => (await c.call<Result<'helper.list'>>('helper.list')).helpers,
+      [made] = await helpers(),
+      site = (await c.call<Project[]>('project.list')).find((p) => p.name === 'site')!
+    expect(made).toMatchObject({ name: 'From Slack', prompt: 'Be brief.', projects: [site.id], permission: 'ask' })
+    expect((await c.call<{ bots: Bot[] }>('bot.list')).bots).toMatchObject([
+      { kind: 'slack', helper: made!.id, approve: false, foreman: false },
+    ])
+    expect((await c.call<Result<'automation.runs'>>('automation.runs')).automations).toEqual([])
+    slack.say('hello')
+    const chat = await until(async () => (await chats(c))[0])
+    expect(chat.helper).toBe(made!.id)
+    await c.call('helper.remove', { id: made!.id })
+    await c.call('automation.sync', { automations: [{ ...a, name: 'Again' }] })
+    expect(await helpers()).toEqual([])
   } finally {
     slack.stop()
   }

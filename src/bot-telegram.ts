@@ -111,6 +111,8 @@ export function telegramBot(token: string): BotPort {
     return as(schema, said.result)
   }
 
+  // Telegram tells whole seconds: the end of one, so that nothing new looks older than what it follows.
+  const endOf = (s: number) => Math.floor(s) * 1000 + 999
   function messageOf(x: unknown): Inbound | null {
     const m = telegramMessage.safeParse(x).data
     if (!m?.from || m.from.is_bot || m.forward_origin || m.chat.type !== 'private') return null
@@ -129,7 +131,7 @@ export function telegramBot(token: string): BotPort {
       kind: 'message',
       id,
       user: String(m.from.id),
-      at: m.date * 1000,
+      at: endOf(m.date),
       place: topic ? { channel, thread: String(topic), by: 'write' } : { channel, thread: id, by: 'reply' },
       dm: true,
       ...(!topic && to && { to }),
@@ -149,7 +151,7 @@ export function telegramBot(token: string): BotPort {
       kind: 'press',
       id: `tap/${p.id}`,
       user: String(p.from.id),
-      at: Date.now(),
+      at: endOf(Date.now() / 1000), // it does not tell when
       place: { channel, thread: message, by: 'reply' },
       dm: true,
       message,
@@ -165,7 +167,8 @@ export function telegramBot(token: string): BotPort {
       await call('getUpdates', telegramAny, { timeout: 0, limit: 1 }) // a bot with a webhook refuses it
       return { id: String(w.id), name: w.username }
     },
-    async run({ signal, accept, live }) {
+    async run({ signal, anew, accept, live }) {
+      if (anew) offset = -1 // the last update alone: Telegram forgets those before it
       for (let first = true; !signal.aborted; first = false) {
         const got = await call(
           'getUpdates',
@@ -175,8 +178,9 @@ export function telegramBot(token: string): BotPort {
         )
         if (signal.aborted) return
         if (first) live()
+        if (offset === -1) offset = 0 // else a later poll drops what came while the connection was lost
         for (const u of got) {
-          const e = u.message ? messageOf(u.message) : pressOf(u.callback_query)
+          const e = first && anew ? null : u.message ? messageOf(u.message) : pressOf(u.callback_query)
           if (e) accept(e)
           offset = u.update_id + 1 // it is on the disk: the next poll tells Telegram
         }

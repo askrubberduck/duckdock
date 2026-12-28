@@ -707,10 +707,11 @@ export async function startServer(
   const mail = createBotMail({
     db: db.raw,
     tokens: settings.botTokens,
+    on: settings.botsOn,
     redact: (s) => settings.redact(s),
     changed: () => (broadcast('bots', {}), broadcast('automations', {})),
     got: (kind) => automations?.talk.got(kind),
-    hint: (lang) => automations?.talk.hint(lang),
+    hint: (kind, lang) => automations?.talk.hint(kind, lang),
   })
   const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
     mail,
@@ -720,7 +721,7 @@ export async function startServer(
     sessions,
     checkModel,
     helper: helpers.free,
-    helpers: helpers.all,
+    helpers: { all: helpers.all, put: (x) => helpers.handlers['helper.put']({ helper: x }) },
     line: {
       projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
       chat: line.chat,
@@ -751,6 +752,7 @@ export async function startServer(
   }))
   if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
+  const messengers = botHandlers({ mail, talk: auto.talk, helpers: helpers.all })
   const notes = createNotes({
     db: db.raw,
     redact: (s) => settings.redact(s),
@@ -1052,7 +1054,7 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
   life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
-  life.every(PRUNE_MS, () => mail.sweep(), { unref: true, name: 'timer bots' })
+  life.every(PRUNE_MS, () => (mail.sweep(), messengers.sweep()), { unref: true, name: 'timer bots' })
   life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
@@ -1204,6 +1206,7 @@ export async function startServer(
       agentProviders,
       signins,
       forgetAutomations: auto.forget,
+      botsTurned: () => (mail.turned(), auto.talk.start()),
     }),
     ...workspaceHandlers({ settings, sessions, scripts, line, review, prs, trusted, checkModel }),
     ...sessionHandlers({
@@ -1272,7 +1275,7 @@ export async function startServer(
     'helper.list': () => ({ ...helpers.handlers['helper.list'](), bots: auto.talk.talks() }),
     ...notesHandlers(notes),
     ...notesAgent.handlers,
-    ...botHandlers({ mail, talk: auto.talk }),
+    ...messengers.handlers,
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
       screens,
@@ -1456,6 +1459,7 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
+  auto.move()
   mail.start()
   auto.talk.start()
   life.add(mail.stop)

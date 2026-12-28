@@ -58,7 +58,8 @@ export interface BotPort {
   who(): Promise<{ id: string; name: string; space?: string }>
   // Listens till signal, or throws when the connection is lost: its caller runs it again. accept returns once the event
   // is on the disk, and only then the messenger is told that it came. live: connected, each time anew.
-  run(o: { signal: AbortSignal; accept(e: Inbound): void; live(): void }): Promise<void>
+  // anew: what the messenger holds from before now is dropped, where it does not tell when the human did it.
+  run(o: { signal: AbortSignal; anew: boolean; accept(e: Inbound): void; live(): void }): Promise<void>
   // What came in the bot's channel with the human and in these threads since then, as far as the messenger tells.
   missed(o: { dm: string; threads: string[]; since: number }): Promise<Inbound[]>
   send(place: Place, m: Outbound): Promise<string> // its id

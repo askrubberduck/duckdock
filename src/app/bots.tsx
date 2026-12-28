@@ -1,117 +1,196 @@
 /** @jsxImportSource react */
-// The human's messenger bots: Settings' rows, the dialog that connects one, and the notice of what a bot lacks, which
-// the automation's form and page show.
+// The messengers that one of the human's bots answers in: their part of its page, and the dialog that connects one.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import {
-  type BotLack,
-  botLack,
-  botSetup,
-  healthText,
-  type HostBots,
-  lackAct,
-  lackText,
-  useBots,
-} from '../client/bots.ts'
-import { state } from '../client/store.ts'
+import { botLack, botSetup, healthText, lackAct, lackText } from '../client/bots.ts'
+import { type HelperRow, mailOf } from '../client/helpers.ts'
+import { namesHint } from '../client/look.ts'
+import { run } from '../client/notices.ts'
+import { labOn } from '../client/scope.ts'
 import { locale, t, tn } from '../i18n/index.ts'
-import { type Bot, BOT_KINDS, BOTS, type BotKind } from '../protocol.ts'
+import { type Bot, BOT_KINDS, BOTS, type BotKind, type HelperId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { CopyBtn } from './chat-rows.tsx'
 import { Link } from './markdown.tsx'
-import { Row, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { Row, useLoad, useSave } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { Select } from './ui/menu.tsx'
-import { ConfirmDialog, Dialog, DialogX } from './ui/ui.tsx'
+import { ConfirmDialog, Dialog, DialogX, Switch } from './ui/ui.tsx'
 
-const accountText = (b: Bot, host: string) =>
-  [
-    t('bots.at', { bot: [b.name, b.space].filter(Boolean).join(' · '), host }),
-    b.account && t('bots.account', { id: b.account }),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-export function BotsSec({ client }: { client: WsClient }) {
-  const bots = useBots(client, true),
-    [off, setOff] = useState<{ kind: BotKind; host: string }>(),
-    [open, setOpen] = useState<{ kind: BotKind; host?: string }>()
-  const at = (kind: BotKind) =>
-    state.hosts.flatMap(({ name: host }) =>
-      (bots[host] ?? []).filter((b) => b.kind === kind).map((bot) => ({ host, bot })),
-    )
+// The messengers on a bot's page (helpers.tsx): each that it answers in, one that another bot has, and the buttons that
+// connect the others. all: the bots of its host.
+export function Messengers({
+  client,
+  row,
+  all,
+  up,
+}: {
+  client: WsClient
+  row: HelperRow
+  all: readonly HelperRow[]
+  up: boolean
+}) {
+  const { host, x, mail } = row,
+    own = mailOf(row),
+    taken = isRemote
+      ? []
+      : mail.flatMap((b) => {
+          const by = b.helper !== x.id && all.find((r) => r.x.id === b.helper)
+          return by ? [{ kind: b.kind, by: by.x.name }] : []
+        }),
+    free = isRemote ? [] : BOT_KINDS.filter((k) => ![...own, ...taken].some((y) => y.kind === k))
+  const [open, setOpen] = useState<BotKind>(),
+    [off, setOff] = useState<BotKind>()
+  const names = namesHint(all.find((r) => r !== row)?.x.name, labOn('factory'))
+  if (isRemote && !own.length) return null
   return (
-    <Sec
-      id="bots"
-      title={t('bots.title')}
-      note={t('bots.note')}
-    >
-      {BOT_KINDS.map((kind) => {
-        const { name } = BOTS[kind],
-          has = at(kind)
-        if (!has.length)
-          return (
-            <Row
-              key={kind}
-              id={`bot-${kind}`}
-              title={name}
-              desc={t('bots.none')}
+    <section className="vstack gap-2 bot-mail">
+      <h3>{t('bots.title')}</h3>
+      {!own.length && !taken.length && <p className="xs muted">{t('bots.note')}</p>}
+      {own.map((bot) => (
+        <OwnMessenger
+          key={bot.kind}
+          client={client}
+          host={host}
+          bot={bot}
+          names={names}
+          up={up}
+          renew={() => setOpen(bot.kind)}
+          disconnect={() => setOff(bot.kind)}
+        />
+      ))}
+      {taken.map(({ kind, by }) => (
+        <p
+          key={kind}
+          className="xs muted"
+        >
+          {t('bots.taken', { messenger: BOTS[kind].name, by, name: x.name })}
+        </p>
+      ))}
+      {free.length > 0 && (
+        <div className="bot-line">
+          {free.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="btn ghost sm"
+              disabled={!up}
+              onClick={() => setOpen(k)}
             >
-              <button
-                className="btn"
-                onClick={() => setOpen({ kind })}
-              >
-                {lackAct('none')}
-              </button>
-            </Row>
-          )
-        return has.map(({ host, bot }) => {
-          const lack = botLack(bot)
-          return (
-            <Row
-              key={`${kind}/${host}`}
-              id={`bot-${kind}-${host}`}
-              title={name}
-              desc={accountText(bot, host)}
-            >
-              <span className="bot-state">
-                <Health bot={bot} />
-                {lack && (
-                  <button
-                    className="btn"
-                    onClick={() => setOpen({ kind, host })}
-                  >
-                    {lackAct(lack)}
-                  </button>
-                )}
-                <button
-                  className="btn ghost"
-                  onClick={() => setOff({ kind, host })}
-                >
-                  {t('bots.remove')}
-                </button>
-              </span>
-            </Row>
-          )
-        })
-      })}
+              {t('bots.connect', { name: BOTS[k].name })}
+            </button>
+          ))}
+        </div>
+      )}
       {off && (
         <ConfirmDialog
-          text={t('bots.removeAsk', { name: BOTS[off.kind].name, host: off.host })}
+          text={t('bots.removeAsk', { name: BOTS[off].name, bot: x.name })}
           label={t('bots.remove')}
-          act={() => client.call(off.host, 'bot.remove', { kind: off.kind })}
+          act={() => client.call(host, 'bot.remove', { kind: off })}
           close={() => setOff(undefined)}
         />
       )}
       {open && (
         <BotDialog
           client={client}
-          bots={bots}
-          {...open}
+          host={host}
+          helper={x.id}
+          kind={open}
+          bot={own.find((b) => b.kind === open)}
           close={() => setOpen(undefined)}
         />
       )}
-    </Sec>
+    </section>
+  )
+}
+
+function OwnMessenger({
+  client,
+  host,
+  bot,
+  names,
+  up,
+  renew,
+  disconnect,
+}: {
+  client: WsClient
+  host: string
+  bot: Bot
+  names: string | undefined
+  up: boolean
+  renew: () => void
+  disconnect: () => void
+}) {
+  const { name } = BOTS[bot.kind],
+    lack = botLack(bot),
+    { approve = false, foreman = false } = bot,
+    line = labOn('factory')
+  const set = (v: { approve: boolean; foreman: boolean }) =>
+    void run(client.call(host, 'bot.set', { kind: bot.kind, ...v }))
+  return (
+    <>
+      <div className="bot-line">
+        <b>{name}</b>
+        <Health bot={bot} />
+        <span className="xs muted grow">
+          {[bot.name, bot.space, bot.account && t('bots.account', { id: bot.account })].filter(Boolean).join(' · ')}
+        </span>
+        {!isRemote && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={!up}
+            onClick={disconnect}
+          >
+            {t('bots.remove')}
+          </button>
+        )}
+      </div>
+      {lack && !isRemote && (
+        <div className="au-notice warn">
+          <p className="grow">{lackText(lack, bot.kind)}</p>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={!up}
+            onClick={renew}
+          >
+            {lackAct(lack)}
+          </button>
+        </div>
+      )}
+      {!lack && names && <p className="xs muted">{names}</p>}
+      {!lack && !isRemote && (
+        <>
+          <Row
+            id={`bot-${bot.kind}-approve`}
+            title={t('bots.approve')}
+            desc={t(!approve ? 'bots.approveOff' : line ? 'bots.approveOnLine' : 'bots.approveOn', { name })}
+          >
+            <Switch
+              aria-label={t('bots.approve')}
+              checked={approve}
+              disabled={!up}
+              onChange={() => set({ approve: !approve, foreman })}
+            />
+          </Row>
+          {line && (
+            <Row
+              id={`bot-${bot.kind}-foreman`}
+              title={t('bots.foreman')}
+              desc={t(approve ? 'bots.foremanNote' : 'bots.foremanOff')}
+            >
+              <Switch
+                aria-label={t('bots.foreman')}
+                checked={approve && foreman}
+                disabled={!approve || !up}
+                onChange={() => set({ approve, foreman: !foreman })}
+              />
+            </Row>
+          )}
+        </>
+      )}
+    </>
   )
 }
 
@@ -127,48 +206,6 @@ function Health({ bot }: { bot: Bot }) {
       <span className={`dot ${role}`} />
       {healthText(bot)}
     </span>
-  )
-}
-
-// What keeps a bot from its work, with the button that ends it.
-export function BotNotice({
-  client,
-  bots,
-  kind,
-  host,
-  lack,
-  role,
-}: {
-  client: WsClient
-  bots: HostBots
-  kind: BotKind
-  host: string
-  lack: BotLack
-  role: 'warn' | 'err'
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <div className={`au-notice ${role}`}>
-        <p className="grow">{lackText(lack, kind)}</p>
-        <button
-          type="button"
-          className={`btn${role === 'err' ? ' solid' : ' sm'}`}
-          onClick={() => setOpen(true)}
-        >
-          {lackAct(lack)}
-        </button>
-      </div>
-      {open && (
-        <BotDialog
-          client={client}
-          bots={bots}
-          kind={kind}
-          host={host}
-          close={() => setOpen(false)}
-        />
-      )}
-    </>
   )
 }
 
@@ -193,26 +230,25 @@ const StepRow = ({ n, at, title, children }: { n: number; at: Step; title: strin
 )
 
 // Three steps: make the app, give its tokens, link the human's account by a code. Each shows from what the host says of
-// the bot, so a dialog opened again goes on where it was. host: a fixed one; none: the human picks it.
+// the bot, so a dialog opened again goes on where it was.
 function BotDialog({
   client,
-  bots,
+  host,
+  helper,
   kind,
-  host: fixed,
+  bot,
   close,
 }: {
   client: WsClient
-  bots: HostBots
+  host: string
+  helper: HelperId
   kind: BotKind
-  host?: string
+  bot: Bot | undefined
   close: () => void
 }) {
-  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const [host, setHost] = useState(fixed ?? up[0] ?? ''),
-    [tokens, setTokens] = useState<Record<string, string>>({}),
+  const [tokens, setTokens] = useState<Record<string, string>>({}),
     save = useSave()
-  const bot = bots[host]?.find((b) => b.kind === kind),
-    lack = botLack(bot)
+  const lack = bot ? botLack(bot) : 'none'
   const [renew] = useState(lack === 'refused') // it came for new tokens alone
   const { name, tokens: names } = BOTS[kind],
     setup = botSetup(kind),
@@ -224,6 +260,7 @@ function BotDialog({
         kind,
         tokens: Object.fromEntries(names.map((n) => [n, tokens[n]!.trim()])),
         lang: locale(),
+        helper,
       })
       setTokens({})
       if (renew && got.account) close()
@@ -240,19 +277,6 @@ function BotDialog({
       <div className="dialog-head">
         <b className="grow">{t(renew ? 'bots.act.refused' : 'bots.connect', { name })}</b>
         <DialogX />
-      </div>
-      <div className="frow">
-        {t('bots.host')}
-        {fixed || !asks ? (
-          <span>{host}</span>
-        ) : (
-          <Select
-            label={t('bots.host')}
-            value={host}
-            options={up.map((h) => ({ value: h, label: h }))}
-            onChange={setHost}
-          />
-        )}
       </div>
       <ol className="bot-steps">
         {!renew && (
@@ -340,7 +364,7 @@ function BotDialog({
           <button
             type="button"
             className="btn solid"
-            disabled={!host || !ready || save.busy}
+            disabled={!ready || save.busy}
             onClick={connect}
           >
             {t(renew ? 'common.save' : 'bots.act.none')}

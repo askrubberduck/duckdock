@@ -344,18 +344,21 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- A message to your bot in Slack, Discord or Telegram can start a chat on one host, and a reply goes on with that chat
+- You can connect Slack, Discord or Telegram to a bot. Your message there starts a chat in its name or goes on with it
   (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
-  - A message that begins with a bot's name goes to that bot. The bot works with its own model, rights, projects
-    and limit, as in duckdock. It has one lasting chat for the messenger. In the thread of a
-    project's own chat a name is plain text.
+  - A message goes to the bot that the messenger is connected to. One that begins with another bot's name goes to that
+    bot. Each works with its own model, rights, projects and limit, as in duckdock, and has one lasting chat for the
+    messenger.
+  - While the bots are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
+    tokens stay. If you remove a bot, its messenger answers only that no bot is connected.
+    The host deletes the tokens within two hours.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
   - With the switch "The foreman's questions", the bot sends you what the factory line waits for, to its own channel with
-    you alone. A bot from before stays without it. It needs the approvals from the messenger. A button is for that one question as
+    you alone. It needs the approvals from the messenger. A button is for that one question as
     you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
     them. To accept work over its review, to
     skip a step, to merge, to release and to remove a task you go to duckdock.
@@ -365,17 +368,16 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
     hidden. It sends no files. The messenger makes no preview of a link in them, and their text notifies nobody else. In
     a channel, everyone there reads them.
   - The messenger can carry your answer to an approval. A button is for that one request, and there is no "always". The
-    message shows the whole act, with hidden characters as codes, or it has no Allow button. An automation can turn this
-    off: then you approve in duckdock alone.
-- After three failures in a row in one place, the automation stops there until you run it. A bot's automation goes on:
-  you start each of its runs.
+    message shows the whole act, with hidden characters as codes, or it has no Allow button. You can turn this
+    off on the bot's page: then you approve in duckdock alone.
+- After three failures in a row in one place, the automation stops there until you run it.
 - If you remove a host from duckdock, the host deletes its automations.
 
 **Known limits:**
 
 - A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
 - Whoever gets into your linked messenger account can start chats and approve commands on that host. To stop that,
-  turn off the approvals from the messenger, or disconnect the bot.
+  turn off the approvals from the messenger, or disconnect the messenger.
 
 ## Input at the boundaries
 

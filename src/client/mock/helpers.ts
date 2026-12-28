@@ -94,7 +94,7 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
       return { helper }
     },
     'helper.remove': (host, { id }) => {
-      if (!of(host).some((x) => x.id === id)) throw new HostError('absent', `no helper ${id} on this host`)
+      if (!of(host).some((x) => x.id === id)) throw new HostError('absent', `no bot ${id} on this host`)
       kept.set(
         host,
         of(host).filter((x) => x.id !== id),
@@ -108,7 +108,7 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
     helperAt(host: string, id: HelperId, at: ProjectId): Helper {
       const x = of(host).find((y) => y.id === id)
       if (!x || !(read(host, x).projects?.includes(at) ?? true))
-        throw new HostError('absent', 'this helper does not work here')
+        throw new HostError('absent', 'this bot does not work here')
       return x
     },
   }

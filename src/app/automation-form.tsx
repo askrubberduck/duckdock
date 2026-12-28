@@ -24,11 +24,10 @@ import {
 import { autoActs, type Automations, useForgeItems } from '../client/automation-reads.ts'
 import { atText, cronOf, EVERY, myZone, type Period, PERIODS, weekday, type When } from '../client/automation-when.ts'
 import { hostsText, placeText, type Repo, sameRepo } from '../client/automations.ts'
-import { botLack, hasBot } from '../client/bots.ts'
 import { type BoxPick, boxPickName } from '../client/box.ts'
 import { useHelpers, worksIn } from '../client/helpers.ts'
 import { groupList, toggleGroup } from '../client/kit-look.ts'
-import { agentName, namesHint } from '../client/look.ts'
+import { agentName } from '../client/look.ts'
 import { slotOf } from '../client/models.ts'
 import { loginName } from '../client/native.ts'
 import { labOn, readHost } from '../client/scope.ts'
@@ -38,9 +37,7 @@ import {
   type Automation,
   type AutomationId,
   automationOn,
-  BOT_KINDS,
   AGENTS,
-  BOTS,
   DUCK_EVENTS,
   FORGE_AUTHORS,
   FORGE_EVENTS,
@@ -55,7 +52,6 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { BotNotice } from './bots.tsx'
 import { BoxChip } from './box-chip.tsx'
 import { Link } from './markdown.tsx'
 import { lab, ModelMenu } from './models.tsx'
@@ -131,7 +127,6 @@ export function AutomationForm({
   const when = (x: Partial<When>) => put({ when: { ...f.when, ...x } })
   const timed = f.source === 'schedule',
     git = f.source === 'forge',
-    talks = f.source === 'bot',
     times = useTimes(client, cronOf(f.when), f.tz)
   // the host whose models and approvals the task's chips show
   const at =
@@ -143,9 +138,6 @@ export function AutomationForm({
     lost = f.repos.filter((o) => !repos.some((r) => sameRepo(o, r.origin))), // on no host known now
     scripts = useScripts(client, picked)
   const place = placeOf(f)
-  const botAt = (host: string | undefined) => (host ? autos.bots[host]?.find((b) => b.kind === f.bot) : undefined),
-    bot = botAt(at),
-    noBot = talks && autos.bots[at] ? botLack(bot) : undefined
   // The hosts that have work, each with how many places it runs in.
   const doing = machines.flatMap((m) => {
     if (!m.group || !automationOn({ hosts: f.hosts }, m.id, m.group)) return []
@@ -164,9 +156,8 @@ export function AutomationForm({
     const to = { ...f, ...x }
     if (!oneHost(to)) return (put({ ...x, ...(spread && { hosts: spread }) }), setSpread(undefined))
     if (!oneHost(f)) setSpread(f.hosts)
-    const own = to.source === 'bot' && f.source !== 'bot' ? machines.find((m) => botAt(m.host))?.id : undefined, // where the bot is
-      its = asOf(to) && helpers.find((r) => r.x.id === to.helper)?.machine,
-      first = its ?? own ?? (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
+    const its = asOf(to) && helpers.find((r) => r.x.id === to.helper)?.machine,
+      first = its ?? (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
       sends = to.act === 'send',
       id = sends ? chat?.m.id : first
     put({ ...x, hosts: { kind: 'machines', ids: id ? [id] : [] }, ...(sends && !chat && { session: null }) })
@@ -196,7 +187,6 @@ export function AutomationForm({
             : { kind: 'machines', ids: one ? [one.id] : ids.length ? ids : doing.map((m) => m.id) },
     })
   }
-  const names = namesHint(helpers.find((y) => y.host === at)?.x.name, labOn('factory'))
   // projects that the helper was not given: their runs are skipped
   const notIn =
     by && place === 'repo'
@@ -208,7 +198,7 @@ export function AutomationForm({
     const has = repos.find((r) => next[0] && sameRepo(r.origin, next[0]))?.at.map((x) => x.host) ?? [],
       here = machines.find((m) => m.id === ids[0])?.host,
       to = machines.find((m) => has.includes(m.host))
-    const move = f.act !== 'send' && !asOf(f) && !talks && !many && to && (here ? !has.includes(here) : !ids.length)
+    const move = f.act !== 'send' && !asOf(f) && !many && to && (here ? !has.includes(here) : !ids.length)
     if (move) setSpread(undefined)
     put({ repos: next, ...(move && { hosts: { kind: 'machines', ids: [to.id] } }) })
   }
@@ -333,12 +323,7 @@ export function AutomationForm({
             label={t('auto.f.when')}
             value={f.source}
             options={SOURCES.map((k) => ({ value: k, label: t(`auto.source.${k}`) }))}
-            onChange={(source: Source) =>
-              turnTo({
-                source,
-                ...(source === 'bot' && { act: 'chat', check: null, bot: hasBot(autos.bots) ?? f.bot }),
-              })
-            }
+            onChange={(source: Source) => turnTo({ source })}
           />
           {timed ? (
             <>
@@ -363,13 +348,6 @@ export function AutomationForm({
               />
               {f.git === 'label-added' && condition('label', '', true)}
             </>
-          ) : talks ? (
-            <Select
-              label={t('auto.f.bot')}
-              value={f.bot}
-              options={BOT_KINDS.map((k) => ({ value: k, label: BOTS[k].name }))}
-              onChange={(bot) => put({ bot })}
-            />
           ) : (
             <Select
               label={t('auto.f.event')}
@@ -398,16 +376,6 @@ export function AutomationForm({
               : f.act !== 'ticket' && t('auto.f.strangersRun')}
           </p>
         )}
-        {noBot && (
-          <BotNotice
-            client={client}
-            bots={autos.bots}
-            kind={f.bot}
-            host={at}
-            lack={noBot}
-            role="warn"
-          />
-        )}
         {noLogin ? (
           <div className="au-notice warn">
             <p className="grow">
@@ -432,22 +400,19 @@ export function AutomationForm({
             ? fits.v && (
                 <Fits items={fits.v.map((x) => ({ ...x, at: placeText({ kind: 'repo', origin: x.origin }, repos) }))} />
               )
-            : talks
-              ? bot && !noBot && t('auto.f.botOnly', { bot: bot.name })
-              : !timed
-                ? t('auto.f.eventNote')
-                : !times
-                  ? t('auto.f.cronBad')
-                  : f.when.k === 'cron'
-                    ? times.map((x) => atText(x)).join('  /  ')
-                    : times[0] && t('auto.next', { at: atText(times[0]) })}
+            : !timed
+              ? t('auto.f.eventNote')
+              : !times
+                ? t('auto.f.cronBad')
+                : f.when.k === 'cron'
+                  ? times.map((x) => atText(x)).join('  /  ')
+                  : times[0] && t('auto.next', { at: atText(times[0]) })}
         </p>
-        {talks && names && <p className="xs muted">{names}</p>}
       </Part>
       {(f.act !== 'send' || git) && (
         <Part label={t('auto.f.where')}>
           <div className="au-ctl">
-            {f.act !== 'ticket' && !git && !talks && (
+            {f.act !== 'ticket' && !git && (
               <Select
                 label={t('auto.f.place')}
                 value={f.place}
@@ -541,7 +506,6 @@ export function AutomationForm({
           {!many && place === 'repo' && !!away.length && (
             <p className="xs warn">{t('auto.f.notHere', { host: at, names: away.map((r) => r.name).join(', ') })}</p>
           )}
-          {talks && f.repos.length > 1 && <p className="xs muted">{t('auto.f.botPick')}</p>}
           {timed && doing.length > 1 && (
             <p className="xs muted">
               {tn(
@@ -553,16 +517,14 @@ export function AutomationForm({
         </Part>
       )}
       <Part label={t('auto.f.what')}>
-        {!talks && (
-          <div className="au-ctl">
-            <Seg
-              label={t('auto.f.what')}
-              value={f.act}
-              options={ACTS.map((k) => ({ value: k, label: t(k === 'chat' ? 'auto.act.chat' : `auto.task.${k}`) }))}
-              onChange={(act) => turnTo({ act })}
-            />
-          </div>
-        )}
+        <div className="au-ctl">
+          <Seg
+            label={t('auto.f.what')}
+            value={f.act}
+            options={ACTS.map((k) => ({ value: k, label: t(k === 'chat' ? 'auto.act.chat' : `auto.task.${k}`) }))}
+            onChange={(act) => turnTo({ act })}
+          />
+        </div>
         {f.act === 'send' && (
           <Select
             label={t('auto.f.chat')}
@@ -625,8 +587,8 @@ export function AutomationForm({
               <textarea
                 className="textarea"
                 rows={4}
-                aria-label={t(talks ? 'auto.guide' : 'auto.f.task')}
-                placeholder={t(talks ? 'auto.f.guideHint' : 'auto.f.taskHint')}
+                aria-label={t('auto.f.task')}
+                placeholder={t('auto.f.taskHint')}
                 value={f.text}
                 onChange={(e) => put({ text: e.target.value })}
                 onKeyDown={(e) => plan && planKey(e, () => plan.set(!plan.on))}
@@ -667,35 +629,6 @@ export function AutomationForm({
               .join(' ')}
           </p>
         )}
-        {talks && (
-          <>
-            <label className="au-on">
-              <Switch
-                checked={f.approve}
-                onChange={() => put({ approve: !f.approve })}
-              />
-              {t('auto.f.approve')}
-            </label>
-            <p className="xs muted">
-              {t(!f.approve ? 'auto.f.approveOff' : labOn('factory') ? 'auto.f.approveOnLine' : 'auto.f.approveOn', {
-                name: BOTS[f.bot].name,
-              })}
-            </p>
-            {labOn('factory') && (
-              <>
-                <label className="au-on">
-                  <Switch
-                    checked={f.approve && f.foreman}
-                    disabled={!f.approve}
-                    onChange={() => put({ foreman: !f.foreman })}
-                  />
-                  {t('auto.f.foreman')}
-                </label>
-                <p className="xs muted">{t(f.approve ? 'auto.f.foremanNote' : 'auto.f.foremanOff')}</p>
-              </>
-            )}
-          </>
-        )}
         {canReply(f) && (
           <label className="au-on">
             <Switch
@@ -730,36 +663,34 @@ export function AutomationForm({
           onChange={(e) => put({ name: e.target.value })}
         />
       </Part>
-      {!talks && (
-        <details open={!!init.check || undefined}>
-          <summary>
-            <Chev />
-            {t('auto.f.more')}
-          </summary>
-          {timed && (
-            <Row label={t('auto.f.tz')}>
-              <Select
-                label={t('auto.f.tz')}
-                value={f.tz}
-                options={[...new Set([myZone(), f.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((z) => ({
-                  value: z,
-                  label: z,
-                }))}
-                onChange={(tz) => put({ tz })}
-              />
-            </Row>
-          )}
-          <Row label={t('auto.f.check')}>
-            <Switch
-              aria-label={t('auto.f.check')}
-              checked={!!f.check}
-              onChange={() => put({ check: f.check ? null : { scripts: [], command: '' } })}
+      <details open={!!init.check || undefined}>
+        <summary>
+          <Chev />
+          {t('auto.f.more')}
+        </summary>
+        {timed && (
+          <Row label={t('auto.f.tz')}>
+            <Select
+              label={t('auto.f.tz')}
+              value={f.tz}
+              options={[...new Set([myZone(), f.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((z) => ({
+                value: z,
+                label: z,
+              }))}
+              onChange={(tz) => put({ tz })}
             />
-            {f.check && exec(f.check, (check) => put({ check }), t('auto.f.check'))}
           </Row>
-          {f.check && <p className="xs muted au-under">{t('auto.f.checkNote')}</p>}
-        </details>
-      )}
+        )}
+        <Row label={t('auto.f.check')}>
+          <Switch
+            aria-label={t('auto.f.check')}
+            checked={!!f.check}
+            onChange={() => put({ check: f.check ? null : { scripts: [], command: '' } })}
+          />
+          {f.check && exec(f.check, (check) => put({ check }), t('auto.f.check'))}
+        </Row>
+        {f.check && <p className="xs muted au-under">{t('auto.f.checkNote')}</p>}
+      </details>
       <div className="dialog-foot au-foot">
         <span
           className={`xs grow ${err ? 'err' : 'muted'}`}

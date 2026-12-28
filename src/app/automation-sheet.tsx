@@ -24,7 +24,6 @@ import {
   taskText,
   there,
 } from '../client/automations.ts'
-import { autoBot, healthText } from '../client/bots.ts'
 import { helperAt, useHelpers } from '../client/helpers.ts'
 import { AUTO_LOOK } from '../client/look.ts'
 import { automationOwner, useNotes } from '../client/notes.ts'
@@ -32,9 +31,8 @@ import { run } from '../client/notices.ts'
 import { labOn } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { actsAs, botOf, itemRef, type Session, type SessionId } from '../protocol.ts'
+import { actsAs, itemRef, type Session, type SessionId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { BotNotice } from './bots.tsx'
 import type { Confirm } from './changes.tsx'
 import { Link } from './markdown.tsx'
 import { NotesPanel } from './notes.tsx'
@@ -54,7 +52,6 @@ const AUTO_ICON: Record<AutoState, IconName> = {
   starting: 'activity',
   queued: 'clock',
   ok: 'check',
-  unsent: 'alert',
   skipped: 'minus',
   off: 'minus',
   fresh: 'clock',
@@ -110,10 +107,9 @@ export function AutomationSheet({
       { again: row.looked },
     )
   const line = autoLine(a, repos, hostsText(a, autos.machines, autos.groups)),
-    bot = autoBot(a, row.hosts[0], autos.bots),
     by = actsAs(a),
     asleep = !!by && !labOn('bots'),
-    next = asleep ? '' : bot?.bot && !bot.lack ? healthText(bot.bot) : nextText(row),
+    next = asleep ? '' : nextText(row),
     helper = helperAt(useHelpers(client.call, !!by).rows, row.hosts[0], by),
     how = howText(a, helper?.x.name)
   return (
@@ -165,7 +161,6 @@ export function AutomationSheet({
           </MenuButton>
         ) : (
           !a.draft
-          && !botOf(a)
           && !failed(row.state) && (
             <button
               type="button"
@@ -200,22 +195,12 @@ export function AutomationSheet({
       </header>
       <p className="muted au-line">{next ? `${line}. ${next}` : line}</p>
       {row.blind && <p className="warn au-line">{blindText(row)}</p>}
-      {bot?.lack && !isRemote && a.on && (
-        <BotNotice
-          client={client}
-          bots={autos.bots}
-          kind={bot.kind}
-          host={bot.host}
-          lack={bot.lack}
-          role="err"
-        />
-      )}
       {asleep && !a.draft && (
-        <div className="au-notice">
-          <p>{t('auto.botsOff')}</p>
+        <div className="au-notice warn">
+          <p className="grow">{t('auto.botsOff')}</p>
           <button
             type="button"
-            className="btn solid"
+            className="btn sm"
             onClick={openLabs}
           >
             {t('auto.botsOpen')}
@@ -380,16 +365,14 @@ function Notice({
         <strong>{autoNote(k)}</strong>
         {bad?.note && <pre>{bad.note}</pre>}
       </div>
-      {!botOf(a) && (
-        <button
-          type="button"
-          className="btn solid"
-          onClick={again}
-        >
-          <Icon name="refresh" />
-          {t('auto.retry')}
-        </button>
-      )}
+      <button
+        type="button"
+        className="btn solid"
+        onClick={again}
+      >
+        <Icon name="refresh" />
+        {t('auto.retry')}
+      </button>
     </div>
   )
 }
@@ -423,9 +406,9 @@ function Event({
     )
   }
   const said = (r: HostRun) =>
-    (r.ticket ?? r.note ?? r.unsent) && (
+    (r.ticket ?? r.note) && (
       <div className="au-note muted">
-        <Fold>{[r.ticket, r.note, r.unsent && t('auto.unsent')].filter(Boolean).join('\n')}</Fold>
+        <Fold>{[r.ticket, r.note].filter(Boolean).join('\n')}</Fold>
       </div>
     )
   const [one] = e.n === 1 && runs.length === 1 ? runs : [],

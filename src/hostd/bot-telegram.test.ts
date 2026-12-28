@@ -22,7 +22,14 @@ test('Telegram: each message once and in order, a reply finds its dialog, a comm
     db = new Database(':memory:'),
     tokens = secretStore(await temp(), 'bots.json'),
     heard: Inbound[] = []
-  const make = () => mailTo(db, tokens, (e) => heard.push(e))
+  let on = true
+  const make = () =>
+    mailTo(
+      db,
+      tokens,
+      (e) => heard.push(e),
+      () => on,
+    )
   let mail = make()
   const next = async (n: number) => (await until(() => heard.length >= n), heard[n - 1]!)
   try {
@@ -78,6 +85,16 @@ test('Telegram: each message once and in order, a reply finds its dialog, a comm
     telegram.say('last')
     await next(11)
     expect(heard.slice(7).map((e) => e.kind === 'message' && e.text)).toEqual(['one', 'two', 'three', 'last'])
+
+    // a tap while the bots were off in Labs allows nothing once they are on
+    on = false
+    mail.turned()
+    telegram.press(a, 'Allow')
+    on = true
+    mail.turned()
+    await until(() => mail.list()[0]!.health === 'live')
+    telegram.say('on again')
+    expect(await next(12)).toMatchObject({ text: 'on again' })
   } finally {
     mail.stop()
     telegram.stop()
