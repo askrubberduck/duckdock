@@ -236,7 +236,8 @@ export function stopText(n: Need, why: FactoryWhy | null): string {
   return `stopped on:\n${w ? data(whyText(w)) : 'no reason recorded'}` // a why may hold an agent's words
 }
 
-export function foremanCase(o: {
+// What the foreman's model reads and must answer: the state of the case, as hostd holds it.
+interface ForemanCase {
   key: string
   ticket: string
   facts: Quote[]
@@ -252,33 +253,46 @@ export function foremanCase(o: {
   now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend'> | null // the advice that they see
   leads: readonly AdvisedAct[] // the acts that hostd takes by itself once advised
   ask: string | null // the human's last word to it, which it answers now
-}) {
-  const fact = (q: Quote, n: number) =>
-    `F${n + 1} (${[q.from, q.round && `round ${q.round}`, q.id].filter(Boolean).join(', ')}):\n${data(cut(q.text, FACT_CHARS))}`
-  return [
-    `Task ${o.key}:\n${data(cut(o.ticket, TICKET_CHARS))}`,
-    ...(o.criteria.length
-      ? [`Its criteria in the last review:\n${data(o.criteria.map((c) => `${c.id}: ${c.text}`).join('\n'))}`]
-      : []),
-    `duckdock's own records: ${o.stop}\nCommits judged: ${o.shas.map((x) => `round ${x.round} ${x.sha?.slice(0, 12) ?? 'a document'}`).join(', ') || 'none'}.${o.repeat ? ` ${o.repeat.id} failed ${o.repeat.n} rounds in a row.` : ''} ${o.spent}`,
-    `Facts, oldest first:\n${o.facts.map(fact).join('\n')}`,
-    ...(o.earlier.length
-      ? [
-          `Your last advice in this project, and what the human did: ${o.earlier.map((x) => `${x.act ?? 'none'}, then ${x.did}`).join('; ')}.`,
-        ]
-      : []),
+}
+const factText = (q: Quote, n: number) =>
+  `F${n + 1} (${[q.from, q.round && `round ${q.round}`, q.id].filter(Boolean).join(', ')}):\n${data(cut(q.text, FACT_CHARS))}`
+const nowText = (a: NonNullable<ForemanCase['now']>) =>
+  [
+    `${a.act ?? 'none'}: ${a.reason}`,
+    a.missing && `missing: ${a.missing}`,
+    a.note && `note to the builder: ${a.note}`,
+    a.amend && `new text of ${a.amend.id}: ${a.amend.to}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+// The sources of the case, in the order that the model reads them: a new thing for it to know is a row here. Each cuts
+// itself to its limit and frames what agents or a tracker wrote as data. null: nothing to say on this case.
+const SOURCES: Record<string, (c: ForemanCase) => string | null> = {
+  ticket: (c) => `Task ${c.key}:\n${data(cut(c.ticket, TICKET_CHARS))}`,
+  criteria: (c) =>
+    c.criteria.length
+      ? `Its criteria in the last review:\n${data(c.criteria.map((x) => `${x.id}: ${x.text}`).join('\n'))}`
+      : null,
+  records: (c) =>
+    `duckdock's own records: ${c.stop}\nCommits judged: ${c.shas.map((x) => `round ${x.round} ${x.sha?.slice(0, 12) ?? 'a document'}`).join(', ') || 'none'}.${c.repeat ? ` ${c.repeat.id} failed ${c.repeat.n} rounds in a row.` : ''} ${c.spent}`,
+  facts: (c) => `Facts, oldest first:\n${c.facts.map(factText).join('\n')}`,
+  earlier: (c) =>
+    c.earlier.length
+      ? `Your last advice in this project, and what the human did: ${c.earlier.map((x) => `${x.act ?? 'none'}, then ${x.did}`).join('; ')}.`
+      : null,
+  talk: (c) =>
+    c.ask && c.talk.length
+      ? `Your talk with the human so far:\n${data(c.talk.map((x) => `${x.by === 'human' ? 'Human' : 'You'}: ${x.text}`).join('\n'))}`
+      : null,
+  now: (c) => (c.ask && c.now ? `Your advice that they see now:\n${data(nowText(c.now))}` : null),
+}
+
+export const foremanCase = (o: ForemanCase) =>
+  [
+    ...Object.values(SOURCES).flatMap((read) => read(o) ?? []),
     ...(o.ask
       ? [
-          ...(o.talk.length
-            ? [
-                `Your talk with the human so far:\n${data(o.talk.map((x) => `${x.by === 'human' ? 'Human' : 'You'}: ${x.text}`).join('\n'))}`,
-              ]
-            : []),
-          ...(o.now
-            ? [
-                `Your advice that they see now:\n${data([`${o.now.act ?? 'none'}: ${o.now.reason}`, o.now.missing && `missing: ${o.now.missing}`, o.now.note && `note to the builder: ${o.now.note}`, o.now.amend && `new text of ${o.now.amend.id}: ${o.now.amend.to}`].filter(Boolean).join('\n'))}`,
-              ]
-            : []),
           `The human who runs the factory now says to you:\n${o.ask}\n\nAnswer them in "answer", and advise again. A question alone does not change your advice, unless it shows a mistake in it. If they want something else, advise the open act that does it, with their words as a fact. If no open act does it, say so.`,
         ]
       : []),
@@ -296,7 +310,6 @@ export function foremanCase(o: {
       + 'Answer with one JSON object and nothing else: '
       + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none and amend only"' : '"missing": "for none only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you", "told": true if their last words say what to do and "do" does it, false if they only ask or doubt' : ''}, "question": "…", "label": "…", "other": {"do": "another open act, or the same with another note", "label": "…", "note": "…"} or null}.`,
   ].join('\n\n')
-}
 
 type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'quotes' | 'answer' | 'say'> & {
   told: boolean
