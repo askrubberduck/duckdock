@@ -100,12 +100,13 @@ export function BoardAll({
   const post = (x: string, parent?: Post | null) => {
     const s = parent ? home.get(parent.id) : target
     if (!s) return Promise.resolve()
+    if (!parent) stick.current = true // before the call: the post can show before its answer
     return sayOnBoard(client.call, s.host, {
       project: s.project,
       text: x,
       ...(parent && { parent: parent.id }),
       ...(parent?.channel && { channel: parent.channel }),
-    }).then(() => void (stick.current = true))
+    })
   }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
