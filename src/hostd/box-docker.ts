@@ -17,6 +17,7 @@ import {
   GONE,
   HOME,
   LONG_MS,
+  mb,
   PROXIES,
   sha,
   type Size,
@@ -74,7 +75,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     )
   }
   const caps = (l: Size, f: Facts) => [
-    ...['--memory', `${l.memory}g`, '--memory-swap', `${l.memory}g`],
+    ...['--memory', `${mb(l.memory)}m`, '--memory-swap', `${mb(l.memory)}m`],
     ...['--cpus', String(Math.min(l.cpus, f.cpus))],
   ]
   const has = async (image: string) => (await cli(['image', 'inspect', image])).code === 0

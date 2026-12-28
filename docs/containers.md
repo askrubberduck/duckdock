@@ -71,7 +71,8 @@ host where they end first.
   this from earlier runs, and sends the next one to another host.
 - duckdock measures the cores and the memory of each run in a container. A host has a place for a command only if this
   much is free: the load of other programs counts too, and duckdock never gives out more cores or memory than the host
-  has. A command that no container has measured yet runs alone on a host.
+  has. The container of a command gets the memory that duckdock counts for it: half more than the last runs took, and
+  no more. A command that no container has measured yet runs alone on a host.
 - A command can wait for a host that is not ready yet: for half of the time that this host saves. It waits
   a minute at most for all such hosts together.
 - If no host has a place, the command waits at each host that fits it, and takes the first place. The chat shows what is

@@ -878,7 +878,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     ) {
       const warm = imageFirst(port, to, w)
         .then(() =>
-          go(WARM_MS, undefined, {}, (run, there) =>
+          // No measure: a usual share, for it would else wait until that host is free, and then hold all of it.
+          go(WARM_MS, undefined, its.need.memory === undefined ? {} : { need: its.need }, (run, there) =>
             prepare(port, b, k, w, { there, to, signal: run.ctl.signal, auto: true }),
           ),
         )

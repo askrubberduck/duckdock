@@ -113,7 +113,7 @@ export function createBoxServe(o: {
       const { sandbox } = check(owner, name)
       const need = owner === OWN ? await e.need(image) : await lacks(e, image, cut)
       if (need) return { need, arch: await e.arch() }
-      await e.create(name, image, await allow(), { dir, sandbox, ...(work && { work }) })
+      await e.create(name, image, await sizeOf(owner, name), { dir, sandbox, ...(work && { work }) })
       return {}
     },
     async up({ name }, { owner, e }) {

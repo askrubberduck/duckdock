@@ -226,7 +226,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           label = { project: s.workspace.name, cmd: line.slice(0, 200) },
           outs = cls === 'build' ? await outsOf(project, line, cwd, at) : undefined
         const off = new Set<string>()
-        let until = 0, // the end of its wait for a place here, over all its tries
+        let until = 0, // the end of its wait for a place here, over all its tries: from the first one elsewhere
           taken = false
         const left = () => Math.max(0, (until ||= Date.now() + limits.poolHomeMs) - Date.now())
         // One wait for all the hosts that are not ready, and a part of the time above.

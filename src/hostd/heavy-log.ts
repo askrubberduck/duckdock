@@ -13,7 +13,7 @@ const LAST = 5 // runs that a forecast reads
 const SLOWER = 2 // what another host's first run is taken to need, against a free one here
 const START_MS = 5000
 const MIN_CORES = 0.5
-const MARGIN = 1.25 // over the most memory that the last runs took
+const MARGIN = 1.5 // over the most memory that the last runs took: its container gets no more (box-host.ts sizeOf)
 
 // host: the machine it ran on, '' here. crowd: how busy that was as it began: 1 up to a load of one for each core.
 // beside: how many others of the project ran here as it began: they may share a lock of the project's own. changed: whether the workspace's files changed meanwhile; null: not looked at. cores: used on average; memory: its

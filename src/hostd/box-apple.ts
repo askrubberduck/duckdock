@@ -21,6 +21,7 @@ import {
   GONE,
   HOME,
   LONG_MS,
+  mb,
   PROXIES,
   sha,
   type Size,
@@ -171,7 +172,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
         ]),
         ...['--network', 'none', '--dns', '127.0.0.1', '--tmpfs', ROOT],
         ...['--cap-drop', 'ALL', ...CAPS.flatMap((x) => ['--cap-add', x])],
-        ...['--cpus', String(Math.min(l.cpus, cpus().length)), '--memory', `${l.memory}G`],
+        ...['--cpus', String(Math.min(l.cpus, cpus().length)), '--memory', `${mb(l.memory)}M`],
         ...PROXIES,
         ...['-w', '/', '-e', `HOME=${HOME}`, '--entrypoint', 'tail', image, '-f', '/dev/null'],
       ],
@@ -290,7 +291,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
         await removeNow(name)
         try {
           const from = (await has(tag(image))) ? tag(image) : image
-          await make(name, from, l, { 'duckdock.image': from })
+          await make(name, from, l, { 'duckdock.image': from, 'duckdock.mb': String(mb(l.memory)) })
           const took = await blocks(name)
           note((n) => (n.base[name] = took))
           await must(['start', box(name)])
@@ -318,6 +319,10 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
         // One made before an update goes on with the tools that it had.
         await asRoot(name, ['sh', '-c', put], 'network', Bun.file(existsSync(tools) ? tools : (allTools()[0] ?? tools)))
       }),
+    async sizeIs(name) {
+      const l = (await listed()).find((x) => x.configuration.labels['duckdock.box'] === name)?.configuration.labels
+      return l ? Number(l['duckdock.mb'] ?? Infinity) / 1024 : null
+    },
     down: (name) => inTurn(name, () => downNow(name)),
     remove: (name) => inTurn(name, () => removeNow(name)),
     // Its disk is a file that grows on the Mac's.
