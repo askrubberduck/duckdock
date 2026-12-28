@@ -353,6 +353,7 @@ const factoryWriteRule = z.strictObject(
 // model: unset, claude's default (it names the causes of failed reviews too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
 // levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
 // (checkProject).
+// facts: [scripts.run] names; each runs in the project's checkout before an advice, and its output is a fact (factory-scripts.ts).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
@@ -463,6 +464,7 @@ const factorySettings = table({
   foreman: table({
     model: foremanModel,
     maxUsd: limitUsd,
+    facts: scriptNames,
     levels: table({
       review: foremanLevel('review'),
       question: foremanLevel('question'),

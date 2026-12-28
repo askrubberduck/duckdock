@@ -109,7 +109,16 @@ describe('a dispute and an acceptance', () => {
       await sent(1)
       await c.call('settings.setLocal', {
         project: p.id,
-        patch: { factory: { foreman: { model: { agent: 'claude' } } } },
+        patch: {
+          factory: { foreman: { model: { agent: 'claude' }, facts: ['stats', 'broken', 'nowhere'] } },
+          scripts: {
+            run: {
+              stats: { command: 'echo 212 failed logins' },
+              broken: { command: 'echo half; exit 3' },
+              nowhere: { command: 'true', cwd: 'none' },
+            },
+          },
+        },
       })
       const advised = (kind: 'dispute' | 'question') =>
         until(
@@ -132,6 +141,13 @@ describe('a dispute and an acceptance', () => {
         ],
       })
       expect(cases[0]).toContain('Safety (keep): Links leak.')
+      // a script's output is a fact; one that failed or cannot start gives none, and the advice comes without it
+      expect(cases[0]).toMatch(/\(script, stats\):\n.*212 failed logins/s)
+      expect(cases[0]).not.toContain('half')
+      expect((await c.call<Result<'factory.foreman_past'>>('factory.foreman_past', { project: p.id })).fails).toEqual([
+        { name: 'broken', late: false },
+        { name: 'nowhere', late: false },
+      ])
       const today = async () => (await c.call<Result<'helper.list'>>('helper.list')).today
       expect(await today()).toEqual({ [safety.id]: 0.01, [product.id]: 0.02 })
       expect(cases[0]).toContain('the builder disputes criterion c1')

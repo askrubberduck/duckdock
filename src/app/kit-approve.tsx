@@ -41,7 +41,7 @@ const mcpLines = (x: KitExec | null) =>
         ]
       : []),
   ])
-function Diff({ head, a, b }: { head: string; a: string[]; b: string[] }) {
+export function Diff({ head, a, b }: { head: string; a: string[]; b: string[] }) {
   const d = lineDiff(a.join('\n'), b.join('\n'))
   return (
     <div className="output">

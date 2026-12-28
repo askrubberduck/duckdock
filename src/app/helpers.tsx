@@ -22,6 +22,12 @@ import {
   helperOwner,
   type HelperRow,
   type Helpers,
+  type Offer,
+  offerForm,
+  offerLine,
+  offerTask,
+  renewed,
+  takeNew,
   helperTask,
   kindName,
   nameTaken,
@@ -51,6 +57,7 @@ import {
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
+import { Diff } from './kit-approve.tsx'
 import { loadout, ModelMenu } from './models.tsx'
 import { NotesPanel } from './notes.tsx'
 import { undoable } from './notices.ts'
@@ -86,9 +93,13 @@ export function HelpersPage({
   confirm: Confirm
 }) {
   const [edit, setEdit] = useState<Editing | null>(null)
-  const helpers = useHelpers(client.call),
-    { rows, hosts, loading, off } = helpers
-  const row = rows.find((r) => r.x.id === id) ?? (id ? undefined : rows[0])
+  const helpers = useHelpers(client.call, true, client.on),
+    { rows, offers, hosts, loading, off } = helpers
+  const [at, setAt] = useState<string>(), // the kit's helper that is shown
+    picked = offers.find((o) => offerKey(o) === at),
+    row = picked ? undefined : (rows.find((r) => r.x.id === id) ?? (id ? undefined : rows[0])),
+    offer = picked ?? (row || id ? undefined : offers[0])
+  const show = (x?: HelperId) => (setAt(undefined), setId(x))
   const slot = () => loadout()[0] ?? { agent: 'claude' as const, model: '' }
   const make = isRemote
     ? []
@@ -110,7 +121,7 @@ export function HelpersPage({
   ))
   return (
     <section
-      className={`work autos${id ? ' reading' : ''}`}
+      className={`work autos${id || picked ? ' reading' : ''}`}
       aria-label={t('helper.title')}
     >
       <UsageBar
@@ -119,7 +130,7 @@ export function HelpersPage({
         all={false}
         close={close}
       >
-        {!isRemote && rows.length > 0 && (
+        {!isRemote && rows.length + offers.length > 0 && (
           <MenuButton
             className="btn solid sm"
             disabled={!hosts.length}
@@ -131,7 +142,7 @@ export function HelpersPage({
           </MenuButton>
         )}
       </UsageBar>
-      {!rows.length ? (
+      {!(rows.length + offers.length) ? (
         loading ? (
           <Loading />
         ) : (
@@ -165,6 +176,7 @@ export function HelpersPage({
             <div
               role="group"
               aria-label={t('helper.yours')}
+              hidden={!rows.length}
             >
               <div className="rail-lbl">{`${t('helper.yours')} · ${rows.length}`}</div>
               {rows.map((r) => (
@@ -173,7 +185,7 @@ export function HelpersPage({
                   type="button"
                   className={`nav-it au-row${r === row ? ' on' : ''}`}
                   aria-current={r === row}
-                  onClick={() => setId(r.x.id)}
+                  onClick={() => show(r.x.id)}
                 >
                   <span className="au-name">
                     <strong>{r.x.name}</strong>
@@ -183,6 +195,29 @@ export function HelpersPage({
                 </button>
               ))}
             </div>
+            {offers.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('helper.kits')}
+              >
+                <div className="rail-lbl">{`${t('helper.kits')} · ${offers.length}`}</div>
+                {offers.map((o) => (
+                  <button
+                    key={offerKey(o)}
+                    type="button"
+                    className={`nav-it au-row${o === offer ? ' on' : ''}`}
+                    aria-current={o === offer}
+                    onClick={() => setAt(offerKey(o))}
+                  >
+                    <span className="au-name">
+                      <strong>{o.k.name}</strong>
+                      <small className="muted trunc">{offerTask(o)}</small>
+                    </span>
+                    <span className="xs muted">{t('helper.off')}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {away}
           </div>
           <div className="au-pane">
@@ -192,12 +227,19 @@ export function HelpersPage({
                 client={client}
                 row={row}
                 autos={autos}
-                back={() => setId()}
+                back={() => show()}
                 edit={() => setEdit({ form: helperForm(row), was: row.x })}
                 openChat={openChat}
                 openAuto={openAuto}
                 startChat={startChat}
                 confirm={confirm}
+              />
+            )}
+            {offer && (
+              <OfferSheet
+                o={offer}
+                back={() => show()}
+                enable={() => setEdit({ form: offerForm(offer, slot()) })}
               />
             )}
           </div>
@@ -210,10 +252,85 @@ export function HelpersPage({
           init={edit.form}
           was={edit.was}
           close={() => setEdit(null)}
-          saved={setId}
+          saved={show}
         />
       )}
     </section>
+  )
+}
+
+const offerKey = ({ host, k }: Offer) => `${host}/${k.kit}/${k.file}`
+// A kit's helper before the human enables it: its instruction, and nothing else.
+function OfferSheet({ o, back, enable }: { o: Offer; back: () => void; enable: () => void }) {
+  return (
+    <article className="au-sheet">
+      <button
+        type="button"
+        className="btn ghost back au-back"
+        onClick={back}
+      >
+        <Icon name="arrowLeft" />
+        {t('auto.back')}
+      </button>
+      <header className="au-head">
+        <h2>{o.k.name}</h2>
+        <span className="au-word muted">{t('helper.off')}</span>
+        <span className="grow" />
+        {!isRemote && (
+          <button
+            type="button"
+            className="btn solid"
+            onClick={enable}
+          >
+            {t('helper.enable')}
+          </button>
+        )}
+      </header>
+      <p className="muted au-line">{offerLine(o)}</p>
+      <section>
+        <h3>{t('helper.what')}</h3>
+        <div className="au-task-text">{o.k.prompt}</div>
+      </section>
+    </article>
+  )
+}
+// The kit's new instruction beside the one that the helper works by.
+// take: none on a paired device, or while the host is down.
+function NewText({ was, now, close, take }: { was: string; now: string; close: () => void; take?: () => void }) {
+  return (
+    <Dialog
+      className="wide"
+      aria-label={t('helper.newText')}
+      onClose={close}
+    >
+      <div className="dialog-head">
+        <b className="grow">{t('helper.newText')}</b>
+        <DialogX />
+      </div>
+      <Diff
+        head={t('helper.what')}
+        a={was.split('\n')}
+        b={now.split('\n')}
+      />
+      <div className="dialog-foot">
+        <button
+          type="button"
+          className="btn"
+          onClick={close}
+        >
+          {t('common.cancel')}
+        </button>
+        {take && (
+          <button
+            type="button"
+            className="btn solid"
+            onClick={() => (close(), take())}
+          >
+            {t('helper.take')}
+          </button>
+        )}
+      </div>
+    </Dialog>
   )
 }
 
@@ -243,7 +360,16 @@ function HelperSheet({
     chats = chatsOf(row),
     own = autosOf(autos, x.id),
     projects = projectsOf(row),
-    nowhere = x.projects?.length === 0
+    nowhere = x.projects?.length === 0,
+    next = renewed(row),
+    [compare, setCompare] = useState(false)
+  const take = () =>
+    next
+    && void run(
+      putHelper(client.call, host, takeNew(x, next)).then(() =>
+        undoable(t('helper.taken', { name: x.name }), () => void run(putHelper(client.call, host, x))),
+      ),
+    )
   const notes = useNotes(client.call, host, helperOwner(x.id), String(chats[0]?.lastSeq))
   useEffect(() => void (up && loadModels(client.call, host, x.agent)), [up, host, x.agent])
   const remove = () =>
@@ -327,6 +453,38 @@ function HelperSheet({
       {nowhere
         ? notice(t('helper.nowhere'), t('helper.pick'))
         : spent(row) && notice(spentText(row), t('helper.raise'))}
+      {next && (
+        <div className="au-notice warn">
+          <p className="grow">
+            <b>{t('helper.kitChanged')}</b> {t('helper.kitFormer')}
+          </p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setCompare(true)}
+          >
+            {t('helper.compare')}
+          </button>
+          {!isRemote && (
+            <button
+              type="button"
+              className="btn solid"
+              disabled={!up}
+              onClick={take}
+            >
+              {t('helper.take')}
+            </button>
+          )}
+        </div>
+      )}
+      {next && compare && (
+        <NewText
+          was={x.prompt}
+          now={next.prompt}
+          close={() => setCompare(false)}
+          take={isRemote || !up ? undefined : take}
+        />
+      )}
       <section>
         <h3>{t('helper.what')}</h3>
         <div className="au-task-text">{x.prompt}</div>

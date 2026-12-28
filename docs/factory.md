@@ -88,6 +88,11 @@ asks at most three helpers about one decision, once, before its own advice. The 
 they do not agree. Where the foreman may act alone, it asks no helper. An opinion decides nothing. It costs the helper's dollars, and a helper with none left is not asked.
 Only a helper on Claude can advise.
 
+The foreman can learn facts from your scripts. In the project's settings, on the **Factory** tab, pick scripts from
+`[scripts.run]`. Each one runs in the project's checkout on the host before an advice. The foreman gets the last 2000
+characters of its output as data. A script that fails or takes more than 30 seconds gives nothing, and the foreman
+advises without it. The project's file cannot pick them.
+
 The foreman also proposes by itself, three times a day at most:
 
 - A rule for the agents of the project, if you asked them for the same thing three times, on two days or more. It goes

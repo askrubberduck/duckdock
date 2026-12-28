@@ -714,6 +714,7 @@ function PlugSec({
 const PART_SECS = [
   ['skills', 'ke.part.skills', (g: string) => g === 'skills'],
   ['ac', 'ke.part.ac', (g: string) => g === 'agents' || g === 'commands'],
+  ['hl', 'helper.title', (g: string) => g === 'helpers'],
   ['ins', 'ke.part.ins', (g: string) => g === 'instructions' || g === 'install'],
 ] as const
 

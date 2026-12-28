@@ -27,6 +27,7 @@ import {
   type FactoryItem,
   type FactoryCause,
   type FactoryOffer,
+  type FactFail,
   type ForemanDid,
   type FactoryNext,
   type FactoryNote,
@@ -323,6 +324,7 @@ export type Ctx = Deps & {
   goFirst(project: ProjectId, key: string, reason?: string): boolean
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
+  factFails(project: ProjectId): FactFail[] // factory-scripts.ts, for the project's settings
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
   routeOf(project: ProjectId): FactoryRoute
 }

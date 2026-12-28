@@ -1036,6 +1036,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   human's words, and Forget.
 - Done without you (`.fac-did`), under Just kept, folded: a row for each act of the foreman in 7 days. A row says what it
   did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
+- What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
+  time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
 - The foreman's levels (`settings-foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
 - The foreman's proposal is a card of the feed (`factory-offer.tsx`): the question, one line why, two options, own words,
@@ -1087,6 +1089,9 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   the model, how it asks and what it cost today. Then what it does, what it remembers (`NotesPanel`) and where it
   works.
 - A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
+- A second group of the list, From kits, has the helpers that a kit offers and that are off. Such a card has the
+  instruction and one act, Enable, which opens the form filled in. If a kit changed the instruction of a helper that is on,
+  a `.au-notice.warn` has Compare (a line diff) and Take the new one.
 - Delete asks, and names the automations that stop. The toast after it brings the helper back with its memory.
 - A helper that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
   end. Its card lists the kinds. The words and the form's row show only while Factory is on.

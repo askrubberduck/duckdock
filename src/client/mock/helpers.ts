@@ -1,6 +1,6 @@
 // The mock's helpers on each host, by hostd's rules (hostd/helpers.ts).
 import { asHelperId, asProjectId } from '../../ids.ts'
-import { type Helper, type HelperId, HostError, MAX_HELPERS, type ProjectId } from '../../protocol.ts'
+import { type Helper, type HelperId, HostError, type KitHelper, MAX_HELPERS, type ProjectId } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 
 type HelperHandlers = Pick<Handlers, `helper.${string}` & keyof Handlers>
@@ -12,6 +12,18 @@ const one = (host: string, today: number, x: Omit<Helper, 'agent'>): HelperSeed 
   ...{ host, today },
   x: { agent: 'claude', ...x },
 })
+const kit = (file: string, name: string, prompt: string): KitHelper => ({
+  ...{ kit: 'vk-base', file, name, prompt },
+  sha: file.padEnd(64, '0'),
+})
+const KITS: KitHelper[] = [
+  kit(
+    'design',
+    'Design',
+    'Check the screen by the project’s design system: the spacing, the words on the buttons, the empty state, the error.',
+  ),
+  kit('texts', 'Texts', 'Check the texts.\nOne idea a sentence.\nName the one who acts.\nNo internal words.'),
+]
 // The running app's.
 export const seedHelpers = (): HelperSeed[] => [
   one('local', 1.2, {
@@ -41,6 +53,15 @@ export const seedHelpers = (): HelperSeed[] => [
     maxUsd: 1,
     kinds: ['review'],
   }),
+  one('local', 0, {
+    id: asHelperId('5e1f0000-0000-4000-8000-000000000004'),
+    name: 'Texts',
+    prompt: 'Check the texts.\nOne idea a sentence.',
+    projects: [asProjectId('p1')],
+    permission: 'ask',
+    model: 'sonnet',
+    from: { kit: 'vk-base', file: 'texts', sha: '0'.repeat(64) }, // the kit changed it since
+  }),
 ]
 export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
   const kept = new Map<string, Helper[]>()
@@ -52,6 +73,7 @@ export function createHelpers(cx: Deps, seed: readonly HelperSeed[] = []) {
     x.projects ? { ...x, projects: x.projects.filter((id) => project(host, id)) } : x
   const handlers: HelperHandlers = {
     'helper.list': (host) => ({
+      kits: seed.some((s) => s.host === host) ? KITS : [],
       today: Object.fromEntries(seed.flatMap((s) => (s.host === host ? [[s.x.id, s.today]] : []))),
       helpers: of(host)
         .map((x) => read(host, x))

@@ -603,6 +603,7 @@ export async function startServer(
     redact: (v) => settings.redact(v),
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
+    kits: () => kits.helpers(),
   })
   const sessions = createSessions({
     db,

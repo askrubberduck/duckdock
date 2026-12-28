@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, sep } from 'node:path'
 
 import { type AgentTraits, planning, traitsOf, isAgent } from '../agents.ts'
+import { FRONT } from '../kit.ts'
 import {
   AGENTS,
   canSubchat,
@@ -460,7 +461,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       throw new HostError('refused', `agent ${name} is a link out of its agents dir, or no file`)
     if (st.size > OWN_AGENT_FILE) throw new HostError('refused', `agent ${name} is over ${OWN_AGENT_FILE >> 10} KB`)
     const text = readFileSync(real, 'utf8'),
-      front = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text)
+      front = FRONT.exec(text)
     const about =
       front
       && /^description:[ \t]*(.*)$/m

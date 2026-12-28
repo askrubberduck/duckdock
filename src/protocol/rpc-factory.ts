@@ -1,7 +1,7 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
 import type { FactoryDecision } from './factory-decisions.ts'
-import type { ForemanDid, ForemanKind, ForemanPast } from './factory-foreman.ts'
+import type { FactFail, ForemanDid, ForemanKind, ForemanPast } from './factory-foreman.ts'
 import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
@@ -115,7 +115,7 @@ export interface FactoryMethods {
   'factory.foreman_ask': FactoryItem
   // How it went with each kind of the foreman's decisions in this project (ForemanPast); week: the dollars of the week's
   // runs that it sent on without the human (weekUsd).
-  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; week: number }
+  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; week: number; fails: FactFail[] }
   // The human takes back what the foreman did by a rule (ForemanDid.undo; closed since: kind stale). text: the right answer,
   // for a question's. Never an agent's.
   'factory.foreman_undo': {}

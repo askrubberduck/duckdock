@@ -9,6 +9,7 @@ import type {
   ForemanKind,
   Helper,
   HelperId,
+  KitHelper,
   NoteOwner,
   PermissionMode,
   ProjectId,
@@ -21,12 +22,15 @@ import { labOn, peekModels, readHost, useDomainValue } from './scope.ts'
 import { lastActive, state } from './store.ts'
 import type { Client } from './types.ts'
 
-export type HelperRow = { host: string; x: Helper; today: number } // today: dollars that its chats cost since midnight
+// today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now.
+export type HelperRow = { host: string; x: Helper; today: number; kit?: KitHelper }
+export type Offer = { host: string; k: KitHelper } // a kit's helper that the human has not enabled
+const isFrom = (x: Helper, k: KitHelper) => x.from?.kit === k.kit && x.from.file === k.file
 export const helperOwner = (id: HelperId): NoteOwner => ({ kind: 'helper', id })
 
 // Every host's, read when it connects and after each act here; a host that is down keeps its last list. hosts: where
 // one can be made (an older host has no helpers).
-export function useHelpers(call: Client['call'], active = true) {
+export function useHelpers(call: Client['call'], active = true, on?: Client['on']) {
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   // at midnight its dollars of the day are whole again
   const [day, setDay] = useState(() => new Date().toDateString())
@@ -38,6 +42,11 @@ export function useHelpers(call: Client['call'], active = true) {
   useEffect(() => {
     if (active) for (const h of live) readHelpers(call, h)
   }, [active, live.join(), day])
+  // a kit placed or gone there: what it offers
+  useEffect(
+    () => (active && on ? on((u) => void (u.type === 'kits' && !u.library && readHelpers(call, u.host))) : undefined),
+    [active, on],
+  )
   const by = useDomainValue('hosts', (s) =>
     Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.helpers])),
   )
@@ -45,9 +54,16 @@ export function useHelpers(call: Client['call'], active = true) {
     rows: state.hosts
       .flatMap(({ name: host }) => {
         const v = by[host]?.v
-        return (v?.helpers ?? []).map((x): HelperRow => ({ host, x, today: v!.today[x.id] ?? 0 }))
+        return (v?.helpers ?? []).map((x): HelperRow => ({
+          ...{ host, x, today: v!.today[x.id] ?? 0 },
+          kit: v!.kits.find((k) => isFrom(x, k)),
+        }))
       })
       .toSorted((a, b) => a.x.name.localeCompare(b.x.name)),
+    offers: live.flatMap((host): Offer[] => {
+      const v = by[host]?.v
+      return (v?.kits ?? []).flatMap((k) => (v!.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }]))
+    }),
     loading: live.some((h) => !by[h]?.v && !by[h]?.err),
     off: state.hosts.filter((h) => !h.connected).map((h) => h.name),
     hosts: live.filter((h) => by[h]?.v),
@@ -62,6 +78,16 @@ export const dropHelper = (call: Client['call'], host: string, id: HelperId) =>
 
 export const helperAt = (rows: readonly HelperRow[], host: string | undefined, id: HelperId | undefined) =>
   id && rows.find((r) => r.host === host && r.x.id === id)
+// The kit has another instruction than the one that the human took: the helper works by the former till they take it.
+export const renewed = ({ x, kit }: HelperRow) => (kit && kit.sha !== x.from?.sha ? kit : undefined)
+const fromOf = ({ kit, file, sha }: KitHelper) => ({ kit, file, sha })
+export const takeNew = (x: Helper, k: KitHelper): Helper => ({ ...x, prompt: k.prompt, from: fromOf(k) })
+const kitName = (k: Pick<KitHelper, 'kit' | 'title'>) => k.title ?? k.kit
+export const offerTask = ({ k }: Offer) => t('helper.kit', { kit: kitName(k) })
+export const offerLine = ({ host, k }: Offer) =>
+  [t('helper.kitNote', { kit: kitName(k) }), state.hosts.length > 1 && `${t('helper.host', { host })}.`]
+    .filter(Boolean)
+    .join(' ')
 export const worksIn = (x: Pick<Helper, 'projects'>, project: ProjectId) => x.projects?.includes(project) ?? true
 export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
 export const projectsOf = ({ host, x }: HelperRow) =>
@@ -97,6 +123,7 @@ export function helperLine(r: HelperRow) {
   const { x, host, today } = r,
     slot = slotOf(x)
   return [
+    x.from && t('helper.fromKit', { kit: kitName(r.kit ?? x.from) }),
     x.projects
       ? !!x.projects.length
         && t('helper.projects', {
@@ -138,6 +165,7 @@ export type HelperForm = {
   permission: PermissionMode
   max: string // dollars a day as typed; '': no limit
   kinds: ForemanKind[] // what it advises the foreman on
+  from?: Helper['from']
 }
 export const HELPER_TEMPLATES = ['editor', 'security', 'product'] as const
 export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPLATES)[number]): HelperForm => ({
@@ -151,12 +179,17 @@ export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPL
   max: '',
   kinds: [],
 })
+export const offerForm = ({ host, k }: Offer, slot: Slot): HelperForm => ({
+  ...blankHelper(host, slot),
+  ...{ name: k.name, prompt: k.prompt, from: fromOf(k) },
+})
 export const helperForm = ({ host, x }: HelperRow): HelperForm => ({
   ...{ id: x.id, host, name: x.name, prompt: x.prompt, permission: x.permission },
   projects: x.projects ?? null,
   slot: slotOf(x),
   max: x.maxUsd === undefined ? '' : String(x.maxUsd),
   kinds: x.kinds ?? [],
+  from: x.from,
 })
 // What keeps the form from being saved, in words; none: nothing does.
 export const helperLack = (f: HelperForm) =>
@@ -182,6 +215,7 @@ export function helperFrom(f: HelperForm): Helper | null {
     ...(fast && { fast }),
     ...(max && { maxUsd: Number(max) }),
     ...(f.kinds.length && advises(agent) && { kinds: f.kinds }),
+    ...(f.from && { from: f.from }),
   }
 }
 // hostd refuses a second one of a name: the form says it beside the field.

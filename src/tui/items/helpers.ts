@@ -12,6 +12,12 @@ import {
   helperLine,
   type HelperRow,
   type Helpers,
+  type Offer,
+  offerForm,
+  offerLine,
+  offerTask,
+  renewed,
+  takeNew,
   helperTask,
   nameTaken,
   projectsOf,
@@ -19,6 +25,7 @@ import {
   spent,
   spentText,
 } from '../../client/helpers.ts'
+import { lineDiff } from '../../client/kit-look.ts'
 import { dayText } from '../../client/look.ts'
 import type { Slot } from '../../client/models.ts'
 import type { Notes } from '../../client/notes.ts'
@@ -27,7 +34,7 @@ import { t } from '../../i18n/index.ts'
 import { type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList } from './notes.ts'
-import { closeBoth, heading, type Item, note, type Run, type SetPop } from './pop.ts'
+import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
 import { line } from './usage.ts'
 
 type HelperModel = {
@@ -53,7 +60,7 @@ type HelperActions = {
 // where it works. c: a chat in its name; n: a new one; e: change it; d: delete (y). Its projects and its model are the
 // app's to pick: one made here works in every project.
 export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
-  const { rows, loading, off, hosts } = m.list,
+  const { rows, offers, loading, off, hosts } = m.list,
     text = (s: string, fg?: string) =>
       Bun.wrapAnsi(s, m.wide, { hard: true, trim: false })
         .split('\n')
@@ -61,7 +68,7 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
   if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t(loading ? 'common.loading' : 'helper.none'))]
   const away = off.flatMap((host) => text(t('helper.away', { host }), C.dim)),
     make: Item['keys'] = hosts[0] ? { n: () => create(hosts[0]!, m, a) } : {}
-  if (!rows.length)
+  if (!(rows.length + offers.length))
     return [...(loading ? [note(t('common.loading'))] : text(t('tui.helper.none'))), ...away].map((x) => ({
       ...x,
       keys: make,
@@ -82,10 +89,54 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
           a.setPop({ k: 'menu', kind: 'helpers', host: r.host, helper: r.x.id, title: r.x.name, q: '', idx: 0 }),
       }
     }),
+    ...offers.map((o): Item => ({
+      id: `${o.host}/${o.k.kit}/${o.k.file}`,
+      left: o.k.name,
+      right: '',
+      lines: [
+        [
+          [o.k.name, C.text],
+          [`  ${t('helper.off')}`, C.dim],
+        ],
+        [[`  ${offerTask(o)}`, C.dim]],
+      ],
+      keys: make,
+      run: () => offered(o, m, a),
+    })),
     ...away,
   ]
 }
+// A kit's helper that is off: its instruction, and the one act.
+function offered(o: Offer, m: HelperModel, a: HelperActions) {
+  const f = offerForm(o, m.slot())
+  a.setPop((p) => ({
+    ...{ k: 'choose', text: offerLine(o), card: o.k.name, at: a.clock() },
+    ...{ note: t('tui.helper.new'), doc: o.k.prompt, up: p ?? undefined },
+    ...numbered([
+      {
+        label: t('tui.helper.enable'),
+        act: () => {
+          const make = async (name: string) => {
+            await a.put(o.host, whole(m, { ...f, name }))
+            a.setPop({ k: 'menu', kind: 'helpers', host: o.host, helper: f.id, title: name.trim(), q: '', idx: 0 })
+          }
+          if (!nameTaken(m.list.rows, f)) return make(f.name)
+          type(a, {
+            ...{ text: `${t('helper.enable')} ${t('helper.f.name')}`, q: f.name, stay: true },
+            ...{ note: t('helper.f.taken', { name: f.name }), to: make },
+          })
+        },
+      },
+    ]),
+  }))
+}
 
+// What an act did to r, and u: r as it was.
+const restore = (a: HelperActions, r: HelperRow, text: string, up: Pop | null | undefined) =>
+  a.setPop({
+    ...{ k: 'choose', text, at: a.clock(), up: up ?? undefined },
+    ...{ hint: `u ${t('notes.restore')}`, opts: { u: () => a.put(r.host, r.x) } },
+  })
 const numbered = (xs: readonly { label: string; act: () => unknown }[]) => ({
   hint: xs.map((x, i) => `${i + 1} ${x.label}`).join(' · '),
   opts: Object.fromEntries(xs.map((x, i) => [String(i + 1), x.act])),
@@ -93,7 +144,8 @@ const numbered = (xs: readonly { label: string; act: () => unknown }[]) => ({
 function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean): Item['keys'] {
   const all = projectsOf(r),
     projects = all.slice(0, 9), // a key each
-    up = m.list.hosts.includes(r.host)
+    up = m.list.hosts.includes(r.host),
+    next = renewed(r)
   if (!up) return {}
   return {
     ...(projects.length
@@ -111,6 +163,23 @@ function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean):
               })),
       }),
     ...(shown && { e: () => change(r, m, a) }),
+    ...(shown
+      && next && {
+        k: () =>
+          a.setPop((p) => ({
+            ...{ k: 'choose', text: t('helper.newText'), card: r.x.name, note: '', at: a.clock() },
+            // the doc is markdown: as plain lines, a + is a list's mark
+            doc: ['````diff', ...lineDiff(r.x.prompt, next.prompt).map((y) => `${y.op} ${y.line}`), '````'].join('\n'),
+            ...numbered([
+              {
+                label: t('helper.take'),
+                act: () =>
+                  a.put(r.host, takeNew(r.x, next)).then(() => restore(a, r, t('helper.taken', { name: r.x.name }), p)),
+              },
+            ]),
+            up: p ?? undefined,
+          })),
+      }),
     d: () =>
       a.setPop((p) => ({
         k: 'choose',
@@ -118,14 +187,9 @@ function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean):
         at: a.clock(),
         opts: {
           y: () =>
-            a.remove(r.host, r.x.id).then(() =>
-              a.setPop({
-                ...{ k: 'choose', text: t('helper.removed', { name: r.x.name }), at: a.clock() },
-                hint: `u ${t('notes.restore')}`,
-                opts: { u: () => a.put(r.host, r.x) },
-                up: (shown ? p?.up : p) ?? undefined,
-              }),
-            ),
+            a
+              .remove(r.host, r.x.id)
+              .then(() => restore(a, r, t('helper.removed', { name: r.x.name }), shown ? p?.up : p)),
         },
         up: p ?? undefined,
       })),
@@ -212,6 +276,7 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
   const out: Item[] = [
     ...text(helperLine(r), C.dim),
     ...(x.projects?.length === 0 ? text(t('helper.nowhere'), C.warn) : spent(r) ? text(spentText(r), C.warn) : []),
+    ...(renewed(r) ? text(`${t('helper.kitChanged')} ${t('helper.kitFormer')} ${t('tui.helper.kitKey')}`, C.warn) : []),
     heading(t('helper.what')),
     ...text(x.prompt),
     ...(asks(x).length

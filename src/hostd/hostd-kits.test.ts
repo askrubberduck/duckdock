@@ -18,8 +18,9 @@ import { fake } from '../adapters/fake.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import { createMockClient } from '../client/mock.ts'
 import type { Call } from '../client/move.ts'
+import { asHelperId } from '../ids.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
-import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
+import type { AdapterStart, HostOp, KitTool, Result, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { cleanup, client, repo, sha256, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -97,7 +98,16 @@ async function rig() {
 
 test('kit.apply places a kit for its agents; a new version removes what left it and leaves an edited file', async () => {
   const { c, claude, oc, send, starts } = await rig()
-  const v1 = await send(kit({ ...SKILL, 'agents/rev.md': 'r1', 'commands/go.md': 'g1', 'instructions.md': 'Be dry.' }))
+  const design = (text: string) => ({ 'helpers/design.md': `---\nname: Design\nmodel: opus\n---\n${text}\n` })
+  const v1 = await send(
+    kit({
+      ...SKILL,
+      ...design('Check it.'),
+      'agents/rev.md': 'r1',
+      'commands/go.md': 'g1',
+      'instructions.md': 'Be dry.',
+    }),
+  )
   expect(v1.conflicts).toEqual([])
   expect(v1.skipped).toEqual(['codex'])
   expect(readFileSync(join(claude, 'skills/x/SKILL.md'), 'utf8')).toContain('hi')
@@ -112,8 +122,27 @@ test('kit.apply places a kit for its agents; a new version removes what left it 
   await waitStatus(c, chat.id, 'idle')
   expect(starts.at(-1)!.instructions).toContain('Be dry.')
 
+  // Its helper waits for the human, and a new version does not change the one that they enabled.
+  const helpers = () => c.call<Result<'helper.list'>>('helper.list')
+  const offer = (await helpers()).kits[0]!,
+    { kit: from, file, name, prompt, sha } = offer
+  expect(offer).toMatchObject({ kit: 'vk-base', file: 'design', name: 'Design', prompt: 'Check it.' })
+  expect((await helpers()).helpers).toEqual([])
+  const own = {
+    id: asHelperId(crypto.randomUUID()),
+    name,
+    prompt,
+    agent: 'claude' as const,
+    permission: 'ask' as const,
+  }
+  await c.call('helper.put', { helper: { ...own, from: { kit: from, file, sha } } })
+
   writeFileSync(join(claude, 'commands/go.md'), 'mine')
-  const v2 = await send(kit({ ...SKILL, 'agents/rev.md': 'r2' }))
+  const v2 = await send(kit({ ...SKILL, ...design('Do all.'), 'agents/rev.md': 'r2' }))
+  const then = await helpers()
+  expect(then.helpers[0]!.prompt).toBe('Check it.')
+  expect(then.kits[0]!.prompt).toBe('Do all.')
+  expect(then.kits[0]!.sha).not.toBe(then.helpers[0]!.from!.sha)
   expect(existsSync(join(oc, 'commands/go.md'))).toBe(false) // left the kit, unchanged: gone
   expect(readFileSync(join(claude, 'commands/go.md'), 'utf8')).toBe('mine') // edited: kept
   expect(readFileSync(join(claude, 'agents/rev.md'), 'utf8')).toBe('r2')
