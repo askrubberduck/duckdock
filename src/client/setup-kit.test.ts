@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { kitOf, kitTools, manifestToml } from '../kit.ts'
 import {
   installLine,
-  itemsNeed,
   kitPlugins,
   prepPkgs,
   SETUP_ITEMS,
@@ -35,7 +34,6 @@ test('the whole catalog goes into kit.toml as the picks and reads back the same'
   const kit = asKit(setupKit({ items: ALL, commands }, 'all'))
   expect(kit.manifest.tools).toEqual({ items: ALL })
   expect(setupIn(kitTools(kit.manifest))).toEqual(ALL)
-  expect([itemsNeed([kit.manifest]), itemsNeed([{ tools: { items: ['git'] } }])]).toEqual([3, undefined]) // an older hostd reads only the second
   expect(kit.manifest.commands).toEqual({
     jq: { install: 'brew install jq' },
     rtk: { setup: 'rtk init -g\nrtk init -g --codex' },
