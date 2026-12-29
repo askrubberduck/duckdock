@@ -114,6 +114,10 @@ You can run the service in your own Cloudflare account. Then the limits are your
    bunx wrangler secret put ANALYTICS_TOKEN   # the token from step 2
    ```
 
+   To give the relay a name of your own, publish it with `bunx wrangler deploy --domain relay.example.com`. The domain
+   must be in the same Cloudflare account. Cloudflare makes the DNS record and the certificate. Use the same command
+   for each later update.
+
 4. Put the address that `deploy` prints into **Own relay** in Settings › Remote access, under Connection.
 5. Connect each paired device one time over LAN or VPN, so that it learns the address. A new device gets it from the QR
    code.
