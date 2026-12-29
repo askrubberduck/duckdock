@@ -13,7 +13,6 @@ import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
-import { setLinks } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
 
@@ -74,8 +73,9 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
       bots: null,
+      foremen: null,
       accounts: { on: false, open() {} },
-      factory: { on: false, n: { needs: 0 }, open() {} },
+      factory: { on: false, open() {} },
       ...more,
     } as Record<string, unknown>,
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },
@@ -213,16 +213,12 @@ test('the rail keeps one Automations row, whatever their number: how many need t
   expect(needs[0]).toContain('<span class="badge-need">2</span>')
 })
 
-test('DD-165: the Factory row shows its Needs you count, the Factory screen open or closed', () => {
-  setLinks({ labs: ['factory'] })
-  const row = (on: boolean, needs: number) =>
-    render(h, { factory: { on, n: { needs, gate: 3 }, open() {} } })
+test('DD-165: what the factory asks the human shows on its foreman’s row, first of the bots; the host too when there are two', () => {
+  const row = (needs: number, hosts = ['local']) =>
+    render(h, { foremen: { rows: hosts.map((host) => ({ host, projects: [], needs, own: needs })), on: null } })
       .split('class="nav-it')
-      .find((b) => b.includes(`>${t('factory.title')}</span>`))!
-  expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge-need">2</span>'))).toEqual([
-    true,
-    true,
-  ])
-  expect(row(true, 0)).not.toContain('badge')
-  setLinks({ labs: [] })
+      .find((b) => b.includes(`>${t('foreman.name')}</span>`))!
+  expect(row(2)).toContain('<span class="badge-need">2</span>')
+  expect(row(0)).not.toContain('badge')
+  expect([row(2), row(2, ['local', 'server-1'])].map((b) => b.includes('>local<'))).toEqual([false, true])
 })

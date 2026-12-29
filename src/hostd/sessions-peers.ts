@@ -3,9 +3,11 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, sep } from 'node:path'
 
 import { type AgentTraits, planning, traitsOf, isAgent } from '../agents.ts'
+import { asSessionId } from '../ids.ts'
 import { FRONT } from '../kit.ts'
 import {
   AGENTS,
+  callsBots,
   canSubchat,
   HostError,
   REPLY,
@@ -17,6 +19,7 @@ import {
   type AgentConfig,
   type AgentKind,
   type ChildNews,
+  type AgentEvent,
   type SpawnBounds,
   type Workspace,
   type Params,
@@ -35,7 +38,7 @@ import {
 import type { BoxChoice } from '../settings-schema.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
 import { git } from './git.ts'
-import { handoffText } from './handoff.ts'
+import { handoffText, transcript } from './handoff.ts'
 import { framed, type Why } from './sessions-frame.ts'
 import { createSubagents } from './sessions-subagents.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
@@ -47,6 +50,8 @@ const BG_GRACE_MS = 3000
 const PRIVATE_TURN = "(a turn in a private channel of the feed: its text is its members' alone)"
 const LAB_OFF =
   'history, as and session_wait work only with built-in subagents not as-is (spawn.native): the human sets it'
+const FOREMAN = asSessionId('foreman') // as a reader: in no private channel
+const FOREMAN_READS = 12_000 // characters of a chat, its end first
 const OWN_AGENT_MAX = 20_000 // characters of an own agent's instructions (session.start as)
 const OWN_AGENT_FILE = 256 << 10 // bytes of its file, read whole
 
@@ -645,6 +650,34 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         throw e
       }
       return { id }
+    },
+    // factory.chat_ask in a chat of the human's: what the foreman reads of it, the call and the answer (events bot_call
+    // and bot_said, id: the question's in its talk).
+    foremanReads(id: SessionId, ask: string) {
+      const at = must(id),
+        secrets = mods().liveSecrets(id)
+      if (shelved(at)) throw new HostError('absent', `no session ${id}`)
+      if (!callsBots(at)) throw new HostError('refused', 'the foreman is called in a chat of yours')
+      const open = openTo(db.events(id, 0), FOREMAN)
+      return {
+        text: redact(ask, secrets),
+        said: transcript(settings.redactStored(open, secrets), FOREMAN_READS),
+      }
+    },
+    foremanCalled(id: SessionId, talk: number, text: string) {
+      mods().append(id, {
+        ...{ type: 'bot_call', id: `foreman:${talk}`, name: 'foreman' },
+        text,
+      })
+    },
+    foremanSaid(
+      id: SessionId,
+      talk: number,
+      x: Pick<Extract<AgentEvent, { type: 'bot_said' }>, 'text' | 'failed' | 'did'>,
+    ) {
+      if (!db.has(id)) return
+      mods().append(id, { type: 'bot_said', id: `foreman:${talk}`, name: 'foreman', ...x })
+      broadcast('session', must(id))
     },
     caller, // factory.verdict's
     chatCaller, // factory.submit's

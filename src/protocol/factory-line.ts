@@ -168,7 +168,8 @@ export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 // days (the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
 // merge order (mergeQueueOf). signoff: the release candidate's sha waiting for the
 // human's factory.release_signoff (R5). releases: with a [factory.release] rule. failedAt: when its last failure
-// got its cause: factory.causes changed then, which no item shows.
+// got its cause: factory.causes changed then, which no item shows. foreman: with a config, whether its foreman has a
+// model (factory.chat).
 export interface LineProject {
   config?: FactorySettings
   settingsError?: string
@@ -177,6 +178,7 @@ export interface LineProject {
   week: number
   mergeQueue: string[]
   signoff?: string
+  foreman?: boolean
   releases?: FactoryReleases
   failedAt?: number
 }

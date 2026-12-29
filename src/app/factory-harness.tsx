@@ -6,7 +6,8 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { ProjectId } from '../protocol.ts'
-import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
+import { Factory, type Enqueue, type FactoryView } from './factory.tsx'
+import { ForemanPage } from './foreman-page.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -33,7 +34,8 @@ export async function mount(
     openChat?: (h: string, s: { id: string }) => void
     openProject?: (h: string, id: ProjectId) => void
     openTicket?: (key: string) => void
-    onCounts?: (n: FactoryCounts) => void
+    boss?: string
+    toForeman?: (host: string, k: string) => void
     extra?: (v: V) => ReactNode
   } = {},
 ) {
@@ -57,7 +59,9 @@ export async function mount(
     v.el = Factory({
       client,
       fv,
+      boss: o.boss,
       go: setFv,
+      toForeman: o.toForeman ?? (() => {}),
       pre: o.pre,
       item: o.item,
       close() {},
@@ -65,10 +69,15 @@ export async function mount(
       openTicket: o.openTicket,
       setUp: o.setUp ?? (() => {}),
       openProject: o.openProject ?? (() => {}),
-      onCounts: o.onCounts,
     })
     if (o.extra) v.extra = o.extra(v)
-    return <text>factory</text>
+    const page = o.boss && all(v.el).find((e) => e.type === ForemanPage)
+    return page ? <Page p={page.props} /> : <text>factory</text>
+  }
+  // The foreman's page under the Factory, its hooks run: its tree is the one read and pressed.
+  function Page({ p }: { p: Parameters<typeof ForemanPage>[0] }) {
+    v.el = ForemanPage(p)
+    return <text>foreman</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
   // Until the page has its answers: an act's list comes after the act, and a slow machine takes longer than one frame. A

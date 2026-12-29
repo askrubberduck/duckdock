@@ -34,7 +34,7 @@ test('the foreman in a messenger: the approvals switch holds words and buttons; 
     approve: () => approve,
     line: {
       projects: () => [shop],
-      chat: () => ({ lines, off: false, spent: false, maxUsd: 5 }),
+      chat: () => ({ lines, off: false, spent: false, usd: 0, maxUsd: 5 }),
       ask({ text }, { calm }) {
         if (busy) throw new HostError('busy', 'still answers')
         asked.push({ text, calm })
@@ -48,7 +48,7 @@ test('the foreman in a messenger: the approvals switch holds words and buttons; 
             did: null,
             order: null,
           },
-          acts: [{ do: 'first', key: 'ENG-1', title: 'Log [in](https://x) *now*' }],
+          acts: [{ do: 'first', project: shop.id, key: 'ENG-1', title: 'Log [in](https://x) *now*' }],
         })
         return { id: lines.length }
       },
@@ -73,7 +73,7 @@ test('the foreman in a messenger: the approvals switch holds words and buttons; 
   expect(out.get(key)!.text).toBe('**Put “Log in(https://x) now” first?**')
   await press(key, 'yes')
   await press(key, 'yes')
-  expect(acted).toEqual([{ project: shop.id, id: 1, do: 'first', key: 'ENG-1' }])
+  expect(acted).toEqual([{ id: 1, do: 'first', project: shop.id, key: 'ENG-1' }])
   expect(out.get(key)).toMatchObject({ note: 'Foreman · shop\nYou: Yes, first, 14:02' })
 
   say('m2', 'what else?')

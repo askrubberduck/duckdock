@@ -18,6 +18,7 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
+import { foremanModel } from './factory-policy-foreman.ts'
 import { OVER } from './factory-policy-line.ts'
 import { nextTag } from './factory-policy-release.ts'
 import { byKind, routeFrom } from './factory-policy-router.ts'
@@ -42,12 +43,14 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
     }
   }
   // Each project's facts that factory.counts reads too (CountedProject); signoff: the release candidate waiting for the human's (R5).
-  const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'signoff'> => {
+  const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'signoff' | 'foreman'> => {
     const settingsError = settingsErrorOf(id),
+      c = config(id),
       signoff = mods().signoffOf(id)
     return {
       ...(settingsError !== undefined && { settingsError }),
       ...(signoff && { signoff }),
+      ...(c && { foreman: !!foremanModel(c.foreman) }),
     }
   }
   const byProject = <T>(f: (id: ProjectId) => T): Record<ProjectId, T> =>

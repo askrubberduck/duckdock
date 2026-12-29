@@ -74,14 +74,13 @@ the level you see how often you agreed with its advice in 30 days. These kinds c
 - A merge, a release, work accepted over a review, a changed criterion, a removed task and the foreman's rights stay
   yours. You can let the line merge and release by a rule of its own.
 - The week's limit holds for all kinds. A kind that did not help two times in a row rests for a week.
-- **Done without you**, under the questions, shows each act for a week: what the foreman did, by which rule, and how to
-  take it back. An answer has no way back: you send the builder another one.
+- The foreman's page shows each act for a week: what the foreman did, by which rule, and how to take it back. An answer has no way back: you send the builder another one.
 
 If the foreman lacks a fact that only you know, it asks you one question. It remembers your answer for the project and
 does not ask again. After a day with no answer it reminds your phone once.
 
 When you add your own words to a choice, the foreman decides if they matter for other tasks too. If they do, it keeps
-them as your decision and shows them under the questions for a day. **Forget** there takes them out of its memory.
+them as your decision and shows them over its questions for a day. **Forget** there takes them out of its memory.
 
 Your bots can advise the foreman, once you turn **Bots** on in Labs. In a bot you pick the kinds of decision that it has an opinion on. The foreman
 asks at most three bots about one decision, once, before its own advice. The card shows who thinks what, and says when
@@ -103,16 +102,19 @@ The foreman also proposes by itself, three times a day at most:
 Nothing changes before your yes. A new proposal needs new messages or stops: those of an earlier one do
 not count again. `foreman.model = false` stops all of it.
 
-The foreman can bring its questions to your messenger. Turn on **The foreman's questions** on the page of the bot
-that has the messenger. You answer with a button or in your own words.
+The foreman can bring its questions to your messenger. Open **About** on its page and turn on **Write to me
+in …**. A bot must have the messenger, with the approvals from it on. You answer with a button or in your own words.
 
-You can talk with the foreman about the whole line, under its questions. It sees the tasks, the queue, what landed, the
-money and its own notes. It has no tools, so it answers from these alone.
+The foreman has a page of its own, first in the group **Bots** of the sidebar. In the TUI it is the first row of `/bots`.
+One foreman leads all the projects of a host. Its questions, its tasks and your talk with it are there. It sees the tasks, the queue,
+what landed, the money and its own notes. It has no tools, so it answers from these alone.
+
+In a chat, write `@` and the foreman's name to ask it there. It reads the end of that chat too.
 
 - An answer can have buttons: open a task that waits for you, or put a queued task first.
 - If you tell it to put a task first, duckdock does so at once. Words with a question mark get a button instead.
 - If you give it a standing order, it asks before it remembers the order.
-- The talk shows for a day. duckdock keeps the last 100 questions of a project.
+- duckdock keeps the last 100 questions of a host.
 
 ## Check the line first
 

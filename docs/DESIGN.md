@@ -903,19 +903,15 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 
 ### 7.6 Factory
 
-The factory has five views: Foreman, Floor, Board, Causes and Line.
+The factory has four views: Floor, Board, Causes and Line. The foreman has its own page (7.16).
 
-- **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
-  option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
 - **Opinions** (`factory-views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
   they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
   `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
   names the bot and the option that it would take. An opinion that did not come says so. If they pick the same option
   and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
   agreement.
-- **Talk about the line** (`.fac-talk`): under the feed, the human's words and the foreman's answer behind a 2px
-  `--border-strong` rule. Its steps are `.btn.sm`. An order to remember is a card with two options. The field
-  (`.fac-say`) sticks to the foot of the feed. With several projects it starts with their `Chip`.
 - **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
   cause: a `--border-strong` fill. Passed: a `--border-strong` edge. After a change landed, a second row starts.
 - **Causes** (`.fac-causes`): the causes that two tasks or more failed for, a row each, in a 760px column. A row has the
@@ -1040,16 +1036,16 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   instructions and the decisions show, the facts and the removed notes are folded. A note is its text, then one muted
   line with who left it, when, and until when it holds. That line's menu has Edit, Open chat and Remove, with no question:
   a toast restores the note. The form (`.mem-form`) opens in the note's place. A paired device only reads the notes.
-- The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
-- Just kept (`JustKept`), under the questions for a day, three at most: a card with the task and how it stands, the
+- The foreman's notes are the same panel, in a dialog from its About.
+- Just kept (`JustKept`), over the foreman's questions for a day, three at most: a card with the task and how it stands, the
   human's words, and Forget.
-- Done without you (`.fac-did`), under Just kept, folded: a row for each act of the foreman in 7 days. A row says what it
+- Done without you (`.fac-did`), a folded row in the foreman's conversation at its time: each act of 7 days. A row says what it
   did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
 - What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
   time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
 - The foreman's levels (`settings-foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
-- The foreman's proposal is a card of the feed (`factory-offer.tsx`): the question, one line why, two options, own words,
+- The foreman's proposal is a question on its page (`factory-offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
@@ -1102,12 +1098,12 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   panel has Compare (a line diff) and Take the new one. On a paired device you
   can answer the tasks, Stop, and Start the talk anew. It changes nothing else.
 - Remove asks. The toast after it brings the bot back with its memory.
-- `@` in a chat lists the bots first, then the chats and the files. A message with a bot's name goes to that bot. Its
+- `@` in a chat lists the bots and the foreman first, then the chats and the files. A message with a bot's name goes to that bot. Its
   answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.
 - An automation in a bot's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
 - Messengers (`bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
   the switch "Write to me in …" of this bot, and a fold (`.bot-mail`) with the health, the account, the switches
-  "Approvals from the messenger" and, with the factory on, "The foreman's questions", and Disconnect. What it lacks is a
+  "Approvals from the messenger", and Disconnect. What it lacks is a
   `.au-notice.warn` with Continue or New token, and opens the fold.
 - Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its tokens, your account. A step that is
   done has a check, and a later one is muted. The code is in `--t-lg` mono. The dialog that takes new tokens has only
@@ -1123,6 +1119,23 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   click or `/subs` opens it. The question or approval of the first task that waits takes the composer's place, under the task's
   name. `^o` is About, with the card of a change at its top. The projects, the model and the messengers change only in
   the app.
+
+### 7.16 Foreman
+
+- The foreman of a host is one for all its projects. Its row is the first in the group Bots (`BotRows`), with the count
+  of what waits for the human. If several hosts have a factory line, each has a row with its host's name. The row shows
+  with the factory on, the bots off too.
+- The page (`foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
+  that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
+- With several projects, each row and card names its project.
+- What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
+  another. Open the task shows the whole ticket card.
+- An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
+- About (`foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
+  dollars today, and the switch "Write to me in …" of a connected messenger.
+- `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a bot.
+- TUI: the first row of `/bots`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
+  talk. The levels, the notes and the messenger change only in the app.
 
 ## 8. Status language
 

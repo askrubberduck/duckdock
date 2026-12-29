@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// What the foreman did without the human (ForemanDid), folded in its feed: by which setting, and the way back.
+// What the foreman did without the human (ForemanDid), folded in its conversation: by which setting, and the way back.
 import { useState } from 'react'
 
 import type { ScreenProject } from '../client/factory-screen.ts'
@@ -8,11 +8,10 @@ import { t } from '../i18n/index.ts'
 import type { ForemanDid } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { OwnWords } from './factory-foreman.tsx'
-import { Chev } from './ui/icons.tsx'
 
 type DidRow = { p: Pick<ScreenProject, 'host' | 'id' | 'name'>; d: ForemanDid; pc?: string }
 
-function DidCard({
+export function DidCard({
   client,
   x: { p, d, pc },
   changed,
@@ -100,39 +99,3 @@ function DidCard({
     </article>
   )
 }
-
-export const DidWithout = ({
-  client,
-  rows,
-  setUp,
-  changed,
-}: {
-  client: WsClient
-  rows: DidRow[]
-  setUp: (p: DidRow['p']) => void // the project of the latest act
-  changed: (host: string) => void
-}) =>
-  rows.length > 0 && (
-    <details className="fac-did">
-      <summary className="spread">
-        <span>
-          <Chev />
-          {t('foreman.did.title', { n: rows.length })}
-        </span>
-        <button
-          className="link"
-          onClick={(e) => (e.preventDefault(), setUp(rows[0]!.p))}
-        >
-          {t('foreman.did.set')}
-        </button>
-      </summary>
-      {rows.map((x) => (
-        <DidCard
-          key={`${x.p.host}/${x.d.id}`}
-          client={client}
-          x={x}
-          changed={changed}
-        />
-      ))}
-    </details>
-  )

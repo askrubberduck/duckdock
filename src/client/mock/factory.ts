@@ -49,6 +49,8 @@ import {
   needOf,
   titleOf,
   foremanKind,
+  callsBots,
+  shelved,
   placeOf,
   atGate,
   notStarted,
@@ -117,7 +119,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fDecisions: FactoryDecision[] = [],
     fCauses: FactoryCause[] = [],
     fOffers: FactoryOffer[] = [],
-    fChat = new Map<ProjectId, FactoryLineTalk[]>(),
+    fChat = new Map<string, FactoryLineTalk[]>(), // by host
     fDid: ForemanDid[] = [], // what the foreman did without the human
     fTaken: FactoryOffer[] = [], // the rules that the human took
     fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
@@ -170,6 +172,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
     fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
   }
+  // those whose foreman answers
+  const linesOf = (host: string) =>
+    H(host)
+      .projects.map((x) => x.id)
+      .filter((project) => {
+        const { factory } = cx.call(host, 'settings.get', { project }).effective
+        return !!factory && factory.foreman?.model !== false
+      })
   const queueIn = (project: string) =>
     queueOf(
       fItems.filter((x) => x.project === project),
@@ -514,7 +524,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             return [
               id,
               {
-                ...(e.factory && { config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks) }),
+                ...(e.factory && {
+                  config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks),
+                  foreman: e.factory.foreman?.model !== false,
+                }),
                 ...(halted && { halted }),
                 // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
                 held: its.filter((i) => (takesWip(placeOf(i)) || i.hold) && holds(i, new Set())).length,
@@ -1053,17 +1066,25 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
       return { key }
     },
-    'factory.chat': (_, p) => ({ lines: fChat.get(p.project) ?? [], off: false, spent: false, maxUsd: FOREMAN_USD }),
+    'factory.chat': (host) => {
+      const n = linesOf(host).length
+      return { lines: fChat.get(host) ?? [], off: !n, spent: false, usd: 0.9, maxUsd: n * FOREMAN_USD }
+    },
     // hostd's model answers from the line; the demo counts it, and offers the last of the queue
-    'factory.chat_ask': (_, p) => {
+    'factory.chat_ask': (host, p) => {
       const text = p.text.trim(),
-        queue = queueIn(p.project),
-        waits = fItems.find((i) => i.project === p.project && needOf(shown(i))),
+        at = p.session && mods().find(host, p.session).s,
+        ids = linesOf(host),
+        queue = ids.flatMap(queueIn),
+        waits = fItems.find((i) => ids.includes(i.project) && needOf(shown(i))),
         last = queue.length > 1 ? queue.at(-1) : undefined,
-        lines = (fChat.get(p.project) ?? []).filter((x) => x.id !== p.again),
+        lines = (fChat.get(host) ?? []).filter((x) => x.id !== p.again),
         name = (i: LineItem) => titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''), // no codes, as hostd's
         id = Math.max(0, ...[...fChat.values()].flat().map((x) => x.id)) + 1
       if (!text) throw new Error('say something to the foreman')
+      if (at && shelved(at)) throw new HostError('absent', `no session ${at.id}`)
+      if (at && !callsBots(at)) throw new HostError('refused', 'the foreman is called in a chat of yours')
+      if (at ? !ids.includes(at.workspace.projectId) : !ids.length) throw new Error('the foreman is off')
       const x: FactoryLineTalk = {
         id,
         ts: Date.now(),
@@ -1071,33 +1092,41 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         say: `${queue.length} tasks wait in the queue.${waits ? ` "${name(waits)}" waits for you.` : ''}`,
         state: 'ready',
         acts: [
-          ...(waits ? [{ do: 'open' as const, key: waits.key, title: name(waits) }] : []),
-          ...(last ? [{ do: 'first' as const, key: last.key, title: name(last) }] : []),
+          ...(waits ? [{ do: 'open' as const, project: waits.project, key: waits.key, title: name(waits) }] : []),
+          ...(last ? [{ do: 'first' as const, project: last.project, key: last.key, title: name(last) }] : []),
         ],
         did: null,
-        order: /remember|запомни/i.test(text) ? { text, state: 'open' } : null,
+        order: /remember|запомни/i.test(text)
+          ? { ...(ids.length === 1 && { project: ids[0]! }), text, state: 'open' }
+          : null,
       }
-      fChat.set(p.project, [...lines, x])
+      fChat.set(host, [...lines, x])
+      if (at) {
+        const by = { id: `foreman:${id}`, name: 'foreman' }
+        mods().push(host, at.id, { type: 'bot_call', ...by, text })
+        mods().push(host, at.id, { type: 'bot_said', ...by, text: x.say })
+      }
       return { id }
     },
     'factory.chat_do': (host, p) => {
-      const x = fChat.get(p.project)?.find((y) => y.id === p.id)
+      const x = fChat.get(host)?.find((y) => y.id === p.id)
       if (p.do === 'first') {
-        const a = x?.acts.find((y) => y.do === 'first' && y.key === p.key),
-          queue = queueIn(p.project),
+        const a = x?.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key),
+          queue = a ? queueIn(a.project) : [],
           ranks = a && queue.some((y) => y.key === a.key) && rerank(queue, a.key, queue[0]!.key)
         if (!x || !a || !ranks) throw new HostError('stale', 'this step is done or has changed')
-        putRanks(p.project, ranks)
+        putRanks(a.project, ranks)
         x.acts = x.acts.filter((y) => y !== a)
-        x.did = { key: a.key, title: a.title, done: true }
+        x.did = { project: a.project, key: a.key, title: a.title, done: true }
         return {}
       }
       if (x?.order?.state !== 'open') throw new HostError('stale', 'this is answered or has changed')
       if (p.do === 'keep')
-        cx.call(host, 'notes.put', {
-          owner: { kind: 'foreman', id: p.project },
-          note: { kind: 'order', text: x.order.text },
-        })
+        for (const id of x.order.project ? [x.order.project] : linesOf(host))
+          cx.call(host, 'notes.put', {
+            owner: { kind: 'foreman', id },
+            note: { kind: 'order', text: x.order.text },
+          })
       x.order = { ...x.order, state: p.do === 'keep' ? 'kept' : 'left' }
       return {}
     },

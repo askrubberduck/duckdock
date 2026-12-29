@@ -20,6 +20,7 @@ import {
   projectId,
   result,
   rid,
+  sessionId,
   ticketKey,
   token,
 } from './params-base-schema.ts'
@@ -161,7 +162,10 @@ export const FACTORY_PARAMS = {
     do: oneOf(['take', 'decline', 'ask', 'undo']),
     text: str.optional(),
   }),
-  'factory.chat': P(project),
-  'factory.chat_ask': P({ ...rid, ...project, text: chars(1, 4000), again: num.optional() }),
-  'factory.chat_do': P({ ...project, id: num, do: oneOf(['first', 'keep', 'leave']), key: str.optional() }),
+  'factory.chat': P({}),
+  'factory.chat_ask': P({ ...rid, text: chars(1, 4000), again: num.optional(), session: sessionId.optional() }),
+  'factory.chat_do': P({
+    ...{ id: num, do: oneOf(['first', 'keep', 'leave']) },
+    ...{ project: projectId.optional(), key: str.optional() },
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>

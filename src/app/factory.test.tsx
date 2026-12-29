@@ -6,6 +6,7 @@ import { readFactory } from '../client/factory-reads.ts'
 import { foremanOf } from '../client/foreman.ts'
 import { bindHosts } from '../client/host-domain.ts'
 import { factoryItem, lineProject, stand } from '../client/lane-fixture.ts'
+import { needsYou } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../client/store.ts'
@@ -19,7 +20,6 @@ import { EnqueueForm } from './factory-enqueue.tsx'
 import { QuestionForm } from './factory-feed.tsx'
 import { ForemanCard } from './factory-foreman.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
-import type { FactoryCounts } from './factory.tsx'
 
 // the project switch: All (''), or a project by its id
 const pick = (
@@ -179,10 +179,8 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
     (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, k, p)
   )
   const client = { tickets: mockTickets(), call } as never
-  const counts: FactoryCounts[] = []
   const opened: string[] = []
   const m = await mount(client, {
-    onCounts: (n) => counts.push(n),
     openTicket: (k) => opened.push(k),
     extra: () => [
       EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
@@ -217,14 +215,16 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'Dependency changes that the task does not need',
       ]),
     )
-    expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 4, first: { host: 'local', id: 'p1' } })
+    // the sidebar's: every host's own
+    const counts = async () => {
+      const all = state.hosts.map(async (h) => needsYou(await mock.call(h.name, 'factory.counts', {}), h.sessions))
+      return (await Promise.all(all)).reduce((x, y) => x + y)
+    }
+    expect(await counts()).toBe(yous.length)
     const gone = async (...ks: string[]) => {
       const now = await m.you()
       expect(now.toSorted()).toEqual(yous.filter((k) => !ks.includes(k)).toSorted())
-      // the count the page sends, once its effect ran on the list read again
-      for (let end = performance.now() + 2000; counts.at(-1)!.needs !== now.length && performance.now() < end;)
-        await m.settle()
-      expect(counts.at(-1)!.needs).toBe(now.length)
+      expect(await counts()).toBe(now.length)
       yous = now
     }
     // a waiting item (a failed review): its Limits; the foreman's advice as the one main button, its draft sent
@@ -456,7 +456,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(await rules()).toBeUndefined()
       await press(1, 'Yes, always')
       expect(await rules()).toHaveLength(1)
-      await m.view('feed')
       const back = all(m.find((e) => e.props['data-taken'] === 1)).find((e) => e.type === 'button')!
       await act(async () => back.props.onClick())
       await m.settle()
@@ -928,10 +927,8 @@ test("the strip's button answers what it shows: a project's step after the PR si
       offers: [],
     }
   }) as never
-  const counts: FactoryCounts[] = []
-  const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
+  const m = await mount({ tickets: mockTickets(), call } as never)
   expect(await m.you()).toEqual(['DD-1'])
-  expect(counts.at(-1)!.needs).toBe(1)
   const entries = all(m.v.el).filter((e) => !!e.props['data-you']),
     button = (e: ReactElement<any>) => all(e).find((x) => x.type === 'button' && /btn accent/.test(x.props.className))!
   const step = entries.find((e) => e.props['data-you'] === 'DD-1')!
@@ -944,7 +941,7 @@ test("the strip's button answers what it shows: a project's step after the PR si
   m.done()
 })
 
-test("the foreman's feed: one card open with its form, kept as another comes; the ticket card takes the form; the next once answered", async () => {
+test("the foreman's page: one question open with its form, kept as another comes; the ticket card takes the form; the next once answered", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const p1 = asProjectId('p1'),
@@ -986,7 +983,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
       offers: [],
     }
   }) as never
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'feed' })
+  const m = await mount({ tickets: mockTickets(), call } as never, { boss: 'local' })
   const again = async () => {
     await act(async () => void (await readFactory(call, 'local')))
     await m.settle()
@@ -996,8 +993,8 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
       .filter((e) => e.type === LineQuestion)
       .map((e) => e.props.question)
   const card = (k: string) => m.find((e) => e.props['data-you'] === k)
-  const feed = html(m.find((e) => 'data-feed' in e.props))
-  expect(feed).toContain('Waiting for you · 2')
+  const feed = html(m.v.el)
+  expect(feed).toContain('Waits for you: 2')
   // tickets that hold the queue and nobody put on the line: one press queues them (DD-6 is on it by now)
   const off = m.find((e) => e.props['data-off'] === 'DD-20 DD-21')
   await act(
@@ -1067,7 +1064,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   await again()
   sent.length = 0
   expect(html(card('DD-4'))).toMatch(
-    /<h3>May the login lose the page\?<.*Yes, accept it.*You accept the work over the review.*No, keep it.*Keep the page\./,
+    /<b>May the login lose the page\?<.*Yes, accept it.*You accept the work over the review.*No, keep it.*Keep the page\./,
   )
   const { plain, send } = all(card('DD-4')).find((e) => e.type === QuestionForm)!.props
   await act(async () => send(plain.answers[1]))

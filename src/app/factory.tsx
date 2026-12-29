@@ -1,15 +1,15 @@
 /** @jsxImportSource react */
 // The Factory screen (overlay "factory", design-factory-floor §2–§5): every connected host's line (factory.list, polled
 // while open, again when hostd says it changed) as one screen. On top the board's cells (fmt.ts board: LINE, WORK,
-// YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views (the
-// foreman's feed first, factory-feed.tsx) and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
+// YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory-metrics.tsx; M too). Then
-// the YOU strip, on each view but the feed, whose cards say the same: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
+// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
 // merge's accept M5/M6, a project's release to sign off, a repeated cause), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
 // so in one toast at the bottom, 4 s.
+// boss: the same questions and forms as the foreman's page instead (foreman-page.tsx), of one host.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../client/factory-act.ts'
@@ -17,7 +17,6 @@ import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
-import { didsOf } from '../client/foreman-did.ts'
 import { foremanOf } from '../client/foreman.ts'
 import { heldBy } from '../client/held-by.ts'
 import {
@@ -64,10 +63,8 @@ import {
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { Causes } from './factory-cause.tsx'
-import { LineTalk } from './factory-chat.tsx'
-import { DidWithout } from './factory-did.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
-import { feedView, HeldForm, QuestionForm } from './factory-feed.tsx'
+import { HeldForm, QuestionForm } from './factory-feed.tsx'
 import {
   board as boardView,
   BOARD_UI,
@@ -87,10 +84,11 @@ import { formNeed, inboxOf } from './factory-needs.tsx'
 import { justTaken, type TakenRule } from './factory-offer.tsx'
 import { type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
+import { ForemanPage } from './foreman-page.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
-import { ForemanMemory, JustKept } from './notes.tsx'
+import { JustKept } from './notes.tsx'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
 
@@ -103,13 +101,9 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'feed' | 'floor' | 'board' | 'causes' | 'line'
-// What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
-export interface FactoryCounts {
-  needs: number
-  gate: number
-  first?: { host: string; id: string }
-}
+export type FactoryView = 'floor' | 'board' | 'causes' | 'line'
+// The host of an entry of the screen (host/project/…).
+const hostOf = (k: string) => k.split('/')[0]
 // A project's colour (its stripe), by its place on the screen.
 const pcOf = (n: number) => `var(--series-${(n % 8) + 1})`
 const TOAST_MS = 4000
@@ -132,28 +126,30 @@ export function Factory({
   client,
   pre,
   item,
-  fv = 'feed',
+  fv = 'floor',
+  boss,
   go,
+  toForeman,
   close,
   nav,
   openChat,
   openTicket,
   setUp,
   openProject,
-  onCounts,
 }: {
   client: WsClient
   pre?: Enqueue
-  item?: string // the card to open once its item is on the line: host/project/key
+  item?: string // the card to open once its item is on the line: host/project/key; boss: the question to open
   fv?: FactoryView
+  boss?: string // the foreman's page, of this host
   go: (fv: FactoryView) => void
+  toForeman: (host: string, k: string) => void // its page, open on that question
   close: () => void
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
   openTicket?: (id: string) => void // by its ticketId
   setUp: SetUp
   openProject: (host: string, id: ProjectId, sec?: string) => void // the project's settings page, on that section
-  onCounts?: (n: FactoryCounts) => void
 }) {
   const [err, setErr] = useState('')
   const [taken, setTaken] = useState<TakenRule[]>([]) // rules taken since the screen opened
@@ -174,9 +170,8 @@ export function Factory({
   const [escaping, setEscaping] = useState({ k: '', why: '' }) // a held run's escaped defect being told
   const [toast, setToast] = useState({ text: '', at: 0 })
   const [floorUi, setFloorUi] = useState({ all: false }) // the Floor's queue stack opened
-  const lining = fv === 'line',
-    feeding = fv === 'feed'
-  const [picked, setPicked] = useState('') // the feed's open card, kept as others come
+  const lining = !boss && fv === 'line'
+  const [picked, setPicked] = useState((boss && item) || '') // the foreman's open question, kept as others come
   const [boardUi, setBoardUi] = useState<BoardUi>(BOARD_UI) // the Board's folds, opened cells, phone column, drag
   const [more, setMore] = useState(false) // the open card's details
   const [tab, setTab] = useState<CardTab>('log') // the open card's tab
@@ -189,7 +184,7 @@ export function Factory({
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
-  const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const connected = () => state.hosts.filter((h) => h.connected && (!boss || h.name === boss)).map((h) => h.name)
   const up = connected()
   const lists: Lists = useFactoryLists(client, up)
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
@@ -586,7 +581,7 @@ export function Factory({
       const { p, i } = x,
         n = needOf(i),
         held = heldBy(x),
-        card = () => (held ? { label: t('factory.you.open'), act: () => (setPicked(x.k), go('feed')) } : answer(x.k))
+        card = () => (held ? { label: t('factory.you.open'), act: () => toForeman(p.host, x.k) } : answer(x.k))
       // the one click of what it waits for; a kind that needs words or a choice opens its card
       const btn =
         n
@@ -651,10 +646,10 @@ export function Factory({
 
   const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })
 
-  // the feed's open card: the picked one while it waits, else the first
-  const top = feeding ? (yous.find((y) => y.k === picked) ?? yous[0])?.k : undefined
+  // the foreman's open question: the picked one while it waits, else the first
+  const top = boss ? (yous.find((y) => y.k === picked) ?? yous[0])?.k : undefined
   useEffect(() => void (top && top !== picked && setPicked(top)), [top])
-  const front = open || (rel ? '' : top) // whose form shows: the drawer's, else the feed's
+  const front = open || (rel ? '' : top) // whose form shows: the drawer's, else the foreman's
   const feedForm = (k: string): ReactNode => {
     const x = byK.get(k),
       y = yous.find((y) => y.k === k)!,
@@ -720,19 +715,17 @@ export function Factory({
   }
 
   // The board's cells, the providers out, the broken settings, the counts: the screen's.
-  const { cells, outs, stopped, counts } = s,
+  const { cells, outs, stopped } = s,
     failed = s.failed.map(withPc)
   const broken = s.broken.map((b) => {
     const p = every.find((x) => x.host === b.host && x.id === b.id)
     return { ...b, pc: p && pc.get(p) }
   })
-  const first = counts.first,
-    firstK = first ? `${first.host}/${first.id}` : ''
   const none = s.none,
     unset = every.filter((p) => !p.config && p.items.some((i) => !isOffLine(placeOf(i))))
-  useEffect(() => void onCounts?.(counts), [counts.needs, counts.gate, firstK])
-  // ? the vocabulary; M the numbers; G the enqueue form; Y, F, B the views; ⌘↵ the open card's primary act; never while
-  // typing. The feed's card acts on a key from the page itself or from its own form, not from another control.
+  const asker = yous[0] ? hostOf(yous[0].k) : every[0]?.host
+  // ? the vocabulary; M the numbers; G the enqueue form; Y the foreman, F, B the views; ⌘↵ the open card's primary act; never while
+  // typing. The foreman's question acts on a key from the page itself or from its own form, not from another control.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -742,7 +735,7 @@ export function Factory({
         || (el?.closest && el.tagName !== 'BODY' && !el.closest('.factory, .ff-drawer'))
       )
         return
-      const aside = feeding && !open && !!el?.closest && el.tagName !== 'BODY' && !el.closest('[data-on]')
+      const aside = !!boss && !open && !!el?.closest && el.tagName !== 'BODY' && !el.closest('[data-on]')
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.repeat)
         return primary && !aside && (e.preventDefault(), void primary())
       if (e.key === 'Escape' && met) return (e.preventDefault(), setMet(false))
@@ -750,21 +743,23 @@ export function Factory({
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e),
-        cur = aside ? undefined : toks.find((x) => x.k === front) // the feed's open card shows the gate's keys too
-      if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
+        cur = aside ? undefined : toks.find((x) => x.k === front) // the foreman's open question shows the gate's keys too
+      if (!boss && (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash'))) setLegend((v) => !v)
       else if (
         cur
         && atGate(placeOf(cur.i))
-        && (open || !feeding || !foremanOf(cur.i)?.plain) // its verdicts are not on the feed's question
+        && (open || !boss || !foremanOf(cur.i)?.plain) // its verdicts are not on the foreman's question
         && k
         && !e.repeat
         && GATE_KEYS[k]
         && gateVerdicts(cur.i).includes(GATE_KEYS[k])
       )
         void verdict(cur, GATE_KEYS[k])
+      else if (boss) return
       else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
-      else if ((k === 'y' || k === 'f' || k === 'b') && !open) go(k === 'y' ? 'feed' : k === 'f' ? 'floor' : 'board')
+      else if (k === 'y' && !open && asker) toForeman(asker, yous[0]?.k ?? '')
+      else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
       else return
       e.preventDefault()
     }
@@ -804,7 +799,7 @@ export function Factory({
   useEffect(() => void (open && !cur && !entry && setOpen('')), [open, !!cur, !!entry])
   const [want, setWant] = useState(item)
   useEffect(
-    () => void (want && toks.some((x) => x.k === want) && (setOpen(want), setWant(undefined))),
+    () => void (!boss && want && toks.some((x) => x.k === want) && (setOpen(want), setWant(undefined))),
     [want, toks.length],
   )
   // one project's line: the one picked, else the first that is set up
@@ -812,6 +807,156 @@ export function Factory({
     line = useLineScreen(client, lineP, toks, lining)
   const relP = every.find((p) => `${p.host}/${p.id}` === rel)
   const metrics = useMetrics(client, [...new Set(projects.map((p) => p.host))], met)
+  const rules = taken
+    .filter((x) => projects.some((p) => p.host === x.host && p.id === x.offer.project))
+    .map((x) =>
+      justTaken(x, () => {
+        const undone = answerOffer(client.call, x.host, x.offer, { do: 'undo' })
+        void act(
+          x.host,
+          undone.then(() => setTaken((xs) => xs.filter((y) => y !== x))),
+        )
+      }),
+    )
+  const cards = (
+    <>
+      {cur
+        && ticketCard({
+          client,
+          p: cur.p,
+          i: cur.i,
+          f: cur.f,
+          form: formOf(cur),
+          acts: actsOf(cur, true),
+          chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
+          openChat: (s) => openChat(cur.p.host, s),
+          openTalk: openTicket && (() => openTicket(ticketIdOf(cur.p.host, cur.i.project, cur.i.key))),
+          close: () => setOpen(''),
+          more,
+          setMore,
+          tab,
+          setTab,
+        })}
+      {entry
+        && drawer(
+          entry.key,
+          () => setOpen(''),
+          `${entry.key} · ${entry.where}`,
+          entry.key,
+          <div
+            className="decision"
+            {...entry.attr}
+          >
+            <div>{entry.why}</div>
+            {entry.body()}
+          </div>,
+        )}
+    </>
+  )
+  const over = (
+    <>
+      {relP && (
+        <ReleaseInspect
+          p={relP}
+          acts={relP.signoff ? [signoff(relP)] : []}
+          close={() => setRel('')}
+        />
+      )}
+      {ctx && (
+        <Menu
+          anchor={ctx.at}
+          items={ctx.items}
+          close={() => setCtx(null)}
+        />
+      )}
+      {live && (
+        <ConfirmDialog
+          text={live.text}
+          label={live.label}
+          act={live.act}
+          close={asks.close}
+        />
+      )}
+    </>
+  )
+  if (boss)
+    return (
+      <section
+        ref={box}
+        className="work factory bot-page"
+        aria-label={t('foreman.name')}
+      >
+        <ForemanPage
+          client={client}
+          host={boss}
+          up={up.length > 0}
+          empty={none ? () => setUp(boss) : !lists[boss] ? 'reads' : undefined}
+          card={!!(open || rel)}
+          rev={lists[boss]}
+          nav={nav}
+          projects={projects}
+          toks={toks}
+          asks={yous.map((y) => {
+            const x = byK.get(y.k),
+              h = x && heldBy(x),
+              e = s.others.find((e) => e.k === y.k),
+              plain = !h && x && foremanOf(x.i)?.plain,
+              rel = s.signoffs.find((p) => `${p.host}/${p.id}/signoff` === y.k),
+              name = projects.length > 1 && (x?.p.name ?? e?.name ?? rel?.name)
+            return {
+              k: y.k,
+              key: y.key,
+              title: [x ? titleOf(x.i) : y.key, name].filter(Boolean).join(' · '),
+              q: h
+                ? h.question
+                : x
+                  ? plain
+                    ? plain.question
+                    : feedQuestion(x.i)
+                  : e
+                    ? otherQuestion(e)
+                    : signoffQuestion(y.key),
+              open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
+            }
+          })}
+          picked={open || rel ? undefined : top} // the drawer has the one form of the screen
+          pick={(k) => (setOpen(''), setRel(''), setPicked(k))}
+          form={feedForm}
+          open={setOpen}
+          queueAll={({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys))}
+          kept={[
+            ...rules,
+            ...projects.map((p) => (
+              <JustKept
+                key={`${p.host}/${p.id}`}
+                client={client}
+                p={p}
+                again={notesAt(p)}
+                task={(key) => {
+                  const x = toks.find((y) => y.p === p && y.i.key === key)
+                  return (
+                    x && {
+                      title: titleOf(x.i),
+                      word: placeWord(placeOf(x.i), x.i.steps),
+                      open: () => setOpen(x.k),
+                    }
+                  )
+                }}
+                changed={touched}
+              />
+            )),
+          ]}
+          aside={cards}
+          notesAt={notesAt}
+          err={err}
+          setUp={(p) => setUp(p.host, p.id)}
+          levels={(p) => openProject(p.host, p.id, 'deciders')}
+          changed={() => (touched(), reread(boss))}
+          openChat={openChat}
+        />
+        {over}
+      </section>
+    )
   return (
     <section
       ref={box}
@@ -841,7 +986,7 @@ export function Factory({
             className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
           >
-            {(['feed', 'floor', 'board', 'causes', 'line'] as const).map((v) => (
+            {(['floor', 'board', 'causes', 'line'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
@@ -916,9 +1061,8 @@ export function Factory({
       <div className="ff-body">
         <div className="floor-wrap">
           {broken.map((b) =>
-            // the line's own error is in its view, the feed's in its card
-            (lining && b.host === lineP?.host && b.id === lineP.id)
-            || (feeding && yous.some((y) => y.k === `${b.host}/${b.id}/settings`)) ? null : (
+            // the line's own error is in its view
+            lining && b.host === lineP?.host && b.id === lineP.id ? null : (
               <div
                 key={`${b.host}/${b.id}`}
                 className="banner err"
@@ -944,7 +1088,7 @@ export function Factory({
               </div>
             ),
           )}
-          {!feeding && yous.length > 0 && (
+          {yous.length > 0 && (
             <div
               className="vstack"
               role="region"
@@ -998,6 +1142,7 @@ export function Factory({
               ))}
             </div>
           )}
+          {rules}
           {form && (
             <EnqueueForm
               client={client}
@@ -1027,7 +1172,7 @@ export function Factory({
               </button>
             </div>
           )}
-          {none && !(feeding && yous.length) ? (
+          {none ? (
             // hostd's lists are in: no project has the factory on, nor anything on a line
             <div className="vstack items-start">
               <b>{t('factory.empty')}</b>
@@ -1039,88 +1184,6 @@ export function Factory({
                 {t('factory.settings')}
               </button>
             </div>
-          ) : feeding ? (
-            feedView({
-              cards: yous.map((y) => {
-                const x = byK.get(y.k),
-                  h = x && heldBy(x),
-                  e = s.others.find((e) => e.k === y.k)
-                return {
-                  ...y,
-                  q: h ? h.question : x ? feedQuestion(x.i) : e ? otherQuestion(e) : signoffQuestion(y.key),
-                  title: x && titleOf(x.i),
-                  plain: (!h && x && foremanOf(x.i)?.plain) || undefined,
-                  open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
-                }
-              }),
-              picked: open || rel ? undefined : top, // the drawer has the one form of the screen
-              pick: (k) => (setOpen(''), setRel(''), setPicked(k)),
-              form: feedForm,
-              toks,
-              open: setOpen,
-              queueAll: ({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys)),
-              now: Date.now(),
-              kept: [
-                ...taken
-                  .filter((x) => projects.some((p) => p.host === x.host && p.id === x.offer.project))
-                  .map((x) =>
-                    justTaken(x, () => {
-                      const undone = answerOffer(client.call, x.host, x.offer, { do: 'undo' })
-                      void act(
-                        x.host,
-                        undone.then(() => setTaken((xs) => xs.filter((y) => y !== x))),
-                      )
-                    }),
-                  ),
-                ...projects.map((p) => (
-                  <JustKept
-                    key={`${p.host}/${p.id}`}
-                    client={client}
-                    p={p}
-                    again={notesAt(p)}
-                    task={(key) => {
-                      const x = toks.find((y) => y.p === p && y.i.key === key)
-                      return (
-                        x && {
-                          title: titleOf(x.i),
-                          word: placeWord(placeOf(x.i), x.i.steps),
-                          open: () => setOpen(x.k),
-                        }
-                      )
-                    }}
-                    changed={touched}
-                  />
-                )),
-              ],
-              talk: (
-                <LineTalk
-                  client={client}
-                  projects={projects.filter((p) => p.config).map((p) => ({ host: p.host, id: p.id, name: where(p) }))}
-                  open={(p, key) => (setOpen(''), setRel(''), setPicked(`${p.host}/${p.id}/${key}`))}
-                  setUp={(p) => setUp(p.host, p.id)}
-                  changed={touched}
-                />
-              ),
-              did: (
-                <DidWithout
-                  client={client}
-                  rows={didsOf(projects).map((x) => ({ ...x, pc: pc.get(x.p) }))}
-                  setUp={(p) => openProject(p.host, p.id, 'deciders')}
-                  changed={(host) => void act(host, Promise.resolve())}
-                />
-              ),
-              memory: projects.map((p) => (
-                <ForemanMemory
-                  key={`${p.host}/${p.id}`}
-                  client={client}
-                  p={p}
-                  again={notesAt(p)}
-                  changed={touched}
-                  name={projects.length > 1 ? where(p) : undefined}
-                  openChat={openChat}
-                />
-              )),
-            })
           ) : fv === 'floor' ? (
             floor({
               ui: floorUi,
@@ -1156,7 +1219,7 @@ export function Factory({
                         const k = `${p.host}/${p.id}/${key}`
                         return byK.has(k) ? () => setOpen(k) : undefined
                       }}
-                      answer={(id) => (setPicked(`${p.host}/${p.id}/cause/${id}`), go('feed'))}
+                      answer={(id) => toForeman(p.host, `${p.host}/${p.id}/cause/${id}`)}
                     />
                   </section>
                 ))}
@@ -1187,45 +1250,8 @@ export function Factory({
             })
           )}
         </div>
-        {cur
-          && ticketCard({
-            client,
-            p: cur.p,
-            i: cur.i,
-            f: cur.f,
-            form: formOf(cur),
-            acts: actsOf(cur, true),
-            chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
-            openChat: (s) => openChat(cur.p.host, s),
-            openTalk: openTicket && (() => openTicket(ticketIdOf(cur.p.host, cur.i.project, cur.i.key))),
-            close: () => setOpen(''),
-            more,
-            setMore,
-            tab,
-            setTab,
-          })}
-        {entry
-          && drawer(
-            entry.key,
-            () => setOpen(''),
-            `${entry.key} · ${entry.where}`,
-            entry.key,
-            <div
-              className="decision"
-              {...entry.attr}
-            >
-              <div>{entry.why}</div>
-              {entry.body()}
-            </div>,
-          )}
+        {cards}
       </div>
-      {relP && (
-        <ReleaseInspect
-          p={relP}
-          acts={relP.signoff ? [signoff(relP)] : []}
-          close={() => setRel('')}
-        />
-      )}
       {met
         && metricsPanel({
           data: metrics,
@@ -1303,21 +1329,7 @@ export function Factory({
           <span className="mono">{t('factory.slots', { n: `${s.slots.work}/${s.slots.wip ?? '–'}` })}</span>
         </span>
       </footer>
-      {ctx && (
-        <Menu
-          anchor={ctx.at}
-          items={ctx.items}
-          close={() => setCtx(null)}
-        />
-      )}
-      {live && (
-        <ConfirmDialog
-          text={live.text}
-          label={live.label}
-          act={live.act}
-          close={asks.close}
-        />
-      )}
+      {over}
     </section>
   )
 }

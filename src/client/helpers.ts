@@ -16,10 +16,12 @@ import type {
   PermissionMode,
   ProjectId,
   Session,
+  SessionId,
   Wake,
 } from '../protocol.ts'
 import { actsAs, BOTS, callsBots, DRAFT, midTurn, worksIn } from '../protocol.ts'
 import { scheduleText } from './automation-when.ts'
+import { foremanIn } from './foremen.ts'
 import { agentName, fmtTime } from './look.ts'
 import { modelLabel, type Slot, slotOf, unavailable } from './models.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from './scope.ts'
@@ -92,7 +94,7 @@ export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
       const v = by[host]?.reads.helpers?.v
       return active && v?.state ? v.kits.flatMap((k) => (v.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }])) : []
     }),
-    hosts: live.filter((h) => by[h]?.reads.helpers?.v?.state),
+    hosts: active ? live.filter((h) => by[h]?.reads.helpers?.v?.state) : [],
   }
 }
 export type Helpers = ReturnType<typeof useHelpers>
@@ -233,13 +235,18 @@ export const mailOf = (r: HelperRow) => r.mail[0]
 export const mailName = (b: Bot) => BOTS[b.kind].name
 
 // The bot that the human calls in a chat's message: @ and its name, the longest that fits.
-export type Callable = { id: HelperId; name: string; what: string }
-export const callable = (host: string, project: ProjectId): Callable[] =>
-  labOn('bots')
+// id: none, the foreman, whose name a bot may have: the bot goes first.
+export type Callable = { id?: HelperId; name: string; what: string }
+export const callable = (host: string, project: ProjectId): Callable[] => [
+  ...(labOn('bots')
     ? botRows()
         .filter((r) => r.host === host && r.state && !isDraft(r) && worksIn(r.x, project))
         .map(({ x }) => ({ id: x.id, name: x.name, what: helperTask(x) }))
-    : []
+    : []),
+  ...(labOn('factory') && foremanIn(host, project) ? [{ name: t('foreman.name'), what: t('foreman.what') }] : []),
+]
+export const callBot = (call: Client['call'], host: string, session: SessionId, { id }: Callable, text: string) =>
+  id ? call(host, 'helper.call', { id, session, text }) : call(host, 'factory.chat_ask', { session, text })
 const WORD = /[\p{L}\p{N}_]/u
 export function calledAt(text: string, bots: readonly Callable[]) {
   if (text.startsWith('/')) return undefined

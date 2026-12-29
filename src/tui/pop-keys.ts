@@ -138,6 +138,7 @@ export function popKeys(m: PopKeysModel) {
         up = r && parentDir(r.path, r.home)
       // /factory: its letters are its keys (no filter typed here): j/k move, enter a ticket's card
       const fac = pop.kind === 'factory',
+        line = fac && !pop.boss, // the line's own keys, not the foreman's page's
         dir = id === 'down' || (fac && k.sequence === 'j') ? 1 : id === 'up' || (fac && k.sequence === 'k') ? -1 : 0
       if (id === 'escape')
         pop.legend || pop.metrics ? setPop({ ...pop, legend: undefined, metrics: undefined }) : popBack(pop) // the legend or the numbers shown: they close
@@ -159,13 +160,14 @@ export function popKeys(m: PopKeysModel) {
       else if (pop.kind === 'subs' && id === 'tab' && it?.add) (setPop(parentOf(pop) ?? null), it.add()) // as enter: closed first
       else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
-      else if (fac && k.sequence === 'A') toggleLine()
-      else if (fac && k.sequence === 'R') resumeProviders()
+      else if (line && k.sequence === 'A') toggleLine()
+      else if (line && k.sequence === 'R') resumeProviders()
       else if (LETTERS.has(pop.kind) && it?.keys?.[id]) it.keys[id]!()
-      else if (fac && (id === 'tab' || k.sequence === 'v'))
+      else if (line && (id === 'tab' || k.sequence === 'v'))
         setPop({ ...pop, fv: nextView(pop.fv), idx: 0, sel: undefined })
-      else if (fac && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
-      else if (fac && k.sequence === 'm') setPop({ ...pop, metrics: pop.metrics ? undefined : true, legend: undefined })
+      else if (line && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
+      else if (line && k.sequence === 'm')
+        setPop({ ...pop, metrics: pop.metrics ? undefined : true, legend: undefined })
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {

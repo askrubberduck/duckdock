@@ -1,8 +1,11 @@
 /** @jsxImportSource react */
 // Sidebar row widgets: marks, the workspace peek, keyboard press, inline rename, a page row.
+import type { ReactNode } from 'react'
+
 import { inText } from '../client/automation-when.ts'
 import { autoNeeds, type AutoRow } from '../client/automations.ts'
 import { useSlowTick } from '../client/clock.ts'
+import type { ForemanRow } from '../client/foremen.ts'
 import { botDot, botEnd, botNeeds, type HelperRow } from '../client/helpers.ts'
 import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -168,20 +171,32 @@ export function Rename({
   )
 }
 
-// The bots: each one's conversation, and + for a new one.
-export function BotRows({
-  rows,
-  on,
-  open,
-  add,
-}: {
-  rows: readonly HelperRow[]
-  on: string | null
-  open: (r: HelperRow) => void
-  add: MenuItems
-}) {
+// The foreman of each host first, then the bots: each one's conversation, and + for a new bot.
+// on: whose page is open, a bot's as its host/id; add: a new one's menu, none on a paired device; null: off in the Labs.
+export type BotGroup = {
+  foremen: { rows: readonly ForemanRow[]; on: string | null; open: (host: string) => void } | null
+  bots: { rows: readonly HelperRow[]; on: string | null; open: (r: HelperRow) => void; add: MenuItems } | null
+}
+export function BotRows({ foremen, bots }: BotGroup) {
   const label = t('helper.new'),
-    [first, ...more] = add
+    [first, ...more] = bots?.add ?? []
+  const row = (k: string, on: boolean, open: () => void, dot: string, name: string, end: ReactNode) => (
+    <div
+      key={k}
+      className={`nav-it${on ? ' on' : ''}`}
+      onClick={open}
+      {...pressKeys(open)}
+    >
+      <span className="lead">
+        <span className="ic-slot">
+          <span className={`dot ${dot}`} />
+        </span>
+        <span className="trunc">{name}</span>
+      </span>
+      {end}
+    </div>
+  )
+  const need = (n: number) => n > 0 && <span className="badge-need">{n}</span>
   return (
     <div
       className="rail-group"
@@ -194,7 +209,7 @@ export function BotRows({
           <MenuButton
             className="icon-btn"
             label={label}
-            items={() => add}
+            items={() => bots!.add}
           >
             <Icon name="plus" />
           </MenuButton>
@@ -208,24 +223,28 @@ export function BotRows({
           )
         )}
       </div>
-      {rows.map((r) => {
-        const k = `${r.host}/${r.x.id}`,
-          need = botNeeds(r)
-        return (
-          <div
-            key={k}
-            className={`nav-it${k === on ? ' on' : ''}`}
-            onClick={() => open(r)}
-            {...pressKeys(() => open(r))}
-          >
-            <span className="lead">
-              <span className="ic-slot">
-                <span className={`dot ${botDot(r)}`} />
-              </span>
-              <span className="trunc">{r.x.name}</span>
-            </span>
-            {need ? <span className="badge-need">{need}</span> : <span className="meta">{botEnd(r)}</span>}
-          </div>
+      {foremen?.rows.map((r) =>
+        row(
+          `foreman/${r.host}`,
+          r.host === foremen.on,
+          () => foremen.open(r.host),
+          r.needs ? 'warn' : '',
+          t('foreman.name'),
+          <>
+            {foremen.rows.length > 1 && <span className="meta">{r.host}</span>}
+            {need(r.needs)}
+          </>,
+        ),
+      )}
+      {bots?.rows.map((r) => {
+        const k = `${r.host}/${r.x.id}`
+        return row(
+          k,
+          k === bots.on,
+          () => bots.open(r),
+          botDot(r),
+          r.x.name,
+          need(botNeeds(r)) || <span className="meta">{botEnd(r)}</span>,
         )
       })}
     </div>

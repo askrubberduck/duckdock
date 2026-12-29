@@ -45,7 +45,7 @@ import { isRemote } from './tauri.ts'
 import { Seg, Toggles } from './ui/menu.tsx'
 import { Dialog, DialogX, Switch } from './ui/ui.tsx'
 
-const Sec = ({ title, act, children }: { title: string; act?: ReactNode; children: ReactNode }) => (
+export const Sec = ({ title, act, children }: { title: string; act?: ReactNode; children: ReactNode }) => (
   <section>
     <div className="hstack">
       <h3 className="grow">{title}</h3>
@@ -61,7 +61,7 @@ export const Fact = ({ name, value }: { name: string; value: string }) => (
     <span className="muted">{value}</span>
   </div>
 )
-const Choice = ({
+export const Choice = ({
   label,
   note,
   on,

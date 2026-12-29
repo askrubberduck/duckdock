@@ -38,12 +38,12 @@ export const sendTold = (call: Client['call'], host: string, i: FactoryItem, x: 
 export const orStale = <T>(
   call: Client['call'],
   host: string,
-  at: Pick<FactoryItem, 'project' | 'key'>,
+  at: { project?: ProjectId; key: string },
   sent: Promise<T>,
 ) =>
   sent.catch((e: unknown): never => {
     if (!isKind(e, 'stale')) throw e
-    for (const p of [undefined, at.project]) void readFactory(call, host, p).catch(() => {})
+    for (const p of new Set([undefined, at.project])) void readFactory(call, host, p).catch(() => {})
     throw new HostError('stale', t('factory.stale', { key: at.key }))
   })
 // The human's answer to a repeated cause, on the text that they read.

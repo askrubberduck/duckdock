@@ -55,7 +55,8 @@ export const ruleOffer = obj({ offer: obj({ question: s, rule: s, messages: z.ar
 export const taskOffer = obj({
   offer: obj({ question: s, why: s, title: s, task: s, criteria: z.array(s), facts: z.array(n) }).nullable(),
 })
-// The foreman's answer in the talk about the line (hostd/factory-talk-line.ts): the tasks by number.
+// The foreman's answer in the talk (hostd/factory-talk-line.ts): the tasks and the projects by number.
+// An order for a project that does not read is none: never one for all of them.
 export const lineAnswer = obj({
   say: s,
   acts: z
@@ -63,7 +64,7 @@ export const lineAnswer = obj({
     .nullish()
     .catch(null),
   first: n.nullish().catch(null),
-  remember: obj({ text: s, until: s.nullish() }).nullish().catch(null),
+  remember: obj({ text: s, until: s.nullish(), project: n.nullish() }).nullish().catch(null),
 })
 // The human's words on a proposal: a yes, a no, or the proposal in other words.
 export const offerAnswer = obj({

@@ -1,7 +1,6 @@
 // The Factory screen's model, the app's and the TUI's alike (the human, 2026-11-29): from each connected host's
 // factory.list, the projects shown (a picked one alone), their tickets with their words (fmt.ts), the YOU strip and its
-// questions, the board's cells, the queue, the week's KEPT and FAILED, the projects whose settings do not read, and
-// the sidebar's counts. The frontends only render it.
+// questions, the board's cells, the queue, the week's KEPT and FAILED, the projects whose settings do not read. The frontends only render it.
 import { t } from '../i18n/index.ts'
 import {
   repoKey,
@@ -20,18 +19,7 @@ import {
   takesWip,
 } from '../protocol.ts'
 import { board, fmt, type Fmt, type FmtCtx } from './fmt.ts'
-import {
-  factoryCounts,
-  lineProjects,
-  owedOf,
-  needText,
-  oncePerBlocker,
-  queueIn,
-  short,
-  titleOf,
-  whyLine,
-  wipMax,
-} from './lane.ts'
+import { lineProjects, owedOf, needText, oncePerBlocker, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
 import { offerText } from './offer.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
@@ -145,14 +133,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     (x) => x.i,
     (x) => x.p.host,
   )
-  // Needs you as the badge and serve's push count it (needsYou): over the hosts shown, the picked project's cut alone.
-  const counts = shown.reduce(
-    (n, [host, r]) => {
-      const c = factoryCounts(r, h.sessionsOf(host))
-      return { needs: n.needs + c.needs, gate: n.gate + c.gate }
-    },
-    { needs: 0, gate: 0 },
-  )
   const owed = o.project
     ? projects.map((p) => ({
         host: p.host,
@@ -213,7 +193,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       return error && (!o.project || o.project === `${host}/${id}`) ? [{ host, id, name, error }] : []
     }),
   )
-  const first = every.find((p) => p.config)
   return {
     every,
     projects,
@@ -230,7 +209,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     failed: at('FAILED'),
     // every connected host answered and no project is on a line
     none: h.connected.length > 0 && h.connected.every((x) => lists[x]) && !every.length,
-    counts: { ...counts, ...(first && { first: { host: first.host, id: first.id } }) },
   }
 }
 

@@ -2,7 +2,7 @@
 // an ordinary chat.
 import { type SyntaxStyle } from '@opentui/core'
 
-import { dayLine, sameDay, talkTime, taskRow, type TaskState, wokenBy } from '../client/bot-talk.ts'
+import { botName, dayLine, didLine, sameDay, talkTime, taskRow, type TaskState, wokenBy } from '../client/bot-talk.ts'
 import { type HelperRow, isDraft } from '../client/helpers.ts'
 import { key, sessionOf } from '../client/store.ts'
 import { type Ev, type Item } from '../client/transcript.ts'
@@ -104,8 +104,8 @@ export function BotAnswer({ i, syntax }: { i: Extract<Item, { k: 'bot' }>; synta
       >
         <box flexDirection="column">
           <text>
-            <b>{e.name}</b>
-            <span fg={C.dim}>{`  ${t('helper.bot')}`}</span>
+            <b>{botName(e)}</b>
+            {e.helper && <span fg={C.dim}>{`  ${t('helper.bot')}`}</span>}
           </text>
           {!end ? (
             <text fg={C.dim}>{t('helper.answering')}</text>
@@ -117,6 +117,7 @@ export function BotAnswer({ i, syntax }: { i: Extract<Item, { k: 'bot' }>; synta
               syntax={syntax}
             />
           )}
+          {end?.did && <text>{didLine(end.did)}</text>}
         </box>
       </Gutter>
     </box>

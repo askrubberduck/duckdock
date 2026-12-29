@@ -93,10 +93,10 @@ export const stepChatOf = (
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, causes and
-// projects cut to the fields that lane.ts factoryCounts and serve's needsOf read. A factory.list result
+// projects cut to the fields that lane.ts needsYou and serve's needsOf read. A factory.list result
 // is one too.
 type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
-export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
+export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError' | 'foreman'>
 export interface FactoryCounted {
   items: CountedItem[]
   causes: Pick<FactoryCause, 'id'>[]
@@ -124,11 +124,12 @@ export const counted = (r: {
   causes: r.causes.map((c) => ({ id: c.id })),
   offers: r.offers.map(({ id }) => ({ id })),
   projects: Object.fromEntries(
-    Object.entries(r.projects).map(([id, { signoff, settingsError }]) => [
+    Object.entries(r.projects).map(([id, { signoff, settingsError, foreman }]) => [
       id,
       {
         ...(signoff && { signoff }),
         ...(settingsError !== undefined && { settingsError }),
+        ...(foreman !== undefined && { foreman }),
       },
     ]),
   ),
@@ -245,19 +246,19 @@ export type FactoryOffer = {
   | { kind: 'rule'; question: string; rule: string }
   | { kind: 'first'; key: string; title: string; waits: number; place: number }
 )
-// One question of the human's to the foreman about the whole line, and its answer (factory.chat). ask, say: the human's
+// One question of the human's to the foreman about every line of the host, and its answer (factory.chat). ask, say: the human's
 // words and the model's, say untrusted, '' till ready. failed: no answer came. acts: steps that the human may press:
 // open a task that waits for them, or put a queued one first (factory.chat_do). did: the task that hostd put first, on
-// their order or button; done: false, it could not. order: a standing order that the foreman may keep, once they say so.
+// their order or button; done: false, it could not. order: a standing order that the foreman may keep, once they say so; no project: for every one.
 export interface FactoryLineTalk {
   id: number
   ts: number
   ask: string
   say: string
   state: 'asked' | 'ready' | 'failed'
-  acts: { do: 'open' | 'first'; key: string; title: string }[]
-  did: { key: string; title: string; done: boolean } | null
-  order: { text: string; until?: number; state: 'open' | 'kept' | 'left' } | null
+  acts: { do: 'open' | 'first'; project: ProjectId; key: string; title: string }[]
+  did: { project: ProjectId; key: string; title: string; done: boolean } | null
+  order: { project?: ProjectId; text: string; until?: number; state: 'open' | 'kept' | 'left' } | null
 }
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the

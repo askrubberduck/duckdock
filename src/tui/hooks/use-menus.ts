@@ -338,6 +338,7 @@ export function useMenus(d: {
         {
           fac: factory.fac,
           fv: m.fv,
+          boss: m.boss,
           all: m.unfold,
           cols,
           lines,
@@ -583,6 +584,7 @@ export function useMenus(d: {
       return helpersItems(
         {
           list: helpers.list,
+          foremen: helpers.foremen,
           open: m.helper,
           row: helpers.row,
           notes: helpers.notes,

@@ -29,7 +29,10 @@ import {
   type FactoryMetrics,
   type FactoryRoute,
   originKey,
+  type Params,
+  type Project,
   type Session,
+  type SessionEvent,
   type Workspace,
   type WorkspaceStatus,
   type GateVerdict,
@@ -52,6 +55,7 @@ import {
   ids,
   line,
   linearMove,
+  moveRig,
   type Reviewer,
   start,
   tracker,
@@ -719,7 +723,7 @@ describe('causes', () => {
           if (o.text.includes('only this human can give')) return { text: JSON.stringify({ needs }), usd: 0 }
           if (o.system.startsWith('You keep the memory')) return { text: JSON.stringify(keeps(o.text)), usd: 0 }
           if (o.system.includes('spare the human work')) return { text: JSON.stringify(offers(o.text)), usd: 0.01 }
-          if (o.system.includes('asks you about the line')) return { text: chats(o.text), usd: 0.02 }
+          if (o.system.includes('asks you about the work')) return { text: chats(o.text), usd: 0.02 }
           bodies.push(o)
           return o.system.includes('foreman') ? { text: advises(), usd: 0.003 } : { text: says(o.text), usd: 0 }
         },
@@ -887,18 +891,10 @@ describe('causes', () => {
     const l = await line('held', { foreman: CAUSES })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     for (const k of ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4']) await l.enqueue(k, `Do ${k}.`)
-    const talk = () => l.c.call<Result<'factory.chat'>>('factory.chat', { project: l.p.id })
-    const ask = async (text: string, again?: number) => {
-      const { id } = await l.c.call<{ id: number }>('factory.chat_ask', {
-        project: l.p.id,
-        text,
-        ...(again && { again }),
-      })
-      return until(
-        async () => (await talk()).lines.find((x) => x.id === id && x.state !== 'asked') ?? null,
-        10_000,
-        'the answer',
-      )
+    const talk = () => l.c.call<Result<'factory.chat'>>('factory.chat', {})
+    const ask = async (text: string, o: Partial<Params<'factory.chat_ask'>> = {}) => {
+      const { id } = await l.c.call<{ id: number }>('factory.chat_ask', { text, ...o })
+      return until(async () => (await talk()).lines.find((x) => x.id === id && x.state !== 'asked') ?? null)
     }
     const queue = async () =>
       (await l.list()).items
@@ -911,21 +907,16 @@ describe('causes', () => {
     const n = (key: string) => Number(key.at(-1)) // the line's order: as they were put on it
     chats = (text) => {
       read = text
-      return JSON.stringify({
-        say: 'The queue does.',
-        acts: [
-          { do: 'first', task: n('ENG-3') },
-          { do: 'open', task: n('ENG-1') }, // it does not wait for the human
-          { do: 'first', task: 99 },
-        ],
-      })
+      // ENG-1 does not wait for the human
+      const acts = [3, 1, 99].map((task) => ({ do: task === 1 ? 'open' : 'first', task }))
+      return JSON.stringify({ say: 'The queue does.', acts })
     }
-    const told = await ask(`what holds it? ${SECRET}`, failed.id)
+    const told = await ask(`what holds it? ${SECRET}`, { again: failed.id })
     expect((await talk()).lines).toHaveLength(1) // asked anew in its place
     expect(read).not.toContain(SECRET)
     expect(told.acts).toMatchObject([{ do: 'first', key: 'ENG-3' }])
     expect(await queue()).toEqual(['ENG-2', 'ENG-3', 'ENG-4']) // an advice moves nothing
-    await l.c.call('factory.chat_do', { project: l.p.id, id: told.id, do: 'first', key: 'ENG-3' })
+    await l.c.call('factory.chat_do', { id: told.id, do: 'first', project: l.p.id, key: 'ENG-3' })
     expect(await queue()).toEqual(['ENG-3', 'ENG-2', 'ENG-4'])
     chats = (text) => (
       (read = text),
@@ -942,10 +933,23 @@ describe('causes', () => {
         (x) => [x.kind, x.text],
       )
     expect(await orders()).toEqual([])
-    await l.c.call('factory.chat_do', { project: l.p.id, id: did.id, do: 'keep' })
+    await l.c.call('factory.chat_do', { id: did.id, do: 'keep' })
     expect(await orders()).toEqual([['order', 'No releases.']])
-    const twice = l.c.call('factory.chat_do', { project: l.p.id, id: did.id, do: 'keep' })
+    const twice = l.c.call('factory.chat_do', { id: did.id, do: 'keep' })
     expect(isKind(await twice.catch((e: Error) => e), 'stale')).toBe(true)
+
+    // one foreman of two projects, called in a chat of the second: the task of its own project moves, never its namesake
+    const { id: project } = await l.c.call<Project>('project.add', { path: (await moveRig()).src })
+    await l.c.call('settings.setLocal', { project, patch: { factory: { on: true, foreman: CAUSES } } })
+    for (const key of ['ENG-1', 'ENG-2', 'ENG-3']) await l.c.call('factory.enqueue', { project, key })
+    const w = await l.c.call<Workspace>('workspace.create', { project, mode: 'worktree' }),
+      { id: session } = await l.c.call<Session>('session.create', { workspace: w.id, agent: 'claude' }),
+      was = await queue()
+    chats = () => JSON.stringify({ say: 'Fine.', first: 6, remember: { text: 'No releases.', project: 'P2' } })
+    expect((await ask('put it first', { session })).did).toMatchObject({ project, key: 'ENG-3' })
+    const events = await l.c.call<SessionEvent[]>('session.events', { session, since: 0 })
+    expect(events.at(-1)).toMatchObject({ type: 'bot_said', text: 'Fine.', did: { done: true } })
+    expect(await queue()).toEqual(was)
   }, 30_000)
 
   test('a ticket without a kind and criteria: the foreman writes them once for its text; the human lets them go, and the builder gets them', async () => {

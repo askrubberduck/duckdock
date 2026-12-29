@@ -318,11 +318,14 @@ export function factoryTables(raw: Database) {
     )
   `)
   raw.run('CREATE TABLE IF NOT EXISTS factory_offer_looks (project TEXT PRIMARY KEY, ts INTEGER NOT NULL)')
-  // The human's talk with the foreman about the line (FactoryLineTalk): body, its acts, did and order as JSON.
+  // The human's talk with a foreman (FactoryLineTalk): body, its acts, did and order as JSON; chat: the one that
+  // they called it in.
+  raw.run('DROP TABLE IF EXISTS factory_line_talk')
   raw.run(`
-    CREATE TABLE IF NOT EXISTS factory_line_talk (
+    CREATE TABLE IF NOT EXISTS foreman_talk (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project TEXT NOT NULL,
+      foreman TEXT NOT NULL,
+      chat TEXT,
       ask TEXT NOT NULL,
       say TEXT NOT NULL DEFAULT '',
       state TEXT NOT NULL DEFAULT 'asked',
