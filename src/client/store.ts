@@ -587,16 +587,17 @@ export function find(q: string, hosts = state.hosts, pins: readonly string[] = [
       if (!project || w.parent) return [] // a task's worktree: the task's hit
       const where = [wsLabel(w), w.name, w.branch, project.name, h.name]
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+      const own = {
+        host: h,
+        project,
+        ws: w,
+        key: key(h.name, w.id),
+        ...marksOf([{ host: h.name, sessions: ss }], pins),
+        at: wsActive(h, w),
+        r: rank(where),
+      }
       return [
-        {
-          host: h,
-          project,
-          ws: w,
-          key: key(h.name, w.id),
-          ...marksOf([{ host: h.name, sessions: ss }], pins),
-          at: wsActive(h, w),
-          r: rank(where),
-        },
+        ...(project.auto ? [] : [own]), // duckdock's own folder for a bot or an automation: its chats alone
         ...ss.map((s) => ({
           host: h,
           project,

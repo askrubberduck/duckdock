@@ -167,26 +167,6 @@ summary.au-event:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.au-link {
-  width: 100%;
-  padding-inline: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.au-link:hover {
-  background: var(--hover);
-}
-/* what a chat's helper remembers, over the chat (helpers.tsx) */
-.helper-mem {
-  max-height: 50%;
-  overflow: auto;
-  padding: var(--sp-1) var(--sp-4);
-  border-bottom: 1px solid var(--border);
-}
 .au-note .fold-box.shut {
   max-height: 2lh;
 }
@@ -377,6 +357,133 @@ html.phone .au-under {
 }
 .bot-step a.btn {
   text-decoration: none;
+}
+/* a bot's page (bot-page.tsx): its conversation, and the panel about it */
+.bot-page {
+  display: flex;
+  flex-direction: column;
+}
+.bot-head {
+  gap: var(--sp-2);
+}
+.bot-head > .title {
+  flex: none;
+  max-width: 50%;
+}
+.bot-head > .btn {
+  flex: none;
+}
+.bot-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.bot-chat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bot-note {
+  margin: auto;
+  padding: var(--sp-4);
+}
+.bot-about {
+  flex: none;
+  width: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-4);
+  border-left: 1px solid var(--border);
+}
+.bot-about section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+.bot-about section > .btn {
+  align-self: flex-start;
+}
+.bot-about :is(h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.bot-about h3 {
+  font-size: var(--t-sm);
+}
+.bot-what {
+  white-space: pre-wrap;
+  max-height: 12lh;
+  overflow: auto;
+}
+.bot-fact {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+.bot-fact > .muted {
+  max-width: 60%;
+  text-align: right;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.bot-fact:has(> .switch) {
+  align-items: center;
+}
+.bot-mail > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+html.phone .bot-about {
+  position: absolute;
+  inset: var(--h-bar) 0 0;
+  z-index: 2;
+  width: auto;
+  border-left: 0;
+  background: var(--bg);
+}
+html.phone .bot-page {
+  position: relative;
+}
+/* in the conversation (bot-talk.tsx) */
+.day-line {
+  text-align: center;
+}
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.task-row > .vstack {
+  min-width: 0;
+}
+.task-row > .xs {
+  flex: none;
+}
+/* a bot's task, back to the conversation (panes/chat.tsx) */
+.bot-of {
+  align-self: flex-start;
+  margin: var(--sp-1) var(--sp-3);
+}
+.rail-lbl.rail-add {
+  display: flex;
+  align-items: center;
 }
 /* what an automation or the foreman remembers (notes.tsx) */
 .mem-notes {

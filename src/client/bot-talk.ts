@@ -1,0 +1,79 @@
+// A bot's conversation as both frontends show it: what of its transcript is for the human, a task's row, the times.
+import { locale, t } from '../i18n/index.ts'
+import { bareToolName, isSilent, type Session, type SessionEvent, type SessionId, type Wake } from '../protocol.ts'
+import { clock, dayText } from './look.ts'
+import { state } from './store.ts'
+import { firstLine } from './tools.ts'
+
+const OWN_TOOLS = ['bot_task', 'bot_change', 'memory_save', 'memory_forget']
+
+// Its transcript without what only its agent needs: its thoughts, its calls of a bot's tools, the news of its tasks
+// and its answers to news that need no words. A task keeps one event, its first message.
+export function talkEvents(events: readonly SessionEvent[]): SessionEvent[] {
+  const calls = new Set(
+      events.flatMap((e) => (e.type === 'tool_call' && OWN_TOOLS.includes(bareToolName(e.name) ?? '') ? [e.id] : [])),
+    ),
+    tasks = new Set<SessionId>()
+  return events.filter((e) => {
+    switch (e.type) {
+      case 'thinking':
+      case 'message':
+      case 'message_resolved':
+        return false
+      case 'assistant_text':
+        return !isSilent(e.text)
+      case 'user':
+        return e.origin?.kind !== 'chat'
+      case 'message_sent':
+        return !tasks.has(e.to) && !!tasks.add(e.to)
+      case 'tool_call':
+      case 'tool_result':
+        return !calls.has(e.id)
+      default:
+        return true
+    }
+  })
+}
+// What started a turn that the human did not: a time of the bot, or an event. wakes: the bot's.
+export const wokenBy = (text: string, wakes: readonly Wake[]) =>
+  t(wakes.some((w) => w.on.kind !== 'schedule' && text.startsWith(w.text)) ? 'helper.byEvent' : 'helper.bySchedule')
+export const talkTime = (ts: number, by?: string) => [clock(ts), by].filter(Boolean).join(' · ')
+const dayOf = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
+export const sameDay = (a: number, b: number) => dayOf(a) === dayOf(b)
+// Over the first message of a day: Today, Friday, December 12.
+export function dayLine(ts: number, now = Date.now()) {
+  const days = Math.round((dayOf(now) - dayOf(ts)) / 86_400_000)
+  const text =
+    days < 2
+      ? new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-days, 'day')
+      : days < 7
+        ? new Intl.DateTimeFormat(locale(), { weekday: 'long' }).format(ts)
+        : dayText(ts)
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export type TaskState = 'run' | 'warn' | 'ok' | 'err'
+// A task's row: its state, and its project with how it went. s: none once it is removed.
+export function taskRow(host: string, s: Session | undefined): { state: TaskState; sub: string } {
+  const project = state.hosts
+    .find((h) => h.name === host)
+    ?.projects.find((p) => !p.auto && p.id === s?.workspace.projectId)?.name
+  const at: TaskState = !s
+    ? 'ok'
+    : s.status === 'needs-approval'
+      ? 'warn'
+      : s.status === 'error'
+        ? 'err'
+        : s.status === 'idle' && !s.bg && !s.pending
+          ? 'ok'
+          : 'run'
+  const word =
+    at === 'run'
+      ? t('helper.taskWorks')
+      : at === 'warn'
+        ? t('helper.taskWaits')
+        : at === 'err'
+          ? t('helper.taskFailed')
+          : (s?.said && firstLine(s.said)) || t('helper.taskDone')
+  return { state: at, sub: [project, word].filter(Boolean).join(' · ') }
+}

@@ -85,7 +85,9 @@ export function useNav() {
     const sel = selectedRow(),
       pick = wsPickRef.current
     const selWs = sel && rowOf(sel.host.name, sel.session)
-    const wsCur = pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0]
+    // a bot's conversation has no row: its own folder scopes it, till a row is picked
+    const own = sel?.session.talk && (!pick || pick === selWs) ? selWs : undefined
+    const wsCur = own ?? (pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0])
     return { ids, sel, wsCur, cur: sel && chatKeys(wsCur).includes(sel.key) ? sel : undefined }
   }
   const { ids: wsIds, sel, wsCur } = selection()
@@ -115,6 +117,7 @@ export function useNav() {
 
   function focusOn(f: Focus) {
     if (f === 'changes' && !(at && hasChanges(at.p, at.w))) return
+    if (f === 'ws' && cur?.session.talk) pickWs(wsIds[0]) // the list's verbs act on a row, never on the bot's folder
     mode.current.escAt = 0
     setFocus(f)
     if (f !== 'main' && f !== 'composer') setSide(f)

@@ -22,6 +22,7 @@ import { type Nav } from './hooks/use-nav.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type TicketOps } from './hooks/use-tickets.ts'
 import { type WsOps } from './hooks/use-ws-ops.ts'
+import { about } from './items/helpers.ts'
 import { connectedHosts } from './nav.ts'
 
 type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
@@ -145,6 +146,11 @@ export function wsActs(m: WsActsModel) {
       labOn('automations') ? setPop({ k: 'menu', kind: 'automations', q: '', idx: 0, title: t('auto.title') }) : false,
     helpers: () =>
       labOn('bots') ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.title') }) : false,
+    aboutBot: () => {
+      const s = cur?.session
+      if (!cur || !s?.talk || !s.helper) return false
+      setPop(about(cur.host.name, { id: s.helper, name: s.title }))
+    },
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
     accounts: () => setPop({ k: 'menu', kind: 'accounts', q: '', idx: 0 }),
     devices: () => {

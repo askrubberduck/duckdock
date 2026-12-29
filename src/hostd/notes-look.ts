@@ -2,15 +2,7 @@ import { lookNotes } from '../external-notes-schema.ts'
 // The look back at a talk with a chat of an automation or a helper: once it is quiet, a model without tools reads what the human and
 // the agent said and names what a later chat needs. The usual result is nothing. It writes no order, and a note stays
 // only if the talk has its quote: a decision's in the human's own words.
-import {
-  isKind,
-  liveEvents,
-  type Note,
-  noteHolds,
-  type NoteOwner,
-  type SessionEvent,
-  type SessionId,
-} from '../protocol.ts'
+import { isKind, liveEvents, type Note, noteHolds, type NoteOwner, type SessionEvent } from '../protocol.ts'
 import { human } from './approval-review.ts'
 import type { Db } from './db.ts'
 import { backendOf, gateEnv } from './decide.ts'
@@ -34,14 +26,8 @@ const SYSTEM =
 
 type Said = { by: 'human' | 'agent'; text: string }
 const COMMAND = /^\/[\w:-]+(\s|$)/ // the human's to the chat, such as /compact: not a word of the talk
-// What was said, the newest that fits. opened: the chat's first message, which an automation wrote; asked: the human's
-// own words in it, a bot's.
-function talkOf(
-  events: readonly SessionEvent[],
-  opened: number | undefined,
-  asked: string | undefined,
-  clean: (s: string) => string,
-): Said[] {
+// What was said, the newest that fits. opened: the chat's first message, which an automation wrote.
+function talkOf(events: readonly SessionEvent[], opened: number | undefined, clean: (s: string) => string): Said[] {
   const all = events.flatMap((e): Said[] => {
     const by = (who: Said['by'], ...xs: (string | undefined)[]) =>
       xs.flatMap((x) => (x?.trim() ? [{ by: who, text: clean(x.trim()).slice(0, SAID) }] : []))
@@ -55,7 +41,7 @@ function talkOf(
       case 'approval_resolved':
         return e.by ? [] : by('human', e.message)
       case 'user':
-        if (e.seq === opened) return by('human', asked)
+        if (e.seq === opened) return []
         return human(e) && !e.automation && !COMMAND.test(e.text) ? by('human', e.text) : []
       default:
         return []
@@ -111,7 +97,6 @@ export function createNotesLook(o: {
   sessions: Pick<Sessions, 'secrets'>
   settings: Settings
   remembers: (w: NoteOwner) => boolean
-  asked: (id: SessionId) => string | undefined // the human's words that a bot's chat began with
 }) {
   const { db, notes, settings } = o
   const ends = new AbortController()
@@ -128,7 +113,7 @@ export function createNotesLook(o: {
       clean = (v: string) => settings.redact(v, secrets),
       opened = floor || !db.sessionOpts(id).automation ? undefined : db.eventsOf(id, 'user')[0]?.seq, // floor: a prune took the first ones; the human's own chat begins with their words
       said = liveEvents(db.events(id, looked, undefined, seq + 1, 4 << 20)),
-      talk = talkOf(said, opened, o.asked(id), clean)
+      talk = talkOf(said, opened, clean)
     if (!talk.some((x) => x.by === 'human')) return // a run without a talk: its agent has the tools
     const project = s.workspace.projectId,
       all = notes.list(owner).notes.filter((x) => !x.project || x.project === project),

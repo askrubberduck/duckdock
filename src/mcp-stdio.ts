@@ -41,6 +41,8 @@ export async function main() {
     automations = process.env.DUCKDOCK_MCP_AUTOMATIONS === '1',
     noted = process.env.DUCKDOCK_MCP_MEMORY,
     memory: false | 'read' | 'write' = noted === 'read' || noted === 'write' ? noted : false,
+    as = process.env.DUCKDOCK_MCP_BOT,
+    bot: false | 'talk' | 'task' = as === 'talk' || as === 'task' ? as : false,
     labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
     subagents: false | 'start' | 'wait' = labs === 'wait' || labs === 'start' ? labs : false,
     copy = process.env.DUCKDOCK_MCP_ARTIFACT_COPY,
@@ -60,6 +62,7 @@ export async function main() {
     screen,
     automations,
     memory,
+    bot,
   }
   const out = (m: object) => process.stdout.write(rpcLine({ jsonrpc: '2.0', ...m }))
   // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.

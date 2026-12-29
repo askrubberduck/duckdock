@@ -8,6 +8,7 @@ import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf, type Att } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
+import { botCalled } from '../../client/helpers.ts'
 import { agentName } from '../../client/look.ts'
 import { agentGap } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -300,12 +301,14 @@ export function useComposer(m: ComposerModel) {
       shell = isShell(value),
       down = !cur.host.connected,
       missing = agentGap(cur.session.agent, cur.host.name, st, cur.session.agent) === 'notInstalled' // unknown: installed
+    const bot = botCalled(value, cur)
     const guard = { shell, sending: isSending(k), down, missing }
     const route = routeSend(value, {
       ...guard,
       more,
       plan: !!ask && plan !== undefined,
       subchat: canSubchat(cur.session),
+      call: !!bot,
     })
     // Refused up front, with why, as the app's Send.
     const refused = () => {
@@ -400,6 +403,15 @@ export function useComposer(m: ComposerModel) {
         ),
       )
     }
+    if (route === 'call')
+      return imgs.length
+        ? void notify(`✕ ${t('helper.callText')}`)
+        : void run(
+            trackSend(
+              k,
+              call(cur.host.name, 'helper.call', { id: bot!.id, session: cur.session.id, text }).then(clear),
+            ),
+          )
     // A line builder asking the human: the prompt (its ? mark) answers it (doAct), as the app's card does, one
     // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
     const a = asksHuman(cur.session) && !value.trim().startsWith('/') ? cur.session.asking! : undefined

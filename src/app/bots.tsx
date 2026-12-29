@@ -1,90 +1,84 @@
 /** @jsxImportSource react */
-// The messengers that one of the human's bots answers in: their part of its page, and the dialog that connects one.
+// The messenger of the human's bots: its part of a bot's panel, and the dialog that connects one.
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { botLack, botSetup, healthText, lackAct, lackText, unsentText } from '../client/bots.ts'
-import { type HelperRow, mailOf } from '../client/helpers.ts'
-import { namesHint } from '../client/look.ts'
+import type { HelperRow } from '../client/helpers.ts'
 import { run } from '../client/notices.ts'
 import { labOn } from '../client/scope.ts'
 import { locale, t, tn } from '../i18n/index.ts'
-import { type Bot, BOT_KINDS, BOTS, type BotKind, type HelperId } from '../protocol.ts'
+import { type Bot, BOT_KINDS, BOTS, type BotKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { CopyBtn } from './chat-rows.tsx'
 import { Link } from './markdown.tsx'
 import { Row, useLoad, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
-import { Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { ConfirmDialog, Dialog, DialogX, Switch } from './ui/ui.tsx'
 
-// The messengers on a bot's page (helpers.tsx): each that it answers in, one that another bot has, and the buttons that
-// connect the others. all: the bots of its host.
-export function Messengers({
-  client,
-  row,
-  all,
-  up,
-}: {
-  client: WsClient
-  row: HelperRow
-  all: readonly HelperRow[]
-  up: boolean
-}) {
-  const { host, x, mail } = row,
-    own = mailOf(row),
-    taken = isRemote
-      ? []
-      : mail.flatMap((b) => {
-          const by = b.helper !== x.id && all.find((r) => r.x.id === b.helper)
-          return by ? [{ kind: b.kind, by: by.x.name }] : []
-        }),
-    free = isRemote ? [] : BOT_KINDS.filter((k) => ![...own, ...taken].some((y) => y.kind === k))
-  const [open, setOpen] = useState<BotKind>(),
+// The messenger on a bot's panel (bot-about.tsx): one connection serves every bot of its host, and the bot's own choice
+// is whether it writes there first.
+export function BotMail({ client, row }: { client: WsClient; row: HelperRow }) {
+  const { host, x, up, mail } = row,
+    [open, setOpen] = useState<BotKind>(),
     [off, setOff] = useState<BotKind>()
-  const names = namesHint(all.find((r) => r !== row)?.x.name, labOn('factory'))
-  if (isRemote && !own.length) return null
+  if (isRemote && !mail.length) return null
+  const writes = !row.state?.quiet,
+    free = isRemote ? [] : BOT_KINDS.filter((k) => !mail.some((b) => b.kind === k)),
+    to = t('helper.mailTo', { name: mail.map((b) => BOTS[b.kind].name).join(', ') })
   return (
-    <section className="vstack gap-2 bot-mail">
-      <h3>{t('bots.title')}</h3>
-      {!own.length && !taken.length && <p className="xs muted">{t('bots.note')}</p>}
-      {own.map((bot) => (
-        <OwnMessenger
+    <section>
+      <h3>{t('helper.mail')}</h3>
+      {mail.length > 0 ? (
+        <div className="bot-fact">
+          <span className="grow vstack">
+            {to}
+            <span className="xs muted">{t('helper.mailNote')}</span>
+          </span>
+          <Switch
+            aria-label={to}
+            checked={writes}
+            disabled={!up || isRemote}
+            onChange={() => void run(client.call(host, 'helper.quiet', { id: x.id, quiet: writes }))}
+          />
+        </div>
+      ) : (
+        <p className="xs muted">{t('helper.mailNone')}</p>
+      )}
+      {mail.map((bot) => (
+        <details
           key={bot.kind}
-          client={client}
-          host={host}
-          bot={bot}
-          names={names}
-          up={up}
-          renew={() => setOpen(bot.kind)}
-          disconnect={() => setOff(bot.kind)}
-        />
-      ))}
-      {taken.map(({ kind, by }) => (
-        <p
-          key={kind}
-          className="xs muted"
+          className="bot-mail"
+          open={botLack(bot) ? true : undefined}
         >
-          {t('bots.taken', { messenger: BOTS[kind].name, by, name: x.name })}
-        </p>
+          <summary>
+            <Chev />
+            {BOTS[bot.kind].name}
+            <Health bot={bot} />
+          </summary>
+          <OwnMessenger
+            client={client}
+            host={host}
+            bot={bot}
+            up={up}
+            renew={() => setOpen(bot.kind)}
+            disconnect={() => setOff(bot.kind)}
+          />
+        </details>
       ))}
       {free.length > 0 && (
-        <div className="bot-line">
-          {free.map((k) => (
-            <button
-              key={k}
-              type="button"
-              className="btn ghost sm"
-              disabled={!up}
-              onClick={() => setOpen(k)}
-            >
-              {t('bots.connect', { name: BOTS[k].name })}
-            </button>
-          ))}
-        </div>
+        <MenuButton
+          className="btn ghost sm"
+          disabled={!up}
+          items={() => free.map((k) => ({ label: BOTS[k].name, act: () => setOpen(k) }))}
+        >
+          {t('bots.act.none')}
+        </MenuButton>
       )}
       {off && (
         <ConfirmDialog
-          text={t('bots.removeAsk', { name: BOTS[off].name, bot: x.name })}
+          text={t('bots.removeAsk', { name: BOTS[off].name })}
           label={t('bots.remove')}
           act={() => client.call(host, 'bot.remove', { kind: off })}
           close={() => setOff(undefined)}
@@ -94,9 +88,8 @@ export function Messengers({
         <BotDialog
           client={client}
           host={host}
-          helper={x.id}
           kind={open}
-          bot={own.find((b) => b.kind === open)}
+          bot={mail.find((b) => b.kind === open)}
           close={() => setOpen(undefined)}
         />
       )}
@@ -108,7 +101,6 @@ function OwnMessenger({
   client,
   host,
   bot,
-  names,
   up,
   renew,
   disconnect,
@@ -116,7 +108,6 @@ function OwnMessenger({
   client: WsClient
   host: string
   bot: Bot
-  names: string | undefined
   up: boolean
   renew: () => void
   disconnect: () => void
@@ -131,8 +122,6 @@ function OwnMessenger({
   return (
     <>
       <div className="bot-line">
-        <b>{name}</b>
-        <Health bot={bot} />
         <span className="xs muted grow">
           {[bot.name, bot.space, bot.account && t('bots.account', { id: bot.account })].filter(Boolean).join(' · ')}
         </span>
@@ -161,7 +150,6 @@ function OwnMessenger({
         </div>
       )}
       {lost && <p className="xs warn">{lost}</p>}
-      {!lack && names && <p className="xs muted">{names}</p>}
       {!lack && !isRemote && (
         <>
           <Row
@@ -236,14 +224,12 @@ const StepRow = ({ n, at, title, children }: { n: number; at: Step; title: strin
 function BotDialog({
   client,
   host,
-  helper,
   kind,
   bot,
   close,
 }: {
   client: WsClient
   host: string
-  helper: HelperId
   kind: BotKind
   bot: Bot | undefined
   close: () => void
@@ -262,7 +248,6 @@ function BotDialog({
         kind,
         tokens: Object.fromEntries(names.map((n) => [n, tokens[n]!.trim()])),
         lang: locale(),
-        helper,
       })
       setTokens({})
       if (renew && got.account) close()

@@ -34,6 +34,8 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'notes.agent_save': [{ token, kind: 'order', text: 'x' }, 'kind must be decision or fact'],
   'notes.agent_forget': [{ token, id: 0 }, "id must be a note's number"],
   'notes.agent_find': [{ token, query: '' }, 'query must be 1 to 200 characters'],
+  'helper.agent_ask': [{ token, name: '' }, 'name must be 1 to 100 characters'],
+  'helper.agent_task': [{ token, where: '' }, 'where must be 1 to 200 characters'],
   'automation.agent_draft': [{ token, name: 'a', cron: '* * * * *', where: 'x' }, 'where must be project or own'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'mcp.agent_put': [

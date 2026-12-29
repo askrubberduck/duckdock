@@ -24,7 +24,13 @@ export function SideArchive({
   const { chatsOf, pickChat, pickWs, menuOn, dots, wsMenu, archivedChatMenu, restoreChat, restoreWs } = a
   // Every project's archived workspaces and chats (the chats layout's chats: in its history), latest archived first,
   // in one section after them.
-  const arch = archivedRows(side, chatsOf)
+  // Those of duckdock's own folders too: a bot's former conversations.
+  const own = [...new Set(side.flatMap((g) => g.on.map((x) => x.h)))].flatMap((h) =>
+      h.projects.flatMap((p): Group[] =>
+        p.auto ? [{ key: `f:${h.name}:${p.id}`, name: p.name, on: [{ h, p }] }] : [],
+      ),
+    ),
+    arch = archivedRows([...side, ...own], (g) => !own.includes(g) && chatsOf(g))
   if (!arch.length) return null
   const open = !!prefs().archOpen,
     press = () => setPrefs({ archOpen: !open })

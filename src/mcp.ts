@@ -150,6 +150,8 @@ function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   thread?: true
   wait?: true
   line?: true
+  bot?: 'talk' | 'task' // a bot's chat: its conversation with the human alone, or its tasks too
+  apart?: true // not in a bot's conversation: bot_task and bot_change stand for it
   isError?: (r: Result<M>) => boolean
 }) {
   const { send, text, shot, isError, method, args, ...rest } = t
@@ -347,6 +349,7 @@ const TOOLS = [
   tool({
     name: 'session_start',
     for: 'chat',
+    apart: true,
     method: 'session.start',
     description: sessionStartText(false),
     args: PARAMS['session.start'].omit(noRid),
@@ -376,6 +379,7 @@ const TOOLS = [
   tool({
     name: 'session_options',
     for: 'chat',
+    apart: true,
     method: 'session.options',
     description:
       'Read the bounds the human set for your subchats: the agents and models you may start, limits and what is used.',
@@ -595,6 +599,7 @@ const TOOLS = [
   tool({
     name: 'automation_draft',
     for: 'chat',
+    apart: true,
     automation: true,
     method: 'automation.agent_draft',
     description:
@@ -603,6 +608,29 @@ const TOOLS = [
     send: withToken,
     text: (r) =>
       `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Automations.`,
+  }),
+  // Only in a bot's chats (DUCKDOCK_MCP_BOT): hostd/bot-chats.ts.
+  tool({
+    name: 'bot_task',
+    for: 'chat',
+    bot: 'task',
+    method: 'helper.agent_task',
+    description:
+      'Start a task: a chat of yours in one of your projects, with files of its own. It has your instruction and memory, and does not see this chat. Its answer goes to your conversation with the human by itself, and the human sees the task there. Do not wait for it: end your turn.',
+    args: PARAMS['helper.agent_task'].omit(noToken),
+    send: withToken,
+    text: (s) => `Started task ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}.`,
+  }),
+  tool({
+    name: 'bot_change',
+    for: 'chat',
+    bot: 'talk',
+    method: 'helper.agent_ask',
+    description:
+      'Ask the human to change what you are: your name, instruction, projects, permission, dollars a day, or when you start by yourself. They see a card and decide: nothing changes before that. Give only what changes; wakes is always the whole list. A new call replaces the last card.',
+    args: PARAMS['helper.agent_ask'].omit(noToken),
+    send: withToken,
+    text: () => 'The human sees the card. Nothing has changed yet. End your turn.',
   }),
   // Only in a chat with a memory, an automation's or a helper's (DUCKDOCK_MCP_MEMORY).
   tool({
@@ -762,6 +790,7 @@ type ListedFlags = {
   automations?: boolean // the Labs' automations (DUCKDOCK_MCP_AUTOMATIONS): off, no automation_draft
   memory?: false | 'read' | 'write' // the automation's notes (DUCKDOCK_MCP_MEMORY); read: chat_find alone
   screen?: false | ScreenAgents // the screen (DUCKDOCK_MCP_SCREEN): off, no screen_* tools; look: those that read
+  bot?: false | 'talk' | 'task' // a bot's chat (DUCKDOCK_MCP_BOT); talk: its conversation with the human
 }
 export const listed = ({
   write,
@@ -776,6 +805,7 @@ export const listed = ({
   screen = false,
   automations = false,
   memory = false,
+  bot = false,
 }: ListedFlags) => {
   const line = reviewer || builder // a line's chat: the board alone (hostd lets a reviewer read it only between its calls)
   const on: Record<For, boolean> = {
@@ -795,6 +825,8 @@ export const listed = ({
           && (board || !t.board)
           && (box || !t.box)
           && (automations || !t.automation)
+          && (!t.bot || bot === 'talk' || bot === t.bot)
+          && (!t.apart || bot !== 'talk')
           && (!t.memory || memory === 'write' || memory === t.memory)
           && (!t.screen || screen === 'act' || (screen === 'look' && isRead(t.name)))
           && (artifacts || !t.artifact)

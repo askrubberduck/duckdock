@@ -61,7 +61,9 @@ import { createAutomationDraft } from './automation-draft.ts'
 import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
+import { type BotChats, createBotChats } from './bot-chats.ts'
 import { createBotMail } from './bot-mail.ts'
+import { type BotTalk, createBotTalk } from './bot-talk.ts'
 import { appleThere } from './box-apple.ts'
 import { boxDocker } from './box-docker.ts'
 import type { Places } from './box-host.ts'
@@ -331,6 +333,8 @@ export async function startServer(
   let review: ReturnType<typeof createReview> | undefined // as remote
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
   let automations: ReturnType<typeof createAutomations> | undefined // as remote
+  let botChats: BotChats | undefined // as remote
+  let botTalk: BotTalk | undefined // as remote
   let notesAgent: ReturnType<typeof createNotesAgent> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'output' || method === 'pending' || method === 'live') {
@@ -354,7 +358,11 @@ export async function startServer(
       automations?.onRemoved(id)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
-    if (method === 'session') (line?.onSession(params as Session), automations?.onSession(params as Session))
+    if (method === 'session') {
+      line?.onSession(params as Session)
+      automations?.onSession(params as Session)
+      botChats?.onSession(params as Session)
+    }
     if (method === 'scriptExit') automations?.onScriptExit(params as Notifications['scriptExit'])
   }
   const settings = createSettings(db, home, broadcast)
@@ -373,7 +381,7 @@ export async function startServer(
     notify((s) => s.data.subs.has(e.session), { method: 'event', params: fitted })
     line?.onEvent(e)
     review?.onEvent(e)
-    automations?.talk.onEvent(e)
+    botTalk?.onEvent(e)
     if (e.type === 'turn_end') (trackers.settled(e.session), void trackers.todos(e.session))
   }
   const blobs = createBlobs(tmp)
@@ -608,6 +616,7 @@ export async function startServer(
     redact: (v) => settings.redact(v),
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
+    projects: () => db.projects().filter((p) => !settings.isAuto(p)),
     kits: () => kits.helpers(),
   })
   const sessions = createSessions({
@@ -653,7 +662,7 @@ export async function startServer(
     track: trackers.move,
     fileTicket: trackers.create,
     tell: trackers.comment,
-    answered: () => automations?.talk.look(),
+    answered: () => botTalk?.look(),
     ticketOf: trackers.get,
     released: trackers.release,
     listOf: trackers.list,
@@ -720,31 +729,35 @@ export async function startServer(
     on: settings.botsOn,
     redact: (s) => settings.redact(s),
     changed: () => (broadcast('bots', {}), broadcast('automations', {})),
-    got: (kind) => automations?.talk.got(kind),
-    hint: (kind, lang) => automations?.talk.hint(kind, lang),
+    got: (kind) => botTalk?.got(kind),
+    hint: (kind, lang) => botTalk?.hint(lang),
   })
-  const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
-    mail,
-    home,
-    db,
-    settings,
-    sessions,
-    checkModel,
-    helper: helpers.free,
-    helpers: { all: helpers.all, spent: helpers.spent, put: (x) => helpers.handlers['helper.put']({ helper: x }) },
-    line: {
-      projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
-      chat: line.chat,
-      ask: line.lineAsk,
-      act: line.chat_do,
-    },
+  const bots = (botChats = createBotChats({
+    ...{ db, home, settings, sessions, helpers, checkModel },
+    changed: () => (botTalk?.meet(), broadcast('bots', {})),
+  }))
+  const factories = () => db.projects().filter((p) => !!settings.effective(p.id).factory)
+  const messengers = (botTalk = createBotTalk({
+    ...{ db, mail, sessions, helpers, chats: bots },
+    redact: (s) => settings.redact(s),
+    line: { projects: factories, chat: line.chat, ask: line.lineAsk, act: line.chat_do },
     cards: {
-      projects: () => db.projects().filter((p) => !!settings.effective(p.id).factory),
+      projects: factories,
       rev: () => line!.rev(),
       items: (project) => line!.list({ project }).items,
       act: line.act,
       tell: line.foreman_ask,
     },
+  }))
+  const auto: ReturnType<typeof createAutomations> = (automations = createAutomations({
+    home,
+    db,
+    settings,
+    sessions,
+    checkModel,
+    helpers,
+    bots,
+    woken: bots.woken,
     machine: () => library.state().id,
     broadcast,
     async fileTicket(project, title, body) {
@@ -760,9 +773,8 @@ export async function startServer(
     factoryItems: () => line.list({}).items,
     held,
   }))
-  if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(auto.talk.drop)) // another machine's: the library sends this one its own
+  if (restored) (auto.forget(), mail.forget(), BOT_KINDS.forEach(messengers.drop)) // another machine's: the library sends this one its own
   life.add(auto.stop)
-  const messengers = botHandlers({ mail, talk: auto.talk, helpers: helpers.all })
   const notes = createNotes({
     db: db.raw,
     redact: (s) => settings.redact(s),
@@ -774,10 +786,10 @@ export async function startServer(
     w.kind === 'automation' ? auto.remembers(w.id) : settings.botsOn() && helpers.has(w.id as HelperId)
   notesAgent = createNotesAgent({ db, notes, sessions, settings, remembers })
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
-  const look = createNotesLook({ db, notes, sessions, settings, remembers, asked: auto.asked })
+  const look = createNotesLook({ db, notes, sessions, settings, remembers })
   life.add(look.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
-  life.every(limits.botCardsTickMs, auto.talk.tick, { unref: true, name: 'timer bot cards' })
+  life.every(limits.botCardsTickMs, messengers.tick, { unref: true, name: 'timer bot cards' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
@@ -1073,7 +1085,7 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
   life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
-  life.every(PRUNE_MS, () => (mail.sweep(), messengers.sweep()), { unref: true, name: 'timer bots' })
+  life.every(PRUNE_MS, () => (mail.sweep(), bots.sweep()), { unref: true, name: 'timer bots' })
   life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
@@ -1226,7 +1238,7 @@ export async function startServer(
       agentProviders,
       signins,
       forgetAutomations: auto.forget,
-      botsTurned: () => (mail.turned(), auto.talk.start()),
+      botsTurned: () => (mail.turned(), messengers.start()),
     }),
     ...workspaceHandlers({ settings, sessions, scripts, line, review, prs, trusted, checkModel }),
     ...sessionHandlers({
@@ -1294,10 +1306,10 @@ export async function startServer(
     }),
     ...auto.handlers,
     ...helpers.handlers,
-    'helper.list': () => ({ ...helpers.handlers['helper.list'](), bots: auto.talk.talks() }),
+    ...bots.handlers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
-    ...messengers.handlers,
+    ...botHandlers({ mail, talk: messengers, known: helpers.has }),
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers({
       screens,
@@ -1481,9 +1493,8 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
-  auto.move()
   mail.start()
-  auto.talk.start()
+  messengers.start()
   life.add(mail.stop)
   prune.run()
   centerOf.push()

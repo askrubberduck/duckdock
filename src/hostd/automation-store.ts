@@ -239,11 +239,6 @@ export function createAutomationStore(db: Database) {
           ORDER BY id DESC LIMIT 1`,
         )
         .get(r.automation, JSON.stringify(r.place), r.id, r.item!.kind, r.item!.id),
-    // The newest run of an event, in whichever place.
-    ofKey: (id: string, key: string) => runs('automation = ? AND key = ? ORDER BY id DESC LIMIT 1', id, key)[0],
-    // The bot's run that made the chat.
-    botRun: (session: SessionId) =>
-      runs("session = ? AND source = 'bot' AND workspace NOT NULL ORDER BY id LIMIT 1", session)[0],
     // The runs that made a ticket of this key: a key repeats between repositories.
     madeTicket: (key: string) => runs('ticket = ?', key),
     // Without id, for each one in each place: the newest that ran, the newest skipped, and those under way.

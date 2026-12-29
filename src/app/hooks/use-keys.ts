@@ -152,19 +152,23 @@ export function useKeys(
         e.key === 'Escape'
         && ov
         && ov.k !== 'settings'
+        && !(ov.k === 'bot' && view === 'chat') // a chat of its own: its Esc is the composer's
         && !(ov.k === 'term' && (inTerm || t.closest?.('.term-find'))) // its program's, its find line's
         && !document.querySelector('.ff-drawer')
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
         return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
-      if (ov || inTerm || modal) return // y in a dialog never answers the chat under it
+      if ((ov && ov.k !== 'bot') || inTerm || modal) return // y in a dialog never answers the chat under it; a bot's page is one
       // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat-composer.tsx)
       const n = keyChar(e)
       if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {
-        const o = t.closest?.('.q-card') ? null : document.querySelectorAll<HTMLElement>('.q-card button.q-opt')[+n - 1]
+        const at = ov ? '.bot-page ' : '', // the chat under it stays in the document
+          o = t.closest?.('.q-card')
+            ? null
+            : document.querySelectorAll<HTMLElement>(`${at}.q-card button.q-opt`)[+n - 1]
         if (o) return (e.preventDefault(), o.focus(), o.click())
       }
-      if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
+      if (e.key === 'F2' && !editable && !ov && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       // a comment box's Esc is its own; so is a field's and an open comment box's in the PR tab
       const own =
         (onChanges && editable) || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
@@ -180,12 +184,14 @@ export function useKeys(
         return e.preventDefault()
       }
       if (mod && !e.altKey && !e.shiftKey && !ov && k === 'w' && closeActiveTab()) return e.preventDefault()
-      if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
-      if (mod && e.altKey && e.key === 'ArrowUp') return (nextUnread(), e.preventDefault())
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      const from = ov?.k === 'bot' ? cur?.key : undefined // a bot's page is over the selected chat
+      if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(from), e.preventDefault())
+      if (mod && e.altKey && e.key === 'ArrowUp') return (nextUnread(from), e.preventDefault())
+      if (e.altKey && !ov && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)
         const all = rows().filter(
-          (x) => !x.session.archivedAt && !x.session.parent && (!cur || x.host.name === cur.host.name),
+          (x) =>
+            !x.session.archivedAt && !x.session.parent && !x.session.talk && (!cur || x.host.name === cur.host.name),
         )
         if (!all.length) return
         const i = all.findIndex((x) => x.key === state.selected) + (e.key === 'ArrowUp' ? -1 : 1)

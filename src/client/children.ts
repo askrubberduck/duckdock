@@ -26,6 +26,9 @@ export const parentOf = (s: Session) => checkOf(s) ?? s.parent
 export const reviewedOf = (s: Session) => s.reviewOf ?? s.id
 // A subchat; an aside (Session.aside, /btw) is not one: its card shows it.
 export const isSubchat = (s: Session) => !!s.parent && !s.aside
+// A bot's conversation, or a task of it: a subchat that works on its own, not beside the conversation.
+export const ofBot = (h: Pick<HostState, 'sessions'>, s: Session) =>
+  !!s.talk || (!!s.parent && !!s.helper && !!h.sessions.find((x) => x.id === s.parent)?.talk)
 // One of the asides of the chat id.
 export const isAsideOf = (s: Session, id: string) => !!s.aside && s.parent === id
 // A chat's live subchats, oldest first (hostd lists by creation).
@@ -33,9 +36,9 @@ export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && isSubchat(s) && !s.archivedAt)
 // The lists of workspaces leave it out: a task's worktree (Workspace.parent: the task shows it), or a live worktree or
 // task that holds only subchats (and their checkers), each opened from its parent, a live chat of another workspace. A parent
-// archived or gone: listed, else nothing leads to its changes.
-export function rowless(h: Pick<HostState, 'sessions' | 'workspaces'>, w: Workspace) {
-  if (w.parent) return true
+// archived or gone: listed, else nothing leads to its changes. A bot's or an automation's own folder is on no list.
+export function rowless(h: Pick<HostState, 'sessions' | 'workspaces' | 'projects'>, w: Workspace) {
+  if (w.parent || h.projects.find((p) => p.id === w.projectId)?.auto) return true
   if (w.mode === 'folder' || w.archivedAt) return false
   const all = h.sessions.filter((s) => s.workspace.id === w.id)
   return (

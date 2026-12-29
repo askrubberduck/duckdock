@@ -4,12 +4,14 @@
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { boardRuns } from '../client/board.ts'
+import { sameDay, talkEvents } from '../client/bot-talk.ts'
 import { poolWaits } from '../client/box.ts'
 import { useCleared } from '../client/cleared.ts'
 import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
 import type { Foreman } from '../client/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
+import { isDraft } from '../client/helpers.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { omittedOf, todoCount } from '../client/steps.ts'
@@ -60,6 +62,7 @@ import {
   type SessionStatus,
 } from '../protocol.ts'
 import type { LoadFile, LoadImage } from './attach.tsx'
+import { DayLine, Greeting, Talk, TurnTime } from './bot-talk.tsx'
 import { HostDown } from './chat-cards.tsx'
 import { TodoList } from './chat-composer.tsx'
 import { GroupRow } from './chat-group.tsx'
@@ -462,7 +465,9 @@ export function Chat({
   const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Map<OpenKey, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
   const reveal = useRef<(() => string) | null>(null) // where the card openTool opened is: scrolled to once it shows
-  const cleared = useCleared(events)
+  const talk = useContext(Talk),
+    said = useMemo(() => (talk ? talkEvents(events) : events), [!!talk, events, events.length])
+  const cleared = useCleared(said)
   // length: the store may append in place
   // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
   // after it; the needs-you card (ts Infinity) after them all.
@@ -690,7 +695,8 @@ export function Chat({
                   />
                 )}
                 {!wait && lane?.head}
-                {!events.length && !loading && !showPending && (
+                {talk && !wait && !hasOlder && (isDraft(talk.row) || (!turns.length && !showPending)) && <Greeting />}
+                {!talk && !events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>
                       {agentName(agent)}
@@ -732,13 +738,24 @@ export function Chat({
                         {mine.map((x) => node(x.c))}
                       </Fragment>
                     )
+                  const seen = talk ? shown.filter((i) => i.k !== 'user' || !i.e.automation) : shown
+                  if (talk && !seen.length && !live) return null // news that needed no words
+                  const first = talk ? seen.find((i) => i.k !== 'user')?.seq : undefined,
+                    was = talk && turns.slice(0, n).findLast((x) => x.shown.length)
                   return (
                     <Fragment key={turn.seq}>
                       {before}
+                      {talk && (!was || !sameDay(was.turn.start, turn.start)) && <DayLine ts={turn.start} />}
                       <section className="turn">
-                        {shown.map((i, j) => (
+                        {seen.map((i, j) => (
                           <Fragment key={i.seq}>
                             {cardsAt(j)}
+                            {i.seq === first && (
+                              <TurnTime
+                                ts={turn.start}
+                                items={turn.items}
+                              />
+                            )}
                             <span
                               className="ev-at"
                               id={`ev-${i.seq}`}
@@ -787,17 +804,19 @@ export function Chat({
                             <LiveRows k={k} />
                           </div>
                         )}
-                        <TurnFooter
-                          turn={turn}
-                          prev={prev}
-                          live={live}
-                          changes={changes}
-                          fork={fork}
-                          busy={busy}
-                          last={events.at(-1)?.seq ?? 0}
-                          since={forkSeq}
-                          retry={n === turns.length - 1 ? retry : undefined}
-                        />
+                        {!(talk && turn.end && !(retry && n === turns.length - 1)) && (
+                          <TurnFooter
+                            turn={turn}
+                            prev={prev}
+                            live={live}
+                            changes={changes}
+                            fork={fork}
+                            busy={busy}
+                            last={events.at(-1)?.seq ?? 0}
+                            since={forkSeq}
+                            retry={n === turns.length - 1 ? retry : undefined}
+                          />
+                        )}
                       </section>
                       {after}
                     </Fragment>
@@ -808,7 +827,7 @@ export function Chat({
                     .filter((x) => x.at.n === turns.length)
                     .map((x) => <Fragment key={x.c.key}>{x.c.node}</Fragment>)}
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
-                {!wait && asides}
+                {!wait && (talk?.cards ?? asides)}
                 {line && !wait && (
                   // its own status, not a row of the log; it reads out each change, so its clocks and files do not
                   <div

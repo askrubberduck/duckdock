@@ -9,7 +9,7 @@ import { reopen } from '../../client/last.ts'
 import { lastChatOf } from '../../client/layout-domain.ts'
 import { notify, run } from '../../client/notices.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
-import { scope } from '../../client/scope.ts'
+import { labOn, scope } from '../../client/scope.ts'
 import { addToHost, landing, placeOf, wsOrder, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
   chatMark,
@@ -111,6 +111,9 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   function pickChat(host: string, s: Session) {
     pushNav({ host, wsId: s.workspace.id, sessionId: s.id })
+    // a bot's conversation is a page of its own
+    if (s.talk && s.helper && !s.archivedAt && labOn('bots'))
+      return (deps.picked(), deps.setScreen({ k: 'bot', host, id: s.helper }))
     leaveWork()
     deps.picked()
     deps.setWsSel(key(host, s.workspace.id))

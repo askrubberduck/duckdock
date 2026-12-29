@@ -1,0 +1,282 @@
+/** @jsxImportSource react */
+// A bot's page: its one conversation in place of a chat, what waits for the human in it, and the panel about the bot
+// (bot-about.tsx). Its rows are bot-talk.tsx's.
+import { type ReactNode, useEffect, useState } from 'react'
+
+import { askLines, botStatus, type HelperRow, helperAt, isDraft, taskAsks } from '../client/helpers.ts'
+import { run } from '../client/notices.ts'
+import { key, rows as chats } from '../client/store.ts'
+import { answerParams, approvalQuestion, planOf } from '../client/tools.ts'
+import { t } from '../i18n/index.ts'
+import type { Helper, HelperAsk, HelperId, Session } from '../protocol.ts'
+import type { WsClient } from './app-types.ts'
+import { BotAbout, BotForm, Fact } from './bot-about.tsx'
+import { Talk } from './bot-talk.tsx'
+import type { Confirm } from './changes.tsx'
+import { AskCard } from './chat-cards.tsx'
+import { AskButtons, AskPreview, QuestionCard } from './chat-composer.tsx'
+import type { WsRow } from './hooks/use-workspace.ts'
+import type { Dialog } from './overlay.ts'
+import { ChatPane } from './panes/chat-pane.tsx'
+import { windowBanners } from './panes/chat.tsx'
+import type { ChatPaneDeps } from './panes/sub.tsx'
+import { isRemote } from './tauri.ts'
+import { Loading } from './ui/ui.tsx'
+
+export const BOT_PANE = 'bot' // the page's composer among the chat panes (ChatPaneDeps.owner)
+
+export function BotPage({
+  client,
+  rows,
+  host,
+  id,
+  d,
+  nav,
+  dialog,
+  openChat,
+  confirm,
+  left,
+}: {
+  client: WsClient
+  rows: readonly HelperRow[]
+  host: string
+  id: HelperId
+  d: ChatPaneDeps
+  nav?: ReactNode
+  dialog: Dialog | null
+  openChat: (host: string, s: Session) => void
+  confirm: Confirm
+  left: () => void
+}) {
+  const row = helperAt(rows, host, id),
+    [about, setAbout] = useState(false),
+    lacks = !!row && row.up && !!row.state && !row.state.talk
+  // its first opening makes its conversation; the host then says so to every client
+  useEffect(() => void (lacks && run(client.call(host, 'helper.talk', { id }))), [lacks, host, id])
+  const talk = row?.talk && chats().find((r) => r.key === key(host, row.talk!.id)),
+    ws = talk?.host.workspaces.find((w) => w.id === talk.session.workspace.id),
+    wsRow = talk && ws && { host: talk.host, ws }
+  return (
+    <section
+      className="work bot-page"
+      aria-label={row ? row.x.name : t('helper.title')}
+    >
+      <header
+        className="topbar bot-head"
+        data-tauri-drag-region
+      >
+        {nav}
+        <h1 className="title trunc">{row ? row.x.name : t('helper.title')}</h1>
+        <span className="xs muted grow trunc">{row ? botStatus(row) : ''}</span>
+        {row?.state && (
+          <button
+            type="button"
+            className={`btn ghost sm${about ? ' on' : ''}`}
+            aria-expanded={about}
+            onClick={() => setAbout(!about)}
+          >
+            {t('helper.about')}
+          </button>
+        )}
+      </header>
+      <div className="bot-body">
+        <div className="bot-chat">
+          {!row ? (
+            <p className="muted bot-note">{t('helper.gone')}</p>
+          ) : !row.state ? (
+            <p className="muted bot-note">{t('helper.old', { host })}</p>
+          ) : talk && wsRow ? (
+            <Talk.Provider
+              value={{
+                row,
+                open: (s) => openChat(host, s),
+                cards: (
+                  <TalkCards
+                    {...{ client, row, rows }}
+                    open={(s) => openChat(host, s)}
+                  />
+                ),
+              }}
+            >
+              {windowBanners({ client, wsRow, hostDown: !talk.host.connected }, { restoreWs: () => Promise.resolve() })}
+              <ChatPane
+                key={talk.key}
+                row={talk}
+                id={BOT_PANE}
+                d={paneAt(d, wsRow, dialog)}
+                top
+              />
+            </Talk.Provider>
+          ) : (
+            <Loading />
+          )}
+        </div>
+        {row?.state && about && <BotAbout {...{ client, row, rows, openChat, confirm, left }} />}
+      </div>
+    </section>
+  )
+}
+
+// App's chat panes work in the open workspace: the bot's works in its own folder, and has no lane.
+const paneAt = (d: ChatPaneDeps, wsRow: WsRow, dialog: Dialog | null): ChatPaneDeps => {
+  const at = {
+    wsRow,
+    bare: undefined,
+    project: wsRow.host.projects.find((p) => p.id === wsRow.ws.projectId),
+  }
+  return {
+    ...d,
+    pane: {
+      chat: { ...d.pane.chat, ...at, wsKey: key(wsRow.host.name, wsRow.ws.id) },
+      acts: { ...d.pane.acts, project: at.project },
+    },
+    view: { ...d.view, ...at, lane: null, waiting: [], overlay: dialog },
+  }
+}
+
+// What waits for the human: the change that the bot asks for, and its tasks' questions and approvals. The answer goes
+// to the task.
+function TalkCards({
+  client,
+  row,
+  rows,
+  open,
+}: {
+  client: WsClient
+  row: HelperRow
+  rows: readonly HelperRow[]
+  open: (s: Session) => void
+}) {
+  return (
+    <>
+      {taskAsks(row).map((s) => (
+        <TaskAsk
+          key={`${s.id}/${(s.approval ?? s.question)!.id}`}
+          {...{ client, s, open }}
+          host={row.host}
+        />
+      ))}
+      {row.state?.ask && (
+        <ChangeAsk
+          key={row.state.ask.at}
+          {...{ client, row, rows }}
+          ask={row.state.ask}
+        />
+      )}
+    </>
+  )
+}
+
+function TaskAsk({
+  client,
+  host,
+  s,
+  open,
+}: {
+  client: WsClient
+  host: string
+  s: Session
+  open: (s: Session) => void
+}) {
+  const name = s.title.trim() || s.id,
+    ask = s.approval
+  const go = (
+    <button
+      type="button"
+      className="btn ghost sm"
+      onClick={() => open(s)}
+    >
+      {t('helper.openTask')}
+    </button>
+  )
+  if (!ask)
+    return (
+      <QuestionCard
+        q={s.question!}
+        from={{ name, open: go }}
+        answer={(answers) =>
+          void run(client.call(host, 'session.answer', { session: s.id, id: s.question!.id, answers }))
+        }
+      />
+    )
+  const plan = planOf(ask) !== undefined // read and answered in its task
+  return (
+    <AskCard
+      head={name}
+      aside={go}
+      foot={
+        !plan && (
+          <AskButtons
+            ask={ask}
+            approve={(d, id) =>
+              void run(client.call(host, 'session.approve', { session: s.id, id, ...answerParams(d) }))
+            }
+          />
+        )
+      }
+    >
+      <b>{approvalQuestion(ask)}</b>
+      {!plan && <AskPreview ask={ask} />}
+    </AskCard>
+  )
+}
+
+function ChangeAsk({
+  client,
+  row,
+  rows,
+  ask,
+}: {
+  client: WsClient
+  row: HelperRow
+  rows: readonly HelperRow[]
+  ask: HelperAsk
+}) {
+  const { host, x } = row,
+    [edit, setEdit] = useState(false),
+    first = isDraft(row)
+  const decide = (helper?: Helper) =>
+    client.call(host, 'helper.decide', { id: x.id, at: ask.at, ...(helper && { helper }) })
+  const button = (label: string, act: () => void, look = 'ghost') => (
+    <button
+      type="button"
+      className={`btn ${look} sm`}
+      disabled={!row.up}
+      onClick={act}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <AskCard
+      head={t(first ? 'helper.startAsk' : 'helper.changeAsk')}
+      foot={
+        !isRemote && (
+          <>
+            {button(t(first ? 'helper.start' : 'helper.change'), () => void run(decide(ask.helper)), 'solid')}
+            {button(t('helper.editMay'), () => setEdit(true))}
+            {!first && button(t('helper.refuse'), () => void run(decide()))}
+          </>
+        )
+      }
+    >
+      <div className="vstack gap-snug">
+        {askLines(row, ask).map(([name, value]) => (
+          <Fact
+            key={name}
+            {...{ name, value }}
+          />
+        ))}
+      </div>
+      {isRemote && <p className="xs muted">{t('helper.answerThere')}</p>}
+      {edit && (
+        <BotForm
+          {...{ client, rows, host }}
+          x={ask.helper}
+          close={() => setEdit(false)}
+          save={decide}
+        />
+      )}
+    </AskCard>
+  )
+}

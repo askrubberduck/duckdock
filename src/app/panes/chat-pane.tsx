@@ -11,7 +11,7 @@ import { notify } from '../../client/notices.ts'
 import { key, state, subagentBrief, type Key } from '../../client/store.ts'
 import { planOf } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type HelperId, type PermissionMode } from '../../protocol.ts'
+import { canSubchat, type PermissionMode } from '../../protocol.ts'
 import { type Ticket, ticketId } from '../../tickets-shared.ts'
 import { chatActs, type ChatDeps } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -44,21 +44,10 @@ type ChatArgs = Parameters<typeof useChat>[0]
 // place, preset: the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket.
 type ChatForm = Pick<
   ChatArgs,
-  | 'compose'
-  | 'setCompose'
-  | 'setPerm'
-  | 'setBox'
-  | 'plan'
-  | 'setPlan'
-  | 'sel'
-  | 'setSel'
-  | 'setHelper'
-  | 'setPlace'
-  | 'setPreset'
+  'compose' | 'setCompose' | 'setPerm' | 'setBox' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
 > & {
   perm: '' | PermissionMode
   box: BoxPick | null // null: the host's default
-  helper?: HelperId
   place: Placed
   preset: Ticket | null
 }
@@ -78,7 +67,6 @@ export type ChatStateDeps = {
     | 'perm'
     | 'box'
     | 'plan'
-    | 'helper'
     | 'place'
     | 'setPlace'
     | 'form'
@@ -94,7 +82,6 @@ const NO_FORM: ChatForm = {
   setPlan: none,
   sel: null,
   setSel: none,
-  setHelper: none,
   setPlace: none,
   setPreset: none,
   perm: '',
@@ -129,7 +116,6 @@ export function useChatPane(
     perm: f.perm,
     box: f.box,
     plan: f.plan,
-    helper: f.helper,
     place: f.place,
     setPlace: f.setPlace,
     form: d.acts.form ?? s,
@@ -139,7 +125,7 @@ export function useChatPane(
     },
   })
   const keys: ChatKeys = {
-    ...(child && { view: 'chat' }),
+    ...((child || row?.session.talk) && { view: 'chat' }), // a bot's page is over the main area
     compose: f.compose,
     input,
     cur: row,
@@ -173,7 +159,7 @@ export type ChatViewActions = Pick<
   'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin' | 'login'
 >
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
-  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
+  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel' | 'openBot'> & {
     install: ToolActs['install']
     pickWs: WorkspaceActs['pickWs'] // the New workspace screen's live workspace
     openEvent: TabActs['openEvent']
@@ -197,7 +183,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       projects: m.wsRow
         ? boxProjects(m.wsRow.host, m.wsRow.ws.id)
         : [...(s.at ? [s.at.project.id] : []), ...placeRepos(f.place)],
-      helper: f.helper,
       cur,
       composer: {
         warn: agentMissing({ ...s, host: s.at?.host }, a),
@@ -222,7 +207,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       setBox: f.setBox,
       setPlan: f.setPlan,
       setSel: f.setSel,
-      setHelper: f.setHelper,
       ...(!child
         && cur
         && !s.composing && {
@@ -300,7 +284,10 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
         editing: replyEdit,
         edit: (c, text) => (s.quotes.retext(c, text), a.endEdit()),
         // no selection asks a child's subchat: a subchat has none
-        ...(!child && cur && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
+        ...(!child
+          && cur
+          && !cur.session.talk
+          && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
       },
       setText: s.setText,
     },
@@ -314,7 +301,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       chat: (view: string) =>
         chatBanners(
           { client: m.client, view, wsRow: m.wsRow, cur, composing: s.composing, draftFor: s.draftFor, lane: m.lane },
-          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink },
+          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink, openBot: a.openBot },
         ),
     },
   }

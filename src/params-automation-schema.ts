@@ -33,15 +33,15 @@ const occurs = ({ cron, tz }: { cron: string; tz: string }) => {
   }
 }
 const OCCURS = { error: 'a cron expression of 5 fields that occurs, and a time zone' }
-const schedule = z.strictObject({ kind: z.literal('schedule'), ...CRON }, TABLE).refine(occurs, OCCURS)
+export const schedule = z.strictObject({ kind: z.literal('schedule'), ...CRON }, TABLE).refine(occurs, OCCURS)
 // what happens on a host of the automation, in one of its places
-const duckdock = z.strictObject(
+export const duckdock = z.strictObject(
   { kind: z.literal('duckdock'), event: z.enum(DUCK_EVENTS, { error: 'an event of duckdock' }) },
   TABLE,
 )
 // what happens on GitHub or GitLab, in the repositories that are its places. branch: a PR's base; label: one that the
 // PR or the issue has
-const forge = z
+export const forge = z
   .strictObject(
     {
       kind: z.literal('forge'),
@@ -54,7 +54,7 @@ const forge = z
   )
   .refine((s) => s.event !== 'label-added' || !!s.label, { error: 'a label for label-added' })
   .refine((s) => !s.branch || isPrEvent(s.event), { error: 'a branch for a PR only' })
-// before 0.16.0: a messenger's bot was an automation. hostd makes a bot of it (hostd/bot-move.ts), and no screen shows it.
+// before 0.16.0: a messenger's bot was an automation. A library may still have one: nothing runs it, and no screen shows it.
 const botKind = z.enum(BOT_KINDS, { error: 'a messenger' })
 const bot = z.strictObject({ kind: z.literal('bot'), bot: botKind, approve: bool, foreman: bool.optional() }, TABLE)
 const source = z.discriminatedUnion('kind', [schedule, duckdock, forge, bot], { error: 'a source' })
@@ -221,7 +221,7 @@ export const AUTOMATION_PARAMS = {
     kind: botKind,
     tokens: z.record(z.string(), chars(1, 500), TABLE),
     lang: chars(1, 20),
-    helper: helperId.optional(), // the bot that answers there; none: a client before 0.16.0
+    helper: helperId.optional(), // before 0.17.0: a messenger spoke for one bot; now it hears words with no name
   }),
   'bot.set': P({ kind: botKind, approve: bool, foreman: bool }),
   'bot.link': P({ kind: botKind }),

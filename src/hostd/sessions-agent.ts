@@ -137,6 +137,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       screen,
       settings.automationsOn(),
       memory(s.id)?.may ?? false,
+      s.helper ? (s.talk ? 'talk' : 'task') : false,
     )
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
@@ -233,7 +234,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           start.instructions,
           server && mods().boardRules(s.id),
           server?.env?.DUCKDOCK_MCP_BOX && BOX_RULES,
-          s.helper && helpers.brief(s.helper),
+          s.helper && helpers.brief(s.helper, s.talk),
           server && memory(s.id)?.brief(),
         ]
           .filter(Boolean)

@@ -93,25 +93,28 @@ export function frameView(m: FrameViewModel) {
   const filterNote = filter ? ` · /${filter.q}` : ''
   // The tabs after the chats': changes with its file count (git only), scripts with ✕ when one failed (setup too), ● while one runs.
   const failed = w?.setup?.state === 'failed' || !!list?.some((s) => s.code != null && s.code !== 0)
-  const extra = [
-    ...(at && hasChanges(at.p, w)
-      ? [
-          {
-            on: view === 'changes',
-            label: t('tui.p.changes'),
-            note: files?.length ? String(files.length) : undefined,
-            click: () => popRef.current || ACT.changesTab!(),
-          },
-        ]
-      : []),
-    {
-      on: view === 'scripts',
-      label: t('tui.p.scripts'),
-      note: failed ? '✕' : w?.running || list?.some((s) => s.running) ? '●' : undefined,
-      noteFg: failed ? C.err : C.dim,
-      click: () => popRef.current || ACT.scriptsTab!(),
-    },
-  ]
+  // A bot's conversation has none.
+  const extra = cur?.session.talk
+    ? []
+    : [
+        ...(at && hasChanges(at.p, w)
+          ? [
+              {
+                on: view === 'changes',
+                label: t('tui.p.changes'),
+                note: files?.length ? String(files.length) : undefined,
+                click: () => popRef.current || ACT.changesTab!(),
+              },
+            ]
+          : []),
+        {
+          on: view === 'scripts',
+          label: t('tui.p.scripts'),
+          note: failed ? '✕' : w?.running || list?.some((s) => s.running) ? '●' : undefined,
+          noteFg: failed ? C.err : C.dim,
+          click: () => popRef.current || ACT.scriptsTab!(),
+        },
+      ]
   return (
     <box
       flexDirection="column"
@@ -154,7 +157,7 @@ export function frameView(m: FrameViewModel) {
               info={info}
               focused={mainOn}
               pick={(k) => popRef.current || tabTo(k)}
-              add={() => popRef.current || ACT.newChat!()}
+              add={cur?.session.talk ? undefined : () => popRef.current || ACT.newChat!()}
               extra={extra}
             />
             <box

@@ -39,7 +39,7 @@ export function Tabs({
   info: string
   focused: boolean
   pick: (k: Key) => void
-  add: () => void
+  add?: () => void // none: a bot's conversation
   extra: Extra[] // after the chats' (on: shown instead of the chat)
 }) {
   const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!)
@@ -163,13 +163,12 @@ export function Tabs({
           </text>
         </Click>
       ) : null}
-      <Click click={add}>
+      <Click click={() => add?.()}>
         <text
-          fg={C.dim}
+          fg={add ? C.dim : line}
           wrapMode="none"
         >
-          {' '}
-          +{' '}
+          {add ? ' + ' : '───'}
         </text>
       </Click>
       {extra.map((x) => (

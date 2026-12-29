@@ -12,8 +12,6 @@ import {
   botOf,
   byHuman,
   type DuckEvent,
-  type Helper,
-  type HelperId,
   HostError,
   type Params,
   type Result,
@@ -23,7 +21,6 @@ import {
   settled,
   type Schedule,
   type Session,
-  type SessionId,
 } from '../protocol.ts'
 import { type ActionDeps, boxOf, createActions, Skip } from './automation-actions.ts'
 import { createRunChats } from './automation-chats.ts'
@@ -31,11 +28,7 @@ import { createForge, forgeOf } from './automation-forge.ts'
 import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts'
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
-import type { LineCards } from './bot-cards.ts'
-import type { LineTalk } from './bot-foreman.ts'
-import type { BotMail } from './bot-mail.ts'
-import { createBotMove } from './bot-move.ts'
-import { type BotLine, type BotTalk, createBotTalk } from './bot-talk.ts'
+import type { Woken } from './bot-chats.ts'
 import { errorHead } from './redact.ts'
 import type { Broadcast } from './settings.ts'
 
@@ -43,19 +36,15 @@ export function createAutomations(
   o: ActionDeps
     & WatchDeps & {
       broadcast: Broadcast
-      mail: BotMail
-      helpers: { all: () => Helper[]; spent: (id: HelperId) => boolean; put: (x: Helper) => unknown }
-      line: LineTalk // the bots' way to the foreman
-      cards: LineCards
+      woken: () => Woken[] // what the bots' own times and events start now
       held: boolean // host.shutdown's hold: what waited to start does not, and no missed time comes
     },
 ) {
-  const { db, settings, sessions, broadcast, mail } = o
-  let talk: BotTalk | undefined // made last: it starts runs
+  const { db, settings, sessions, broadcast } = o
   const store = createAutomationStore(db.raw)
   let down = false // hostd winds down: its database closes, and the next start reads what was under way
   const stopped = () => down
-  const changed = () => (broadcast('automations', {}), talk?.look())
+  const changed = () => broadcast('automations', {})
 
   store.cut(Date.now())
   if (o.held) {
@@ -64,8 +53,22 @@ export function createAutomations(
     for (const r of store.active())
       if (!r.session) store.set(r.id, { state: 'skipped', skip: 'hold', ended: Date.now() })
   }
-  const specs = () => store.all().map((k) => k.spec),
-    specOf = (id: Automation['id']) => specs().find((a) => a.id === id)
+  // A bot's stay beside the library's in the store, for their since. The library neither sends nor removes one.
+  const every = (): Woken[] => store.all().map((k) => k.spec),
+    specs = () => every().filter((a) => !a.bot),
+    specOf = (id: Automation['id']) => every().find((a) => a.id === id)
+  function wake() {
+    const was = new Map(store.all().flatMap((k) => ((k.spec as Woken).bot ? [[k.spec.id, k]] : [])))
+    for (const spec of settings.botsOn() ? o.woken() : []) {
+      const k = was.get(spec.id)
+      was.delete(spec.id)
+      if (JSON.stringify(k?.spec) === JSON.stringify(spec)) continue
+      const same = JSON.stringify(k?.spec.sources) === JSON.stringify(spec.sources)
+      store.put({ spec, since: k && same ? k.since : Date.now() })
+      if (!same) store.unlook(spec.id)
+    }
+    for (const id of was.keys()) store.remove(id)
+  }
   // later: what tells of the event goes out first, and may be in a transaction
   const fired = (a: Automation, e: AutomationEvent, places: AutomationPlace[]) =>
     queueMicrotask(() => {
@@ -88,15 +91,15 @@ export function createAutomations(
       ended: () => (changed(), pump()),
     })
 
-  // In a bot's name while the bots are off: it waits, and no time that passes comes later.
-  const asleep = (a: Automation) => !!actsAs(a) && !settings.botsOn()
+  // The bots, or the automations, are off: it waits, and no time that passes comes later.
+  const asleep = (a: Woken) => (!a.bot && !settings.automationsOn()) || (!!(a.bot ?? actsAs(a)) && !settings.botsOn())
   const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
   const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
 
   // e's runs of a, one a place. A schedule's next time comes again, so one that finds the last at work is let go; what
   // happened comes once, so it waits its turn.
   const most = { schedule: 1, duckdock: RUN_QUEUE, forge: RUN_QUEUE, manual: Infinity, bot: Infinity }
-  function fire(a: Automation, e: AutomationEvent, places = a.places) {
+  function fire(a: Woken, e: AutomationEvent, places = a.places) {
     if (asleep(a)) return
     const active = store.active().filter((r) => r.automation === a.id && r.source === e.source),
       now = Date.now()
@@ -127,7 +130,7 @@ export function createAutomations(
     if (down) return
     const queued = store.active().filter((r) => r.state === 'queued')
     if (!queued.length) return
-    const off = settings.automationsOn() ? [] : queued.filter((r) => r.source !== 'bot')
+    const off = settings.automationsOn() ? [] : queued.filter((r) => !(specOf(r.automation) as Woken | undefined)?.bot)
     if (off.length) {
       for (const r of off) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
       changed()
@@ -146,14 +149,12 @@ export function createAutomations(
     changed()
     let end: RunPatch | null = null
     try {
-      const a = r.source === 'bot' ? talk?.work(r) : specOf(r.automation)
-      if (!a) throw new Skip(r.source === 'bot' ? 'helper' : 'gone')
+      const a = specOf(r.automation)
+      if (!a) throw new Skip('gone')
       if (!a.on && r.source !== 'manual') throw new Skip('off')
       const did = await act(a, r)
-      if (did && 'chat' in did) {
-        chats.follow(r, did.chat)
-        if (r.source === 'bot') talk?.chat(r, did.chat.session)
-      } else end = did
+      if (did && 'chat' in did) chats.follow(r, did.chat)
+      else end = did
     } catch (e) {
       end =
         e instanceof Skip
@@ -171,46 +172,21 @@ export function createAutomations(
   const watch = createWatch({
     ...o,
     store,
-    listeners: (e) => (down || !settings.automationsOn() ? [] : specs().filter(hears(e))),
+    listeners: (e) => (down ? [] : every().filter((a) => !asleep(a) && hears(e)(a))),
     fire: fired,
   })
 
-  const theirs = createBotTalk({
-    db,
-    mail,
-    sessions,
-    redact: (s) => settings.redact(s),
-    owner(kind): BotLine | undefined {
-      const own = settings.botsOn() ? mail.owner(kind) : undefined,
-        helper = own && o.helpers.all().find((x) => x.id === own.helper)
-      return helper && { ...own, helper }
-    },
-    begin(id, e, place) {
-      store.add(id, e, place, { state: 'queued' })
-      queueMicrotask(() => !down && (changed(), pump()))
-    },
-    run: store.ofKey,
-    helpers: { all: () => (settings.botsOn() ? o.helpers.all() : []), spent: o.helpers.spent },
-    line: o.line,
-    cards: o.cards,
-  })
-  talk = theirs
-  const move = createBotMove({
-    db: db.raw,
-    mail,
-    helpers: o.helpers,
-    projects: () => db.projects().map((p) => ({ ...p, origin: p.git ? settings.approvedOrigin(p) : null })),
-  })
-
   return {
-    talk: theirs,
-    // Those that the last hostd was sent.
-    move: () => move(specs()),
     tick() {
       const now = Date.now()
       watch.tick() // while they are off too: what happens then starts none later
-      if (!settings.automationsOn()) return (store.passAll(now), store.unlook(), chats.look(), pump())
+      wake()
       for (const { spec: a, since } of store.all()) {
+        if (asleep(a)) {
+          if (since < now - 60_000) store.passed(a.id, now) // not each tick: it is a write
+          store.unlook(a.id)
+          continue
+        }
         const due = Math.max(...(a.on ? times(a, (s) => lastDue(s, since, now)) : []))
         if (due === -Infinity) continue
         store.transaction(() => {
@@ -231,8 +207,6 @@ export function createAutomations(
     stop: () => void (down = true),
     has: (id: Automation['id']) => !!specOf(id),
     remembers: (id: Automation['id']) => !!specOf(id)?.memory,
-    // The human's words that a bot's chat began with.
-    asked: (id: SessionId) => store.botRun(id)?.text,
     // Off or on: the human's word for the host holds as long as the automation is here.
     boxHosts: () => specs().flatMap((a) => boxOf(a.action, o.machine()).host ?? []),
     // The host left duckdock, or its database came from another machine's archive.
@@ -242,8 +216,7 @@ export function createAutomations(
     handlers: {
       // A new schedule, or one turned on again, starts from now: no time before it was missed.
       'automation.sync': ({ automations }: Params<'automation.sync'>) => {
-        move(automations)
-        const was = new Map(store.all().map((k) => [k.spec.id, k])),
+        const was = new Map(store.all().flatMap((k) => ((k.spec as Woken).bot ? [] : [[k.spec.id, k]]))),
           now = Date.now()
         if (JSON.stringify(automations) === JSON.stringify([...was.values()].map((k) => k.spec))) return {}
         store.transaction(() => {
@@ -265,12 +238,12 @@ export function createAutomations(
       }),
       'automation.runs': (p: Params<'automation.runs'>): Result<'automation.runs'> => {
         const now = Date.now(),
-          on = settings.automationsOn()
+          bots = new Set(every().flatMap((a) => (a.bot ? [a.id] : [])))
         return {
           automations: specs()
             .filter((a) => !botOf(a) && (p.id === undefined || a.id === p.id))
             .map((a): AutomationHere => {
-              const next = Math.min(...(on && a.on && !asleep(a) ? times(a, (s) => nextDue(s, now)) : []))
+              const next = Math.min(...(a.on && !asleep(a) ? times(a, (s) => nextDue(s, now)) : []))
               const looks = forgeOf(a) ? a.places.map((x) => store.looked(a.id, x)) : [],
                 looked = Math.min(...looks.map((x) => x?.at ?? Infinity)),
                 blind = looks.find((x) => x?.error)?.error
@@ -282,12 +255,12 @@ export function createAutomations(
                 ...(blind && { blind }),
               }
             }),
-          runs: store.journal(p.id, p.limit).filter((r) => r.source !== 'bot'),
+          runs: store.journal(p.id, p.limit).filter((r) => r.source !== 'bot' && !bots.has(r.automation)),
         }
       },
       'automation.items': forge.items,
       'automation.run': ({ id, rid = randomUUID(), item }: Params<'automation.run'>) => {
-        const a = specOf(id)
+        const a = specs().find((x) => x.id === id)
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         // before 0.16.0: its app still has the button; bot-move.ts made a bot of it
         if (botOf(a)) throw new HostError('refused', `${a.name} is a bot now: write to it in its messenger`)

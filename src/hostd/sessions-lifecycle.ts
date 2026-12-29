@@ -4,6 +4,7 @@ import { nativeCmd } from '../native-cmd.ts'
 import {
   cleanName,
   HostError,
+  shelved,
   type AgentEvent,
   type Params,
   type Session,
@@ -217,6 +218,8 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       const s = must(p.session)
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      if (s.talk && db.list().some((x) => x.talk && x.helper === s.helper && !shelved(x)))
+        throw new HostError('refused', 'this bot has a newer conversation')
       db.setChatArchived(s.id, null)
       rehome(s.id)
       // those archived with it, or after: one the human archived before stays, as one in an archived workspace does

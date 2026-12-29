@@ -31,7 +31,7 @@ type BotRow = {
   dm: string | null
   linked: number | null
   lang: string
-  helper: HelperId | null // the human's bot that answers there
+  helper: HelperId | null // before 0.17.0: the one bot that answers there
   approve: number
   foreman: number
 }
@@ -437,7 +437,14 @@ export function createBotMail(o: {
       const r = db.query<{ body: string }, Bind>('SELECT body FROM bot_out WHERE kind = ? AND key = ?').get(kind, key)
       return r && (JSON.parse(r.body) as Outbound)
     },
-    has: (kind: BotKind, key: string) => !!db.query('SELECT 1 FROM bot_out WHERE kind = ? AND key = ?').get(kind, key),
+    // The messages whose keys begin so.
+    keys: (kind: BotKind, start: string) =>
+      db
+        .query<{ key: string }, Bind>('SELECT key FROM bot_out WHERE kind = ? AND substr(key, 1, ?) = ?')
+        .all(...([kind, start.length, start] as const))
+        .map((r) => r.key),
+    rekey: (kind: BotKind, from: string, to: string) =>
+      void db.query('UPDATE OR REPLACE bot_out SET key = ? WHERE kind = ? AND key = ?').run(to, kind, from),
     on: (kind: BotKind) => lines.has(kind),
 
     start() {
@@ -465,10 +472,10 @@ export function createBotMail(o: {
     forget: () => BOT_KINDS.forEach(drop),
 
     list: (): Bot[] => db.query<BotRow, Bind>('SELECT * FROM bots').all().map(view),
-    // The human's bot that answers there, and what they may do there.
+    // What the human may do there. helper: before 0.17.0, the one bot that it was for; words with no name go to it.
     owner(kind: BotKind) {
       const r = rowOf(kind)
-      return r?.helper ? { helper: r.helper, approve: !!r.approve, foreman: !!(r.approve && r.foreman) } : undefined
+      return r && { ...(r.helper && { helper: r.helper }), approve: !!r.approve, foreman: !!(r.approve && r.foreman) }
     },
     set(kind: BotKind, x: { helper?: HelperId; approve: boolean; foreman: boolean }) {
       must(kind)

@@ -223,12 +223,12 @@ export const RefRow = ({ m }: { m: Mention }) => (
           <b className="mono">#</b>
         ) : (
           <Icon
-            name={m.group === 'files' ? 'file' : 'messageSquare'}
+            name={m.group === 'files' ? 'file' : m.group === 'bots' ? 'users' : 'messageSquare'}
             size={12}
           />
         )}
       </span>
-      <span className={m.group === 'chats' ? 'trunc' : 'trunc mono'}>
+      <span className={m.group === 'chats' || m.group === 'bots' ? 'trunc' : 'trunc mono'}>
         {m.group === 'tickets' ? m.label.slice(1) : m.label}
       </span>
     </span>

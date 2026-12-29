@@ -6,6 +6,7 @@ import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
 import { foremanOf } from '../../client/foreman.ts'
+import { botRows, helperAt } from '../../client/helpers.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
@@ -39,7 +40,6 @@ import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import type { FileView, TabFile } from '../file-view.tsx'
-import { HelperMemory } from '../helpers.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { LineItem } from '../item-body.tsx'
@@ -47,7 +47,7 @@ import type { FileMenus } from '../items/files.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
-import type { AddProject, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
+import type { AddProject, OpenBot, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
 import { isPhone } from '../phone.tsx'
 import type { PrActs } from '../pr-parts.tsx'
 import type { QuoteActs } from '../sel-pop.tsx'
@@ -129,6 +129,7 @@ type ChatBannersModel = {
   lane: Lane | null
 }
 export type ChatBannersActions = {
+  openBot: OpenBot
   restoreWs: WorkspaceActs['restoreWs']
   restoreChat: ChatActs['restoreChat']
   showPanel: (x: PanelTab) => void
@@ -249,7 +250,7 @@ export const windowBanners = (
 // A chat's own: archived, its lost draft, its kind line and pins. Over the chat in its pane.
 export const chatBanners = (
   { client, view, wsRow, cur, composing, draftFor, lane }: Omit<ChatBannersModel, 'hostDown'>,
-  { restoreChat, showPanel, chatLink }: Omit<ChatBannersActions, 'restoreWs'>,
+  { restoreChat, showPanel, chatLink, openBot }: Omit<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
@@ -293,13 +294,11 @@ export const chatBanners = (
             </button>
           </div>
         ))}
-    {view === 'chat' && !composing && cur?.session.helper && (
-      <HelperMemory
-        key={cur.key}
-        call={client.call}
-        host={cur.host.name}
+    {view === 'chat' && !composing && cur?.session.helper && !cur.session.talk && (
+      <BotTask
         s={cur.session}
-        openChat={(_, s) => chatLink(s.id).open?.()}
+        host={cur.host.name}
+        open={openBot}
       />
     )}
     {view === 'chat'
@@ -314,6 +313,22 @@ export const chatBanners = (
       )}
   </>
 )
+// A bot's task names its bot, and goes back to the conversation.
+function BotTask({ s, host, open }: { s: Session; host: string; open: OpenBot }) {
+  const bot = helperAt(botRows(), host, s.helper)
+  return (
+    bot && (
+      <button
+        type="button"
+        className="btn ghost sm bot-of"
+        onClick={() => open(host, bot.x.id)}
+      >
+        <Icon name="arrowLeft" />
+        {t('helper.taskOf', { name: bot.x.name })}
+      </button>
+    )
+  )
+}
 // A line chat's kind line in its pin's place; a human chat's checkers above its ticket's pin. ticket: the Ticket tab.
 function pins(
   line: KindLine | null,
@@ -567,7 +582,7 @@ export const chatBody = (
                     latest={pending}
                     approve={approve}
                     plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
-                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                    waiting={waiting.length ? { n: waiting.length, jump: () => nextWaiting() } : undefined}
                     stopped={cur?.session.autoStop}
                   />
                 )}

@@ -3,6 +3,7 @@
 import { inText } from '../client/automation-when.ts'
 import { autoNeeds, type AutoRow } from '../client/automations.ts'
 import { useSlowTick } from '../client/clock.ts'
+import { botDot, botEnd, botNeeds, type HelperRow } from '../client/helpers.ts'
 import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { urgentChat } from '../client/sidebar.ts'
@@ -27,8 +28,8 @@ import { TicketBadge } from './panel-ticket.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { shelf } from './shared.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { Popover } from './ui/menu.tsx'
-import { Stat } from './ui/ui.tsx'
+import { MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
+import { IconButton, Stat } from './ui/ui.tsx'
 
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
@@ -164,6 +165,70 @@ export function Rename({
         if (v && v !== value) void run(save(v))
       }}
     />
+  )
+}
+
+// The bots: each one's conversation, and + for a new one.
+export function BotRows({
+  rows,
+  on,
+  open,
+  add,
+}: {
+  rows: readonly HelperRow[]
+  on: string | null
+  open: (r: HelperRow) => void
+  add: MenuItems
+}) {
+  const label = t('helper.new'),
+    [first, ...more] = add
+  return (
+    <div
+      className="rail-group"
+      role="group"
+      aria-label={t('helper.title')}
+    >
+      <div className="rail-lbl rail-add">
+        <span className="grow">{t('helper.title')}</span>
+        {more.length ? (
+          <MenuButton
+            className="icon-btn"
+            label={label}
+            items={() => add}
+          >
+            <Icon name="plus" />
+          </MenuButton>
+        ) : (
+          first && (
+            <IconButton
+              icon="plus"
+              label={label}
+              onClick={() => 'act' in first && first.act?.()}
+            />
+          )
+        )}
+      </div>
+      {rows.map((r) => {
+        const k = `${r.host}/${r.x.id}`,
+          need = botNeeds(r)
+        return (
+          <div
+            key={k}
+            className={`nav-it${k === on ? ' on' : ''}`}
+            onClick={() => open(r)}
+            {...pressKeys(() => open(r))}
+          >
+            <span className="lead">
+              <span className="ic-slot">
+                <span className={`dot ${botDot(r)}`} />
+              </span>
+              <span className="trunc">{r.x.name}</span>
+            </span>
+            {need ? <span className="badge-need">{need}</span> : <span className="meta">{botEnd(r)}</span>}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

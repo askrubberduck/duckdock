@@ -20,6 +20,7 @@ import {
   type SpawnBounds,
   type Workspace,
   type Params,
+  type Helper,
   type Peer,
   type Result,
   type Session,
@@ -31,6 +32,7 @@ import {
   shelved,
   titleOf,
 } from '../protocol.ts'
+import type { BoxChoice } from '../settings-schema.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
 import { git } from './git.ts'
 import { handoffText } from './handoff.ts'
@@ -233,7 +235,9 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           resolve(id, m, false)
           if (!sent) {
             mods().append(id, { type: 'error', message: why })
-            tell(c, { turn: 0, what: 'failed' }, `It did not take its task: ${why}`)
+            const { call } = db.sessionOpts(id)
+            if (call) answered(c, call, why, true)
+            else tell(c, { turn: 0, what: 'failed' }, `It did not take its task: ${why}`)
           }
         }
       }
@@ -269,13 +273,35 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   const take = (parent: SessionId, child: SessionId, id: string) => {
     if (!delivering.has(id) && db.waiting(parent).some((m) => m.id === id)) resolve(parent, { id, from: child }, true)
   }
+  // A called bot's answer goes into the chat that called it, once: the talk's agent is told nothing.
+  function answered(c: Session, { chat, id }: { chat: SessionId; id: string }, text: string, failed: boolean) {
+    const at = db.get(chat),
+      x = c.helper && helpers.get(c.helper)
+    if (!at || db.events(chat, 0).some((e) => e.type === 'bot_said' && e.id === id)) return null
+    const by = { helper: c.helper!, name: x ? x.name : c.title }
+    mods().append(chat, {
+      ...{
+        type: 'bot_said',
+        id,
+        ...by,
+        task: c.id,
+        text: redact(text, mods().liveSecrets(c.id)).slice(0, MAX_MESSAGE),
+      },
+      ...(failed && { failed: true as const }),
+    })
+    broadcast('session', must(chat))
+    return null
+  }
   // Each turn's end of a subchat, and its first ask, once; a background task of it still running, its end is not yet.
   // false: no news yet; else the id of its news message still waiting for the parent (null: none). wants: the wait's
   // call, which delivers that message itself.
   function news(id: SessionId, wants = false): string | null | false {
     const c = db.get(id)
     if (!c?.child || c.child.own || !c.parent || shelved(c)) return false
-    const asks = c.status === 'needs-approval'
+    const asks = c.status === 'needs-approval',
+      call = db.sessionOpts(id).call
+    // a bot's task: its talk shows the human the question itself, so the bot's agent has nothing to say of it
+    if (asks && db.get(c.parent)?.talk) return null
     if (!asks && (!settled(c.status) || mods().bgOf(id))) return false
     const start = db.lastEvent(id, 'turn_start')
     if (!start) return false
@@ -298,6 +324,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const limit = db.sessionOpts(id).limit
     const error =
       last?.type === 'error' ? last.message : limit ? 'its usage limit' : c.status === 'error' ? 'error' : ''
+    if (call) return answered(c, call, error || text, !!error)
     return (
       tell(c, { turn: start.seq, what: error ? 'failed' : 'done' }, error ? `Failed: ${error}\n\n${text}` : text, wants)
       ?? null
@@ -545,7 +572,80 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     return { ...must(s.id), queued: b.mode !== 'on' }
   }
 
+  // A bot's task: a subchat of its talk, in the workspace that its caller made or picked, with the bot's own rights.
+  // read: what it is for has someone else's words in it, so it changes no memory. call: it answers in that chat.
+  async function bear(
+    p: {
+      talk: Session
+      workspace: Workspace['id']
+      helper: Helper
+      title: string
+      text: string
+      read?: boolean
+      readOnly?: boolean
+      call?: { chat: SessionId; id: string }
+      box?: BoxChoice
+    },
+    check?: Check,
+  ): Promise<Session> {
+    const { agent, model, effort, fast, permission, id } = p.helper
+    const s = await mods().api.create(
+      { workspace: p.workspace, agent, model, effort, fast, permission, plan: false, helper: id, box: p.box },
+      check,
+      {
+        ...{ parent: p.talk.id, startedBy: p.talk.id, title: titleOf(p.title), automation: true },
+        ...(p.read && { memory: { owner: { kind: 'helper' as const, id }, read: true as const } }),
+        ...(p.readOnly && { readOnly: true }),
+        ...(p.call && { call: p.call }),
+      },
+    )
+    try {
+      if (!db.has(p.talk.id) || shelved(must(p.talk.id))) throw new Error("the bot's conversation is gone")
+      queue(p.talk, must(s.id), p.text, { auto: 'task' })
+    } catch (e) {
+      await mods().api.remove({ session: s.id })
+      throw e
+    }
+    broadcast('session', must(s.id))
+    void pump(s.id)
+    return must(s.id)
+  }
+
   const api = {
+    bear,
+    // helper.call: the bot reads the chat as it is now and answers there (answered).
+    async botCall(p: { talk: Session; at: Session; helper: Helper; text: string }, check?: Check) {
+      const { at, helper: x } = p,
+        id = randomUUID(),
+        by = { helper: x.id, name: x.name },
+        text = redact(p.text, mods().liveSecrets(at.id))
+      const history = handoffText({
+        agent: at.agent,
+        model: db.ranOf(at.id, at),
+        events: settings.redactStored(openTo(db.events(at.id, 0), p.talk.id), mods().liveSecrets(at.id)),
+        status: await git(mods().dirOf(at.workspace), ['status', '--short']).catch(() => null),
+        follows: 'task',
+      })
+      mods().append(at.id, { type: 'bot_call', id, ...by, text })
+      try {
+        await bear(
+          {
+            ...{ talk: p.talk, workspace: at.workspace.id, helper: x, title: at.title, readOnly: true },
+            text: `The human called you in the chat above and wrote:\n\n${text}\n\nAnswer them: your last message goes into that chat as yours. You only read here. For work that changes files or takes long, start a task with bot_task and say so.\n\n${history}`,
+            call: { chat: at.id, id },
+          },
+          check,
+        )
+      } catch (e) {
+        mods().append(at.id, {
+          ...{ type: 'bot_said', id, ...by, task: p.talk.id },
+          text: (e as Error).message,
+          failed: true,
+        })
+        throw e
+      }
+      return { id }
+    },
     caller, // factory.verdict's
     chatCaller, // factory.submit's
     peerCaller, // session.review's
@@ -632,6 +732,16 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     tell(p: Params<'session.tell'>): { queued: boolean } {
       const { from, c } = childFor(p)
       promptOf(p.prompt)
+      if (from.talk) {
+        if (c.child?.own)
+          throw new HostError('refused', 'the human writes to this task now: session_read shows what it did')
+        if (from.helper && helpers.spent(from.helper))
+          throw new HostError('refused', 'this bot has spent its limit of the day')
+        queue(from, c, p.prompt.trim(), { auto: 'task' })
+        broadcast('session', must(c.id))
+        void pump(c.id)
+        return { queued: false }
+      }
       const b = boundsOf(from)
       if (c.child?.own)
         throw new HostError('refused', 'the human writes to this subchat now: session_read shows what it did')
@@ -698,7 +808,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async read(p: Params<'session.read'>): Promise<Result<'session.read'>> {
       const me = must(peerCaller(p.token)),
         s = peer(p.session)
-      if (s.workspace.projectId !== me.workspace.projectId)
+      if (s.workspace.projectId !== me.workspace.projectId && !(me.talk && s.parent === me.id))
         throw new Error(`no session ${p.session} in this chat's project`)
       // a task's: its repositories', each path under its folder there
       const stat = await Promise.all(

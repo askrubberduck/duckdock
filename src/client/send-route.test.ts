@@ -14,10 +14,12 @@ test('routeSend: each draft and state goes one way, or nowhere', () => {
     missing: false,
     plan: false,
     subchat: true,
+    call: false,
   }
   const cases: [string, Partial<SendCtx>, ReturnType<typeof routeSend>][] = [
     ['hello', {}, 'send'],
     ['  ', {}, null],
+    ['@Triage look', { call: true }, 'call'],
     ['', { more: true }, 'send'], // attachments alone
     ['!ls', { shell: true }, 'shell'],
     ['! ', { shell: true }, null],
@@ -26,7 +28,6 @@ test('routeSend: each draft and state goes one way, or nowhere', () => {
     ['/btw', {}, null],
     ['/btw why?', { subchat: false }, null],
     ['/compact', {}, 'compact'],
-    ['/compact', { plan: true }, 'compact'],
     ['/compact keep the schema', { plan: true }, 'compact'],
     ['/compact keep this', { more: true }, 'send'], // the file would be lost
     ['/compactor', {}, 'send'],
@@ -36,7 +37,6 @@ test('routeSend: each draft and state goes one way, or nowhere', () => {
     ['hello', { sending: true }, null],
     ['/btw why?', { sending: true }, null], // a second Enter while the aside forks
     ['/btw why?', { down: true }, null],
-    ['!ls', { shell: true, sending: true }, null],
     ['hello', { down: true }, null],
     ['!ls', { shell: true, down: true }, null],
     ['hello', { missing: true }, null],

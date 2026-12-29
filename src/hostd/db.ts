@@ -367,6 +367,7 @@ export function openDb(home: string) {
       ...(o.keepWarm && { keepWarm: true }),
       ...(o.box && { box: o.box }),
       ...(o.helper && { helper: o.helper }),
+      ...(o.talk && { talk: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
@@ -1046,6 +1047,8 @@ type SessionOpts = {
   keepWarm?: boolean
   box?: Session['box']
   helper?: HelperId
+  talk?: boolean // the helper's conversation with the human (bot-chats.ts)
+  call?: { chat: SessionId; id: string } // a helper's task that answers in a chat (helper.call)
   handoffFrom?: SessionId
   factory?: boolean
   factoryKey?: string

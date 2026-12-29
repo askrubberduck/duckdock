@@ -2,8 +2,9 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { asAutomationId, asHelperId, asMachineId } from '../ids.ts'
-import type { Automation, Bot, Helper, Project, Result, Session, SessionEvent } from '../protocol.ts'
+import { fake } from '../adapters/fake.ts'
+import { asHelperId } from '../ids.ts'
+import type { AdapterFactory, Bot, Helper, Project, Result, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { type AskEvent, askOut } from './bot-asks.ts'
 import { mailPace } from './bot-mail.ts'
 import { pieces } from './bot-talk.ts'
@@ -19,12 +20,12 @@ afterEach(async () => {
 
 type Client = Awaited<ReturnType<typeof client>>
 const labs = (c: Client, bots: boolean) => c.call('settings.labs', { board: true, artifacts: true, bots })
-// A host with projects of these names, and a linked messenger of the bot Duck; own: none yet, as a client before 0.16.0.
-async function rig(names: string[], own: Partial<Helper> | null = {}) {
+// A host with projects of these names, and a linked messenger of the bot Duck.
+async function rig(names: string[], own: Partial<Helper> = {}, adapter?: AdapterFactory) {
   mailPace.firstMs = 20
   const slack = fakeSlack(),
     home = await temp(),
-    s = await start(home),
+    s = await start(home, adapter),
     c = await client(s.path)
   for (const name of names) {
     const path = await repo({ '.gitignore': 'fake.txt\n' }, join(await temp(), name))
@@ -41,9 +42,9 @@ async function rig(names: string[], own: Partial<Helper> | null = {}) {
     },
     ...own,
   }
-  if (own) await c.call('helper.put', { helper: duck })
+  await c.call('helper.put', { helper: duck })
   await c.call('bot.connect', {
-    ...{ kind: 'slack', ...(own && { helper: duck.id }) },
+    kind: 'slack',
     tokens: { SLACK_BOT_TOKEN: 'bot', SLACK_APP_TOKEN: 'app' },
     lang: 'en',
   })
@@ -65,78 +66,81 @@ async function rig(names: string[], own: Partial<Helper> | null = {}) {
 }
 const chats = (c: Client) => c.call<Session[]>('session.list')
 const shown = (p: Posted) => JSON.stringify(p.blocks)
-const inThread = (slack: ReturnType<typeof fakeSlack>, thread: string) => slack.posts.filter((p) => p.thread === thread)
 
-// Else a task goes to the wrong project or chat, runs twice, or its answer is lost.
-test('a thread is one chat: the project by a button, the answer, what the human adds, a stop, a restart', async () => {
-  const { slack, home, s, c, duck, known, press } = await rig(['app', 'site'])
+// Else words go to the wrong bot, an answer is lost or said twice, or what the human says in duckdock leaks.
+test('one messenger has every bot’s conversation: each is signed, words go to whom they name or answer', async () => {
+  const tokens = new Map<string, string>()
+  const { slack, home, s, c, duck } = await rig(['app'], {}, async (o) => {
+    if (o.instructions?.includes('You edit.')) tokens.set('Editor', o.mcp!.env.DUCKDOCK_MCP_TOKEN!)
+    const a = await fake(o),
+      send = a.send.bind(a)
+    a.send = (text, images) => send(text.includes('!edit x') ? '!edit x' : text, images) // out of the task's frame
+    return a
+  })
+  const editor = asHelperId(crypto.randomUUID())
+  await c.call('helper.put', {
+    helper: { id: editor, name: 'Editor', prompt: 'You edit.', agent: 'claude', permission: 'bypass' },
+  })
+  const talks = async (x = c) => (await chats(x)).filter((y) => y.talk && !y.archivedAt)
   try {
-    const at = slack.say('fix the login')
-    const pick = await slack.posted((p) => p.thread === at && /Duck: in which project/.test(p.text))
-    await press(pick, 'site')
-    const card = await slack.posted((p) => p.thread === at && /Duck: done/.test(p.text))
-    const said = await slack.posted((p) => p.thread === at && /echo/.test(p.text))
-    expect(said.text).toBe('echo: fix the login')
-    expect(shown(card)).toMatch(/site · Claude Code/)
-    expect(shown(pick)).not.toContain('button')
-    await press({ ...pick, blocks: [{ elements: [{ text: { text: 'app' }, value: 'p0' }] }] }, 'app') // too late
-    const [chat] = await chats(c)
-    expect([(await chats(c)).length, chat!.title, chat!.workspace.archivedAt]).toEqual([1, 'fix the login', undefined])
-
-    // the human goes on: in the thread, then in duckdock, whose turn stays there; then a slow turn that they stop
+    const at = slack.say('@Duck fix the login')
+    await slack.posted((p) => p.thread === at && p.text === '**Duck**\n\necho: fix the login')
+    const two = slack.say('@Editor collect the notes')
+    await slack.posted((p) => p.thread === two && p.text === '**Editor**\n\necho: collect the notes')
+    slack.say('and the bills', { thread: two })
+    await slack.posted((p) => p.thread === two && p.text.endsWith('echo: and the bills'))
     slack.say('and a test', { thread: at })
-    await slack.posted((p) => p.thread === at && p.text === 'echo: and a test')
-    await c.call('session.send', { session: chat!.id, text: 'from the desk' })
-    await until(
-      async () =>
-        (await c.call<SessionEvent[]>('session.events', { session: chat!.id, since: 0 })).filter(
-          (e) => e.type === 'turn_end',
-        ).length === 3,
-    )
-    slack.say('!edit x', { thread: at })
-    const go = await slack.posted((p) => p.thread === at && /Go on\?/.test(p.text))
-    await press(go, 'yes')
-    await until(() => /Your answer: yes/.test(shown(go)))
-    await until(() => !inThread(slack, at).some((p) => /Duck works(?! in)|waits for you/.test(p.text))) // the next card is another
-    slack.say('!edit y', { thread: at })
-    const waits = await slack.posted((p) => p.thread === at && /waits for you/.test(p.text))
-    await press(waits, 'Stop')
-    await until(() => /you stopped it/i.test(waits.text))
-    expect(inThread(slack, at).some((p) => p.text.includes('from the desk'))).toBe(false)
-    expect((await chats(c)).length).toBe(1)
+    await slack.posted((p) => p.thread === at && p.text === '**Duck**\n\necho: and a test')
+    const three = slack.say('and now') // no name, no thread: to the last one
+    await slack.posted((p) => p.thread === three && p.text.startsWith('**Duck**'))
+    const [mine] = (await talks()).filter((x) => x.helper === duck.id)
+    expect((await talks()).length).toBe(2)
 
-    // hostd starts again: nothing is said twice, and the thread is still that chat
-    slack.say('!sleep', { thread: at })
-    const cut = await slack.posted((p) => p.thread === at && /Duck works(?! in)/.test(p.text))
-    await known(cut) // else it is sent again
+    // the talk in duckdock stays there
+    const ends = async (id: SessionId) =>
+      (await c.call<SessionEvent[]>('session.events', { session: id, since: 0 })).filter((e) => e.type === 'turn_end')
+        .length
+    const n = await ends(mine!.id)
+    await c.call('session.send', { session: mine!.id, text: 'from the desk' })
+    await until(async () => (await ends(mine!.id)) > n)
+
+    // a task's question comes signed, and the answer to it goes to the task
+    const task = await c.call<Session>('helper.agent_task', {
+      ...{ token: tokens.get('Editor'), where: 'app', title: 'The bills', prompt: '!edit x' },
+    })
+    const go = await slack.posted((p) => /Go on\?/.test(p.text))
+    expect(go.text).toContain('Editor · The bills')
+    slack.say('yes', { thread: go.ts })
+    await until(() => /Your answer: yes/.test(shown(go)))
+    await until(async () => (await chats(c)).find((x) => x.id === task.id)?.status === 'idle')
+    expect(slack.posts.some((p) => p.text.includes('from the desk'))).toBe(false)
+    await slack.posted((p) => !p.thread && p.text.startsWith('**Editor**\n\necho: ')) // what it says of the task's end
+
+    // hostd starts again: nothing is said twice
     await s.stop()
     const c2 = await client((await start(home)).path)
-    await until(() => /stopped with an error/i.test(cut.text)) // the turn that the stop cut short
-    expect(shown(cut)).not.toContain('button')
-    await until(() => inThread(slack, at).some((p) => /Write here to go on/.test(shown(p))))
+    await until(async () => (await c2.call<{ bots: Bot[] }>('bot.list')).bots[0]?.health === 'live')
     const before = slack.posts.length
     slack.say('are you there', { thread: at })
-    await slack.posted((p) => p.text === 'echo: are you there')
-    expect((await chats(c2)).length).toBe(1)
-    expect(slack.posts.length).toBe(before + 2) // a card and an answer
+    await slack.posted((p) => p.text.endsWith('echo: are you there'))
+    expect([slack.posts.length, (await talks(c2)).length]).toEqual([before + 1, 2])
 
     // off in the Labs: nobody listens, and what was written meanwhile starts nothing later
     await labs(c2, false)
-    slack.say('more', { thread: at })
     slack.say('a new one')
     await Bun.sleep(200)
     await labs(c2, true)
     await until(async () => (await c2.call<{ bots: Bot[] }>('bot.list')).bots[0]?.health === 'live')
     await Bun.sleep(1100) // Slack's clock and ours may differ by a tick
-    slack.say('and now')
-    await slack.posted((p) => p.text === 'echo: and now')
-    expect(slack.posts.length).toBe(before + 4)
-    expect((await chats(c2)).length).toBe(1)
+    slack.say('Editor: go on')
+    await slack.posted((p) => p.text === '**Editor**\n\necho: go on')
+    expect(slack.posts.length).toBe(before + 2)
 
-    // its bot is removed: the messenger says so
-    await c2.call('helper.remove', { id: duck.id })
+    slack.say('Foreman, what waits?', { thread: at }) // in the thread of another too
+    await slack.posted((p) => p.thread === at && /factory is off/.test(p.text))
+    for (const id of [duck.id, editor]) await c2.call('helper.remove', { id })
     slack.say('anyone')
-    await slack.posted((p) => /not connected to a bot/.test(p.text))
+    await slack.posted((p) => /no bots on this host/.test(p.text))
   } finally {
     slack.stop()
   }
@@ -206,103 +210,6 @@ test('an approval counts only from the human, for what the message shows whole; 
     await press(third, 'Allow')
     await until(() => /Answer in duckdock/.test(shown(third)))
     expect(await status()).toBe('needs-approval')
-  } finally {
-    slack.stop()
-  }
-})
-
-// Else a helper forgets the talk with each message, answers where nobody looks, or takes a word as the answer to what it
-// asked elsewhere.
-test('a helper called by its name has one talk: it goes on from any place, and begins anew once the human closed it', async () => {
-  const { slack, c, press } = await rig(['app', 'site'])
-  const helper = (name: string, more = {}) =>
-    c.call('helper.put', {
-      helper: {
-        ...{ id: asHelperId(crypto.randomUUID()), name, prompt: 'You edit.', agent: 'claude', permission: 'bypass' },
-        ...more,
-      },
-    })
-  try {
-    await helper('Editor')
-    const at = slack.say('editor, collect the notes'),
-      pick = await slack.posted((p) => p.thread === at && /Editor: in which project/.test(p.text))
-    // more words before the pick: the question moves with them, none is lost
-    const next = slack.say('Editor, and the bills'),
-      moved = await slack.posted((p) => p.thread === next && /Editor: in which project/.test(p.text))
-    await until(() => !shown(pick).includes('button'))
-    await press(moved, 'site')
-    const said = await slack.posted((p) => /echo/.test(p.text))
-    expect([said.thread, said.text]).toEqual([next, 'echo: collect the notes\n\nand the bills'])
-    await slack.posted((p) => p.thread === next && /Editor: done/.test(p.text))
-    const [chat] = await chats(c)
-    expect(chat!.helper).toBeDefined()
-
-    // it asks there; a word from another place goes on with the talk and answers nothing
-    slack.say('!edit x', { thread: at })
-    const go = await slack.posted((p) => p.thread === at && /Go on\?/.test(p.text)),
-      two = slack.say('Editor: add the bills')
-    await slack.posted((p) => p.thread === two && /Editor waits for your answer/.test(p.text))
-    slack.say('yes', { thread: two })
-    await until(() => slack.posts.filter((p) => p.thread === two && /waits for your answer/.test(p.text)).length === 2)
-    expect(shown(go)).toContain('button')
-    await press(go, 'yes')
-    await until(() => /Your answer: yes/.test(shown(go)))
-    await slack.posted((p) => p.thread === two && /echo: .*yes/s.test(p.text))
-    slack.say('and more', { thread: at })
-    await slack.posted((p) => p.thread === at && p.text === 'echo: and more')
-    expect((await chats(c)).length).toBe(1)
-    expect((await c.call<Result<'helper.list'>>('helper.list')).bots).toEqual({ [chat!.id]: 'slack' })
-
-    // closed in duckdock: the next word begins a new one, in the first place too
-    await c.call('session.archive', { session: chat!.id })
-    slack.say('are you there', { thread: at })
-    const anew = await slack.posted((p) => p.thread === at && p !== pick && /in which project/.test(p.text))
-    await press(anew, 'app')
-    await slack.posted((p) => /A new talk/.test(shown(p)))
-    await slack.posted((p) => p.text === 'echo: are you there')
-
-    // spent, or a name that is nobody's
-    await helper('Poor', { maxUsd: 0.000001, projects: [] })
-    const none = slack.say('Poor, go')
-    await slack.posted((p) => p.thread === none && /projects of the bot “Poor” are gone/.test(p.text))
-    const task = slack.say('Edit, go')
-    await slack.posted((p) => p.thread === task && p.text.startsWith('Duck: in which project'))
-    slack.say('Foreman, what waits?', { thread: at }) // in the thread of another too
-    await slack.posted((p) => p.thread === at && /factory is off/.test(p.text))
-  } finally {
-    slack.stop()
-  }
-})
-
-// Else a bot of 0.15 is gone after the update, comes twice, or may do more than the human let it.
-test('a bot that was an automation becomes one of the human’s bots, once, with its words, projects and rights', async () => {
-  const { slack, c } = await rig(['app', 'site'], null)
-  try {
-    const a: Automation = {
-      id: asAutomationId(crypto.randomUUID()),
-      name: 'From Slack',
-      on: true,
-      sources: [{ kind: 'bot', bot: 'slack', approve: false }],
-      hosts: { kind: 'machines', ids: [asMachineId(crypto.randomUUID())] },
-      places: [{ kind: 'repo', origin: 'https://example.com/team/site.git' }],
-      action: { kind: 'chat', agent: 'claude', permission: 'bypass', sandbox: true, prompt: 'Be brief.' },
-    }
-    await c.call('automation.sync', { automations: [a] })
-    const helpers = async () => (await c.call<Result<'helper.list'>>('helper.list')).helpers,
-      [made] = await helpers(),
-      site = (await c.call<Project[]>('project.list')).find((p) => p.name === 'site')!
-    expect(made).toMatchObject({ name: 'From Slack', prompt: 'Be brief.', projects: [site.id], permission: 'ask' })
-    expect((await c.call<{ bots: Bot[] }>('bot.list')).bots).toMatchObject([
-      { kind: 'slack', helper: made!.id, approve: false, foreman: false },
-    ])
-    expect((await c.call<Result<'automation.runs'>>('automation.runs')).automations).toEqual([])
-    await expect(c.call('automation.run', { id: a.id })).rejects.toThrow(/is a bot now/)
-    slack.say('hello')
-    const chat = await until(async () => (await chats(c))[0])
-    expect(chat.helper).toBe(made!.id)
-    await c.call('helper.remove', { id: made!.id })
-    await c.call('automation.sync', { automations: [{ ...a, name: 'Again' }] })
-    expect(await helpers()).toEqual([])
   } finally {
     slack.stop()
   }

@@ -780,6 +780,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // The board's count moved (sessions-board.ts): every client is told when the project's view changed.
     observe: (p: ProjectRow) => observe(p),
+    isAuto: (p: ProjectRow) => dirname(p.path) === autoDir, // Project.auto
     // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
     // one while the copy's names another repository. A config re-read since: the snapshot's observe broadcasts it.
     approvedOrigin: (p: ProjectRow) => {

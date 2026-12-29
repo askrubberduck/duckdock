@@ -1,48 +1,74 @@
-// The helpers of the hosts, as the app and the TUI show them: the list read, a helper's form and words, and its acts.
+// The bots of the hosts, as the app and the TUI show them: the list read, a bot's conversation, tasks and words, its
+// form, and its acts.
 import { useEffect, useState } from 'react'
 
 import { t, tn } from '../i18n/index.ts'
 import { asHelperId } from '../ids.ts'
 import type {
-  AgentId,
   Automation,
   Bot,
-  ForemanKind,
   Helper,
+  HelperAsk,
   HelperId,
+  HelperState,
   KitHelper,
   NoteOwner,
   PermissionMode,
   ProjectId,
-  Result,
   Session,
+  Wake,
 } from '../protocol.ts'
-import { actsAs, BOTS, worksIn } from '../protocol.ts'
-import type { AutoRow } from './automations.ts'
-import { agentName, dayText } from './look.ts'
-import { modelLabel, type Slot, slotOf } from './models.ts'
-import { labOn, peekModels, readHost, useDomainValue } from './scope.ts'
+import { actsAs, BOTS, callsBots, DRAFT, midTurn, worksIn } from '../protocol.ts'
+import { scheduleText } from './automation-when.ts'
+import { agentName, fmtTime } from './look.ts'
+import { modelLabel, type Slot, slotOf, unavailable } from './models.ts'
+import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from './scope.ts'
 import { lastActive, state } from './store.ts'
 import type { Client } from './types.ts'
 
-// today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now.
-// bots: the chats that are a helper's talk in a messenger. mail: the messengers of its host, for a page (on).
+// today: dollars that its chats cost since midnight. kit: the kit's file that it is from, as it is now. mail: the
+// messengers of its host. state: none from a host before 0.17.0, whose bots have no conversation. talk: its
+// conversation; tasks: the live ones, the oldest first.
 export type HelperRow = {
   host: string
+  up: boolean
   x: Helper
   today: number
   kit?: KitHelper
-  bots: Result<'helper.list'>['bots']
   mail: readonly Bot[]
+  state?: HelperState
+  talk?: Session
+  tasks: readonly Session[]
 }
-export type Offer = { host: string; k: KitHelper } // a kit's helper that the human has not enabled
+export type Offer = { host: string; k: KitHelper } // a kit's bot that the human has not enabled
 const isFrom = (x: Helper, k: KitHelper) => x.from?.kit === k.kit && x.from.file === k.file
 export const helperOwner = (id: HelperId): NoteOwner => ({ kind: 'helper', id })
 
-// Every host's, read when it connects and after each act here; a host that is down keeps its last list. hosts: where
-// one can be made (an older host has no helpers).
-export function useHelpers(call: Client['call'], active = true, on?: Client['on']) {
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+// The bots of every host as last read; a host that is down keeps its last list.
+export function botRows(by = scope.read('hosts').by): HelperRow[] {
+  return state.hosts
+    .flatMap(({ name: host, connected: up, sessions }) => {
+      const v = by[host]?.reads.helpers?.v
+      return (v?.helpers ?? []).map((x): HelperRow => {
+        const own = v!.state?.[x.id],
+          talk = own?.talk && sessions.find((s) => s.id === own.talk)
+        return {
+          ...{ host, up, x, today: v!.today[x.id] ?? 0 },
+          kit: v!.kits.find((k) => isFrom(x, k)),
+          mail: by[host]?.reads.bots?.v?.bots ?? [],
+          state: own,
+          ...(talk && { talk }),
+          tasks: talk ? sessions.filter((s) => s.parent === talk.id && !s.archivedAt) : [],
+        }
+      })
+    })
+    .toSorted((a, b) => a.x.name.localeCompare(b.x.name))
+}
+// Every host's, read when it connects and when a bot changes there. hosts: where one can be made (an older host has no
+// conversations).
+export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
+  const { call } = client,
+    live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   // at midnight its dollars of the day are whole again
   const [day, setDay] = useState(() => new Date().toDateString())
   useEffect(() => {
@@ -51,52 +77,51 @@ export function useHelpers(call: Client['call'], active = true, on?: Client['on'
     return () => clearInterval(i)
   }, [active])
   useEffect(() => {
-    if (active) for (const h of live) readHelpers(call, h)
-  }, [active, live.join(), day])
-  // a kit placed or gone there: what it offers
-  useEffect(
-    () => (active && on ? on((u) => void (u.type === 'kits' && !u.library && readHelpers(call, u.host))) : undefined),
-    [active, on],
-  )
-  useEffect(() => {
-    if (!active || !on) return
-    const read = (h: string) => void readHost(call, h, 'bots').catch(() => {}) // the failure stays with the read
+    if (!active) return
+    const read = (h: string) => (readHelpers(call, h), void readHost(call, h, 'bots').catch(() => {})) // the failure stays with the read
     live.forEach(read)
-    return on((u) => void (u.type === 'bots' && read(u.host)))
-  }, [active, live.join(), on])
-  const mail = useDomainValue('hosts', (s) =>
-    Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.bots?.v?.bots])),
-  )
-  const by = useDomainValue('hosts', (s) =>
-    Object.fromEntries(state.hosts.map((h) => [h.name, s.by[h.name]?.reads.helpers])),
-  )
+    // a kit placed or gone there changes what it offers
+    return client.on(
+      (u) => void ((u.type === 'bots' || (u.type === 'kits' && !u.library)) && active && 'host' in u && read(u.host)),
+    )
+  }, [active, live.join(), day])
+  const by = useDomainValue('hosts', (s) => s.by)
   return {
-    rows: state.hosts
-      .flatMap(({ name: host }) => {
-        const v = by[host]?.v
-        return (v?.helpers ?? []).map((x): HelperRow => ({
-          ...{ host, x, today: v!.today[x.id] ?? 0 },
-          kit: v!.kits.find((k) => isFrom(x, k)),
-          bots: v!.bots,
-          mail: mail[host] ?? [],
-        }))
-      })
-      .toSorted((a, b) => a.x.name.localeCompare(b.x.name)),
+    rows: active ? botRows(by) : [],
     offers: live.flatMap((host): Offer[] => {
-      const v = by[host]?.v
-      return (v?.kits ?? []).flatMap((k) => (v!.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }]))
+      const v = by[host]?.reads.helpers?.v
+      return active && v?.state ? v.kits.flatMap((k) => (v.helpers.some((x) => isFrom(x, k)) ? [] : [{ host, k }])) : []
     }),
-    loading: live.some((h) => !by[h]?.v && !by[h]?.err),
-    off: state.hosts.filter((h) => !h.connected).map((h) => h.name),
-    hosts: live.filter((h) => by[h]?.v),
+    hosts: live.filter((h) => by[h]?.reads.helpers?.v?.state),
   }
 }
 export type Helpers = ReturnType<typeof useHelpers>
 const readHelpers = (call: Client['call'], host: string) => void readHost(call, host, 'helpers').catch(() => {}) // the failure stays with the read
-export const putHelper = (call: Client['call'], host: string, helper: Helper) =>
-  call(host, 'helper.put', { helper }).finally(() => readHelpers(call, host))
-export const dropHelper = (call: Client['call'], host: string, id: HelperId) =>
-  call(host, 'helper.remove', { id }).finally(() => readHelpers(call, host))
+export const putHelper = (call: Client['call'], host: string, helper: Helper) => call(host, 'helper.put', { helper })
+export const dropHelper = (call: Client['call'], host: string, id: HelperId) => call(host, 'helper.remove', { id })
+// A new bot: a draft that only talks, till the human starts it. An empty draft of the host is the new one. o: a kit's,
+// whose instruction is ready.
+export async function newHelper(call: Client['call'], host: string, slots: readonly Slot[], o?: Offer) {
+  const rows = botRows().filter((r) => r.host === host),
+    was = !o && rows.find((r) => blankDraft(r))
+  if (was) return was.x.id
+  const can = (s: Slot) => !unavailable(s, host, peekStatus(host), peekModels(host, s.agent)),
+    { agent, model, effort, fast } = slots.find(can) ?? { agent: 'claude' as const, model: '' }
+  const base = o?.k.name ?? t('helper.new'),
+    taken = new Set(rows.map((r) => r.x.name.toLowerCase()))
+  let name = base
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
+  const helper: Helper = {
+    ...{ id: asHelperId(crypto.randomUUID()), name, agent, permission: 'ask', prompt: o?.k.prompt ?? DRAFT },
+    ...(model && { model }),
+    ...(effort && { effort }),
+    ...(fast && { fast }),
+    ...(o && { from: fromOf(o.k) }),
+  }
+  await call(host, 'helper.new', { helper, ...(o && { ready: true }) })
+  await readHost(call, host, 'helpers')
+  return helper.id
+}
 
 export const helperAt = (rows: readonly HelperRow[], host: string | undefined, id: HelperId | undefined) =>
   id && rows.find((r) => r.host === host && r.x.id === id)
@@ -105,141 +130,151 @@ export const renewed = ({ x, kit }: HelperRow) => (kit && kit.sha !== x.from?.sh
 const fromOf = ({ kit, file, sha }: KitHelper) => ({ kit, file, sha })
 export const takeNew = (x: Helper, k: KitHelper): Helper => ({ ...x, prompt: k.prompt, from: fromOf(k) })
 const kitName = (k: Pick<KitHelper, 'kit' | 'title'>) => k.title ?? k.kit
-export const offerTask = ({ k }: Offer) => t('helper.kit', { kit: kitName(k) })
-export const offerLine = ({ host, k }: Offer) =>
-  [t('helper.kitNote', { kit: kitName(k) }), state.hosts.length > 1 && `${t('helper.host', { host })}.`]
-    .filter(Boolean)
-    .join(' ')
+export const offerNote = ({ k }: Offer) => t('helper.kit', { kit: kitName(k) })
 export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
 export const projectsOf = ({ host, x }: { host: string; x: Pick<Helper, 'projects'> }) =>
   (state.hosts.find((h) => h.name === host)?.projects ?? []).filter((p) => !p.auto && worksIn(x, p.id))
-// Its chats, the last active first, and the automations that work in its name.
-export const chatsOf = ({ host, x }: HelperRow): Session[] =>
-  (state.hosts.find((h) => h.name === host)?.sessions ?? [])
-    .filter((s) => s.helper === x.id && !s.archivedAt)
-    .toSorted((a, b) => lastActive(host, b) - lastActive(host, a))
-// Where a chat of its is and when it was last active.
-export const chatEnd = (r: HelperRow, s: Session) => {
-  const bot = r.bots[s.id]
+export const isDraft = (r: HelperRow) => !!r.state?.draft
+// A draft that the human has said nothing to: the lists leave it out.
+const blankDraft = (r: HelperRow) => isDraft(r) && !r.state!.ask && !r.talk?.lastSeq
+export const listed = (rows: readonly HelperRow[], open?: HelperId) =>
+  rows.filter((r) => r.x.id === open || !blankDraft(r))
+
+// What waits for the human in a bot's conversation: its tasks' asks, the oldest first, and the change it asks for.
+export const taskAsks = (r: HelperRow) =>
+  r.tasks.filter((s) => s.status === 'needs-approval' && (s.question || s.approval))
+export const botNeeds = (r: HelperRow) => taskAsks(r).length + +!!r.state?.ask + +(r.talk?.status === 'needs-approval')
+export const works = (s: Session) => midTurn(s.status) || !!s.bg
+// A bot's row in the sidebar: its dot and its end.
+export const botDot = (r: HelperRow) =>
+  !r.up ? '' : botNeeds(r) || spent(r) ? 'warn' : [r.talk, ...r.tasks].some((s) => s && works(s)) ? 'run' : ''
+export const botEnd = (r: HelperRow) =>
+  spent(r)
+    ? t('helper.spentShort')
+    : botDot(r) === 'run'
+      ? t('helper.working')
+      : r.talk?.lastSeq
+        ? fmtTime(lastActive(r.host, r.talk))
+        : ''
+// Beside its name over the conversation.
+export function botStatus(r: HelperRow) {
+  const need = botNeeds(r),
+    n = r.tasks.filter(works).length - taskAsks(r).length
   return [
-    bot && BOTS[bot].name,
-    projectsOf(r).find((p) => p.id === s.workspace.projectId)?.name,
-    dayText(lastActive(r.host, s)),
+    spent(r) && t('helper.spent', { max: usd(r.x.maxUsd!) }),
+    need > 0 && t('helper.waits', { n: need }),
+    n > 0 && tn('helper.does', n),
   ]
     .filter(Boolean)
     .join(' · ')
 }
 // It works in the name of a bot, and the bots are off in the Labs.
 export const asleep = (a: Automation) => !!actsAs(a) && !labOn('bots')
-export const autosOf = (autos: readonly AutoRow[] | null, id: HelperId) =>
-  (autos ?? []).filter(({ a }) => actsAs(a) === id)
 
-// What it may advise the foreman on, in the words of the foreman's levels. A broken step and a twin are not asked about:
-// hostd's own facts settle them.
-export const ADVICE_KINDS = ['review', 'question', 'gate', 'dispute', 'hold'] as const satisfies readonly ForemanKind[]
-export const kindName = (k: (typeof ADVICE_KINDS)[number]) => t(k === 'gate' ? 'helper.asksGate' : `foreman.kind.${k}`)
-export const advises = (agent: AgentId) => agent === 'claude' // the foreman's one-shot calls are claude's
-export const asks = (x: Pick<Helper, 'kinds'>) =>
-  labOn('factory') ? ADVICE_KINDS.filter((k) => x.kinds?.includes(k)).map(kindName) : []
+// What it may advise the foreman on: every kind that the foreman asks about, or none. A broken step and a twin are not
+// asked about: hostd's own facts settle them.
+const ADVICE_KINDS = ['review', 'question', 'gate', 'dispute', 'hold'] as const
+export const canAdvise = (x: Helper) => labOn('factory') && x.agent === 'claude' // the foreman's one-shot calls are claude's
+export const advises = (x: Helper) => !!x.kinds?.length
+export const setAdvice = ({ kinds: _, ...x }: Helper, on: boolean): Helper => ({
+  ...x,
+  ...(on && { kinds: [...ADVICE_KINDS] }),
+})
 
 const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
-// Its words: what it does in one line; under its name, where and with what it works and what it cost.
-export const helperTask = (x: Pick<Helper, 'prompt' | 'kinds'>) => {
-  const n = asks(x).length
-  return n ? tn('helper.asksShort', n) : x.prompt.trim().split('\n')[0]!
-}
-export const helperEnd = (r: HelperRow) => {
-  const n = chatsOf(r).length
-  return spent(r) ? t('helper.spentShort') : n ? tn('helper.chats', n) : asks(r.x).length && r.today ? usd(r.today) : ''
-}
-// The messengers that it answers in.
-export const mailOf = (r: HelperRow) => r.mail.filter((b) => b.helper === r.x.id)
-export const mailNames = (r: HelperRow) =>
-  mailOf(r)
-    .map((b) => BOTS[b.kind].name)
-    .join(', ')
-export function helperLine(r: HelperRow) {
-  const { x, host, today } = r,
-    slot = slotOf(x)
+export const helperTask = (x: Pick<Helper, 'prompt'>) => (x.prompt === DRAFT ? '' : x.prompt.trim().split('\n')[0]!)
+const whereText = (host: string, x: Pick<Helper, 'projects'>) =>
+  x.projects
+    ? projectsOf({ host, x })
+        .map((p) => p.name)
+        .join(', ') || t('helper.nowhereShort')
+    : t('helper.everywhere')
+// What it may do, a line each: the panel's and the card's of a change.
+export function mayLines(host: string, x: Helper, today?: number): [label: string, value: string][] {
+  const slot = slotOf(x)
   return [
-    x.from && t('helper.fromKit', { kit: kitName(r.kit ?? x.from) }),
-    x.projects
-      ? !!x.projects.length
-        && t('helper.projects', {
-          names: projectsOf(r)
-            .map((p) => p.name)
-            .join(', '),
-        })
-      : t('helper.everywhere'),
-    state.hosts.length > 1 && t('helper.host', { host }),
-    slot.model ? modelLabel(slot, peekModels(host, x.agent)?.models) : agentName(x.agent),
-    t(`helper.perm.${x.permission}`),
-    x.maxUsd !== undefined
-      ? t('helper.today', { usd: usd(today), max: usd(x.maxUsd) })
-      : today > 0 && t('helper.todayFree', { usd: usd(today) }),
+    [t('helper.where'), whereText(host, x)],
+    [t('helper.commands'), t(`helper.perm.${x.permission}`)],
+    [t('helper.model'), slot.model ? modelLabel(slot, peekModels(host, x.agent)?.models) : agentName(x.agent)],
+    [
+      t('helper.day'),
+      x.maxUsd === undefined
+        ? today
+          ? usd(today)
+          : t('helper.noMax')
+        : today === undefined
+          ? t('helper.max', { max: usd(x.maxUsd) })
+          : t('helper.today', { usd: usd(today), max: usd(x.maxUsd) }),
+    ],
   ]
-    .filter((s) => typeof s === 'string')
-    .map((s) => `${s}.`)
-    .join(' ')
 }
-export const spentText = (r: HelperRow) =>
-  t(asks(r.x).length ? 'helper.spentAsk' : 'helper.spent', { max: usd(r.x.maxUsd ?? 0) })
-export const removeText = (r: HelperRow, autos: readonly AutoRow[] | null) => {
-  const names = autosOf(autos, r.x.id).map(({ a }) => a.name)
-  return [
-    t('helper.removeAsk', { name: r.x.name }),
-    ...(names.length ? [tn('helper.removeAutos', names.length, { names: names.join(', ') })] : []),
-    ...(mailOf(r).length ? [t('helper.removeMail', { names: mailNames(r) })] : []),
-    t('helper.removeBack'),
-  ].join(' ')
+// When a bot starts by itself: its time, or the event and where.
+export const wakeWhen = (host: string, { on, project }: Wake) => {
+  const p = project && state.hosts.find((h) => h.name === host)?.projects.find((y) => y.id === project)?.name
+  return [scheduleText({ sources: [on] }), p].filter(Boolean).join(' · ')
 }
+// The change that a bot asks for against what it is: the lines that differ; a draft's, all of them.
+export function askLines(r: HelperRow, ask: HelperAsk): [label: string, value: string][] {
+  const next = ask.helper,
+    wakes = (xs: readonly Wake[]) => xs.map((w) => `${w.text} · ${wakeWhen(r.host, w)}`).join('\n')
+  const all = (x: Helper, ws: readonly Wake[]): [string, string][] => [
+    [t('helper.f.name'), x.name],
+    [t('helper.what'), x.prompt === DRAFT ? '' : x.prompt],
+    ...mayLines(r.host, x),
+    [t('helper.when'), wakes(ws)],
+  ]
+  const was = new Map(isDraft(r) ? [] : all(r.x, r.state!.wakes))
+  return all(next, ask.wakes).flatMap(([k, v]): [string, string][] =>
+    v === (was.get(k) ?? '') ? [] : [[k, v || t('helper.never')]],
+  )
+}
+// The messenger where the bots of a host write: the first connected.
+export const mailOf = (r: HelperRow) => r.mail[0]
+export const mailName = (b: Bot) => BOTS[b.kind].name
+
+// The bot that the human calls in a chat's message: @ and its name, the longest that fits.
+export type Callable = { id: HelperId; name: string; what: string }
+export const callable = (host: string, project: ProjectId): Callable[] =>
+  labOn('bots')
+    ? botRows()
+        .filter((r) => r.host === host && r.state && !isDraft(r) && worksIn(r.x, project))
+        .map(({ x }) => ({ id: x.id, name: x.name, what: helperTask(x) }))
+    : []
+const WORD = /[\p{L}\p{N}_]/u
+export function calledAt(text: string, bots: readonly Callable[]) {
+  if (text.startsWith('/')) return undefined
+  const low = text.toLowerCase(),
+    byLength = bots.toSorted((a, b) => b.name.length - a.name.length)
+  for (let i = low.indexOf('@'); i >= 0; i = low.indexOf('@', i + 1)) {
+    if (i > 0 && WORD.test(low[i - 1]!)) continue
+    const bot = byLength.find(
+      ({ name }) => low.startsWith(name.toLowerCase(), i + 1) && !WORD.test(low[i + 1 + name.length] ?? ''),
+    )
+    if (bot) return { bot, from: i, to: i + 1 + bot.name.length }
+  }
+  return undefined
+}
+// In a chat of the human's; a bot's own conversation calls nobody.
+export const botCalled = (text: string, { host, session: s }: { host: { name: string }; session: Session }) =>
+  !callsBots(s) || !text.includes('@') ? undefined : calledAt(text, callable(host.name, s.workspace.projectId))?.bot
 
 // The form. projects null: every project of the host.
 export type HelperForm = {
-  id: HelperId
   host: string
+  x: Helper // what it is, or asks to be
   name: string
   prompt: string
   projects: ProjectId[] | null
   slot: Slot
   permission: PermissionMode
   max: string // dollars a day as typed; '': no limit
-  kinds: ForemanKind[] // what it advises the foreman on
-  from?: Helper['from']
 }
-export const HELPER_TEMPLATES = ['editor', 'security', 'product'] as const
-export const blankHelper = (host: string, slot: Slot, tpl?: (typeof HELPER_TEMPLATES)[number]): HelperForm => ({
-  id: asHelperId(crypto.randomUUID()),
-  host,
-  name: tpl ? t(`helper.tpl.${tpl}`) : '',
-  prompt: tpl ? t(`helper.tpl.${tpl}.text`) : '',
-  projects: null,
-  slot,
-  permission: 'ask',
-  max: '',
-  kinds: [],
-})
-export const offerForm = ({ host, k }: Offer, slot: Slot): HelperForm => ({
-  ...blankHelper(host, slot),
-  ...{ name: k.name, prompt: k.prompt, from: fromOf(k) },
-})
-export const helperForm = ({ host, x }: Pick<HelperRow, 'host' | 'x'>): HelperForm => ({
-  ...{ id: x.id, host, name: x.name, prompt: x.prompt, permission: x.permission },
+export const helperForm = (host: string, x: Helper): HelperForm => ({
+  ...{ host, x, name: x.name, prompt: x.prompt === DRAFT ? '' : x.prompt, permission: x.permission },
   projects: x.projects ?? null,
   slot: slotOf(x),
   max: x.maxUsd === undefined ? '' : String(x.maxUsd),
-  kinds: x.kinds ?? [],
-  from: x.from,
 })
-// What keeps the form from being saved, in words; none: nothing does.
-export const helperLack = (f: HelperForm) =>
-  !f.name.trim()
-    ? t('auto.f.lacks', { what: t('helper.f.name') })
-    : !f.prompt.trim()
-      ? t('auto.f.lacks', { what: t('helper.what') })
-      : f.projects?.length === 0
-        ? t('helper.nowhere')
-        : t('helper.f.maxBad')
 const maxOf = (f: Pick<HelperForm, 'max'>) => f.max.trim().replace(',', '.')
 export const badMax = (f: Pick<HelperForm, 'max'>) => !!maxOf(f) && !(Number(maxOf(f)) > 0)
 // The helper that the form makes; null: something is missing, or the limit is no sum.
@@ -249,17 +284,18 @@ export function helperFrom(f: HelperForm): Helper | null {
     max = maxOf(f)
   if (!name || !prompt || f.projects?.length === 0 || badMax(f)) return null
   const { agent, model, effort, fast } = f.slot
+  const { id, kinds, from } = f.x
   return {
-    ...{ id: f.id, name, prompt, agent, permission: f.permission },
+    ...{ id, name, prompt, agent, permission: f.permission },
     ...(f.projects && { projects: f.projects }),
     ...(model && { model }),
     ...(effort && { effort }),
     ...(fast && { fast }),
     ...(max && { maxUsd: Number(max) }),
-    ...(f.kinds.length && advises(agent) && { kinds: f.kinds }),
-    ...(f.from && { from: f.from }),
+    ...(kinds?.length && agent === 'claude' && { kinds }),
+    ...(from && { from }),
   }
 }
 // hostd refuses a second one of a name: the form says it beside the field.
 export const nameTaken = (rows: readonly HelperRow[], f: HelperForm) =>
-  rows.some((r) => r.host === f.host && r.x.id !== f.id && r.x.name.toLowerCase() === f.name.trim().toLowerCase())
+  rows.some((r) => r.host === f.host && r.x.id !== f.x.id && r.x.name.toLowerCase() === f.name.trim().toLowerCase())

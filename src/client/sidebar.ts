@@ -1,5 +1,5 @@
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
-import { isSubchat, parentOf, rowless, tabbed, withChecks } from './children.ts'
+import { isSubchat, ofBot, parentOf, rowless, tabbed, withChecks } from './children.ts'
 import { chatMark, key, lastActive, MARKS } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'
@@ -32,9 +32,10 @@ function groupKey(host: string, p: Project) {
 export const originOf = (g: Group) => (g.key.startsWith('o:') ? g.key.slice(2) : null)
 
 // A host's projects as the human dragged them (Project.rank), the rest after in the host's order: the app's sidebar,
-// its settings, the phone and the TUI all list them so.
+// its settings, the phone and the TUI all list them so. A folder that duckdock made for a bot or an automation is no
+// project of the human's.
 export const hostProjects = (h: Pick<HostState, 'projects'>) =>
-  [...h.projects].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
+  h.projects.filter((p) => !p.auto).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
 
 // In host order (local first), each project where it first appears, each host's in hostProjects' order; only: just
 // that host's, where each clone of one origin is a project of its own: the lowest id keeps the origin's key, the others
@@ -105,7 +106,7 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
       return w.projectId === p.id
         && !w.archivedAt
         && !s.archivedAt
-        && (tabbed(s, k === open, pins.includes(k)) || (!!p.subchats && isSubchat(s)))
+        && (tabbed(s, k === open, pins.includes(k)) || (!!p.subchats && isSubchat(s) && !ofBot(h, s)))
         ? [{ h, p, w, s, key: k, folder: w.mode === 'folder' }]
         : []
     }),
@@ -146,12 +147,12 @@ export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => f
     .sort((a, b) => b.at - a.at)
 
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
-// An unread reply is not a need: its workspace's row goes bold instead.
+// An unread reply is not a need: its workspace's row goes bold instead. A bot's asks show on its own row (helpers.ts).
 const NEEDS = MARKS.filter((m) => m === 'input' || m === 'error')
 export function chatsNeedYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
   const all = hosts
     .filter((h) => !only || h.name === only)
-    .flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })))
+    .flatMap((h) => h.sessions.filter((s) => !ofBot(h, s)).map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })))
   return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
     const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
       p = h.projects.find((x) => x.id === w.projectId)
