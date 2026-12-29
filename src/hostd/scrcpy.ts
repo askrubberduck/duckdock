@@ -16,7 +16,6 @@ export const scrcpyRelease = {
 }
 const START_MS = 15_000,
   ADB_MS = 20_000
-export const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'` // for the device's shell
 
 export function createAdb(exe: string, serial: string) {
   const adb = async (args: string[], timeoutMs = ADB_MS) => {

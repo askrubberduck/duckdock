@@ -49,7 +49,7 @@ export type FolderMachine = {
 type Version = { host: string; sha?: string; up: boolean }
 export type FolderVersion = Version & { goes: Version[] }
 export type FolderConflict = { id: string; path: string; versions: [FolderVersion, FolderVersion] }
-export type FolderProblem = { path: string; host: string; error: string }
+type FolderProblem = { path: string; host: string; error: string }
 export type FolderRow = {
   name: string
   f: GroupFolder

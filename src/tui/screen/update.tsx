@@ -1,5 +1,5 @@
 import { checkTitle } from '../../client/children.ts'
-import { useTick } from '../../client/clock.ts'
+import { spinFrame, useTick } from '../../client/clock.ts'
 import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
 import { type SelfUpdate } from '../../client/types.ts'
@@ -7,7 +7,7 @@ import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../c
 import { t, tn } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
-import { cut, spinFrame } from '../keys.ts'
+import { cut } from '../keys.ts'
 import { C, Click } from '../views.tsx'
 
 const W = 44
