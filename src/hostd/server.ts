@@ -1011,7 +1011,6 @@ export async function startServer(
         origin = settings.approvedOrigin(p)
       return origin ? { kind: 'repo', origin } : { kind: 'folder', path: p.path }
     },
-    on: settings.automationsOn,
   })
   // This host's feed posts: to its members if it is a hub, else to its hub (hub-member.ts outbox), else nowhere.
   sessions.boardRelayTo((p) => void (hub.post(p) || member.post(p)))

@@ -566,8 +566,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     artifactsOn: () => db.settings('labs').artifacts === true,
     // The screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
     screenOn: () => db.settings('labs').browser === true,
-    // The Labs' automations, the same way: off, no schedule starts anything here.
-    automationsOn: () => db.settings('labs').automations === true,
     // The Labs' bots (hostd/helpers.ts), the same way: off, none works here.
     botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),

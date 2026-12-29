@@ -63,10 +63,9 @@ type Mcp = {
     subagents?: false | 'start' | 'wait',
     box?: boolean,
     screen?: false | ScreenAgents,
-    automations?: boolean,
     memory?: false | 'read' | 'write',
     bot?: false | 'talk' | 'task',
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']

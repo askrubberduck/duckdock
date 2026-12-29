@@ -215,7 +215,6 @@ export function createTrackers<S>(o: {
       subagents: false | 'start' | 'wait' = false,
       box = false,
       screen: false | ScreenAgents = false,
-      automations = false,
       memory: false | 'read' | 'write' = false,
       bot: false | 'talk' | 'task' = false,
     ): NonNullable<AdapterStart['mcp']> {
@@ -242,7 +241,6 @@ export function createTrackers<S>(o: {
           ...(subagents && { DUCKDOCK_MCP_SUBAGENTS: subagents }),
           ...(box && { DUCKDOCK_MCP_BOX: '1' }),
           ...(screen && { DUCKDOCK_MCP_SCREEN: screen }),
-          ...(automations && { DUCKDOCK_MCP_AUTOMATIONS: '1' }),
           ...(memory && { DUCKDOCK_MCP_MEMORY: memory }),
           ...(bot && { DUCKDOCK_MCP_BOT: bot }),
           ...(artifacts && artifacts.copy && { DUCKDOCK_MCP_ARTIFACT_COPY: artifacts.copy }),

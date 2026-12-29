@@ -302,7 +302,6 @@ test.skipIf(!docker)(
     await git(p.path, ['remote', 'add', 'origin', ORIGIN])
     writeFileSync(join(p.path, '.env'), 'KEY=2\n')
     const look = { command: 'pwd; cat .env setups; grep -c manual "$DUCKDOCK_EVENT"; touch made' }
-    await server.c.call('settings.labs', { board: true, artifacts: true, automations: true })
     await server.c.call('settings.setLocal', {
       project: p.id,
       patch: { sandbox: setup, scripts: { run: { look } } },

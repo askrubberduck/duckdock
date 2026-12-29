@@ -380,13 +380,12 @@ function App({ client }: { client: WsClient }) {
   const wsPorts = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote || screens()),
     ports = isRemote ? [] : wsPorts
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
-  const facLab = lab('factory'),
-    autoLab = lab('automations')
+  const facLab = lab('factory')
   const foremen = useForemen(client, facLab)
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
     { wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen },
   )
-  const autos = useAutomations(client, autoLab)
+  const autos = useAutomations(client, true)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
   const openForeman: OpenForeman = (at) => (drawers.picked(), setScreen({ k: 'foreman', ...(at && { at }) }))
@@ -749,13 +748,11 @@ function App({ client }: { client: WsClient }) {
           open: () => openForeman(),
         }
       : null,
-    automations: autoLab
-      ? {
-          rows: autos.rows,
-          on: screen?.k === 'automations',
-          open: () => setScreen({ k: 'automations' }),
-        }
-      : null,
+    automations: {
+      rows: autos.rows,
+      on: screen?.k === 'automations',
+      open: () => setScreen({ k: 'automations' }),
+    },
     board: {
       on: screen?.k === 'board' && !screen.all ? key(screen.host, screen.project) : null,
       all: screen?.k === 'board' && !!screen.all,
@@ -1219,12 +1216,7 @@ function App({ client }: { client: WsClient }) {
     },
     () => (focused() || chat).keys,
   )
-  const page =
-    !!screen
-    && isPage(screen)
-    && (screen.k !== 'board' || lab('board'))
-    && (screen.k !== 'automations' || autoLab)
-    && (screen.k !== 'bot' || botLab) // a page in place of the chat; the sidebar's cursor is on its row
+  const page = !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) && (screen.k !== 'bot' || botLab) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

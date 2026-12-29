@@ -147,7 +147,6 @@ test("an automation's next chat starts with what the last one saved, and finds t
       return fake(o)
     }),
     c = await client(s.path)
-  await c.call('settings.labs', { board: true, artifacts: true, automations: true })
   const of = (name: string, x: Partial<Automation> = {}): Automation => ({
     id: asAutomationId(crypto.randomUUID()),
     name,
@@ -198,7 +197,6 @@ test('work in a helper’s name has its instruction, memory and rights, till its
   const s = await start(await temp(), (o) => (starts.push(o), fake(o))),
     c = await client(s.path),
     dir = await repo()
-  await c.call('settings.labs', { board: true, artifacts: true, automations: true })
   await git(dir, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
   const { id: project } = await c.call<Project>('project.add', { path: dir }),
     other = await c.call<Project>('project.add', { path: await repo() })
@@ -273,7 +271,6 @@ test('the look back at a quiet talk keeps what its quote shows, once, and not wh
   Object.assign(limits, { notesQuietMs: 0, notesTickMs: 50 })
   try {
     const c = await client((await start(await temp(), fake)).path)
-    await c.call('settings.labs', { board: true, artifacts: true, automations: true })
     const id = asAutomationId(crypto.randomUUID()),
       owner: NoteOwner = { kind: 'automation', id }
     const a: Automation = {

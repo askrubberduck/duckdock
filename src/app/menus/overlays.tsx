@@ -244,7 +244,7 @@ export const boards = (
         />
       </Boundary>
     )}
-    {screen?.k === 'automations' && lab('automations') && (
+    {screen?.k === 'automations' && (
       <Boundary
         key="automations"
         className="work"

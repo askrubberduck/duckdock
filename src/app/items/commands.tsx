@@ -393,7 +393,6 @@ export const commandItems = (
     {
       id: 'automations',
       label: t('auto.title'),
-      off: !lab('automations'),
       run: () => setScreen({ k: 'automations' }),
       keywords: 'automations schedule cron автоматизации расписание',
     },

@@ -101,7 +101,7 @@ export const HOST_PARAMS = {
     board: bool,
     artifacts: bool,
     browser: bool.optional(),
-    automations: bool.optional(),
+    automations: bool.optional(), // before 0.17.0: a hub keeps it for its members alone
     bots: bool.optional(),
   }),
   // The host's group's env, MCP servers and update rule (protocol/groups.ts HostGroup), from the kits' source (kit-sync).

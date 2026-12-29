@@ -290,7 +290,6 @@ test('the user approves factory_enqueue, in each agent, or declines it; the chat
 
 test("an agent's automation stays a draft till the human puts it, and the agent changes no live one", async () => {
   const { c, me, token } = await rig()
-  await c.call('settings.labs', { board: true, artifacts: true, automations: true })
   await c.call('kit.list', {}) // a client looked: the library is here
   const draft = (cron: string, name = 'Morning') =>
     c.call('automation.agent_draft', { token, name, cron, tz: 'UTC', action: { kind: 'chat', prompt: 'look around' } })

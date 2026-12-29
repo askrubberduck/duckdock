@@ -382,9 +382,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
             ? ([
                 ['script', t('settings.app.notifyScript')],
                 ['board', t('settings.app.notifyBoard')],
-                ...(hostBrowsing().labs.includes('automations')
-                  ? [['auto', t('settings.app.notifyAuto')] as const]
-                  : []),
+                ['auto', t('settings.app.notifyAuto')],
               ] as const)
             : []),
         ] as const

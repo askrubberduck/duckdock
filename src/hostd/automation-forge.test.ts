@@ -79,7 +79,6 @@ test('a new PR of the team gets a chat at its head; its next commits go there; w
       ).path,
     )
     const project = await c.call<Project>('project.add', { path: src })
-    await c.call('settings.labs', { board: true, artifacts: true, automations: true })
     const { id: machine } = await c.call<Result<'library.state'>>('library.state')
     const source = { kind: 'forge', event: 'pr-pushed', author: 'team' } as const
     const a: Automation = {

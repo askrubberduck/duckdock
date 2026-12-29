@@ -21,7 +21,6 @@ const automation = (x: Partial<Automation>): Automation => ({
   action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'look around' },
   ...x,
 })
-const labs = (c: Client) => c.call('settings.labs', { board: true, artifacts: true, automations: true })
 const journal = async (c: Client) => {
   const { automations } = await c.call<Result<'automation.runs'>>('automation.runs')
   const all = await Promise.all(
@@ -61,10 +60,7 @@ test('a due schedule runs once in each place: a repository, a folder of its own,
     ],
   })
   await c.call('automation.sync', { automations: [a] })
-  slept(home, 3_600_000)
-  await Bun.sleep(300) // the Labs are off: ticks pass, and nothing may start
-  expect((await journal(c)).runs).toEqual([])
-  await labs(c)
+  await c.call('settings.labs', { board: true, artifacts: true, automations: false }) // a client before 0.17.0: it stops none
   slept(home, 3_600_000)
   const [other, own, app] = (await ended(c, 3)) as [AutomationRun, AutomationRun, AutomationRun]
   expect([app.state, own.state, other.state, other.skip]).toEqual(['ok', 'ok', 'skipped', 'place'])
@@ -101,7 +97,6 @@ test('what happens on the host starts a run in its own project, with its text fe
     project: project.id,
     patch: { scripts: { run: { bad: { command: 'echo broken; exit 3' } } } },
   })
-  await labs(c)
   const at = (origin: string): Automation['places'] => [{ kind: 'repo', origin }],
     onEnd = [{ kind: 'duckdock', event: 'chat-ended' }] as const satisfies Automation['sources']
   const mine = automation({ sources: [...onEnd], places: at('git@example.com:team/app.git') }),
@@ -150,7 +145,6 @@ test('a check decides, a command gets the event, a waiting chat holds the next o
     c = await client(s.path),
     dir = await temp(),
     out = join(dir, 'event.json')
-  await labs(c)
   const id = asAutomationId(crypto.randomUUID()),
     places: Automation['places'] = [{ kind: 'folder', path: dir }]
   const sync = (x: Partial<Automation>) =>
@@ -198,14 +192,13 @@ test('a check decides, a command gets the event, a waiting chat holds the next o
   expect((await journal(c)).automations).toMatchObject([{ stopped: [] }])
 })
 
-test("a failed chat fails its run, the human's message keeps the worktree, the Labs off end what waits", async () => {
+test("a failed chat fails its run, the human's message keeps the worktree, a third command waits", async () => {
   const home = await temp(),
     s = await start(home),
     c = await client(s.path),
     dir = await repo({ '.gitignore': 'fake.txt\n' })
   await git(dir, ['remote', 'add', 'origin', 'https://example.com/team/app.git'])
   const project = await c.call<Project>('project.add', { path: dir })
-  await labs(c)
   await c.call('settings.dock', { dock: { steer: false } })
   const id = asAutomationId(crypto.randomUUID())
   const go = async (x: Partial<Automation>) => {
@@ -234,15 +227,13 @@ test("a failed chat fails its run, the human's message keeps the worktree, the L
   for (let i = 0; i < 3; i++) places.push({ kind: 'folder', path: await temp() })
   await go({ places, action: { kind: 'run', exec: { command: 'sleep 1' } } })
   await until(async () => (await journal(c)).runs.filter((r) => r.state === 'running').length === 2)
-  await c.call('settings.labs', { board: true, artifacts: true, automations: false })
-  expect((await ended(c, 5)).slice(0, 3).map((r) => r.skip)).toEqual(['off', undefined, undefined])
+  expect((await ended(c, 5)).slice(0, 3).map((r) => r.state)).toEqual(['ok', 'ok', 'ok'])
 })
 
 // Codex's plan comes at its turn's end: the human's yes starts another turn, and that one is the run's work.
 test('a run that plans first goes on after its plan is approved', async () => {
   const a = agent('held'),
     c = await client((await start(await temp(), a.factory)).path)
-  await labs(c)
   const x = automation({
     action: { kind: 'chat', agent: 'codex', permission: 'bypass', prompt: 'look around', plan: true },
   })
@@ -265,7 +256,6 @@ test('a queued run whose automation is gone does not make the next one run twice
     c = await client((await start(home)).path),
     out = join(home, 'out.txt'),
     a = automation({ action: { kind: 'run', exec: { command: `echo x >> ${out}` } } })
-  await labs(c)
   await c.call('automation.sync', { automations: [a] })
   const db = openDb(home)
   db.raw.transaction(() => {
@@ -291,7 +281,6 @@ test('a hostd killed at the start of a run makes no chat of it after', async () 
     check: { command: `touch ${began}; sleep 3` },
   })
   let h = await killable(home)
-  await labs(h.c)
   await h.c.call('automation.sync', { automations: [a] })
   await h.c.call('automation.run', { id: a.id })
   await until(() => existsSync(began))
@@ -324,7 +313,6 @@ test('a message waits for its own turn in a busy chat, lets no paused queue go a
     }),
     now = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === chat.id)!,
     waiting = () => until(async () => ((await now()).approval ? now() : null))
-  await labs(c)
   const [{ id: machine }, id] = [
     await c.call<Result<'library.state'>>('library.state'),
     asAutomationId(crypto.randomUUID()),
@@ -359,7 +347,6 @@ test('a message waits for its own turn in a busy chat, lets no paused queue go a
   await c.call('session.queue', { session: chat.id, id: (await now()).queue![0]!.id, action: 'delete' })
   await s.stop()
   c = await client((await start(home)).path)
-  await labs(c) // start turned it off
   await c.call('automation.run', { id })
   await until(async () => (await journal(c)).runs[0]!.skip === 'waits')
   expect((await now()).approval).toBeTruthy()
@@ -370,7 +357,6 @@ test('a message waits for its own turn in a busy chat, lets no paused queue go a
 test("a ticket goes to the repository's tracker and on its line; a line that refuses it leaves its key in sight", async () => {
   const { c, p, src, tk, item, reach, enqueue } = await line('noop', { retries: 0, wip: 2 })
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
-  await labs(c)
   const { id: machine } = await c.call<Result<'library.state'>>('library.state'),
     origin = await git(src, ['remote', 'get-url', 'origin'])
   let n = 0
