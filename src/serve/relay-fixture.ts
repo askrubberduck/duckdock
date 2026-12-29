@@ -9,7 +9,7 @@ import type { RelayLimit } from '../relay-schema.ts'
 
 export async function relayFixture() {
   const socks = new Set<Sock>(),
-    state = { limit: undefined as RelayLimit | undefined, machines: 0, stun: 0 } // what came so far
+    state = { limit: undefined as RelayLimit | undefined, machines: 0, stun: 0, shut: 0 } // what came so far; shut: this many next calls fail
   const rooms = room({
     sockets: () => [...socks],
     keys: async () => (state.limit ? { limit: state.limit } : { iceServers: [] }),
@@ -18,7 +18,10 @@ export async function relayFixture() {
   const server = Bun.serve<{ sock?: Sock; url: URL }>({
     port: 0,
     hostname: '127.0.0.1',
-    fetch: (req, s) => (s.upgrade(req, { data: { url: new URL(req.url) } }) ? undefined : new Response()),
+    fetch(req, s) {
+      if (state.shut && state.shut--) return new Response()
+      return s.upgrade(req, { data: { url: new URL(req.url) } }) ? undefined : new Response()
+    },
     websocket: {
       open(ws) {
         let tag: ReturnType<Sock['tag']>
