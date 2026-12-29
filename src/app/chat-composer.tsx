@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // What sits over the composer: the approval strip (an ask's preview and its buttons, a plan's), the question card and
 // the todo strip.
-import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 
 import type { HandoffAt } from '../client/handoff.ts'
 import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
@@ -41,7 +41,7 @@ export const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
 // What an approval would do: its file changes as diffs, a command wrapped, anything else as its input (a long one folded,
 // a click opens it); then the agent's reason and a wider grant.
-function AskPreview({ ask }: { ask: Ask }) {
+export function AskPreview({ ask }: { ask: Ask }) {
   const o = (ask.input && typeof ask.input === 'object' ? ask.input : {}) as Record<string, unknown>
   const chs = askChanges(ask.tool, ask.input),
     what = askWhat(ask.input, ask.tool),
@@ -100,7 +100,7 @@ function AskPreview({ ask }: { ask: Ask }) {
   )
 }
 
-function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) {
+export function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) {
   const off = useContext(HostDown),
     saveRule = useContext(SaveRule)
   const [always, setAlways] = useState(false),
@@ -435,12 +435,15 @@ export function ApprovalStrip({
 // The open chat's pending question, above its composer as an approval's strip: one question at a time under its
 // header steps, its options as rows (a radio, or a checkbox when multi) and, when custom, a typed answer (masked when
 // secret) that stands in for a single pick. 1–9 picks, Enter goes on (the last sends them all), Esc declines.
+// from: another chat's, among this one's messages (a bot's task): whose it is, and its opener.
 export function QuestionCard({
   q,
   answer: reply,
+  from,
 }: {
   q: Ev<'question'>
   answer: (answers: string[][] | null) => void
+  from?: { name: string; open: ReactNode }
 }) {
   const off = useContext(HostDown)
   const k = `${q.session}/${q.id}`,
@@ -489,11 +492,17 @@ export function QuestionCard({
   return (
     <div
       ref={card}
-      className="decision question strip q-card"
+      className={`decision question q-card${from ? '' : ' strip'}`}
       role="region"
       aria-label={x.text}
       onKeyDown={onKey}
     >
+      {from && (
+        <div className="decision-head">
+          <span className="decision-title grow">{from.name}</span>
+          {from.open}
+        </div>
+      )}
       <div className="decision-head">
         {q.questions.length > 1 ? (
           <div className="q-steps">

@@ -37,7 +37,7 @@ export type Screen =
   | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
   | { k: 'automations'; id?: AutomationId } // the Automations page (automations.tsx); id: the one shown
-  | { k: 'helpers'; id?: HelperId } // the Helpers page (helpers.tsx); id: the one shown
+  | { k: 'bot'; host: string; id: HelperId } // a bot's conversation (bot-page.tsx)
   | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
 
 // Over the screen or the chat, never instead of it: closed, what was under it is there again.
@@ -75,6 +75,7 @@ export const isPage = (s: Screen) => s.k !== 'settings'
 
 // App's own helpers, typed once for the modules it hands them to.
 export type OpenSettings = (tab?: SettingsTab, extra?: Omit<SettingsLink, 'tab'>) => void
+export type OpenBot = (host: string, id: HelperId) => void
 export type AddProject = (host?: string, q?: string) => void
 // pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
 export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void

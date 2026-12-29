@@ -109,7 +109,7 @@ export function AutomationSheet({
     by = actsAs(a),
     off = asleep(a),
     next = off ? '' : nextText(row),
-    helper = helperAt(useHelpers(client.call, !!by).rows, row.hosts[0], by),
+    helper = helperAt(useHelpers(client, !!by).rows, row.hosts[0], by),
     how = howText(a, helper?.x.name)
   return (
     <article className="au-sheet">

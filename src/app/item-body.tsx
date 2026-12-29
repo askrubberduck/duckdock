@@ -26,6 +26,7 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type SessionId } from '../protocol.ts'
 import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
+import { BotAnswer, Talk, TaskRow } from './bot-talk.tsx'
 import { AskCard, Verdict, HostDown } from './chat-cards.tsx'
 import { TodoList } from './chat-composer.tsx'
 import { NoteBlock } from './chat-note.tsx'
@@ -382,7 +383,8 @@ function ItemBody({
   file?: LoadFile
   fresh?: boolean
 }) {
-  const line = useContext(LineItem)
+  const line = useContext(LineItem),
+    talk = useContext(Talk)
   switch (i.k) {
     case 'user': {
       if (i.e.origin && !i.e.planFrom)
@@ -581,7 +583,10 @@ function ItemBody({
       )
     case 'shell':
       return <ShellRow i={i} />
+    case 'bot':
+      return <BotAnswer i={i} />
     case 'msg':
+      if (talk && i.e.type === 'message_sent') return <TaskRow e={i.e} />
       return (
         <MsgRow
           i={i}

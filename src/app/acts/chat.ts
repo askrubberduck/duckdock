@@ -8,6 +8,7 @@ import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
 import { unlessBusy } from '../../client/force.ts'
 import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
+import { botCalled } from '../../client/helpers.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { agentWaits, otherAgent, pickModel } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
@@ -44,7 +45,6 @@ import {
   queueHolds,
   type SessionId,
   type WorkspaceId,
-  type HelperId,
 } from '../../protocol.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../attach.tsx'
@@ -104,7 +104,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     perm: '' | PermissionMode
     box: BoxPick | null // a new chat's; null: its host's default, which hostd gives it
     plan: PlanPick
-    helper?: HelperId // a new chat works in its name
     place: Placed // the New workspace screen's (no workspace row)
     setPlace: Dispatch<SetStateAction<Placed>>
   }
@@ -517,7 +516,6 @@ export function chatActs(deps: ChatDeps) {
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
-        ...(deps.helper && { helper: deps.helper }),
         ...(m.model && { model: m.model }),
         ...(m.effort && { effort: m.effort }),
         ...(fast && { fast: true }),
@@ -559,6 +557,7 @@ export function chatActs(deps: ChatDeps) {
     }
     const r = deps.cur
     if (!r) return
+    const bot = botCalled(deps.text, r)
     const route = routeSend(deps.text, {
       shell: deps.bang,
       more: deps.att.atts.length > 0,
@@ -567,6 +566,7 @@ export function chatActs(deps: ChatDeps) {
       missing: deps.missing,
       plan: deps.thePlan !== undefined,
       subchat: canSubchat(r.session),
+      call: !!bot,
     })
     const host = r.host.name,
       session = r.session.id
@@ -576,7 +576,10 @@ export function chatActs(deps: ChatDeps) {
     }
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
     else if (route === 'deny') planAct('deny')
-    else if (route === 'compact') {
+    else if (route === 'call') {
+      if (deps.att.atts.length) notify(t('helper.callText'), 'error')
+      else sent(deps.call(host, 'helper.call', { id: bot!.id, session, text: deps.quotes.out(deps.text) }))
+    } else if (route === 'compact') {
       const words = compactOf(deps.text),
         note = words && deps.quotes.out(words)
       sent(deps.call(host, 'session.compact', { session, ...(note && { note }) }))
@@ -641,12 +644,13 @@ export function chatActs(deps: ChatDeps) {
     ...(r.session.fast && { fast: true }),
   })
   const busy = (r: Row) => midTurn(r.session.status)
-  function nextWaiting() {
-    const r = waitingAfter(state.selected, state.selected)[0]
+  // from: the open bot's conversation; else the selected chat.
+  function nextWaiting(from = state.selected) {
+    const r = waitingAfter(from, from)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
-  function nextUnread() {
-    const r = unreadAfter(state.selected, state.selected)[0]
+  function nextUnread(from = state.selected) {
+    const r = unreadAfter(from, from)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))

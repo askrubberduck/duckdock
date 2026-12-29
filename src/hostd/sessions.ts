@@ -65,7 +65,8 @@ type Mcp = {
     screen?: false | ScreenAgents,
     automations?: boolean,
     memory?: false | 'read' | 'write',
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft; memory: memory_save, memory_forget (write) and chat_find
+    bot?: false | 'talk' | 'task',
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; automations: automation_draft; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -99,7 +100,7 @@ export type Deps = {
   places: Places // this host's own, for a command that runs here (box-host.ts)
   pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (pool.ts)
   memory: MemoryOf // the notes that a chat's agent has
-  helpers: Pick<ReturnType<typeof createHelpers>, 'has' | 'free' | 'spent' | 'brief' | 'paid'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'get' | 'has' | 'free' | 'spent' | 'brief' | 'paid'>
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -265,6 +266,7 @@ export type Ctx = Deps & {
   boardAs(me: Session, text: string): Post // a chat's post that hostd writes for it
   boardRemote(project: ProjectId): BoardChat[] // sessions-refs.ts: the origin's chats on other hosts
   peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
+  botsText(s: Session): string // sessions-turns.ts send: what bots were told and said here
   refsText(s: Session, text: string): Promise<string> // sessions-turns.ts send: the snapshots of a message's tags
   // sessions-handles.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
@@ -306,7 +308,14 @@ export function createSessions({
   },
   pool = () => undefined,
   memory = () => null,
-  helpers: theirs = { has: () => false, free: () => 'helper', spent: () => false, brief: () => '', paid: () => {} },
+  helpers: theirs = {
+    get: () => null,
+    has: () => false,
+    free: () => 'helper',
+    spent: () => false,
+    brief: () => '',
+    paid: () => {},
+  },
 }: SessionsArgs) {
   const ticks = new Set<SessionId>() // chats whose tick row is still to go
   const deps = {

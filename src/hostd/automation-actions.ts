@@ -18,6 +18,7 @@ import { quote } from '../shell-words.ts'
 import { ridOf, type RunChat } from './automation-chats.ts'
 import { type Forge, forgeOf } from './automation-forge.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts'
+import type { BotChats, Woken } from './bot-chats.ts'
 import type { Db } from './db.ts'
 import { head } from './git.ts'
 import type { createHelpers } from './helpers.ts'
@@ -35,10 +36,6 @@ const NO_WORK = 75 // a check's exit code (EX_TEMPFAIL)
 const broke = (f: { name: string; how: string }, tail: string): RunPatch => {
   const head = `${f.name}: ${f.how}\n`
   return { state: 'error', note: head + tail.slice(-Math.max(1, NOTE - head.length)) }
-}
-const titleOf = (text: string) => {
-  const line = text.split('\n', 1)[0]!
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line
 }
 // Thrown on a run's way: it ends as skipped, not as failed.
 export class Skip extends Error {
@@ -66,7 +63,8 @@ export type ActionDeps = {
   checkModel: Check
   machine: () => MachineId // this host's
   fileTicket: (project: ProjectId, title: string, body: string) => Promise<string> // its key
-  helper: ReturnType<typeof createHelpers>['free']
+  helpers: Pick<ReturnType<typeof createHelpers>, 'free' | 'spent'>
+  bots: Pick<BotChats, 'talk'>
   enqueue: (project: ProjectId, key: string) => Promise<unknown> // the factory line, by the human's go
 }
 // The act returned: how the run ended, or the chat whose turn ends it; null: hostd winds down.
@@ -99,7 +97,6 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   // arguments, which a command may run.
   const withEvent = (text: string, a: Automation, r: AutomationRun) => {
     const [s] = a.sources
-    if (r.source === 'bot') return r.text ?? text // the human's own words
     return r.text && s && s.kind !== 'schedule' && s.kind !== 'bot' && !text.trimStart().startsWith('/')
       ? `${text}\n\n${eventFramed(s.event, r.text, r.source === 'manual')}`
       : text
@@ -166,11 +163,9 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     p: Project,
     r: AutomationRun,
   ): Promise<End> {
-    const helper = by ? o.helper(by, p.id) : undefined
+    const helper = by ? o.helpers.free(by, p.id) : undefined
     if (typeof helper === 'string') throw new Skip(helper)
-    const { prompt: task, plan } = own,
-      { agent, model, effort, fast, permission } = helper ?? own,
-      opts = helper ? { agent, model, effort, fast, permission, helper: helper.id } : own
+    const { prompt: task, plan, ...opts } = own
     const box = boxOf(a.action, o.machine())
     await sessions.boxReach(box)
     const event = forgeOf(a)?.event,
@@ -187,17 +182,18 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
     store.set(r.id, { workspace: w.id }) // now: its setup may fail before the chat is made (ownsWorkspace)
     try {
       if (p.git) await begins(r, w.dir)
-      const s = await sessions.create({ ...opts, box, prompt, plan: !!plan, workspace: w.id }, o.checkModel, {
-        title: r.source === 'bot' ? titleOf(r.text ?? a.name) : r.item ? `${a.name} · ${itemRef(r.item)}` : a.name,
-        automation: true,
-        // what an issue or a PR says is someone else's: it leaves no note behind
-        ...((helper || a.memory) && {
-          memory: {
-            owner: helper ? { kind: 'helper', id: helper.id } : { kind: 'automation', id: a.id },
-            ...(event && { read: true as const }),
-          },
-        }),
-      })
+      const title = r.item ? `${a.name} · ${itemRef(r.item)}` : a.name
+      // what an issue or a PR says is someone else's: it leaves no note behind
+      const read = event && { read: true as const }
+      const s = helper
+        ? await sessions.bear(
+            { ...{ talk: await o.bots.talk(helper.id), workspace: w.id, helper, title, text: prompt, box }, ...read },
+            o.checkModel,
+          )
+        : await sessions.create({ ...opts, box, prompt, plan: !!plan, workspace: w.id }, o.checkModel, {
+            ...{ title, automation: true },
+            ...(a.memory && { memory: { owner: { kind: 'automation', id: a.id }, ...read } }),
+          })
       return { chat: { session: s.id, workspace: w.id } }
     } catch (e) {
       if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {}) // the first error is the one to tell
@@ -220,7 +216,9 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
         return chat(a, action, await project(), r)
       case 'send': {
         const { session, text } = action,
-          s = db.get(session)
+          s = db.get(session),
+          { bot } = a as Woken
+        if (bot && o.helpers.spent(bot)) throw new Skip('spent')
         if (!s) throw new Skip('place')
         if (s.kind !== 'chat') throw new Error('an automation writes only to a chat of yours')
         if (!sessions.free(session)) throw new Skip('waits')

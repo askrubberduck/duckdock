@@ -86,6 +86,7 @@ export type Item =
     }
   | { k: 'done'; seq: number; e: Ev<'tool_result'>; call?: Ev<'tool_call'> } // a background agent's or command's end; no call: not loaded
   | { k: 'shell'; seq: number; e: Ev<'shell'>; end?: Ev<'shell_end'> } // session.shell, with its end once it came
+  | { k: 'bot'; seq: number; e: Ev<'bot_call'>; end?: Ev<'bot_said'> } // the human's call of a bot (helper.call), with its answer once it came
   | { k: 'msg'; seq: number; e: Ev<'message'> | Ev<'message_sent'>; end?: Ev<'message_resolved'> } // another chat's message, with its resolution once it came
   | { k: 'q'; seq: number; e: Ev<'question'>; end?: Ev<'answered'> } // the agent's questions, with their answers once they came
   | { k: 'todos'; seq: number; e: Ev<'todos'>; fold: boolean } // fold: not the last list (steps.ts lastTodos), one row
@@ -141,6 +142,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const shells = new Map<string, Extract<Item, { k: 'shell' }>>() // by id: an end may come turns later
   const msgs = new Map<string, Extract<Item, { k: 'msg' }>>() // as shells
   const qs = new Map<string, Extract<Item, { k: 'q' }>>() // as shells
+  const bots = new Map<string, Extract<Item, { k: 'bot' }>>() // as shells
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(),
@@ -214,6 +216,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
     if (e.type === 'shell_end') {
       const x = shells.get(e.id)
+      if (x) x.end = e
+      continue
+    }
+    if (e.type === 'bot_said') {
+      const x = bots.get(e.id)
       if (x) x.end = e
       continue
     }
@@ -300,6 +307,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === 'shell') {
         const x = { k: 'shell' as const, seq: e.seq, e }
         shells.set(e.id, x)
+        c.items.push(x)
+      } else if (e.type === 'bot_call') {
+        const x = { k: 'bot' as const, seq: e.seq, e }
+        bots.set(e.id, x)
         c.items.push(x)
       } else if (e.type === 'question') {
         const x = { k: 'q' as const, seq: e.seq, e }
@@ -460,6 +471,7 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
     i.k === 'user'
     || i.k === 'shell'
     || i.k === 'msg'
+    || i.k === 'bot'
     || i.k === 'q'
     || (i.k === 'done' && !i.call)
     || i.k === 'error'

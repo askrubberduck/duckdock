@@ -1,40 +1,35 @@
-import type { AutoRow } from '../../client/automations.ts'
 import { botLack, healthText, lackText, unsentText } from '../../client/bots.ts'
 import {
-  asks,
-  autosOf,
-  blankHelper,
-  chatEnd,
-  chatsOf,
-  helperEnd,
-  mailNames,
-  mailOf,
+  advises,
+  askLines,
+  botDot,
+  botEnd,
+  botStatus,
+  canAdvise,
   type HelperForm,
   helperForm,
   helperFrom,
-  helperLack,
-  helperLine,
   type HelperRow,
   type Helpers,
-  type Offer,
-  offerForm,
-  offerLine,
-  offerTask,
-  renewed,
-  takeNew,
   helperTask,
+  isDraft,
+  listed,
+  mailName,
+  mailOf,
+  mayLines,
   nameTaken,
-  projectsOf,
-  removeText,
-  spent,
-  spentText,
+  type Offer,
+  offerNote,
+  renewed,
+  setAdvice,
+  takeNew,
+  wakeWhen,
+  works,
 } from '../../client/helpers.ts'
 import { lineDiff } from '../../client/kit-look.ts'
-import type { Slot } from '../../client/models.ts'
 import type { Notes } from '../../client/notes.ts'
-import { type Key, key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { BOTS, type Helper, type HelperId, PERMISSIONS, type Project } from '../../protocol.ts'
+import { type Helper, type HelperId, PERMISSIONS, type SessionId, type Wake } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList, numbered } from './notes.ts'
 import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
@@ -42,92 +37,65 @@ import { wrapped } from './usage.ts'
 
 type HelperModel = {
   list: Helpers
-  open?: HelperId // the one shown; none: the list
+  open?: HelperId // the one that the sheet is about; none: the list
   row?: HelperRow // it, while it is there
-  autos: readonly AutoRow[] | null
-  notes: Notes // of the one shown
-  slot: () => Slot // a new one's model
+  notes: Notes // of that one
   wide: number // a wrapped text's width
 }
 type HelperActions = {
-  start: (r: HelperRow, p: Project) => unknown // the new-chat form in its name
-  put: (host: string, x: Helper) => Promise<unknown>
+  talk: (host: string, id: HelperId) => Promise<unknown> // opens its conversation
+  make: (host: string, o?: Offer) => Promise<unknown> // a new one, its conversation open
+  put: (host: string, x: Helper, wakes?: readonly Wake[]) => Promise<unknown>
   remove: (host: string, id: HelperId) => Promise<unknown>
-  openChat: (k: Key) => unknown
+  decide: (r: HelperRow, yes: boolean) => Promise<unknown> // the change that the bot asks for
+  anew: (host: string, id: HelperId) => Promise<unknown>
+  stop: (host: string, ids: SessionId[]) => Promise<unknown>
   clock: () => number
   run: Run
   setPop: SetPop
 }
 
-// /helpers: the list, enter opens one; then its facts, its instruction, its notes with keys of their own (noteList) and
-// where it works. c: a chat in its name; n: a new one; e: change it; d: delete (y). Its projects and its model are the
-// app's to pick: one made here works in every project.
+// /bots: the list, enter opens a bot's conversation; o: about it, as ^o there; n: a new one, which the human makes by
+// words.
 export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
-  const { rows, offers, loading, off, hosts } = m.list,
+  const { rows, offers, hosts } = m.list,
     text = wrapped(m.wide)
-  if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t(loading ? 'common.loading' : 'helper.none'))]
-  const away = off.flatMap((host) => text(t('helper.away', { host }), C.dim)),
-    make: Item['keys'] = hosts[0] ? { n: () => create(hosts[0]!, m, a) } : {}
-  if (!(rows.length + offers.length))
-    return [...(loading ? [note(t('common.loading'))] : text(t('tui.helper.none'))), ...away].map((x) => ({
-      ...x,
-      keys: make,
-    }))
-  return [
-    ...rows.map((r): Item => {
-      const end = [helperEnd(r), mailNames(r)].filter(Boolean).join(' · ')
-      return {
-        id: r.x.id,
-        left: r.x.name,
-        right: '',
-        lines: [
-          [[r.x.name, C.text], ...(end ? [[`  ${end}`, spent(r) ? C.warn : C.dim] as [string, string]] : [])],
-          [[`  ${helperTask(r.x)}`, C.dim]],
-        ],
-        keys: { ...make, ...keysOf(r, m, a, false) },
-        run: () =>
-          a.setPop({ k: 'menu', kind: 'helpers', host: r.host, helper: r.x.id, title: r.x.name, q: '', idx: 0 }),
-      }
-    }),
-    ...offers.map((o): Item => ({
-      id: `${o.host}/${o.k.kit}/${o.k.file}`,
-      left: o.k.name,
+  if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t('helper.gone'))]
+  const keys: Item['keys'] = hosts.length ? { n: () => create(hosts, a) } : {}
+  const bots = listed(rows).map((r): Item => {
+    const end = r.state ? botStatus(r) || botEnd(r) : ''
+    return {
+      id: r.x.id,
+      left: r.x.name,
       right: '',
       lines: [
-        [
-          [o.k.name, C.text],
-          [`  ${t('helper.off')}`, C.dim],
-        ],
-        [[`  ${offerTask(o)}`, C.dim]],
+        [[r.x.name, C.text], ...(end ? [[`  ${end}`, botDot(r) === 'warn' ? C.warn : C.dim] as [string, string]] : [])],
+        [[`  ${r.state ? helperTask(r.x) || t('helper.greet') : t('helper.old', { host: r.host })}`, C.dim]],
       ],
-      keys: make,
-      run: () => offered(o, m, a),
-    })),
-    ...away,
-  ]
+      keys: { ...keys, ...(r.state && { o: () => a.setPop(about(r.host, r.x)) }) },
+      run: () => r.state && a.run(a.talk(r.host, r.x.id)),
+    }
+  })
+  const kits = offers.map((o): Item => ({
+    id: `${o.host}/${o.k.kit}/${o.k.file}`,
+    left: o.k.name,
+    right: offerNote(o),
+    keys,
+    run: () => a.run(a.make(o.host, o)),
+  }))
+  if (!(bots.length + kits.length)) return text(t('tui.helper.none'), C.dim).map((x) => ({ ...x, keys }))
+  return [...bots, ...kits]
 }
-// A kit's helper that is off: its instruction, and the one act.
-function offered(o: Offer, m: HelperModel, a: HelperActions) {
-  const f = offerForm(o, m.slot())
+const ASK_ROW = 'ask' // the yes to the change that the bot asks for: About opens on it
+export const about = (host: string, { id, name }: Pick<Helper, 'id' | 'name'>): Pop => ({
+  ...{ k: 'menu', kind: 'helpers', q: '', idx: 0 },
+  ...{ host, helper: id, title: name, sel: ASK_ROW },
+})
+function create(hosts: readonly string[], a: HelperActions) {
+  if (!hosts[1]) return a.run(a.make(hosts[0]!))
   a.setPop((p) => ({
-    ...{ k: 'choose', text: offerLine(o), card: o.k.name, at: a.clock() },
-    ...{ note: t('tui.helper.new'), doc: o.k.prompt, up: p ?? undefined },
-    ...numbered([
-      {
-        label: t('tui.helper.enable'),
-        act: () => {
-          const make = async (name: string) => {
-            await a.put(o.host, whole(m, { ...f, name }))
-            a.setPop({ k: 'menu', kind: 'helpers', host: o.host, helper: f.id, title: name.trim(), q: '', idx: 0 })
-          }
-          if (!nameTaken(m.list.rows, f)) return make(f.name)
-          type(a, {
-            ...{ text: `${t('helper.enable')} ${t('helper.f.name')}`, q: f.name, stay: true },
-            ...{ note: t('helper.f.taken', { name: f.name }), to: make },
-          })
-        },
-      },
-    ]),
+    ...{ k: 'choose', text: `${t('helper.new')}: ${t('common.host')}`, at: a.clock(), up: p ?? undefined },
+    ...numbered(hosts.slice(0, 9).map((h) => ({ label: h, act: () => a.make(h) }))),
   }))
 }
 
@@ -135,107 +103,45 @@ function offered(o: Offer, m: HelperModel, a: HelperActions) {
 const restore = (a: HelperActions, r: HelperRow, text: string, up: Pop | null | undefined) =>
   a.setPop({
     ...{ k: 'choose', text, at: a.clock(), up: up ?? undefined },
-    ...{ hint: `u ${t('notes.restore')}`, opts: { u: () => a.put(r.host, r.x) } },
+    ...{ hint: `u ${t('notes.restore')}`, opts: { u: () => a.put(r.host, r.x, r.state?.wakes) } },
   })
-function keysOf(r: HelperRow, m: HelperModel, a: HelperActions, shown: boolean): Item['keys'] {
-  const all = projectsOf(r),
-    projects = all.slice(0, 9), // a key each
-    up = m.list.hosts.includes(r.host),
-    next = renewed(r)
-  if (!up) return {}
-  return {
-    ...(projects.length
-      && !spent(r) && {
-        c: () =>
-          projects.length === 1
-            ? a.start(r, projects[0]!)
-            : a.setPop((p) => ({
-                k: 'choose',
-                text: t('newChat.where'),
-                at: a.clock(),
-                ...(all.length > projects.length && { note: t('tui.helper.more') }),
-                ...numbered(projects.map((x) => ({ label: x.name, act: () => a.start(r, x) }))),
-                up: p ?? undefined,
-              })),
-      }),
-    ...(shown && { e: () => change(r, m, a) }),
-    ...(shown
-      && next && {
-        k: () =>
-          a.setPop((p) => ({
-            ...{ k: 'choose', text: t('helper.newText'), card: r.x.name, note: '', at: a.clock() },
-            // the doc is markdown: as plain lines, a + is a list's mark
-            doc: ['````diff', ...lineDiff(r.x.prompt, next.prompt).map((y) => `${y.op} ${y.line}`), '````'].join('\n'),
-            ...numbered([
-              {
-                label: t('helper.take'),
-                act: () =>
-                  a.put(r.host, takeNew(r.x, next)).then(() => restore(a, r, t('helper.taken', { name: r.x.name }), p)),
-              },
-            ]),
-            up: p ?? undefined,
-          })),
-      }),
-    d: () =>
-      a.setPop((p) => ({
-        k: 'choose',
-        text: removeText(r, m.autos),
-        at: a.clock(),
-        opts: {
-          y: () =>
-            a
-              .remove(r.host, r.x.id)
-              .then(() => restore(a, r, t('helper.removed', { name: r.x.name }), shown ? p?.up : p)),
-        },
-        up: p ?? undefined,
-      })),
-  }
-}
+const compare = (r: HelperRow, a: HelperActions, next: NonNullable<ReturnType<typeof renewed>>) =>
+  a.setPop((p) => ({
+    ...{ k: 'choose', text: t('helper.newText'), card: r.x.name, note: '', at: a.clock(), up: p ?? undefined },
+    // the doc is markdown: as plain lines, a + is a list's mark
+    doc: ['````diff', ...lineDiff(r.x.prompt, next.prompt).map((y) => `${y.op} ${y.line}`), '````'].join('\n'),
+    ...numbered([
+      {
+        label: t('helper.take'),
+        act: () =>
+          a.put(r.host, takeNew(r.x, next)).then(() => restore(a, r, t('helper.taken', { name: r.x.name }), p)),
+      },
+    ]),
+  }))
+const sure = (a: HelperActions, text: string, y: (up: Pop | null) => Promise<unknown>) =>
+  a.setPop((p) => ({ k: 'choose', text, at: a.clock(), opts: { y: () => y(p) }, up: p ?? undefined }))
 
 // A field of the form, typed in a popup: what the form makes of it is saved at once.
-function type(
-  a: HelperActions,
-  o: { text: string; q: string; note?: string; to: (v: string) => Promise<unknown>; stay?: true },
-) {
+function type(a: HelperActions, o: { text: string; q: string; note?: string; to: (v: string) => Promise<unknown> }) {
   a.setPop((p) => ({
     ...{ k: 'rename', text: o.text, q: o.q, up: p ?? undefined },
     ...(o.note && { note: o.note }),
     save: async (v) => {
       await o.to(v)
-      if (!o.stay) a.setPop(closeBoth)
+      a.setPop(closeBoth)
     },
   }))
 }
-const whole = (m: HelperModel, f: HelperForm): Helper => {
-  if (nameTaken(m.list.rows, f)) throw new Error(t('helper.f.taken', { name: f.name.trim() }))
-  const x = helperFrom(f)
-  if (!x) throw new Error(helperLack(f))
-  return x
-}
-// Its name, then what it does.
-function create(host: string, m: HelperModel, a: HelperActions) {
-  const f = blankHelper(host, m.slot())
-  type(a, {
-    ...{ text: `${t('helper.new')}: ${t('helper.f.name')}`, q: '', stay: true },
-    to: async (name) => {
-      if (!name.trim()) throw new Error(t('auto.f.lacks', { what: t('helper.f.name') }))
-      if (nameTaken(m.list.rows, { ...f, name })) throw new Error(t('helper.f.taken', { name: name.trim() }))
-      a.setPop({
-        ...{ k: 'rename', text: `${name.trim()}: ${t('helper.what')}`, q: '', note: t('tui.helper.new') },
-        save: (prompt) =>
-          a
-            .put(host, whole(m, { ...f, name, prompt }))
-            .then(() =>
-              a.setPop({ k: 'menu', kind: 'helpers', host, helper: f.id, title: name.trim(), q: '', idx: 0 }),
-            ),
-      })
-    },
-  })
-}
 function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
-  const f = helperForm({ host, x }),
-    lines = x.prompt.includes('\n'), // this field has one line: it would lose the others
-    put = (y: Partial<HelperForm>) => a.put(host, whole(m, { ...f, ...y }))
+  const f = helperForm(host, x),
+    lines = x.prompt.includes('\n') // this field has one line: it would lose the others
+  const put = async (y: Partial<HelperForm>) => {
+    const g = { ...f, ...y },
+      next = helperFrom(g)
+    if (nameTaken(m.list.rows, g)) throw new Error(t('helper.f.taken', { name: g.name.trim() }))
+    if (!next) throw new Error(t(y.max === undefined ? 'tui.helper.empty' : 'helper.f.maxBad'))
+    await a.put(host, next)
+  }
   const field = (k: 'name' | 'prompt' | 'max', label: string, hint?: string) => {
     const q = f[k].replace(/\s+/g, ' ') // one line: saved as it is, it would lose the instruction's lines
     return {
@@ -264,39 +170,84 @@ function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
   }))
 }
 
+// About a bot: the change that it asks for, its instruction, when it starts by itself, its notes with keys of their own
+// (noteList), what it may do and the messenger; then its acts.
 function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string, fg?: string) => Item[]): Item[] {
-  const { host, x } = r,
-    chats = chatsOf(r),
-    own = autosOf(m.autos, x.id)
+  const { host, x, state, up, talk } = r,
+    ask = state?.ask,
+    next = renewed(r),
+    draft = isDraft(r),
+    wakes = state?.wakes ?? [],
+    mail = mailOf(r),
+    lack = mail && botLack(mail),
+    busy = [talk, ...r.tasks].flatMap((s) => (s && works(s) ? [s.id] : []))
+  const fact = ([name, value]: [string, string]) => text(`${name}: ${value}`)
+  const act = (left: string, run: () => unknown, id?: string): Item => ({ left, right: '', keep: true, run, id })
   const out: Item[] = [
-    ...text(helperLine(r), C.dim),
-    ...(x.projects?.length === 0 ? text(t('helper.nowhere'), C.warn) : spent(r) ? text(spentText(r), C.warn) : []),
-    ...(renewed(r) ? text(`${t('helper.kitChanged')} ${t('helper.kitFormer')} ${t('tui.helper.kitKey')}`, C.warn) : []),
-    heading(t('helper.what')),
-    ...text(x.prompt),
-    ...(asks(x).length
-      ? [heading(t('helper.f.asks')), ...text(asks(x).join(', ')), ...text(t('helper.asksNote'), C.dim)]
+    ...(ask
+      ? [
+          heading(t(draft ? 'helper.startAsk' : 'helper.changeAsk')),
+          ...askLines(r, ask).flatMap(fact),
+          ...(up
+            ? [
+                act(t(draft ? 'helper.start' : 'helper.change'), () => a.run(a.decide(r, true)), ASK_ROW),
+                ...(draft ? [] : [act(t('helper.refuse'), () => a.run(a.decide(r, false)))]),
+              ]
+            : []),
+        ]
       : []),
-    ...noteList({ title: t('notes.title'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
-    heading(t('helper.works')),
-    ...chats.map((s): Item => ({
-      left: s.title || s.id,
-      right: chatEnd(r, s),
-      keep: true,
-      run: () => a.openChat(key(host, s.id)),
-    })),
-    ...own.map(({ a: y }): Item => ({ left: y.name, right: t('helper.auto') })),
-    ...(chats.length + own.length ? [] : text(t('helper.worksNone'), C.dim)),
-    ...(mailOf(r).length ? [heading(t('bots.title'))] : []),
-    ...mailOf(r).flatMap((b) => {
-      const lack = botLack(b)
-      return [
-        ...text(`${BOTS[b.kind].name}: ${lack ? lackText(lack, b.kind) : healthText(b)}`, lack ? C.warn : undefined),
-        ...(unsentText(b) ? text(unsentText(b), C.warn) : []),
-      ]
-    }),
-    ...text(t('tui.helper.foot'), C.dim),
+    heading(t('helper.what')),
+    ...text(helperTask(x) ? x.prompt : t('helper.greet')),
+    ...(next
+      ? [
+          ...text(`${t('helper.kitChanged')} ${t('helper.kitFormer')}`, C.warn),
+          ...(up ? [act(t('helper.compare'), () => compare(r, a, next))] : []),
+        ]
+      : []),
+    heading(t('helper.when')),
+    ...(wakes.length
+      ? wakes.flatMap((w) => text(`${wakeWhen(host, w)} · ${w.text.split('\n')[0]!}`))
+      : text(t('helper.never'), C.dim)),
+    ...text(t('helper.whenNote'), C.dim),
+    ...noteList({ title: t('helper.remembers'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
+    heading(t('helper.may')),
+    ...mayLines(host, x, r.today).flatMap(fact),
+    ...(mail
+      ? [
+          heading(t('helper.mail')),
+          ...text(
+            `${mailName(mail)}: ${lack ? lackText(lack, mail.kind) : healthText(mail)}`,
+            lack ? C.warn : undefined,
+          ),
+          ...(unsentText(mail) ? text(unsentText(mail), C.warn) : []),
+        ]
+      : []),
+    ...(up
+      ? [
+          note(''),
+          ...(canAdvise(x)
+            ? [
+                act(`${advises(x) ? '☑' : '☐'} ${t('helper.advise')}`, () =>
+                  a.run(a.put(host, setAdvice(x, !advises(x)))),
+                ),
+              ]
+            : []),
+          ...(busy.length ? [act(t('helper.stop'), () => a.run(a.stop(host, busy)))] : []),
+          ...(talk?.lastSeq
+            ? [act(t('helper.anew'), () => sure(a, t('helper.anewAsk'), () => a.anew(host, x.id)))]
+            : []),
+        ]
+      : []),
   ]
-  const keys = { ...keysOf(r, m, a, true), ...(m.notes.v && { a: () => addNote(m.notes, a) }) }
+  const keys: Item['keys'] = up
+    ? {
+        ...(!draft && { e: () => change(r, m, a) }),
+        ...(m.notes.v && { a: () => addNote(m.notes, a) }),
+        d: () =>
+          sure(a, t('helper.removeAsk', { name: x.name }), (p) =>
+            a.remove(host, x.id).then(() => restore(a, r, t('helper.removed', { name: x.name }), p?.up)),
+          ),
+      }
+    : {}
   return out.map((y) => (y.head ? y : { ...y, keys: { ...keys, ...y.keys } }))
 }

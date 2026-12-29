@@ -92,7 +92,7 @@ export function createWatch(
     // or that a subchat's news or a post of the feed brought since
     let said = db.lastEvent(id, 'user')
     while (said && !human(said)) said = db.lastEvent(id, 'user', said.seq)
-    if (db.sessionOpts(id).automation || said?.automation) return
+    if (db.sessionOpts(id).automation || said?.automation || s.talk) return // a bot's, which would start itself again
     tell(e, w.projectId, `${id}:${Math.max(end?.seq ?? 0, error?.seq ?? 0)}`, () => [
       s.title || w.label || w.name,
       `Chat: ${id}`,

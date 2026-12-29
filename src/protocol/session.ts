@@ -592,6 +592,10 @@ export type AgentEvent =
       returned?: true
       auto?: ChildNews | 'task'
     }
+  // The human called a bot into this chat (helper.call), and the bot's answer: neither is a turn of the chat's agent,
+  // which reads both with the human's next message. task: the chat where the bot did it.
+  | { type: 'bot_call'; id: string; helper: HelperId; name: string; text: string }
+  | { type: 'bot_said'; id: string; helper: HelperId; name: string; text: string; task: SessionId; failed?: true }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
@@ -709,7 +713,10 @@ export const REPLY: ReadonlySet<SessionEvent['type']> = new Set([
 export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'turn_end'])
 // Session.said of an assistant text: its last line, at most 300 characters.
 // A chat that may have a subchat (session.fork sub): the human's own, not itself a subchat.
-export const canSubchat = (s: Pick<Session, 'kind' | 'parent'>) => s.kind === 'chat' && !s.parent
+// A bot's talk has tasks in their place (helper.agent_task).
+export const canSubchat = (s: Pick<Session, 'kind' | 'parent' | 'talk'>) => s.kind === 'chat' && !s.parent && !s.talk
+// A chat where the human may call a bot (helper.call).
+export const callsBots = (s: Pick<Session, 'kind' | 'talk'>) => s.kind === 'chat' && !s.talk
 export const ASIDE_REPLY = 4000
 export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
@@ -766,6 +773,8 @@ export interface Session {
   keepWarm?: true
   // It works in this helper's name (hostd/helpers.ts); a helper that is not on the host any more has no part in it.
   helper?: HelperId
+  // The helper's one conversation with the human (HelperState.talk); its subchats are the helper's tasks.
+  talk?: true
   handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
   // A fork with no user event at all since its forked event: session.configure changes its agent as a new chat's (its
   // permission and title too). Any user event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.

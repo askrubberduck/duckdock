@@ -361,11 +361,16 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the bots too.
-- Bots are off until you turn them on in Labs. Off, no bot starts a chat, runs an automation, advises the foreman or
+- Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
   adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
-- A chat of yours or an automation can work in a bot's name. It then has the bot's instruction and memory. An
-  automation takes the bot's agent, model and permission too, not its own. An agent cannot start a chat in a bot's
-  name. A paired device can, as it can start any chat, and the agent of that chat can save notes.
+- A bot has one conversation with you, in a folder of its own. Its agent works in tasks there: each is a chat with the
+  bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
+- A new bot is a draft: it talks, and starts no task. It asks for its name, instruction, projects, permission
+  mode, daily limit and times on a card. They hold after you accept that very card. Each later change needs a new card.
+  A paired device cannot accept one.
+- A bot starts by itself at the times and on the events that you accepted, never in a draft.
+- You can call a bot with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
+  goes into the chat. Only you call one: an agent's `@` starts nothing. A paired device can call one and talk with one.
 - A bot starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
   goes on is not stopped. The chats that its agent starts count too. A chat that a forge's event started, or was sent to,
   only reads the bot's memory.
@@ -413,16 +418,14 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- You can connect Slack, Discord or Telegram to a bot. Your message there starts a chat in its name or goes on with it
+- You can connect Slack, Discord or Telegram to the bots of a host. Your message there goes into a bot's conversation
   (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
-  - A message goes to the bot that the messenger is connected to. One that begins with another bot's name goes to that
-    bot. Each works with its own model, rights, projects and limit, as in duckdock, and has one lasting chat for the
-    messenger.
+  - A message goes to the bot that it names, else to the bot of that thread, else to the last one that you wrote to. It
+    is the same conversation as in duckdock. What you say in duckdock does not go to the messenger.
   - While the bots are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
-    tokens stay. If you remove a bot, its messenger answers only that no bot is connected.
-    The host deletes the tokens within two hours.
+    tokens stay until you disconnect the messenger.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
@@ -438,14 +441,14 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
     a channel, everyone there reads them.
   - The messenger can carry your answer to an approval. A button is for that one request, and there is no "always". The
     message shows the whole act, with hidden characters as codes, or it has no Allow button. You can turn this
-    off on the bot's page: then you approve in duckdock alone.
+    off on the bot's panel: then you approve in duckdock alone.
 - After three failures in a row in one place, the automation stops there until you run it.
 - If you remove a host from duckdock, the host deletes its automations.
 
 **Known limits:**
 
 - A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
-- Whoever gets into your linked messenger account can start chats and approve commands on that host. To stop that,
+- Whoever gets into your linked messenger account can write to your bots and approve commands on that host. To stop that,
   turn off the approvals from the messenger, or disconnect the messenger.
 
 ## Input at the boundaries

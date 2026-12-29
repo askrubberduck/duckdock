@@ -5,6 +5,7 @@ import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
 import { holderOf } from '../../client/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
+import { hostProjects } from '../../client/sidebar.ts'
 import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
 import { reposIn } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
@@ -79,9 +80,9 @@ export function paletteItems(
     prsOf,
   }: PaletteActions,
 ): (PickItem & { run: () => void })[] {
-  const wss = state.hosts.flatMap((h) =>
-    h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })),
-  )
+  const wss = state.hosts
+    .flatMap((h) => h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })))
+    .filter((x) => !x.p?.auto)
   const wsItem =
     (group: string) =>
     ({ h, w, p }: (typeof wss)[number]) => ({
@@ -210,7 +211,7 @@ export function paletteItems(
         run: c.run,
       })),
     ...state.hosts.flatMap((h) =>
-      h.projects
+      hostProjects(h)
         .flatMap((p) => [
           ...(canAddWs(h, p) && h.connected
             ? [

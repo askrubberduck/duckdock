@@ -30,8 +30,9 @@ import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key,
 import { planHead } from '../client/tools.ts'
 import { type Item, type Ev, type Tool, lineAsk, callOf, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { locale, t, tn } from '../i18n/index.ts'
-import { type AgentId, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
+import { type AgentId, type Session, type SessionEvent, type SessionStatus, SILENT } from '../protocol.ts'
 import { AttChip } from './attach.tsx'
+import { Talk } from './bot-talk.tsx'
 import { ShutSites } from './box-net.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
 import { str } from './chat-composer.tsx'
@@ -549,27 +550,30 @@ export const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
 // card (AgentRow).
 export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
   useSlice(`live:${k}`)
-  return liveBlocks(k, parent).map((x, i) =>
-    x.kind === 'thinking' ? (
-      <div
-        key={i}
-        className="fold-row"
-      >
-        <span className="mk-run">
-          <Icon name={STEP_ICON.think} />
-        </span>
-        <span className="xs flex-none">{t('step.thinkingLive')}</span>
-        <span className="xs trunc">{x.line}</span>
-      </div>
-    ) : (
-      <div
-        key={i}
-        className="live-text"
-      >
-        <LiveMarkdown text={x.text} />
-        <span className="caret" />
-      </div>
-    ),
+  const talk = useContext(Talk) // a bot's: its words alone, as talkEvents
+  const blocks = liveBlocks(k, parent)
+  return (talk ? blocks.filter((x) => x.kind !== 'thinking' && !SILENT.startsWith(x.text.trim())) : blocks).map(
+    (x, i) =>
+      x.kind === 'thinking' ? (
+        <div
+          key={i}
+          className="fold-row"
+        >
+          <span className="mk-run">
+            <Icon name={STEP_ICON.think} />
+          </span>
+          <span className="xs flex-none">{t('step.thinkingLive')}</span>
+          <span className="xs trunc">{x.line}</span>
+        </div>
+      ) : (
+        <div
+          key={i}
+          className="live-text"
+        >
+          <LiveMarkdown text={x.text} />
+          <span className="caret" />
+        </div>
+      ),
   )
 }
 

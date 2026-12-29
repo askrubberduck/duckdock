@@ -1117,7 +1117,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // replay) sends the stored context, none if it had none. A command, a relay and a wake get none. A plan's hand-off:
       // the tags of the human's comment after the plan only.
       const own = handed ? (handed.planComment ?? '') : p.text
-      const tagged = own && !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, own) : ''
+      const plain = !limit?.replay && !cmd && !origin && !relay
+      const tagged = [own && plain && (await mods().refsText(s, own)), plain && mods().botsText(s)]
+        .filter(Boolean)
+        .join('\n\n')
       const ctx = [context ?? [note(), bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
       const kept = tagged ? ctx : context
       const steers = traitsOf(s.agent).steersCommand
@@ -1319,6 +1322,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     ...lifecycleApi,
+    // Its next turn starts an agent with today's instructions: an idle one alone, not one with work of its own.
+    async refresh(id: SessionId) {
+      const l = lives.get(id)
+      if (l?.adapter && !midTurn(must(id).status) && !bgCount(l)) await stopAdapter(id, 'idle')
+    },
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {

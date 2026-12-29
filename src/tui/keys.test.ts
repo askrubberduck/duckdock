@@ -173,7 +173,7 @@ test('router: esc interrupts a running turn from anywhere; else a list goes back
 })
 
 test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {
-  for (const id of ['ctrl+o', 'ctrl+t', 'ctrl+x', 'ctrl+n', 'ctrl+d', 'ctrl+a', 'ctrl+w', 'ctrl+u', 'ctrl+q'])
+  for (const id of ['ctrl+t', 'ctrl+x', 'ctrl+n', 'ctrl+d', 'ctrl+a', 'ctrl+w', 'ctrl+u', 'ctrl+q'])
     expect([id, key('composer', id, { text: true, working: true })]).toEqual([id, 'input'])
   expect([key('composer', 'ctrl+s', { text: true }), key('composer', 'ctrl+d')]).toEqual(['verb', 'verb']) // the tabs (^d: nothing to delete)
   expect(key('composer', 'ctrl+v', { text: true })).toBe('paste')

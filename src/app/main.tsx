@@ -11,29 +11,24 @@ import { autoOfNote } from '../client/automations.ts'
 import type { BoxPick } from '../client/box.ts'
 import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
+import { botNeeds, listed, newHelper, type Offer, useHelpers } from '../client/helpers.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel } from '../client/layout.ts'
-import { slotOf } from '../client/models.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
+import { run } from '../client/notices.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { portUrl } from '../client/ports.ts'
 import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { hostProjects } from '../client/sidebar.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { ticketIdIn } from '../client/ticket-links.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  type Helper,
-  type HelperId,
-  type PermissionMode,
-  type Project,
-  type ProjectId,
-  type ProjectLayout,
-} from '../protocol.ts'
+import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
@@ -42,6 +37,7 @@ import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
+import { BOT_PANE } from './bot-page.tsx'
 import { DraftCopy } from './drafts.ts'
 import type { FactoryCounts } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
@@ -69,6 +65,7 @@ import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace, type WsRow } from './hooks/use-workspace.ts'
 import { useWsEvents } from './hooks/use-ws-events.ts'
 import { HostTermPages } from './host-terms.tsx'
+import { newBotItems } from './items/bots.ts'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
@@ -85,8 +82,8 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { hostBrowsing, lab, offHosts, screens, type Slot } from './models.tsx'
-import { isPage, type MenuOn, type ShowChanges } from './overlay.ts'
+import { hostBrowsing, lab, loadout, offHosts, screens, type Slot } from './models.tsx'
+import { isPage, type MenuOn, type OpenBot, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -169,9 +166,6 @@ function App({ client }: { client: WsClient }) {
   const [box, setBox] = useState<BoxPick | null>(null)
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
-  const [helper, putHelper] = useState<HelperId>()
-  // its model and permission come with it; the human may change them for this chat
-  const setHelper = (x?: Helper) => (putHelper(x?.id), setSel(x ? slotOf(x) : null), setPerm(x?.permission ?? ''))
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
   const [place, setPlace] = useState<Placed>(FOLDER)
   const [preset, setPreset] = useState<Ticket | null>(null)
@@ -240,7 +234,9 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
-  const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
+  const botLab = lab('bots'),
+    botPage = botLab && screen?.k === 'bot' ? screen : null
+  const owner = botPage ? BOT_PANE : ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
   const form = {
     compose,
     setCompose,
@@ -252,8 +248,6 @@ function App({ client }: { client: WsClient }) {
     setPlan,
     sel,
     setSel,
-    helper,
-    setHelper,
     place,
     setPlace,
     preset,
@@ -381,6 +375,10 @@ function App({ client }: { client: WsClient }) {
     { wsRow, facN, setScreen, setDialog, setHostOpen },
   )
   const autos = useAutomations(client, autoLab)
+  const bots = useHelpers(client, botLab)
+  const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
+  const newBot = (host: string, o?: Offer) =>
+    void run(newHelper(call, host, loadout(), o).then((id) => openBot(host, id)))
   useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, autos: autos.rows })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
@@ -620,7 +618,7 @@ function App({ client }: { client: WsClient }) {
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
     'session' in at ? call(h, 'board.off', { ...at, off }) : call(h, 'board.workspaceOff', { ...at, off })
-  const noProjects = state.hosts.every((h) => !h.projects.length)
+  const noProjects = state.hosts.every((h) => !hostProjects(h).length)
   const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
@@ -722,7 +720,14 @@ function App({ client }: { client: WsClient }) {
     work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
     report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
     accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
-    helpers: lab('bots') ? { on: screen?.k === 'helpers', open: () => setScreen({ k: 'helpers' }) } : null,
+    bots: botLab
+      ? {
+          rows: listed(bots.rows, botPage?.id),
+          on: botPage && key(botPage.host, botPage.id),
+          open: (r) => openBot(r.host, r.x.id),
+          add: isRemote ? [] : newBotItems(bots, newBot),
+        }
+      : null,
     automations: autoLab
       ? {
           rows: autos.rows,
@@ -764,8 +769,10 @@ function App({ client }: { client: WsClient }) {
       hereChats,
       screens: screens(),
       canSplit: panes.canSplit,
+      botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {
+      newBot,
       setScreen,
       leaveScreen,
       setDialog,
@@ -807,7 +814,8 @@ function App({ client }: { client: WsClient }) {
       split: (dir) => panes.split(panes.pane, dir), // the pane as it is: a chat's view is "chat"
     },
   )
-  const menuAlert = phone && needs.length + otherN + (facLab ? facN.needs : 0) > 0 // what waits behind the phone's menu
+  const menuAlert =
+    phone && needs.length + otherN + (facLab ? facN.needs : 0) + bots.rows.reduce((n, r) => n + botNeeds(r), 0) > 0 // what waits behind the phone's menu
   const sideToggle = (
     <IconButton
       icon={phone ? 'menu' : 'panelLeft'}
@@ -895,6 +903,7 @@ function App({ client }: { client: WsClient }) {
     addHost,
     restoreWs,
     showPanel,
+    openBot,
     openEvent,
     endEdit: () => setReplyEdit(null),
     open: kids.open,
@@ -1090,9 +1099,16 @@ function App({ client }: { client: WsClient }) {
     size: panes.sizeSide,
   }
   const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
-  const boardsModel: BoardsModel = { client, autos, screen, nav: drawers.drawer ? sideToggle : undefined }
+  const boardsModel: BoardsModel = {
+    client,
+    autos,
+    bots,
+    chatPanes,
+    dialog,
+    screen,
+    nav: drawers.drawer ? sideToggle : undefined,
+  }
   const boardsActs: BoardsActions = {
-    startAs: (host, p, x) => void newChatIn(host, p, () => setHelper(x)),
     setScreen,
     setDialog,
     setFacN,
@@ -1186,7 +1202,7 @@ function App({ client }: { client: WsClient }) {
     && isPage(screen)
     && (screen.k !== 'board' || lab('board'))
     && (screen.k !== 'automations' || autoLab)
-    && (screen.k !== 'helpers' || lab('bots')) // a page in place of the chat; the sidebar's cursor is on its row
+    && (screen.k !== 'bot' || botLab) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

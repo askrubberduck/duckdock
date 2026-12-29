@@ -173,6 +173,10 @@ function line(e: AgentEvent, agent?: string, full = false): string | null {
           }]`
         : null
     }
+    case 'bot_call':
+      return `[the human to the bot ${short(e.name)}: ${short(e.text)}]`
+    case 'bot_said':
+      return `[the bot ${short(e.name)}: ${short(e.text)}]`
     case 'shell':
       return `[the human ran: ${short(e.command)}]`
     case 'shell_end':

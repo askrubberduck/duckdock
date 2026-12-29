@@ -73,6 +73,7 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
       board: { on: null, open: (host: string, p: string) => opened.push(`${host}/${p}`) },
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
+      bots: null,
       accounts: { on: false, open() {} },
       factory: { on: false, n: { needs: 0 }, open() {} },
       ...more,

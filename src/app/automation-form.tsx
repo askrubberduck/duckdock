@@ -30,7 +30,7 @@ import { flip, groupList } from '../client/kit-look.ts'
 import { agentName } from '../client/look.ts'
 import { slotOf } from '../client/models.ts'
 import { loginName } from '../client/native.ts'
-import { labOn, readHost } from '../client/scope.ts'
+import { readHost } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
 import {
@@ -50,7 +50,6 @@ import {
   type MachineId,
   type RunItem,
   type SessionId,
-  worksIn,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { BoxChip } from './box-chip.tsx'
@@ -113,11 +112,9 @@ export function AutomationForm({
 }) {
   const { machines, groups } = autos
   const [typed, setF] = useState(init)
-  const helpers = useHelpers(client.call).rows.flatMap((r) => {
-      const m = machines.find((y) => y.host === r.host)
-      return m ? [{ ...r, machine: m.id }] : []
-    }),
-    by = asOf(typed) && helpers.find((r) => r.x.id === typed.helper),
+  // before 0.17.0: one in a bot's name. It goes on as the bot's task.
+  const { rows: bots } = useHelpers(client, !!asOf(typed)),
+    by = asOf(typed) && bots.find((r) => r.x.id === typed.helper),
     // hostd starts the chat with the helper's own, as they are now
     f = by ? { ...typed, slot: slotOf(by.x), permission: by.x.permission } : typed
   const [several, setSeveral] = useState(init.hosts.kind === 'machines' && init.hosts.ids.length > 1)
@@ -152,12 +149,11 @@ export function AutomationForm({
   // A message goes to its chat's host, a ticket and a forge's event to the first picked one; the hosts from before wait
   // for the way back, unless the human picks another one meanwhile.
   const [spread, setSpread] = useState<AutoForm['hosts']>()
-  const turnTo = (x: Partial<Pick<AutoForm, 'act' | 'source' | 'check' | 'helper'>>) => {
+  const turnTo = (x: Partial<Pick<AutoForm, 'act' | 'source' | 'check'>>) => {
     const to = { ...f, ...x }
     if (!oneHost(to)) return (put({ ...x, ...(spread && { hosts: spread }) }), setSpread(undefined))
     if (!oneHost(f)) setSpread(f.hosts)
-    const its = asOf(to) && helpers.find((r) => r.x.id === to.helper)?.machine,
-      first = its ?? (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
+    const first = (f.hosts.kind === 'machines' ? f.hosts.ids[0] : undefined) ?? machines[0]?.id,
       sends = to.act === 'send',
       id = sends ? chat?.m.id : first
     put({ ...x, hosts: { kind: 'machines', ids: id ? [id] : [] }, ...(sends && !chat && { session: null }) })
@@ -187,11 +183,6 @@ export function AutomationForm({
             : { kind: 'machines', ids: one ? [one.id] : ids.length ? ids : doing.map((m) => m.id) },
     })
   }
-  // projects that the helper was not given: their runs are skipped
-  const notIn =
-    by && place === 'repo'
-      ? picked.flatMap((r) => r.at.flatMap((y) => (y.host === by.host && !worksIn(by.x, y.project.id) ? [r.name] : [])))
-      : []
   const away = picked.filter((r) => !r.at.some((x) => x.host === at)) // projects that the one host has not
   // The one host moves to one that has the first project picked; one that is not connected stays.
   const setRepos = (next: string[]) => {
@@ -463,7 +454,7 @@ export function AutomationForm({
                 value={hostPick}
                 options={[
                   ...machines
-                    .filter((m) => !by || m.id === by.machine)
+                    .filter((m) => !by || m.host === by.host)
                     .map((m) => ({ value: m.id, label: t('auto.f.hostIs', { host: m.host }) })),
                   ...(machines.some((m) => m.id === hostPick) || MANY.some((k) => k === hostPick)
                     ? []
@@ -548,32 +539,7 @@ export function AutomationForm({
             onChange={(e) => put({ title: e.target.value })}
           />
         )}
-        {f.act === 'chat' && ((labOn('bots') && helpers.length > 0) || f.helper) && (
-          <>
-            <div className="au-ctl">
-              <span>{t('helper.by')}</span>
-              <Select
-                label={t('helper.by')}
-                value={f.helper ?? ''}
-                options={[
-                  { value: '', label: t('helper.no') },
-                  ...helpers.map((r) => ({
-                    value: r.x.id as string,
-                    label: r.x.name,
-                    ...(machines.length > 1 && { aside: r.host }),
-                  })),
-                  ...(f.helper && !by ? [{ value: f.helper as string, label: t('auto.skip.helper') }] : []),
-                ]}
-                onChange={(id) => turnTo({ helper: helpers.find((y) => y.x.id === id)?.x.id })}
-              />
-            </div>
-            {by && <p className="xs muted">{t('helper.byNote')}</p>}
-            {by?.x.projects && place === 'own' && <p className="xs warn">{t('helper.notOwn', { name: by.x.name })}</p>}
-            {notIn.length > 0 && (
-              <p className="xs warn">{t('helper.notIn', { name: by!.x.name, names: notIn.join(', ') })}</p>
-            )}
-          </>
-        )}
+        {by && <p className="xs muted">{t('auto.f.bot', { name: by.x.name })}</p>}
         {f.act === 'run' ? (
           <>
             <div className="au-ctl">{exec(f.exec, (exec) => put({ exec }), t('auto.f.exec'))}</div>

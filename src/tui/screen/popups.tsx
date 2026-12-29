@@ -85,7 +85,6 @@ const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
   facSettings: 'factorySettings.tui.keys',
   archive: 'tui.archive.keys',
   automations: 'tui.auto.keys',
-  helpers: 'tui.helper.keys',
   permissions: 'tui.perm.keys',
   statusline: 'statusline.keys',
   box: 'tui.boxKeys',
@@ -229,6 +228,8 @@ export function popupView(m: PopupViewModel) {
         if (p.folder) return t('tui.folders.keys')
         if (p.group) return t('tui.folders.groupKeys')
         return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
+      case 'helpers':
+        return t(p.helper ? 'tui.helper.foot' : 'tui.helper.keys')
       case 'queue': {
         const base = t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
         const extra = [

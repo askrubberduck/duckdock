@@ -66,13 +66,13 @@ flowchart LR
   member -- "PRs" --> forge
   member -- "issues, with a token on the host" --> tracker
   client -- "issues, with no token on the host" --> tracker
-  member -- "a bot's chats" --> messenger
+  member -- "the bots' conversations" --> messenger
 ```
 
 - The hub gives each factory ticket to one member, so two hosts never build the same one.
 - The hub sends feed posts between the members of one project.
 - An agent on a host without the tracker's token asks through your client.
-- A host calls the messenger of its bot itself. The messenger never opens a connection to the host.
+- A host calls the messenger of its bots itself. The messenger never opens a connection to the host.
 
 ## What is copied where
 

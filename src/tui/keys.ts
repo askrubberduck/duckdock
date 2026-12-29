@@ -157,6 +157,7 @@ export const KEYS: Binding[] = [
   { id: 'queue', ctx: ['chats'], keys: ['meta+q'], show: 'M-q', label: 'queue.title', desc: 'queue.cmd' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'automations', ctx: G, keys: [], label: 'auto.title', desc: 'tui.d.auto' },
+  { id: 'aboutBot', ctx: ['chats'], keys: ['ctrl+o'], label: 'helper.about', footer: true }, // in a bot's conversation
   { id: 'helpers', ctx: G, keys: [], label: 'helper.title', desc: 'tui.d.helpers' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
@@ -382,7 +383,7 @@ const forCtx = (table: Binding[], ctx: Ctx) => [
 ]
 
 // The key router. Two zones, tab between them. The composer always types: a printable key is its, and of the rest
-// only tab, ^k, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
+// only tab, ^k, ^o, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
 // line editing (^a ^e ^u ^w) keeps the other ctrl keys. A list (or the main view) runs the verb its focused context binds
 // to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
 // back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
@@ -394,7 +395,18 @@ export interface Mode {
   quitAt: number
 }
 type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
-const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'ctrl+]', 'pageup', 'pagedown']
+const COMPOSER_VERBS = [
+  'tab',
+  'shift+tab',
+  'ctrl+k',
+  'ctrl+f',
+  'ctrl+g',
+  'ctrl+o',
+  'ctrl+s',
+  'ctrl+]',
+  'pageup',
+  'pagedown',
+]
 const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).

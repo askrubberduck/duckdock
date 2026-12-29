@@ -58,9 +58,11 @@ type CommandItemsModel = {
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device
+  botHosts: string[] // where a bot can be made, the current host first; none on a paired device
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
+  newBot: (host: string) => void
   setScreen: SetScreen
   leaveScreen: LeaveScreen
   setDialog: SetDialog
@@ -123,8 +125,10 @@ export const commandItems = (
     hereChats,
     screens,
     canSplit,
+    botHosts,
   }: CommandItemsModel,
   {
+    newBot,
     setScreen,
     leaveScreen,
     setDialog,
@@ -390,10 +394,10 @@ export const commandItems = (
       keywords: 'automations schedule cron автоматизации расписание',
     },
     {
-      id: 'helpers',
-      label: t('helper.title'),
-      off: !lab('bots'),
-      run: () => setScreen({ k: 'helpers' }),
+      id: 'newBot',
+      label: t('helper.new'),
+      off: !botHosts.length,
+      run: () => newBot(botHosts[0]!),
       keywords: 'bots helpers roles memory боты помощники роли память',
     },
     {

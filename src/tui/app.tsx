@@ -201,6 +201,7 @@ export function App({ deps }: { deps: AppDeps }) {
     pending: chat.pending,
     quest: chat.quest,
     thePlan: chat.thePlan,
+    asker: chat.asker,
     at: nav.at,
     cur: nav.cur,
     focus: nav.focus,
@@ -251,7 +252,6 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const helpers = useHelpers(client, nav.pop)
   const form = useForm({
-    helpers: helpers.list.rows,
     call,
     client,
     at: nav.at,
@@ -745,6 +745,8 @@ export function App({ deps }: { deps: AppDeps }) {
             qRef: prompts.qRef,
             questing: prompts.questing,
             setQ: prompts.setQ,
+            asker: chat.asker,
+            bot: chat.bot,
             pending: chat.pending,
             quest: chat.quest,
             thePlan: chat.thePlan,
@@ -793,6 +795,8 @@ export function App({ deps }: { deps: AppDeps }) {
             turns: chat.turns,
             open: chat.open,
             opened: chat.opened,
+            asker: chat.asker,
+            bot: chat.bot,
             pending: chat.pending,
             quest: chat.quest,
             started: chat.started,
@@ -883,7 +887,7 @@ export function App({ deps }: { deps: AppDeps }) {
     below && view === 'chats' ? `${t('tui.newBelow', { n: below })} · M-G` : '',
     mainW,
   )
-  const crumb = chatsHead({ at: nav.at, cur: nav.cur }) // the chats layout: no chat tabs
+  const crumb = chatsHead({ at: nav.at, bot: chat.bot, cur: nav.cur }) // the chats layout, a bot: no chat tabs
   const head = (mainOn ? '» ' : '') + (crumb?.head ?? ''),
     info = crumb ? crumb.info : shown.title
   const { popup, keysHint } = popupView({

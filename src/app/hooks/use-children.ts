@@ -48,8 +48,10 @@ export function useChildren({
   useLayoutEffect(() => {
     if (!cur) return
     const p = parentOf(cur.session),
-      pk = p && key(cur.host.name, p)
-    if (!pk || pinned(cur.key) || !rows().some((r) => r.key === pk)) return void (back.current = cur.key)
+      pk = p && key(cur.host.name, p),
+      of = pk && rows().find((r) => r.key === pk)
+    // a bot's task stands alone: its conversation is a page of its own
+    if (!pk || !of || of.session.talk || pinned(cur.key)) return void (back.current = cur.key)
     const pane = childPane({ sub: cur.key })
     if (panes.has(pane)) {
       panes.setView(pane)

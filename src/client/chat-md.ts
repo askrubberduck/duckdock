@@ -101,6 +101,8 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       return quote(switchLine(i.e))
     case 'msg':
       return quote(i.e.type === 'message' ? `✉ ${i.e.fromTitle}: ${i.e.text}` : `✉ → ${i.e.toTitle}: ${i.e.text}`)
+    case 'bot':
+      return [i.e.text, ...(i.end ? ['', `**${i.e.name}:** ${i.end.text.trimEnd()}`] : [])]
     case 'q':
       return i.e.questions.flatMap((q, n) => {
         const a = i.end?.answers?.[n]

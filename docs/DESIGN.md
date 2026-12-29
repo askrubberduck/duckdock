@@ -1079,50 +1079,50 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 
 ### 7.15 Bots
 
-- Bots are a lab: Labs has their switch. Off, there is no page, no rail row and no chip in a chat. An automation in a
-  bot's name has a `.au-notice` with Open Labs, and no Run now. In the code a bot is a `helper`.
-- The page (`helpers.tsx`) has the panes, the head and the form of Automations (§7.14). Rail: one row after
-  Automations.
-- List: a row has the name in 600 and the first line of what the bot does. Its end says how many chats it has, or
-  "limit spent" in `--warn`. A host that does not answer has one muted line. With no bots, the page is the choices
-  of New bot as buttons.
-- Card: the name, Start a chat, then a menu with Edit and Delete. Under it one muted line has the projects, the host,
-  the model, how it asks and what it cost today. Then what it does, what it remembers (`NotesPanel`) and where it
-  works.
-- A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
-- A second group of the list, From kits, has the bots that a kit offers and that are off. Such a card has the
-  instruction and one act, Enable, which opens the form filled in. If a kit changed the instruction of a bot that is on,
-  a `.au-notice.warn` has Compare (a line diff) and Take the new one.
-- Delete asks, and names the automations that stop. The toast after it brings the bot back with its memory.
-- A bot that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
-  end. Its card lists the kinds. The words and the form's row show only while Factory is on.
-- Form: Name, What it does with the model and permission chips under it, Where, what it advises the foreman on
-  (`Toggles`, for a bot on Claude alone), and dollars a day. A name that is
-  taken says so under its field. A paired device has no form.
-- A new chat's composer has the bot's chip after the model. A pick brings the bot's model and permission, and
-  you can change both for this chat. The chip is not there while no bot works in the project. In an open chat the
-  chip is a label, and a fold over the chat (`.helper-mem`) has what the bot remembers.
-- An automation's What to do has the select "In the name of" while a bot exists. With one picked, the model, the
-  permission and the memory switch go, and the host is the bot's.
-- Messengers (`bots.tsx`) are the last part of a bot's card, and optional. One that is connected has a `.bot-line`: its
-  name, its `.dot` with the word of its health, the account and Disconnect. Under it are the switches "Approvals from the
-  messenger" and, with the factory on, "The foreman's questions": both on at first, the second disabled without the first.
-  What it lacks is a `.au-notice.warn` with Continue or New token. A messenger that another bot has is a muted line that
-  says how to write to this bot there. Each free one has a `.btn.ghost.sm` that connects it. A paired device has none of
-  these controls.
+- Bots are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no bot after `@`. In the
+  code a bot is a `helper`.
+- A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
+  `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
+  group's `+` makes a new one: a host's empty bot, or one of a kit.
+- The page (`bot-page.tsx`) is a chat pane without a chat's chrome. Its head has the name, a muted line of what the bot
+  does now, and About. The composer has no model, permission or plan chip. A turn has the day (`.day-line`), the time
+  and what started it, "by schedule" or "by event". The bot's thoughts and its own tools do not show.
+- A task is one row in the conversation (`.task-row`): a `.dot`, its title, its project with how it went, its time. A
+  click opens it as a chat, with a line over it that leads back to the bot.
+- What waits for the human stays under the transcript as an `AskCard`: a task's question or approval with the task's
+  name and Open the task, and the change that the bot asks for. The answer goes to the task. A task's plan is read and
+  answered in the task.
+- A new bot is a draft. Its page asks what to do. When the human said it, the bot sends the card "Start the work?" with
+  its name, what it does, what it may and when it starts by itself. Start and Change the rights are its acts.
+  Later changes come as the card "Change the work?" with only the lines that differ, and with Keep as it is.
+- About (`bot-about.tsx`) is a panel at the right, over the page on a phone. It has what the bot does, when it starts by
+  itself, what it remembers (three notes, then All), what it may do, the messenger and, with the factory on, the switch
+  "Advise the foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
+  instruction, the model, the permission, the projects and the dollars a day. If a kit changed the instruction, the
+  panel has Compare (a line diff) and Take the new one. On a paired device you
+  can answer the tasks, Stop, and Start the talk anew. It changes nothing else.
+- Remove asks. The toast after it brings the bot back with its memory.
+- `@` in a chat lists the bots first, then the chats and the files. A message with a bot's name goes to that bot. Its
+  answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.
+- An automation in a bot's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
+- Messengers (`bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
+  the switch "Write to me in …" of this bot, and a fold (`.bot-mail`) with the health, the account, the switches
+  "Approvals from the messenger" and, with the factory on, "The foreman's questions", and Disconnect. What it lacks is a
+  `.au-notice.warn` with Continue or New token, and opens the fold.
 - Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its tokens, your account. A step that is
   done has a check, and a later one is muted. The code is in `--t-lg` mono. The dialog that takes new tokens has only
   that step.
-- The end of a bot's row in the list names its messengers in place of its count of chats. The TUI shows both.
-- In the messenger, the words of a bot's card begin with its name: "Editor works", "Editor: done in 2 min". The
+- In the messenger, each message of a bot begins with its name in bold, and a task's question names the task too. The
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
   duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
-- TUI (`/bots`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a bot, `e` changes
-  one, `d` deletes it after a question. The projects, the model and the messengers change only in the app. The new-chat form has the
-  same field.
+- TUI (`/bots`): the list, two lines a row. Enter opens the conversation, `n` makes a bot, `o` is About. In the
+  conversation (`talk.tsx`) the head has the name and what the bot does. A task is a line with its glyph. A
+  click or `/subs` opens it. The question or approval of the first task that waits takes the composer's place, under the task's
+  name. `^o` is About, with the card of a change at its top. The projects, the model and the messengers change only in
+  the app.
 
 ## 8. Status language
 

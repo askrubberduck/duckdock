@@ -5,17 +5,17 @@ import { threadOf } from '../../client/board.ts'
 import { journal } from '../../client/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
+import { dropHelper, newHelper } from '../../client/helpers.ts'
 import { kitSource } from '../../client/kit-look.ts'
-import { NEW_BRANCH, SPOT_LABEL } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
 import { labOn, prefsRead } from '../../client/scope.ts'
 import { type MsgRow } from '../../client/search.ts'
-import { dockHub, fuzzy, state, type ChatPlace, wsLabel } from '../../client/store.ts'
+import { dockHub, fuzzy, key, state, type ChatPlace, wsLabel } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type useMessageSearch } from '../../client/use-search.ts'
 import { setLang, t } from '../../i18n/index.ts'
-import type { Project, ProjectId } from '../../protocol.ts'
+import type { HelperId, Project, ProjectId } from '../../protocol.ts'
 import { type chatActs } from '../acts-chat.ts'
 import { type acts } from '../acts.ts'
 import type { AppDeps } from '../app.tsx'
@@ -53,7 +53,7 @@ import { trustItems } from '../items/trust.ts'
 import { usageItems } from '../items/usage.ts'
 import { envItems } from '../items/vault.ts'
 import { SEP, selAt, statusSegs } from '../keys.ts'
-import { connectedHosts, findProject, wsId } from '../nav.ts'
+import { connectedHosts, findProject, rowOf, wsId } from '../nav.ts'
 import { saveLinks } from '../prefs-feed.ts'
 import { statusInput } from '../screen/chat.tsx'
 import { type useAddProject } from './use-add-project.ts'
@@ -572,38 +572,37 @@ export function useMenus(d: {
           setPop,
         },
       ),
-    helpers: (m) =>
-      helpersItems(
+    helpers: (m) => {
+      // its row may come after the call that made it
+      const open = (host: string, id: HelperId, anew?: true) =>
+        call(host, 'helper.talk', { id, ...(anew && { anew }) }).then((s) => {
+          setPop(null)
+          nav.tabTo(key(host, s.id))
+          nav.setWsPick(rowOf(host, s))
+        })
+      return helpersItems(
         {
           list: helpers.list,
           open: m.helper,
           row: helpers.row,
-          autos: helpers.autos,
           notes: helpers.notes,
-          slot: () => loadout.slots?.[0] ?? { agent: 'claude', model: '' },
           wide: Math.min(cols, 72) - 8,
         },
         {
-          start: ({ host, x }, p) => {
-            const label = t(SPOT_LABEL[p.git ? 'new' : 'folder'])
-            form.openForm(
-              'new',
-              undefined,
-              undefined,
-              { host, project: p.id, at: p.git ? NEW_BRANCH.at : { k: 'folder' }, label: `${p.name}: ${label}` },
-              undefined,
-              undefined,
-              x.name,
-            )
-          },
-          put: helpers.put,
-          remove: helpers.remove,
-          openChat: (k) => (setPop(null), nav.tabTo(k)),
+          talk: open,
+          make: (host, o) => newHelper(call, host, loadout.slots ?? [], o).then((id) => open(host, id)),
+          put: (host, helper, wakes) => call(host, 'helper.put', { helper, ...(wakes && { wakes: [...wakes] }) }),
+          remove: (host, id) => dropHelper(call, host, id),
+          decide: ({ host, x, state }, yes) =>
+            call(host, 'helper.decide', { id: x.id, at: state!.ask!.at, ...(yes && { helper: state!.ask!.helper }) }),
+          anew: (host, id) => open(host, id, true),
+          stop: (host, ids) => Promise.all(ids.map((session) => call(host, 'session.interrupt', { session }))),
           clock: Date.now,
           run,
           setPop,
         },
-      ),
+      )
+    },
     kits: () =>
       kitsItems(
         {

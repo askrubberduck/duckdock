@@ -129,7 +129,9 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
           history: () => `.duckdock/attachments/${s.id}/history.md`, // hostd writes it there
         })
     reviewAgain(host, s)
-    const steps = turn(host, p.session, p.text, true, refs, docs)
+    const steps = s.talk
+      ? mods().talkTurn(host, s, p.text, refs, docs)
+      : turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...handed, ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
       host,

@@ -123,11 +123,18 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         history?: boolean
         as?: string
         alone?: boolean
+        talk?: boolean
+        call?: { chat: SessionId; id: string }
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const w = mods().liveWs(p.workspace)
-      const helper = p.helper ? helpers.free(p.helper, w.projectId) : undefined
+      // its talk costs nothing till someone writes there, and is in no project
+      const helper = !p.helper
+        ? undefined
+        : link?.talk
+          ? (helpers.get(p.helper) ?? 'helper')
+          : helpers.free(p.helper, w.projectId)
       if (helper === 'bots') throw new HostError('refused', 'the bots are off: turn them on in Labs')
       if (helper === 'helper') throw new HostError('absent', 'this bot does not work here')
       if (helper === 'spent') throw new HostError('refused', 'this bot has spent its limit of the day')
@@ -162,7 +169,6 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.automation && { automation: true }),
         ...(helper && { helper: helper.id, memory: { owner: { kind: 'helper', id: helper.id } } }),
         ...(link?.memory && { memory: link.memory }),
-
         ...(link?.startedBy && { startedBy: link.startedBy }),
         ...(link?.reviewOf && { reviewOf: link.reviewOf }),
         ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
@@ -172,10 +178,12 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
         ...(link?.history && { history: true }),
         ...(link?.as && { as: link.as }),
         ...(link?.alone && { alone: true }),
+        ...(link?.talk && { talk: true }),
+        ...(link?.call && { call: link.call }),
         ...(boxSet(box) && { box }),
       }) // send titles it
       mods().boxPicked(box)
-      if (link?.alone) db.setFeedOff(id, true)
+      if (link?.alone || link?.talk) db.setFeedOff(id, true)
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined

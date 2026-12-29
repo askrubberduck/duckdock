@@ -4,6 +4,7 @@
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import type { Automations } from '../../client/automation-reads.ts'
+import type { Helpers } from '../../client/helpers.ts'
 import { localUrl } from '../../client/loopback.ts'
 import { movingName } from '../../client/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
@@ -11,7 +12,7 @@ import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Helper, Project, Workspace, ProjectId, PullRequest } from '../../protocol.ts'
+import type { Workspace, ProjectId, PullRequest } from '../../protocol.ts'
 import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -22,9 +23,9 @@ import type { WsClient } from '../app-types.ts'
 import { AutomationsPage } from '../automations.tsx'
 import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
+import { BotPage } from '../bot-page.tsx'
 import type { Confirm } from '../changes.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
-import { HelpersPage } from '../helpers.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { ImportModal } from '../import-modal.tsx'
 import type { FileMenus } from '../items/files.tsx'
@@ -47,6 +48,7 @@ import type {
   SetScreen,
 } from '../overlay.ts'
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
+import type { ChatPaneDeps } from '../panes/sub.tsx'
 import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'
@@ -59,6 +61,9 @@ import { Work } from '../work.tsx'
 import { WorkspaceTicketDialog } from '../workspace-ticket.tsx'
 export type BoardsModel = {
   client: WsClient
+  bots: Helpers
+  chatPanes: ChatPaneDeps
+  dialog: Dialogs | null
   autos: Automations
   screen: Screen | null
   nav?: ReactNode
@@ -71,7 +76,6 @@ export type BoardsActions = {
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
   newWsIn: WorkspaceActs['newWsIn']
-  startAs: (host: string, p: Project, x: Helper) => void // a new chat in the helper's name
   facSetUp: (host: string, id?: string) => void
   projectSettings: (host: string, id: ProjectId, sec?: string) => void
   settings: OpenSettings
@@ -124,7 +128,7 @@ export type DialogsActions = {
 }
 
 export const boards = (
-  { client, autos, screen, nav }: BoardsModel,
+  { client, autos, bots, chatPanes, dialog, screen, nav }: BoardsModel,
   {
     setScreen,
     setDialog,
@@ -133,7 +137,6 @@ export const boards = (
     pickChat,
     archiveWs,
     newWsIn,
-    startAs,
     facSetUp,
     projectSettings,
     settings,
@@ -259,23 +262,23 @@ export const boards = (
         />
       </Boundary>
     )}
-    {screen?.k === 'helpers' && lab('bots') && (
+    {screen?.k === 'bot' && lab('bots') && (
       <Boundary
-        key="helpers"
+        key={`bot/${screen.host}/${screen.id}`}
         className="work"
         close={() => setScreen(null)}
       >
-        <HelpersPage
+        <BotPage
           client={client}
-          autos={autos.rows}
+          rows={bots.rows}
+          host={screen.host}
           id={screen.id}
-          setId={(id) => setScreen({ k: 'helpers', ...(id && { id }) })}
-          close={() => setScreen(null)}
+          d={chatPanes}
           nav={nav}
+          dialog={dialog}
           openChat={(h, s) => (setScreen(null), pickChat(h, s))}
-          openAuto={(id) => setScreen({ k: 'automations', id })}
-          startChat={(h, p, x) => (setScreen(null), startAs(h, p, x))}
           confirm={confirm}
+          left={() => setScreen(null)}
         />
       </Boundary>
     )}

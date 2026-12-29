@@ -153,7 +153,7 @@ export type AutomationHere = {
 export const RUN_FAILS = 3
 // The human started it themselves: no count of failures and no queue's end holds it.
 export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
-// before 0.16.0: a messenger's bot was an automation (hostd/bot-move.ts).
+// before 0.16.0: a messenger's bot was an automation.
 export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
 // The bot (helper.ts) whose work it is.
 export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)

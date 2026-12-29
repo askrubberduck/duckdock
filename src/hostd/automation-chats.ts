@@ -27,6 +27,18 @@ export const isRunRid = (rid: string | undefined) => !!rid?.startsWith(RID)
 
 const errorText = (e: Error) => e.message
 
+// Archives the worktree of a chat that left nothing in it, if no human wrote there.
+// same: it is at the commit that it began at, which on a PR is ahead of the base.
+export async function tidy(
+  { db, sessions }: { db: Db; sessions: Sessions },
+  { id: session, workspace: { id } }: Session,
+  same = false,
+) {
+  const st = await sessions.workspaceStatus({ id })
+  const alone = db.inWorkspace(id).length === 1 && sessions.untouched(session) // read last: the archive clears a queue
+  if (alone && st.dirty === 0 && (st.ahead === 0 || same)) await sessions.workspaceArchive({ id }) // refused while the human's work runs in it
+}
+
 export function createRunChats(o: {
   db: Db
   sessions: Sessions
@@ -68,21 +80,16 @@ export function createRunChats(o: {
       at = s && began ? await head(s.workspace.dir) : null
     if (at && at !== began && (await madeSince(s!.workspace.dir, began!)).includes(at)) store.set(r.id, { head: at })
     const unsaid = !away && !failed && text ? await o.answer(r, text).then(() => '', errorText) : ''
-    // a bot's dialog goes on in it
-    if (r.source !== 'bot' && !away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
-      await tidy(s, !!at && at === began).catch((e: Error) => console.error(`duckdock hostd: automation: ${e.message}`)) // it stays
+    if (!away && !failed && s.workspace.mode === 'worktree' && s.workspace.id === r.workspace)
+      await tidy(o, s, !!at && at === began).catch((e: Error) =>
+        console.error(`duckdock hostd: automation: ${e.message}`),
+      ) // it stays
     if (o.stopped()) return
     const note = [unsaid, text].filter(Boolean).join('\n\n').slice(0, NOTE)
     store.set(r.id, { state: failed || unsaid ? 'error' : 'ok', note: note || null, ended: Date.now() })
     chats.delete(r.id)
     ending.delete(r.id)
     o.ended()
-  }
-  // same: it is at the commit that it began at, which on a PR is ahead of the base.
-  async function tidy({ id: session, workspace: { id } }: Session, same: boolean) {
-    const st = await sessions.workspaceStatus({ id })
-    const alone = db.inWorkspace(id).length === 1 && sessions.untouched(session) // read last: the archive clears a queue
-    if (alone && st.dirty === 0 && (st.ahead === 0 || same)) await sessions.workspaceArchive({ id }) // refused while the human's work runs in it
   }
 
   return {

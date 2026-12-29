@@ -89,6 +89,8 @@ export const AGENT_METHODS = [
   'notes.agent_save',
   'notes.agent_forget',
   'notes.agent_find',
+  'helper.agent_ask',
+  'helper.agent_task',
   'mcp.agent_list',
   'mcp.agent_put',
   'factory.submit',
@@ -201,6 +203,9 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   // an order to an automation, a helper or the foreman is what it does, and so is a helper's own instruction
   'helper.put',
   'helper.remove',
+  'helper.new',
+  'helper.decide',
+  'helper.quiet',
   'notes.put',
   'notes.forget',
   'notes.restore',

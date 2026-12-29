@@ -78,6 +78,8 @@ export const MCP_READ_TOOLS = [
   'memory_save',
   'memory_forget',
   'chat_find',
+  'bot_change',
+  'bot_task',
   'artifact_threads',
   'artifact_reply',
   'open_url',

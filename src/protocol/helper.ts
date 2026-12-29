@@ -1,10 +1,22 @@
 // The helpers of a host (hostd/helpers.ts). Free of zod and node imports: the app bundles it.
-import type { Helper } from '../params-helper-schema.ts'
-import type { ProjectId } from '../params-schema.ts'
+import type { Helper, Wake } from '../params-helper-schema.ts'
+import type { ProjectId, SessionId } from '../params-schema.ts'
 import { HostError } from './rpc.ts'
 
 export type { HelperId } from '../params-base-schema.ts'
-export type { Helper } from '../params-helper-schema.ts'
+export type { Helper, Wake } from '../params-helper-schema.ts'
+
+// Beside a bot's own row. talk: its one conversation with the human, a chat in a folder of its own; none till the first
+// word. draft: the human has not started it yet, so it does nothing but talk. quiet: it writes nothing to the messenger
+// by itself. ask: the change that its agent asks for, which the human alone makes (helper.decide).
+export type HelperState = {
+  talk?: SessionId
+  draft?: true
+  quiet?: true
+  ask?: HelperAsk
+  wakes: Wake[]
+}
+export type HelperAsk = { at: number; helper: Helper; wakes: Wake[] }
 
 // A helper that a kit on this host offers (its bots/<file>.md). It works nowhere till the human enables it: a helper
 // with from is then made. sha: of the prompt; it differs from from's once the kit changed it. title: the kit's.
@@ -17,7 +29,13 @@ export interface KitHelper {
   sha: string
 }
 const MAX_HELPERS = 50 // on a host
+export const MAX_WAKES = 20 // of a bot
+export const MAX_TASKS = 5 // of a bot at work at once
 export const HELPER_CHARS = 20_000 // an instruction's
+export const DRAFT = '-' // a draft's instruction before its agent wrote one: a row has some
+// A bot's answer to news that needs no words: the clients and the messengers show nothing.
+export const SILENT = 'NOTHING_TO_SAY'
+export const isSilent = (text: string) => text.trim() === SILENT
 // None named: every project.
 export const worksIn = (x: Pick<Helper, 'projects'>, project: ProjectId) => x.projects?.includes(project) ?? true
 // Throws unless the host may keep x beside the others in all. here: the host has the project.

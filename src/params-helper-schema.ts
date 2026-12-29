@@ -2,10 +2,23 @@
 // RPC params of the helper domain (params-schema.ts PARAMS).
 import { z } from 'zod'
 
-import { P, chars, chatAgent, helperId, overZero, permission, projectId } from './params-base-schema.ts'
+import { automationId, duckdock, forge, schedule } from './params-automation-schema.ts'
+import {
+  MAX_SEND,
+  P,
+  chars,
+  chatAgent,
+  helperId,
+  overZero,
+  permission,
+  projectId,
+  sessionId,
+  token,
+} from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
+import { DUCK_EVENTS, FORGE_AUTHORS, FORGE_EVENTS } from './protocol/automation.ts'
 import { FOREMAN_KINDS } from './protocol/factory-foreman.ts'
-import { HELPER_CHARS } from './protocol/helper.ts'
+import { HELPER_CHARS, MAX_WAKES } from './protocol/helper.ts'
 import { bool, str } from './settings-schema.ts'
 
 export const helper = z
@@ -34,8 +47,74 @@ export const helper = z
   .refine((x) => !x.kinds?.length || x.agent === 'claude', { error: 'claude, for a bot that advises the foreman' })
 export type Helper = z.infer<typeof helper>
 
+// When a bot starts by itself, and what it does then. project: where a forge's event happens.
+export const wake = z
+  .strictObject(
+    {
+      id: automationId,
+      text: chars(1, 4000),
+      on: z.discriminatedUnion('kind', [schedule, duckdock, forge], { error: 'a time or an event' }),
+      project: projectId.optional(),
+    },
+    { error: 'a table' },
+  )
+  .refine((w) => (w.on.kind === 'forge') === !!w.project, {
+    error: 'a project for an event of a forge, and for it only',
+  })
+export type Wake = z.infer<typeof wake>
+export const wakes = z.array(wake).max(MAX_WAKES)
+
+const wakeAsked = z
+  .strictObject(
+    {
+      text: chars(1, 4000).describe('What you do then'),
+      cron: chars(1, 200).describe('A cron expression of 5 fields. Give cron or event, not both').optional(),
+      tz: chars(1, 100).describe("The IANA time zone of cron; this computer's if unset").optional(),
+      event: z
+        .enum([...DUCK_EVENTS, ...FORGE_EVENTS], { error: 'an event' })
+        .describe('What starts you. pr-*, issue-new, label-added and release-new are of GitHub or GitLab')
+        .optional(),
+      project: chars(1, 200).describe('The name of the project of a GitHub or GitLab event').optional(),
+      author: z.enum(FORGE_AUTHORS, { error: 'me, team or all' }).describe('Whose; team if unset').optional(),
+      branch: chars(1, 250).describe("A pull request's base").optional(),
+      label: chars(1, 250).optional(),
+    },
+    { error: 'a table' },
+  )
+  .refine((w) => !w.cron !== !w.event, { error: 'cron or event' })
+
 export const HELPER_PARAMS = {
   'helper.list': P({}),
-  'helper.put': P({ helper }),
+  'helper.put': P({ helper, wakes: wakes.optional() }),
   'helper.remove': P({ id: helperId }),
+  'helper.new': P({ helper, ready: bool.optional() }),
+  'helper.talk': P({ id: helperId, anew: bool.optional() }),
+  'helper.decide': P({ id: helperId, at: z.number(), helper: helper.optional() }),
+  'helper.quiet': P({ id: helperId, quiet: bool }),
+  'helper.call': P({ id: helperId, session: sessionId, text: chars(1, MAX_SEND) }),
+  'helper.agent_ask': P({
+    ...token,
+    name: chars(1, 100).describe('Your name, short').optional(),
+    task: chars(1, HELPER_CHARS)
+      .describe('Your whole instruction, in the words of the human: what you do and how')
+      .optional(),
+    projects: z
+      .array(chars(1, 200))
+      .max(100)
+      .describe('The names of the projects that you work in; empty: every project of this host')
+      .optional(),
+    permission: permission.describe('ask: every command asks the human; auto: the risky ones; bypass: none').optional(),
+    maxUsd: overZero.describe('Your dollars a day').optional(),
+    wakes: z
+      .array(wakeAsked)
+      .max(MAX_WAKES)
+      .describe('Every time and event that starts you by itself, those that stay too')
+      .optional(),
+  }),
+  'helper.agent_task': P({
+    ...token,
+    where: chars(1, 200).describe('The name of one of your projects'),
+    title: chars(1, 100).describe('What the task does, short, in the language of the human'),
+    prompt: chars(1, MAX_SEND).describe('All that the task needs: it does not see this conversation'),
+  }),
 } satisfies Partial<Record<Method, z.ZodType>>

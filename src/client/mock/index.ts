@@ -4,8 +4,10 @@ import type {
   AgentEvent,
   AgentId,
   DockSettings,
+  FileRef,
   HostSettings,
   HubLines,
+  ImageRef,
   Method,
   Params,
   Project,
@@ -34,7 +36,7 @@ import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
 import { createBots, seedBots } from './bots.ts'
 import { createFactory } from './factory.ts'
-import { createHelpers, EDITOR, seedHelpers } from './helpers.ts'
+import { createHelpers, seedHelpers } from './helpers.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
@@ -104,6 +106,7 @@ export type Ctx = Deps & {
   }
   blobHold(buf: Buffer): string
   helperAt(host: string, id: HelperId, project: ProjectId): Helper // helpers.ts
+  talkTurn(host: string, s: Session, text: string, images?: ImageRef[], files?: FileRef[]): Step[]
   syncFolders(center: string): void // after its groups changed
 }
 export type Seed = ReturnType<typeof seedHosts>
@@ -117,10 +120,6 @@ export function createMockClient(
 ): Client & { db(): HostState[]; hubLines(hub: string): HubLines } {
   const seed = seedHosts(),
     { hosts } = seed
-  if (demo) {
-    const s = hosts[0]!.sessions.find((x) => x.id === 'e441')!
-    Object.assign(s, { helper: EDITOR, title: 'Notes 0.15' })
-  }
   const listeners = new Set<(u: ClientUpdate) => void>()
   const H = (host: string) => hosts.find((h) => h.name === host)!
   // The wire, as hostd's: its modules change their rows in place, as hostd's DB does, and the client gets copies. A
@@ -213,7 +212,12 @@ export function createMockClient(
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
   const automations = createAutomations(deps, mods)
-  const { handlers: helperApi, helperAt } = createHelpers(deps, demo ? seedHelpers() : undefined)
+  const {
+    handlers: helperApi,
+    helperAt,
+    talkTurn,
+    seedTalk,
+  } = createHelpers(deps, mods, demo ? seedHelpers() : undefined)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods, demo)
   const helpers: Omit<Ctx, keyof Deps> = {
     ...s,
@@ -226,6 +230,7 @@ export function createMockClient(
     joinedTo,
     kitsMoveDir,
     helperAt,
+    talkTurn,
   }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = {
@@ -265,6 +270,7 @@ export function createMockClient(
     })
   }
   void syncDock()
+  if (demo) seedTalk()
   shown = structuredClone(hosts)
   return {
     dockChanged: syncDock,

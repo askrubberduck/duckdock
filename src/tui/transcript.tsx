@@ -47,6 +47,7 @@ import { locale, t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId } from '../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval } from './cards.tsx'
 import { cut, width as cols } from './keys.ts'
+import { BotAnswer } from './talk.tsx'
 import { eventEntry } from './transcript-event.tsx'
 import {
   chatNear,
@@ -275,6 +276,13 @@ export const Entry = memo(
         </box>
       )
     }
+    if (i.k === 'bot')
+      return (
+        <BotAnswer
+          i={i}
+          syntax={syntax}
+        />
+      )
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: what they did, failures, +/-; open, its steps on a │ line
       const h = groupLine(i, (id, from) => chatNear(from, id)?.title),

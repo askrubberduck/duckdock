@@ -264,7 +264,7 @@ export function howText({ action: x, check }: Pick<Automation, 'action' | 'check
     x.kind === 'chat'
       ? [
           ...(x.helper
-            ? [by && `${t('helper.by')}: ${by}`]
+            ? [by && t('auto.bot', { name: by })]
             : [AGENT_NAME[x.agent], x.model, x.effort, t(`perm.${x.permission}`)]),
           x.plan && t('chat.planMode'),
           x.reply && t('auto.replies'),
