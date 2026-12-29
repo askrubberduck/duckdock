@@ -32,6 +32,16 @@ export function createNotes(seed: Record<string, Note[]> = {}): NoteHandlers {
         id = ++ids,
         note: Note = { ...draft, text: d.text.trim(), id, line: was?.line ?? id, by: 'human', at: Date.now() }
       if (d.until !== undefined && d.until <= Date.now()) throw new HostError('refused', 'the note ends in the past')
+      const same = live(all).find(
+        (x) =>
+          !was
+          && x.kind === 'order'
+          && d.kind === 'order'
+          && x.text === note.text
+          && x.until === d.until
+          && x.project === d.project,
+      )
+      if (same) return { note: same }
       fitNote(
         live(all).filter((x) => x !== was),
         note.text,

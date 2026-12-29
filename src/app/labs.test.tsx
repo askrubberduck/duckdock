@@ -27,7 +27,7 @@ test("Labs: the sidebar's Factory row hidden until its lab is on (serve's loadou
     setLinks: async (v) => void sent.push(v),
   })
   const a = new Proxy(
-    { wsAt: () => [], factory: { on: false, open() {} }, bots: { rows: [], add: [] }, foremen: { rows: [] } } as any,
+    { wsAt: () => [], factory: { on: false, open() {} }, bots: { rows: [], add: [] }, foreman: null } as any,
     {
       get: (o, k) => o[k] ?? (() => undefined),
     },

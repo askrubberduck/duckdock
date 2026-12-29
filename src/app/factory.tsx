@@ -9,12 +9,20 @@
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
 // so in one toast at the bottom, 4 s.
-// boss: the same questions and forms as the foreman's page instead (foreman-page.tsx), of one host.
+// boss: the same questions and forms as the foreman's page instead (foreman-page.tsx), over every host.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
-import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
+import {
+  failing,
+  factoryScreen,
+  haltLine,
+  projectName,
+  questionOf,
+  signoffText,
+  type ScreenTok,
+} from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import { foremanOf } from '../client/foreman.ts'
@@ -102,8 +110,6 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
 export type FactoryView = 'floor' | 'board' | 'causes' | 'line'
-// The host of an entry of the screen (host/project/…).
-const hostOf = (k: string) => k.split('/')[0]
 // A project's colour (its stripe), by its place on the screen.
 const pcOf = (n: number) => `var(--series-${(n % 8) + 1})`
 const TOAST_MS = 4000
@@ -141,9 +147,9 @@ export function Factory({
   pre?: Enqueue
   item?: string // the card to open once its item is on the line: host/project/key; boss: the question to open
   fv?: FactoryView
-  boss?: string // the foreman's page, of this host
+  boss?: boolean // the foreman's page
   go: (fv: FactoryView) => void
-  toForeman: (host: string, k: string) => void // its page, open on that question
+  toForeman: (k: string) => void // its page, open on that question
   close: () => void
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
@@ -184,7 +190,7 @@ export function Factory({
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
-  const connected = () => state.hosts.filter((h) => h.connected && (!boss || h.name === boss)).map((h) => h.name)
+  const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
   const up = connected()
   const lists: Lists = useFactoryLists(client, up)
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
@@ -581,7 +587,7 @@ export function Factory({
       const { p, i } = x,
         n = needOf(i),
         held = heldBy(x),
-        card = () => (held ? { label: t('factory.you.open'), act: () => toForeman(p.host, x.k) } : answer(x.k))
+        card = () => (held ? { label: t('factory.you.open'), act: () => toForeman(x.k) } : answer(x.k))
       // the one click of what it waits for; a kind that needs words or a choice opens its card
       const btn =
         n
@@ -723,7 +729,7 @@ export function Factory({
   })
   const none = s.none,
     unset = every.filter((p) => !p.config && p.items.some((i) => !isOffLine(placeOf(i))))
-  const asker = yous[0] ? hostOf(yous[0].k) : every[0]?.host
+  const canAsk = yous.length + every.length > 0
   // ? the vocabulary; M the numbers; G the enqueue form; Y the foreman, F, B the views; ⌘↵ the open card's primary act; never while
   // typing. The foreman's question acts on a key from the page itself or from its own form, not from another control.
   useEffect(() => {
@@ -758,7 +764,7 @@ export function Factory({
       else if (boss) return
       else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
-      else if (k === 'y' && !open && asker) toForeman(asker, yous[0]?.k ?? '')
+      else if (k === 'y' && !open && canAsk) toForeman(yous[0]?.k ?? '')
       else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
       else return
       e.preventDefault()
@@ -879,6 +885,9 @@ export function Factory({
       )}
     </>
   )
+  // no line anywhere, but for the hosts whose older hostd says nothing: where the first one is set up
+  const old = (h: string) => state.hosts.find((x) => x.name === h)?.outdated === 'hostd',
+    blank = up.every((h) => lists[h] || old(h)) ? up.find((h) => lists[h]) : undefined
   if (boss)
     return (
       <section
@@ -888,11 +897,10 @@ export function Factory({
       >
         <ForemanPage
           client={client}
-          host={boss}
-          up={up.length > 0}
-          empty={none ? () => setUp(boss) : !lists[boss] ? 'reads' : undefined}
+          hosts={up}
+          empty={projects.length ? undefined : blank ? () => setUp(blank) : 'reads'}
           card={!!(open || rel)}
-          rev={lists[boss]}
+          rev={projects.map((p) => `${p.id}/${notesAt(p)}/${JSON.stringify(p.config?.foreman)}`).join()}
           nav={nav}
           projects={projects}
           toks={toks}
@@ -902,11 +910,12 @@ export function Factory({
               e = s.others.find((e) => e.k === y.k),
               plain = !h && x && foremanOf(x.i)?.plain,
               rel = s.signoffs.find((p) => `${p.host}/${p.id}/signoff` === y.k),
-              name = projects.length > 1 && (x?.p.name ?? e?.name ?? rel?.name)
+              of = x?.p ?? e ?? rel,
+              name = projects.length > 1 && of && projectName(projects, of)
             return {
               k: y.k,
               key: y.key,
-              title: [x ? titleOf(x.i) : y.key, name].filter(Boolean).join(' · '),
+              title: [x ? titleOf(x.i) : y.key, name !== y.key && name].filter(Boolean).join(' · '),
               q: h
                 ? h.question
                 : x
@@ -951,7 +960,7 @@ export function Factory({
           err={err}
           setUp={(p) => setUp(p.host, p.id)}
           levels={(p) => openProject(p.host, p.id, 'deciders')}
-          changed={() => (touched(), reread(boss))}
+          changed={() => (touched(), reread())}
           openChat={openChat}
         />
         {over}
@@ -1219,7 +1228,7 @@ export function Factory({
                         const k = `${p.host}/${p.id}/${key}`
                         return byK.has(k) ? () => setOpen(k) : undefined
                       }}
-                      answer={(id) => toForeman(p.host, `${p.host}/${p.id}/cause/${id}`)}
+                      answer={(id) => toForeman(`${p.host}/${p.id}/cause/${id}`)}
                     />
                   </section>
                 ))}

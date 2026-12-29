@@ -1070,16 +1070,37 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const n = linesOf(host).length
       return { lines: fChat.get(host) ?? [], off: !n, spent: false, usd: 0.9, maxUsd: n * FOREMAN_USD }
     },
+    'factory.chat_facts': (host) => {
+      const ids = linesOf(host)
+      return {
+        lines: ids.map((id) => ({
+          ...{ id, name: cx.H(host).projects.find((p) => p.id === id)?.name ?? '', queued: queueIn(id).length },
+          ...{ landed: [], money: '', halted: false, notes: [], offers: [] },
+        })),
+        tasks: fItems
+          .filter((i) => ids.includes(i.project) && !isOffLine(placeOf(i)))
+          .map((i) => ({
+            ...{ project: i.project, key: i.key, at: queueIn(i.project).indexOf(i), place: placeOf(i), waits: '' },
+            ...{
+              title: titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''),
+              human: !!needOf(shown(i)),
+              blockedBy: [],
+              usd: 0,
+            },
+          })),
+        talk: [],
+      }
+    },
     // hostd's model answers from the line; the demo counts it, and offers the last of the queue
     'factory.chat_ask': (host, p) => {
       const text = p.text.trim(),
         at = p.session && mods().find(host, p.session).s,
         ids = linesOf(host),
-        queue = ids.flatMap(queueIn),
-        waits = fItems.find((i) => ids.includes(i.project) && needOf(shown(i))),
+        tasks = [...api['factory.chat_facts'](host).tasks, ...(p.also?.tasks ?? [])],
+        queue = tasks.filter((x) => x.at >= 0),
+        waits = tasks.find((x) => x.human),
         last = queue.length > 1 ? queue.at(-1) : undefined,
         lines = (fChat.get(host) ?? []).filter((x) => x.id !== p.again),
-        name = (i: LineItem) => titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''), // no codes, as hostd's
         id = Math.max(0, ...[...fChat.values()].flat().map((x) => x.id)) + 1
       if (!text) throw new Error('say something to the foreman')
       if (at && shelved(at)) throw new HostError('absent', `no session ${at.id}`)
@@ -1089,15 +1110,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         id,
         ts: Date.now(),
         ask: text,
-        say: `${queue.length} tasks wait in the queue.${waits ? ` "${name(waits)}" waits for you.` : ''}`,
+        say: `${queue.length} tasks wait in the queue.${waits ? ` "${waits.title}" waits for you.` : ''}`,
         state: 'ready',
         acts: [
-          ...(waits ? [{ do: 'open' as const, project: waits.project, key: waits.key, title: name(waits) }] : []),
-          ...(last ? [{ do: 'first' as const, project: last.project, key: last.key, title: name(last) }] : []),
+          ...(waits ? [{ do: 'open' as const, project: waits.project, key: waits.key, title: waits.title }] : []),
+          ...(last ? [{ do: 'first' as const, project: last.project, key: last.key, title: last.title }] : []),
         ],
         did: null,
         order: /remember|запомни/i.test(text)
-          ? { ...(ids.length === 1 && { project: ids[0]! }), text, state: 'open' }
+          ? { ...(ids.length === 1 && !p.also?.lines.length && { project: ids[0]! }), text, state: 'open' }
           : null,
       }
       fChat.set(host, [...lines, x])
@@ -1110,19 +1131,29 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     'factory.chat_do': (host, p) => {
       const x = fChat.get(host)?.find((y) => y.id === p.id)
+      const put = (project: ProjectId, key: string) => {
+        const queue = queueIn(project),
+          ranks = queue.some((y) => y.key === key) && rerank(queue, key, queue[0]!.key)
+        if (!ranks) throw new HostError('stale', `${key} is not queued now`)
+        putRanks(project, ranks)
+      }
+      const here = (id: ProjectId) => cx.H(host).projects.some((y) => y.id === id)
+      if (p.id === undefined) {
+        if (p.do !== 'first' || !p.project || !p.key) throw new Error('a step without its answer is first alone')
+        put(p.project, p.key)
+        return {}
+      }
       if (p.do === 'first') {
-        const a = x?.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key),
-          queue = a ? queueIn(a.project) : [],
-          ranks = a && queue.some((y) => y.key === a.key) && rerank(queue, a.key, queue[0]!.key)
-        if (!x || !a || !ranks) throw new HostError('stale', 'this step is done or has changed')
-        putRanks(a.project, ranks)
+        const a = x?.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key)
+        if (!x || !a) throw new HostError('stale', 'this step is done or has changed')
+        if (here(a.project)) put(a.project, a.key)
         x.acts = x.acts.filter((y) => y !== a)
         x.did = { project: a.project, key: a.key, title: a.title, done: true }
         return {}
       }
       if (x?.order?.state !== 'open') throw new HostError('stale', 'this is answered or has changed')
       if (p.do === 'keep')
-        for (const id of x.order.project ? [x.order.project] : linesOf(host))
+        for (const id of x.order.project ? [x.order.project].filter(here) : linesOf(host))
           cx.call(host, 'notes.put', {
             owner: { kind: 'foreman', id },
             note: { kind: 'order', text: x.order.text },

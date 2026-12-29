@@ -158,7 +158,7 @@ export type Pop = { up?: Pop } & (
       title?: string
       pick?: ConfigPick
       fv?: FactoryView // /factory's view (tab or v)
-      boss?: string // the foreman's page of this host in its place
+      boss?: boolean // the foreman's page in its place
       unfold?: boolean // its YOU strip unfolded
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen

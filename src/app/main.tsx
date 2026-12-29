@@ -381,10 +381,7 @@ function App({ client }: { client: WsClient }) {
   const autos = useAutomations(client, autoLab)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
-  const openForeman: OpenForeman = (host, at) => (
-    drawers.picked(),
-    setScreen({ k: 'foreman', host, ...(at && { at }) })
-  )
+  const openForeman: OpenForeman = (at) => (drawers.picked(), setScreen({ k: 'foreman', ...(at && { at }) }))
   const newBot = (host: string, o?: Offer) =>
     void run(newHelper(call, host, loadout(), o).then((id) => openBot(host, id)))
   useWatch({ client, screen, setScreen, leaveScreen, foremen, facLab, autos: autos.rows })
@@ -736,11 +733,11 @@ function App({ client }: { client: WsClient }) {
           add: isRemote ? [] : newBotItems(bots, newBot),
         }
       : null,
-    foremen: facLab
+    foreman: foremen.rows.length
       ? {
-          rows: foremen.rows,
-          on: screen?.k === 'foreman' ? screen.host : null,
-          open: (host) => openForeman(host),
+          needs: foremenNeeds(foremen.rows),
+          on: screen?.k === 'foreman',
+          open: () => openForeman(),
         }
       : null,
     automations: autoLab
@@ -783,7 +780,7 @@ function App({ client }: { client: WsClient }) {
       hereChats,
       screens: screens(),
       canSplit: panes.canSplit,
-      foremen: foremen.rows,
+      foreman: foremen.rows.length > 0,
       botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {

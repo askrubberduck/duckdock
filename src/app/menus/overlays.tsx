@@ -172,7 +172,7 @@ export const boards = (
     )}
     {(screen?.k === 'factory' || screen?.k === 'foreman') && lab('factory') && (
       <Boundary
-        key={screen.k === 'foreman' ? `foreman/${screen.host}` : 'factory'}
+        key={screen.k}
         className="work"
         close={() => setScreen(null)}
       >
@@ -180,7 +180,7 @@ export const boards = (
           key={screen.k === 'foreman' ? screen.at : undefined}
           client={client}
           {...(screen.k === 'foreman'
-            ? { boss: screen.host, item: screen.at }
+            ? { boss: true, item: screen.at }
             : { pre: screen.pre, item: screen.item, fv: screen.fv })}
           go={(fv) => openFactory(fv)}
           toForeman={openForeman}

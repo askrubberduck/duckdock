@@ -106,8 +106,8 @@ The foreman can bring its questions to your messenger. Open **About** on its pag
 in …**. A bot must have the messenger, with the approvals from it on. You answer with a button or in your own words.
 
 The foreman has a page of its own, first in the group **Bots** of the sidebar. In the TUI it is the first row of `/bots`.
-One foreman leads all the projects of a host. Its questions, its tasks and your talk with it are there. It sees the tasks, the queue,
-what landed, the money and its own notes. It has no tools, so it answers from these alone.
+One foreman leads the projects of all your connected hosts. Its questions, its tasks and your talk with it are there. It sees the tasks, the queue,
+what landed, the money and its own notes on every host. In a messenger it knows only the host that the bot is on. It has no tools, so it answers from these alone.
 
 In a chat, write `@` and the foreman's name to ask it there. It reads the end of that chat too.
 

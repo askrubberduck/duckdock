@@ -983,7 +983,7 @@ test("the foreman's page: one question open with its form, kept as another comes
       offers: [],
     }
   }) as never
-  const m = await mount({ tickets: mockTickets(), call } as never, { boss: 'local' })
+  const m = await mount({ tickets: mockTickets(), call } as never, { boss: true })
   const again = async () => {
     await act(async () => void (await readFactory(call, 'local')))
     await m.settle()

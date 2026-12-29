@@ -79,8 +79,13 @@ send, approve, deliver, trust, merge. hostd refuses them.
   foreman reads the output as data, and it is never the proof that an act without you needs.
 - In your talk with the foreman its model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
-- The foreman of a host is one for all its projects. The model of one project with a foreman on reads the tasks and the
-  foreman's notes of every such project on that host. A project whose foreman is off stays out of it.
+- You have one foreman for all your hosts. The model of one project with a foreman on reads the tasks and the foreman's
+  notes of every such project. A project whose foreman is off stays out of it, and so do the answers made from it. A
+  host that is away cannot say so: until it is back, the model may read earlier answers about its projects.
+- Your question goes to one host, and your client brings the task titles, the money and the foreman's notes of the other
+  connected hosts with it, and your last talk there. So what one host knows of its tasks reaches the model of another.
+  Each host hides its secrets first. The hosts do not read each other. A task of another host moves only when you
+  press the button, and that host moves it.
 - When you call the foreman in a chat, it reads the end of that chat. Only the model of the chat's own project gets it.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that

@@ -161,6 +161,7 @@ const FACTORY_READS: readonly Method[] = [
   'factory.decisions',
   'factory.causes',
   'factory.chat',
+  'factory.chat_facts',
 ]
 
 // initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor;
