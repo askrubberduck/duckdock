@@ -190,7 +190,7 @@ export function writeOwn(text: string) {
 // seconds, and two at once would each write back the file it read before the other's block. In this process a queue;
 // across processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it (withLock).
 const LOCK = `${SSH_CONFIG}.lock`
-const lockLimits = { waitMs: 60_000 }
+export const lockLimits = { waitMs: 60_000 }
 let editing: Promise<unknown> = Promise.resolve()
 export function editOwn<T>(fn: () => T | Promise<T>): Promise<T> {
   const p = editing.then(() =>
