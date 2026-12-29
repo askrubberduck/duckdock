@@ -13,7 +13,7 @@ export type { GroupFolder, MachineId }
 // id names this very opening: a folder opened anew, or that leads to another place, gets another. A sync keeps its
 // history for one opening only: with an older history, what is not in the new place would count as deleted.
 // dir tells the directory itself from another one at the same place (a disk of the same name), disk where it is, if it is
-// not away: see folder-place.ts in hostd. One that was away gets another id too.
+// not away: see hostd/folders/place.ts in hostd. One that was away gets another id too.
 export type AllowedFolder = {
   group: GroupId
   folder: string

@@ -68,7 +68,7 @@ const alive = (pid: number) => {
 }
 
 test('setup: env vars, cwd, no secrets, async; failure flagged; log capped; folder workspaces skip it', async () => {
-  // Not hostd's: BUILD and TEST_PID are test-setup.ts's (a real hostd drops both), HAD is an agent's shell's (heavy-shim.ts).
+  // Not hostd's: BUILD and TEST_PID are test-setup.ts's (a real hostd drops both), HAD is an agent's shell's (heavy/shim.ts).
   const src = await repo(`[scripts]
 setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -Ev '^DUCKDOCK_(BUILD|HAD|TEST_PID)=' | sort; echo token=$TOKEN; exit 3"
 `)
@@ -463,7 +463,7 @@ test('a restarted hostd kills script groups its predecessor left running', async
     [
       'bun',
       '-e',
-      `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, 'server.ts'))}); await startServer(${JSON.stringify(home)});`,
+      `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, 'server/server.ts'))}); await startServer(${JSON.stringify(home)});`,
     ],
     { env: process.env, stdout: 'ignore', stderr: 'inherit' },
   )

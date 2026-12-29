@@ -1,4 +1,4 @@
-// The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
+// The foreman's advice on an item that stopped (hostd's factory/foreman.ts): a model without tools names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
 import type { ProjectId } from '../schema/params/params.ts'
 import type { FactorySettings } from '../schema/settings.ts'
@@ -54,11 +54,11 @@ export interface Quote {
   round?: number
   id?: string
   text: string
-  // what hostd saw in the line (factory-policy-signals.ts), for the screens to say in the human's language; text is the
+  // what hostd saw in the line (hostd/factory/policy/signals.ts), for the screens to say in the human's language; text is the
   // model's. of: the task off the line; tasks: those that wait, the first ones by title; more: how many are left out.
   signal?: { code: 'heldBy' | 'holds'; of?: string; tasks: string[]; more: number }
 }
-// What one of the human's helpers thinks of the case (hostd's factory-roles.ts): the act that it would take, null: none
+// What one of the human's helpers thinks of the case (hostd's hostd/factory/roles.ts): the act that it would take, null: none
 // fits, and why. It acts on nothing. No text: it gave no opinion. usd: its own dollars.
 export interface Opinion {
   helper: HelperId

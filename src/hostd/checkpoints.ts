@@ -77,7 +77,7 @@ export function createCheckpoints(o: {
 
   return {
     stop: () => void (stopped = true),
-    // Every minute (server.ts): a round once `every` minutes passed since the last, one round at a time.
+    // Every minute (server/server.ts): a round once `every` minutes passed since the last, one round at a time.
     async tick(now = Date.now()) {
       const c = o.settings()
       if (!c?.on || running || o.paused() || now - last < (c.every ?? CHECKPOINT_EVERY) * 60_000) return

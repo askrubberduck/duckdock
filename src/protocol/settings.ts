@@ -83,7 +83,7 @@ export interface SettingsView {
   // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).
   mcpMissing?: Record<string, string[]>
   pool?: true // without project: this host is in a pool, where a new chat here starts (agents.ts boxDefault)
-  // Without project: the MCP servers this host's kits bring (hostd/kits.ts), kit: whose; one the app or the host names
+  // Without project: the MCP servers this host's kits bring (hostd/kits/kits.ts), kit: whose; one the app or the host names
   // too is not here (theirs runs).
   kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored

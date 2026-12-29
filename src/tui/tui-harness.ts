@@ -73,7 +73,7 @@ export async function onOwnHostd(prefix: string) {
   const [{ fake }, { createClient }, { startServer }, { stopHostd, testHome }] = await Promise.all([
     import('../adapters/fake.ts'),
     import('../client/conn.ts'),
-    import('../hostd/server.ts'),
+    import('../hostd/server/server.ts'),
     import('../test-hostd.ts'),
   ])
   const home = await testHome(prefix)

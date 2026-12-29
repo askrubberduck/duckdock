@@ -1,5 +1,5 @@
-// The factory line moves its item's ticket (factory.ts ticket): started when its chat starts, done when its PR is
-// merged, through the repo's mapped tracker; its status is one comment edited in place (factory.ts status), its release
+// The factory line moves its item's ticket (factory/factory.ts ticket): started when its chat starts, done when its PR is
+// merged, through the repo's mapped tracker; its status is one comment edited in place (factory/factory.ts status), its release
 // the ticket's fixVersion or label. Synced trackers (hostd serves them itself) on recorded shapes, a fake gh.
 import { afterEach, expect, test } from 'bun:test'
 

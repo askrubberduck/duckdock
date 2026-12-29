@@ -3,17 +3,17 @@ import type { Bot } from './bot.ts'
 
 // JSON-RPC methods of automations: name -> result (rpc.ts Methods).
 export interface AutomationMethods {
-  // The library's (hostd/kit-library.ts), on the kits' source as kit.list: every host's. put makes one or replaces it
+  // The library's (hostd/kits/library.ts), on the kits' source as kit.list: every host's. put makes one or replaces it
   // whole. Each change sends kits {library: true}, and client/kit-sync.ts takes it to the hosts. kind absent: none
   // of that id.
   'automation.list': { automations: Automation[] }
   'automation.put': {}
   'automation.toggle': {}
   'automation.delete': {}
-  // The MCP server's automation_draft (hostd/automation-draft.ts), token as kit.agent_save's: one more in the list, off and
+  // The MCP server's automation_draft (hostd/automation/draft.ts), token as kit.agent_save's: one more in the list, off and
   // with draft, on the caller's host. The human puts it without draft, or deletes it. No other method of an agent's.
   'automation.agent_draft': { replaced: boolean }
-  // The rest is each host's own (hostd/automation.ts).
+  // The rest is each host's own (hostd/automation/automation.ts).
   // All the automations of this host, from the library's route (client/kit-sync.ts): one not in the list goes. A hub's
   // member takes them only from its hub (kind hub).
   'automation.sync': {}
@@ -29,7 +29,7 @@ export interface AutomationMethods {
   // rid on several hosts makes their runs one event. item: the one of automation.items to run for; without it a forge's
   // takes the newest one in each place, kind absent if none has any.
   'automation.run': {}
-  // The human's messenger bots on this host (hostd/bot-mail.ts); a change sends bots. connect: refuses tokens that the
+  // The human's messenger bots on this host (hostd/bots/mail.ts); a change sends bots. connect: refuses tokens that the
   // messenger does, and keeps the account if they are the same bot's. lang: what it speaks. link: a code that the human
   // sends to the bot from their account within the time, which links it; a new one ends the last.
   'bot.list': { bots: Bot[] }

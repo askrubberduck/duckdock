@@ -36,7 +36,7 @@ import {
   until,
   waitStatus,
 } from './hostd-harness.ts'
-import { idleLimits } from './sessions-turns.ts'
+import { idleLimits } from './sessions/turns.ts'
 
 afterEach(async () => {
   fakeCalls.length = 0

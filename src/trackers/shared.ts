@@ -284,7 +284,7 @@ export function acceptanceOf(text: string): string[] {
 }
 
 // A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code. None is needed:
-// the foreman says it (factory-foreman.ts), else it is code. One that is no kind of the project (Kind: owner) is no work
+// the foreman says it (hostd/factory/foreman.ts), else it is code. One that is no kind of the project (Kind: owner) is no work
 // for the line: the ticket stays off it (readOf).
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1]
 

@@ -1,4 +1,4 @@
-// `mutagen sync list --template '{{json .}}'` (hostd/mutagen.ts), only the fields that it reads. A list of no session is
+// `mutagen sync list --template '{{json .}}'` (hostd/folders/mutagen.ts), only the fields that it reads. A list of no session is
 // []. An endpoint has its problems only while it is connected.
 import { list, n, obj } from './external/external.ts'
 import { bool, str } from './settings.ts'

@@ -62,7 +62,7 @@ export interface AgentTraits {
   // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
   // it (${secret:…}); null: no such key (providers': a key per provider).
   key: { env: string; secret: string } | null
-  // Where a kit's parts go (hostd/kits.ts): its home (homeEnv's dir from the host env, else homeDir under $HOME, or
+  // Where a kit's parts go (hostd/kits/kits.ts): its home (homeEnv's dir from the host env, else homeDir under $HOME, or
   // config under the XDG config home); dir: a dir of its own under $HOME instead. Each part's folder in it; null: a kit
   // puts no file there (its instructions still reach the chats).
   kit: { dir?: string; config?: string; skills: string; agents?: string; commands?: string } | null
@@ -76,7 +76,7 @@ export interface AgentTraits {
   // The model names and efforts its own subagent start's input takes, as hostd routes one (spawn.native duckdock):
   // claude's Agent tool's enums (sdk-tools AgentInput); null: any id, any effort.
   subagentTakes: { models: readonly string[]; efforts: readonly string[] } | null
-  // Its plugins (kit.toml [[plugins]], hostd/kit-plugins.ts): its CLI's argv to add a marketplace (null: it has none; it
+  // Its plugins (kit.toml [[plugins]], hostd/kits/plugins.ts): its CLI's argv to add a marketplace (null: it has none; it
   // takes Claude's), to install plugin@marketplace and to uninstall it; dir: install takes the plugin's folder and uninstall
   // its name alone, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).

@@ -1,4 +1,4 @@
-// Where a hub puts a ticket of an origin (hub-line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
+// Where a hub puts a ticket of an origin (hostd/hub/line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
 import { HANDLE, handleFor, heldHandles } from '../lib/ducks.ts'
 import type { FactoryRoom, HubClaim, Notifications, RoomProject, SessionId } from '../protocol.ts'
 

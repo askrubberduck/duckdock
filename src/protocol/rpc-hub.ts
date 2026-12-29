@@ -12,7 +12,7 @@ export interface HubMethods {
   // as it is, and the tickets it held, or was about to, are free at once. Its last member stays in the config, let go
   // all the same: the hub stays one, for its library.
   'hub.drop': {}
-  // A member's side of its hub (hub-member.ts): join, the hub's name and epoch kept in the host settings
+  // A member's side of its hub (hostd/hub/member.ts): join, the hub's name and epoch kept in the host settings
   // (HostSettings.hub), at each connection of the hub, taken by hubJoins (else refused with kind hub); the connection
   // that joined is the hub's: its hub.answer, factory.enqueue with hub and factory.release are taken only from it, with
   // its epoch. leave: a new epoch with no hub (hubLeaves; removed: the
@@ -24,7 +24,7 @@ export interface HubMethods {
   'hub.join': {}
   'hub.leave': {}
   'hub.answer': {}
-  // The hub's placing of factory tickets on its members (hub-line.ts), in an origin active in its epoch: enqueue, the
+  // The hub's placing of factory tickets on its members (hostd/hub/line.ts), in an origin active in its epoch: enqueue, the
   // human's ticket for an origin, on host if given (only its eligibility checked), else where place() finds room; a key
   // another host holds is refused with kind claimed. move, a key held, not started (proposed, deferred, queued), from
   // its member to another: releasing till the source drops it (as moved), then moving till the target's enqueue

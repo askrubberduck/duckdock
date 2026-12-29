@@ -226,7 +226,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       wsRow(host, w)
       return w
     },
-    // hostd's refusals (sessions-transfer.ts movable), then the archive.
+    // hostd's refusals (hostd/sessions/transfer.ts movable), then the archive.
     'session.export': (host, p) => {
       const { s } = mods().find(host, p.session),
         w = s.workspace

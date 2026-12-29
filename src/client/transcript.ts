@@ -595,7 +595,7 @@ export const planKey = (i: Item): OpenKey => `p:${i.seq}`
 // The lane's ticket line, one in a chat.
 export const TASK_KEY: OpenKey = 'l:0'
 // A user event's context in two parts: what hostd put first (a hand-off, a note, shell runs), and the snapshots of
-// its tags, which hostd appends (sessions-refs.ts refsBlock); each one empty when the context has none. The block
+// its tags, which hostd appends (hostd/sessions/refs.ts refsBlock); each one empty when the context has none. The block
 // starts a line and ends the context: a hand-off that quotes its head (indented, after a speaker) splits nothing.
 const REFS_OPEN = `${REFS_HEAD}\n<duckdock-message>\n`
 export const ctxParts = (ctx: string) => {

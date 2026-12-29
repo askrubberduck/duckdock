@@ -172,7 +172,7 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: '',
 }
 
-// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, factory-engine.ts
+// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, hostd/factory/engine.ts
 // tick); the line runs where factory.on says so, else where the project's own layers have a [factory]. No factory in the
 // result: no line.
 const hostFactory = (host: HostSettings) => {
@@ -180,7 +180,7 @@ const hostFactory = (host: HostSettings) => {
   return hf
 }
 // The app's and the host's factory merged, the host's over the app's (false stays: it turns a lower model off): the
-// line's base (effective), and decide.model (sessions-subagents.ts taskOf).
+// line's base (effective), and decide.model (hostd/sessions/subagents.ts taskOf).
 export const hostLayersFactory = (app: DockSettings = {}, host: HostSettings) =>
   merge<HostFactorySettings>(app.factory ?? {}, hostFactory(host))
 // The repo layer of a project with this origin (Project.origin): the app's for its repository (repoKey).

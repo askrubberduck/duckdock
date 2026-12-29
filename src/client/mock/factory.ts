@@ -1,9 +1,9 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
-import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
-import { retryLeft } from '../../hostd/factory-policy-line.ts'
-import { wentSo } from '../../hostd/factory-policy-verdict.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
+import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory/path.ts'
+import { retryLeft } from '../../hostd/factory/policy/line.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory/policy/policy.ts'
+import { wentSo } from '../../hostd/factory/policy/verdict.ts'
 import {
   didUndo,
   FOREMAN_KINDS,
@@ -712,7 +712,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped, ...(notes.length && { notes }) }
       }
-      // hostd's claim before the put (factory-gate.ts claim): a member with a hub asks it
+      // hostd's claim before the put (hostd/factory/gate.ts claim): a member with a hub asks it
       const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).approvedOrigin) // hostd's claim: the approved one
       const asked = joined?.name && origin ? { hub: joined.name, epoch: joined.epoch, origin } : null
       if (asked) mods().hubAsk(host, asked.epoch, asked.hub, asked.origin, p.key.toUpperCase(), p.hub !== undefined)

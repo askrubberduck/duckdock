@@ -208,7 +208,7 @@ export const kitActs = (call: Client['call']) => ({
   reread: () => lib(call),
   assign: (name: string, groups: GroupId[]) => call(src(), 'kit.assign', { name, groups }).then(() => lib(call)),
   remove: (name: string) => call(src(), 'kit.remove', { name }).then(() => lib(call)),
-  // the library's folder on the source: hostd moves its files there first (kit-library.ts move)
+  // the library's folder on the source: hostd moves its files there first (hostd/kits/library.ts move)
   setDir: (dir: string) => call(src(), 'settings.setHost', { patch: { kits: { dir } } }).then(() => lib(call)),
   fresh: (h: string, seen: Seen) => call(h, 'kit.pending', { from: null, seen }).then(() => lib(call)),
   stop: (x: Stuck) =>

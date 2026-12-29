@@ -1,7 +1,7 @@
 // Remote Control: a Claude chat (AGENT_TRAITS remote) linked to a claude.ai code session, both ways. The agent itself
 // keeps the link (Adapter.remoteOn) and reads its own login: hostd sees no token and sends nothing. What hostd holds
 // is the switch (sessions.remote: the link's id and page), the agent that runs for it (no idle stop), and a link lost.
-// What the human does on claude.ai comes back as the agent's events (sessions-turns.ts said).
+// What the human does on claude.ai comes back as the agent's events (sessions/turns.ts said).
 import { REMOTE_CLAUDE_ONLY, remoteCheck, traitsOf } from '../agents.ts'
 import type { Lifetime } from '../lib/lifetime.ts'
 import { limits } from '../node/limits.ts'
@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import type { Db } from './db.ts'
 
-// What remote needs of the chats (sessions-turns.ts).
+// What remote needs of the chats (sessions/turns.ts).
 interface Chats {
   linkAgent(id: SessionId): Promise<Adapter>
   unread(id: SessionId): boolean

@@ -26,7 +26,7 @@ export interface RoomProject {
   keys: string[]
   builder: { agent: AgentKind; account: string | null }
 }
-// A hub's claim on a ticket of an origin in its epoch (hub_claims, hub-line.ts): held (by host: only it may put the
+// A hub's claim on a ticket of an origin in its epoch (hub_claims, hostd/hub/line.ts): held (by host: only it may put the
 // key), releasing (hub.move's factory.release sent to from: refused to all), moving (released, its enqueue sent to to:
 // granted to to alone), conflict (on hosts' lines at once when the epoch began: refused to all till hub.resolve), free
 // (no host; why: what its placing waits for). epoch: the hub's epoch it was decided in.
@@ -43,7 +43,7 @@ export interface HubClaim {
   at: number
   why: string | null
 }
-// What a hub sees (hub-line.ts linesNow, the mock's hubLines; off the wire): its epoch, the origins active in it
+// What a hub sees (hostd/hub/line.ts linesNow, the mock's hubLines; off the wire): its epoch, the origins active in it
 // (each host that may have one joined it), the claims, the members' rooms (online: on line with a report under 60 s;
 // at: its time), and the conflict claims' keys and hosts.
 export interface HubLines {

@@ -1,7 +1,7 @@
 import type { ProjectId } from '../schema/params/params.ts'
 import type { ScreenDevice, ScreenLog, ScreenPage } from './screen.ts'
 
-// JSON-RPC methods of a workspace's screen (hostd/screens.ts): name -> result (rpc.ts Methods).
+// JSON-RPC methods of a workspace's screen (hostd/screens/screens.ts): name -> result (rpc.ts Methods).
 export interface ScreenMethods {
   // After its answer this connection is the screen's stream and no RPC: frames down (screen.ts), a JSON line for each
   // ScreenInput up. The first viewer starts the project's Chrome and opens the workspace's tab at its size; a later one

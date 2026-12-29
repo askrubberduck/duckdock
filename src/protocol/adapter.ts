@@ -132,7 +132,7 @@ export interface AdapterStart {
   mcp?: { command: string; args: string[]; env: Record<string, string> }
   // Project MCP servers (`duckdock mcp --relay <name>`), by name, beside it: none in a read-only chat.
   // The chat is in the pool: a dir that goes first on the PATH of the agent's shell, and an env file that puts it there.
-  // A login shell would sort PATH again (hostd/heavy-shim.ts). shell: one in the place of the human's own that does not.
+  // A login shell would sort PATH again (hostd/heavy/shim.ts). shell: one in the place of the human's own that does not.
   heavy?: { dir: string; envFile: string; had: string; shell?: string }
   servers?: Record<string, { command: string; args: string[]; env: Record<string, string> }>
   // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it

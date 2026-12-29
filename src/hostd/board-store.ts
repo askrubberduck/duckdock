@@ -53,7 +53,7 @@ const POST_COLS =
 // The human's read cursor of a project's board, in board_seen beside the chats'.
 const humanKey = (project: string) => `human:${project}`
 
-// The project board's rows (sessions-board.ts decides): posts, their tags, read cursors (each chat's, the human's per
+// The project board's rows (sessions/board.ts decides): posts, their tags, read cursors (each chat's, the human's per
 // project) and each chat's chain depth. A chat's mute is its sessions row's (db.ts).
 export function createBoardStore(raw: Database) {
   table(

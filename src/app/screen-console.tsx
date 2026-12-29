@@ -9,11 +9,11 @@ import { IconButton } from './ui/ui.tsx'
 
 const LABEL_MAX = 60,
   QUOTE_MAX = 2000 // artifact.comment's quote
-// A long line was cut (hostd screen-agent.ts LOG_MAX): it loses its last word, as half a secret would pass redaction.
+// A long line was cut (hostd hostd/screens/agent.ts LOG_MAX): it loses its last word, as half a secret would pass redaction.
 const LONG = 1400
 const whole = (s: string) => (s.length < LONG ? s : s.replace(/\S*$/, '…'))
 
-// The line as a thread's quote, as an element's is (hostd screen-pins.ts): a label, then the page's words under the mark.
+// The line as a thread's quote, as an element's is (hostd hostd/screens/pins.ts): a label, then the page's words under the mark.
 function logQuote({ kind, text }: ScreenLog) {
   const first = text.split('\n')[0]!
   const label = first.length > LABEL_MAX ? `${first.slice(0, first.lastIndexOf(' ', LABEL_MAX) + 1).trim()}…` : first

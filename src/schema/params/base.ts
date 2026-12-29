@@ -135,7 +135,7 @@ export type AskOption = z.infer<typeof askOption>
 // A post the hub relays (board.relay, DD-236) as its host wrote it. Its tags: tickets alone (a chat's tag is its host's
 // id, read again from the text where it lands). Its options: as feed_post's, already checked there.
 export const handle = rule<string>('a chat handle', (v) => isStr(v) && HANDLE.test(v))
-// session.start as: an agent's file name, no path (sessions-peers.ts ownAgent)
+// session.start as: an agent's file name, no path (hostd/sessions/peers.ts ownAgent)
 export const ownAgentName = typed(
   (e) => z.string(e),
   'a name of 1 to 64 letters, digits, _, . and -, not starting with .',

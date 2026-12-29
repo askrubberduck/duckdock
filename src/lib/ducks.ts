@@ -2,7 +2,7 @@
 // handle, its name on the board.
 import { HostError, type Session, type Workspace } from '../protocol.ts'
 
-// Default worktree names (sessions-workspaces.ts duckName): an epithet and a duck, brave-mallard.
+// Default worktree names (hostd/sessions/workspaces.ts duckName): an epithet and a duck, brave-mallard.
 export const EPITHETS = [
   'brave',
   'calm',

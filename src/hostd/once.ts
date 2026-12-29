@@ -29,7 +29,7 @@ export function createOnce(db: Database, now = Date.now, keep = () => Infinity) 
   db.query("UPDATE once SET state = 'unknown' WHERE state = 'running'").run() // cut by the restart: it may have run
   const running = new Map<string, Promise<unknown>>()
   // The results past ONCE_MS cleared and the done rows past keep() deleted: at the start, at each call before its rid is looked up, and every PRUNE_MS
-  // (server.ts) on an idle host. ponytail: a scan of the table a call; an index on at if it grows past what one scan
+  // (server/server.ts) on an idle host. ponytail: a scan of the table a call; an index on at if it grows past what one scan
   // takes.
   const prune = () => {
     db.query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?").run(
@@ -49,7 +49,7 @@ export function createOnce(db: Database, now = Date.now, keep = () => Infinity) 
     void db
       .query("UPDATE once SET state = 'done', result = ?, at = ? WHERE rid = ?")
       .run(JSON.stringify({ r }), now(), rid)
-  // A sync result stays sync: it goes out before any notification can overtake it (server.ts handle).
+  // A sync result stays sync: it goes out before any notification can overtake it (server/server.ts handle).
   const run = (method: string, rid: string, fn: () => unknown): unknown => {
     prune()
     const row = db

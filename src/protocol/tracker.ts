@@ -95,13 +95,13 @@ export const MCP_READ_TOOLS = [
 // The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
 // a duckdock tool): the adapters let them through unasked, so the human is asked once.
 export const MCP_HOSTD_ASKS = ['mcp_relay_put', 'device_open', 'device_act'] as const
-// A device_open's or device_act's ask, hostd's approval_request input (server-screen.ts): the call, with the device by its
+// A device_open's or device_act's ask, hostd's approval_request input (hostd/server/screen.ts): the call, with the device by its
 // name. element: what its ref names, as the agent last read it.
 export type DeviceAsk = { device: string; description: string; element?: string } & Record<string, unknown>
 // The settings layers an MCP server of a host's chats comes from: the host's own, its host group's, a kit's.
 export const MCP_LAYERS = ['host', 'group', 'kit'] as const
 export type McpLayer = (typeof MCP_LAYERS)[number]
-// An mcp_relay_put's ask, hostd's approval_request input (mcp-agent.ts): the server it puts, or remove; was: the one of
+// An mcp_relay_put's ask, hostd's approval_request input (hostd/mcp/agent.ts): the server it puts, or remove; was: the one of
 // that name it replaces or shadows, its command line masked.
 export type McpRelayAsk = { name: string; was?: { layer: McpLayer; command: string; args?: string[] } } & (
   | NonNullable<HostSettings['mcp']>[string]

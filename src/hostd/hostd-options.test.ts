@@ -9,7 +9,7 @@ import {
 } from '../adapters/fake.ts'
 import type { Project, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
-import { startServer } from './server.ts'
+import { startServer } from './server/server.ts'
 
 afterEach(async () => {
   fakeCalls.length = 0

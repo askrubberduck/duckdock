@@ -1,5 +1,5 @@
 // The host's one queue (protocol.ts tool.install): tool installs and updates, and the kits' applies, drops and runs
-// (hostd/kits.ts), one at a time in order, so two never fight over a package manager's lock. An op lives in memory with
+// (hostd/kits/kits.ts), one at a time in order, so two never fight over a package manager's lock. An op lives in memory with
 // its log (its last KIT_LOG bytes); each change goes to every client (hostOps). exec runs one command of an op.
 import { join } from 'node:path'
 
@@ -241,7 +241,7 @@ export function createHostOps(o: {
       pending.splice(at < 0 ? pending.length : at, 0, x)
       void pump()
     })
-  // logOf: an op whose log another module keeps (a kit's, kit-run.ts).
+  // logOf: an op whose log another module keeps (a kit's, kits/run.ts).
   const ops = new Map<string, { op: HostOp; log: string; logOf?: () => string }>()
   const list = () => [...ops.values()].map((r) => ({ ...r.op }))
   const set = (op: HostOp, x: Partial<HostOp>) => (Object.assign(op, x, { at: Date.now() }), o.changed(list()))

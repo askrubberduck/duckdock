@@ -1,4 +1,4 @@
-// The human's answers to a chat's asks: an approval, a plan, a question (hostd's sessions-asks.ts).
+// The human's answers to a chat's asks: an approval, a plan, a question (hostd's sessions/asks.ts).
 
 import { traitsOf } from '../../agents.ts'
 import { commandOf } from '../../lib/rules.ts'

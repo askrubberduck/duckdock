@@ -4,7 +4,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { startServer } from '../hostd/server.ts'
+import { startServer } from '../hostd/server/server.ts'
 import { ALIVE, isKind, VERSION, type WorkspaceId } from '../protocol.ts'
 import { stopHostd, testHome, until, setEnv } from '../test-hostd.ts'
 import { connLimits, createClient as create, verdict } from './conn.ts'

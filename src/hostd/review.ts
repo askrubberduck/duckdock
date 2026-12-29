@@ -28,10 +28,10 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf } from '../trackers/tickets.ts'
 import { type Db } from './db.ts'
-import { cell, criteriaTable, checkCriteria, criteriaOf } from './factory-policy-verdict.ts'
-import { data } from './factory-policy.ts'
+import { data } from './factory/policy/policy.ts'
+import { cell, criteriaTable, checkCriteria, criteriaOf } from './factory/policy/verdict.ts'
 import { unfenced } from './handoff.ts'
-import type { Sessions, Via } from './sessions.ts'
+import type { Sessions, Via } from './sessions/sessions.ts'
 import type { Settings } from './settings.ts'
 
 const MAX_FINDINGS = 50,

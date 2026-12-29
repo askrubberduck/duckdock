@@ -97,7 +97,7 @@ const COMPACT_TOKENS = { '200k': 200_000, '400k': 400_000, full: 1_000_000 }
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretLayers(home),
     botTokens = secretStore(home, BOT_SECRETS)
-  const autoDir = join(realpathSync(home), 'auto') // automation.ts makes a folder there for each of its own places
+  const autoDir = join(realpathSync(home), 'auto') // automation/automation.ts makes a folder there for each of its own places
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); an unknown
@@ -131,7 +131,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
-  // A settings write's, once a pass, after it: sessions-agent.ts sets it, to judge the running agents' env again.
+  // A settings write's, once a pass, after it: sessions/agent.ts sets it, to judge the running agents' env again.
   const writes = { after: () => {} }
   let after = false
   const wrote = () => {
@@ -220,17 +220,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const approvedOf = (p: ProjectRow, now: string | null) => db.settings(`origin:${p.id}`).origin ?? now
   const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved: () => unknown) =>
     repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !isMoved()
-  // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
-  // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued. moved: the Labs'
-  // or a project's (absent: every chat's) feed moved; sessions-board.ts sends its chats again (Session.feedOff).
+  // Project.boardYou: sessions/board.ts sets it once the board's tables exist; till then none.
+  // on: the Labs' board turned on (settings.labs); sessions/board.ts sends the wakes it queued. moved: the Labs'
+  // or a project's (absent: every chat's) feed moved; sessions/board.ts sends its chats again (Session.feedOff).
   const board = { you: (_: ProjectId) => 0, on: () => {}, moved: (_?: ProjectId) => {} }
-  // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
+  // The kits' instructions on this host (hostd/kits/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
   const none: [Record<string, string>, [string, string][]] = [{}, []]
   const vault = { strays: (): [string, string][] => [], redaction: () => none }
   const kits = {
     instructions: (): string[] => [],
-    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits.ts rootOf)
+    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits/kits.ts rootOf)
     // the kits' MCP servers (kit: whose), under the app's and the host's
     mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }> => ({}),
   }
@@ -380,7 +380,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // Notifies every client when the project's view changed since it was last observed: where view() did, at each read
   // of the layers and of the view (once a snapshot, look), at this module's writes, and when the board's count moves
-  // (sessions-board.ts).
+  // (sessions/board.ts).
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
     s.observed = true
     const v = viewOf(p, s)
@@ -514,7 +514,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The env of what no project owns: the shared variables under the host's.
   const baseEnv = () => envOver({ shared: shared().env, host: host() })
-  // The MCP servers this host runs for its chats (mcp-run.ts), in mcpLayers' order; missing (mcpMissing) are not run.
+  // The MCP servers this host runs for its chats (mcp/run.ts), in mcpLayers' order; missing (mcpMissing) are not run.
   const mcp = () => {
     const all = Object.fromEntries(mcpLayers().map(({ name, d }) => [name, d])),
       have = secrets.values()
@@ -597,7 +597,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretList: secrets.list,
     secretValue: secrets.value, // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // by name, the one that acts; never sent
-    // a kit's key scan (kit-library.ts); never sent
+    // a kit's key scan (kits/library.ts); never sent
     secretAll: () => [
       ...secrets.layers().flatMap((l) => Object.values(l)),
       ...Object.values(botTokens.values()),
@@ -770,16 +770,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // A project as clients see it; a read, never a notice (observe sends those).
     view: (p: ProjectRow) => view(p),
-    // What a project's settings read from now: the DB gate, its file's and its git config's stats (server.ts
+    // What a project's settings read from now: the DB gate, its file's and its git config's stats (server/server.ts
     // factorySeen's gate).
     stamp: (projectId: ProjectId) => {
       const s = snap(projectId)
       return `${s.gate}|${s.fileKey}|${s.gitKey}`
     },
-    // The board's count moved (sessions-board.ts): every client is told when the project's view changed.
+    // The board's count moved (sessions/board.ts): every client is told when the project's view changed.
     observe: (p: ProjectRow) => observe(p),
     isAuto: (p: ProjectRow) => dirname(p.path) === autoDir, // Project.auto
-    // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
+    // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server/server.ts, the factory): the approved
     // one while the copy's names another repository. A config re-read since: the snapshot's observe broadcasts it.
     approvedOrigin: (p: ProjectRow) => {
       const was = snaps.get(p.id)?.gitKey,
@@ -792,7 +792,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // Where a release pushes: git's origin read now, credentials kept, only while it names the approved repository;
     // null otherwise. Pushed to as a URL, so a pushurl or a remote's other config cannot redirect it. The URL as an
     // insteadOf rewrites it (a host's ssh rule) while that names the approved repository, else as written: a rule to
-    // another repository is not followed (the push pins the URL, factory-release.ts).
+    // another repository is not followed (the push pins the URL, factory/release.ts).
     pushUrl: (projectId: ProjectId) => {
       const p = project(projectId)
       if (!p.git) return null
@@ -819,14 +819,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // project.remove's: the copy's cached origin goes with it.
     forget: (id: ProjectId) => void (origins.delete(id), snaps.delete(id)),
-    // The repo layers this host's projects get (usesRepo), by their origins (server.ts agentHomes).
+    // The repo layers this host's projects get (usesRepo), by their origins (server/server.ts agentHomes).
     repoLayers: () =>
       (app().repos ? db.projects() : []).flatMap((p) => {
         const s = snap(p.id),
           r = repoLayer(app(), s.f.origin)
         return r && s.f.repo ? [r] : []
       }),
-    // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts). Settings it
+    // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions/sessions.ts). Settings it
     // cannot read throw kind settings with their reason: a broken file is not an untrusted one.
     trusted(projectId: ProjectId) {
       let l
@@ -846,7 +846,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         throw new Error(`no remote ${p.remote} in ${row.path}`)
       if (p.remote === null || p.remote === DEFAULT_REMOTE) drop(`remote:${row.id}`)
       else put(`remote:${row.id}`, { remote: p.remote })
-      // The live worktrees' own pushDefault follows (sessions-workspaces.ts upstream): a plain push goes to the new one.
+      // The live worktrees' own pushDefault follows (sessions/workspaces.ts upstream): a plain push goes to the new one.
       // ponytail: a repo that never turned worktree config on (origin, pushUpstream off) keeps its worktrees' plain
       // push on git's default; new ones get it.
       const r = remoteOf(row.id)
@@ -935,7 +935,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     baseEnv,
     // dock.env as it runs on this host, its secrets not resolved (hostd/remote.ts, host.status)
     sharedEnv: () => shared().env,
-    // A project MCP server's env (HostSettings.mcp) over the shared and host layers, secrets resolved (mcp-run.ts); secrets: the
+    // A project MCP server's env (HostSettings.mcp) over the shared and host layers, secrets resolved (mcp/run.ts); secrets: the
     // values, for masking them in what it answers.
     mcpEnv(e: Record<string, string>) {
       const used: Record<string, string> = {}

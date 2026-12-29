@@ -1,4 +1,4 @@
-// hostd's usage limit (sessions-limits.ts) for the mock's chats: a scheduled resume, or one by hand.
+// hostd's usage limit (hostd/sessions/limits.ts) for the mock's chats: a scheduled resume, or one by hand.
 
 import {
   HostError,

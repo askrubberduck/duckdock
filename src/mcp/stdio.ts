@@ -63,7 +63,7 @@ export async function main() {
     bot,
   }
   const out = (m: object) => process.stdout.write(rpcLine({ jsonrpc: '2.0', ...m }))
-  // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.
+  // --relay <name>: a project MCP server (hostd/mcp/relay.ts), its tools/list and tools/call forwarded as mcp.relay.
   const at = process.argv.indexOf('--relay'),
     relayed = at > 0 ? process.argv[at + 1] : undefined
 

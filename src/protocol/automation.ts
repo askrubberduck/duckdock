@@ -22,11 +22,11 @@ export type {
   Schedule,
 } from '../schema/params/automation.ts'
 
-// What happens on a host that starts an automation (hostd/automation-watch.ts). Chats are the human's own.
+// What happens on a host that starts an automation (hostd/automation/watch.ts). Chats are the human's own.
 export const DUCK_EVENTS = ['chat-ended', 'chat-failed', 'script-failed', 'factory-waits', 'factory-done'] as const
 export type DuckEvent = (typeof DUCK_EVENTS)[number]
 
-// What happens in a repository on GitHub or GitLab (hostd/automation-forge.ts). label-added: on a PR or an issue.
+// What happens in a repository on GitHub or GitLab (hostd/automation/forge.ts). label-added: on a PR or an issue.
 export const FORGE_EVENTS = [
   'pr-new',
   'pr-pushed',

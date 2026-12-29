@@ -8,7 +8,7 @@ import { moveWorkspace } from '../client/move.ts'
 import { git } from '../node/git.ts'
 import type { Project, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { caller, cleanup, client, commit, realTemp, repo, start, until, waitStatus } from './hostd-harness.ts'
-import { diffLimits } from './sessions-diff.ts'
+import { diffLimits } from './sessions/diff.ts'
 
 const { delayMs } = diffLimits
 beforeAll(() => void (diffLimits.delayMs = 50))

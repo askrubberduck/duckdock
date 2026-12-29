@@ -77,7 +77,7 @@ export type KitTool = {
   ask?: KitAsk
   why?: string
 }
-// A run that waits for an answer (hostd/kit-run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
+// A run that waits for an answer (hostd/kits/run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
 // and its last line not ended. text: its last lines, redacted; at: since when it waits. kit.answer sends the answer;
 // past ASK_MS it fails.
 export type KitAsk = { text: string; at: number }

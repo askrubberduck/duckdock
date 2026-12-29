@@ -1,8 +1,8 @@
-// Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
+// Kits as hostd's (hostd/kits/library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
-import * as rules from '../../hostd/library-marks.ts'
-import type { Marks } from '../../hostd/library-marks.ts'
+import * as rules from '../../hostd/kits/library-marks.ts'
+import type { Marks } from '../../hostd/kits/library-marks.ts'
 import {
   editKit,
   encodeKit,
@@ -527,7 +527,7 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
       changed(host, true)
       return {}
     },
-    // As hostd's kit-library.ts groups.
+    // As hostd's kits/library.ts groups.
     'group.list': (host) => {
       rules.notWiped(libOf(host).marks)
       return groupsOf(libOf(host))

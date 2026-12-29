@@ -9,7 +9,7 @@ import { liveEvents } from '../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { FORKED_EARLIER, handoffText } from './handoff.ts'
 import { chat, cleanup, client, manual, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
-import { startServer } from './server.ts'
+import { startServer } from './server/server.ts'
 
 afterEach(cleanup)
 

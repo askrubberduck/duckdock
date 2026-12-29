@@ -47,8 +47,8 @@ export function createVault(o: {
   raw: Database
   host: ReturnType<typeof secretLayers> // this host's secrets
   changed: () => void // the vault changed (kits {library: true}: kit-sync follows it)
-  main: () => GroupId // the library's main group (kit-library.ts groups)
-  notPending: () => void // throws while the library waits for its copy (kit-library.ts): the copy would undo a change
+  main: () => GroupId // the library's main group (kits/library.ts groups)
+  notPending: () => void // throws while the library waits for its copy (kits/library.ts): the copy would undo a change
 }) {
   const dir = join(o.home, 'vault')
   const ensure = () => (mkdirSync(join(dir, 'files'), { recursive: true, mode: 0o700 }), dir)
@@ -330,7 +330,7 @@ export function createVault(o: {
         },
       }
     },
-    // A group deleted (kit-library.ts deleteGroup): its entries go off it.
+    // A group deleted (kits/library.ts deleteGroup): its entries go off it.
     unassign(group: GroupId) {
       const es = read()
       if (!es.some((e) => e.groups.includes(group))) return
@@ -342,7 +342,7 @@ export function createVault(o: {
       q.keep.run(`file:${p.name}`, now)
       return {}
     },
-    // The vault's files for a library snapshot (kit-library.ts export, import), by their path under <home>/vault:
+    // The vault's files for a library snapshot (kits/library.ts export, import), by their path under <home>/vault:
     // its entries' own only (no part file a cut write left).
     dir,
     snapshot: () => [

@@ -53,7 +53,7 @@ export type Method = keyof Methods
 // neither approve its own work nor talk to another chat as the user: what these let an agent put on the line
 // (factory.propose, factory.submit) waits for the user's go (or a rule's), and what it puts in a subchat
 // (session.start, session.tell) stays in the human's bounds (SpawnBounds).
-// A connection that calls only these methods gets no broadcasts (hostd/server.ts).
+// A connection that calls only these methods gets no broadcasts (hostd/server/server.ts).
 export const AGENT_METHODS = [
   'mcp.relay',
   'session.peers',
@@ -148,7 +148,7 @@ export const ONCE: readonly Method[] = [
 export const DEFAULT_REMOTE = 'origin'
 export const ONCE_MS = 30 * 86_400_000
 // The host settings' retentionDays when unset: off, everything kept (the human, 2026-11-23). A number: a ONCE row and an
-// untouched chat's events go after it (hostd/server.ts).
+// untouched chat's events go after it (hostd/server/server.ts).
 export const RETENTION_DAYS: number | 'off' = 'off'
 // What a paired device (`duckdock serve --remote`, a phone) may not call; serve refuses it before hostd
 // sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts).
@@ -326,7 +326,7 @@ export interface Notifications {
   'folders.open': FolderOpen // to the connection that folders.join made a machine's: dial a stream (folders.dial)
   // To every connection each ALIVE.pingMs: answer with pong {n}.
   ping: { n: number }
-  // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
+  // library: the kit library changed (hostd/kits/library.ts; kit-sync follows it); else this host's kits did.
   kits: { library: boolean }
   automations: {} // the journal or an automation of this host changed: read automation.runs again
   bots: {} // a messenger bot of this host changed: read bot.list again

@@ -27,7 +27,7 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
-import { titling } from './sessions-titles.ts'
+import { titling } from './sessions/titles.ts'
 
 afterEach(cleanup)
 

@@ -70,7 +70,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     return task
   }
 
-  // As hostd's server-workspace.ts.
+  // As hostd's server/workspace.ts.
   const ofLine = (w: Workspace) => (mods().worksIn(w.id) ? 'workspace busy: a factory item works in it' : null)
   const api = {
     ...createProjects(cx, mods, seed).api,

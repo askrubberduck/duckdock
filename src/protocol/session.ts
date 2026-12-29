@@ -104,7 +104,7 @@ export const approveCheck = (
     throw new Error('attachments go with a plan comment: deny, no hand-off')
 }
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
-// (its agent resumed, hostd/sessions-asks.ts deadApprove).
+// (its agent resumed, hostd/sessions/asks.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
 // A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
 export const cleanName = (v: unknown, k: string) => {
@@ -799,7 +799,7 @@ export interface Session {
   // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can
   // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
   readOnly?: true
-  // Where the human runs this chat's commands (hostd/sessions-box.ts); absent: on its host, as ever. It holds until the
+  // Where the human runs this chat's commands (hostd/sessions/box.ts); absent: on its host, as ever. It holds until the
   // human changes it.
   box?: BoxChoice
   // A subchat made by /btw (session.fork ask): its answer shows in its parent as an aside card, out of the parent's
@@ -931,7 +931,7 @@ export function snippetOf(text: string, q: string, room = 60) {
     cut = text.slice(from, to)
   return `${from ? '…' : ''}${words ? cut.replace(words, (m) => `${HIT_ON}${m}${HIT_OFF}`) : cut}${to < text.length ? '…' : ''}`
 }
-// A branch_switch as the agent reads it: handoff's transcript as is, the live note (sessions-turns.ts) with by
+// A branch_switch as the agent reads it: handoff's transcript as is, the live note (hostd/sessions/turns.ts) with by
 // "duckdock: ". A switch changed the files under the agent; a rename did not.
 export const branchLine = (e: Extract<AgentEvent, { type: 'branch_switch' }>, by = '') =>
   e.rename

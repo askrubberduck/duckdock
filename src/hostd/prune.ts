@@ -1,9 +1,9 @@
-// What the host drops as it ages: at the start and every PRUNE_MS (server.ts). One run at a time, chained; stop ends one
+// What the host drops as it ages: at the start and every PRUNE_MS (server/server.ts). One run at a time, chained; stop ends one
 // at its next step and waits for that before the DB closes.
 import { isKind, type Session, type SessionId, settled, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
 import type { Once } from './once.ts'
-import type { Sessions } from './sessions.ts'
+import type { Sessions } from './sessions/sessions.ts'
 
 // An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
 // no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).

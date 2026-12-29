@@ -7,7 +7,7 @@ import { setNow } from './heavy-had.ts'
 import { hostd, readAskFile } from './rpc.ts'
 
 // `duckdock heavy <file> <dir> <program> <name> <args>`: a program that a chat's agent started, through the wrapper in
-// dir (hostd/heavy-shim.ts). file: hostd's, 0600, with the chat's token. hostd says what it is: not heavy (exit
+// dir (hostd/heavy/shim.ts). file: hostd's, 0600, with the chat's token. hostd says what it is: not heavy (exit
 // HEAVY_NOT: the wrapper runs it), or heavy, and then it ran on another host already or runs here now, timed. Without
 // hostd it is not heavy: a command never fails for duckdock's sake.
 export async function heavy([file, dir, program, name, ...args]: string[]) {
