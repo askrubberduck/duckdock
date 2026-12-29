@@ -1,7 +1,7 @@
 // How a chat, its workspace and its branch get their names: the prompt's or first message's line, the agent's own
 // title, a rename, a free epithet-duck, and the branch rename that follows.
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { claude } from '../adapters/claude.ts'
@@ -453,12 +453,12 @@ test('a slow branch rename leaves sends and new chats free; workspace.remove del
   const r = await renameRig()
   try {
     const { src, c, ws, fresh, titled } = r
-    // git branch -m held up by a wrapper on PATH.
+    // git branch -m held up by a wrapper on PATH, until the test takes the mark away (20 s at most).
     const bin = await temp(),
       mark = join(bin, 'renaming')
     writeFileSync(
       join(bin, 'git'),
-      `#!/bin/sh\n[ "$1" = branch ] && [ "$2" = -m ] && touch ${mark} && sleep 1\nexec ${Bun.which('git')} "$@"\n`,
+      `#!/bin/sh\nif [ "$1" = branch ] && [ "$2" = -m ]; then touch ${mark}; n=0; while [ -e ${mark} ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done; fi\nexec ${Bun.which('git')} "$@"\n`,
       { mode: 0o755 },
     )
     const path = process.env.PATH
@@ -477,6 +477,7 @@ test('a slow branch rename leaves sends and new chats free; workspace.remove del
       await c.call('session.send', { session: s.id, text: 'more' })
       await c.call<Session>('session.create', { workspace: w.id, agent: 'codex', permission: 'bypass' })
       expect((await ws(w.id)).branch).toBe(`duckdock/${w.name}`) // still renaming
+      rmSync(mark)
       await until(async () => (await ws(w.id)).branch === 'duckdock/slow-rename-here', 5000, 'the branch renamed')
     } finally {
       process.env.PATH = path
