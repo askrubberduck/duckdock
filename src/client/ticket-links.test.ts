@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mockTickets } from './mock/tickets.ts'
 import { scope } from './scope.ts'
 import { loadTickets } from './store.ts'
-import { setTicketRepos, ticketRef, ticketSpans } from './ticket-links.ts'
+import { setTrackers, ticketRef, ticketSpans } from './ticket-links.ts'
 import { ticketChoices } from './workspace-ticket.ts'
 
 const listed = (...keys: string[]) =>
@@ -22,7 +22,7 @@ const listed = (...keys: string[]) =>
     }),
     'o',
   )
-afterEach(async () => (await scope.emit('lists.reset'), setTicketRepos({})))
+afterEach(async () => (await scope.emit('lists.reset'), setTrackers({})))
 // The keys that link, as written.
 const keys = (s: string) => ticketSpans(s).flatMap((x) => (typeof x === 'string' ? [] : [x.raw]))
 

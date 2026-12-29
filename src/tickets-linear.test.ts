@@ -8,24 +8,12 @@ import { stand } from './client/lane-fixture.ts'
 import { readTrackers, writeTrackers } from './client/prefs.ts'
 import { changedSince, saveTicket, type EditOps } from './client/ticket-edit.ts'
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
-import { KEY } from './params-schema.ts'
 import { originKey, type Place } from './protocol.ts'
 import { toServe } from './serve-schema.ts'
 import { parse, trackersFile } from './settings-schema.ts'
 import { runOp, ticketAct } from './tickets-acts.ts'
 import { patchTrackers, trackersView } from './tickets-config.ts'
-import {
-  acceptanceOf,
-  createTickets,
-  decomposeDraft,
-  draftOf,
-  keyOf,
-  kindOfBody,
-  onLineOf,
-  slugOf,
-  STATUS_HEAD,
-  type Trackers,
-} from './tickets.ts'
+import { acceptanceOf, createTickets, decomposeDraft, draftOf, kindOfBody, onLineOf, type Trackers } from './tickets.ts'
 const LIN = 'lin_api_SECRETSECRET123'
 const JT = 'ATATT3xJIRASECRET456'
 const JIRA = { site: 'https://acme.atlassian.net', email: 'me@acme.com', token: JT }
@@ -472,12 +460,15 @@ describe('Linear create, its other teams and failures', () => {
     })
   })
   test("no team mapped and no parent says where to set one; a mapped team that isn't there fails, never the parent's", async () => {
-    await expect(tickets({ linear: { apiKey: LIN } }).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow(
+    const teamless: Trackers = { linear: { apiKey: LIN }, repos: { 'github.com/acme/web': { tracker: 'linear' } } }
+    await expect(tickets(teamless).create([{ ref: 'a', title: 'A', body: '' }], ORIGIN)).rejects.toThrow(
       "linear: no team: set this repo's team in Settings › Trackers",
     )
-    await expect(
-      tickets({ linear: { apiKey: LIN }, jira: JIRA }).create([{ ref: 'a', title: 'A', body: '' }]),
-    ).rejects.toThrow('which tracker?')
+    // a repo that names none takes none, though one is set up: neither its list nor a create reaches it
+    const unmapped = tickets({ linear: { apiKey: LIN } })
+    await expect(unmapped.create([{ ref: 'a', title: 'A', body: '' }], ORIGIN)).rejects.toThrow('no tracker is chosen')
+    expect(await unmapped.list(ORIGIN)).toMatchObject({ tickets: [], unmapped: true })
+    expect(calls).toEqual([])
     const two: Trackers = {
       linear: { apiKey: LIN },
       jira: JIRA,
@@ -502,10 +493,13 @@ describe('Linear create, its other teams and failures', () => {
   })
   test('every existing parent is looked up before the first write', async () => {
     await expect(
-      tickets({ linear: { apiKey: LIN } }).create([
-        { ref: 'a', title: 'A', body: '', parent: 'ENG-1' },
-        { ref: 'b', title: 'B', body: '', parent: 'ENG-404' },
-      ]),
+      tickets(MAPPED).create(
+        [
+          { ref: 'a', title: 'A', body: '', parent: 'ENG-1' },
+          { ref: 'b', title: 'B', body: '', parent: 'ENG-404' },
+        ],
+        ORIGIN,
+      ),
     ).rejects.toThrow('linear: no issue ENG-404')
     expect(mutations()).toEqual([])
   })
@@ -691,24 +685,6 @@ test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate
     '',
   ])
 })
-test('keyOf, KEY and slugOf: a branch names its key, a title makes a branch name that git takes, one key shape everywhere', () => {
-  expect(
-    [
-      'eng-123-fix-login',
-      'feature/ENG-42',
-      'me/eng-1-x',
-      'x-7-one-letter-team',
-      'plan-a-2',
-      'dd/a3f9',
-      'main',
-      null,
-    ].map(keyOf),
-  ).toEqual(['ENG-123', 'ENG-42', 'ENG-1', 'X-7', 'A-2', undefined, undefined, undefined])
-  expect(['X-1', 'ENG-12', 'ENG', '1-2', 'ENG-1a'].map((k) => KEY.test(k))).toEqual([true, true, false, false, false])
-  expect(slugOf({ key: 'API-7', title: 'Paginate the audit-log export: CSV & JSON!' })).toBe(
-    'api-7-paginate-the-audit-log-export-csv-json',
-  )
-})
 test("criteria and Kind: the description's list and line only", () => {
   const t = {
     key: 'DD-35',
@@ -745,23 +721,6 @@ test("criteria and Kind: the description's list and line only", () => {
     ['kind of code', [], undefined],
   ]
   expect(cases.map(([b]) => [acceptanceOf(b), kindOfBody(b)])).toEqual(cases.map(([, c, k]) => [c, k]))
-})
-test("draftOf drops the factory's own status comment before it keeps the last five", () => {
-  const c = (body: string, i: number) => ({ author: 'A', createdAt: `2026-10-0${i}`, body })
-  const status = `${STATUS_HEAD('ENG-1')}\n\nState: building`
-  const comments = [1, 2, 3, 4, 5].map((i) => c(`n${i}`, i)).concat(c(status, 6))
-  const ticket = {
-    key: 'ENG-1',
-    title: 'T',
-    url: 'u',
-    tracker: 'jira' as const,
-    state: 'Todo',
-    category: 'todo' as const,
-    updatedAt: '',
-  }
-  const d = draftOf({ ticket, body: '', comments })
-  expect(d).not.toContain('edited as it goes')
-  expect(d).toContain('n1')
 })
 describe('trackers.json', () => {
   test("repos: keys are used as is, so a repo whose origin is another's key stays its own", () => {
@@ -818,6 +777,16 @@ describe('trackers.json', () => {
       email: 'new@acme.com',
       token: 'b-token',
     })
+    // a second one, and a rename: the token and the repo's map stay; a removed one takes its maps along
+    const two = patchTrackers(c, {
+      jira: { name: 'Work' },
+      'jira-c1': { site: 'client.atlassian.net', email: 'me@client.com', token: 'c-token' },
+      repos: { 'github.com/acme/app': { tracker: 'jira-c1', project: 'CL' } },
+    })
+    expect(two.jira).toEqual({ ...c.jira!, name: 'Work' })
+    expect(two.repos).toEqual({ ...c.repos, 'github.com/acme/app': { tracker: 'jira-c1', project: 'CL' } })
+    expect(() => patchTrackers(two, { 'jira-c1': { name: 'Work' } })).toThrow('another tracker is named Work')
+    expect(patchTrackers(two, { jira: { name: '' }, 'jira-c1': null })).toEqual(c)
     const v = trackersView(c)
     expect(v).toEqual({
       linear: { set: true },

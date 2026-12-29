@@ -29,6 +29,7 @@ import {
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
 import { hasPr } from '../client/ticket-lane.ts'
+import { trackerLabel } from '../client/ticket-links.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
@@ -196,7 +197,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       [`‹ ${t('work.title')} › ${x.key} `, 'text'],
       [x.title, 'text'],
       [
-        `   ${[i && kindName(i.kind), i?.class, x.tracker, x.assignee ?? t('ticket.unassigned'), v.priority && `${t('ticket.priority')} ${v.priority}`, v.parent && `${t('ticket.parent')} ${v.parent}`].filter(Boolean).join(' · ')}`,
+        `   ${[i && kindName(i.kind), i?.class, trackerLabel(x.tracker), x.assignee ?? t('ticket.unassigned'), v.priority && `${t('ticket.priority')} ${v.priority}`, v.parent && `${t('ticket.parent')} ${v.parent}`].filter(Boolean).join(' · ')}`,
         'muted',
       ],
     ],

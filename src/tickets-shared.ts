@@ -14,7 +14,15 @@ import {
 } from './protocol.ts'
 
 export const TRACKERS = ['linear', 'jira', 'github', 'gitlab'] as const
-export type Tracker = (typeof TRACKERS)[number]
+export type TrackerKind = (typeof TRACKERS)[number]
+// A connected tracker by its id, which names its kind: several of one kind may be set up. jira-x7k2ab is one the human
+// added; the bare kind is the only one of it that a client before 0.17.0 could set. An id is never given twice: a
+// repo's map or a linked ticket of a removed one must not reach another account.
+export type Tracker = TrackerKind | `${TrackerKind}-${string}`
+const TRACKER_ID = new RegExp(`^(${TRACKERS.join('|')})(-[a-z0-9]{1,16})?$`)
+export const isTracker = (v: unknown): v is Tracker => typeof v === 'string' && TRACKER_ID.test(v)
+export const kindOf = (x: Tracker) => x.split('-')[0] as TrackerKind
+export const newTracker = (kind: TrackerKind): Tracker => `${kind}-${crypto.randomUUID().slice(0, 8)}`
 export type Category = 'todo' | 'started' | 'done' | 'canceled'
 export interface Ticket {
   key: string // ENG-123; an issue's number is its repo's alone: GH-12 names a ticket only with repo
@@ -32,6 +40,8 @@ export interface Ticket {
 }
 // A new factory item's rank (FactoryItem.rank): its ticket's priority, none last (5).
 export const rankOf = (t: Pick<Ticket, 'priority'>) => t.priority || 5
+// A tracker's teams or projects: a repo's map names one by its key.
+export type TicketParts = { key: string; name: string }[]
 export interface TicketComment {
   author: string
   body: string
@@ -71,16 +81,18 @@ export interface Status {
   name: string
   category: Category
 }
-// unset: no tracker configured.
+// unset: no tracker is set up; unmapped: there are, and the repo names none of them.
 export interface TicketList {
   tickets: Ticket[]
   error?: string
   unset?: true
+  unmapped?: true
   fetchedAt: number
 }
 
 // repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
 // trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
+// name: the human's for a tracker, its id aside; absent: its own (trackerName).
 // scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
 // Trackers (the file) and TrackersPatch (trackers.set's) are settings-schema.ts's.
 export type RepoEntry = NonNullable<SyncedTrackers['repos']>[string]
@@ -94,48 +106,82 @@ export const AGENTS_MODES = ['off', 'relay', 'sync'] as const
 type AgentsMode = (typeof AGENTS_MODES)[number]
 export type { Trackers, TrackersPatch }
 // host: the one whose gh or glab login it goes through; absent: a token.
-type IssueView = { site: string; host?: string; set: true }
+type IssueView = { name?: string; site: string; host?: string; set: true }
+// What a table by tracker holds for each: its kind's.
+export type ByTracker<T> = T & { [K in keyof T & TrackerKind as `${K}-${string}`]?: T[K] }
 // What leaves serve: no secret value, only whether it is set.
-export type TrackersView = {
-  linear?: { set: true }
-  jira?: { site: string; email: string; set: true }
+export type TrackersView = ByTracker<{
+  linear?: { name?: string; set: true }
+  jira?: { name?: string; site: string; email: string; set: true }
   github?: IssueView
   gitlab?: IssueView
+}> & {
   repos: Record<string, RepoEntry>
   agents: AgentsMode
 }
 
-export const TRACKER_NAME: Record<Tracker, string> = {
+// The trackers that are set, in their kinds' order.
+export const configured = (c: object) =>
+  Object.keys(c)
+    .filter(isTracker)
+    .sort((a, b) => TRACKERS.indexOf(kindOf(a)) - TRACKERS.indexOf(kindOf(b)))
+
+export const TRACKER_NAME: Record<TrackerKind, string> = {
   linear: 'Linear',
   jira: 'Jira',
   github: 'GitHub Issues',
   gitlab: 'GitLab Issues',
 }
+// What the human calls a tracker: its name, else its kind, a Jira with its site's.
+export const trackerName = (
+  c: ByTracker<Partial<Record<TrackerKind, { name?: string; site?: string }>>>,
+  x: Tracker,
+): string => {
+  const own = c[x],
+    kind = TRACKER_NAME[kindOf(x)]
+  const at = kindOf(x) === 'jira' && own?.site && URL.parse(own.site)?.hostname.split('.')[0]
+  return own?.name ?? (at ? `${kind} · ${at}` : kind)
+}
 // The field of a repo's map that names its tracker's part: a Linear team, a Jira project.
 // An issue tracker's part is the repo itself: none.
-export const TRACKER_SCOPE: Partial<Record<Tracker, 'team' | 'project'>> = { linear: 'team', jira: 'project' }
+export const TRACKER_SCOPE: Partial<Record<TrackerKind, 'team' | 'project'>> = { linear: 'team', jira: 'project' }
 
 // The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
 // Linear team's or Jira project's (a done ticket is no longer listed).
 export const prefixOf = (key: string) => key.split('-')[0]!
 // A tracker whose issues are numbered in each repo: the prefix duckdock gives their keys. The others' keys are unique.
-export const ISSUE_TRACKERS = ['github', 'gitlab'] as const satisfies readonly Tracker[]
+export const ISSUE_TRACKERS = ['github', 'gitlab'] as const satisfies readonly TrackerKind[]
 export type IssueTracker = (typeof ISSUE_TRACKERS)[number]
-export const isIssueTracker = (x: Tracker): x is IssueTracker => ISSUE_TRACKERS.some((y) => y === x)
-export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = { github: 'GH', gitlab: 'GL' }
+type IssueId = IssueTracker | `${IssueTracker}-${string}`
+export const isIssueTracker = (x: Tracker): x is IssueId => ISSUE_TRACKERS.some((y) => y === kindOf(x))
+export const ISSUE_PREFIX: Partial<Record<TrackerKind, string>> = { github: 'GH', gitlab: 'GL' }
 // The site each is on unless the human names another.
 export const ISSUE_SITE: Record<IssueTracker, string> = { github: 'https://github.com', gitlab: 'https://gitlab.com' }
 // Another repo's issue as a relation names it (owner/repo#5): shown and opened at its url, never read or written here.
 export const otherRepo = (key: string) => key.includes('#')
 // The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
 export const prefixOfMap = (m: { tracker: Tracker; team?: string; project?: string }) => {
-  const f = TRACKER_SCOPE[m.tracker]
-  return ISSUE_PREFIX[m.tracker] ?? (f ? m[f]?.trim().toUpperCase() || undefined : undefined)
+  const f = TRACKER_SCOPE[kindOf(m.tracker)]
+  return ISSUE_PREFIX[kindOf(m.tracker)] ?? (f ? m[f]?.trim().toUpperCase() || undefined : undefined)
 }
 // Maps that own this key: an exact prefix wins. A map without a prefix owns any key only when none has that prefix.
 export const mapsForKey = (ms: readonly RepoMap[], key: string) => {
   const exact = ms.filter((m) => prefixOfMap(m) === prefixOf(key))
   return exact.length ? exact : ms.filter((m) => !prefixOfMap(m))
+}
+// The maps to ask for a key that mapsForKey gives none: another project of the same Jira. An issue tracker has its own keys alone.
+export const mapsToAsk = (ms: readonly RepoMap[], key: string) =>
+  ms.filter((m) => !isIssueTracker(m.tracker) || kindOf(m.tracker) === issueTracker(key))
+// The one tracker that some repo maps by key's own team or project: a key named in another repo's text or chat. An issue's
+// number is its repo's alone: none.
+export const mappedAnywhere = (repos: Record<string, RepoEntry> | undefined, key: string): Tracker | undefined => {
+  if (issueTracker(key)) return undefined
+  const on = new Set(
+    Object.values(repos ?? {}).flatMap((e) =>
+      mapsOf(e).flatMap((m) => (prefixOfMap(m) === prefixOf(key) ? [m.tracker] : [])),
+    ),
+  )
+  return on.size === 1 ? [...on][0] : undefined
 }
 // The issue tracker whose keys have key's prefix.
 export const issueTracker = (key: string) => ISSUE_TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
@@ -147,7 +193,7 @@ export const parseTicketId = (id: string): TicketAt => {
   return at < 0 ? { key: id } : { repo: id.slice(0, at), key: id.slice(at + 1) }
 }
 export const ticketAt = (key: string, tracker: Tracker | undefined, repo: string | null | undefined): TicketAt =>
-  tracker && ISSUE_PREFIX[tracker] && repo ? { key, repo } : { key }
+  tracker && isIssueTracker(tracker) && repo ? { key, repo } : { key }
 // A key as a repo's text, branch or factory item names it: its listed ticket's, else its tracker's by the map or prefix.
 export const ticketIn = (
   key: string,

@@ -15,7 +15,6 @@ import {
   keyPatch,
   layoutOf,
   repoKey,
-  TRACKER_SECRETS,
   type AgentId,
   type AgentKind,
   type DockSettings,
@@ -52,8 +51,8 @@ import {
   touchesLine,
   unknownKey,
 } from '../settings-schema.ts'
-import { signsIn, withTokens } from '../tickets-config.ts'
-import { TRACKERS, type Trackers } from '../tickets.ts'
+import { signsIn, trackerSecret, withTokens } from '../tickets-config.ts'
+import { configured, kindOf, type Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
@@ -504,9 +503,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const trackerGaps = () => {
     const t = db.settings('trackers'),
       v = secrets.values()
-    return TRACKERS.filter((k) => t[k] && !signsIn(t, k) && !v[TRACKER_SECRETS[k]]).map(
-      (k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`,
-    )
+    return configured(t)
+      .filter((k) => !signsIn(t, k) && !v[trackerSecret(k)])
+      .map((k) => `${kindOf(k)} is set up, but this host has no ${trackerSecret(k)}: its tickets are off here`)
   }
   // dock.env as it runs on this host.
   const shared = () => {
@@ -929,7 +928,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     trackers(strict = false): Trackers {
       const t = db.settings('trackers'),
         v = strict ? secrets.current() : secrets.values()
-      return withTokens(t, (x) => v[TRACKER_SECRETS[x]])
+      return withTokens(t, (x) => v[trackerSecret(x)])
     },
     mcp,
     mcpLayers,

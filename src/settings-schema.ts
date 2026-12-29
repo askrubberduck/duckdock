@@ -30,7 +30,16 @@ import {
 } from './protocol.ts'
 import { isSite } from './protocol/box.ts'
 import { selfTest } from './rules.ts'
-import { AGENTS_MODES, prefixOfMap, TRACKERS, type Tracker } from './tickets-shared.ts'
+import {
+  AGENTS_MODES,
+  isTracker,
+  kindOf,
+  prefixOfMap,
+  TRACKERS,
+  type ByTracker,
+  type Tracker,
+  type TrackerKind,
+} from './tickets-shared.ts'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
@@ -674,7 +683,7 @@ export const hostSettings = table({
 export type HostSettings = z.infer<typeof hostSettings>
 export type DecisionSettings = NonNullable<HostSettings['decision']>[string]
 
-export const tracker = oneOf(TRACKERS)
+export const tracker = rule<Tracker>(`${quoted(TRACKERS)}, or an id of one`, isTracker)
 const repoMap = {
   tracker,
   team: str.optional(),
@@ -690,85 +699,129 @@ const repoMaps = <S extends z.ZodType<{ tracker: Tracker; team?: string; project
     .array(one)
     .min(1, { error: 'a list of one or more maps' })
     .refine((xs) => new Set(xs.map((x) => x.tracker)).size === xs.length, { error: 'one map a tracker' })
+    // two of a kind: a key tells them apart by its team or project alone
+    .refine(
+      (xs) => xs.every((x) => prefixOfMap(x) || !xs.some((y) => y !== x && kindOf(y.tracker) === kindOf(x.tracker))),
+      { error: 'a list where each of two trackers of a kind names its team or project' },
+    )
     .refine(
       (xs) => {
         const ps = xs.flatMap((x) => prefixOfMap(x) ?? [])
         return new Set(ps).size === ps.length
       },
-      { error: 'one map a prefix' },
+      { error: 'a list where each tracker has a key prefix of its own' },
     )
+// Another schema's issues as this one's own, under at.
+const pass = (
+  ctx: { addIssue: (i: { code: 'custom'; message: string; path: PropertyKey[] }) => void },
+  issues: z.core.$ZodIssue[],
+  at: PropertyKey[] = [],
+) => {
+  for (const issue of issues)
+    if (issue.code === 'unrecognized_keys')
+      for (const key of issue.keys)
+        ctx.addIssue({ code: 'custom', message: UNKNOWN, path: [...at, ...issue.path, key] })
+    else ctx.addIssue({ code: 'custom', message: issue.message, path: [...at, ...issue.path] })
+}
 const repoEntryOf = <S extends z.ZodType<{ tracker: Tracker; team?: string; project?: string }>>(one: S) => {
   const many = repoMaps(one)
   return z
     .unknown()
     .superRefine((v, ctx) => {
       const r = Array.isArray(v) ? many.safeParse(v) : one.safeParse(v)
-      if (r.success) return
-      for (const issue of r.error.issues) {
-        if (issue.code === 'unrecognized_keys')
-          for (const key of issue.keys) ctx.addIssue({ code: 'custom', message: UNKNOWN, path: [...issue.path, key] })
-        else ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path })
-      }
+      if (!r.success) pass(ctx, r.error.issues)
     })
     .pipe(z.union([one, many]))
 }
-const repoEntry = repoEntryOf(repoOne)
+export const repoEntry = repoEntryOf(repoOne)
 const repos = z.record(z.string(), repoEntry, TABLE)
+// A table of trackers by id (tickets-shared.ts Tracker): each its kind's schema, beside the table's other keys.
+const byTracker = <K extends Record<TrackerKind, z.ZodType>, R extends z.ZodRawShape>(kinds: K, rest: R) =>
+  z
+    .object({ ...kinds, ...rest }, TABLE)
+    .partial()
+    .catchall(z.unknown())
+    .superRefine((o, ctx) => {
+      for (const [k, v] of Object.entries(o)) {
+        if (k in kinds || k in rest) continue
+        if (!isTracker(k)) ctx.addIssue({ code: 'custom', message: UNKNOWN, path: [k] })
+        else {
+          const r = kinds[kindOf(k)].safeParse(v)
+          if (!r.success) pass(ctx, r.error.issues, [k])
+        }
+      }
+    }) as unknown as z.ZodType<ByTracker<{ [X in TrackerKind]?: z.output<K[X]> }> & { [X in keyof R]?: z.output<R[X]> }>
+const trackerLabel = rule<string>('a name of 1 to 60 characters', (v) => isStr(v) && !!v.trim() && v.length <= 60)
+const named = { name: trackerLabel.optional() }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's trackers per
 // repo (by originKey) and their filters, so hostd routes and filters as the client would. Kept apart from HostSettings,
 // so a rolled-back hostd never meets it there.
 // host: the one whose gh or glab login an issue tracker goes through, '' this one; absent: its token.
-export const syncedTrackers = table({
-  linear: table({}),
-  jira: z.strictObject({ site: str, email: str }, TABLE),
-  github: z.strictObject({ site: str, host: str.optional() }, TABLE),
-  gitlab: z.strictObject({ site: str, host: str.optional() }, TABLE),
-  repos,
-})
+export const syncedTrackers = byTracker(
+  {
+    linear: table({}),
+    jira: z.strictObject({ site: str, email: str }, TABLE),
+    github: z.strictObject({ site: str, host: str.optional() }, TABLE),
+    gitlab: z.strictObject({ site: str, host: str.optional() }, TABLE),
+  },
+  { repos },
+)
 export type SyncedTrackers = z.infer<typeof syncedTrackers>
 // The client's own trackers.json (client/prefs.ts): the tokens, the repos' maps, the agents' mode (tickets-shared.ts).
 const agentsMode = oneOf(AGENTS_MODES)
 // An issue tracker's access: a token, or the gh or glab login of host (its name in the client's list; '' on that host).
 const issueSite = z
-  .strictObject({ site: str, token: str.optional(), host: str.optional() }, TABLE)
+  .strictObject({ ...named, site: str, token: str.optional(), host: str.optional() }, TABLE)
   .refine((v) => (v.token === undefined) !== (v.host === undefined), { error: 'a table with a token or a host' })
-export const trackersFile = table({
-  linear: z.strictObject({ apiKey: str }, TABLE),
-  jira: z.strictObject({ site: str, email: str, token: str }, TABLE),
-  github: issueSite,
-  gitlab: issueSite,
-  repos,
-  agents: agentsMode,
-})
+export const trackersFile = byTracker(
+  {
+    linear: z.strictObject({ ...named, apiKey: str }, TABLE),
+    jira: z.strictObject({ ...named, site: str, email: str, token: str }, TABLE),
+    github: issueSite,
+    gitlab: issueSite,
+  },
+  { repos, agents: agentsMode },
+)
 export type Trackers = z.infer<typeof trackersFile>
-// trackers.set's patch, whatever the UI sent (tickets-config.ts patchTrackers): null clears an entry; a patch of a tracker with
-// a site merges into the saved one (a new email keeps the token), checked whole once merged.
+// trackers.set's patch, whatever the UI sent (tickets-config.ts patchTrackers): null clears an entry, a tracker's repo maps
+// with it; a patch of a tracker merges into the saved one (a new email or name keeps the token), checked whole once
+// merged. name '': its own again.
 const nonEmpty = rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 2000)
-export const trackersPatch = z
-  .object(
-    {
-      linear: z.object({ apiKey: nonEmpty }, TABLE).nullable(),
-      jira: z.object({ site: str, email: str, token: str }, TABLE).partial().nullable(),
-      github: z.object({ site: str, token: str, host: str }, TABLE).partial().nullable(),
-      gitlab: z.object({ site: str, token: str, host: str }, TABLE).partial().nullable(),
-      repos: z
-        .record(
-          z.string(),
-          repoEntryOf(
-            z.object(
-              { ...repoMap, team: nonEmpty.optional(), project: nonEmpty.optional(), jql: nonEmpty.optional() },
-              TABLE,
-            ),
-          ).nullable(),
-          TABLE,
-        )
-        .refine((r) => !Object.hasOwn(r, ''), { error: ': a repo key must be non-empty' }),
-      agents: agentsMode,
-    },
-    TABLE,
-  )
+const rename = { name: rule<string>('a name of at most 60 characters', (v) => isStr(v) && v.length <= 60) }
+const issuePatch = z
+  .object({ ...rename, site: str, token: str, host: str }, TABLE)
   .partial()
+  .nullable()
+export const trackersPatch = byTracker(
+  {
+    linear: z
+      .object({ ...rename, apiKey: nonEmpty }, TABLE)
+      .partial()
+      .nullable(),
+    jira: z
+      .object({ ...rename, site: str, email: str, token: str }, TABLE)
+      .partial()
+      .nullable(),
+    github: issuePatch,
+    gitlab: issuePatch,
+  },
+  {
+    repos: z
+      .record(
+        z.string(),
+        repoEntryOf(
+          z.object(
+            { ...repoMap, team: nonEmpty.optional(), project: nonEmpty.optional(), jql: nonEmpty.optional() },
+            TABLE,
+          ),
+        ).nullable(),
+        TABLE,
+      )
+      .refine((r) => !Object.hasOwn(r, ''), { error: ': a repo key must be non-empty' }),
+    agents: agentsMode,
+  },
+)
 export type TrackersPatch = z.infer<typeof trackersPatch>
 
 const runScript = z.strictObject(

@@ -3,11 +3,14 @@ import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../proto
 // The readiness card's words (protocol.ts FactoryReady), the app's and the TUI's alike: a fact's label and its detail
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
-import { stopsReady } from '../tickets-shared.ts'
+import { isTracker, stopsReady } from '../tickets-shared.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
 import { configName } from './models.ts'
+import { trackerLabel } from './ticket-links.ts'
 
 export function factText(f: FactoryFact): { label: string; text: string } {
+  if (f.id === 'tracker' && isTracker(f.detail))
+    return { label: t('factory.ready.tracker'), text: trackerLabel(f.detail) }
   if (f.id === 'tracker' || f.id === 'factory') return { label: t(`factory.ready.${f.id}`), text: f.detail }
   if (f.id === 'epic')
     return { label: t('factory.ready.notEpic'), text: f.ok ? '' : t('factory.ready.epicFix', { n: Number(f.detail) }) }

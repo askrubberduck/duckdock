@@ -21,7 +21,16 @@ import {
   type SshKey,
   type ToServe,
 } from '../serve/wire.ts'
-import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
+import type {
+  Created,
+  Status,
+  TicketList,
+  TicketParts,
+  TicketView,
+  Tracker,
+  TrackersPatch,
+  TrackersView,
+} from '../tickets.ts'
 import type { LocalAtt } from './clip-files.ts'
 import type { CheckStep } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
@@ -347,7 +356,7 @@ export function createWsClient(
     tickets: {
       config: (): Promise<TrackersView> => rpc({ op: 'trackers.get' }),
       configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: 'trackers.set', patch }),
-      test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: 'trackers.test', tracker }),
+      test: (tracker: Tracker): Promise<{ user: string; parts?: TicketParts }> => rpc({ op: 'trackers.test', tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: 'tickets.list', origin, refresh }),
       view: (key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> =>
         rpc({ op: 'ticket.view', key, origin, refresh, tracker }),

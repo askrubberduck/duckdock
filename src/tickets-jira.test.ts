@@ -13,6 +13,8 @@ const JIRA = { site: S, email: 'me@acme.com', token: JT }
 const BOTH: Trackers = { linear: { apiKey: LIN }, jira: JIRA }
 const ORIGIN = 'https://github.com/acme/web'
 const MAPPED: Trackers = { jira: JIRA, repos: { 'github.com/acme/web': { tracker: 'jira', project: 'api' } } }
+// both, neither by a team or project: a key says nothing of its tracker
+const LOOSE: Trackers = { ...BOTH, repos: { 'github.com/acme/web': [{ tracker: 'linear' }, { tracker: 'jira' }] } }
 const LIN_NODE = {
   identifier: 'ENG-1',
   title: 'Fix login',
@@ -121,7 +123,7 @@ function jira({ url, method, body }: Req): unknown {
   if (p === '/search/jql') {
     const jql = u.searchParams.get('jql')!,
       parent = /^parent = "([^"]+)"/.exec(jql)?.[1],
-      project = /project = "([^"]+)"/.exec(jql)?.[1]
+      project = /project = "([^"]+)"/.exec(jql)?.[1]?.toUpperCase()
     const keys = [...issues.keys()].filter((k) =>
       parent
         ? issues.get(k)!.parent === parent
@@ -221,9 +223,7 @@ function jira({ url, method, body }: Req): unknown {
   }
   return Response.json({ errorMessages: [`the fake has no ${method} ${p}`] }, { status: 400 })
 }
-const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app|api\.github\.com)\//, (r) =>
-  answer ? answer(r) : jira(r),
-)
+const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app)\//, (r) => (answer ? answer(r) : jira(r)))
 beforeEach(seed)
 const tickets = (c: Trackers) => createTickets(() => c)
 const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
@@ -234,12 +234,9 @@ const EDITED =
 describe('a Jira ticket from the list to its links', () => {
   test('list, view, create under parents with links, comment, edit (a stale one refused), move, link', async () => {
     const t = tickets(MAPPED)
-    expect((await t.list()).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([['API-7', 'jira', 'todo']])
-    expect(new URL(calls[0]!.url).searchParams.get('jql')).toBe(
-      'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC',
-    )
+    const listed = (await t.list(ORIGIN)).tickets
+    expect(listed.map((x) => [x.key, x.tracker, x.category])).toEqual([['API-7', 'jira', 'todo']])
     expect(calls[0]!.auth).toBe(`Basic ${btoa(`me@acme.com:${JT}`)}`)
-    await t.list(ORIGIN)
     expect(new URL(calls.at(-1)!.url).searchParams.get('jql')).toBe(
       'assignee = currentUser() AND statusCategory != Done AND project = "api" ORDER BY updated DESC',
     )
@@ -439,7 +436,7 @@ describe('a Jira ticket from the list to its links', () => {
         [500, false],
       ] as const) {
         answer = (r) => (r.url.endsWith('/issueLink') ? new Response(body, { status }) : jira(r))
-        const link = runOp(tickets({ jira: JIRA }), 'link', { key: 'API-7', blockedBy: ['API-6'] })
+        const link = runOp(tickets(MAPPED), 'link', { key: 'API-7', blockedBy: ['API-6'] })
         if (ok) expect(await link).toEqual({})
         else await expect(link).rejects.toThrow('jira: 500')
       }
@@ -447,14 +444,47 @@ describe('a Jira ticket from the list to its links', () => {
   })
 })
 describe('both trackers', () => {
+  // the bug it guards: one account's token sent to the other's site, or a ticket read and written in the wrong Jira
+  test('two Jiras on one repo: each key goes to its own site with its own token; one that both could have goes to neither', async () => {
+    const other = { site: 'https://client.atlassian.net', email: 'me@client.com', token: 'CLIENTTOKEN789' }
+    const repos: Trackers['repos'] = {
+      'github.com/acme/web': [
+        { tracker: 'jira', project: 'API' },
+        { tracker: 'jira-c1', project: 'CL' },
+      ],
+    }
+    const c: Trackers = { jira: JIRA, 'jira-c1': other, repos }
+    const sent: string[] = []
+    const t = createTickets(
+      () => c,
+      async (url, init) => {
+        const auth = (init!.headers as Record<string, string>).Authorization!.slice('Basic '.length)
+        sent.push(`${new URL(url).hostname} ${atob(auth)}`)
+        const key = /issue\/([^?/]+)/.exec(url)?.[1]
+        return Response.json(key ? { key, fields: { summary: key } } : { issues: [] })
+      },
+    )
+    const went = async (run: Promise<unknown>) => (await run, [...new Set(sent.splice(0))].sort())
+    const acme = `acme.atlassian.net me@acme.com:${JT}`,
+      client = 'client.atlassian.net me@client.com:CLIENTTOKEN789'
+    expect(await went(t.list(ORIGIN))).toEqual([acme, client])
+    expect(await went(t.view('API-7', ORIGIN))).toEqual([acme])
+    expect(await went(t.edit('CL-7', { title: 'x' }, ORIGIN))).toEqual([client])
+    expect((await t.view('CL-7', ORIGIN)).ticket.tracker).toBe('jira-c1')
+    sent.length = 0
+    // a project that no repo names, in both: a write picks neither
+    await expect(t.edit('OPS-1', { title: 'x' }, ORIGIN)).rejects.toThrow('more than one mapped tracker')
+    sent.length = 0
+    // named in a repo without a tracker: the one repo that maps its project says whose it is, two that differ do not
+    const far = 'https://github.com/acme/far'
+    expect(await went(t.view('CL-8', far))).toEqual([client])
+    repos['github.com/acme/two'] = { tracker: 'jira', project: 'CL' }
+    await expect(t.view('CL-9', far)).rejects.toThrow('no tracker is chosen')
+    expect(sent).toEqual([])
+  })
   test('lists merge by update time; a listed key keeps its tracker past many views', async () => {
     answer = (r) =>
       r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
-    const t = tickets(BOTH)
-    expect((await t.list()).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([
-      ['ENG-1', 'linear', 'started'],
-      ['API-7', 'jira', 'todo'],
-    ])
     const two = {
       ...BOTH,
       repos: {
@@ -464,7 +494,11 @@ describe('both trackers', () => {
         ],
       },
     }
-    expect((await tickets(two).list(ORIGIN)).tickets.map((x) => x.tracker)).toEqual(['linear', 'jira'])
+    const t = tickets(two)
+    expect((await t.list(ORIGIN)).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([
+      ['ENG-1', 'linear', 'started'],
+      ['API-7', 'jira', 'todo'],
+    ])
     for (let i = 0; i < 600; i++) await t.view('API-7', `https://github.com/acme/r${i}`)
     calls.splice(0)
     await t.view('API-7', undefined, true)
@@ -480,7 +514,7 @@ describe('both trackers', () => {
                   (r.body as { variables?: { id?: string } }).variables?.id === 'ENG-1' ? { id: 'lin-eng-1' } : null,
               },
             }
-    const loose = tickets({ ...BOTH, repos: { 'github.com/acme/web': [{ tracker: 'linear' }, { tracker: 'jira' }] } })
+    const loose = tickets(LOOSE)
     expect((await loose.list(ORIGIN, '', true)).tickets.map((x) => [x.key, x.tracker])).toEqual([['API-7', 'jira']])
     expect((await loose.view('API-7', ORIGIN)).ticket.tracker).toBe('jira')
     calls.splice(0)
@@ -498,7 +532,10 @@ describe('both trackers', () => {
       r.url.includes('linear')
         ? { data: { issue: { ...LIN_NODE, identifier: 'ENG-7', description: '', comments: { nodes: [] } } } }
         : jira(r)
-    const t = tickets({ ...BOTH, repos: { 'github.com/acme/api': { tracker: 'jira' } } })
+    const t = tickets({
+      ...BOTH,
+      repos: { 'github.com/acme/api': { tracker: 'jira' }, 'github.com/acme/web': { tracker: 'linear', team: 'ENG' } },
+    })
     expect((await t.view('ENG-7')).ticket.tracker).toBe('linear')
     expect((await t.view('ENG-7', 'git@github.com:acme/api.git')).ticket.tracker).toBe('jira')
     expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
@@ -512,8 +549,8 @@ describe('both trackers', () => {
       if (r.url.includes('linear')) return Response.json({ errors: [{ message: `bad key ${LIN}` }] }, { status: 401 })
       throw new Error(`fetch failed: Basic ${btoa(`me@acme.com:${JT}`)} ${JT}`)
     }
-    const t = tickets(BOTH)
-    const r = await t.list()
+    const t = tickets(LOOSE)
+    const r = await t.list(ORIGIN)
     expect(r.tickets).toEqual([])
     expect(r.error).toContain('linear: 401 bad key')
     expect(r.error).toContain('jira: fetch failed')
@@ -522,7 +559,7 @@ describe('both trackers', () => {
     answer = () => {
       throw new Error(`refused ${JT}`)
     }
-    const e = await tickets({ jira: JIRA })
+    const e = await tickets(MAPPED)
       .comment('API-7', 'x')
       .catch((x: Error) => x.message)
     expect(e).toContain('jira: refused')
@@ -568,7 +605,7 @@ describe('both trackers', () => {
       },
     )
     const reads = Array.from({ length: 5 }, (_, i) => full.view(`API-${i}`, undefined, true, 'jira').catch(() => {}))
-    const say = () => full.comment('API-1', 'hi', undefined, undefined, 'jira')
+    const say = () => full.comment('API-1', 'hi', undefined, undefined, undefined, 'jira')
     const { writeMs } = trackerPace
     trackerPace.writeMs = 5
     await expect(say()).rejects.toThrow('jira: too many requests wait')
@@ -584,7 +621,7 @@ describe('both trackers', () => {
       r.url.includes('linear')
         ? { data: { viewer: { assignedIssues: { nodes: [{ ...LIN_NODE, identifier: 7 }] } } } }
         : { issues: [{ fields: {} }] }
-    const r = await tickets(BOTH).list()
+    const r = await tickets(LOOSE).list(ORIGIN)
     expect(r.error).toContain('linear: response.data.viewer.assignedIssues.nodes[0].identifier must be a string')
     expect(r.error).toContain('jira: response.issues[0].key must be a string')
     answer = () => ({
@@ -594,9 +631,8 @@ describe('both trackers', () => {
         },
       },
     })
-    expect((await tickets({ linear: { apiKey: LIN } }).list()).tickets).toMatchObject([
-      { key: 'ENG-1', state: '', category: 'todo' },
-    ])
+    const own: Trackers = { linear: { apiKey: LIN }, repos: { 'github.com/acme/web': { tracker: 'linear' } } }
+    expect((await tickets(own).list(ORIGIN)).tickets).toMatchObject([{ key: 'ENG-1', state: '', category: 'todo' }])
   })
   test('a repo mapped to a tracker not set up says so; a Jira project saved by its origin key scopes the JQL', async () => {
     const r = await tickets({ linear: { apiKey: LIN }, repos: { 'github.com/acme/api': { tracker: 'jira' } } }).list(
@@ -645,53 +681,36 @@ describe('both trackers', () => {
     await tickets(at('linear', 'all')).list('github.com/acme/api')
     expect([calls[3]!.body.query.includes('assignedIssues'), calls[3]!.body.variables.filter]).toEqual([false, base])
   })
-  test('create with both and no mapping goes to the one that has the parent; Linear down or a DNS "not found" is no absence', async () => {
+  test('create with both mapped goes to the one that has the parent; Linear down or a DNS "not found" is no absence', async () => {
     const opsJira = (r: Req) =>
       r.url.includes('createmeta') ? { issueTypes: [{ id: '13', name: 'Subtask', hierarchyLevel: -1 }] } : jira(r)
     put('OPS-1', 'Ops ticket')
     answer = (r) => (r.url.includes('linear') ? { data: { issue: null } } : opsJira(r))
-    const r = await tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])
+    const r = await tickets(LOOSE).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }], ORIGIN)
     expect(keys(r.created)).toEqual(['OPS-11'])
     expect(writes().find((x) => x.body?.fields)!.body.fields).toMatchObject({
       project: { key: 'OPS' },
       issuetype: { id: '13' },
       parent: { key: 'OPS-1' },
     })
-    await expect(tickets(BOTH).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow('which tracker?')
     for (const down of ['503 upstream', 'Host not found']) {
       calls.splice(0)
       answer = (r) => {
         if (r.url.includes('linear')) throw new Error(down)
         return opsJira(r)
       }
-      await expect(tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])).rejects.toThrow(
-        `linear: ${down}`,
-      )
+      await expect(
+        tickets(LOOSE).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }], ORIGIN),
+      ).rejects.toThrow(`linear: ${down}`)
       expect(calls.some((x) => x.url.includes('atlassian'))).toBe(false)
     }
     answer = (r) =>
       r.url.includes('linear')
         ? { errors: [{ message: 'Entity not found: Issue', extensions: { type: 'invalid input' } }] }
         : opsJira(r)
-    expect(keys((await tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])).created)).toEqual([
-      'OPS-12',
-    ])
-    calls.splice(0)
-    answer = (r) =>
-      r.url.includes('github')
-        ? Response.json({}, { status: 404 })
-        : r.url.includes('linear')
-          ? { data: { issue: null } }
-          : jira(r)
-    const maps = {
-      ...BOTH,
-      github: { site: 'https://github.com', token: 'gh' },
-      repos: { 'github.com/acme/web': [{ tracker: 'linear' as const }, { tracker: 'jira' as const }] },
-    }
-    await tickets(maps)
-      .create([{ ref: 'a', title: 'A', body: '', parent: 'GH-1' }], ORIGIN)
-      .catch(() => {})
-    expect(calls.some((c) => new URL(c.url).hostname === 'api.github.com')).toBe(false)
+    expect(
+      keys((await tickets(LOOSE).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }], ORIGIN)).created),
+    ).toEqual(['OPS-12'])
   })
 })
 test('ADF to markdown: each node type; adfOf round trips', () => {

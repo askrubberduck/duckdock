@@ -271,18 +271,15 @@ test('sync, a login on a host: that host serves its chats alone; another asks wh
   // a new ticket under a Linear parent needs no GitHub login
   const both = { linear: { apiKey: 'k' }, github: { site: 'https://github.com', host: 'box' } }
   const web = { origin: 'https://github.com/acme/web' }
-  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'ENG-1' }] }, 'create')).toEqual(
-    [],
-  )
-  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'GH-1' }] }, 'create')).toEqual([
-    'box',
-  ])
   const mapped = {
     ...both,
     repos: {
       'github.com/acme/web': [{ tracker: 'linear' as const, team: 'ENG' }, { tracker: 'github' as const }],
     },
   }
+  const under = (parent: string) => ({ ...web, items: [{ ref: 'a', title: 'a', body: '', parent }] })
+  expect(loginsFor(mapped, under('ENG-1'), 'create')).toEqual([])
+  expect(loginsFor(mapped, under('GH-1'), 'create')).toEqual(['box'])
   expect(loginsFor(mapped, { ...web, key: 'ENG-1' }, 'get')).toEqual([])
   expect(loginsFor(mapped, { ...web, key: 'OPS-5' }, 'get')).toEqual([])
   const jira = { site: 'https://acme.atlassian.net', email: 'me@acme.com', token: 't' }

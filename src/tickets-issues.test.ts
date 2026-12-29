@@ -11,6 +11,10 @@ const T = 'tok_SECRETSECRET123'
 const ON: Trackers = {
   github: { site: 'https://github.com', token: T },
   gitlab: { site: 'https://git.acme.dev', token: T },
+  repos: {
+    'github.com/acme/web': { tracker: 'github', scope: 'free' },
+    'git.acme.dev/acme/apps/web': { tracker: 'gitlab', scope: 'free' },
+  },
 }
 const GH = 'git@github.com:Acme/Web.git',
   GL = 'https://git.acme.dev/acme/apps/web.git'
@@ -99,7 +103,9 @@ test.each([
     expect(issues[0]).toMatchObject({ state: 'closed', labels: ['bug'], ...(github && { reason: 'completed' }) })
     // The factory's call on a key that is no issue: nothing to do. On a project of another server: refused.
     expect(await t.move(`${x}-9`, 'done', origin).catch((e: { absent?: boolean }) => e.absent)).toBe(true)
-    expect(await why(t.view(`${x}-1`, 'https://example.com/a/b'))).toContain('not on')
+    expect(await why(t.view(`${x}-1`, 'https://example.com/a/b', false, github ? 'github' : 'gitlab'))).toContain(
+      'not on',
+    )
   },
 )
 

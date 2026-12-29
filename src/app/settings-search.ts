@@ -63,7 +63,7 @@ export const TERMS: Record<PageK, () => string[]> = {
   trackers: () => [
     'linear jira atlassian github gitlab ticket issue token api key',
     'agents mcp relay sync repo repository project team filter add',
-    t('trackers.test'),
+    t('trackers.access'),
     t('trackers.agents'),
     t('trackers.repos'),
   ],

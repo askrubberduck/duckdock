@@ -40,6 +40,7 @@ export const linear = {
   issues: obj({ issues: nodes(linearNode) }),
   assigned: obj({ viewer: obj({ assignedIssues: nodes(linearNode) }) }),
   teams: obj({ teams: nodes(obj({ id: s })) }),
+  parts: obj({ teams: nodes(obj({ key: s, name: s })) }),
   team: issue({ id: s, team: obj({ id: s }) }),
   states: issue({ id: s, team: obj({ states: nodes(obj({ id: s, name: s, type: s, position: n })) }) }),
   labels: obj({
@@ -108,6 +109,7 @@ export const jira = {
   // Jira answers some writes with nothing (or null): what they answer is not read.
   unread: z.unknown().optional(),
   myself: obj({ displayName: s }),
+  projects: obj({ values: list(obj({ key: s, name: s })), isLast: b.nullish() }),
   id: obj({ id: s.nullish() }),
   key: obj({ key: s }),
   search: obj({ issues: list(jiraIssue) }),

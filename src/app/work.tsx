@@ -10,7 +10,7 @@ import { forgeName } from '../client/prs.ts'
 import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
 import { loadPrs, loadTickets, state, waits, wsLabel } from '../client/store.ts'
-import { setTicketRepos } from '../client/ticket-links.ts'
+import { setTrackers } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import {
   cardHost,
@@ -79,7 +79,7 @@ export function Work({
   const phone = usePhone()
   const [col, setCol] = useState<Column>('needs')
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => (setTicketRepos(v.repos), v.repos)), [])
+  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => (setTrackers(v), v.repos)), [])
   // a host that fails usage.byBranch adds none: its items show no $
   const [usage] = useLoad(
     () => Promise.all(up.map((h) => client.call(h, 'usage.byBranch', {}).catch(() => []))).then((x) => x.flat()),

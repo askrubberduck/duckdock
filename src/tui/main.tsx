@@ -26,7 +26,7 @@ import {
 import { scope } from '../client/scope.ts'
 import { openState } from '../client/state.ts'
 import { changed, connect, flushSeen } from '../client/store.ts'
-import { setTicketRepos } from '../client/ticket-links.ts'
+import { setTrackers } from '../client/ticket-links.ts'
 import { type Client } from '../client/types.ts'
 import { procStats } from '../hostd/proc.ts'
 import { t, setLang, tn } from '../i18n/index.ts'
@@ -79,7 +79,7 @@ if (process.env.DUCKDOCK_MOCK) {
     undefined,
     (host, p) => client.call(host, 'issues.api', p),
   )
-  const repos = () => setTicketRepos(readTrackers().repos ?? {}) // the keys that link (client/ticket-links.ts)
+  const repos = () => setTrackers(readTrackers()) // the keys that link (client/ticket-links.ts)
   repos()
   watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json

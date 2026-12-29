@@ -32,8 +32,9 @@ servers. It talks to hostd over `hostd.sock` with a token. The token is valid wh
 The feed and artifacts add their own tools while they are on. Start is in Settings › Subchats. With Ask, each message
 waits until you deliver it.
 
-The ticket tools appear after you set up trackers (app: Settings › Trackers, mode Relay or Sync). The default key is the
-ticket that is attached to the workspace.
+The ticket tools appear after you set up trackers (app: Settings › Trackers, mode Relay or Sync). Choose a tracker for
+each repository there. Without one, a search finds no tickets. The default key is the ticket that is attached to the
+workspace.
 
 - **Relay** asks through your connected client. Without a hub, the tokens never leave the client.
 - **Relay with a hub** (`duckdock host hub <alias>`): the hub gets the tokens too. It relays to the other hosts while

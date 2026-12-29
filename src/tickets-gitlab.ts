@@ -13,14 +13,13 @@ import {
 } from './tickets-issues.ts'
 // GitLab Issues' side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API v4: gitlab.com or your own server.
 import type { Kind, Rel, Req, TrackerPort } from './tickets-port.ts'
-import type { Ticket, Trackers } from './tickets-shared.ts'
+import type { Ticket } from './tickets-shared.ts'
 
 // Its web_url is <site>/<group>/<project>/-/issues/12 (or /-/work_items/12).
 const pathOf = (i: GitlabIssue) => decodeURIComponent(new URL(i.web_url).pathname.split('/-/')[0]!.slice(1))
 
-export function gitlabTracker(c: Trackers, req: Req, origin: string | undefined): TrackerPort {
-  const { site } = c.gitlab!,
-    keys = issueKeys('gitlab', site, repoOn(site, origin))
+export function gitlabTracker({ site }: { site: string }, req: Req, origin: string | undefined): TrackerPort {
+  const keys = issueKeys('gitlab', site, repoOn(site, origin))
   // manual: as tickets-github.ts, a moved project's 301 is a refusal
   const gl = <S extends z.ZodType>(schema: S, path: string, method = 'GET', body?: object) =>
     req(`${site}/api/v4${path}`, schema, { method, redirect: 'manual', ...(body && { body: JSON.stringify(body) }) })
@@ -65,7 +64,6 @@ export function gitlabTracker(c: Trackers, req: Req, origin: string | undefined)
   return {
     name: 'gitlab',
     tenant: site,
-    auth: (_, s) => `Bearer ${s.GITLAB}`,
     absent: (status) => status === 404 || status === 410,
     // No scope: mine; its filter has no "or", so mine and unassigned are picked here.
     async list(m) {

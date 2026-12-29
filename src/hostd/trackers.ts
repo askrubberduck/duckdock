@@ -28,7 +28,7 @@ import {
 } from '../protocol.ts'
 import { runOp } from '../tickets-acts.ts'
 import { hasTracker, loginHost, loginsFor } from '../tickets-config.ts'
-import { sessionTicket, sessionTracker, TRACKERS } from '../tickets-shared.ts'
+import { configured, sessionTicket, sessionTracker } from '../tickets-shared.ts'
 import { createTickets, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
 import type { TodoNotes } from './db.ts'
@@ -117,9 +117,9 @@ export function createTrackers<S>(o: {
     return (
       offering.size > 0
       || (!!c
-        && TRACKERS.some((x) => {
+        && configured(c).some((x) => {
           const host = loginHost(c, x)
-          return c[x] && (host === undefined || o.login?.(host))
+          return host === undefined || o.login?.(host)
         }))
     )
   }

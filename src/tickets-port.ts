@@ -6,18 +6,19 @@ import { trackerError, type TrackerError } from './external-tracker-schema.ts'
 import { redact } from './hostd/redact.ts'
 import { ISSUE_METHODS, type Params, type Result, type TicketDraft } from './protocol.ts'
 import { parse } from './settings-schema.ts'
-import { trackerSecrets } from './tickets-config.ts'
+import { accessOf, authOf, loginHost, trackerSecrets } from './tickets-config.ts'
 import { apiPath } from './tickets-issues.ts'
 import {
   isIssueTracker,
-  TRACKERS,
   type Created,
   type IssueTracker,
   type RepoMap,
   type Status,
   type Ticket,
+  type TicketParts,
   type TicketView,
   type Tracker,
+  type TrackerKind,
   type Trackers,
 } from './tickets-shared.ts'
 
@@ -35,12 +36,11 @@ export type Req = <S extends z.ZodType>(
 // tenant: comment ids' prefix, "linear" or the Jira site. statuses: where key can go, issue the id setStatus takes.
 // want: the status type move('started' | 'done') picks; lacks: the refusal when there is none. relations: key's, id
 // the one relate takes for it; issueId: another key's. create: the items in order onto ids and created, before the
-// relations. found: the tracker has key. user: who the credentials are. auth: the Authorization header (s: c's secrets,
-// as req redacts them). limited: a rate limit the port says in its own way than a 429, the seconds to wait. absent: a refusal (its status, e: its error fields) is the tracker's own not-found.
+// relations. found: the tracker has key. user: who the credentials are. parts: the teams or projects that a repo's map can name.
+// limited: a rate limit the port says in its own way than a 429, the seconds to wait. absent: a refusal (its status, e: its error fields) is the tracker's own not-found.
 export interface TrackerPort {
-  readonly name: Tracker
+  readonly name: TrackerKind
   readonly tenant: string
-  auth(c: Trackers, s: ReturnType<typeof trackerSecrets>): string
   absent(status: number, e: TrackerError): boolean
   limited?(status: number, h: Headers): string | undefined
   list(m?: RepoMap): Promise<Ticket[]>
@@ -66,6 +66,7 @@ export interface TrackerPort {
   ): Promise<void>
   found(key: string): Promise<boolean>
   user(): Promise<string>
+  parts?(): Promise<TicketParts | undefined>
 }
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -134,7 +135,7 @@ const issueMethod = (m = 'GET') => {
 }
 
 export function trackerRequests(f: Fetch, login?: Login) {
-  const paces = Object.fromEntries(TRACKERS.map((x) => [x, pace()])) as Record<Tracker, ReturnType<typeof pace>>
+  const paces = new Map<Tracker, ReturnType<typeof pace>>()
 
   const through = async (host: string, tracker: IssueTracker, site: string, url: string, init: RequestInit) => {
     if (!login) throw new Error(`no way to its login on ${host || 'this host'} from here`)
@@ -152,6 +153,7 @@ export function trackerRequests(f: Fetch, login?: Login) {
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
   async function req<S extends z.ZodType>(
     c: Trackers,
+    x: Tracker,
     p: TrackerPort,
     url: string,
     schema: S,
@@ -159,20 +161,20 @@ export function trackerRequests(f: Fetch, login?: Login) {
     read = (init.method ?? 'GET') === 'GET',
   ): Promise<z.output<S>> {
     const secrets = trackerSecrets(c),
-      own = paces[p.name],
+      own = paces.get(x) ?? paces.set(x, pace()).get(x)!,
       by = Date.now() + (read ? trackerPace.readMs : trackerPace.writeMs)
     let held = false // the last answer was a rate limit
     // A read that a 429 refused goes again after the pause; a write's refusal is its caller's.
     const send = async (left: number): Promise<Response> => {
       await own.clear(by)
-      const x = p.name,
-        at = isIssueTracker(x) ? c[x] : undefined
-      const r = await (isIssueTracker(x) && at?.host !== undefined
-        ? through(at.host, x, at.site, url, init)
+      const kind = p.name,
+        host = loginHost(c, x)
+      const r = await (isIssueTracker(kind) && host !== undefined
+        ? through(host, kind, accessOf(c, x)!.site!, url, init)
         : f(url, {
             ...init,
             headers: {
-              Authorization: p.auth(c, secrets),
+              Authorization: authOf(c, x),
               Accept: 'application/json',
               'Content-Type': 'application/json',
             },

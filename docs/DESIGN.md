@@ -1006,9 +1006,12 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   cores, 5 free".
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
   own page. Labs has the Factory and the Bots.
-- Trackers: a list of the trackers that are set. A closed row shows the name and the state. The form opens under the
-  row. Add opens a tracker that is not set. With none set, the page shows Add and one hint. Agents stay one row with a
-  `Seg`. Repositories are a second list. A repository may list several trackers.
+- Trackers: a list of the trackers that are set, several of one kind too. A closed row shows the name, the kind with its
+  site, and the state. The page checks each tracker as it opens and after a save. The form opens under the row, and its
+  first field is the name. Add is a menu of the kinds. With none set, the page shows Add and one hint.
+- Repositories are the second list. A row shows the repository's trackers, or "Not chosen": it then lists no tickets.
+  The open row has a `.bind` line for each tracker: its team or project, whose tickets, remove. A menu adds one of the
+  trackers that are set. A change saves at once. Agents come last: one `Seg`.
 
 ### 7.13 Usage report
 

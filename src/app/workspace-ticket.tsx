@@ -2,6 +2,7 @@
 import { useState } from 'react'
 
 import { msg, wsLabel } from '../client/store.ts'
+import { trackerLabel } from '../client/ticket-links.ts'
 import { linkOf, matchTickets, resolveTicket, ticketChoices } from '../client/workspace-ticket.ts'
 import { t } from '../i18n/index.ts'
 import type { Ticket } from '../tickets-shared.ts'
@@ -112,7 +113,7 @@ export function WorkspaceTicketDialog({
                   onClick={() => void submit(x)}
                 >
                   {choices?.suggested === x ? t('ticket.suggested') + ' · ' : ''}
-                  {x.key} · {x.title} · {x.tracker}
+                  {x.key} · {x.title} · {trackerLabel(x.tracker)}
                 </button>
               ))}
             </div>

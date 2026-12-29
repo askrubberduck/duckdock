@@ -10,7 +10,15 @@ import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
 import { BROWSER_IDS } from '../protocol/screen.ts'
 import { steersOn } from '../protocol/turn.ts'
-import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
+import {
+  dockSettings,
+  type DockSettings,
+  isObj,
+  parse,
+  repoEntry,
+  trackersFile,
+  type Trackers,
+} from '../settings-schema.ts'
 import type { BoardMarks, MarksStore } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
 import { LABS, sharedLabs, type Lab } from './labs.ts'
@@ -253,14 +261,13 @@ export const lastFile = (): LastStore => ({
 export const TRACKERS = join(dirname(PREFS), 'trackers.json')
 const logged = new Set<string>()
 const once = (log: (s: string) => void, s: string) => !logged.has(s) && (logged.add(s), log(s))
-const repoMap = trackersFile.shape.repos.unwrap().valueType
 export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) => void = () => {}): Trackers {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     const dropped: string[] = []
     const repos = isObj(raw) && isObj(raw.repos) ? raw.repos : {}
     for (const [k, v] of Object.entries(repos))
-      if (!repoMap.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
+      if (!repoEntry.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
     const c = parse(trackersFile, raw, file, dropped)
     if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c

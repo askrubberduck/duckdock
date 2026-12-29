@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
 import { peekPrs, peekTickets } from '../client/scope.ts'
 import { loadPrs, loadTickets, msg, wsLabel, type WsParams } from '../client/store.ts'
+import { trackerLabel } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import { sameTicket } from '../protocol.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
@@ -65,7 +66,7 @@ export function useSources(client: WsClient, host: string, p: Project, ticket?: 
   ].map((x) => ({
     id: x.key,
     label: `${x.key} ${x.title}`,
-    hint: `${x.state} · ${x.tracker}`,
+    hint: `${x.state} · ${trackerLabel(x.tracker)}`,
     x,
     badge: inWs(ticketWs(x)),
   }))
@@ -105,7 +106,15 @@ export function SourceList({ s, pick }: { s: Sources; pick: (x: SourcePick) => v
         q={q}
         setQ={setQ}
         placeholder={t('modal.filterTickets')}
-        empty={tl?.unset ? t('modal.noTrackers') : tl ? t('modal.noTickets') : t('common.loading')}
+        empty={
+          tl?.unset
+            ? t('modal.noTrackers')
+            : tl?.unmapped
+              ? t('modal.unmapped')
+              : tl
+                ? t('modal.noTickets')
+                : t('common.loading')
+        }
         onPick={({ x }) => pick({ k: 'ticket', x, w: ticketWs(x) })}
       />
     </>

@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import { jira as JIRA, type Adf, type JiraIssue, type JiraLinks, type JiraType } from './external-tracker-schema.ts'
 // Jira Cloud's side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API v3.
 import type { Kind, Rel, Req, TrackerPort } from './tickets-port.ts'
-import type { Category, Ticket, Trackers } from './tickets-shared.ts'
+import type { Category, Ticket } from './tickets-shared.ts'
 
 const JIRA_CAT: Record<string, Category> = { new: 'todo', indeterminate: 'started', done: 'done' }
 
@@ -121,17 +121,13 @@ const jiraRels = (i: JiraLinks, site: string): Rel[] =>
 
 // Comment bodies are ADF (a paragraph per blank-line block); move takes a transition whose target status is in that
 // category.
-export function jiraTracker(c: Trackers, req: Req): TrackerPort {
-  const jira = <S extends z.ZodType>(schema: S, path: string, init?: RequestInit) =>
-    req(`${c.jira!.site}${path}`, schema, init)
+export function jiraTracker({ site }: { site: string }, req: Req): TrackerPort {
+  const jira = <S extends z.ZodType>(schema: S, path: string, init?: RequestInit) => req(`${site}${path}`, schema, init)
   const issue = (key: string) => `/rest/api/3/issue/${encodeURIComponent(key)}`
 
   return {
     name: 'jira',
-    get tenant() {
-      return c.jira!.site
-    },
-    auth: (_, s) => `Basic ${s.JIRA_BASIC}`,
+    tenant: site,
     absent: (status) => status === 404,
     async list(m) {
       const who =
@@ -147,7 +143,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
         JIRA.search,
         `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: 'summary,status,assignee,updated,created', maxResults: '100' })}`,
       )
-      return j.issues.map((i) => jiraTicket(i, c.jira!.site))
+      return j.issues.map((i) => jiraTicket(i, site))
     },
 
     async view(key) {
@@ -166,7 +162,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
         body: adfToMd(x.body),
         createdAt: x.created ?? '',
       }))
-      const children = (kids.issues ?? []).map((x) => jiraTicket(x, c.jira!.site))
+      const children = (kids.issues ?? []).map((x) => jiraTicket(x, site))
       const f = i.fields,
         labels = f?.labels ?? []
       const meta = {
@@ -176,7 +172,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
         ...(f?.created && { createdAt: f.created }),
       }
       return {
-        ticket: jiraTicket(i, c.jira!.site),
+        ticket: jiraTicket(i, site),
         body: adfToMd(f?.description),
         comments,
         ...meta,
@@ -185,7 +181,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
           ...(i.fields.parent.fields?.summary && { parentTitle: i.fields.parent.fields.summary }),
         }),
         ...(children.length && { children }),
-        rels: jiraRels(i, c.jira!.site),
+        rels: jiraRels(i, site),
       }
     },
 
@@ -257,7 +253,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
 
     relations: async (key) => ({
       id: key,
-      rels: jiraRels(await jira(JIRA.links, `${issue(key)}?fields=issuelinks`), c.jira!.site),
+      rels: jiraRels(await jira(JIRA.links, `${issue(key)}?fields=issuelinks`), site),
     }),
     issueId: async (key) => key,
     // Keys. Blocks: the inwardIssue blocks the outwardIssue (which then shows "is blocked by"). The most-cited reading
@@ -320,11 +316,17 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
           }),
         })
         ids.set(x.ref, r.key)
-        created.push({ ref: x.ref, key: r.key, url: `${c.jira!.site}/browse/${r.key}` })
+        created.push({ ref: x.ref, key: r.key, url: `${site}/browse/${r.key}` })
       }
     },
     found: (key) => jira(JIRA.unread, `${issue(key)}?fields=issuetype`).then(() => true),
 
     user: async () => (await jira(JIRA.myself, '/rest/api/3/myself')).displayName,
+    // ponytail: the 100 projects changed last; a repo's map takes any other key as typed
+    // more than a page: none, and the human types the key; a cut list would hide the project they look for
+    parts: async () => {
+      const r = await jira(JIRA.projects, '/rest/api/3/project/search?maxResults=100&orderBy=-lastIssueUpdatedDate')
+      return r.isLast === false ? undefined : r.values
+    },
   }
 }

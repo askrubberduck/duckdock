@@ -3,7 +3,7 @@ import type { HostSettings } from '../settings-schema.ts'
 import type { Created, TicketList, TicketView, Tracker } from '../tickets-shared.ts'
 import { planOf } from './session.ts'
 
-// Each tracker's key or token on a host, as secrets (sync mode).
+// A tracker's key or token on a host, as a secret (sync mode): a bare kind's; an id's own is tickets-config.ts trackerSecret.
 export const TRACKER_SECRETS = {
   linear: 'DUCKDOCK_LINEAR_KEY',
   jira: 'DUCKDOCK_JIRA_TOKEN',
