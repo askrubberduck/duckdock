@@ -33,10 +33,18 @@ const wrapped = (id: string, s: string, pre = '', more: Partial<Item> = {}): Ite
 
 // /run: enter picks a host, space turns the sandbox on or off from any row. Its text and what the choice means under it.
 export function boxItems(
-  { source, all, now, busy, pick }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'>,
+  {
+    source,
+    all,
+    now,
+    net,
+    busy,
+    pick,
+  }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'> & Partial<Pick<Box, 'net'>>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const { pool, hosts, sandbox } = boxOptions({ source, others: all.filter((h) => h.name !== source), now, pick })
+  const others = all.filter((h) => h.name !== source)
+  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, net })
   const flip = () => !sandbox.off && set(sandbox.pick)
   const going = (h: string) => busy && !busy.pool && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
   const head = t('box.m.head', { source })

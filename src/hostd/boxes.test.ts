@@ -8,6 +8,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import { duplexPair } from 'node:stream'
+import { connect as secure } from 'node:tls'
 
 import { asMachineId } from '../ids.ts'
 import { isPublic } from '../public-ip.ts'
@@ -16,7 +18,7 @@ import { type BoxAt, boxPort } from './box-ask.ts'
 import { boxDocker } from './box-docker.ts'
 import { take } from './box-files.ts'
 import { createBoxHost, OWN, type Owner } from './box-host.ts'
-import { buildNet } from './box-net.ts'
+import { buildNet, serveNet } from './box-net.ts'
 import { createBoxServe } from './box-serve.ts'
 import { cleanup, temp, until } from './hostd-harness.ts'
 import { createMux } from './mux.ts'
@@ -117,6 +119,36 @@ test('a build goes out from its own host to the package registries alone', async
   } finally {
     far.kill()
   }
+})
+
+// The break: code in a sandbox sends the project to another site behind an address that is open.
+test('a site that is open is reached under its own TLS name alone', async () => {
+  const hello = async (servername: string) => {
+    const [socket, b] = duplexPair()
+    secure({ socket, servername }).on('error', () => {})
+    return (await once(b, 'data'))[0] as Buffer
+  }
+  const [source, box] = endPair(),
+    shut: string[] = [],
+    npm = 'registry.npmjs.org'
+  void box.write(Buffer.from('ok\n'))
+  await serveNet(source, () => ({ sites: new Set([npm]), shut: (x) => shut.push(x) }))
+  const mux = createMux(box, false, () => {})
+  // The word on the connection, then the kind of the first TLS record that comes back.
+  const ask = async (host: string, port = 443, first: Uint8Array = Buffer.from('GET / HTTP/1.0\r\n\r\n'), got = '') => {
+    const s = mux.open()
+    void s.write(Buffer.concat([Buffer.from([port >> 8, port & 255, host.length]), Buffer.from(host), first]))
+    const read = async () => {
+      for await (const b of taker(s.read).take(2)) got += Buffer.from(b).toString('hex')
+    }
+    await read().catch(() => {}) // cut
+    return got
+  }
+  expect(await ask(npm, 443, await hello(npm))).toBe('0016')
+  expect((await ask(npm, 443, await hello('github.com'))) + (await ask(npm))).toBe('0000')
+  expect((await ask('github.com')) + (await ask('1.1.1.1')) + (await ask(npm, 80))).toBe('010101')
+  expect(shut).toEqual(['github.com', '1.1.1.1', `${npm}:80`])
+  mux.kill()
 })
 
 test.skipIf(!ready).each([

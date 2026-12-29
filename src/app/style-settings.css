@@ -315,3 +315,11 @@ fieldset.p-remote {
   margin: 0;
   min-width: 0;
 }
+/* the sites that sandboxes may reach, and the ones shut to a command (box-net.tsx) */
+.box-sites {
+  display: grid;
+  gap: var(--sp-2);
+}
+.box-sites code {
+  overflow-wrap: anywhere;
+}

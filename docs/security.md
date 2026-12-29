@@ -24,7 +24,7 @@ separate OS user or a sandbox limits that.
 | Agent → hostd                        | hostd finds the processes that it started and gives them the agent's methods only.                    | A process that detaches from hostd looks like you.                                             |
 | A project's own settings file → host | Its scripts and env apply only after you approve the content or trust the project.                    | What you approve runs as you.                                                                  |
 | Chat → chat                          | A chat reads the work of its own project's chats only. Text from another chat arrives marked as data. | A chat sees the titles of the host's live chats. An agent can still follow text that it reads. |
-| Sandbox → host                       | A container with no mount, no capability and no address of the host.                                  | The internet, while you leave it on.                                                           |
+| Sandbox → host                       | A container with no mount, no capability and no address of the host.                                  | The package registries and the sites that you open.                                            |
 | Source host → executor host          | The executor's human lets the host in. A source can only ask for what hostd's list has.               | See [Commands in containers](#commands-in-containers).                                         |
 | Paired device → panel                | A token for each device, stored as a hash.                                                            | See [remote.md](remote.md).                                                                    |
 | Relay service → machine              | The service gets no token and no chat. The machine itself checks each device.                         | The service sees addresses and the traffic volume, and can refuse to connect.                  |
@@ -194,6 +194,15 @@ A sandbox, for code that you do not trust:
   VM of its own.
 - The source connects it to public addresses only. Private, link-local, metadata and tailnet ranges are closed, and so
   are the source's own addresses and its IPv6 network. The source decides this, not the executor.
+- By default a sandbox reaches package registries only (`PACKAGES` in `src/protocol/box.ts`). The project's
+  settings can add sites, give all the internet, or turn it off. Only your own settings do this: a file of the repository
+  cannot, and the agent has no method for it.
+- The source checks each connection. A name that is not open does not resolve, and an address without a name is refused.
+  On port 443 the name in the TLS must be the open one. A registry's connection that hides its name is cut. Port 80 works
+  for the Debian and Ubuntu archives and for your own sites. No other port works.
+- With **None**, the packages go into the project's image from the default branch, before the chat's files. The commands
+  have no internet, and no setup runs in the chat's own container.
+- A task of several repositories reaches only what its folder's project and each of them open.
 - Each sandbox has a network of its own with the relay. It reaches no other container.
 - It gets no `.env` file.
 
@@ -283,7 +292,14 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 **Known limits:**
 
 - The agent stays on the host, with your files and logins.
-- While the internet is on, the code in a sandbox can send the repository's content out.
+- With all the internet, the code in a sandbox can send the repository's content out.
+- **Packages only** stops an accident, not code that leaks data on purpose. For secret code, use **None**. These ways stay
+  open:
+  - Many registries share a CDN with other sites. The `Host` header inside the TLS can lead to another site there.
+    duckdock does not open the TLS.
+  - Code with a login of its own can publish a package with the content.
+  - The Go proxy gets the names of modules, and a name can carry data.
+  - A site that you open can receive data too.
 - A file with a secret's name that the repository already has goes in.
 - The chats of one workspace with the same choice share one container. Each run of an automation has its own, and
   duckdock deletes it after the run.

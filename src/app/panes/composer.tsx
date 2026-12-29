@@ -24,6 +24,7 @@ import {
   type HelperId,
   type PermissionMode,
   type Project,
+  type ProjectId,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -80,6 +81,7 @@ export type ComposerPaneModel = {
   newPlan: boolean
   draftFor: string | undefined
   at: { host: HostState; project: Project } | undefined // the new chat's host and project
+  projects: ProjectId[] // whose code the new chat has
   handoff: Handoff | undefined // the plan handed off to this new chat
   composer: Pick<
     Parameters<typeof DraftComposer>[0],
@@ -237,6 +239,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
             source={at.host.name}
             pick={m.box}
             set={a.setBox}
+            projects={m.projects}
           />
         </>
       }

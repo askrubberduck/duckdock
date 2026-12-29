@@ -4,7 +4,7 @@
 import { afterAnswer } from '../lines.ts'
 import { HostError, type PoolRoom } from '../protocol.ts'
 import type { BoxExec } from './box-engine.ts'
-import { NET_BASE, serveNet } from './box-net.ts'
+import { NET_BASE, type Reach, serveNet } from './box-net.ts'
 import type { Answers, Ask, Op } from './box-serve.ts'
 import { pullImage } from './image-pull.ts'
 import { turns } from './in-turn.ts'
@@ -14,6 +14,7 @@ import { within } from './proc.ts'
 import type { End } from './splice.ts'
 
 const OUT_MS = 10 * 60_000
+const SHUT_MAX = 20
 
 // The ask is on its way; signal cuts the stream. off: it does no more.
 function begin<O extends Op>(s: End, a: Ask<O>, signal?: AbortSignal) {
@@ -52,6 +53,7 @@ export const boxThere = (s: End) => ask(s, { op: 'state', ping: true }, { ms: li
 export type BoxAt = {
   dir: string
   sandbox: boolean
+  shut(): string[] // what was asked for since the last call, and is not open to it
   create(image: string, work?: string): Promise<void> // work: the folder that the image has the files in
   up(): Promise<void>
   remove(): Promise<void>
@@ -69,7 +71,8 @@ export type BoxPort = {
   image(image: string): Promise<{ tree?: string }>
   room(): Promise<PoolRoom>
   leave(): Promise<unknown> // no chat here runs commands there any more
-  at(name: string, o: { dir: string; sandbox: boolean }): BoxAt
+  // sites: what a sandbox may reach, null: the public internet.
+  at(name: string, o: { dir: string; sandbox: boolean; sites?: () => ReadonlySet<string> | null }): BoxAt
   // Waits for a place there until release or signal. there: the container is there already.
   place(a: Omit<Ask<'place'>, 'op'>, signal: AbortSignal): Promise<{ there: boolean; release: () => void }>
   stop(): void // the networks that this host gives
@@ -78,12 +81,19 @@ export type BoxPort = {
 export function boxPort(open: () => Promise<End>): BoxPort {
   const call = async <O extends Op>(a: Ask<O>, x?: Parameters<typeof ask>[2]) => ask(await open(), a, x)
   // The bytes after the answer are a network. What a sandbox may reach is decided here, never there.
-  const net = async (a: Ask<'net' | 'netImage'>, sandbox: boolean) => {
+  const net = async (a: Ask<'net' | 'netImage'>, reach: () => Reach) => {
     const s = await open()
     begin(s, a)
-    return serveNet({ ...s, read: afterAnswer(s.read) }, sandbox ? 'public' : 'all')
+    return serveNet({ ...s, read: afterAnswer(s.read) }, reach)
   }
-  const nets = new Map<string, Awaited<ReturnType<typeof serveNet>>>()
+  const nets = new Map<string, Awaited<ReturnType<typeof serveNet>>>(),
+    shuts = new Map<string, Set<string>>() // by container
+  const shut = (name: string, what: string) => {
+    const its = shuts.get(name) ?? new Set()
+    shuts.set(name, its)
+    // code that nobody trusts chose the words, and the agent reads them
+    if (its.size < SHUT_MAX && /^[a-z0-9.:_-]{1,260}$/.test(what)) its.add(what)
+  }
   const bring = async (image: string, arch: string) => {
     const ctl = new AbortController()
     try {
@@ -119,9 +129,14 @@ export function boxPort(open: () => Promise<End>): BoxPort {
       })
       return { there, release: s.kill }
     },
-    at: (name, { dir, sandbox }) => ({
+    at: (name, { dir, sandbox, sites }) => ({
       dir,
       sandbox,
+      shut() {
+        const l = [...(shuts.get(name) ?? [])]
+        shuts.delete(name)
+        return l
+      },
       create: (image, work) =>
         making('create', async () => {
           for (let was = ''; ;) {
@@ -131,7 +146,7 @@ export function boxPort(open: () => Promise<End>): BoxPort {
               throw new Error(`the ${need === 'net' ? "network's image" : `image ${image}`} was not made`)
             was = need
             if (need === 'net')
-              await net({ op: 'netImage' }, true).then(
+              await net({ op: 'netImage' }, () => 'public').then(
                 (n) => n.closed,
                 () => {}, // the next create says why
               )
@@ -142,8 +157,12 @@ export function boxPort(open: () => Promise<End>): BoxPort {
         const { network } = await call({ op: 'up', name })
         if (!network) return
         let on = nets.get(name)
+        const reach = (): Reach => {
+          const some = sandbox && sites?.()
+          return some ? { sites: some, shut: (what) => shut(name, what) } : sandbox ? 'public' : 'all'
+        }
         if (!on) {
-          const made = (on = await net({ op: 'net', name }, sandbox).catch(async (e: Error) => {
+          const made = (on = await net({ op: 'net', name }, reach).catch(async (e: Error) => {
             await call({ op: 'up', name }) // says why
             throw e
           }))

@@ -301,6 +301,7 @@ export function AutomationForm({
       pick={box}
       set={(box) => put({ box })}
       form={{ hosts: lab('boxes') || box.to ? state.hosts : [] }}
+      projects={many ? [] : picked.flatMap((r) => r.at.flatMap((x) => (x.host === at ? [x.project.id] : [])))}
     />
   )
   return (

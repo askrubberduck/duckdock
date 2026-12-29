@@ -64,6 +64,7 @@ async function hostd(adapter: AdapterFactory = fake, home?: string) {
 
 // SettingsView.under with no layer setting a key.
 const UNSET = {
+  sandbox: { network: 'packages' as const },
   autoArchiveOnMerge: false,
   deleteBranchOnArchive: false,
   pushUpstream: true,
@@ -573,9 +574,11 @@ test('layers: each value from its highest layer, and from names that layer; a re
       factory: { maxUsd: 1, maxTurns: 1, proposals: 1, heldDays: 1 },
     }
     const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, proposals: 2, heldDays: 2 } })
-    // a repo's file sets no limit of its container, no network and no host
-    for (const k of ['host', 'memory', 'network'])
+    // a repo's file sets no limit of its container and no host, and opens no internet to it
+    for (const k of ['host', 'memory'])
       expect(() => checkProject({ sandbox: { [k]: 1 } })).toThrow(`unknown setting project.sandbox.${k}`)
+    const opened = { sandbox: { image: 'node:26', network: 'all', sites: ['evil.example'] } }
+    expect(checkProject(opened, 'project', []).sandbox).toEqual({ image: 'node:26' })
     const file = { branchPrefix: 'file/', factory: { proposals: 3, heldDays: 3 } },
       local = { factory: { heldDays: 4 } }
     expect(effective({}).branchPrefix).toBe('duckdock/')

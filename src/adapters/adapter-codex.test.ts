@@ -190,22 +190,10 @@ test('codex takes the start checkpoint before the turn, so it precedes every too
 })
 
 test("codex: a running command's output delta is its call's output", () => {
-  expect(
-    mapCodexNotification('item/commandExecution/outputDelta', {
-      threadId: 'th-1',
-      turnId: 'u',
-      itemId: 'c1',
-      delta: 'PASS a.test\n',
-    }),
-  ).toEqual([{ type: 'output', id: 'c1', chunk: 'PASS a.test\n' }])
-  expect(
-    mapCodexNotification('item/commandExecution/outputDelta', {
-      threadId: 'th-1',
-      turnId: 'u',
-      itemId: 'c1',
-      delta: '',
-    }),
-  ).toEqual([])
+  const delta = (x: string) =>
+    mapCodexNotification('item/commandExecution/outputDelta', { threadId: 'th-1', turnId: 'u', itemId: 'c1', delta: x })
+  expect(delta('PASS a.test\n')).toEqual([{ type: 'output', id: 'c1', chunk: 'PASS a.test\n' }])
+  expect(delta('')).toEqual([])
 })
 
 // Shapes from `codex app-server generate-json-schema` (0.171.0).
@@ -234,6 +222,10 @@ test("codex: a compaction is a notice as it starts; sleep and a dynamic tool are
   expect(note('item/mcpToolCall/progress', { turnId: 'u', itemId: 'm1', message: 'indexing 3/9' })).toEqual([
     { type: 'output', id: 'm1', chunk: 'indexing 3/9\n' },
   ])
+  // the break: the row of duckdock's own tool finds no line of its text, so no site to open
+  const own = { type: 'mcpToolCall', id: 'm2', server: 'duckdock', tool: 'box_run', arguments: {}, status: 'completed' }
+  const result = { content: [{ type: 'text', text: 'Exit code 0\nout' }], structuredContent: null }
+  expect(note('item/completed', { item: { ...own, result } }).at(-1)).toMatchObject({ output: 'Exit code 0\nout' })
   const poll = { type: 'commandExecution', id: 'p1', command: '', commandActions: [], cwd: '/x', status: 'completed' }
   expect(note('item/completed', { item: { ...poll, processId: '7', source: 'unifiedExecInteraction' } })).toEqual([])
 })

@@ -20,6 +20,9 @@ import {
   type MachineId,
   noPlace,
   onPool,
+  openToAll,
+  PACKAGES,
+  shutLine,
   type PoolNeed,
   THIS_HOST,
   type Params,
@@ -43,6 +46,7 @@ import { TOOLS_PATH, autoSetup } from './heavy-setup.ts'
 import { turns } from './in-turn.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
+import { untilCut } from './proc.ts'
 import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { toFile } from './splice.ts'
@@ -109,12 +113,19 @@ async function stillGood(st: State | null, key: string, there: boolean, parts: P
   for (const p of parts) if (st.trees[p.at] && !(await hasTree(p.dir, st.trees[p.at]!))) return null // git's gc took it
   return st
 }
-// The parts' files go in, then the setup of each whose lock files changed.
+// The line that readShut reads is the second one.
+const setupFailed = (r: BoxExec, setup: string, shut: string[]) =>
+  [
+    `the project's setup failed in the container (${r.timedOut ? 'timed out' : `exit ${r.code}`})`,
+    ...(shut.length ? [shutLine(shut)] : []),
+    `The setup: ${setup}\n${r.output}`,
+  ].join('\n')
+// The parts' files go in, then the setup of each whose lock files changed. offline: no setup, it would get no packages.
 async function fill(
   b: BoxAt,
   st: State,
   parts: SetPart[],
-  x: { save: (s: State) => void; tmp: string; signal: AbortSignal },
+  x: { save: (s: State) => void; tmp: string; signal: AbortSignal; offline: boolean },
 ) {
   const { trees = {}, ...rest } = st
   if (parts.some((p) => trees[p.at] !== p.tree)) {
@@ -124,14 +135,11 @@ async function fill(
     x.save(st)
   }
   for (const p of parts) {
-    if (!p.setup) continue
+    if (!p.setup || x.offline) continue
     const locks = await locksOf(p.dir, p.tree)
     if (st.locks[p.at] === locks) continue
     const r = await setupIn(b, p.at, p.setup, x.signal)
-    if (r.code !== 0)
-      throw new Error(
-        `the project's setup failed in the container (${r.timedOut ? 'timed out' : `exit ${r.code}`}): ${p.setup}\n${r.output}`,
-      )
+    if (r.code !== 0) throw new Error(setupFailed(r, p.setup, b.shut()))
     st.locks[p.at] = locks
     x.save(st)
   }
@@ -298,10 +306,27 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     return c && !onPool(c) && mayRun(s, c) ? c : undefined
   }
 
+  // What a sandbox with these projects' code may reach, as the human has it now. image: the one that sandboxes start from
+  // is in the making, from the default branch: with no network it gets its packages still.
+  const netOf = (l: ProjectId[]) => openToAll(l.map((p) => settings.effective(p).sandbox ?? {}))
+  const sitesOf =
+    (l: ProjectId[], image = false) =>
+    () => {
+      const { network, sites } = netOf(l)
+      return network === 'all' ? null : new Set([...(network === 'none' && !image ? [] : PACKAGES), ...sites])
+    }
+  // A task's code is its repositories', and its folder's project has a say too.
+  const projectsIn = (w: Workspace) => [
+    w.projectId,
+    ...mods()
+      .partsOf(w)
+      .map((x) => x.w.projectId),
+  ]
+
   // The project's image with its default branch's files and setup run. From the default branch alone: what a chat writes on
   // its branch gets into no other workspace's sandbox. No call waits for it: docker takes minutes to store one. The
   // sandbox that finds none runs setup itself, and then has it built for the next ones (build).
-  const building = new Map<string, { ctl: AbortController; done: Promise<void> }>() // by host and image, as failed
+  const building = new Map<string, { ctl: AbortController; done: Promise<string | void> }>() // by host and image, as failed
   const failed = ttlCache<true>(60 * 60_000, Infinity) // a setup that fails there is not tried for each sandbox
   type Layer = { image: string; tree: string; locks: string }
   // sandbox: false: for the pool's commands, whose setup may use this host's network, so no sandbox starts from it.
@@ -312,7 +337,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     image: string,
     setup: string,
     sandbox: boolean,
-  ): Promise<{ layer?: Layer; build?: () => Promise<void> }> {
+  ): Promise<{ layer?: Layer; build?: (again?: boolean) => Promise<string | void> }> {
     const o = settings.remote(w.projectId)
     const refs = [await symRef(w.dir, `refs/remotes/${o}/HEAD`), 'refs/heads/main', 'refs/heads/master']
     let at: string | null = null
@@ -333,7 +358,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     const make = async (signal: AbortSignal) => {
       const project = db.project(w.projectId)?.name ?? ''
       const { release } = await port.place({ name, project, sandbox, build: true }, signal)
-      const b = port.at(name, { dir: WORK, sandbox })
+      const b = port.at(name, { dir: WORK, sandbox, sites: sitesOf([w.projectId], true) })
       try {
         if (await there()) return // another sandbox's build ended meanwhile
         await b.create(image)
@@ -342,19 +367,28 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         await send(b, { dir: w.dir, at: '', tree }, null, tmp, signal)
         const r = await setupIn(b, '', setup, signal)
         signal.throwIfAborted()
-        if (r.code !== 0) return void failed.set(key, true)
+        if (r.code !== 0) {
+          failed.set(key, true)
+          return setupFailed(r, setup, b.shut())
+        }
         await b.commit(name, sandbox ? w.projectId : `${w.projectId}-open`, tree)
       } finally {
         await b.remove().finally(release)
       }
     }
-    const build = async () => {
+    // Gives why it was not made. again: one that failed is tried again.
+    const build = async (again?: boolean): Promise<string | void> => {
+      if (again) failed.delete(key)
       if (cx.down || failed.get(key)) return
       const at = building.get(key)
       if (at) return at.done
       const ctl = new AbortController()
       const done = make(ctl.signal)
-        .catch((err: unknown) => void (ctl.signal.aborted || complain(err)))
+        .catch((err: unknown) => {
+          if (ctl.signal.aborted) return
+          complain(err)
+          return err instanceof Error ? err.message : String(err)
+        })
         .finally(() => building.delete(key))
       building.set(key, { ctl, done })
       return done
@@ -385,12 +419,19 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       if (!st) return null
       for (const p of parts) if (p.setup && st.locks[p.at] !== (await locksOf(p.dir, p.tree))) return null
     }
-    let build: (() => Promise<void>) | undefined
+    let build: (() => Promise<string | void>) | undefined
+    const offline = b.sandbox && netOf(projectsIn(w)).network === 'none'
     if (!st) {
       const one = (b.sandbox || o.auto) && w.mode !== 'task' && parts[0]?.setup
-      const x = one ? await layerOf(port, o.to?.machine ?? '', w, image, one, b.sandbox) : {},
-        { layer } = x
-      build = x.build
+      const find = async (): ReturnType<typeof layerOf> =>
+        one ? layerOf(port, o.to?.machine ?? '', w, image, one, b.sandbox) : {}
+      let { layer, build: make } = await find()
+      if (make && offline) {
+        const why = await untilCut(make(true), signal) // the sandbox has no other way to its packages
+        if (why) throw new Error(why)
+        ;({ layer, build: make } = await find())
+      }
+      build = make
       signal.throwIfAborted()
       const kept = o.kept && was?.key === key ? was.kept : undefined
       if (!kept) drop(k)
@@ -421,7 +462,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
     }
     await b.up()
     const env = b.sandbox ? [] : await sendEnv(b, parts, tmp, signal)
-    await fill(b, st, parts, { save: (x) => save(k, x), tmp, signal })
+    await fill(b, st, parts, { save: (x) => save(k, x), tmp, signal, offline })
     const now = read(k)
     if (o.kept && o.to && now?.trees) {
       // What the workspace brought is no change of a command's.
@@ -628,7 +669,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         const { signal } = run.ctl
         const project = projectOf(w, to),
           port = portOf(to),
-          b = port.at(name, { dir: sandbox ? WORK : at, sandbox })
+          b = port.at(name, { dir: sandbox ? WORK : at, sandbox, sites: sitesOf(projectsIn(w)) })
         return placed(port, run, { name, project, workspace: w.id, sandbox }, async (there): Promise<Ran | null> => {
           const t0 = Date.now()
           const held = (await prepare(port, b, k, w, { there: there && !p.fresh, to, signal, kept: pool })) ?? []
@@ -636,7 +677,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
           run.at = 'run'
           const t1 = Date.now()
           const ms = Math.min((p.timeoutSec ?? TIMEOUT_SEC) * 1000, began + RUN_MS - t1)
+          b.shut() // its setup's
           const r = await b.exec(shell(p.command), { ms, signal })
+          const shut = b.shut()
           const t2 = Date.now()
           const cut = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, began + CALL_MS - t2))])
           const files =
@@ -659,6 +702,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
             ...(files.taken.length && { taken: files.taken.map(clean) }),
             ...(files.refused.length && { refused: some(files.refused) }),
             ...(held.length && { held: some(held) }),
+            ...(shut.length && { shut }),
             ...(anew && { anew: anew.missed ? { missed: some(anew.missed) } : {} }),
           }
           if (st?.anew) {
@@ -699,15 +743,17 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       runs.add(run)
       const on = (to?: PeerHost) => {
         const port = portOf(to),
-          b = port.at(name, { dir: sandbox ? WORK : p.path, sandbox })
+          b = port.at(name, { dir: sandbox ? WORK : p.path, sandbox, sites: sitesOf(projectsIn(w)) })
         return placed(port, run, { name, project: p.name || p.id, sandbox }, async () => {
           try {
             await prepare(port, b, name, w, { there: false, to, signal })
             run.at = 'run'
             return await f(async (command, ms, env) => {
+              b.shut()
               const r = await b.exec(shell(command), { env, ms, signal })
               signal.throwIfAborted()
-              return r
+              const shut = b.shut()
+              return shut.length ? { ...r, output: `${r.output}\nduckdock: ${shutLine(shut)}\n` } : r
             })
           } finally {
             await b.remove().catch(() => left.add(b)) // the sweep tries again
