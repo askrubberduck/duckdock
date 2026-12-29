@@ -6,7 +6,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
 import { CODEGRAPH_NPM, GRAPHIFY_PKG, hasInstall, installCmd, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import { type AgentKind, ITEMS_FORMAT, type KitTools } from '../protocol.ts'
+import { type AgentKind, type KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 
 type Item<Id extends string = string> = {
@@ -163,10 +163,6 @@ export const SETUP_GROUPS = {
   ctr: ['docker', 'gvisor'],
   build: ['build-essential', 'pkg-config'],
 } as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
-// The library format that a kit with these takes (protocol/hub.ts): a hostd before 0.14.0 does not read such a kit.
-const NEW_ITEMS = new Set<string>(['chrome', 'adb', 'glab', 'iproute2', 'gvisor'] satisfies SetupId[])
-export const itemsNeed = (kits: readonly (Pick<KitManifest, 'tools'> | undefined)[]) =>
-  kits.some((m) => m?.tools?.items?.some((i) => NEW_ITEMS.has(i))) ? ITEMS_FORMAT : undefined
 // The recommended rows: they show a badge.
 export const REC = new Set<string>(SETUP_GROUPS.rec)
 

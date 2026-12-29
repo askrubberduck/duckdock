@@ -16,12 +16,11 @@ export const hubPlaced = (m: string, p: object): p is { hub?: string; epoch?: nu
   m === 'factory.release' || (m === 'factory.enqueue' && 'hub' in p && p.hub !== undefined)
 export const inHubEpoch = (h: HubEpoch | undefined, p: { hub?: string; epoch?: number }) =>
   !!h?.name && (p.hub === undefined || p.hub === h.name) && p.epoch === h.epoch
-// The library format this build reads and writes: 4, it holds automations; 3, its groups hold an update rule or its kits name setup items that
-// came with 0.14.0 (client/setup-kit.ts itemsNeed); 2, its groups hold folders.
+// The library format this build reads and writes: 4, it holds automations; 3, its groups hold an update rule; 2, its
+// groups hold folders.
 // A library moves only where its content is read (readsLibrary): a new kind of content takes the next number here.
 export const LIBRARY_FORMAT = 4
 export const AUTOMATIONS_FORMAT = 4
-export const ITEMS_FORMAT = 3
 export const FOLDERS_FORMAT = 2 // the one that group folders take: it stays as LIBRARY_FORMAT grows
 export const AUTO_UPDATE_FORMAT = 3 // the one that a group's update rule takes
 export const readsLibrary = (format: number, needs = 1) => needs <= format

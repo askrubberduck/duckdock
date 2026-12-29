@@ -52,7 +52,7 @@ import {
   withoutFolders,
 } from '../../protocol.ts'
 import { parse } from '../../settings-schema.ts'
-import { itemsNeed, kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
+import { kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
 import { seedAutomations } from './automations.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
@@ -353,9 +353,7 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
   }
   const contents = (host: string): rules.Held => {
     const { hg, autos, bytes, ready } = libOf(host), // a look makes no groups
-      needs = autos?.length
-        ? AUTOMATIONS_FORMAT
-        : (itemsNeed([...bytes.values(), ...ready.values()].map((b) => readKit(b).manifest)) ?? (hg && groupsNeed(hg)))
+      needs = autos?.length ? AUTOMATIONS_FORMAT : hg && groupsNeed(hg)
     return {
       holds: (!!hg && groupsHold(hg)) || !!autos?.length || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
       needs,
