@@ -224,7 +224,7 @@ export function useKeys(
 // ⇧F10 on a focused element opens its right-click menu: the key sends the element the contextmenu that a mouse sends, at
 // its lower left. After the element's own handlers, so one with its own ⇧F10 (a Work card) keeps it. A text field keeps
 // the key for its own menu.
-export function menuKey(e: KeyboardEvent) {
+function menuKey(e: KeyboardEvent) {
   if (e.defaultPrevented || e.key !== 'F10' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
   const el = document.activeElement
   if (!(el instanceof HTMLElement) || el === document.body || el.matches('input, textarea, [contenteditable]')) return

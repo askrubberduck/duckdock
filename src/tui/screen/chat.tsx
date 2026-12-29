@@ -504,7 +504,7 @@ export function transcriptView(m: TranscriptViewModel) {
 
 // A subchat's line over its composer: its parent, whether it writes, its commands, and its marks last (a narrow
 // terminal cuts them first).
-export const subLine = (cur: NonNullable<Nav['cur']>) =>
+const subLine = (cur: NonNullable<Nav['cur']>) =>
   [
     t('tui.subLine', {
       title: cur.host.sessions.find((s) => s.id === cur.session.parent)?.title.trim() || cur.session.parent!,

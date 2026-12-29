@@ -18,7 +18,7 @@ import {
 import type { Player } from './screen-player.ts'
 import { ReplyBox } from './sel-pop.tsx'
 
-export type Spot = NonNullable<ScreenSpot['found']>
+type Spot = NonNullable<ScreenSpot['found']>
 export type Mark = { n: number; tone: 'waits' | 'answered' | 'done'; gone: boolean }
 const SLOP = 6, // px before a press is an area
   AROUND = 16, // CSS px of the page around the element in its picture

@@ -44,7 +44,7 @@ export const TARGETS: Record<string, string> = {
 // stands in for its own platform.
 // Where a build named so may be: beside this binary, the .app's Resources, the .deb's lib, dist/ from source; each also
 // compressed (.zst: the .app; .gz: the .deb) unless plain (one to run here).
-export const builds = (name: string, packed = true) => {
+const builds = (name: string, packed = true) => {
   const exeDir = dirname(process.execPath) // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
   return [
     join(exeDir, name),

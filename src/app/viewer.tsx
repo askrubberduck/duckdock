@@ -68,7 +68,7 @@ function useBlobUrl(data: string | undefined, type: string | undefined) {
 }
 
 // How a read file shows: source asks for the text of a type with a rendered view.
-export function viewOf(file: FileContent, source: boolean): 'pdf' | 'image' | 'md' | 'html' | 'text' {
+function viewOf(file: FileContent, source: boolean): 'pdf' | 'image' | 'md' | 'html' | 'text' {
   const type = file.data === undefined ? undefined : byteType(file.path)
   if (type) return type === 'application/pdf' ? 'pdf' : 'image'
   if (!source && isMd(file.path)) return 'md'

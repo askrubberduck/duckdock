@@ -99,7 +99,7 @@ const FLOOR_WIDE = 140
 const KEY_W = 10
 
 // A ticket on the screen (client/factory-screen.ts).
-export type Tok = ScreenTok
+type Tok = ScreenTok
 // sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (lane.ts needsYou).
 type Hosts = {
   connectedHosts: () => string[]

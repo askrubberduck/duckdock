@@ -3,7 +3,7 @@ import { telegram } from '../bot-telegram.ts'
 import { until } from './hostd-harness.ts'
 
 export const TELEGRAM_TOKEN = '1:bot'
-export type TelegramPost = { id: number; body: any; edits: number }
+type TelegramPost = { id: number; body: any; edits: number }
 export function fakeTelegram() {
   const was = { ...telegram },
     posts: TelegramPost[] = [],

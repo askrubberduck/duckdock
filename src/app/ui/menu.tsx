@@ -677,7 +677,7 @@ const rank = (label: string, q: string) => {
   const l = label.toLowerCase()
   return l.startsWith(q) ? 0 : l.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(q)) ? 1 : l.includes(q) ? 2 : 3
 }
-export function ranked<T extends PickItem>(xs: T[], q: string): T[] {
+function ranked<T extends PickItem>(xs: T[], q: string): T[] {
   if (!q) return xs
   const r = new Map(xs.map((x) => [x, rank(x.label, q)])),
     best = new Map<string | undefined, number>(),

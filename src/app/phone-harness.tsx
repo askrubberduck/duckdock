@@ -82,7 +82,7 @@ const LONG: Record<string, (s: string) => string> = {
   head: (s) => s.padEnd(120, 'x'),
   body: (s) => `${s}\n\n\`\`\`ts\nconst wide = "${'w'.repeat(300)}";\n\`\`\``,
 }
-export function stretch<T>(x: T): T {
+function stretch<T>(x: T): T {
   if (Array.isArray(x)) return x.map(stretch) as T
   if (!x || typeof x !== 'object' || Object.getPrototypeOf(x) !== Object.prototype) return x
   return Object.fromEntries(
@@ -148,7 +148,7 @@ const CHROME = [
   ...['google-chrome', 'chromium', 'chromium-browser'].map((x) => Bun.which(x)),
 ].find((x): x is string => !!x && existsSync(x))
 const CSS = `file://${join(import.meta.dir, 'style.css')}`
-export type Box = {
+type Box = {
   x: number
   y: number
   w: number
@@ -162,7 +162,7 @@ export type Box = {
 // A control a frame shows, with every scroller at its start and again at its end (scrolled or clipped out: not there):
 // its box as its scrollers and clips cut it, and what its centre's hit-test lands on when not itself
 // ('' itself, 'nothing' off the screen, an invisible layer that still takes the tap).
-export type Control = {
+type Control = {
   name: string
   x: number
   y: number
@@ -174,7 +174,7 @@ export type Control = {
   clip?: string // cut out of sight by this ancestor, which does not scroll
 }
 // edge: the screen's bottom the layers see (the keyboard's top while it is up); kb: it is.
-export type Frame = {
+type Frame = {
   iw: number
   ih: number
   sw: number
@@ -186,7 +186,7 @@ export type Frame = {
   layers: Layer[]
 }
 // A visible layer's or popover's box, in whatever form the frame gives it.
-export type Layer = { name: string; top: number; bottom: number }
+type Layer = { name: string; top: number; bottom: number }
 // The notch's and home bar's insets, as the --safe-* vars style.css's :root reads env(safe-area-inset-*) into.
 export type Safe = { t: number; r: number; b: number; l: number }
 // A frame: its size, html.phone or html.tablet, its insets, the keyboard up (kb: the visual viewport's height, html.kb and

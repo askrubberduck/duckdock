@@ -60,7 +60,7 @@ type View = {
   quiet?: true
   mute?: { at: string; label: string } // a muted label and its board's marks (pageKey): no view, u unmutes it
 }
-export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
+const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
 // The board's key of the view it shows.
 export const shownKey = (b: Pick<BoardPop, 'bf' | 'only' | 'ml'>) =>
   b.ml ?? (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))

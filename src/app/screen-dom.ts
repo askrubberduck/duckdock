@@ -56,7 +56,7 @@ const tameAttrs = (tag: string, a: Record<string, unknown> | undefined) => {
     if (DEAD.has(tag) || (ADDRESS.test(k) && !(typeof a![k] === 'string' && tag !== 'iframe' && FINE.test(a![k]))))
       delete a![k]
 }
-export const tame = (x: Said) => {
+const tame = (x: Said) => {
   if (x.type === 2 && typeof x.tagName !== 'string') throw new Error('no element') // rrweb would still make one of it
   if (typeof x.tagName === 'string') tameAttrs(x.tagName.toLowerCase(), x.attributes)
   x.childNodes?.forEach(tame)

@@ -23,7 +23,7 @@ import { Icon } from './ui/icons.tsx'
 import { MenuButton, type MenuItems } from './ui/menu.tsx'
 
 // The menu's rows. all: every host this client has; now: what each said of its containers as the menu opened.
-export function boxItems(
+function boxItems(
   {
     source,
     all,

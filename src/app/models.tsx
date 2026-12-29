@@ -61,7 +61,7 @@ import { type Anchor, Menu, Popover, Seg, type MenuItems } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
-export { MAX_SLOTS, nextEffort, type Slot } from '../client/models.ts'
+export { nextEffort, type Slot } from '../client/models.ts'
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change (the prefs domain); none set: empty.
@@ -116,7 +116,7 @@ export function syncLoadout(
   })
 }
 // A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
-export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
+const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom
 
 // Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
@@ -138,7 +138,7 @@ const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: Proje
   offered(s.agent, peekModels(host, s.agent, project)).find((m) => m.id === s.model)
 const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   listedName(offered(s.agent, peekModels(host, s.agent, project)), s.model) ?? (s.model || agentName(s.agent))
-export const slotLabel = (host: string, s: Slot) => modelLabel(s, peekModels(host, s.agent)?.models)
+const slotLabel = (host: string, s: Slot) => modelLabel(s, peekModels(host, s.agent)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
 export const fastOf = (host: string, s: Slot, project?: ProjectId) =>

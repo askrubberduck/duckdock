@@ -4,7 +4,7 @@ import { ALIVE } from '../protocol.ts'
 import type { SocketLike } from './rtc-socket.ts'
 
 // connecting: tried now; away: the last try failed, the next ones go on by themselves till one opens or a retry().
-export type LinkState = 'up' | 'connecting' | 'away'
+type LinkState = 'up' | 'connecting' | 'away'
 export const linkLimits = { retryMs: 250, maxMs: 5000, openMs: 10_000 } // the backoff's start and cap; a try's longest
 
 export function createLink(o: {

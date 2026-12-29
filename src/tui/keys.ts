@@ -395,7 +395,7 @@ export interface Mode {
 }
 type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
 const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'ctrl+]', 'pageup', 'pagedown']
-export const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
+const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
 export function route(
@@ -567,7 +567,7 @@ export interface Seg {
 } // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
 export const SEP = ' · '
 // The status line's gauge: n ticks, ▮ lit, · the rest, in its segment's one colour.
-export const bar = (pct: number, n = 5) => {
+const bar = (pct: number, n = 5) => {
   const k = Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)
   return `▕${'▮'.repeat(k)}${'·'.repeat(n - k)}▏`
 }
@@ -775,7 +775,7 @@ export const neighbour = (keys: string[], k: string): string | undefined => {
 
 // Where a chat's transcript is read, kept while another chat or a panel shows: the entry at its top and the rows
 // into it (scrolled past its start; negative: above it). None: at the bottom, following. Rows are the content's.
-export interface Anchor {
+interface Anchor {
   id: string
   off: number
 }

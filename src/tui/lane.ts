@@ -88,7 +88,7 @@ export interface LaneData {
   cost?: number
   reviews?: FactoryReview[]
 }
-export const WIDE = 100
+const WIDE = 100
 
 // The review rounds of the PR of its current run as these lists have it (its item: own's projects first, itemOf), read
 // again each time (hostd caches them): a new run without a PR has none, never the last run's. A failed read: none.
@@ -107,7 +107,7 @@ export const roundsFor = (
 const PIP = (p: Pip): Seg => [PIP_GLYPH[p], PIP_ROLE[p]]
 const MARK = (m: Station['mark']): Seg => [STATION_LOOK[m].glyph, STATION_LOOK[m].role]
 // cut to w columns (… at the cut), padded to w with pad
-export function fit(l: Line, w: number, pad = false): Line {
+function fit(l: Line, w: number, pad = false): Line {
   const out: Line = []
   let n = 0
   for (const [s, tone] of l) {

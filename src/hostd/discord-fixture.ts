@@ -3,7 +3,7 @@
 import { discord } from '../bot-discord.ts'
 import { until } from './hostd-harness.ts'
 
-export type DiscordPost = { id: string; channel: string; body: any; edits: number }
+type DiscordPost = { id: string; channel: string; body: any; edits: number }
 export function fakeDiscord() {
   const was = { ...discord },
     posts: DiscordPost[] = [],

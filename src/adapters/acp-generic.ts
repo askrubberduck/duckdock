@@ -25,7 +25,7 @@ const valuesOf = (o: AcpConfigOption) =>
 const nowOf = (o: AcpConfigOption) => (isStr(o.currentValue) ? o.currentValue : undefined)
 
 // The session's config options first, as ACP has them now; else its older modes and models.
-export function factsOf(r: Pick<AcpSession, 'modes' | 'models' | 'configOptions'>): AcpFacts {
+function factsOf(r: Pick<AcpSession, 'modes' | 'models' | 'configOptions'>): AcpFacts {
   const option = (category: string) => r.configOptions?.find((o) => o.category === category),
     mode = option('mode'),
     model = option('model')
@@ -49,7 +49,7 @@ export function factsOf(r: Pick<AcpSession, 'modes' | 'models' | 'configOptions'
 // A call as hostd reads it, by ACP's kind: its title is free text, and a name taken from it could pass a rule of the
 // human's or for duckdock's own tools. An edit has the shape of one file's only where all that the call says of its files
 // agrees; else the human reads the whole of it.
-export function toolOf(c: Call): AcpTool {
+function toolOf(c: Call): AcpTool {
   const raw = isObj(c.rawInput) && Object.keys(c.rawInput).length ? (c.rawInput as Record<string, unknown>) : undefined,
     diffs = (c.content ?? []).filter((x) => x.type === 'diff'),
     paths = [...new Set([...(c.locations ?? []).map((l) => l.path), ...diffs.flatMap((d) => d.path ?? [])])],
@@ -89,7 +89,7 @@ const inputIn = (text: string | undefined): unknown => {
 }
 // Some agents start a call before its input is there (Qwen Code: an empty rawInput), or say it in the content (Kimi Code).
 // Their asks and later updates leave out what they said before (Kimi Code's kind, Copilot's diff), or say more.
-export function lateCalls(): AcpCalls {
+function lateCalls(): AcpCalls {
   // text: the call's input as text, never its output; held: its first update waits for its input
   const calls = new Map<string, Call & { text?: string; held?: boolean }>()
   const textOf = (c: Call) => c.content?.flatMap((x) => x.content?.text ?? []).join('\n')

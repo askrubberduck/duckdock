@@ -30,7 +30,7 @@ import {
   type TicketDid,
 } from './tools.ts'
 
-export { kindOf, type StepKind }
+export { type StepKind }
 export interface Step {
   kind: StepKind
   title: string

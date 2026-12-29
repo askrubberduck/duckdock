@@ -597,12 +597,6 @@
   }
 }
 
-.work .col-h .dot.gh-open {
-  background: var(--gh-success);
-}
-.work .col-h .dot.gh-merged {
-  background: var(--gh-done);
-}
 .work .meta {
   font-size: 12px;
 }
