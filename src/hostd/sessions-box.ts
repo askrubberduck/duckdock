@@ -1024,8 +1024,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       const all = cx.pool()
       return all?.length ? all : (c?.auto ?? [])
     },
-    // What a host of the pool has for one more command; null: it does not answer. undefined: it cannot say (before
-    // 0.16.0), and its place counts by its own limit.
+    // What a host of the pool has for one more command; null: it does not answer. undefined: it cannot say, and
+    // its place counts by its own limit.
     boxRoom: (to: PeerHost) =>
       portOf(to)
         .room()

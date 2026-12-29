@@ -288,7 +288,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const toolOn = (host: string, t: Updatable): ToolStatus | null | undefined => {
     if (isEngineTool(t)) return putOf(host).has(t) ? { path: t, version: null } : null
     const st = api['host.status'](host)
-    return isAcpId(t) ? st.acp?.[t] : st.tools[t]
+    return isAcpId(t) ? st.acp[t] : st.tools[t]
   }
   const acpOn = (host: string, a: AcpId, cmd: string): ToolStatus => {
     const pkg = cmd.split('/').at(-1)!,
@@ -703,7 +703,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         grok: `${home}/.grok/config.toml`,
       }
       const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
-      const st: HostStatus =
+      const st: Omit<HostStatus, 'acp'> =
         host === 'local'
           ? {
               tools,
@@ -790,12 +790,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         if (!isEngineTool(t) && !isAcpId(t)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
       // an agent over ACP: as one installed from npm, unless its command only launches it
-      st.acp = Object.fromEntries(
+      const acp = Object.fromEntries(
         Object.entries(hostSettings.get(host)?.agents ?? {}).flatMap(([a, x]) =>
           isAcpId(a) && x?.command ? [[a, acpOn(host, a, x.command[0]!)]] : [],
         ),
       )
-      return st
+      return { ...st, acp }
     },
     'tool.install': (host, p) => {
       const m = opsOf(host),

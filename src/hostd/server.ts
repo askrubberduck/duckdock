@@ -145,7 +145,6 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked once: a broadcast, or a method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
-  noAcp?: true // a client before 0.15.0: it cannot read a chat of an agent over ACP, so it hears of none
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
@@ -344,8 +343,7 @@ export async function startServer(
     }
     // an agent's MCP server reads only its answers and ping (src/mcp.ts); nor does a process this hostd started hear
     // of the host, whatever it called
-    const acp = method === 'session' && !isAgent((params as Session).agent)
-    notify((s) => !s.data.agent && !(acp && s.data.noAcp) && !(s.data.ours ??= ours(s.fd)), { method, params })
+    notify((s) => !s.data.agent && !(s.data.ours ??= ours(s.fd)), { method, params })
     // the groups, this host's own one, the members, or its own hub
     if (method === 'kits' || method === 'hub' || method === 'member') folderSync?.push()
     if (clients) return

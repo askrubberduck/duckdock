@@ -152,7 +152,7 @@ export function hostBoxItems(
             ...wrapped('box/apple', t('box.f.appleHint'), '  '),
           ]),
     ...(l.pool ? flag('give', true) : []),
-    ...(l.pool?.room
+    ...(l.pool.room
       ? [
           {
             id: 'box/pool',
@@ -204,7 +204,7 @@ export function hostBoxItems(
           call(host, 'box.revoke', { machine: x.machine }),
         ),
     })),
-    ...(l.pool?.by ?? []).map((x): Item => ({
+    ...(l.pool.by ?? []).map((x): Item => ({
       id: `box/by/${x.by}`,
       left: poolGiver(x),
       right: t('common.remove'),

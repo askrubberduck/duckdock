@@ -35,7 +35,7 @@ const occurs = ({ cron, tz }: { cron: string; tz: string }) => {
 const OCCURS = { error: 'a cron expression of 5 fields that occurs, and a time zone' }
 export const schedule = z.strictObject({ kind: z.literal('schedule'), ...CRON }, TABLE).refine(occurs, OCCURS)
 // what happens on a host of the automation, in one of its places
-export const duckdock = z.strictObject(
+const duckdock = z.strictObject(
   { kind: z.literal('duckdock'), event: z.enum(DUCK_EVENTS, { error: 'an event of duckdock' }) },
   TABLE,
 )

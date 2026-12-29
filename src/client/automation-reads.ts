@@ -18,7 +18,6 @@ import { type AutoHost, autoRows, type AutoRow, type HostRun, lookRuns, newFails
 import { withBoxOn } from './box.ts'
 import { kitSource } from './kit-look.ts'
 import { useGroups, useHostGroups } from './kit-reads.ts'
-import { notify } from './notices.ts'
 import { readGroups, readHost, readKits, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
@@ -157,13 +156,7 @@ export const autoActs = (call: Client['call']) => ({
   // box: a new choice of where its commands run, for the hosts of on. The human's save lets each of them in there.
   put(a: Automation, box?: { pick: Parameters<typeof withBoxOn>[2]; on: string[] }): Promise<unknown> {
     const { action: x } = a,
-      send = ({ memory, ...rest }: Automation) =>
-        call(src(), 'automation.put', { automation: { ...rest, ...(memory && { memory }) } }).catch(async (e) => {
-          if (!memory || isKind(e, 'disconnected') || isKind(e, 'unknown')) throw e // it may have been taken
-          // before 0.16.0 the library knows no memory: it takes the rest, and the human learns why
-          await call(src(), 'automation.put', { automation: rest }).catch(() => Promise.reject(e))
-          notify(t('auto.memoryOld', { host: src() }))
-        })
+      send = (automation: Automation) => call(src(), 'automation.put', { automation })
     if (!box || (x.kind !== 'chat' && x.kind !== 'run')) return send(a)
     const { host: _, sandbox: __, pool: ___, ...rest } = x
     return withBoxOn(call, box.on, box.pick, (more) => send({ ...a, action: { ...rest, ...more } }))

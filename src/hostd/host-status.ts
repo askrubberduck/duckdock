@@ -459,8 +459,6 @@ export async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
     TOOLS.map(async (t) => (t === 'floorplan' ? null : toolVersion(t, toolPath(t) ?? undefined))),
   )
   return {
-    switchAgent: true,
-    compactNote: true,
     version: VERSION,
     platform: `${process.platform}-${process.arch}`,
     tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo['tools'],

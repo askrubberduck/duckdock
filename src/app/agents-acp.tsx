@@ -165,13 +165,7 @@ type AddProps = {
 }
 // Why no agent over ACP goes to a host, whatever the agent.
 const closed = (h: HostState, sts: AddProps['sts']) =>
-  !h.connected
-    ? t('agents.chip.offline')
-    : !sts[h.name]?.st
-      ? t('common.loading')
-      : !sts[h.name]!.st!.acp
-        ? t('acp.oldHost')
-        : undefined
+  !h.connected ? t('agents.chip.offline') : !sts[h.name]?.st ? t('common.loading') : undefined
 
 export function AddAgent(p: AddProps) {
   const [own, setOwn] = useState(false)

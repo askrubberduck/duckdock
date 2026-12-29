@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n/index.ts'
 import {
   type AutomationId,
-  isKind,
   type Note,
   NOTE_BACK_DAYS,
   NOTE_KINDS,
@@ -43,7 +42,7 @@ export function useNotes(
     const n = ++last.current
     const x = await call(host, 'notes.list', { owner: owner! }).then(
       (v) => ({ v }),
-      (e: unknown) => ({ err: isKind(e, 'unknown_method') ? t('notes.old', { host }) : msg(e) }),
+      (e: unknown) => ({ err: msg(e) }),
     )
     // a failed read keeps the notes from before: the human may be writing beside them
     if (n === last.current) setGot((was) => ({ ...(was.at === at && 'err' in x && { v: was.v }), at, ...x }))

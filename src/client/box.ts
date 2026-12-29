@@ -61,9 +61,9 @@ export const poolGiver = (x: PoolGiver) =>
   t('pool.by', { name: x.name || x.by, when: ago(x.at), hosts: tn('pool.hosts', x.hosts) })
 export const poolSize = (x: { cores: number; memory: number }) =>
   [tn('pool.cores', Math.floor(x.cores)), bytes(x.memory)].join(' · ')
-// What it runs, and how many usual ones fit beside; none: not in the pool, or a hostd before 0.16.0.
+// What it runs, and how many usual ones fit beside; none: not in the pool.
 export const poolRuns = ({ pool }: BoxList) =>
-  pool?.room
+  pool.room
   && [pool.room.running, pool.more !== undefined && t('pool.more', { n: pool.more ? `~${pool.more}` : 0 })]
     .filter((x) => x !== false)
     .join(' · ')
@@ -80,17 +80,15 @@ export const poolState = (h: HostState, l: BoxList | null | undefined): { role: 
       ? { role: 'muted', word: t('common.loading') }
       : l.engine.state === 'docker'
         ? { role: 'err', word: t('pool.noDocker') }
-        : !l.pool
-          ? { role: 'muted', word: t('pool.old') }
-          : l.pool.give
-            ? { role: 'ok', word: t('pool.in') }
-            : { role: 'muted', word: t('pool.own') }
+        : l.pool.give
+          ? { role: 'ok', word: t('pool.in') }
+          : { role: 'muted', word: t('pool.own') }
 // The free part of all that this list's hosts give.
 export const poolFree = (l: BoxList[]) =>
-  l.reduce(
-    (n, x) => ({ cores: n.cores + (x.pool?.room?.cores ?? 0), memory: n.memory + (x.pool?.room?.memory ?? 0) }),
-    { cores: 0, memory: 0 },
-  )
+  l.reduce((n, x) => ({ cores: n.cores + (x.pool.room?.cores ?? 0), memory: n.memory + (x.pool.room?.memory ?? 0) }), {
+    cores: 0,
+    memory: 0,
+  })
 export const boxKey = (b: BoxRow) => `${b.machine ?? ''} ${b.name}`
 // The limits that a host's settings show, each with its unit.
 export const BOX_LIMITS = [
@@ -105,9 +103,8 @@ export const endBox = (call: Call, host: string, b: BoxRow) =>
   call(host, b.state === 'run' ? 'box.stop' : 'box.drop', { machine: b.machine, name: b.name })
 
 // Where a chat is to run its commands. to: another host, by its name here as the human picks it, or as the chat has it.
-// pool: its heavy commands may go to any host of the pool, or its sandbox. auto: with it, on a host before 0.16.0, which has the
-// hosts named, in the same two ways.
-export type BoxPick = { to?: string | PeerHost; sandbox?: boolean; pool?: boolean; auto?: (string | PeerHost)[] }
+// pool: its heavy commands may go to any host of the pool, or its sandbox.
+export type BoxPick = { to?: string | PeerHost; sandbox?: boolean; pool?: boolean }
 export const pickOf = (b: BoxChoice | undefined): BoxPick => ({
   ...{ to: b?.host, sandbox: b?.sandbox },
   ...((b?.pool || b?.auto) && { pool: true }),
@@ -167,11 +164,8 @@ const spec = (host: string) => {
   const l = scope.read('hosts').by[host]?.load.at(-1)
   return l && t('box.m.spec', { cpus: l.cpus, free: Math.round(l.memAvailable / GB) })
 }
-// The hosts that a chat before 0.16.0 names for the pool: connected, and with Docker as far as is known.
-const autoHosts = (others: HostState[], now: BoxesNow = {}) =>
-  others.filter((h) => h.connected && now[h.name]?.engine.state !== 'docker').map((h) => h.name)
 // The chooser's rows: the pool (none with no other host), the chat's host, the sandbox, and the other hosts: only those
-// that the chat has already, unless its host is before 0.16.0 or fixed. fixed: an automation's, whose pool is for sandboxes.
+// that the chat has already, unless fixed. fixed: an automation's, whose pool is for sandboxes.
 // others: the hosts it offers besides source; now: what each said of its containers as the chooser opened. pick: the
 // choice that the row makes.
 type BoxOption = { on: boolean; off: boolean; note?: string; pick: BoxPick }
@@ -195,18 +189,15 @@ export function boxOptions({
     there = target === undefined ? undefined : now[target],
     engine = there?.engine.state
   // an automation of several hosts has no source: any of them tells the pool
-  const mine = now[source] ?? (fixed ? Object.values(now).find((l) => l?.pool?.hosts.length) : undefined),
-    old = mine?.auto && !mine.pool ? autoHosts(others, now) : undefined,
-    n = old?.length ?? mine?.pool?.hosts.length ?? 0
+  const mine = now[source] ?? (fixed ? Object.values(now).find((l) => l?.pool.hosts.length) : undefined),
+    n = mine?.pool.hosts.length ?? 0
   const lists = [source, ...others.map((h) => h.name)].flatMap((h) => now[h] ?? []),
-    inPool = lists.filter((l) => l === mine || mine?.pool?.hosts.some((x) => x.machine === l.machine)),
-    known = inPool.filter((l) => l.pool?.room)
+    inPool = lists.filter((l) => l === mine || mine?.pool.hosts.some((x) => x.machine === l.machine)),
+    known = inPool.filter((l) => l.pool.room)
   const noBox = pool
-    ? old
-      ? t('box.m.poolSandbox')
-      : inPool.length > n && inPool.every((l) => l.engine.state !== 'ready')
-        ? t('box.m.poolGvisor')
-        : undefined
+    ? inPool.length > n && inPool.every((l) => l.engine.state !== 'ready')
+      ? t('box.m.poolGvisor')
+      : undefined
     : engine === 'docker'
       ? t('box.m.noDocker', { host: target! })
       : engine === 'gvisor'
@@ -214,9 +205,9 @@ export function boxOptions({
         : undefined
   const net = there?.limits.network === false ? t('box.m.netOff') : open && t(`box.m.net.${open}`)
   // The pool has them all: one that the chat names already stays to be seen.
-  const shown = fixed || !mine?.pool ? others : others.filter((h) => h === at)
+  const shown = fixed || !mine ? others : others.filter((h) => h === at)
   return {
-    ...((fixed ? pool || (n && !old) : pool || n || (others.length && mine?.auto)) && {
+    ...((pool || n || (!fixed && others.length && mine)) && {
       pool: {
         on: !!pool,
         off: !n,
@@ -227,7 +218,7 @@ export function boxOptions({
             : known.length > 1
               ? t('pool.free', { size: poolSize(poolFree(known)), hosts: tn('pool.hosts', known.length) })
               : t('box.m.poolNote', { n: n + 1 }),
-        pick: { pool: true, ...(old ? { auto: old } : { sandbox: fixed || sandbox }) },
+        pick: { pool: true, sandbox: fixed || sandbox },
       },
     }),
     hosts: [
@@ -327,28 +318,25 @@ async function letIn(call: Call, source: string, to: string | PeerHost, sandbox?
     throw e
   }
 }
-// f with the choice that pick means for a chat of source, once it can work. If it or f fails, a grant made here is taken
-// back. auto goes on without a host that fails, as long as one is left.
+// f with the choice that pick means for a chat of source, once it can work. If f fails, a grant made here is taken
+// back.
 export async function withBox<T>(
   call: Call,
   source: string,
-  { to, sandbox, pool, auto }: BoxPick,
+  { to, sandbox, pool }: BoxPick,
   f: (box: BoxChoice) => Promise<T>,
 ): Promise<T> {
   const more = sandbox ? { sandbox: true as const } : {}
-  if (pool && !auto) return f({ pool: true, ...more })
-  if (!auto && (!to || to === source)) {
+  if (pool) return f({ pool: true, ...more })
+  if (!to || to === source) {
     if (sandbox) canRun((await call(source, 'box.list', { refresh: true })).engine, true, source)
     return f(more)
   }
-  const asked = await Promise.allSettled((auto ?? [to!]).map((x) => letIn(call, source, x, sandbox))),
-    ins = asked.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : []))
-  if (!ins.length)
-    throw asked.find((x) => x.status === 'rejected')?.reason ?? new HostError('refused', t('box.m.poolNone'))
+  const { host, undo } = await letIn(call, source, to, sandbox)
   try {
-    return await f(auto ? { auto: ins.map((x) => x.host) } : { host: ins[0]!.host, ...more })
+    return await f({ host, ...more })
   } catch (e) {
-    await Promise.all(ins.map((x) => x.undo()))
+    await undo()
     throw e
   }
 }

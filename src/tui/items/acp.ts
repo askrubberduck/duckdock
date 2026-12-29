@@ -84,8 +84,6 @@ export function acpItems(
       },
     }
   })
-  // hostd before 0.15.0 knows no such agent
-  if (st && !st.acp) return [note(t('acp.oldHost'))]
   return [
     ...rows,
     {

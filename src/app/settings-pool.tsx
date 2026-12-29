@@ -24,7 +24,7 @@ function PoolRow({
   children: ReactNode
 }) {
   const l = useHostLoad(h.name, 'boxes', h.connected)?.boxes,
-    room = h.connected ? l?.pool?.room : undefined,
+    room = h.connected ? l?.pool.room : undefined,
     { role, word } = poolState(h, l)
   return (
     <ListRow
@@ -62,7 +62,7 @@ function PoolRow({
           className="host-page"
           disabled={!h.connected}
         >
-          {!!l?.pool?.runs?.length && (
+          {!!l?.pool.runs?.length && (
             <Sec
               id="pool-runs"
               title={t('pool.col.runs')}
@@ -96,7 +96,7 @@ export function PoolHosts({
 }) {
   const s = useSave()
   const by = useDomainValue('hosts', (x) => x.by),
-    on = hosts.flatMap((h) => (h.connected && by[h.name]?.boxes?.pool?.room ? [by[h.name]!.boxes!] : []))
+    on = hosts.flatMap((h) => (h.connected && by[h.name]?.boxes?.pool.room ? [by[h.name]!.boxes!] : []))
   const runs = on.reduce((n, l) => n + l.pool!.room!.running, 0)
   return (
     <Sec
