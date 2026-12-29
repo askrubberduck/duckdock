@@ -47,6 +47,7 @@ test.skipIf(!Bun.which('tmux'))(
       const p = await call<Project>('project.add', { path: dir })
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
       const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms
+      const shown = async () => (await list()).map((x) => x.busy && x.name?.replace(SHELL, 'sh')).join()
       expect(await list()).toEqual([]) // no server yet
       open(termName(ws.id, 1), SHELL_CMD)
       open(termName(ws.id, 10), ['sleep', '60'])
@@ -56,7 +57,7 @@ test.skipIf(!Bun.which('tmux'))(
         { workspace: ws.id, n: 1, busy: false },
         { workspace: ws.id, n: 10, name: 'sleep 60', busy: true },
       ]
-      await until(async () => (await list()).length === 2, 5000, 'both listed')
+      await until(async () => (await shown()) === 'false,sleep 60', 10_000, 'both run')
       expect(await list()).toMatchObject(want)
       for (const x of await list()) expect(Math.abs(Date.now() - x.at)).toBeLessThan(2 * 60_000)
       await expect(call('term.kill', { workspace: ws.id, n: 10 })).rejects.toMatchObject({ kind: 'busy' })
@@ -78,10 +79,8 @@ test.skipIf(!Bun.which('tmux'))(
       open(termName(ws.id, 40), SHELL_CMD)
       const keys = ['send-keys', '-t', `=${termName(ws.id, 40)}:`, 'true | sleep 60', 'Enter']
       expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
-      const named = [...shows.map(([, name]) => name), expect.stringMatching(SHELL)]
-      const names = async () => (await list()).filter((x) => x.n >= 20 && x.busy).map((x) => x.name)
-      await until(async () => (await names()).length === named.length, 10_000, 'all run')
-      expect(await names()).toEqual(named)
+      const all = ['sleep 60', ...shows.map(([, name]) => name), 'sh'].join()
+      await until(async () => (await shown()) === all, 10_000, 'all run by their names')
       expect(JSON.stringify(await list())).not.toContain('hunter2')
     } finally {
       run(['tmux', '-L', 'duckdock', 'kill-server'])

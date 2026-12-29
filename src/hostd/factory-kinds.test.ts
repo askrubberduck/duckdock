@@ -869,7 +869,7 @@ describe('causes', () => {
       await answer(rule!, 'take')
       expect(await rules()).toEqual([RULE])
       await chat('go')
-      await until(() => starts.at(-1)?.instructions?.includes(RULE) || null, 10_000, 'a new chat with the rule')
+      await until(() => starts.some((x) => x.instructions?.includes(RULE)), 10_000, 'a new chat with the rule')
       await answer(rule!, 'undo')
       expect(await rules()).toEqual([])
       await answer(first!, 'take')

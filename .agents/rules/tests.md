@@ -57,6 +57,8 @@ paths:
   polls. If a thing must not occur, do one of two things after that wait. Wait for the factory's own runs (`aTick`,
   `polls(n)` in `hostd-harness.ts`), or advance fake timers (`jest.advanceTimersByTime`). Use a sleep only for a timer
   that neither reaches, and size it to that timer.
+- After a wait, check only the state that you waited for. A count of rows that is right does not say that each row has
+  its last value: a process just started still has its parent's name.
 - Never use `expect(promise).rejects` or `.resolves` while this process reads a child's pipe (a hub's ssh, a bridge, an
   adapter). Bun runs the event loop inside the matcher, and an event of the pipe can be lost. Await the promise first,
   then check its value or its error.
@@ -66,7 +68,7 @@ paths:
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix
   it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy, DD-231),
-  `src/hostd/hub.test.ts` (two members of one origin: ENG-1 working times out).
+  `src/hostd/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
 - If you think that your change causes a flake, run the file alone on your branch and `main` in turns. Do it five
   times each. Compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such
