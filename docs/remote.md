@@ -70,7 +70,7 @@ A device names itself when it pairs. To change the name, use `duckdock remote re
 ## Access from anywhere
 
 This is a beta feature. It is off by default. While it is on, a device that connects directly reaches the panel from any
-network, with no VPN. To turn it on, use the switch in Settings › Remote access or in `/devices`. The devices stay
+network, with no VPN. To turn it on, use the switch in Settings › Remote access, under Connection, or in `/devices`. The devices stay
 paired and need no new link.
 
 A device first tries this machine's own addresses. After one second it also asks the relay service. At home and in a VPN

@@ -287,7 +287,7 @@ export function directBoot(
       keep({ ...last, token: '' })
       void pair({ ...last, code: booted ? undefined : code }, k.name, true) // used up, once the app was open
     }
-    const c: WsClient = createWsClient(`${k.name} (WebRTC)`, {
+    const c: WsClient = createWsClient(k.name, {
       token: k.token,
       socket: () => {
         why = undefined

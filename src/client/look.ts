@@ -752,15 +752,13 @@ function relayTrouble(r: RelayTrouble) {
 }
 // Access from any network: its row, in both UIs. able: it needs direct access. None: a panel before 0.16.0 has no such.
 export function anywhere(st: RemoteStatus) {
-  const { anywhere: on, relay } = st.own
+  const on = st.own.anywhere
   if (on === undefined) return
   const able = st.ways.some((w) => w.way === 'rtc' && w.on)
   return {
     on: on && able,
     able,
-    hint: able
-      ? t('devices.anywhere.hint', { host: relay ? bareHost(relay) : 'Cloudflare' })
-      : t('devices.anywhere.off'),
+    hint: t(able ? 'devices.anywhere.hint' : 'devices.anywhere.off'),
   }
 }
 export const troubles = (st: RemoteStatus): Trouble[] =>
@@ -771,8 +769,8 @@ export const troubles = (st: RemoteStatus): Trouble[] =>
           at = w.way === 'rtc' ? 'direct' : 'proxy',
           host = bareHost(w.origin ?? '')
         if (!w.on) return []
-        if (c?.kind === 'udp') return [{ at: 'port', tone: 'err', text: t('devices.cause.udp', { port: c.port }) }]
-        if (c?.kind === 'port') return [{ at: 'port', tone: 'err', text: t('devices.cause.port', { port: c.port }) }]
+        if (c?.kind === 'udp' || c?.kind === 'port')
+          return [{ at: 'port', tone: 'err', text: t('devices.cause.port', { port: c.port }) }]
         if (c)
           return [
             { at, tone: 'err', copy: c.log, text: t(at === 'direct' ? 'devices.cause.rtc' : 'devices.cause.proxy') },

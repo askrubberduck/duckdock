@@ -219,8 +219,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
     saves[k].go(async () => setSt(await api.addr(a()))).then((ok) => (ok ? setCode(null) : stale(), ok))
   // A stopped way may be starting: it opens the fold only if it stays so.
   const fold = useState(false)
-  const inFold = wrong.filter((x) => x.at !== 'anywhere'),
-    trouble = !inFold.length ? '' : inFold.every((x) => x.copy) ? 'stopped' : 'wrong'
+  const trouble = !wrong.length ? '' : wrong.every((x) => x.copy) ? 'stopped' : 'wrong'
   useEffect(() => {
     if (!trouble) return
     const open = setTimeout(() => fold[1](true), trouble === 'stopped' ? 8000 : 0)
@@ -262,28 +261,6 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               value={at}
               options={devicePlaces(hosts, at).map((h) => ({ value: h, label: deviceWhere(h), disabled: mv.busy }))}
               onChange={(h) => h !== at && setMoveAsk(h)}
-            />
-          </Row>
-        )}
-        {st?.on && any && (
-          <Row
-            id="anywhere"
-            title={t('devices.anywhere')}
-            tag={<span className="lab-tag beta">{t('settings.beta')}</span>}
-            desc={any.hint}
-            mark={
-              <>
-                <Troubles of={wrong.filter((x) => x.at === 'anywhere')} />
-                <Err e={saves.anywhere.err} />
-              </>
-            }
-          >
-            <Switch
-              name="remote-anywhere"
-              aria-label={t('devices.anywhere')}
-              checked={any.on}
-              disabled={!any.able || saves.anywhere.busy}
-              onChange={(e) => void addr('anywhere', () => ({ anywhere: e.target.checked }))}
             />
           </Row>
         )}
@@ -501,9 +478,42 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         <section className="section conn">
           <ChipFold
             title={t('devices.conn')}
-            chips={domain ? [bareHost(domain)] : []}
+            chips={[...(domain ? [bareHost(domain)] : []), ...(any?.on ? [t('devices.anywhere')] : [])]}
             fold={fold}
           >
+            {any && (
+              <Row
+                id="anywhere"
+                title={t('devices.anywhere')}
+                tag={<span className="lab-tag beta">{t('settings.beta')}</span>}
+                desc={any.hint}
+              >
+                <div className="conn-field">
+                  <Switch
+                    name="remote-anywhere"
+                    aria-label={t('devices.anywhere')}
+                    checked={any.on}
+                    disabled={!any.able || saves.anywhere.busy}
+                    onChange={(e) => void addr('anywhere', () => ({ anywhere: e.target.checked }))}
+                  />
+                  <Err e={saves.anywhere.err} />
+                  <Troubles of={wrong.filter((x) => x.at === 'anywhere')} />
+                </div>
+              </Row>
+            )}
+            {any?.on && (
+              <ConnField
+                id="relay"
+                title={t('devices.relay')}
+                desc={t('devices.relay.hint')}
+                s={saves.relay}
+                name="remote-relay"
+                inputMode="url"
+                value={bareHost(st.own.relay ?? '')}
+                placeholder={RELAY_HOST}
+                save={(x) => addr('relay', () => typedRelay(x))}
+              />
+            )}
             <ConnField
               id="port"
               title={t('devices.port')}
@@ -558,20 +568,6 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               disabled={!direct}
               save={(x) => addr('host', () => ({ host: x || null }))}
             />
-            {any && (
-              <ConnField
-                id="relay"
-                title={t('devices.relay')}
-                desc={t('devices.relay.hint')}
-                s={saves.relay}
-                name="remote-relay"
-                inputMode="url"
-                value={bareHost(st.own.relay ?? '')}
-                placeholder={RELAY_HOST}
-                disabled={!any.on}
-                save={(x) => addr('relay', () => typedRelay(x))}
-              />
-            )}
           </ChipFold>
         </section>
       )}

@@ -295,7 +295,7 @@ test('Settings › Remote access › Connection: the same rows with a domain and
   // The port is taken: said under it, the fold open, nothing serves. Direct is the only way: it can't go off.
   await p.settle()
   expect([troubles(p), fold()[0], badge(p)]).toEqual([
-    [t('devices.cause.udp', { port: 7787 })],
+    [t('devices.cause.port', { port: 7787 })],
     true,
     t('devices.state.down'),
   ])
