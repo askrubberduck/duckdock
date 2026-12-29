@@ -86,6 +86,8 @@ export function useChatScroll({
     if (o && events[0]?.seq !== o.first) ((c.scrollTop += c.scrollHeight - o.h), (older.current = null)) // keep the view
     // rows that fold as others come can leave the height as it was, yet the browser has moved the view
     else if (follow.current) toEnd()
+    // a search hit placed, or rows folded, with the end in view: no scroll event says so (no height: a page hides the chat)
+    else if (!target && c.clientHeight && c.scrollHeight - c.scrollTop - c.clientHeight <= 1) stick(true)
   })
   useLayoutEffect(() => void (target && stick(false)), [target])
   // The hit in the top third, lit 2 s: the last item at or before its seq (a folded group holding it opens). None at
