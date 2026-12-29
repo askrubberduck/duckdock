@@ -222,7 +222,8 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(heavy && { heavy }),
         ...(server && { mcp: server }),
-        ...(servers && { servers }),
+        // a bot's conversation does its work in tasks, which have the human's servers: each one read here costs each turn
+        ...(s.talk ? { ownTools: true } : servers && { servers }),
         ...(readsOnly(o) && { disallowedTools: READ_DENIED_TOOLS, readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,

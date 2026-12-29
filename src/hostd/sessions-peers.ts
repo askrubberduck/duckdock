@@ -34,6 +34,7 @@ import {
   type ProjectId,
   shelved,
   titleOf,
+  worksIn,
 } from '../protocol.ts'
 import type { BoxChoice } from '../settings-schema.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
@@ -768,7 +769,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (from.talk) {
         if (c.child?.own)
           throw new HostError('refused', 'the human writes to this task now: session_read shows what it did')
-        if (from.helper && helpers.spent(from.helper))
+        if (from.helper && helpers.stopped(from.helper, db.lastEvent(from.id, 'user')))
           throw new HostError('refused', 'this bot has spent its limit of the day')
         queue(from, c, p.prompt.trim(), { auto: 'task' })
         broadcast('session', must(c.id))
@@ -841,7 +842,12 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async read(p: Params<'session.read'>): Promise<Result<'session.read'>> {
       const me = must(peerCaller(p.token)),
         s = peer(p.session)
-      if (s.workspace.projectId !== me.workspace.projectId && !(me.talk && s.parent === me.id))
+      const autoOf = (c: Session) => ((p) => !p || settings.isAuto(p))(db.project(c.workspace.projectId))
+      const bot = me.talk && me.helper ? helpers.get(me.helper) : null // reads where it works
+      if (
+        s.workspace.projectId !== me.workspace.projectId
+        && !(bot && (s.parent === me.id || (!s.talk && worksIn(bot, s.workspace.projectId) && !autoOf(s))))
+      )
         throw new Error(`no session ${p.session} in this chat's project`)
       // a task's: its repositories', each path under its folder there
       const stat = await Promise.all(

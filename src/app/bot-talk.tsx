@@ -4,11 +4,11 @@
 import { createContext, type ReactNode, useContext } from 'react'
 
 import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../client/bot-talk.ts'
-import { type HelperRow, isDraft } from '../client/helpers.ts'
+import type { HelperRow } from '../client/helpers.ts'
 import { key, timer } from '../client/store.ts'
 import type { Ev, Item } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
-import type { Session } from '../protocol.ts'
+import { hasJob, type Session } from '../protocol.ts'
 import { useRow } from './hooks/use-slice.ts'
 import { Markdown } from './markdown.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -56,8 +56,8 @@ export function TurnTime({ ts, items }: { ts: number; items: readonly Item[] }) 
   )
 }
 export function Greeting() {
-  const { row } = useContext(Talk)!
-  return <p className={isDraft(row) ? '' : 'muted'}>{t(isDraft(row) ? 'helper.greet' : 'helper.talkStart')}</p>
+  const { x } = useContext(Talk)!.row
+  return <p className={hasJob(x) ? 'muted' : ''}>{t(hasJob(x) ? 'helper.talkStart' : 'helper.greet')}</p>
 }
 
 // The human's @call of a bot in a chat, and its answer once it came. The chat's own agent does not read them.

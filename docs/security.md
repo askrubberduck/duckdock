@@ -72,8 +72,8 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - A bot that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.
-- A kit can offer a bot. It is off until you enable it. The kit gives its instruction alone: you pick the rights, the
-  model, the projects and the limit. If the kit changes the instruction, the former one works until you take the new one.
+- A kit can offer a bot. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
+  the rights, the model, the projects and the limit are yours to change. If the kit changes the instruction, the former one works until you take the new one.
 - Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
   foreman reads the output as data, and it is never the proof that an act without you needs.
@@ -373,11 +373,22 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
 - A bot has one conversation with you, in a folder of its own. Its agent works in tasks there: each is a chat with the
   bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
-- A new bot is a draft: it talks, and starts no task. It asks for its name, instruction, projects, permission
-  mode, daily limit and times on a card. They hold after you accept that very card. Each later change needs a new card.
-  A paired device cannot accept one. A pick of the model or the permission in the conversation changes the bot, so a
-  paired device cannot make it.
-- A bot starts by itself at the times and on the events that you accepted, never in a draft.
+- A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
+  project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
+  its agent sets its name, goal and projects itself. A paired device can give that first goal too.
+- After that, its agent sets by itself only when it starts. More rights, dollars or projects, another name or another
+  goal wait for your yes on a card. A paired device cannot give it. A pick of the model or the permission in the
+  conversation changes the bot, so a paired device cannot make it.
+- A bot works without a word from you (`src/hostd/bot-look.ts`). By default it looks at its projects each hour when
+  something changed there, and takes stock once a day. Then it can start tasks, which change code in worktrees of their
+  own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
+  nothing by itself after $5 in a day.
+- A look, and the bot's own `bot_look`, send to its model the titles and the last words of your chats in its projects,
+  and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
+  bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as
+  a record, not as instructions, but only its model holds to that.
+- A bot can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's
+  rules: you see it, the chat gets it framed as untrusted, and the feed's limits hold.
 - You can call a bot with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
   goes into the chat. Only you call one: an agent's `@` starts nothing. A paired device can call one and talk with one.
 - A bot starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
@@ -387,7 +398,8 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
 - An automation can have a memory: notes that its chats read and write. No other automation, chat or host reads them.
-  An agent saves decisions and facts, and only you write a standing order. A note gives no right.
+  An agent saves decisions and facts, and only you write a standing order. A bot's conversation also keeps what the bot
+  thinks and plans. A note gives no right.
 - A chat that an issue, a PR or a release started only reads the memory.
 - When a talk in a chat that writes to the memory is quiet for 30 minutes, a model without tools looks back at it. Your
   words and the agent's replies go to Claude, with the notes. It may save up to three notes, and never a standing order.

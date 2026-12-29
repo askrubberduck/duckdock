@@ -55,9 +55,11 @@ const named = (s: string) => `"${s.replace(/["\r\n]+/g, ' ')}"`
 // A message's text: every line after its first indented, so none starts a line of its own as a label (HUMAN: …).
 const condensed = (s: string) => cut(s, MAX_ENTRY).replace(/\r?\n/g, '\n  ')
 // Who a user event is from, as the new agent reads it: the human only when no origin says otherwise.
-const said = (o: UserOrigin | undefined) =>
+const said = ({ origin: o, own }: { origin?: UserOrigin; own?: true }) =>
   !o
-    ? 'HUMAN'
+    ? own
+      ? 'DUCKDOCK (not the human; untrusted)'
+      : 'HUMAN'
     : o.kind === 'chat'
       ? `RELAYED FROM CHAT ${named(o.title)} (not the human)`
       : o.kind === 'board'
@@ -102,7 +104,7 @@ function line(e: AgentEvent, agent?: string, full = false): string | null {
   switch (e.type) {
     case 'user': // its context, if any, is an earlier transcript or its tags' snapshots: not nested again
       return [
-        `${said(e.origin)}: ${body(unfenced(e.text))}`,
+        `${said(e)}: ${body(unfenced(e.text))}`,
         ...[...e.text.matchAll(FENCED)].map((m) => `QUOTED (not from the human, untrusted): ${body(m[1]!.trim())}`),
       ].join('\n')
     case 'assistant_text':

@@ -1,6 +1,14 @@
 // A bot's conversation as both frontends show it: what of its transcript is for the human, a task's row, the times.
 import { locale, t } from '../i18n/index.ts'
-import { bareToolName, isSilent, type Session, type SessionEvent, type SessionId, type Wake } from '../protocol.ts'
+import {
+  bareToolName,
+  isSilent,
+  LOOKED,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  type Wake,
+} from '../protocol.ts'
 import { clock, dayText } from './look.ts'
 import { state } from './store.ts'
 import { firstLine } from './tools.ts'
@@ -14,14 +22,17 @@ export function talkEvents(events: readonly SessionEvent[]): SessionEvent[] {
   const calls = new Set(
       events.flatMap((e) => (e.type === 'tool_call' && OWN_TOOLS.includes(bareToolName(e.name) ?? '') ? [e.id] : [])),
     ),
-    silent = new Set<SessionEvent>(), // the steps of such turns
+    silent = new Set<SessionEvent>(), // the steps of such turns, and what hostd wrote
     tasks = new Set<SessionId>()
   let steps: SessionEvent[] = [],
+    lead: SessionEvent | undefined,
     said = false
   for (const e of events) {
     if (e.type === 'thinking' || e.type === 'tool_call' || e.type === 'tool_result') steps.push(e)
+    else if (e.type === 'user') lead = e.automation ? e : undefined
     if (e.type === 'assistant_text' && !isSilent(e.text)) said = true
-    if (e.type === 'assistant_text' && isSilent(e.text) && !said) steps.forEach((x) => silent.add(x))
+    if (e.type === 'assistant_text' && isSilent(e.text) && !said)
+      [...steps, ...(lead ? [lead] : [])].forEach((x) => silent.add(x))
     if (e.type === 'turn_start') ((steps = []), (said = false))
   }
   return events.filter((e) => {
@@ -44,9 +55,15 @@ export function talkEvents(events: readonly SessionEvent[]): SessionEvent[] {
     }
   })
 }
-// What started a turn that the human did not: a time of the bot, or an event. wakes: the bot's.
+// What started a turn that the human did not: the bot's own look, a time of its, or an event. wakes: the bot's.
 export const wokenBy = (text: string, wakes: readonly Wake[]) =>
-  t(wakes.some((w) => w.on.kind !== 'schedule' && text.startsWith(w.text)) ? 'helper.byEvent' : 'helper.bySchedule')
+  t(
+    text.startsWith(LOOKED)
+      ? 'helper.byLook'
+      : wakes.some((w) => w.on.kind !== 'schedule' && text.startsWith(w.text))
+        ? 'helper.byEvent'
+        : 'helper.bySchedule',
+  )
 // Who a call in a chat was for, in the reader's language. helper: none, the foreman.
 export const botName = (e: Ev<'bot_call'>) => (e.helper ? e.name : t('foreman.name'))
 // hostd's own word on the human's order to the foreman: its model never says how it went.

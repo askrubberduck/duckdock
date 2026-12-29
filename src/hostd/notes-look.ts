@@ -2,7 +2,7 @@ import { lookNotes } from '../external-notes-schema.ts'
 // The look back at a talk with a chat of an automation or a helper: once it is quiet, a model without tools reads what the human and
 // the agent said and names what a later chat needs. The usual result is nothing. It writes no order, and a note stays
 // only if the talk has its quote: a decision's in the human's own words.
-import { isKind, liveEvents, type Note, noteHolds, type NoteOwner, type SessionEvent } from '../protocol.ts'
+import { isKind, liveEvents, type Note, noteHolds, type NoteOwner, OWN_KINDS, type SessionEvent } from '../protocol.ts'
 import { human } from './approval-review.ts'
 import type { Db } from './db.ts'
 import { backendOf, gateEnv } from './decide.ts'
@@ -117,9 +117,9 @@ export function createNotesLook(o: {
     if (!talk.some((x) => x.by === 'human')) return // a run without a talk: its agent has the tools
     const project = s.workspace.projectId,
       all = notes.list(owner).notes.filter((x) => !x.project || x.project === project),
-      live = all.filter((x) => noteHolds(x, Date.now())),
+      live = all.filter((x) => !OWN_KINDS.includes(x.kind) && noteHolds(x, Date.now())), // what a bot thinks is its own
       lines = new Set(live.map((x) => x.line)),
-      removed = all.filter((x) => x.gone && !lines.has(x.line))
+      removed = all.filter((x) => x.gone && !OWN_KINDS.includes(x.kind) && !lines.has(x.line))
     const out = await backendOf(MODEL, {
       ...gateEnv(settings, db, db.raw, project, `${owner.kind}: memory`),
       signal: ends.signal,

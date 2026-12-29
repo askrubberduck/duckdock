@@ -3,7 +3,7 @@
 // (bot-about.tsx). Its rows are bot-talk.tsx's.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { askLines, botStatus, type HelperRow, helperAt, isDraft, taskAsks } from '../client/helpers.ts'
+import { askLines, botStatus, type HelperRow, helperAt, taskAsks } from '../client/helpers.ts'
 import { run } from '../client/notices.ts'
 import { key, rows as chats } from '../client/store.ts'
 import { answerParams, approvalQuestion, planOf } from '../client/tools.ts'
@@ -51,7 +51,7 @@ export function BotPage({
   left: () => void
 }) {
   const row = helperAt(rows, host, id),
-    [about, setAbout] = useState(false),
+    [about, setAbout] = useState(() => matchMedia('(min-width: 1200px)').matches), // who it is, beside its words
     [side, setSide] = useState<Child | null>(null),
     lacks = !!row && row.up && !!row.state && !row.state.talk
   // its first opening makes its conversation; the host then says so to every client
@@ -278,8 +278,7 @@ function ChangeAsk({
   ask: HelperAsk
 }) {
   const { host, x } = row,
-    [edit, setEdit] = useState(false),
-    first = isDraft(row)
+    [edit, setEdit] = useState(false)
   const decide = (helper?: Helper) =>
     client.call(host, 'helper.decide', { id: x.id, at: ask.at, ...(helper && { helper }) })
   const button = (label: string, act: () => void, look = 'ghost') => (
@@ -294,13 +293,13 @@ function ChangeAsk({
   )
   return (
     <AskCard
-      head={t(first ? 'helper.startAsk' : 'helper.changeAsk')}
+      head={t('helper.changeAsk')}
       foot={
         !isRemote && (
           <>
-            {button(t(first ? 'helper.start' : 'helper.change'), () => void run(decide(ask.helper)), 'solid')}
+            {button(t('helper.allow'), () => void run(decide(ask.helper)), 'solid')}
             {button(t('helper.editMay'), () => setEdit(true))}
-            {!first && button(t('helper.refuse'), () => void run(decide()))}
+            {button(t('helper.refuse'), () => void run(decide()))}
           </>
         )
       }

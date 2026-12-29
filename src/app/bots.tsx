@@ -40,7 +40,7 @@ export function BotMail({ client, row }: { client: WsClient; row: HelperRow }) {
             aria-label={to}
             checked={writes}
             disabled={!up || isRemote}
-            onChange={() => void run(client.call(host, 'helper.quiet', { id: x.id, quiet: writes }))}
+            onChange={() => void run(client.call(host, 'helper.set', { id: x.id, quiet: writes }))}
           />
         </div>
       ) : (

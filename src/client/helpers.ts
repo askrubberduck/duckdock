@@ -19,11 +19,24 @@ import type {
   SessionId,
   Wake,
 } from '../protocol.ts'
-import { actsAs, BOTS, callsBots, DRAFT, kindsFor, midTurn, worksIn } from '../protocol.ts'
+import {
+  actsAs,
+  BOTS,
+  callsBots,
+  defaultPermissionOf,
+  hasJob,
+  kindsFor,
+  LOOK_MINUTES,
+  midTurn,
+  NO_JOB,
+  OWN_USD,
+  permissionsOf,
+  worksIn,
+} from '../protocol.ts'
 import { scheduleText } from './automation-when.ts'
 import { foremanIn } from './foremen.ts'
 import { othersFacts } from './line-talk.ts'
-import { agentName, fmtTime } from './look.ts'
+import { agentName, clock, fmtTime } from './look.ts'
 import { modelLabel, type Slot, slotOf, unavailable } from './models.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from './scope.ts'
 import { lastActive, state } from './store.ts'
@@ -102,26 +115,29 @@ export type Helpers = ReturnType<typeof useHelpers>
 const readHelpers = (call: Client['call'], host: string) => void readHost(call, host, 'helpers').catch(() => {}) // the failure stays with the read
 export const putHelper = (call: Client['call'], host: string, helper: Helper) => call(host, 'helper.put', { helper })
 export const dropHelper = (call: Client['call'], host: string, id: HelperId) => call(host, 'helper.remove', { id })
-// A new bot: a draft that only talks, till the human starts it. An empty draft of the host is the new one. o: a kit's,
-// whose instruction is ready.
+// A new bot. One that the human has said nothing to yet is the new one of its host. o: a kit's, which has its job and
+// begins by itself. Its rights are those of a new chat of the human, or the reviewer's where there is one.
 export async function newHelper(call: Client['call'], host: string, slots: readonly Slot[], o?: Offer) {
   const rows = botRows().filter((r) => r.host === host),
-    was = !o && rows.find((r) => blankDraft(r))
+    was = !o && rows.find((r) => blank(r))
   if (was) return was.x.id
   const can = (s: Slot) => !unavailable(s, host, peekStatus(host), peekModels(host, s.agent)),
     { agent, model, effort, fast } = slots.find(can) ?? { agent: 'claude' as const, model: '' }
   const base = o?.k.name ?? t('helper.new'),
     taken = new Set(rows.map((r) => r.x.name.toLowerCase()))
+  const { app, host: own } = await readHost(call, host, 'settings')
   let name = base
   for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`
   const helper: Helper = {
-    ...{ id: asHelperId(crypto.randomUUID()), name, agent, permission: 'ask', prompt: o?.k.prompt ?? DRAFT },
+    ...{ id: asHelperId(crypto.randomUUID()), name, agent, maxUsd: OWN_USD },
+    permission: permissionsOf(app, own).reviewer ? 'auto' : defaultPermissionOf(app, own, agent, false),
+    prompt: o?.k.prompt ?? NO_JOB,
     ...(model && { model }),
     ...(effort && { effort }),
     ...(fast && { fast }),
     ...(o && { from: fromOf(o.k) }),
   }
-  await call(host, 'helper.new', { helper, ...(o && { ready: true }) })
+  await call(host, 'helper.new', { helper })
   await readHost(call, host, 'helpers')
   return helper.id
 }
@@ -137,11 +153,9 @@ export const offerNote = ({ k }: Offer) => t('helper.kit', { kit: kitName(k) })
 export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
 export const projectsOf = ({ host, x }: { host: string; x: Pick<Helper, 'projects'> }) =>
   (state.hosts.find((h) => h.name === host)?.projects ?? []).filter((p) => !p.auto && worksIn(x, p.id))
-export const isDraft = (r: HelperRow) => !!r.state?.draft
-// A draft that the human has said nothing to: the lists leave it out.
-const blankDraft = (r: HelperRow) => isDraft(r) && !r.state!.ask && !r.talk?.lastSeq
-export const listed = (rows: readonly HelperRow[], open?: HelperId) =>
-  rows.filter((r) => r.x.id === open || !blankDraft(r))
+// One that the human has said nothing to: the lists leave it out.
+const blank = (r: HelperRow) => !hasJob(r.x) && !!r.state && !r.talk?.lastSeq
+export const listed = (rows: readonly HelperRow[], open?: HelperId) => rows.filter((r) => r.x.id === open || !blank(r))
 
 // What waits for the human in a bot's conversation: its tasks' asks, the oldest first, and the change it asks for.
 export const taskAsks = (r: HelperRow) =>
@@ -167,10 +181,28 @@ export function botStatus(r: HelperRow) {
     spent(r) && t('helper.spent', { max: usd(r.x.maxUsd!) }),
     need > 0 && t('helper.waits', { n: need }),
     n > 0 && tn('helper.does', n),
+    !need && !n && !spent(r) && lookText(r),
   ]
     .filter(Boolean)
     .join(' · ')
 }
+// When it looks around by itself next. Nothing for one without a job, or on a host that knows no looks.
+export function lookText({ up, state: s }: HelperRow, now = Date.now()) {
+  if (s?.off) return t('helper.paused')
+  if (!up || !s?.next) return ''
+  return s.next <= now ? t('helper.looksNow') : t('helper.looksAt', { time: clock(s.next) })
+}
+// The rhythms to pick from, with the bot's own when it set another.
+const RHYTHM = [15, 30, LOOK_MINUTES.usual, 240, LOOK_MINUTES.most]
+export const rhythms = (every: number) => [...new Set([...RHYTHM, every])].toSorted((a, b) => a - b)
+export const rhythmText = (m: number) =>
+  m === LOOK_MINUTES.most
+    ? t('helper.daily')
+    : m === 60
+      ? t('helper.hourly')
+      : m % 60
+        ? tn('helper.minutes', m)
+        : tn('helper.hours', m / 60)
 // It works in the name of a bot, and the bots are off in the Labs.
 export const asleep = (a: Automation) => !!actsAs(a) && !labOn('bots')
 
@@ -185,7 +217,7 @@ export const setAdvice = ({ kinds: _, ...x }: Helper, on: boolean): Helper => ({
 })
 
 const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
-export const helperTask = (x: Pick<Helper, 'prompt'>) => (x.prompt === DRAFT ? '' : x.prompt.trim().split('\n')[0]!)
+export const helperTask = (x: Pick<Helper, 'prompt'>) => (hasJob(x) ? x.prompt.trim().split('\n')[0]! : '')
 const whereText = (host: string, x: Pick<Helper, 'projects'>) =>
   x.projects
     ? projectsOf({ host, x })
@@ -216,20 +248,15 @@ export const wakeWhen = (host: string, { on, project }: Wake) => {
   const p = project && state.hosts.find((h) => h.name === host)?.projects.find((y) => y.id === project)?.name
   return [scheduleText({ sources: [on] }), p].filter(Boolean).join(' · ')
 }
-// The change that a bot asks for against what it is: the lines that differ; a draft's, all of them.
-export function askLines(r: HelperRow, ask: HelperAsk): [label: string, value: string][] {
-  const next = ask.helper,
-    wakes = (xs: readonly Wake[]) => xs.map((w) => `${w.text} · ${wakeWhen(r.host, w)}`).join('\n')
-  const all = (x: Helper, ws: readonly Wake[]): [string, string][] => [
-    [t('helper.f.name'), x.name],
-    [t('helper.what'), x.prompt === DRAFT ? '' : x.prompt],
-    ...mayLines(r.host, x),
-    [t('helper.when'), wakes(ws)],
+// The change that a bot asks for against what it is: the lines that differ.
+export function askLines({ host, x }: HelperRow, ask: HelperAsk): [label: string, value: string][] {
+  const all = (y: Helper): [string, string][] => [
+    [t('helper.f.name'), y.name],
+    [t('helper.what'), hasJob(y) ? y.prompt : ''],
+    ...mayLines(host, y),
   ]
-  const was = new Map(isDraft(r) ? [] : all(r.x, r.state!.wakes))
-  return all(next, ask.wakes).flatMap(([k, v]): [string, string][] =>
-    v === (was.get(k) ?? '') ? [] : [[k, v || t('helper.never')]],
-  )
+  const was = new Map(all(x))
+  return all(ask.helper).filter(([k, v]) => v !== was.get(k))
 }
 // The messenger where the bots of a host write: the first connected.
 export const mailOf = (r: HelperRow) => r.mail[0]
@@ -241,7 +268,7 @@ export type Callable = { id?: HelperId; name: string; what: string }
 export const callable = (host: string, project: ProjectId): Callable[] => [
   ...(labOn('bots')
     ? botRows()
-        .filter((r) => r.host === host && r.state && !isDraft(r) && worksIn(r.x, project))
+        .filter((r) => r.host === host && r.state && hasJob(r.x) && worksIn(r.x, project))
         .map(({ x }) => ({ id: x.id, name: x.name, what: helperTask(x) }))
     : []),
   ...(labOn('factory') && foremanIn(host, project) ? [{ name: t('foreman.name'), what: t('foreman.what') }] : []),
@@ -286,7 +313,7 @@ export type HelperForm = {
   max: string // dollars a day as typed; '': no limit
 }
 export const helperForm = (host: string, x: Helper): HelperForm => ({
-  ...{ host, x, name: x.name, prompt: x.prompt === DRAFT ? '' : x.prompt, permission: x.permission },
+  ...{ host, x, name: x.name, prompt: hasJob(x) ? x.prompt : '', permission: x.permission },
   projects: x.projects ?? null,
   slot: slotOf(x),
   max: x.maxUsd === undefined ? '' : String(x.maxUsd),

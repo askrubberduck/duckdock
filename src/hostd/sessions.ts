@@ -100,7 +100,7 @@ export type Deps = {
   places: Places // this host's own, for a command that runs here (box-host.ts)
   pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (pool.ts)
   memory: MemoryOf // the notes that a chat's agent has
-  helpers: Pick<ReturnType<typeof createHelpers>, 'get' | 'has' | 'free' | 'spent' | 'brief' | 'paid'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'get' | 'has' | 'free' | 'spent' | 'stopped' | 'brief' | 'paid'>
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -313,6 +313,7 @@ export function createSessions({
     has: () => false,
     free: () => 'helper',
     spent: () => false,
+    stopped: () => false,
     brief: () => '',
     paid: () => {},
   },
@@ -391,6 +392,7 @@ export function createSessions({
     ...box,
     ...heavy,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
+    peerResult: (id: SessionId, reader: SessionId) => cx.peerResult(id, reader), // a bot's look
     folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
     boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's

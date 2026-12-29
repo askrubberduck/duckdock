@@ -1144,6 +1144,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         : attachments.store(mods().dirOf(s.workspace), s.id, docs)
       // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
       // is hostd's own resend, sessions-peers.ts redrive). Only told, no text: no user event.
+      const isOwn = s.talk || (s.helper && db.sessionOpts(s.id).automation) // a bot's: not a chat that the human opened in its name
       const said: AgentEvent & { type: 'user' } = {
         type: 'user',
         text: p.text,
@@ -1154,7 +1155,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(stored.refs.length && { files: stored.refs }),
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
-        ...(isRunRid(row ? row.rid : p.rid) && { automation: true as const }),
+        ...(isRunRid(row ? row.rid : p.rid) && { automation: true as const, ...(isOwn && { own: true as const }) }),
         ...((row ? row.rid : p.rid)?.startsWith(BOT_RID) && { bot: true as const }),
         ...handed,
       }
@@ -1167,6 +1168,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       })()
       fromQueue?.handed()
       if (human(said)) humanSaid(s.id, l, said, cmd ? undefined : ev?.seq, told)
+      else if (said.own) mods().holdNews(s.id, false) // it works on by itself: what its tasks did is told too
       const mid = midTurn(must(s.id).status)
       if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
       if (!mid) l.retrySeq = limit?.replay?.seq ?? (ev?.type === 'user' && ev.text === p.text ? ev.seq : undefined)

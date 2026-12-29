@@ -1079,12 +1079,12 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   code a bot is a `helper`.
 - A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
   `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
-  group's `+` makes a new one: a host's empty bot, or one of a kit.
+  group's `+` makes a new one: a host's empty bot, or one of a kit. A kit's bot begins by itself.
 - The page (`bot-page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
-  does now, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
+  does now or when it looks around next, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
   A pick of the model or the permission changes the bot, whose next tasks take it too. It has no plan mode, sandbox or fork,
   and on a paired device the model is absent and the permission is a label. A turn has the day (`.day-line`), the time
-  and what started it, "by schedule" or "by event". Its steps fold as a chat's, and its end has the turn's line. A saved
+  and what started it, "looked by itself", "by schedule" or "by event". Its steps fold as a chat's, and its end has the turn's line. A saved
   note is the row "remembered …". A turn that needed no words does not show.
 - A task is one row in the conversation (`.task-row`): a `.dot`, its title, its project with how it went, its time. A
   click opens it beside the conversation (`BOT_SIDE`), over it on a phone, with Open as a chat, which goes to its
@@ -1093,11 +1093,13 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   name and Open the task, and the change that the bot asks for. The answer goes to the task. While a task is open
   beside, its question is there alone. A task's plan is read and
   answered in the task.
-- A new bot is a draft. Its page asks what to do. When the human said it, the bot sends the card "Start the work?" with
-  its name, what it does, what it may and when it starts by itself. Start and Change the rights are its acts.
-  Later changes come as the card "Change the work?" with only the lines that differ, and with Keep as it is.
-- About (`bot-about.tsx`) is a panel at the right, over the page on a phone. It has what the bot does, when it starts by
-  itself, what it remembers (three notes, then All), what it may do, the messenger and, with the factory on, the switch
+- A new bot has no job. Its page asks what to take on. From the human's first words the bot takes its name, goal and
+  projects and begins in the same turn: no card, no start button. The card "Allow the changes?" comes only for what the
+  human alone gives: more rights, dollars or projects, or another goal. It has the lines that differ, with Allow,
+  Change the rights and Keep as it is.
+- About (`bot-about.tsx`) is a panel at the right, open at first in a window from 1200px, over the page on a phone. It
+  has the goal, what the bot thinks, its plans, what it remembers (three notes, then All), the switch "Works by itself"
+  with the rhythm of its looks and its exact times, what it may do, the messenger and, with the factory on, the switch
   "Advise the foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
   instruction, the model, the permission, the projects and the dollars a day. If a kit changed the instruction, the
   panel has Compare (a line diff) and Take the new one. On a paired device you

@@ -13,15 +13,17 @@ import {
   type HelperRow,
   type Helpers,
   helperTask,
-  isDraft,
   listed,
   mailName,
   mailOf,
+  lookText,
   mayLines,
   nameTaken,
   type Offer,
   offerNote,
   renewed,
+  rhythms,
+  rhythmText,
   setAdvice,
   takeNew,
   wakeWhen,
@@ -30,7 +32,7 @@ import {
 import { lineDiff } from '../../client/kit-look.ts'
 import type { Notes } from '../../client/notes.ts'
 import { t } from '../../i18n/index.ts'
-import { type Helper, type HelperId, PERMISSIONS, type SessionId, type Wake } from '../../protocol.ts'
+import { hasJob, type Helper, type HelperId, PERMISSIONS, type SessionId, type Wake } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { addNote, noteList, numbered } from './notes.ts'
 import { closeBoth, heading, type Item, note, type Pop, type Run, type SetPop } from './pop.ts'
@@ -51,6 +53,7 @@ type HelperActions = {
   remove: (host: string, id: HelperId) => Promise<unknown>
   decide: (r: HelperRow, yes: boolean) => Promise<unknown> // the change that the bot asks for
   anew: (host: string, id: HelperId) => Promise<unknown>
+  set: (host: string, id: HelperId, x: { off?: boolean; every?: number }) => Promise<unknown>
   stop: (host: string, ids: SessionId[]) => Promise<unknown>
   clock: () => number
   run: Run
@@ -199,7 +202,6 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
   const { host, x, state, up, talk } = r,
     ask = state?.ask,
     next = renewed(r),
-    draft = isDraft(r),
     wakes = state?.wakes ?? [],
     mail = mailOf(r),
     lack = mail && botLack(mail),
@@ -209,12 +211,12 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
   const out: Item[] = [
     ...(ask
       ? [
-          heading(t(draft ? 'helper.startAsk' : 'helper.changeAsk')),
+          heading(t('helper.changeAsk')),
           ...askLines(r, ask).flatMap(fact),
           ...(up
             ? [
-                act(t(draft ? 'helper.start' : 'helper.change'), () => a.run(a.decide(r, true)), ASK_ROW),
-                ...(draft ? [] : [act(t('helper.refuse'), () => a.run(a.decide(r, false)))]),
+                act(t('helper.allow'), () => a.run(a.decide(r, true)), ASK_ROW),
+                act(t('helper.refuse'), () => a.run(a.decide(r, false))),
               ]
             : []),
         ]
@@ -227,12 +229,33 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
           ...(up ? [act(t('helper.compare'), () => compare(r, a, next))] : []),
         ]
       : []),
-    heading(t('helper.when')),
-    ...(wakes.length
-      ? wakes.flatMap((w) => text(`${wakeWhen(host, w)} · ${w.text.split('\n')[0]!}`))
-      : text(t('helper.never'), C.dim)),
-    ...text(t('helper.whenNote'), C.dim),
     ...noteList({ title: t('helper.remembers'), host, notes: m.notes, none: t('helper.noteNone') }, a, text),
+    ...(state && hasJob(x)
+      ? [
+          heading(t('helper.alone')),
+          ...(up
+            ? [
+                act(`${state.off ? '☐' : '☑'} ${lookText(r)}`, () => a.run(a.set(host, x.id, { off: !state.off }))),
+                ...(state.off
+                  ? []
+                  : [
+                      act(`${t('helper.looks')}: ${rhythmText(state.every)}`, () =>
+                        a.setPop((p) => ({
+                          ...{ k: 'choose', text: t('helper.looks'), at: a.clock(), up: p ?? undefined },
+                          ...numbered(
+                            rhythms(state.every).map((every) => ({
+                              label: rhythmText(every),
+                              act: () => a.set(host, x.id, { every }),
+                            })),
+                          ),
+                        })),
+                      ),
+                    ]),
+              ]
+            : []),
+          ...wakes.flatMap((w) => text(`${wakeWhen(host, w)} · ${w.text.split('\n')[0]!}`)),
+        ]
+      : []),
     heading(t('helper.may')),
     ...mayLines(host, x, r.today).flatMap(fact),
     ...(mail
@@ -264,7 +287,7 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
   ]
   const keys: Item['keys'] = up
     ? {
-        ...(!draft && { e: () => change(r, m, a) }),
+        ...(hasJob(x) && { e: () => change(r, m, a) }),
         ...(m.notes.v && { a: () => addNote(m.notes, a) }),
         d: () =>
           sure(a, t('helper.removeAsk', { name: x.name }), (p) =>

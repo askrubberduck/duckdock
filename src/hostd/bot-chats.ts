@@ -7,7 +7,6 @@ import { asAutomationId } from '../ids.ts'
 import { wakes } from '../params-helper-schema.ts'
 import {
   type AutomationId,
-  type AutomationPlace,
   type Automation,
   fitHelper,
   type Helper,
@@ -23,12 +22,15 @@ import {
   type SessionId,
   settled,
   shelved,
+  hasJob,
   type Wake,
   keepPick,
+  LOOK_MINUTES,
   worksIn,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { tidy } from './automation-chats.ts'
+import { nextTimes } from './automation-policy.ts'
 import type { Db } from './db.ts'
 import type { createHelpers } from './helpers.ts'
 import type { Check, Sessions } from './sessions.ts'
@@ -39,6 +41,7 @@ export type Woken = Automation & { bot?: HelperId }
 
 type Row = ReturnType<Db['projects']>[number]
 const DAY = 86_400_000
+const TIMES = 100 // of a cron expression that a bot gives, checked for how close they are
 export function createBotChats(o: {
   db: Db
   home: string
@@ -146,21 +149,25 @@ export function createBotChats(o: {
       const base = { id: asAutomationId(crypto.randomUUID()), text }
       if (cron)
         return { ...base, on: { kind: 'schedule', cron, tz: tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone } }
-      if (event?.startsWith('chat-') || event?.startsWith('script-') || event?.startsWith('factory-'))
-        return { ...base, on: { kind: 'duckdock', event: event as Extract<Wake['on'], { kind: 'duckdock' }>['event'] } }
       if (!project) throw new HostError('refused', `${event} needs the name of a project`)
       return {
         ...{ ...base, project: named(project, among).id },
         on: {
           kind: 'forge',
-          event: event as Extract<Wake['on'], { kind: 'forge' }>['event'],
+          event: event!,
           author,
           ...(branch && { branch }),
           ...(label && { label }),
         },
       }
     })
-    return parse(wakes, made, 'wakes') // a time that never comes would stop every automation of the host
+    const all = parse(wakes, made, 'wakes') // a time that never comes would stop every automation of the host
+    for (const { on } of all) {
+      const times = on.kind === 'schedule' ? nextTimes(on, Date.now(), TIMES) : []
+      if (times.some((t, i) => i && t - times[i - 1]! < LOOK_MINUTES.least * 60_000))
+        throw new HostError('refused', `an exact time comes at most each ${LOOK_MINUTES.least} minutes`)
+    }
+    return all
   }
 
   // The worktree of a task that left nothing in it goes a day after its end. A called bot reads in the human's own.
@@ -208,13 +215,9 @@ export function createBotChats(o: {
       o.changed()
       return {}
     },
-    async 'helper.new'({ helper, ready }: Params<'helper.new'>): Promise<Result<'helper.new'>> {
+    async 'helper.new'({ helper }: Params<'helper.new'>): Promise<Result<'helper.new'>> {
       if (!helpers.on()) must(helper.id)
       if (helpers.has(helper.id)) throw new HostError('refused', 'this bot is here already')
-      helpers.setState(helper.id, {
-        ...{ draft: true, wakes: [] },
-        ...(ready && { ask: { at: Date.now(), helper, wakes: [] } }),
-      })
       helpers.handlers['helper.put']({ helper })
       return talk(helper.id).catch((e: Error) => {
         helpers.handlers['helper.remove']({ id: helper.id }) // nobody saw it
@@ -230,17 +233,21 @@ export function createBotChats(o: {
       else {
         if (helper.id !== id) throw new HostError('refused', 'another bot')
         helpers.handlers['helper.put']({ helper }) // first: it may refuse the name
-        const { draft: _, ...live } = was
-        helpers.setState(id, { ...live, wakes: ask.wakes })
+        helpers.setState(id, was)
       }
-      moved(id)
+      if (helper) moved(id)
+      else o.changed()
       return {}
     },
-    'helper.quiet'({ id, quiet }: Params<'helper.quiet'>): Result<'helper.quiet'> {
+    'helper.set'({ id, off, quiet, every }: Params<'helper.set'>): Result<'helper.set'> {
       must(id)
-      const { quiet: _, ...x } = helpers.state(id)
-      helpers.setState(id, { ...x, ...(quiet && { quiet: true as const }) })
-      o.changed()
+      const { off: wasOff, quiet: wasQuiet, ...x } = helpers.state(id)
+      helpers.setState(id, {
+        ...{ ...x, every: every ?? x.every },
+        ...((off ?? wasOff) && { off: true as const }),
+        ...((quiet ?? wasQuiet) && { quiet: true as const }),
+      })
+      moved(id) // its words name both
       return {}
     },
     async 'helper.call'({ id, session, text }: Params<'helper.call'>): Promise<Result<'helper.call'>> {
@@ -253,37 +260,49 @@ export function createBotChats(o: {
       if (typeof may === 'string') throw new HostError('refused', `${x.name} does not work in this project`)
       const t = await talk(id)
       room(t)
-      return sessions.botCall({ talk: t, at, helper: x, text }, o.checkModel)
+      return sessions.botCall({ talk: t, at, helper: may, text }, o.checkModel)
     },
-    'helper.agent_ask'({ token, wakes, ...p }: Params<'helper.agent_ask'>): Result<'helper.agent_ask'> {
+    // How it works by itself is its own to set, and so is the job that it has none of yet. The rest waits for the human.
+    'helper.agent_ask'({ token, wakes, every, ...p }: Params<'helper.agent_ask'>): Result<'helper.agent_ask'> {
       const { s, x } = caller(token)
       if (!s.talk) throw new HostError('refused', 'a bot asks for a change in its own conversation')
       const all = projects(),
         state = helpers.state(x.id)
-      const { projects: were, ...rest } = x,
-        where = p.projects ? p.projects.map((n) => named(n, all).id) : were
+      const asked = p.projects && new Set(p.projects.map((n) => named(n, all).id)),
+        same = asked && x.projects?.length === asked.size && x.projects.every((y) => asked.has(y))
       const helper: Helper = {
-        ...rest,
-        ...(p.name && { name: p.name }),
-        ...(p.task && { prompt: p.task }),
-        // none by its word: every project; none left of those it had: still nowhere
-        ...(where && (where.length || !p.projects) && { projects: [...new Set(where)] }),
+        ...x, // first: the order of its keys is what tells a change below
+        ...(p.name && { name: p.name.trim() }),
+        ...(p.task && { prompt: p.task.trim() }),
+        // none by its word: every project
+        ...(asked && !same && { projects: asked.size ? [...asked] : undefined }),
         ...(p.permission && { permission: p.permission }),
         ...(p.maxUsd && { maxUsd: p.maxUsd }),
       }
       fitHelper(helper, helpers.all(), (y: ProjectId) => !!db.project(y))
-      const ask = {
-        ...{ at: Date.now(), helper },
-        wakes: wakes
-          ? askedWakes(
-              wakes,
-              all.filter((y) => worksIn(helper, y.id)),
-            )
-          : state.wakes,
+      const { ask, ...was } = state,
+        fresh = !hasJob(x), // the human judged nothing of it yet
+        takes = fresh && !!p.task,
+        now: Helper = fresh ? { ...helper, permission: x.permission, maxUsd: x.maxUsd } : x,
+        asks = JSON.stringify(helper) !== JSON.stringify(now)
+      const own = {
+        // a card from before would bring back the bot without its job
+        ...{ ...was, ...(ask && !fresh && { ask }), every: every ?? state.every },
+        ...(wakes && {
+          wakes: askedWakes(
+            wakes,
+            all.filter((y) => worksIn(now, y.id)),
+          ),
+        }),
+        // it begins in this very turn
+        ...(takes && { looked: Date.now(), day: helpers.midnight() }),
       }
-      helpers.setState(x.id, { ...state, ask })
-      o.changed()
-      return {}
+      const changed = JSON.stringify(now) !== JSON.stringify(x)
+      if (changed) helpers.handlers['helper.put']({ helper: now })
+      helpers.setState(x.id, asks ? { ...own, ask: { at: Date.now(), helper } } : own)
+      if (changed || wakes || every) moved(x.id)
+      else o.changed()
+      return { asks }
     },
     async 'helper.agent_task'({
       token,
@@ -296,18 +315,20 @@ export function createBotChats(o: {
       if (db.sessionOpts(s.id).memory?.read)
         throw new HostError('refused', 'an event of GitHub or GitLab started this chat: it starts no task')
       const p = named(where, projectsOf(x))
-      const refused = () => {
+      const mine = () => {
         const may = helpers.free(x.id, p.id)
-        if (may === 'spent') throw new HostError('refused', 'you have spent your limit of the day')
-        if (typeof may === 'string') throw new HostError('refused', 'the human has not started you yet')
+        if (may === 'spent' || helpers.stopped(x.id, db.lastEvent(s.id, 'user')))
+          throw new HostError('refused', 'you have spent your limit of the day')
+        if (typeof may === 'string') throw new HostError('refused', 'you have no job yet: take one with bot_change')
+        return may
       }
-      refused()
+      mine()
       const t = s.talk ? s : await talk(x.id)
       room(t)
       const w = await placeIn(p, title)
       try {
-        refused() // the worktree's setup took a while
-        return await sessions.bear({ talk: t, workspace: w.id, helper: x, title, text: prompt }, o.checkModel)
+        const helper = mine() // the worktree's setup took a while
+        return await sessions.bear({ talk: t, workspace: w.id, helper, title, text: prompt }, o.checkModel)
       } catch (e) {
         if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {})
         throw e
@@ -319,6 +340,8 @@ export function createBotChats(o: {
     talk,
     talkOf,
     tasksOf,
+    projectsOf,
+    caller,
     handlers,
     // The conversation of a removed bot goes away with a day's delay: the human may bring the bot back.
     sweep() {
@@ -335,19 +358,19 @@ export function createBotChats(o: {
     onSession(s: Session) {
       if (s.talk && s.helper && unfit.has(s.helper) && settled(s.status)) fit(s.helper)
     },
-    // A bot's times and events, as the automations that run them. A forge's words are not the human's: they go to a task
+    // A bot's exact times and events, as the automations that run them. A forge's words are not the human's: they go to a task
     // that changes no memory, never into the talk. The rest goes into the talk.
     woken(): Woken[] {
       return helpers.all().flatMap((x) => {
-        const { draft, wakes } = helpers.state(x.id)
-        if (draft) return []
-        const own: AutomationPlace[] = [{ kind: 'own' }],
-          t = wakes.length ? talkOf(x.id) : undefined
-        if (wakes.length && !t) void talk(x.id).catch(() => {}) // the human put it away: the next look finds a new one
-        return wakes.flatMap(({ id, text, on, project }): Woken[] => {
-          const base = { id: id as AutomationId, name: x.name, on: true, sources: [on], bot: x.id },
+        const { off, wakes } = helpers.state(x.id)
+        if (!hasJob(x)) return []
+        const on = !off && !helpers.broke(x) // it rests: the runs stay, so that a PR finds its chat again
+        const t = wakes.length ? talkOf(x.id) : undefined
+        if (on && wakes.length && !t) void talk(x.id).catch(() => {}) // the human put it away: the next look finds a new one
+        return wakes.flatMap(({ id, text, on: when, project }): Woken[] => {
+          const base = { id: id as AutomationId, name: x.name, on, sources: [when], bot: x.id },
             hosts = { kind: 'all' as const }
-          if (on.kind === 'forge') {
+          if (when.kind === 'forge') {
             const p = project && db.project(project),
               origin = p && worksIn(x, p.id) && o.settings.approvedOrigin(p)
             if (!origin) return []
@@ -360,9 +383,7 @@ export function createBotChats(o: {
             ]
           }
           if (!t) return []
-          const places: AutomationPlace[] =
-            on.kind === 'schedule' ? own : projectsOf(x).map((p) => ({ kind: 'folder', path: p.path }))
-          return [{ ...base, hosts, places, action: { kind: 'send', session: t.id, text } }]
+          return [{ ...base, hosts, places: [{ kind: 'own' }], action: { kind: 'send', session: t.id, text } }]
         })
       })
     },

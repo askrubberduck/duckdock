@@ -9,40 +9,67 @@ import {
   type HelperState,
   type KitHelper,
   HostError,
+  type SessionEvent,
   type Params,
   type ProjectId,
   type Result,
-  DRAFT,
+  hasJob,
+  LOOK_MINUTES,
+  OWN_USD,
   SILENT,
   worksIn,
 } from '../protocol.ts'
+import { byHand } from './approval-review.ts'
 import { type Bind, table } from './schema.ts'
 
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
-const talkText = ({ projects, wakes }: { projects: string[]; wakes: string[] }) =>
+const TOOLS = [
+  '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
+  '- Answer here what you can answer at once. Do the rest in a task: bot_task starts a chat of yours in a project. Several may run side by side.',
+  "- You need no leave to change code in a task: it works in a copy of the project, and the change waits there on its branch for the human. So when you find a defect of your job, let a task fix it with a test, then tell the human what it was and where the fix is. A merge and a release are the human's.",
+  '- A task has your job and memory, and does not see this conversation. Write all it needs into its prompt.',
+  "- A task's answer comes here by itself. End your turn, never wait for it. session_send writes to a task, session_stop ends it.",
+  "- bot_say tells a chat of the human's something. The human sees it in the feed.",
+  '- bot_change sets when you look and your exact times. More rights, dollars or projects, or another job, is a card that the human decides on.',
+]
+const talkText = ({
+  projects,
+  wakes,
+  every,
+  off,
+}: {
+  projects: string[]
+  wakes: string[]
+  every: number
+  off: boolean
+}) =>
   [
     'This chat is your one conversation with the human. It has no project and no files.',
-    '- Answer here what you can answer at once. Do the rest in a task: bot_task starts a chat of yours in a project. Several may run side by side.',
-    '- A task has your instruction and memory, and does not see this conversation. Write all it needs into its prompt.',
-    "- A task's answer comes here by itself. End your turn, never wait for it. session_send writes to a task, session_stop ends it.",
+    'You are a colleague with work of your own, not an assistant that waits for orders:',
+    '- Your job is an outcome to keep, not a list of commands. Decide yourself what it needs next, and do it within your rights.',
+    '- Have a view of the work. Say what you think and why, in one or two sentences. Disagree with the human or with a chat when you see a reason, then do as the human decides.',
+    '- Do not ask for leave to do what you may do. Ask only what the human alone can decide, one question at a time, with your own proposal.',
+    '- Say what you did and what you saw. Never offer a menu of what you could do.',
+    '- What you think and plan lives in your memory, not in this chat: keep both true.',
+    'How you work:',
+    ...TOOLS,
     '- The human sees each task here, with its state and its questions. Do not repeat them.',
-    `- duckdock writes here too: when a task ended, or when your time came. If the human needs nothing of it, answer with ${SILENT} alone. Write only what you finished, what matters, or what you need from them.`,
-    '- To change your name, instruction, projects, rights, limit, or when you start by yourself, call bot_change. The human decides.',
+    `- duckdock writes here too: when a task ended, when your time came, or when something changed in your projects. If the human needs nothing of it, answer with ${SILENT} alone. Write what you finished, what matters, or what you need from them.`,
     `Your projects:\n${listOf(projects)}`,
-    `You start by yourself:\n${listOf(wakes)}`,
+    off
+      ? 'The human paused you: you start nothing by yourself, and answer when they write.'
+      : `You look at your projects every ${every} minutes when something changed there, and take stock once a day. Your exact times and events:\n${listOf(wakes)}`,
   ].join('\n')
-const draftText = (x: Helper, projects: string[]) =>
+const newText = (projects: string[]) =>
   [
-    'You are a new bot in duckdock. You do not work yet: the human tells you in this conversation what you will do.',
-    '- Ask only what you cannot guess, one question at most in a message.',
-    '- As soon as it is clear, retell it in two to four short points. In the same turn call bot_change with a name, the task, the projects, the permission, the dollars a day, and when you start by yourself, if you do. The human sees a card and starts you.',
-    '- Until then do no work and start nothing.',
-    '- Later you will be able to run tasks in projects, start on a schedule or on an event of duckdock, GitHub or GitLab, keep a memory and write to the human in a messenger.',
+    'You are a new bot in duckdock: a colleague of the human with a job, a memory and a view of its own. You have no job yet. Their words here give it to you.',
+    '- As soon as you can guess the job, take it: call bot_change with a short name, the job as an outcome in the words of the human, and the projects. It holds at once. Choose what they did not say yourself, and say what you chose in one sentence.',
+    '- Then begin in the same turn: look with bot_look, save your first view and plan with memory_save, and start the first task if there is one.',
+    '- If their words name no job, look with bot_look and propose one or two that the projects need, in a few lines. Send no list of questions.',
+    'How you work:',
+    ...TOOLS,
     `The projects of this host:\n${listOf(projects)}`,
-    x.prompt !== DRAFT && `The instruction so far:\n${x.prompt}`,
-  ]
-    .filter(Boolean)
-    .join('\n')
+  ].join('\n')
 
 export function createHelpers(o: {
   db: Database
@@ -50,6 +77,7 @@ export function createHelpers(o: {
   redact: <T>(v: T) => T
   redactStored: <T>(v: T) => T // on the way out, with today's secrets
   project: (id: ProjectId) => boolean // this host has it
+  unsafe: (id: ProjectId) => boolean // the human does not trust what it says
   projects: () => { id: ProjectId; name: string }[] // where a bot may work
   kits: () => KitHelper[] // what the kits here offer
 }) {
@@ -64,10 +92,13 @@ export function createHelpers(o: {
   // What a bot has beside its row (HelperState), less its talk, which is a chat's own mark. Apart from the row: a client
   // before 0.17.0 puts the row whole and knows none of this.
   table(db, 'CREATE TABLE IF NOT EXISTS helper_states (helper TEXT PRIMARY KEY, body TEXT NOT NULL)')
-  type Kept = Omit<HelperState, 'talk'>
+  // looked: when it looked last (bot-look.ts); day: the midnight of the day that it took stock of last.
+  type Kept = Omit<HelperState, 'talk' | 'next'> & { looked?: number; day?: number }
   const state = (id: HelperId): Kept => {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helper_states WHERE helper = ?').get(id)
-    return r ? o.redactStored(JSON.parse(r.body) as Kept) : { wakes: [] }
+    const x = { every: LOOK_MINUTES.usual, wakes: [], ...(r && o.redactStored(JSON.parse(r.body) as Partial<Kept>)) }
+    // an event of duckdock, which no build that shipped wrote, would hear every project
+    return { ...x, wakes: x.wakes.filter((w) => w.on.kind === 'schedule' || w.on.kind === 'forge') }
   }
   const setState = (id: HelperId, x: Kept) =>
     db
@@ -98,12 +129,28 @@ export function createHelpers(o: {
     const max = get(id)?.maxUsd
     return max !== undefined && today(id) >= max
   }
-  // The helper that may start work in the project now; else why not.
+  // What it starts by itself waits for tomorrow: a bot without a limit has one for this alone.
+  const broke = (x: Helper) => today(x.id) >= (x.maxUsd ?? OWN_USD)
+  // Why its chat may start no more work now. last: that chat's last user event: the human's own word goes over the limit
+  // that they did not set.
+  const stopped = (id: HelperId, last: SessionEvent | null) => {
+    const x = get(id)
+    return !!x && (spent(id) || (broke(x) && !byHand(last)))
+  }
+  // When it looks by itself next; none: it is paused, or has no job.
+  const next = (x: Helper) => {
+    const { off, every, looked } = state(x.id)
+    if (off || !hasJob(x) || !o.on()) return
+    return broke(x) ? new Date().setHours(24, 0, 0, 0) : looked === undefined ? Date.now() : looked + every * 60_000
+  }
+  // The helper that may start work in the project now, with the rights that it has there; else why not.
   function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' | 'bots' {
     if (!o.on()) return 'bots'
     const x = get(id)
-    if (!x || state(id).draft || !worksIn(x, project)) return 'helper'
-    return spent(id) ? 'spent' : x
+    if (!x || !hasJob(x) || !worksIn(x, project)) return 'helper'
+    if (spent(id)) return 'spent'
+    // nobody chose its rights for a project that the human does not trust
+    return o.unsafe(project) ? { ...x, permission: 'ask' } : x
   }
   const has = (id: HelperId) => !!db.query<{ id: string }, Bind>('SELECT id FROM helpers WHERE id = ?').get(id)
 
@@ -113,6 +160,10 @@ export function createHelpers(o: {
     has,
     free,
     spent,
+    broke,
+    stopped,
+    next,
+    midnight,
     on: o.on,
     state,
     setState,
@@ -131,16 +182,13 @@ export function createHelpers(o: {
     brief(id: HelperId, talk = false) {
       const x = o.on() ? get(id) : null
       if (!x) return ''
-      const { draft, wakes } = state(id)
-      if (talk && draft)
-        return draftText(
-          x,
-          o.projects().map((p) => p.name),
-        )
+      const { off, every, wakes } = state(id)
+      if (!hasJob(x)) return newText(o.projects().map((p) => p.name))
       return [
-        `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Their instruction for you:\n${x.prompt}`,
+        `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Your job, in their words:\n${x.prompt}`,
         talk
           && talkText({
+            ...{ every, off: !!off },
             projects: o.projects().flatMap((p) => (worksIn(x, p.id) ? [p.name] : [])),
             wakes: wakes.map(
               (w) => `${w.on.kind === 'schedule' ? `cron ${w.on.cron} (${w.on.tz})` : w.on.event}: ${w.text}`,
@@ -157,7 +205,13 @@ export function createHelpers(o: {
           helpers,
           today: Object.fromEntries(helpers.map((x) => [x.id, today(x.id)])),
           kits: o.redactStored(o.kits()),
-          state: Object.fromEntries(helpers.map((x) => [x.id, state(x.id)])),
+          state: Object.fromEntries(
+            helpers.map((x) => {
+              const { looked: _, day: _d, ...s } = state(x.id),
+                at = next(x)
+              return [x.id, { ...s, ...(at !== undefined && { next: at }) }]
+            }),
+          ),
         }
       },
       'helper.put'({ helper: x, wakes }: Params<'helper.put'>): Result<'helper.put'> {

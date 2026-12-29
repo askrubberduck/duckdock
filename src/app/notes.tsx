@@ -23,7 +23,7 @@ import {
 import { notify, run } from '../client/notices.ts'
 import { sessionOf, key } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type Note, NOTE_CHARS, NOTE_KINDS, type ProjectId, type Session } from '../protocol.ts'
+import { type Note, NOTE_CHARS, HUMAN_KINDS, type ProjectId, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -200,12 +200,14 @@ function NoteForm({
       onSubmit={(e) => (e.preventDefault(), save())}
       onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
     >
-      <Seg
-        label={t('notes.kind')}
-        value={kind}
-        options={NOTE_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }))}
-        onChange={(kind) => change({ kind })}
-      />
+      {HUMAN_KINDS.includes(kind) && (
+        <Seg
+          label={t('notes.kind')}
+          value={kind}
+          options={HUMAN_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }))}
+          onChange={(kind) => change({ kind })}
+        />
+      )}
       <textarea
         className="input"
         rows={3}

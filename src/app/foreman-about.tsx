@@ -62,7 +62,7 @@ export function ForemanAbout({
       className="bot-about"
       aria-label={t('foreman.about')}
     >
-      <Sec title={t('helper.what')}>
+      <Sec title={t('foreman.does')}>
         <p>{t('foreman.what')}</p>
       </Sec>
       {projects.map((p) => (

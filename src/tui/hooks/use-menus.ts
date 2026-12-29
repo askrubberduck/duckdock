@@ -598,6 +598,7 @@ export function useMenus(d: {
           decide: ({ host, x, state }, yes) =>
             call(host, 'helper.decide', { id: x.id, at: state!.ask!.at, ...(yes && { helper: state!.ask!.helper }) }),
           anew: (host, id) => open(host, id, true),
+          set: (host, id, x) => call(host, 'helper.set', { id, ...x }),
           stop: (host, ids) => Promise.all(ids.map((session) => call(host, 'session.interrupt', { session }))),
           clock: Date.now,
           run,
