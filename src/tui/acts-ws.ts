@@ -142,8 +142,7 @@ export function wsActs(m: WsActsModel) {
     artComment: () => commentArt(), // the open artifact's (use-art-view.ts)
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
     board: () => (at && labOn('board') ? openBoard(at.h.name, at.p.id) : false),
-    automations: () =>
-      labOn('automations') ? setPop({ k: 'menu', kind: 'automations', q: '', idx: 0, title: t('auto.title') }) : false,
+    automations: () => setPop({ k: 'menu', kind: 'automations', q: '', idx: 0, title: t('auto.title') }),
     helpers: () =>
       labOn('bots') || labOn('factory')
         ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.title') })

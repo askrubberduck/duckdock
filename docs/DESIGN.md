@@ -773,7 +773,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   has `+` to add a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
 - Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
-  600. Factory, Automations and Feed show only when they are on.
+  600. Factory and Feed show only when they are on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.

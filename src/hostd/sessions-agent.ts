@@ -135,7 +135,6 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       labs,
       !!mods().boxFor(s),
       screen,
-      settings.automationsOn(),
       memory(s.id)?.may ?? false,
       s.helper ? (s.talk ? 'talk' : 'task') : false,
     )

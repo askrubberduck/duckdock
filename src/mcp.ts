@@ -143,7 +143,6 @@ function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   shot?: (r: Result<M>) => string | undefined // a JPEG in base64, after the text
   board?: true
   box?: true
-  automation?: true
   memory?: 'read' | 'write'
   screen?: true
   artifact?: true
@@ -600,7 +599,6 @@ const TOOLS = [
     name: 'automation_draft',
     for: 'chat',
     apart: true,
-    automation: true,
     method: 'automation.agent_draft',
     description:
       'Draft an automation: work that duckdock starts by itself on a schedule. Use it when the human asks for something regular or for later. The draft does nothing until the human turns it on in duckdock. You cannot turn it on, change a live one or run one.',
@@ -812,7 +810,6 @@ type ListedFlags = {
   // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
   subagents?: false | 'start' | 'wait'
   box?: boolean // the human chose where the chat's commands run (DUCKDOCK_MCP_BOX): off, no box_run
-  automations?: boolean // the Labs' automations (DUCKDOCK_MCP_AUTOMATIONS): off, no automation_draft
   memory?: false | 'read' | 'write' // the automation's notes (DUCKDOCK_MCP_MEMORY); read: chat_find alone
   screen?: false | ScreenAgents // the screen (DUCKDOCK_MCP_SCREEN): off, no screen_* tools; look: those that read
   bot?: false | 'talk' | 'task' // a bot's chat (DUCKDOCK_MCP_BOT); talk: its conversation with the human
@@ -828,7 +825,6 @@ export const listed = ({
   subagents = false,
   box = false,
   screen = false,
-  automations = false,
   memory = false,
   bot = false,
 }: ListedFlags) => {
@@ -849,7 +845,6 @@ export const listed = ({
         || ((!line || t.line)
           && (board || !t.board)
           && (box || !t.box)
-          && (automations || !t.automation)
           && (!t.bot || bot === 'talk' || bot === t.bot)
           && (!t.apart || bot !== 'talk')
           && (!t.memory || memory === 'write' || memory === t.memory)

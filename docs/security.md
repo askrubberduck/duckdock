@@ -359,7 +359,7 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
 
 ## Automations
 
-An automation starts a chat or a command by itself. It is a beta feature, off by default (`src/hostd/automation.ts`):
+An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation.ts`):
 
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
   see all of it before you turn it on. A hub's member takes automations only from its hub.

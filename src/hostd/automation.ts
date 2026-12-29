@@ -92,8 +92,8 @@ export function createAutomations(
       ended: () => (changed(), pump()),
     })
 
-  // The bots, or the automations, are off: it waits, and no time that passes comes later.
-  const asleep = (a: Woken) => (!a.bot && !settings.automationsOn()) || (!!(a.bot ?? actsAs(a)) && !settings.botsOn())
+  // The bots are off: it waits, and no time that passes comes later.
+  const asleep = (a: Woken) => !!(a.bot ?? actsAs(a)) && !settings.botsOn()
   const schedules = (a: Automation) => a.sources.filter((s) => s.kind === 'schedule')
   const times = (a: Automation, f: (s: Schedule) => number | null) => schedules(a).flatMap((s) => f(s) ?? [])
 
@@ -131,8 +131,10 @@ export function createAutomations(
     if (down) return
     const queued = store.active().filter((r) => r.state === 'queued')
     if (!queued.length) return
-    const rests = (a?: Woken) => (a?.bot ? !a.on : !settings.automationsOn()),
-      off = queued.filter((r) => rests(specOf(r.automation)))
+    const off = queued.filter((r) => {
+      const a = specOf(r.automation)
+      return a?.bot && !a.on
+    })
     if (off.length) {
       for (const r of off) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
       changed()
@@ -266,8 +268,6 @@ export function createAutomations(
         if (!a) throw new HostError('absent', `no automation ${id} on this host`)
         // before 0.16.0: its app still has the button; bot-move.ts made a bot of it
         if (botOf(a)) throw new HostError('refused', `${a.name} is a bot now: write to it in its messenger`)
-        if (!settings.automationsOn())
-          throw new HostError('refused', 'automations are off: turn them on in Settings, Automations')
         if (asleep(a)) throw new HostError('refused', 'the bots are off: turn them on in Labs')
         const now = Date.now()
         const event = { source: 'manual', key: `manual:${rid}`, at: now } as const,

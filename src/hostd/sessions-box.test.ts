@@ -185,7 +185,6 @@ test.skipIf(!ready)(
     writeFileSync(join(src, '.env'), 'KEY=1\n')
     const c = await client((await start(dir)).path)
     const p = await c.call('project.add', { path: src })
-    await c.call('settings.labs', { board: true, artifacts: true, automations: true })
     const command = `echo x >made; cat ../a.txt; ls ../.env ${src} 2>&1 | grep -c "No such"; grep -c manual "$DUCKDOCK_EVENT"; test "$PASS" || echo bare`
     await c.call('settings.setLocal', {
       project: p.id,

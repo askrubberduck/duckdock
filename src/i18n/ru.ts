@@ -4776,7 +4776,6 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.overrides.own': 'своё',
   'settings.overrides.open': 'Открыть проект',
   'settings.page.artifacts': 'Артефакты',
-  'settings.page.automations': 'Автоматизации',
   'settings.page.screen': 'Экран',
   'settings.page.boxes': 'Контейнеры',
   'settings.page.board': 'Лента',
@@ -6075,9 +6074,6 @@ export const ru: Record<keyof typeof en, string> = {
   'bots.telegram.botToken': 'Токен бота',
   'bots.telegram.meet': 'Открыть бота',
   'bots.telegram.meetNote': 'Откройте бота и нажмите Start: Telegram отправит ему код.',
-  'labs.automations': 'Автоматизации',
-  'labs.automations.note':
-    'Чаты, команды и тикеты по расписанию на выбранных хостах. Выключено: по расписанию ничего не запускается.',
   'nav.prev': 'Предыдущее',
   'nav.next': 'Следующее',
   'tab.closeOthers': 'Закрыть остальные вкладки',

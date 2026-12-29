@@ -4761,7 +4761,6 @@ export const en = {
   'settings.overrides.own': 'own',
   'settings.overrides.open': 'Open project',
   'settings.page.artifacts': 'Artifacts',
-  'settings.page.automations': 'Automations',
   'settings.page.screen': 'Screen',
   'settings.page.boxes': 'Containers',
   'settings.page.board': 'Feed',
@@ -6064,9 +6063,6 @@ export const en = {
   'bots.telegram.botToken': 'Bot token',
   'bots.telegram.meet': 'Open the bot',
   'bots.telegram.meetNote': 'Open the bot and press Start: Telegram sends it the code.',
-  'labs.automations': 'Automations',
-  'labs.automations.note':
-    'Chats, commands and tickets on a schedule, on the hosts that you select. Off: nothing starts on a schedule.',
   'nav.prev': 'Previous',
   'nav.next': 'Next',
   'tab.closeOthers': 'Close other tabs',

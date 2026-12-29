@@ -178,7 +178,6 @@ export function acts(m: ActsModel) {
       || !b.ctx.includes('chats')
       || b.id === 'newChat'
       || b.id === 'approvals')
-    && (b.id !== 'automations' || labOn('automations'))
     && (b.id !== 'helpers' || labOn('bots') || labOn('factory'))
     && (b.id !== 'aboutBot' || !!cur?.session.talk)
     && (b.id !== 'ticketAttach' || (!!at?.h.connected && !!w && !w.archivedAt))

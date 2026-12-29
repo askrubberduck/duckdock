@@ -126,7 +126,7 @@ export interface SideActions {
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
   foreman: BotGroup['foreman']
   bots: BotGroup['bots']
-  automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void } | null // null: its lab is off
+  automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void }
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
   // the Factory page: a view or its first project's settings to open
@@ -630,7 +630,7 @@ export function Sidebar({
         <div className="rail-group">
           {pageRow('columns2', t('work.title'), work, work.n > 0 && <span className="badge-need">{work.n}</span>)}
           {lab('factory') && pageRow('zap', t('factory.title'), { on: factory.on, open: () => factory.open() }, null)}
-          {automations && pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
+          {pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
           {feed
             && pageRow(
               'board',
