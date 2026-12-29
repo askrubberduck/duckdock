@@ -462,6 +462,8 @@ export function Chat({
   // A search hit this chat opens at (store.ts reach): not at its end while its pages load, then at the hit.
   const target = state.target?.k === k ? state.target : null
   const [stuck, setStuck] = useState(!target)
+  const follow = useRef(stuck) // stuck as of now: a scroll and a resize in one frame come before the next render
+  const top = useRef(0) // scrollTop as last seen
   const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Map<OpenKey, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
   const reveal = useRef<(() => string) | null>(null) // where the card openTool opened is: scrolled to once it shows
@@ -512,16 +514,27 @@ export function Chat({
   const isFresh = (seq: number) =>
     initSeq.current !== null && seq > initSeq.current && (pendingBase.current === null || seq <= pendingBase.current)
 
+  const toEnd = () => {
+    const c = el.current!
+    c.scrollTop = c.scrollHeight
+    top.current = c.scrollTop
+  }
+  const stick = (on: boolean) => {
+    follow.current = on
+    setStuck(on)
+    if (on) toEnd()
+  }
   // a send goes to the end from wherever the human had scrolled, a queued one too
-  useLayoutEffect(() => void (pendingSend && setStuck(true)), [!!pendingSend])
+  useLayoutEffect(() => void (pendingSend && stick(true)), [!!pendingSend])
   useLayoutEffect(() => {
     const c = el.current
     if (!c) return
     const o = older.current
     if (o && events[0]?.seq !== o.first) ((c.scrollTop += c.scrollHeight - o.h), (older.current = null)) // keep the view
-    else if (!o && stuck) c.scrollTop = c.scrollHeight
-  }, [turns, stuck, busy, showPending])
-  useEffect(() => void (target && !target.ready && setStuck(false)), [target])
+    // rows that fold as others come can leave the height as it was, yet the browser has moved the view
+    else if (follow.current) toEnd()
+  })
+  useLayoutEffect(() => void (target && stick(false)), [target])
   // The hit in the top third, lit 2 s: the last item at or before its seq (a folded group holding it opens). None at
   // its seq (rewound, cleared): it says so and stands at the one before.
   useLayoutEffect(() => {
@@ -543,6 +556,7 @@ export function Chat({
           .find((x) => (x.k === 'group' || x.k === 'thread') && x.seq === Number(at.dataset.seq))
       if (fold) setOpen((s) => new Map(s).set(openKey(fold), true))
       c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
+      onScroll() // a hit in the last screen may move nothing: at the end it follows again
       const row = at.nextElementSibling
       row?.classList.add('hit-flash')
       setTimeout(() => row?.classList.remove('hit-flash'), 2000)
@@ -569,16 +583,6 @@ export function Chat({
     const c = el.current
     if (at && c) [...c.querySelectorAll(at())].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [open])
-  // the view shrinking (a phone's keyboard up, the composer growing) or its content growing (the ticket's text come from
-  // the tracker) keeps the end in view; no scroll event says so
-  useEffect(() => {
-    const c = el.current
-    if (!c || !stuck || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => void (c.scrollTop = c.scrollHeight))
-    ro.observe(c)
-    if (c.firstElementChild) ro.observe(c.firstElementChild)
-    return () => ro.disconnect()
-  }, [stuck])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
   useEffect(() => {
     const mark = (on: boolean) => (beside ? seeBeside(k, on) : see(on ? k : null))
@@ -608,23 +612,31 @@ export function Chat({
     const c = el.current
     if (c?.clientHeight && c.scrollHeight <= c.clientHeight && hasOlder && !cleared.hidden && !target) loadOlder()
   }, [turns])
+  // Any change of the view's or the content's height keeps the end in view while it follows; no scroll event says so.
   useLayoutEffect(() => {
     const c = el.current
     if (!c || typeof ResizeObserver === 'undefined') return
-    const edges = new ResizeObserver(() => {
+    const ro = new ResizeObserver(() => {
+      if (follow.current) toEnd()
       c.parentElement?.style.setProperty('--chat-gutter', `${c.offsetWidth - c.clientWidth}px`)
       chatEdges(c)
     })
-    edges.observe(c)
-    if (c.firstElementChild) edges.observe(c.firstElementChild)
-    return () => edges.disconnect()
+    ro.observe(c)
+    if (c.firstElementChild) ro.observe(c.firstElementChild)
+    return () => ro.disconnect()
   }, [])
   const onScroll = () => {
     const c = el.current!
     chatEdges(c)
-    const atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40
-    if (!atEnd && stuck) seen.current = events.length
-    if (atEnd !== stuck) setStuck(atEnd)
+    const end = c.scrollHeight - c.clientHeight,
+      left = end - c.scrollTop,
+      was = top.current
+    top.current = c.scrollTop
+    // The event comes after the content may have grown: only a move up ends the follow, never the distance alone. The
+    // browser moves the view up too, when the content gets shorter than where it stood.
+    const on = left <= 1 || (left < 40 && c.scrollTop > was) || (follow.current && (c.scrollTop > was - 1 || end < was))
+    if (!on && follow.current) seen.current = events.length
+    if (on !== follow.current) stick(on)
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
   const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
@@ -880,7 +892,7 @@ export function Chat({
             {!stuck && (
               <button
                 className="btn jump sm"
-                onClick={() => setStuck(true)}
+                onClick={() => stick(true)}
               >
                 {t('chat.jump')}
                 {events.length > seen.current ? ` · ${events.length - seen.current}` : ''}
