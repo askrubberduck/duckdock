@@ -103,8 +103,14 @@ folder on each host. This copy is separate from your own Mutagen.
 This machine takes part only where you allow it: **Allow** or **Add this computer** at the folder. It can then take part
 in a folder of any group. A hub can change the files in that folder, and in no other.
 
-If two hosts change one file at the same time, both versions stay and the folder shows a conflict. Delete the version
-that you do not want, on its host. If you delete the folder from the group, its files stay on all hosts.
+If two hosts change one file at the same time, both versions stay and the folder shows a conflict. Open the folder in the
+app or the TUI, compare the versions and select **Keep this one**. duckdock moves the other versions out of the folder.
+It deletes none of them, and a notice gives the path of each one on its host.
+
+Settle two kinds of conflict by hand, on the hosts: one between a file and a folder, and one with a host that your client
+cannot reach.
+
+If you delete the folder from the group, its files stay on all hosts.
 
 ### Updating and restarting hostd
 
