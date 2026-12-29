@@ -3,10 +3,9 @@ import { ttlCache } from './cache.ts'
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts, tickets-config.ts). No UI imports: hostd uses it too.
 import { originKey, type CreateReply, type TicketDraft } from './protocol.ts'
-import { configured } from './tickets-config.ts'
+import { hasTracker } from './tickets-config.ts'
 import { githubTracker } from './tickets-github.ts'
 import { gitlabTracker } from './tickets-gitlab.ts'
-import { repoOn } from './tickets-issues.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import {
@@ -20,16 +19,20 @@ import {
   type TrackerPort,
 } from './tickets-port.ts'
 import {
-  isIssueTracker,
-  issueTracker,
+  kindOf,
+  mappedAnywhere,
   mapsForKey,
   mapsOf,
+  mapsToAsk,
   outerParent,
   type Created,
   type RepoMap,
   type Status,
+  type Ticket,
+  type TicketParts,
   type TicketList,
   type Tracker,
+  type TrackerKind,
   type Trackers,
   type TicketView,
 } from './tickets-shared.ts'
@@ -51,12 +54,14 @@ const grouped = (rs: Rel[]) => {
 }
 
 // origin: the repo the op is on (Project.origin), which an issue tracker's keys need.
-const PORTS: Record<Tracker, (c: Trackers, r: Req, origin: string | undefined) => TrackerPort> = {
+const PORTS: Record<TrackerKind, (at: { site: string }, r: Req, origin: string | undefined) => TrackerPort> = {
   linear: (_, r) => linearTracker(r),
   jira: jiraTracker,
   github: githubTracker,
   gitlab: gitlabTracker,
 }
+const NOT_SET = 'no tracker is set up'
+const NOT_MAPPED = 'no tracker is chosen for this repo: choose one in Settings › Trackers'
 
 // read: the saved config, read on every call (Settings edits it; hostd's trackers.ts keeps one client while it holds).
 // Listings and views are cached 60 s (refresh skips that), one request per key at a time. f: the global fetch as it is
@@ -69,7 +74,8 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   const req = trackerRequests(f, login)
 
   const port = (c: Trackers, x: Tracker, origin: string | undefined): TrackerPort => {
-    const p = PORTS[x](c, (url, schema, init, read) => req(c, p, url, schema, init, read), origin)
+    const at = c[x] as { site: string } // Linear's has none, and its port reads none
+    const p = PORTS[kindOf(x)](at, (url, schema, init, read) => req(c, x, p, url, schema, init, read), origin)
     return p
   }
 
@@ -154,13 +160,24 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     return { created, ...(unmade.size && { error: error(), unlinked: true as const }) }
   }
 
-  async function view(p: TrackerPort, key: string): Promise<TicketView> {
+  // A port names its tickets by its kind: they are x's.
+  const of =
+    (x: Tracker) =>
+    (t: Ticket): Ticket => ({ ...t, tracker: x })
+  async function view(p: TrackerPort, key: string, x: Tracker): Promise<TicketView> {
     const { rels, ...v } = await p.view(key)
-    return { ...v, ...grouped(rels), fetchedAt: Date.now() }
+    return {
+      ...v,
+      ticket: of(x)(v.ticket),
+      ...(v.children && { children: v.children.map(of(x)) }),
+      ...grouped(rels.map((r) => ({ ...r, ticket: of(x)(r.ticket) }))),
+      fetchedAt: Date.now(),
+    }
   }
 
   const repo = (c: Trackers, origin?: string) => (origin ? c.repos?.[originKey(origin) ?? ''] : undefined)
   const mapsAt = (c: Trackers, origin?: string) => mapsOf(repo(c, origin))
+  const unset = (m: RepoMap) => `${kindOf(m.tracker)} is mapped for this repo but not set up`
   const hitsAt = (c: Trackers, key: string, origin?: string) => mapsForKey(mapsAt(c, origin), key)
   // The factory line's ops (mapped): a mapped tracker of the repo, and a key of its team or project (a mapping without
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
@@ -168,43 +185,42 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     const hits = hitsAt(c, key, origin)
     if (!hits.length) return false
     const miss = hits.find((m) => !c[m.tracker])
-    if (miss) throw new Error(`${miss.tracker} is mapped for this repo but not set up`)
+    if (miss) throw new Error(unset(miss))
     return true
   }
 
+  // The tracker that key is on, for a project at origin: the one its repo maps for it, else the one that some repo maps
+  // the key's team or project to, else the one of the repo's that has it.
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
-    const listed: (TicketList | null)[] = await Promise.all(
-      [...lists.keys()].map((k) => lists.peek(k)!.catch(() => null)),
-    )
-    const at = origin && originKey(origin),
-      ms = mapsAt(c, origin),
-      hits = hitsAt(c, key, origin),
-      seen = (xs: Tracker[]) => {
-        if (xs.length > 1) throw new Error(`${key} is on more than one mapped tracker`)
-        return xs[0]
-      }
-    if (hits.length === 1) return hits[0]!.tracker
+    const exact = hitsAt(c, key, origin),
+      far = exact.length ? undefined : mappedAnywhere(c.repos, key)
+    if (far) return far
+    const hits = exact.length ? exact : mapsToAsk(mapsAt(c, origin), key)
+    if (hits.length < 2) return hits[0]?.tracker
     // A listing is not a full index: an unlisted ticket on the other hit still owns the key.
-    if (hits.length > 1) {
-      const present: Tracker[] = []
-      for (const x of hits.filter((m) => c[m.tracker]).map((m) => m.tracker)) {
-        const has = await port(c, x, origin)
-          .found(key)
-          .catch((e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e)))
-        if (has) present.push(x)
-      }
-      return seen(present)
+    const present: Tracker[] = []
+    for (const x of hits.filter((m) => c[m.tracker]).map((m) => m.tracker)) {
+      const has = await port(c, x, origin)
+        .found(key)
+        .catch((e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e)))
+      if (has) present.push(x)
     }
-    return (
-      (ms.length === 1 ? ms[0]!.tracker : undefined)
-      ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key && (!x.repo || x.repo === at))?.tracker
-      ?? configured(c).find((x) => x === issueTracker(key))
-    )
+    if (present.length > 1) throw new Error(`${key} is on more than one mapped tracker`)
+    return present[0]
   }
-  async function each<T>(c: Trackers, owner: Tracker | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
-    if (owner && !c[owner]) throw new Error(`${owner} is not set up`)
-    const order = owner ? [owner] : configured(c).filter((x) => !isIssueTracker(x)) // an issue tracker's key names it (ownerOf)
-    if (!order.length) throw new Error('no tracker is set up')
+  // run on key's tracker; none known: on each the repo maps in turn (mapsToAsk).
+  async function each<T>(
+    c: Trackers,
+    owner: Tracker | undefined,
+    key: string,
+    origin: string | undefined,
+    run: (x: Tracker) => Promise<T>,
+  ): Promise<T> {
+    if (owner && !c[owner]) throw new Error(`${kindOf(owner)} is not set up`)
+    const ms = mapsAt(c, origin).filter((m) => c[m.tracker]),
+      order = owner ? [owner] : mapsToAsk(ms, key).map((m) => m.tracker)
+    if (!order.length)
+      throw new Error(ms.length ? `no tracker of this repo has ${key}` : hasTracker(c) ? NOT_MAPPED : NOT_SET)
     let err: unknown
     for (const x of order) {
       try {
@@ -215,7 +231,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     }
     throw err
   }
-  // run on key's port: its tracker's (named, else ownerOf's), else each's in turn.
+  // run on key's port: its tracker's (named, else ownerOf's), else each's of the repo in turn.
   const on = async <T>(
     key: string,
     origin: string | undefined,
@@ -223,7 +239,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     run: (p: TrackerPort) => Promise<T>,
   ) => {
     const c = read()
-    return each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => run(port(c, x, origin)))
+    return each(c, tracker ?? (await ownerOf(c, key, origin)), key, origin, (x) => run(port(c, x, origin)))
   }
   // The factory line's ops (mapped) on a key the tracker has no issue for: null, nothing to do (a mapping without team
   // or project can't tell a hand-made key).
@@ -231,48 +247,35 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     mapped && e.absent ? null : Promise.reject(e)
 
   return {
-    // origin: Project.origin; its repos entry picks the tracker and filter, else every configured tracker's open
-    // tickets assigned to me (an issue tracker's: the repo's, mine and unassigned). q filters the listing by key or title.
+    // origin: Project.origin; its repos entry names the trackers and their filters. q filters the listing by key or title.
     async list(origin?: string, q = '', refresh?: boolean): Promise<TicketList> {
       const c = read(),
-        ms = mapsAt(c, origin)
-      // an issue tracker lists the repo of a project on its site
-      const here = configured(c).filter((x) => !isIssueTracker(x) || repoOn(c[x]!.site, origin)),
-        which = ms.length ? ms.filter((m) => c[m.tracker]) : here,
-        miss = ms.length && which.length !== ms.length ? ms.find((m) => !c[m.tracker]) : undefined
-      if (miss && !which.length)
-        return { tickets: [], error: `${miss.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() }
-      if (!which.length) return { tickets: [], ...(!configured(c).length && { unset: true }), fetchedAt: Date.now() }
-      const r: TicketList = await lists.once(
-        ms.length || which.some((x) => isIssueTracker(typeof x === 'string' ? x : x.tracker))
-          ? `${originKey(origin!)}`
-          : '*',
-        refresh,
-        async () => {
-          const got = await Promise.allSettled(
-            which.map((x) =>
-              typeof x === 'string'
-                ? port(c, x, origin).list(isIssueTracker(x) ? { tracker: x, scope: 'free' } : undefined)
-                : port(c, x.tracker, origin).list(x),
-            ),
-          )
-          const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
-          const tickets = got
-            .flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          return { tickets, ...(errs.length && { error: errs.join('; ') }), fetchedAt: Date.now() }
-        },
-      )
+        ms = mapsAt(c, origin),
+        which = ms.filter((m) => c[m.tracker]),
+        miss = ms.find((m) => !c[m.tracker])
+      if (miss && !which.length) return { tickets: [], error: unset(miss), fetchedAt: Date.now() }
+      if (!which.length)
+        return { tickets: [], ...(hasTracker(c) ? { unmapped: true } : { unset: true }), fetchedAt: Date.now() }
+      const r: TicketList = await lists.once(originKey(origin!)!, refresh, async () => {
+        const got = await Promise.allSettled(
+          which.map(async (m) => (await port(c, m.tracker, origin).list(m)).map(of(m.tracker))),
+        )
+        const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
+        const tickets = got
+          .flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        return { tickets, ...(errs.length && { error: errs.join('; ') }), fetchedAt: Date.now() }
+      })
       const ql = q.trim().toLowerCase(),
         listed = ql ? { ...r, tickets: r.tickets.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(ql)) } : r
       return miss
         ? {
             ...listed,
-            error: [`${miss.tracker} is mapped for this repo but not set up`, listed.error].filter(Boolean).join('; '),
+            error: [unset(miss), listed.error].filter(Boolean).join('; '),
           }
         : listed
     },
-    // A key both trackers could own goes to the repo's tracker, else the one that listed it, else Linear then Jira.
+    // tracker: the ticket's own; none: ownerOf's.
     // Cached by the tracker it resolves to and the origin: the same key can be another ticket in the other tracker.
     async view(key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> {
       const c = read(),
@@ -280,7 +283,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       if (!tracker && !owner && hitsAt(c, key, origin).length > 1)
         throw Object.assign(new Error(`no issue ${key}`), { absent: true })
       return views.once(`${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
-        each(c, owner, (x) => view(port(c, x, origin), key)),
+        each(c, owner, key, origin, (x) => view(port(c, x, origin), key, x)),
       )
     },
     // mapped (the factory line's): as move's; else null, nothing sent. id: the comment to edit.
@@ -316,12 +319,13 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       const owner = tracker ?? (await ownerOf(c, key, origin))
       if (mapped && !owner) return null
       try {
-        const now = was && (await each(c, owner, async (x) => ({ x, v: await view(port(c, x, origin), key) })))
+        const now =
+          was && (await each(c, owner, key, origin, async (x) => ({ x, v: await view(port(c, x, origin), key, x) })))
         if (now && (now.v.ticket.title !== was!.title || now.v.body !== was!.body))
           throw new Error(
             `${key} changed in the tracker since the question was asked: nothing was written; read it again`,
           )
-        await each(c, now ? now.x : owner, (x) => port(c, x, origin).edit(key, e))
+        await each(c, now ? now.x : owner, key, origin, (x) => port(c, x, origin).edit(key, e))
         return {}
       } catch (err) {
         return await Promise.reject(err).catch(absentNull(mapped))
@@ -406,55 +410,32 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
-    // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
-    // first that has it, Linear then Jira (hostd keeps one client while its synced trackers hold: listings cached there too).
-    // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
-    // Several maps: the parent's tracker if it is one of them, else the first mapped tracker that is set up.
-    // mapped (the factory line's): only a mapped tracker of the repo; unmapped, nothing is created.
+    // To the repo's tracker; several: the existing parent's if the repo maps it, else the first that is set up. None: the
+    // one that another repo maps the parent's team or project to. mapped (the factory line's): unmapped, nothing is created.
     async create(items: TicketDraft[], origin?: string, mapped?: boolean): Promise<CreateReply> {
       const c = read(),
         ms = mapsAt(c, origin),
         ext = outerParent(items)
-      const absent = (e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e))
-      const found = (x: Tracker, k: string) => port(c, x, origin).found(k).catch(absent)
-      const has = async (k: string) => {
-        for (const x of configured(c)) if (await found(x, k)) return x
-      }
-      if (mapped && !ms.length) return { created: [] }
-      // A mapped repo stays on its maps: ownerOf already asked those hits. has() walks every configured tracker.
-      const only = ms.length === 1 || (ms.length === 0 && configured(c).length === 1)
-      const owned =
-        !ext || only ? undefined : ((await ownerOf(c, ext, origin)) ?? (ms.length ? undefined : await has(ext)))
-      const tracker =
-        ms.length === 1
-          ? ms[0]!.tracker
-          : ms.length > 1
-            ? owned && ms.some((m) => m.tracker === owned)
-              ? owned
-              : (ms.find((m) => c[m.tracker]) ?? ms[0])?.tracker
-            : configured(c).length === 1
-              ? configured(c)[0]
-              : owned
-      if (!tracker)
-        throw new Error(
-          configured(c).length ? 'which tracker? map this repo to one in Settings › Trackers' : 'no tracker is set up',
-        )
-      if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`)
+      if (!ms.length && mapped) return { created: [] }
+      const owned = ext && ms.length !== 1 ? await ownerOf(c, ext, origin) : undefined
+      const m = ms.find((x) => x.tracker === owned) ?? ms.find((x) => c[x.tracker]) ?? ms[0]
+      const x = m?.tracker ?? owned
+      if (!x) throw new Error(hasTracker(c) ? NOT_MAPPED : NOT_SET)
+      if (!c[x]) throw new Error(m ? unset(m) : `${kindOf(x)} is not set up`)
       try {
-        return await create(
-          port(c, tracker, origin),
-          items,
-          ms.find((m) => m.tracker === tracker),
-        )
+        return await create(port(c, x, origin), items, m)
       } finally {
         clear()
       }
     },
-    // Settings' Test: who the saved credentials are.
-    async test(tracker: Tracker): Promise<{ user: string }> {
+    // Settings' check of a tracker: who the saved credentials are, and the teams or projects that a repo's map can name
+    // (none where they do not read: the human types one).
+    async test(tracker: Tracker): Promise<{ user: string; parts?: TicketParts }> {
       const c = read()
-      if (!c[tracker]) throw new Error(`${tracker} is not set up`)
-      return { user: await port(c, tracker, undefined).user() }
+      if (!c[tracker]) throw new Error(`${kindOf(tracker)} is not set up`)
+      const p = port(c, tracker, undefined)
+      const [user, parts] = await Promise.all([p.user(), p.parts?.().catch(() => undefined)])
+      return { user, ...(parts && { parts }) }
     },
     clear, // the config changed
     mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's

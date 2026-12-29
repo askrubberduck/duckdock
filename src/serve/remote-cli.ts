@@ -14,7 +14,7 @@ import { VERSION } from '../protocol.ts'
 import { deviceName, type RelayTrouble, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { loginHost } from '../tickets-config.ts'
-import { TRACKERS } from '../tickets-shared.ts'
+import { configured, trackerName } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { doubtWhy } from './front-proxy.ts'
@@ -316,15 +316,15 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
 async function trackersFail(t: Trackers): Promise<string[]> {
   const tk = createTickets(() => t)
-  const kinds = TRACKERS.filter((k) => t[k])
   return (
     await Promise.all(
-      kinds.map(async (k) => {
-        const host = loginHost(t, k)
+      configured(t).map(async (x) => {
+        const k = trackerName(t, x)
+        const host = loginHost(t, x)
         // "local" is the machine the panel leaves; another host's login is checked once the panel has reached it
         if (host !== undefined)
           return host === 'local' ? `${k}: signs in on this computer: choose another host or a token` : ''
-        return tk.test(k).then(
+        return tk.test(x).then(
           () => '',
           (e) => `${k}: ${String((e as Error)?.message ?? e)}`,
         )

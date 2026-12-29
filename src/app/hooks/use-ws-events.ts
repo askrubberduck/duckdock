@@ -7,7 +7,7 @@ import { type Attention, noteOf, switchOf, watchAttention } from '../../client/a
 import { scriptDone } from '../../client/scripts.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
-import { setTicketRepos } from '../../client/ticket-links.ts'
+import { setTrackers } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
 import type { Project, Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -91,13 +91,6 @@ export function useWsEvents({
     for (const id of project?.git ? [project.id] : repos) void loadPrs(client, wsHost, id)
   }, [wsKey])
   // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
-  useEffect(
-    () =>
-      void client.tickets.config().then(
-        (v) => setTicketRepos(v.repos),
-        () => {},
-      ),
-    [],
-  )
+  useEffect(() => void client.tickets.config().then(setTrackers, () => {}), [])
   return { scripts }
 }

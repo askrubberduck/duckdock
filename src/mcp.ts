@@ -921,6 +921,7 @@ function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
     if (!r || !('tickets' in r)) throw new Error('no tickets in the answer')
     const l = r
     if (l.unset) return 'No tracker is set up in duckdock.'
+    if (l.unmapped) return 'No tracker is chosen for this repo in duckdock (Settings › Trackers).'
     const lines = l.tickets.map(
       (t) => `${t.key} [${t.state}] ${t.title} ${t.url}${t.assignee ? `, assignee ${t.assignee}` : ', unassigned'}`,
     )

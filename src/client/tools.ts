@@ -23,10 +23,10 @@ import {
   type UserOrigin,
   waitOf,
 } from '../protocol.ts'
-import { TRACKER_NAME } from '../tickets-shared.ts'
 import { uploaded } from './attach.ts'
 import type { Role } from './look.ts'
 import { rows, summary } from './store.ts'
+import { trackerLabel } from './ticket-links.ts'
 import type { Client } from './types.ts'
 
 // mcp__server__tool → "server - tool (MCP)".
@@ -72,7 +72,7 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
     const fields = [ed.title !== undefined && t('ap.ticketTitleField'), ed.body && t('ap.ticketBodyField')].filter(
         Boolean,
       ),
-      what = fields.length && ed.tracker ? [...fields, TRACKER_NAME[ed.tracker]] : fields
+      what = fields.length && ed.tracker ? [...fields, trackerLabel(ed.tracker)] : fields
     return [t('ap.ticketEditOf', { key: ed.key }), what.join(' · '), ed.body && `+${ed.body.add} −${ed.body.del}`]
       .filter(Boolean)
       .join(' ')

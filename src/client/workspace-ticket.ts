@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.ts'
 import { originKey, sameTicket, type Workspace } from '../protocol.ts'
-import { keyOf, mapsForKey, mapsOf, TRACKERS, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { isTracker, keyOf, mapsForKey, mapsOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { peekLists } from './scope.ts'
 import { TICKET_KEY } from './ticket-links.ts'
 
@@ -31,9 +31,9 @@ export async function ticketChoices(
 export async function resolveTicket(value: string | Ticket, xs: Ticket[], origin: string | undefined, view: View) {
   const q = typeof value === 'string' ? value.trim() : value.key
   if (!q) throw new Error(t('ticket.refine'))
-  const qualified = /^([a-z]+):(.+)$/i.exec(q)
-  const tracker = TRACKERS.find((x) => x === qualified?.[1]?.toLowerCase())
-  if (tracker) {
+  const qualified = /^([a-z]+(?:-[a-z0-9]+)?):(.+)$/i.exec(q)
+  const tracker = qualified?.[1]?.toLowerCase()
+  if (isTracker(tracker)) {
     const key = qualified![2]!.trim().toUpperCase()
     if (!TICKET_KEY.test(key)) throw new Error(t('ticket.refine'))
     const { ticket } = await view(key, origin, true, tracker)

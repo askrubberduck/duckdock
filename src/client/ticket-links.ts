@@ -4,7 +4,20 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 
 import { originKey } from '../protocol.ts'
-import { prefixOf, ticketId, ticketIn, ticketPrefixes, type RepoEntry, type Ticket } from '../tickets-shared.ts'
+import {
+  configured,
+  kindOf,
+  prefixOf,
+  ticketId,
+  ticketIn,
+  ticketPrefixes,
+  TRACKER_NAME,
+  trackerName,
+  type Ticket,
+  type Tracker,
+  type Trackers,
+  type TrackersView,
+} from '../tickets-shared.ts'
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case; none before a "…", where a cut row may have lost digits. TICKET_KEY: a whole string that is one.
@@ -29,7 +42,12 @@ const NOT_PROSE = new RegExp(
 
 // The Linear teams and Jira projects mapped to repos (Trackers.repos, the lists domain's repos): their keys link with
 // no ticket listed. The app sets it from trackers.get and each trackers.set, the TUI from trackers.json.
-export const setTicketRepos = (r: Record<string, RepoEntry>) => void scope.emit('lists.repos', r).catch(() => {})
+// Each tracker's name goes with them (trackerLabel).
+export const setTrackers = (c: TrackersView | Trackers) => {
+  void scope.emit('lists.repos', c.repos ?? {}).catch(() => {})
+  void scope.emit('lists.names', Object.fromEntries(configured(c).map((x) => [x, trackerName(c, x)]))).catch(() => {})
+}
+export const trackerLabel = (x: Tracker) => peekLists().names[x] ?? TRACKER_NAME[kindOf(x)]
 
 // The index below is built once per listings and map: the domain replaces each on a change.
 type Lists = ReturnType<typeof peekLists>

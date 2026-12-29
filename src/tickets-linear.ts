@@ -69,7 +69,6 @@ export function linearTracker(req: Req): TrackerPort {
   return {
     name: 'linear',
     tenant: 'linear',
-    auth: (c) => c.linear!.apiKey,
     // GraphQL's own not-found
     absent: (_, e) => Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message ?? ''),
     async list(m) {
@@ -258,5 +257,6 @@ export function linearTracker(req: Req): TrackerPort {
     found: (key) => gql(LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key }).then((d) => !!d.issue),
 
     user: async () => (await gql(LIN.viewer, '{ viewer { name email } }', {})).viewer.name,
+    parts: async () => (await gql(LIN.parts, '{ teams(first: 250) { nodes { key name } } }', {})).teams.nodes,
   }
 }

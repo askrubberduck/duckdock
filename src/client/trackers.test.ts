@@ -137,9 +137,25 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
   cfg = { ...cfg, github: { ...gh, token: 'gh-tok' }, repos }
   await client.trackersChanged!()
   expect(synced).toEqual({ linear: {}, github: gh, repos })
-  cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } }
-  offers.splice(1) // as the tests below count them
+  // a second Linear: its key goes by its own name and leaves with it; a host before 0.17.0 refuses it and gets the rest
+  const added = [{ tracker: 'linear' as const, team: 'ENG' }, { tracker: 'linear-c1' as const, team: 'CL' }] // prettier-ignore
+  cfg = { ...cfg, 'linear-c1': { apiKey: 'cl-tok', name: 'Client' }, repos: { ...repos, 'github.com/a/d': added } }
   await client.trackersChanged!()
+  expect(synced).toEqual({ linear: {}, 'linear-c1': {}, github: gh, repos: { ...repos, 'github.com/a/d': added } })
+  expect(secrets.get('DUCKDOCK_TRACKER_LINEAR_C1')).toBe('cl-tok')
+  const sync = handlers['tracker.sync']!
+  handlers['tracker.sync'] = (p) => {
+    if ('linear-c1' in p.trackers) throw new Error('trackers.linear-c1: unknown setting')
+    return sync(p)
+  }
+  await client.trackersChanged!()
+  expect(synced).toEqual({ linear: {}, github: gh, repos: { ...repos, 'github.com/a/d': added[0]! } })
+  expect(secrets.has('DUCKDOCK_TRACKER_LINEAR_C1')).toBe(false)
+  handlers['tracker.sync'] = sync
+  cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } }
+  await client.trackersChanged!()
+  expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: 'lin-tok2' })
+  offers.splice(2) // as the tests below count them
 })
 
 test("a client without a trackers.json leaves the hub's tokens; a host that became a member loses them, one promoted gets them", async () => {
@@ -167,20 +183,21 @@ test("a client without a trackers.json leaves the hub's tokens; a host that beca
 }, 10_000)
 
 test('relay: what sync left is removed, the client offers and answers asks with its own trackers', async () => {
-  cfg = { agents: 'relay', linear: { apiKey: 'lin-tok' } }
+  cfg = { agents: 'relay', linear: { apiKey: 'lin-tok' }, repos: { 'github.com/a/b': { tracker: 'linear' } } }
+  const search = { query: 'fix', origin: 'https://github.com/a/b.git' }
   void client.trackersChanged!()
   await until(() => offers.length === 3)
   expect(offers.at(-1)).toBe(true)
   expect(secrets.size).toBe(0)
   expect(synced).toBeNull()
 
-  ask({ id: 'a1', op: 'search', args: { query: 'fix' }, trusted: false })
+  ask({ id: 'a1', op: 'search', args: search, trusted: false })
   await until(() => answers.length === 1)
   expect(answers[0]).toMatchObject({ id: 'a1', result: { tickets: [{ key: 'ENG-1', title: 'Fix' }] } })
   expect(fetched).toEqual(['https://api.linear.app/graphql'])
 
   broken = true // a relayed call takes no last good token
-  ask({ id: 'a1b', op: 'search', args: { query: 'other' }, trusted: false })
+  ask({ id: 'a1b', op: 'search', args: { ...search, query: 'other' }, trusted: false })
   await until(() => answers.length === 2)
   expect(answers[1].error).toContain('secrets.json')
   broken = false
@@ -200,7 +217,7 @@ test('relay: what sync left is removed, the client offers and answers asks with 
     for (let i = 0; i < 10; i++) ask({ id: `n${b}-${i}`, op: 'delete', args: {}, trusted: true })
     await until(() => answers.length === 13 + 10 * b) // a write the socket takes whole
   }
-  ask({ id: 'a1', op: 'search', args: { query: 'fix' }, trusted: false })
+  ask({ id: 'a1', op: 'search', args: search, trusted: false })
   await until(() => answers.length === 1104)
   expect(answers.at(-1)).toEqual(answers[0])
   expect(fetched.length).toBe(1)

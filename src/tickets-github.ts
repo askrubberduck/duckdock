@@ -13,14 +13,13 @@ import {
 } from './tickets-issues.ts'
 // GitHub Issues' side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
 import type { Rel, Req, TrackerPort } from './tickets-port.ts'
-import { otherRepo, type Ticket, type Trackers } from './tickets-shared.ts'
+import { otherRepo, type Ticket } from './tickets-shared.ts'
 
 const label = (x: GithubIssue['labels'][number]) => (typeof x === 'string' ? x : (x.name ?? ''))
 const pathOf = (i: GithubIssue) => new URL(i.html_url).pathname.split('/').slice(1, 3).join('/')
 
-export function githubTracker(c: Trackers, req: Req, origin: string | undefined): TrackerPort {
-  const { site } = c.github!,
-    api = site === 'https://github.com' ? 'https://api.github.com' : `${site}/api/v3`,
+export function githubTracker({ site }: { site: string }, req: Req, origin: string | undefined): TrackerPort {
+  const api = site === 'https://github.com' ? 'https://api.github.com' : `${site}/api/v3`,
     keys = issueKeys('github', site, repoOn(site, origin))
   // manual: a moved issue's 301 is a refusal, never a read or a write in the repo it went to
   const gh = <S extends z.ZodType>(schema: S, path: string, method = 'GET', body?: object) =>
@@ -89,7 +88,6 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
   return {
     name: 'github',
     tenant: site,
-    auth: (_, s) => `Bearer ${s.GITHUB}`,
     absent: (status) => status === 404 || status === 410,
     // Its limits are a 403 too: Retry-After, or none left till a time.
     limited: (status, h) => {

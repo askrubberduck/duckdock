@@ -33,6 +33,7 @@ import { currentTodo, todoCount } from '../client/steps.ts'
 import { askOf, chatMark, state } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
+import { trackerLabel } from '../client/ticket-links.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
@@ -305,7 +306,8 @@ export function Item({
               )}
               {(c.ticket ?? v?.ticket) && (
                 <span>
-                  {(c.ticket ?? v!.ticket).assignee ?? t('ticket.unassigned')} · {(c.ticket ?? v!.ticket).tracker}
+                  {(c.ticket ?? v!.ticket).assignee ?? t('ticket.unassigned')} ·{' '}
+                  {trackerLabel((c.ticket ?? v!.ticket).tracker)}
                 </span>
               )}
             </div>

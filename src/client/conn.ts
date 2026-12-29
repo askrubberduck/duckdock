@@ -25,14 +25,23 @@ import {
   rpcError,
   type RpcResponse,
   TRACKER_OPS,
-  TRACKER_SECRETS,
   TRACKER_WRITES,
   VERSION,
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
 import { runOp } from '../tickets-acts.ts'
-import { hasTracker, loginsFor, signsIn, syncedOf, tokenOf, trackerSecrets } from '../tickets-config.ts'
-import { createTickets, TRACKERS, type Trackers } from '../tickets.ts'
+import {
+  hasTracker,
+  isTrackerSecret,
+  loginsFor,
+  plainOf,
+  signsIn,
+  syncedOf,
+  tokensOf,
+  trackerSecret,
+  trackerSecrets,
+} from '../tickets-config.ts'
+import { configured, createTickets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
@@ -382,19 +391,23 @@ export function createClient(
         try {
           const had = await rpc('secret.list', {})
           const sync = mode === 'sync' && !hubPlaced(state) // a hub is none's member
-          const want = sync ? tokenOf(c) : undefined
-          for (const x of TRACKERS) {
-            const name = TRACKER_SECRETS[x],
-              value = want?.[x]
-            if (value) await rpc('secret.set', { name, value })
-            else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
-          }
-          await rpc('tracker.sync', { trackers: sync && hasTracker(c) ? syncedOf(c, name) : null })
+          const want = sync ? tokensOf(c) : new Map<string, string>()
+          for (const [name, value] of want) await rpc('secret.set', { name, value })
+          for (const { name } of had) if (isTrackerSecret(name) && !want.has(name)) await rpc('secret.delete', { name })
+          const synced = sync && hasTracker(c) ? syncedOf(c, name) : null,
+            plain = synced && plainOf(synced)
+          await rpc('tracker.sync', { trackers: synced }).catch(async (e: unknown) => {
+            if (!plain) throw e
+            await rpc('tracker.sync', { trackers: plain })
+            // a token it has no use for does not stay there
+            for (const x of configured(c))
+              if (!(x in plain) && want.has(trackerSecret(x))) await rpc('secret.delete', { name: trackerSecret(x) })
+          })
         } catch (e) {
           warn(e)
         }
       // sync: a tracker that signs in on one host is asked of this client by the others
-      const serves = mode === 'relay' ? hasTracker(c) : mode === 'sync' && TRACKERS.some((x) => signsIn(c, x))
+      const serves = mode === 'relay' ? hasTracker(c) : mode === 'sync' && configured(c).some((x) => signsIn(c, x))
       await rpc('tracker.offer', { on: serves }).catch(warn)
     }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an

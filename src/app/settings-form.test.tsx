@@ -27,7 +27,7 @@ import { ConnectionPage, OverviewTab } from './settings-host.tsx'
 import { Ctx, Dirty, KV, Over } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { ProjectPage, type Sub } from './settings-project.tsx'
-import { IssueAccess } from './settings-trackers.tsx'
+import { TrackerForm } from './settings-trackers.tsx'
 import { Settings } from './settings.tsx'
 import { ListRow } from './ui/list.tsx'
 import { Select } from './ui/menu.tsx'
@@ -917,7 +917,14 @@ test('GitHub Issues: a signed-in host is offered and saved as the way in, the ot
   const had: Trackers = { github: { site: 'https://github.com', token: 'gh-tok' } }
   let saved: unknown
   const r = await host(() =>
-    IssueAccess({ x: 'github', v: trackersView(had).github, busy: false, sts, save: async (p) => ((saved = p), true) }),
+    TrackerForm({
+      x: 'github',
+      v: trackersView(had).github,
+      busy: false,
+      sts,
+      save: async (p) => ((saved = p), true),
+      drop() {},
+    }),
   )
   await act(async () => r.find((e) => e.props.name === 'access-github')[0]!.props.onChange('login'))
   await r.settle()
@@ -929,8 +936,8 @@ test('GitHub Issues: a signed-in host is offered and saved as the way in, the ot
   const form = Object.assign(Object.create(null), { preventDefault() {}, currentTarget: undefined })
   await act(async () => r.find((e) => e.type === 'form')[0]!.props.onSubmit(form))
   // another site: no host is signed in there
-  const site = r.find((e) => e.type === 'input' && e.props['aria-label'] === t('trackers.site'))[0]!.props
-  await act(async () => site.onChange({ target: { value: 'https://ghe.corp' } }))
+  const site = r.find((e) => e.props.label === t('trackers.site'))[0]!.props
+  await act(async () => site.set('https://ghe.corp'))
   await r.settle()
   expect(r.find((e) => e.type === Select)[0]!.props.value).toBe('')
   expect(patchTrackers(had, { github: saved }).github).toEqual({ site: 'https://github.com', host: 'local' })

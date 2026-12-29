@@ -156,6 +156,23 @@
   border-top: 1px solid var(--border);
 }
 
+/* a repo's tracker (settings-tracker-repos.tsx): its name, team or project, whose tickets, remove */
+.bind {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px auto auto;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.bind > .scope {
+  grid-column: 3;
+}
+.bind > .icon-btn {
+  grid-column: 4;
+}
+.bind .dd-sel-btn {
+  width: 100%;
+}
+
 /* code and output surfaces */
 .log {
   font: var(--t-code) / var(--lh-code) var(--font-mono);

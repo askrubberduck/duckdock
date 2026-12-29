@@ -20,9 +20,11 @@ export function ticketItems(
   if (!p || !tl) return [{ left: '…', right: '', fg: C.dim }]
   const note = tl.unset
     ? [{ left: t('modal.noTrackers'), right: '', fg: C.dim }]
-    : tl.error
-      ? [{ left: tl.error, right: '', fg: C.err }]
-      : []
+    : tl.unmapped
+      ? [{ left: t('modal.unmapped'), right: '', fg: C.dim }]
+      : tl.error
+        ? [{ left: tl.error, right: '', fg: C.err }]
+        : []
   return [
     ...note,
     ...tl.tickets.map((x) => ({
