@@ -19,6 +19,7 @@ import { DidCard } from './factory-did.tsx'
 import type { Tok } from './factory-floor.tsx'
 import { ForemanAbout } from './foreman-about.tsx'
 import { imeKey } from './keys.ts'
+import { PlanGlyph } from './perm-plan.tsx'
 import { Err } from './settings-kit.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 
@@ -439,6 +440,7 @@ function Say({
         onSubmit={(e) => (e.preventDefault(), void send())}
       >
         <div className="dock-main">
+          <PlanGlyph />
           <textarea
             className="textarea"
             rows={2}

@@ -13,17 +13,12 @@ import {
   type GateConfig,
   type HostStatus,
   type ModelInfo,
-  type Params,
   type Session,
-  type SessionEvent,
   type UsageWindow,
-  liveEvents,
   toolOn,
 } from '../protocol.ts'
 import { acpAuth } from './acp.ts'
 import { AGENT_NAME, ctxSize, TYPESAFE_NAME, usd, agentName } from './look.ts'
-import { type Call } from './move.ts'
-import type { HostState } from './types.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export type { Slot }
@@ -87,17 +82,9 @@ export const normalize = (l: Slot[]): Slot[] =>
     ...(s.fast && { fast: true }),
   }))
 
-// Picking s in a chat, as session.configure's params.
-const switchBy = (c: Pick<Session, 'id' | 'agent'>, s: Slot): Params<'session.configure'> => ({
-  session: c.id,
-  ...(s.agent !== c.agent && { agent: s.agent }),
-  model: s.model || null,
-  effort: s.effort || null,
-  fast: s.fast || null,
-})
 // What a pick of another agent does in a chat: digest, the chat goes on and the agent gets its condensed transcript;
 // newChat, a chat that keeps its agent (a factory or review one) is handed to a new one
-// (handOff); turn, background or released, the pick waits for that. undefined: the agent has read nothing yet.
+// (handOff, pick.ts); turn, background or released, the pick waits for that. undefined: the agent has read nothing yet.
 export type OtherAgent = 'digest' | 'newChat' | Exclude<AgentHeld, 'kind'>
 export function otherAgent(c: Pick<Session, 'agentOpen' | 'kind' | 'status' | 'bg' | 'limit'>): OtherAgent | undefined {
   if (c.agentOpen) return
@@ -116,21 +103,6 @@ export const agentWaits = (o: OtherAgent | undefined) => !!o && o !== 'digest' &
 // size is unknown.
 export const rereadNote = (c: Pick<Session, 'agent' | 'context'>) =>
   c.context && t('models.reread', { agent: agentName(c.agent), size: ctxSize(c.context.used) })
-// A pick in a chat, the app's and the TUI's: in place, or in the new chat it returns.
-export async function pickModel(call: Call, h: HostState, c: Session, s: Slot, events?: SessionEvent[]) {
-  if (s.agent !== c.agent && otherAgent(c) === 'newChat') return handOff(call, h.name, c, s, events)
-  await call(h.name, 'session.configure', switchBy(c, s))
-}
-// Another agent's model for a chat that keeps its agent: a new chat on it holding the whole conversation (session.fork
-// at the newest live event, then session.configure while the fork is agentOpen). events: the chat's, if loaded.
-// undefined: no event to fork at.
-export async function handOff(call: Call, host: string, c: Session, s: Slot, events?: SessionEvent[]) {
-  const seq = liveEvents(events ?? (await call(host, 'session.events', { session: c.id, since: 0 }))).at(-1)?.seq
-  if (seq === undefined) return
-  const f = await call(host, 'session.fork', { session: c.id, seq })
-  return call(host, 'session.configure', switchBy(f, s))
-}
-
 // A model's name as the host's list for its agent has it; undefined: not listed, or the list not loaded.
 export const listedName = (models: readonly { id: string; name: string }[] | undefined, id: string | undefined) =>
   models?.find((m) => m.id === id)?.name

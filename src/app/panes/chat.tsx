@@ -544,7 +544,7 @@ export const chatBody = (
                                   session={session}
                                   pendingSend={pendingSend}
                                   asides={asides}
-                                  fork={forkAt(cur)}
+                                  fork={cur.session.talk ? undefined : forkAt(cur)} // a bot has one conversation
                                   retry={retry || undefined}
                                   image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
                                   file={(id) =>

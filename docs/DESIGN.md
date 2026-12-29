@@ -1080,13 +1080,18 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
   `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
   group's `+` makes a new one: a host's empty bot, or one of a kit.
-- The page (`bot-page.tsx`) is a chat pane without a chat's chrome. Its head has the name, a muted line of what the bot
-  does now, and About. The composer has no model, permission or plan chip. A turn has the day (`.day-line`), the time
-  and what started it, "by schedule" or "by event". The bot's thoughts and its own tools do not show.
+- The page (`bot-page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
+  does now, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
+  A pick of the model or the permission changes the bot, whose next tasks take it too. It has no plan mode, sandbox or fork,
+  and on a paired device the model is absent and the permission is a label. A turn has the day (`.day-line`), the time
+  and what started it, "by schedule" or "by event". Its steps fold as a chat's, and its end has the turn's line. A saved
+  note is the row "remembered …". A turn that needed no words does not show.
 - A task is one row in the conversation (`.task-row`): a `.dot`, its title, its project with how it went, its time. A
-  click opens it as a chat, with a line over it that leads back to the bot.
+  click opens it beside the conversation (`BOT_SIDE`), over it on a phone, with Open as a chat, which goes to its
+  workspace. A click on a file or the changes of the task goes there too. There a line over the chat leads back to the bot.
 - What waits for the human stays under the transcript as an `AskCard`: a task's question or approval with the task's
-  name and Open the task, and the change that the bot asks for. The answer goes to the task. A task's plan is read and
+  name and Open the task, and the change that the bot asks for. The answer goes to the task. While a task is open
+  beside, its question is there alone. A task's plan is read and
   answered in the task.
 - A new bot is a draft. Its page asks what to do. When the human said it, the bot sends the card "Start the work?" with
   its name, what it does, what it may and when it starts by itself. Start and Change the rights are its acts.

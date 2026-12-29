@@ -24,6 +24,7 @@ import {
   settled,
   shelved,
   type Wake,
+  keepPick,
   worksIn,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -91,11 +92,12 @@ export function createBotChats(o: {
     void next.catch(() => {}).finally(() => making.get(id) === next && making.delete(id))
     return next
   }
-  // A changed bot's conversation goes on with its new words, model and rights: at once, or when its turn ends.
+  // A changed bot's conversation goes on with its new model and rights at once, as a chat's pick does, and with its new
+  // words or another agent when its turn ends.
   function fit(id: HelperId) {
     const s = talkOf(id),
       x = helpers.get(id)
-    if (!s || !x || !settled(s.status)) return
+    if (!s || !x || (!settled(s.status) && s.agent !== x.agent)) return
     const { agent, model = null, effort = null, fast = null, permission } = x,
       moved =
         s.agent !== agent
@@ -103,18 +105,19 @@ export function createBotChats(o: {
         || (s.effort ?? null) !== effort
         || (s.fast ?? null) !== (fast || null)
         || s.permission !== permission
+    const still = settled(s.status)
+    if (still) unfit.delete(id)
     if (s.title !== x.name) void sessions.rename({ session: s.id, title: x.name }).catch(() => {})
-    unfit.delete(id)
     void (async () => {
       if (moved) {
         await sessions.configure(
-          { session: s.id, ...(s.agent !== agent && { agent }), model, effort, fast, permission },
+          { session: s.id, model, effort, fast, ...(s.agent === agent ? { permission } : { agent }) },
           o.checkModel,
         )
-        // a change of the agent keeps the chat's old rights
+        // a change of the agent goes without the rights, and keeps the old ones
         if (db.get(s.id)?.permission !== permission) await sessions.configure({ session: s.id, permission })
       }
-      await sessions.refresh(s.id)
+      if (still) await sessions.refresh(s.id)
     })().catch((e: Error) => console.error(`duckdock hostd: bot ${x.name}: ${e.message}`))
   }
   const unfit = new Set<HelperId>()
@@ -188,8 +191,12 @@ export function createBotChats(o: {
       return { ...list, state, bots: {} }
     },
     'helper.put'(p: Params<'helper.put'>): Result<'helper.put'> {
-      const r = helpers.handlers['helper.put'](p)
-      moved(p.helper.id)
+      const { id } = p.helper,
+        old = helpers.get(id),
+        r = helpers.handlers['helper.put'](p),
+        at = helpers.state(id)
+      if (at.ask) helpers.setState(id, { ...at, ask: { ...at.ask, helper: keepPick(at.ask.helper, old, p.helper) } })
+      moved(id)
       return r
     },
     'helper.remove'(p: Params<'helper.remove'>): Result<'helper.remove'> {

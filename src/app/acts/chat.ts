@@ -10,9 +10,10 @@ import { unlessBusy } from '../../client/force.ts'
 import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { botCalled, callBot } from '../../client/helpers.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
-import { agentWaits, otherAgent, pickModel } from '../../client/models.ts'
+import { agentWaits, otherAgent } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
+import { configure as configureChat, pickModel } from '../../client/pick.ts'
 import { withReply } from '../../client/quotes.ts'
 import { peekModels, unhideSubs } from '../../client/scope.ts'
 import { routeSend } from '../../client/send-route.ts'
@@ -111,8 +112,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
 export function chatActs(deps: ChatDeps) {
   const configure = (r: Row, m: Slot) =>
     run(
-      deps.call(r.host.name, 'session.configure', {
-        session: r.session.id,
+      configureChat(deps.call, r.host.name, r.session, {
         model: m.model || null,
         effort: m.effort || null,
         fast: m.fast || null,

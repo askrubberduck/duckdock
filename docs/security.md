@@ -370,7 +370,8 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
 - A new bot is a draft: it talks, and starts no task. It asks for its name, instruction, projects, permission
   mode, daily limit and times on a card. They hold after you accept that very card. Each later change needs a new card.
-  A paired device cannot accept one.
+  A paired device cannot accept one. A pick of the model or the permission in the conversation changes the bot, so a
+  paired device cannot make it.
 - A bot starts by itself at the times and on the events that you accepted, never in a draft.
 - You can call a bot with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
   goes into the chat. Only you call one: an agent's `@` starts nothing. A paired device can call one and talk with one.

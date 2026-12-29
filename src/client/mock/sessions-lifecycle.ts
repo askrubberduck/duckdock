@@ -254,6 +254,7 @@ export function createLifecycle(
     },
     'session.configure': (host, p) => {
       const { s } = find(host, p.session)
+      if (s.talk) throw new HostError('refused', "this chat's model and rights are the bot's: helper.put")
       if (p.aside === false) {
         if (Object.keys(p).some((k) => k !== 'session' && k !== 'aside')) throw new Error('aside changes alone')
         delete s.aside

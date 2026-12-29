@@ -12,6 +12,7 @@ import { installing, installKey, installOf } from '../../client/installs.ts'
 import { mcpName, mcpText, agentName } from '../../client/look.ts'
 import { otherAgent, rereadNote } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
+import { configure } from '../../client/pick.ts'
 import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
@@ -267,11 +268,13 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The open chat's permission, changed in place.
 function ChatPerm({ call, row: { host, session: s } }: { call: WsClient['call']; row: Row }) {
   const reviewer = hasReviewer(useHostSettingsValue(call, host.name, null))
-  if (permissionFixed({ ...s, resuming: !!s.limit?.resuming })) return <PermLabel mode={s.permission} />
+  // a paired device changes no bot (serve)
+  if (permissionFixed({ ...s, resuming: !!s.limit?.resuming }) || (s.talk && isRemote))
+    return <PermLabel mode={s.permission} />
   return (
     <PermChip
       value={s.permission}
-      set={(permission) => permission && void run(call(host.name, 'session.configure', { session: s.id, permission }))}
+      set={(permission) => permission && void run(configure(call, host.name, s, { permission }))}
       reviewer={reviewer}
       nextTurn={traitsOf(s.agent).narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}
     />
@@ -302,7 +305,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const box = useChatBox(call, cur.host.name, cur.session)
   const held = !pending ? lastHeld : undefined
   const isBusy = midTurn(cur.session.status),
-    talk = !!cur.session.talk // a bot's: its model and rights are on its panel
+    talk = !!cur.session.talk // a bot's: a pick of a model or rights changes the bot
   // hostd's queue: Enter steers into the running turn, else it queues behind the turn (or the queue)
   const now = steersNow(steers(), cur.session, cur.session.queue?.filter((q) => !q.sending).length ?? 0)
   const ctx = cur.session.context,
@@ -371,7 +374,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           )}
           <div className="tray">
             <div className="tray-head">
-              {a.children && !talk && (
+              {a.children && (
                 <ChildrenChip
                   key={cur.key}
                   host={cur.host}
@@ -422,20 +425,18 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             {m.wsRow ? `${cur.host.name} · ${m.wsRow.ws.dir}` : cur.host.name}
           </span>
         ) : (
-          !talk && (
-            <>
-              <ChatPerm
-                call={call}
-                row={cur}
-              />
-              {(!cur.session.readOnly || cur.session.box) && box.chip}
-            </>
-          )
+          <>
+            <ChatPerm
+              call={call}
+              row={cur}
+            />
+            {!talk && (!cur.session.readOnly || cur.session.box) && box.chip}
+          </>
         )
       }
       model={
         !bang
-        && !talk && (
+        && !(talk && isRemote) && (
           <ModelMenu
             call={call}
             host={cur.host.name}
@@ -450,8 +451,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         )
       }
       ring={
-        !bang
-        && !talk && (
+        !bang && (
           <ContextChip
             client={client}
             host={cur.host.name}

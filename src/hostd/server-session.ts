@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { AgentKind, SessionEvent } from '../protocol.ts'
+import { type AgentKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
 import type { Db } from './db.ts'
@@ -41,7 +41,12 @@ export function sessionHandlers({
 }: SessionDeps) {
   const handlers = {
     'session.create': (p) => sessions.create(p, checkModel),
-    'session.configure': (p) => sessions.configure(p, checkModel),
+    'session.configure': (p) => {
+      // else a paired device, which may not change a bot, gives its conversation other rights
+      if (db.get(p.session)?.talk)
+        throw new HostError('refused', "this chat's model and rights are the bot's: helper.put")
+      return sessions.configure(p, checkModel)
+    },
     'session.rename': sessions.rename,
     'session.rewind': sessions.rewind,
     'session.fork': (p) => sessions.fork(p, checkModel),

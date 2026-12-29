@@ -84,6 +84,6 @@ export function childMenu({ chat, list, archiving }: ChildMenuModel, a: ChildMen
         ]
       : []),
     ...list.groups.flatMap((g) => [{ label: t(CHILD_GROUP[g.kind]), disabled: true }, ...g.rows.map(row), null]),
-    { label: t('sub.new'), kbd: kbd('K'), disabled: !canSubchat(chat), act: a.create },
+    ...(chat.talk ? [] : [{ label: t('sub.new'), kbd: kbd('K'), disabled: !canSubchat(chat), act: a.create }]),
   ]
 }

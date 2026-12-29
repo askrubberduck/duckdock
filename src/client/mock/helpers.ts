@@ -13,6 +13,7 @@ import {
   type ProjectId,
   type Session,
   titleOf,
+  keepPick,
   worksIn,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -105,7 +106,13 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     const helper = { ...x, name: x.name.trim(), prompt: x.prompt.trim() }
     kept.set(host, [...of(host).filter((y) => y.id !== x.id), helper])
     const s = talkOf(host, x.id)
-    if (s) s.title = helper.name
+    if (s) {
+      s.title = helper.name
+      for (const k of ['model', 'effort', 'fast'] as const) delete s[k]
+      const { agent, permission, model, effort, fast } = helper
+      Object.assign(s, { agent, permission, ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) })
+      rowOf(host, s)
+    }
     return helper
   }
   const rowOf = (host: string, s: Session) => cx.emit({ type: 'hosts', host, change: { session: s } })
@@ -167,8 +174,13 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       ),
     }),
     'helper.put': (host, { helper: x, wakes }) => {
-      const helper = put(host, x)
-      setState(host, x.id, { ...stateOf(x.id), ...(wakes && { wakes }) })
+      const old = of(host).find((y) => y.id === x.id),
+        helper = put(host, x),
+        { ask, ...was } = stateOf(x.id)
+      setState(host, x.id, {
+        ...{ ...was, ...(wakes && { wakes }) },
+        ...(ask && { ask: { ...ask, helper: keepPick(ask.helper, old, helper) } }),
+      })
       return { helper }
     },
     'helper.remove': (host, { id }) => {
@@ -273,6 +285,28 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       push(t.id, [
         [0, { type: 'user', text: PROMPT, automation: true }],
         ...turnOf(1, [
+          [0, { type: 'thinking', text: 'What landed since the last notes? The history of main says it.' }],
+          [
+            0,
+            {
+              type: 'tool_call',
+              id: 'bs1',
+              name: 'Bash',
+              input: { command: 'gh pr list --state merged --search "merged:>2026-12-22"' },
+              kind: 'shell',
+            },
+          ],
+          [
+            0,
+            {
+              type: 'tool_result',
+              id: 'bs1',
+              output: '#214 Card payments\n#212 Search by photo\n#209 Faster start',
+              isError: false,
+            },
+          ],
+          [0, { type: 'tool_call', id: 'bs2', name: 'mcp__duckdock__chat_find', input: { q: 'notes' }, kind: 'tool' }],
+          [0, { type: 'tool_result', id: 'bs2', output: 'Notes 0.14', isError: false }],
           [0, { type: 'assistant_text', text: 'Six tasks reached the main branch this week. I start the notes.' }],
         ]),
       ])
@@ -299,7 +333,20 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       ])
       push(t.id, [
         [0, { type: 'user', text: 'Leave out the changes of tests.' }],
-        ...turnOf(2, [[0, { type: 'assistant_text', text: 'Good. I keep that in mind for the next notes too.' }]]),
+        ...turnOf(2, [
+          [
+            0,
+            {
+              type: 'tool_call',
+              id: 'bs3',
+              name: 'mcp__duckdock__memory_save',
+              input: { text: 'Leave out the changes of tests' },
+              kind: 'tool',
+            },
+          ],
+          [0, { type: 'tool_result', id: 'bs3', output: 'Saved as note #8.', isError: false }],
+          [0, { type: 'assistant_text', text: 'Good. I keep that in mind for the next notes too.' }],
+        ]),
       ])
     },
     // The one that a new chat in the project names.

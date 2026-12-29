@@ -9,13 +9,9 @@ afterEach(cleanup)
 
 // Else a bot works before the human let it, changes its own rights, or its task's end is lost.
 test('a bot made by words: it asks to start, works in tasks of its conversation, and is called in a chat', async () => {
-  const starts: { token: string; instructions: string; permission: string }[] = []
+  const starts: { token: string; instructions: string }[] = []
   const s = await start(await temp(), (o) => {
-      starts.push({
-        token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!,
-        instructions: o.instructions ?? '',
-        permission: o.permission,
-      })
+      starts.push({ token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!, instructions: o.instructions ?? '' })
       return fake(o)
     }),
     c = await client(s.path),
@@ -82,6 +78,10 @@ test('a bot made by words: it asks to start, works in tasks of its conversation,
     10_000,
   )
 
+  // its model and rights are the bot's alone, which a paired device may not change
+  await expect(c.call('session.configure', { session: talk, permission: 'ask' })).rejects.toThrow('helper.put')
+  await c.call('helper.put', { helper: { ...ask!.helper, agent: 'codex', permission: 'ask' } })
+  await until(async () => (({ agent, permission }) => agent === 'codex' && permission === 'ask')(await find(talk)))
   const anew = await c.call<Session>('helper.talk', { id, anew: true })
   expect(anew.id).not.toBe(talk)
   expect([(await find(talk)).archivedAt, (await find(task.id)).archivedAt].every(Boolean)).toBe(true)

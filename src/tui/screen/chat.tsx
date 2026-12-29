@@ -244,7 +244,7 @@ export function transcriptView(m: TranscriptViewModel) {
   const liveRows = cur && turnRuns && (
     <LiveBlocks
       blocks={liveBlocks(cur.key).filter(
-        (x) => !bot || (x.kind !== 'thinking' && !SILENT.startsWith(x.text.trim())), // a bot's: its words alone, as talkEvents
+        (x) => !bot || x.kind === 'thinking' || !SILENT.startsWith(x.text.trim()), // a bot's: as talkEvents
       )}
       width={mainW - 4}
     />
@@ -457,7 +457,7 @@ export function transcriptView(m: TranscriptViewModel) {
                       })}
                       {cards(n, shown.length)}
                       {n === turns.length - 1 && liveRows}
-                      {turn.end && !bot && (
+                      {turn.end && (
                         <box
                           id={`ev-${turn.end.seq}`}
                           flexShrink={0}

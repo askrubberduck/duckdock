@@ -104,6 +104,7 @@
   min-width: 0;
 }
 .nav-it > .meta {
+  margin-left: auto;
   white-space: nowrap;
 }
 .nav-it.indent {

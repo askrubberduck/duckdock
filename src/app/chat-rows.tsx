@@ -550,9 +550,9 @@ export const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
 // card (AgentRow).
 export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
   useSlice(`live:${k}`)
-  const talk = useContext(Talk) // a bot's: its words alone, as talkEvents
+  const talk = useContext(Talk) // a bot's: not the word that says nothing, as talkEvents
   const blocks = liveBlocks(k, parent)
-  return (talk ? blocks.filter((x) => x.kind !== 'thinking' && !SILENT.startsWith(x.text.trim())) : blocks).map(
+  return (talk ? blocks.filter((x) => x.kind === 'thinking' || !SILENT.startsWith(x.text.trim())) : blocks).map(
     (x, i) =>
       x.kind === 'thinking' ? (
         <div

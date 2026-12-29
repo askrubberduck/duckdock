@@ -97,7 +97,7 @@ import {
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { HostCard } from './panes/host-card.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
+import { BOT_SIDE, ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import { Toasts, updateToast } from './panes/toasts.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
@@ -235,7 +235,11 @@ function App({ client }: { client: WsClient }) {
   }
   const botLab = lab('bots'),
     botPage = botLab && screen?.k === 'bot' ? screen : null
-  const owner = botPage ? BOT_PANE : ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
+  const owner = botPage
+    ? kids.focus === BOT_SIDE
+      ? BOT_SIDE
+      : BOT_PANE
+    : ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
   const form = {
     compose,
     setCompose,
