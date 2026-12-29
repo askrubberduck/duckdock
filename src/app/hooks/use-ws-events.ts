@@ -1,6 +1,6 @@
 // What the open workspace's feed moves: a script or a turn ending ticks its reloads, a notification for what the human
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, useRef, type SetStateAction } from 'react'
 
 import { ttlCache } from '../../cache.ts'
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
@@ -37,7 +37,6 @@ function onScriptExit(u: Parameters<typeof scriptDone>[0]) {
 
 export function useWsEvents({
   client,
-  wsRef,
   wsKey,
   wsRow,
   runs,
@@ -46,7 +45,6 @@ export function useWsEvents({
   setTick,
 }: {
   client: WsClient
-  wsRef: RefObject<string | null>
   wsKey: string | null
   wsRow: WsRow | undefined
   runs: WsRow | undefined // whose scripts show: wsRow, or a task's picked repository
@@ -54,6 +52,8 @@ export function useWsEvents({
   tick: number
   setTick: Dispatch<SetStateAction<number>>
 }) {
+  const wsRef = useRef(wsKey)
+  wsRef.current = wsKey
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === 'scriptExit') {

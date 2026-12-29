@@ -1,20 +1,18 @@
-import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, type RefObject } from 'react'
 
 import { boxDefault, traitsOf } from '../../agents.ts'
-import { type BoxPick, pickOf } from '../../client/box.ts'
+import { pickOf } from '../../client/box.ts'
+import { retryOf, retrySend } from '../../client/chat-turns.ts'
 import { chatAt } from '../../client/complete.ts'
 import { agentName } from '../../client/look.ts'
 import { agentGap } from '../../client/models.ts'
-import { FOLDER, type Placed } from '../../client/new-ws.ts'
 import { run } from '../../client/notices.ts'
 import { loadModels, peekStatus, readModels } from '../../client/scope.ts'
 import { canInterrupt, key, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { heldMessages } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, isAcpId, planOn, settled, type PermissionMode, type Project } from '../../protocol.ts'
-import type { Ticket } from '../../tickets-shared.ts'
+import { canSubchat, isAcpId, planOn, settled, type Project } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
 import type { Screen } from '../overlay.ts'
@@ -37,18 +35,10 @@ export const composingOf = (
 
 export function useChat({
   client,
-  setView,
   screen,
   compose,
-  setCompose,
-  setPerm,
-  setBox,
   plan,
-  setPlan,
   sel,
-  setSel,
-  setPlace,
-  setPreset,
   call,
   wsKey,
   wsRow,
@@ -59,18 +49,10 @@ export function useChat({
   attach,
 }: {
   client: WsClient
-  setView: Dispatch<SetStateAction<string>>
   screen: Screen | null
   compose: boolean
-  setCompose: Dispatch<SetStateAction<boolean>>
-  setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
-  setBox: (p: BoxPick | null) => void
   plan: PlanPick
-  setPlan: Dispatch<SetStateAction<PlanPick>>
   sel: Slot | null
-  setSel: Dispatch<SetStateAction<Slot | null>>
-  setPlace: Dispatch<SetStateAction<Placed>>
-  setPreset: Dispatch<SetStateAction<Ticket | null>>
   call: WsClient['call']
   wsKey: string | null
   wsRow: WsRow | undefined
@@ -85,28 +67,13 @@ export function useChat({
   const host = wsRow?.host ?? bare?.h,
     project = wsProject ?? bare?.p
   const draftFor = wsRow ? (composing ? `new:${wsKey}` : cur?.key) : bare && `new:${key(bare.h.name, bare.p.id)}`
-  const {
-    setDraft,
-    setText,
-    draftNow,
-    att,
-    quotes,
-    bang,
-    sending,
-    pendingSend,
-    handoff,
-    setHandoff,
-    sentPulse,
-    isSending,
-    setSending,
-    setPendingSend,
-    pulseSend,
-  } = useComposer({
+  const composer = useComposer({
     client,
     draftFor,
     attachTo: attach ? draftFor : undefined,
     input,
   })
+  const { bang, handoff } = composer
   const pending = cur && pendingApproval(cur.key)
   const quest = cur && !pending ? pendingQuestion(cur.key) : undefined
   // App's own reads of the transcript, each a value of chat:k that re-renders App only when it changes (useSelect):
@@ -120,9 +87,6 @@ export function useChat({
   const failedMsg = useSelect(ck, () => (cur?.session.status === 'error' ? retryOf(evs()) : undefined))
   const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session))
   const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
-  const toChat = () => setView('chat')
-  const wsRef = useRef(wsKey)
-  wsRef.current = wsKey
   const hostView = useHostSettingsValue(call, host?.name, screen?.k === 'settings')
   const why = useAvailability(call, host?.name, !!host?.connected, project?.id)
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
@@ -173,16 +137,6 @@ export function useChat({
   const offline = !client.connected(),
     hostDown = !!host && !host.connected
 
-  // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
-  function resetComposer() {
-    setCompose(false)
-    setPerm('')
-    setBox(null)
-    setPlan('')
-    setSel(null)
-    setPlace(FOLDER)
-    setPreset(null)
-  }
   const noSend = (missing && !bang) || offline || hostDown
   const sendTip = offline
     ? t('chat.sendOffline')
@@ -195,29 +149,13 @@ export function useChat({
     composing,
     at: host && project && { host, project }, // the new chat's host and project
     draftFor,
-    setDraft,
-    setText,
-    draftNow,
-    sending,
-    pendingSend,
-    handoff,
-    setHandoff,
-    sentPulse,
-    isSending,
-    setSending,
-    setPendingSend,
-    pulseSend,
+    ...composer,
     pending,
     quest,
     held,
     lastEnd,
     stoppable,
     retry,
-    att,
-    quotes,
-    bang,
-    toChat,
-    wsRef,
     why,
     pickSel,
     slash,
@@ -232,7 +170,6 @@ export function useChat({
     signInDue,
     offline,
     hostDown,
-    resetComposer,
     noSend,
     sendTip,
   }

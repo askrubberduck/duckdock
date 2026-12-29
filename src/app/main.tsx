@@ -199,7 +199,7 @@ function App({ client }: { client: WsClient }) {
     wsTabs,
     tops,
     layout,
-    late: { restore: (...a) => restoreTab(...a), leave: () => chat.s.resetComposer() },
+    late: { restore: (...a) => restoreTab(...a), leave: () => resetComposer() },
   })
   const { view, setView, shown, rightOpen, toggleSide } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
@@ -219,7 +219,7 @@ function App({ client }: { client: WsClient }) {
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
   const paneDeps: ChatStateDeps = {
-    chat: { client, setView, screen, call, wsKey, wsRow, bare, project },
+    chat: { client, screen, call, wsKey, wsRow, bare, project },
     acts: {
       ...workspace,
       call,
@@ -242,7 +242,6 @@ function App({ client }: { client: WsClient }) {
     : ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
   const form = {
     compose,
-    setCompose,
     perm,
     setPerm,
     box,
@@ -254,11 +253,20 @@ function App({ client }: { client: WsClient }) {
     place,
     setPlace,
     preset,
-    setPreset,
+  }
+  const toChat = () => setView('chat')
+  // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
+  function resetComposer() {
+    setCompose(false)
+    setPerm('')
+    setBox(null)
+    setPlan('')
+    setSel(null)
+    setPlace(FOLDER)
+    setPreset(null)
   }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
-  const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
-    chat.s
+  const { composing, draftFor, setText, lastEnd, stoppable, quotes, agent, newPlan, handoff, chatPlan } = chat.s
   const focused = () => paneChats.get(owner)
   // the owner's composer: a chat's pane, else App's (the new chat, under All changes)
   const input = {
@@ -284,7 +292,7 @@ function App({ client }: { client: WsClient }) {
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
     [view, state.selected, composing],
   )
-  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, runs: gitRow, project, tick, setTick })
+  const { scripts } = useWsEvents({ client, wsKey, wsRow, runs: gitRow, project, tick, setTick })
   const git = useWorkspaceGit({
     client,
     onChanges,
@@ -480,7 +488,8 @@ function App({ client }: { client: WsClient }) {
     editGroup,
   } = workspaceActs({
     ...workspace,
-    ...chat.s,
+    toChat,
+    resetComposer,
     setWsSel,
     setProjSel,
     // a pick: the left drawer shut (and the phone's right pane), the keys no longer a child's
@@ -1066,7 +1075,7 @@ function App({ client }: { client: WsClient }) {
     toChat: (k) => {
       const r = rows().find((x) => x.key === k)
       if (r) setWsSel(key(r.host.name, r.session.workspace.id)) // a parent in another workspace than its child's
-      chat.s.resetComposer() // the new chat's form would cover it
+      resetComposer() // the new chat's form would cover it
       kids.setFocus(null) // the child's pane may be there too
       select(k)
       panes.focus(chatPane(k))

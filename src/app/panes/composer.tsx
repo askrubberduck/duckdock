@@ -111,7 +111,6 @@ export type ComposerPaneActions = {
   setText: (v: string) => void // the draft's
   chatSel: ChatActs['chatSel']
   switchModel: ChatActs['switchModel']
-  busy: ChatActs['busy']
   interrupt: ChatActs['interrupt']
   histKey: ChatActs['histKey']
   queueAct: ChatActs['queueAct']
@@ -292,7 +291,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
     chatPlan,
     chatSel,
     switchModel,
-    busy,
     interrupt,
     histKey,
     queueAct,
@@ -464,7 +462,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
             keyHint={kbd('u')!}
             compact={
-              busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
+              isBusy ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
             }
             details={() =>
               settings('agents', {

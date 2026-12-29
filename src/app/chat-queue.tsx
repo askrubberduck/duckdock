@@ -80,9 +80,9 @@ export function QueueStrip({
           <b>{`${t('queue.title')} · ${total}`}</b>{' '}
           <span className={`qm-hint${importantHint ? ' important warn' : ''}`}>· {hint}</span>
         </span>
-        {(paused || items.length > 1) && (
+        {items.length > 0 && (paused || items.length > 1) && (
           <span className="hstack gap-1 flex-none">
-            {paused && items.length > 0 && (
+            {paused && (
               <button
                 type="button"
                 className="btn sm"
@@ -93,17 +93,15 @@ export function QueueStrip({
                 {t('queue.resume')}
               </button>
             )}
-            {(items.length > 1 || (paused && items.length > 0)) && (
-              <button
-                type="button"
-                className="btn ghost sm danger"
-                disabled={disabled || delivering}
-                title={disabled ? offline : undefined}
-                onClick={() => onAct('', 'clear')}
-              >
-                {t('queue.clearAll')}
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn ghost sm danger"
+              disabled={disabled || delivering}
+              title={disabled ? offline : undefined}
+              onClick={() => onAct('', 'clear')}
+            >
+              {t('queue.clearAll')}
+            </button>
           </span>
         )}
       </div>
@@ -129,9 +127,7 @@ export function QueueStrip({
                   <span className="meta queue-num">{sending ? <span className="spin" /> : idx + 1}</span>
                   {item.text
                     ? `${item.text}${item.truncated ? '…' : ''}`
-                    : atts.length
-                      ? atts.map((a) => a.name ?? t(`queue.${a.kind}`)).join(', ')
-                      : ''}
+                    : atts.map((a) => a.name ?? t(`queue.${a.kind}`)).join(', ')}
                 </span>
                 {(sending || atts.length > 0 || long) && (
                   <span className="hstack flex-wrap meta">
