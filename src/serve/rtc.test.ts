@@ -350,6 +350,7 @@ test('from any network: off, not a request leaves; on, the machine lets in the p
     await browser()
     const away = { fingerprint: rtc.fingerprint, port: 9, addrs: ['127.0.0.1'] }
     expect(await askMachine(away, { op: 'who', token })).toMatchObject({ body: { paired: true } })
+    service.state.shut = 1 // a phone that woke before its network: it asks again
     const types: string[] = [],
       sock = rtcSocket(away, token, (t) => types.push(`${t.relay}`))
     sock.onmessage = (e) => types.push(typeof e.data === 'string' ? JSON.parse(e.data).type : '')

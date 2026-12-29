@@ -16,9 +16,10 @@ export const FAR = {
   ms: 12_000, // then for the channel to open
   gatherMs: 2000, // for the page to find its addresses
   portMs: 500, // the machine's own requests go out before the page's
+  againMs: 1000, // a silent service is asked again: a phone that woke has no network yet
 }
 // The longest that rtcSocket takes to open or to say why it cannot.
-export const RTC_OPEN_MS = 20_000
+export const RTC_OPEN_MS = 30_000
 const HIGH = 1 << 20 // what the channel holds before more is given to it
 
 // lost: called once the connection is gone, unless closed from here.
@@ -158,6 +159,19 @@ async function far(m: Machine, token: string | undefined, open: (w: Way) => void
     ws.close()
   }
 }
+// Asked anew while the service is silent, for as long as the machine's own addresses are tried.
+async function farAgain(...a: Parameters<typeof far>): Promise<Way> {
+  const [, , , over] = a,
+    till = Date.now() + OPEN_MS - FAR.afterMs
+  for (;;)
+    try {
+      return await far(...a)
+    } catch (e) {
+      if (!(e instanceof Away) || e.reason.why !== 'silent' || Date.now() + FAR.againMs > till) throw e
+      await wait(FAR.againMs)
+      over.throwIfAborted()
+    }
+}
 // The first way to open, the other closed; both, once gone.
 async function connect(m: Machine, token?: string, gone?: AbortSignal): Promise<Way> {
   const made: Way[] = [],
@@ -178,7 +192,7 @@ async function connect(m: Machine, token?: string, gone?: AbortSignal): Promise<
       () => {},
       () => {},
     ),
-  ]).then(() => (over.throwIfAborted(), far(m, token, open, over)))
+  ]).then(() => (over.throwIfAborted(), farAgain(m, token, open, over)))
   // The machine itself said no: nothing to wait for. Any other word may still be beaten by a slow VPN.
   const refused = new Promise<never>((_, no) => {
     other.catch((e: unknown) => e instanceof Away && e.reason.why === 'refused' && no(e))
