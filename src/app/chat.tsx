@@ -523,6 +523,7 @@ export function Chat({
     follow.current = on
     setStuck(on)
     if (on) toEnd()
+    else seen.current = events.length
   }
   // a send goes to the end from wherever the human had scrolled, a queued one too
   useLayoutEffect(() => void (pendingSend && stick(true)), [!!pendingSend])
@@ -556,7 +557,7 @@ export function Chat({
           .find((x) => (x.k === 'group' || x.k === 'thread') && x.seq === Number(at.dataset.seq))
       if (fold) setOpen((s) => new Map(s).set(openKey(fold), true))
       c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
-      onScroll() // a hit in the last screen may move nothing: at the end it follows again
+      if (!fold) onScroll() // a hit in the last screen may move nothing: at the end it follows again
       const row = at.nextElementSibling
       row?.classList.add('hit-flash')
       setTimeout(() => row?.classList.remove('hit-flash'), 2000)
@@ -635,7 +636,6 @@ export function Chat({
     // The event comes after the content may have grown: only a move up ends the follow, never the distance alone. The
     // browser moves the view up too, when the content gets shorter than where it stood.
     const on = left <= 1 || (left < 40 && c.scrollTop > was) || (follow.current && (c.scrollTop > was - 1 || end < was))
-    if (!on && follow.current) seen.current = events.length
     if (on !== follow.current) stick(on)
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
