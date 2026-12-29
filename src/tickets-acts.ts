@@ -39,15 +39,15 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
     }
     case 'comment': {
       const a = parse(OP_ARGS.comment, raw, '')
-      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.mapped === true, a.comment, a.tracker)
+      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.tracker, a.mapped, a.comment)
     }
     case 'move': {
       const a = parse(OP_ARGS.move, raw, '')
-      return t.move(a.key.toUpperCase(), a.state, a.origin, a.mapped === true, a.tracker)
+      return t.move(a.key.toUpperCase(), a.state, a.origin, a.tracker, a.mapped)
     }
     case 'create': {
       const a = parse(OP_ARGS.create, raw, '')
-      return t.create(drafts(raw.items), a.origin, a.mapped === true)
+      return t.create(drafts(raw.items), a.origin, a.mapped)
     }
     case 'release': {
       const a = parse(OP_ARGS.release, raw, '')
@@ -62,12 +62,12 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
         a.origin,
         a.was && { title: a.was.title, body: a.was.body },
         a.tracker,
-        a.mapped === true,
+        a.mapped,
       )
     }
     case 'link': {
       const a = parse(OP_ARGS.link, raw, '')
-      return t.link(a.key.toUpperCase(), linkOf(a), a.origin, a.tracker, a.mapped === true)
+      return t.link(a.key.toUpperCase(), linkOf(a), a.origin, a.tracker, a.mapped)
     }
   }
   throw new Error(`unknown tracker op ${op}`)
@@ -82,7 +82,7 @@ export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
     case 'ticket.statuses':
       return t.statuses(a.key.toUpperCase(), a.origin, a.tracker)
     case 'ticket.comment':
-      return t.comment(a.key.toUpperCase(), a.text, a.origin, false, undefined, a.tracker)
+      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.tracker)
     case 'ticket.move':
       return t.moveTo(a.key.toUpperCase(), a.status, a.origin, a.tracker)
     case 'ticket.create': {

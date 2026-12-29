@@ -51,9 +51,7 @@ export const cardOf = (x: Ticket) => {
       prs: [],
       projects: [],
     }
-  return (
-    workCards(state.hosts, peekLists().prs, peekLists().tickets, peekLists().repos).find((y) => y.id === id) ?? bare
-  )
+  return workCards(state.hosts, peekLists().prs, peekLists().tickets).find((y) => y.id === id) ?? bare
 }
 // The page over these lists; relist: the same page over newer ones (as they are read again while it is open).
 export function lanePop(
@@ -159,7 +157,7 @@ export function lanePop(
       ask(t('tui.commentOn', { key: tk }), '', (x) =>
         x.trim()
           ? tickets
-              .comment(tk, x, origin, false, undefined, v.ticket.tracker)
+              .comment(tk, x, origin, v.ticket.tracker)
               .then(() => (notify(`✓ ${t('ticket.commented', { key: tk })}`), void setTimeout(again)))
           : Promise.resolve(),
       ),

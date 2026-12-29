@@ -13,6 +13,7 @@ import {
   isIssueTracker,
   kindOf,
   mapsOf,
+  partOf,
   prefixOfMap,
   type RepoMap,
   type TicketParts,
@@ -31,11 +32,6 @@ import { IconButton } from './ui/ui.tsx'
 
 const SCOPES = { '': 'trackers.scopeMine', free: 'trackers.scopeFree', all: 'trackers.scopeAll' } as const
 type Checks = Partial<Record<Tracker, Checked>>
-// The team or project a mapping names; an issue tracker's names none, the repo is its own.
-const partOf = (m: RepoMap) => {
-  const f = TRACKER_SCOPE[kindOf(m.tracker)]
-  return f && m[f]
-}
 const nameOf = (v: TrackersView, x: Tracker) =>
   v[x] ? trackerName(v, x) : `${TRACKER_NAME[kindOf(x)]}: ${t('trackers.notSet')}`
 

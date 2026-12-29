@@ -315,7 +315,7 @@ describe('a Linear ticket from the list to its links', () => {
     calls.splice(0)
     expect(await runOp(t, 'comment', { key: 'ENG-1', text: 'v2', comment: 'linear c-3' })).toEqual({ id: 'linear c-3' })
     expect(calls.map((c) => c.body.variables)).toEqual([{ id: 'c-3', input: { body: 'v2' } }])
-    expect(await t.comment('ENG-1', 'v3', undefined, false, 'linear gone')).toEqual({ id: 'linear c-4' })
+    expect(await t.comment('ENG-1', 'v3', undefined, undefined, false, 'linear gone')).toEqual({ id: 'linear c-4' })
     expect(calls.length).toBe(4) // the edit, the failed edit, the issue, the create
     expect((await t.view('ENG-1', undefined, true)).comments.map((c) => c.body).slice(-2)).toEqual(['v2', 'v3'])
     expect(await runOp(t, 'edit', { key: 'eng-1', title: ' New ', body: EDITED })).toEqual({})

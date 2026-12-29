@@ -8,11 +8,12 @@ import { setTrackers } from '../client/ticket-links.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { FORGE_CLI, FORGE_CLIS } from '../protocol.ts'
+import type { Access } from '../tickets-config.ts'
 import {
   AGENTS_MODES,
   configured,
   ISSUE_SITE,
-  type IssueTracker,
+  isIssueTracker,
   kindOf,
   mapsOf,
   newTracker,
@@ -35,8 +36,7 @@ import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 export type TicketsApi = WsClient['tickets']
 // A tracker's entry as serve shows it, whatever its kind.
-type Entry = { name?: string; site?: string; email?: string; host?: string }
-type Access = { name: string; apiKey?: string; site?: string; email?: string; token?: string; host?: string }
+type Entry = Omit<Access, 'apiKey' | 'token'>
 // What a tracker answered: whose the credentials are, or why not.
 export type Checked = { user?: string; parts?: TicketParts; err?: string }
 const titleOf = (x: Tracker) => (kindOf(x) === 'jira' ? 'Jira Cloud' : TRACKER_NAME[kindOf(x)])
@@ -65,19 +65,19 @@ export function TrackerForm({
   drop: () => void
 }) {
   const kind = kindOf(x),
-    issues = kind === 'github' || kind === 'gitlab'
+    forge = isIssueTracker(kind) ? kind : undefined
   const [name, setName] = useState(v?.name ?? '')
-  const [site, setSite] = useState(v?.site ?? (issues ? ISSUE_SITE[kind] : ''))
+  const [site, setSite] = useState(v?.site ?? (forge ? ISSUE_SITE[forge] : ''))
   const [email, setEmail] = useState(v?.email ?? '')
   const [token, setToken] = useState('')
-  const [way, setWay] = useState<'login' | 'token'>(issues && (!v || v.host !== undefined) ? 'login' : 'token')
+  const [way, setWay] = useState<'login' | 'token'>(forge && (!v || v.host !== undefined) ? 'login' : 'token')
   const [picked, setHost] = useState(v?.host)
   const at = hostOf(site),
-    signed = (h: string) => !!sts[h]?.st?.forges[kind as IssueTracker]?.logins.some((l) => l.host === at),
+    login = (h: string) => forge && sts[h]?.st?.forges[forge],
+    signed = (h: string) => !!login(h)?.logins.some((l) => l.host === at),
     // its CLI is there but does not say (an old gh, no answer in time): the human may still pick it
     unsure = (h: string) =>
-      sts[h]?.st?.forges[kind as IssueTracker]?.auth === 'unknown'
-      && FORGE_CLIS.some((c) => FORGE_CLI[c].forge === kind && sts[h]?.st?.tools[c]),
+      login(h)?.auth === 'unknown' && FORGE_CLIS.some((c) => FORGE_CLI[c].forge === kind && sts[h]?.st?.tools[c]),
     refused = (h: string) => !!sts[h]?.st && !signed(h) && !unsure(h)
   const host = picked ?? state.hosts.find((h) => signed(h.name))?.name ?? ''
   const had = !!v && v.host === undefined // a token is saved
@@ -126,7 +126,7 @@ export function TrackerForm({
           required
         />
       )}
-      {issues && (
+      {forge && (
         <Seg
           name={`access-${x}`}
           value={way}

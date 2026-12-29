@@ -322,8 +322,7 @@ export function jiraTracker({ site }: { site: string }, req: Req): TrackerPort {
     found: (key) => jira(JIRA.unread, `${issue(key)}?fields=issuetype`).then(() => true),
 
     user: async () => (await jira(JIRA.myself, '/rest/api/3/myself')).displayName,
-    // ponytail: the 100 projects changed last; a repo's map takes any other key as typed
-    // more than a page: none, and the human types the key; a cut list would hide the project they look for
+    // More than a page: none, and the human types the key; a cut list would hide the project they look for.
     parts: async () => {
       const r = await jira(JIRA.projects, '/rest/api/3/project/search?maxResults=100&orderBy=-lastIssueUpdatedDate')
       return r.isLast === false ? undefined : r.values

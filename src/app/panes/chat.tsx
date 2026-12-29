@@ -26,6 +26,7 @@ import {
   type HostStatus,
   needOf,
 } from '../../protocol.ts'
+import { sessionLink } from '../../tickets-shared.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
@@ -481,7 +482,7 @@ export const chatBody = (
                   <TicketScope
                     items={lane?.items}
                     origin={cur.host.projects.find((p) => p.id === cur.session.workspace.projectId)?.approvedOrigin}
-                    of={(!cur.session.factoryKey && cur.session.workspace.ticket) || undefined}
+                    of={sessionLink(cur.session)}
                   >
                     <LineItem.Provider value={lane?.item}>
                       <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
