@@ -28,7 +28,7 @@ paths:
   - "src/client/vault.ts"
   - "src/client/env-list.ts"
   - "src/client/folders.ts"
-  - "src/app/settings-folders.tsx"
+  - "src/app/settings/folders.tsx"
 ---
 # Hub and kits
 

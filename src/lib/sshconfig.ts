@@ -1,5 +1,5 @@
 // One ssh_config Host block as duckdock writes it (hosts.ts keeps them in its own ssh_config). Browser-safe: the app's
-// host form (app/hostform.tsx) checks and edits the same text. duckdock's extras are comments ssh ignores:
+// host form (app/hosts/hostform.tsx) checks and edits the same text. duckdock's extras are comments ssh ignores:
 // `#duckdock bin=/opt/dd/duckdock`.
 
 // Aliases end up in ssh argv: no option-looking, blank or control-char names.

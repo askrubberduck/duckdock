@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
 import { asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import { all, html } from './factory-harness.tsx'
+import { all, html } from './factory/harness.tsx'
 import { AsideCard } from './panes/aside.tsx'
 
 afterEach(resetStore)

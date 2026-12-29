@@ -1,0 +1,140 @@
+/* assistant markdown (chat/markdown.tsx) */
+.tk-pop {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: grid;
+  gap: var(--sp-1);
+  width: 340px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  font: var(--t-sm)/var(--lh-sm) var(--font-sans);
+  color: var(--fg-muted);
+  white-space: normal;
+  pointer-events: none;
+}
+html:not(.phone) .chat :is(.turn > .prose, .user-msg) {
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+.prose {
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+/* anywhere lowers a cell's min-content to one letter: a short column would shrink to it */
+.prose :is(th, td) {
+  overflow-wrap: break-word;
+}
+.prose .table :is(th, td) {
+  padding: var(--sp-2) var(--sp-3);
+}
+.prose > *,
+.prose li > *,
+.prose .quote > * {
+  margin: 0;
+}
+.prose > * + *,
+.prose .quote > * + *,
+.prose li > * + * {
+  margin-top: var(--sp-3);
+}
+.prose * + :is(h1, h2, h3) {
+  margin-top: var(--sp-6);
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  text-wrap: balance;
+}
+.prose h1 {
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+}
+.prose h2,
+.prose h3 {
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+}
+.prose :is(h4, h5, h6) {
+  font-size: var(--t-sm);
+  color: var(--fg-muted);
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: var(--sp-1);
+}
+.prose li::marker {
+  color: var(--fg-faint);
+}
+.prose li.task {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.prose li.task > input {
+  margin: 0 var(--sp-2) 0 0;
+  vertical-align: -1px;
+}
+.prose a,
+.file-ref {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.prose a:hover,
+.file-ref:hover {
+  text-decoration: underline;
+}
+.prose :not(pre) > code {
+  font-size: 1em;
+  background: var(--surface-2);
+  padding: 0.05em 0.35em;
+  overflow-wrap: anywhere;
+}
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.prose .md-raw {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  color: var(--fg-muted);
+}
+/* a long block in a reply: cut at the kit's height with no scroll inside, then open in full */
+.output.cut pre {
+  overflow-y: hidden;
+}
+.output.full pre {
+  max-height: none;
+}
+.output > .output-all {
+  width: 100%;
+  border-top: 1px solid var(--border);
+}
+/* code keeps its highlight's colours (shiki's variables: light and dark) */
+.output pre span[style] {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .output pre span[style] {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+  }
+}
+:root[data-theme="dark"] .output pre span[style] {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}
+
+.art-orig,
+.art-orig .ext {
+  color: var(--accent-text);
+  text-decoration: underline;
+}

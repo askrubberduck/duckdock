@@ -10,7 +10,7 @@ import { t } from '../i18n/index.ts'
 import { HostError, type Project } from '../protocol.ts'
 import { asProjectId } from '../protocol/ids.ts'
 import { AddProject, type AddMode } from './add-project.tsx'
-import { all, settle } from './factory-harness.tsx'
+import { all, settle } from './factory/harness.tsx'
 
 const duck = { id: asProjectId('p1'), name: 'duck', path: '/home/me/code/duck', git: true } as Project
 const text = (n: ReactNode): string =>

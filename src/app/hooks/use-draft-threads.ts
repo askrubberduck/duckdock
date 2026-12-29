@@ -5,7 +5,7 @@ import { useRef } from 'react'
 
 import type { LineThread } from '../../client/line-threads.ts'
 import type { Chip } from '../../client/quotes.ts'
-import type { useQuotes } from '../quote.tsx'
+import type { useQuotes } from '../chat/quote.tsx'
 
 type Comment = ReturnType<typeof useQuotes>['comments'][number]
 // k: the draft's chat; each chat numbers its own chips, and a file tab stays open across chats

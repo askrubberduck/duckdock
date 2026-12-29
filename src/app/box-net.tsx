@@ -8,9 +8,9 @@ import { state } from '../client/store.ts'
 import { msg } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { BOX_NET, BOX_NETS, type BoxNet, isSite, PACKAGES } from '../protocol.ts'
-import { Err, Row, useLoad } from './settings-kit.tsx'
+import type { FileAt } from './screen/viewer.tsx'
+import { Err, Row, useLoad } from './settings/kit.tsx'
 import { Seg } from './ui/menu.tsx'
-import type { FileAt } from './viewer.tsx'
 
 export function BoxNetRows({
   net,

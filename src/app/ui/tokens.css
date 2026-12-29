@@ -53,7 +53,7 @@
   --tag-4: #a66f00;
   --tag-5: #c4417a;
   --tag-6: #7a4fd0; /* sidebar group tags */
-  /* warm terminal ANSI colors 0-7, then bright 8-15 (term.tsx) */
+  /* warm terminal ANSI colors 0-7, then bright 8-15 (term/term.tsx) */
   --ansi-0: #242220;
   --ansi-1: #b82e3c;
   --ansi-2: #1b7d46;

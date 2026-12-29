@@ -12,7 +12,7 @@ import { t, tn } from '../i18n/index.ts'
 import { originName, type Project, type ProjectId, secretNames, type Session, type Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
-import { LogView } from './term.tsx'
+import { LogView } from './term/term.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, Dialog, DialogX } from './ui/ui.tsx'
 

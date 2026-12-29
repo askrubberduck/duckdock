@@ -9,9 +9,9 @@ import { renderToString } from 'react-dom/server'
 
 import { t } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { SaveRule } from './chat-cards.tsx'
-import { ApprovalStrip } from './chat-composer.tsx'
-import { Chat } from './chat.tsx'
+import { SaveRule } from './chat/cards.tsx'
+import { ApprovalStrip } from './chat/chat-composer.tsx'
+import { Chat } from './chat/chat.tsx'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)

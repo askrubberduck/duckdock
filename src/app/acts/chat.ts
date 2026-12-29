@@ -47,17 +47,17 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
+import { fastOf, loadout, nextEffort, type Slot } from '../agents/models.tsx'
 import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../attach.tsx'
-import type { ForkAt } from '../chat.tsx'
-import type { TextBox } from '../chip-text.tsx'
+import type { ForkAt } from '../chat/chat.tsx'
+import type { TextBox } from '../chat/chip-text.tsx'
+import type { PlanPick } from '../chat/perm-plan.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
-import { fastOf, loadout, nextEffort, type Slot } from '../models.tsx'
 import { undoable } from '../notices.ts'
 import type { SetDialog } from '../overlay.ts'
-import type { PlanPick } from '../perm-plan.tsx'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
@@ -164,7 +164,7 @@ export function chatActs(deps: ChatDeps) {
     && id
     && deps.cur.host.connected
     && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, ...answerParams(d) }))
-  // The a key: the strip's one "Always" (chat-composer.tsx AlwaysButton), its menu naming what each choice grants.
+  // The a key: the strip's one "Always" (chat/chat-composer.tsx AlwaysButton), its menu naming what each choice grants.
   const askAlways = (a: { id: string }) => {
     const el = document.querySelector<HTMLElement>(`[data-always="${CSS.escape(a.id)}"]`)
     ;(el instanceof HTMLButtonElement ? el : el?.querySelector('button'))?.click()

@@ -21,12 +21,12 @@ import {
 } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
+import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import type { Docked } from '../dock.tsx'
 import { areaOf, childOf, panelOf } from '../hooks/panes-area.ts'
 import type { Panes } from '../hooks/use-panes.ts'
-import { terminals } from '../models.tsx'
-import { panelActs, panelHead, type PanelView } from '../panel.tsx'
+import { panelActs, panelHead, type PanelView } from '../panel/panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
 import { dockPanes } from '../panes/registry.tsx'
@@ -53,7 +53,7 @@ export type MainAreaModel = {
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)
   strip: boolean // the right column folded to its tab labels (usePanes strip)
   dragged: string | null // a tab's pane on its way to a group (usePanes)
-  panel: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
+  panel: PanelView | undefined // the panel's reads and tabs (panel/panel.tsx usePanel)
 }
 export type MainAreaActions = {
   orderChat: (k: string, to: string, after: boolean) => void // the shelf's chat order (useWorkspace)

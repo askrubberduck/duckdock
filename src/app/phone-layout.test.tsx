@@ -10,11 +10,11 @@ import { readHost, readSettings } from '../client/scope.ts'
 import { rows, state } from '../client/store.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { asSessionId } from '../protocol/ids.ts'
-import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
-import { Chat } from './chat.tsx'
-import { Composer } from './composer.tsx'
-import { mount } from './factory-harness.tsx'
-import { Pair } from './pair.tsx'
+import { ApprovalStrip, QuestionCard } from './chat/chat-composer.tsx'
+import { Chat } from './chat/chat.tsx'
+import { Composer } from './chat/composer.tsx'
+import { mount } from './factory/harness.tsx'
+import { Pair } from './hosts/pair.tsx'
 import { mainBar } from './panes/bar.tsx'
 import { windowBanners } from './panes/chat.tsx'
 import { sidePane } from './panes/side.tsx'
@@ -33,8 +33,8 @@ import {
   type Device,
 } from './phone-harness.tsx'
 import { WIDE } from './phone.tsx'
-import { Settings } from './settings.tsx'
-import { Sidebar } from './side.tsx'
+import { Settings } from './settings/settings.tsx'
+import { Sidebar } from './side/side.tsx'
 import { asRemote } from './tauri.ts'
 import { Popover } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
@@ -156,7 +156,7 @@ async function render() {
       }),
     )
   const composer = composerOf(null)
-  // the slash list open over the composer (slash.tsx): a popover up from the composer's box, as wide as it
+  // the slash list open over the composer (chat/slash.tsx): a popover up from the composer's box, as wide as it
   // a menu opened down from the composer, its room under it short: it goes up (menu.tsx place)
   const menu = composerOf(
     <Popover

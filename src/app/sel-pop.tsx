@@ -4,8 +4,8 @@ import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 
 import type { MentionSrc } from '../client/complete.ts'
 import type { Chip, Replied } from '../client/quotes.ts'
 import { t } from '../i18n/index.ts'
+import { useMentionList } from './chat/mention-list.tsx'
 import { imeKey, MAC, MOD } from './keys.ts'
-import { useMentionList } from './mention-list.tsx'
 import { Icon } from './ui/icons.tsx'
 
 // reply: the quote and the text typed under it as a chip in the chat's draft (at: where it stands, for its mark).
@@ -261,7 +261,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
 
 const LABEL = { send: 'chat.send', draft: 'chat.addToChat', save: 'common.save' } as const
 // A reply under its quote (the quote's first line shown, the whole on hover): Enter sends, Esc drops it. send: true once
-// its target took it, then it closes. SelPop's over a selection; an artifact's Comment under its file (panel.tsx). init: the
+// its target took it, then it closes. SelPop's over a selection; an artifact's Comment under its file (panel/panel.tsx). init: the
 // text to start with (an edit's).
 export function ReplyBox({
   quote,

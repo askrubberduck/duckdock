@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
-import { all } from '../factory-harness.tsx'
+import { all } from '../factory/harness.tsx'
 import { Menu, PickList, Popover, Select } from './menu.tsx'
 import { InBody } from './ui.tsx'
 

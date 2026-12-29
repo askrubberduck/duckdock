@@ -360,7 +360,7 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
   ]
     .filter(Boolean)
     .join(' → ')
-// The ticket page (app work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
+// The ticket page (app app/work/work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 
 // A ticket the line has no item for: its pips by its tracker category, on a plain code item's line.

@@ -341,10 +341,10 @@ html.phone .phone-side-bar > .tt {
 html.phone .dock > .scripts > .section-label:first-child {
   display: none;
 }
-/* a finger up or down scrolls the terminal (term-touch.ts), not the page */
+/* a finger up or down scrolls the terminal (term/touch.ts), not the page */
 html:is(.phone, .tablet) .term {
   touch-action: pan-x pinch-zoom;
-  overflow: clip; /* moved up over the keyboard (term-keyboard.ts); hidden would let the browser scroll it too */
+  overflow: clip; /* moved up over the keyboard (term/keyboard.ts); hidden would let the browser scroll it too */
 }
 /* a terminal has the whole pane, its name in the head */
 html.phone .term-keys {
@@ -361,7 +361,7 @@ html.phone .term-keys button {
   flex: none;
   font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
-/* the input panel (term-panel.tsx), in the key row's place and as tall while it has one line */
+/* the input panel (term/panel.tsx), in the key row's place and as tall while it has one line */
 html.phone .term-panel {
   flex: none;
   border-top: 1px solid var(--border);
@@ -685,7 +685,7 @@ html.phone .settings-body .hrow > .input.grow {
   flex-basis: 160px;
 }
 /* a list (ui/list.tsx) on a phone: a row's cells under each other, its action on a line of its own. The agents' hosts
-   have their own two lines (style-agents.css). */
+   have their own two lines (agents/agents.css). */
 html.phone .ls:not(.agent-host-list) > .ls-head,
 html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > :is(.ls-none, .ls-act:empty) {
   display: none;
@@ -710,7 +710,7 @@ html.phone .bind > :is(.part, .scope) {
 html.phone .bind > .icon-btn {
   grid-area: 1 / 2;
 }
-/* a folder's hosts (settings-folders.tsx), the same way: host, own path, status, action */
+/* a folder's hosts (settings/folders.tsx), the same way: host, own path, status, action */
 html.phone .folder-hosts thead,
 html.phone .folder-hosts td:empty {
   display: none;
@@ -962,7 +962,7 @@ html.phone .chat .decision-actions > .muted {
   flex-basis: 100%;
   order: 10;
 }
-/* a kit's quick answers (kit-ask.tsx): equal buttons, none of them the main one */
+/* a kit's quick answers (kits/ask.tsx): equal buttons, none of them the main one */
 html.phone .ke-ask .decision-actions > .btn {
   flex: 1;
   justify-content: center;
@@ -1005,7 +1005,7 @@ html.phone .strip .decision-actions > .ghost {
   flex: none;
   order: -1;
 }
-/* the ⋯ of the rare answers (chat-composer.tsx RareAnswers): a square at the row's end */
+/* the ⋯ of the rare answers (chat/chat-composer.tsx RareAnswers): a square at the row's end */
 html.phone .strip .decision-actions > .icon-only {
   flex: none;
   width: var(--touch);
@@ -1112,7 +1112,7 @@ html.phone .modal.sheet {
 html.phone .setting-more > summary {
   padding: var(--sp-2) 0;
 }
-/* a work item's PR (work-item.tsx prLine): its title on a line of its own, the rest under it */
+/* a work item's PR (work/item.tsx prLine): its title on a line of its own, the rest under it */
 html.phone .lane .evd .r {
   flex-wrap: wrap;
 }

@@ -32,7 +32,7 @@ import { hasPr } from '../client/ticket-lane.ts'
 import { trackerLabel } from '../client/ticket-links.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
-// The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
+// The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (app/work/work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { kindName, t } from '../i18n/index.ts'
 import {

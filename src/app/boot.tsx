@@ -7,13 +7,13 @@ import { createRoot } from 'react-dom/client'
 import { connect, flushSeen, msg } from '../client/store.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
+import { syncLoadout } from './agents/models.tsx'
 import type { WsClient } from './app-types.ts'
 import { directBoot } from './direct.tsx'
+import { remoteBoot, stillPairs } from './hosts/pair.tsx'
 import { imeKey } from './keys.ts'
-import { syncLoadout } from './models.tsx'
-import { remoteBoot, stillPairs } from './pair.tsx'
 import { phoneDoc, useDevice } from './phone.tsx'
-import { pushAgain } from './settings-app.tsx'
+import { pushAgain } from './settings/app.tsx'
 import { startShared } from './shared.ts'
 import { endpoint, isDirect, isRemote } from './tauri.ts'
 import { Boundary } from './ui/ui.tsx'
@@ -68,7 +68,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
     )
   }
   // Served by serve --remote at the human's own address (https; the desktop's webview and dev pages are not): a paired device's
-  // socket on this origin, else the pairing screen (pair.tsx).
+  // socket on this origin, else the pairing screen (hosts/pair.tsx).
   // The pairing screen keeps the phone's page state as App does (phoneDoc: the keyboard leaves its button in sight).
   function PhonePage({ children }: { children: React.ReactNode }) {
     const device = useDevice()

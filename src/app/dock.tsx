@@ -24,16 +24,16 @@ import type {
   WorkspacePort,
   HostTerm,
 } from '../protocol.ts'
+import { terminals } from './agents/models.tsx'
 import type { WsClient } from './app-types.ts'
+import { links } from './chat/markdown.tsx'
 import { useTermList } from './hooks/use-term-list.ts'
 import { kbd } from './keys.ts'
-import { links } from './markdown.tsx'
-import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
 import { copy } from './tauri.ts'
-import { LogView } from './term.tsx'
+import { LogView } from './term/term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Chev } from './ui/icons.tsx'
 import { Boundary, Empty, IconButton, SplitAction, Tab, Tabs, Loading } from './ui/ui.tsx'
@@ -47,7 +47,7 @@ export interface DockWs {
 
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
-// seen: a terminal's command done (term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
+// seen: a terminal's command done (term/term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
 // goes back to Run, so a port listening again does not take the dock back to it.
 // list, ask: useTermList's. reveal: a tab shown (its pane; '': a phone's Terms), after the render that has it.
 export function useDock(
@@ -327,7 +327,7 @@ export function ScriptRow({
               />
             </div>
           )}
-          {/* its URLs open as a chat's do (markdown.tsx), a remote dev server's through its host */}
+          {/* its URLs open as a chat's do (chat/markdown.tsx), a remote dev server's through its host */}
           {log ? (
             <>
               <div className="hrow justify-end gap-1">

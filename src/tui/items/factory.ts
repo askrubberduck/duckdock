@@ -810,7 +810,7 @@ function heldCard(x: Tok, a: FactoryActions, now: number): Extract<Pop, { k: 'ch
   }
 }
 
-// The ticket card (the app's factory-card.tsx), the same from the strip, the Floor and the Board: KEY · project ·
+// The ticket card (the app's app/factory/card.tsx), the same from the strip, the Floor and the Board: KEY · project ·
 // kind, its title, PHASE COND DETAIL, the answer on top while it waits for the human (its question, dispute, document
 // or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
 export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {

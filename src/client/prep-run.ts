@@ -1,4 +1,4 @@
-// Prepare server's run (app/prep-host.tsx): its rows, and what its terminal session says. host-prep.sh prints a mark
+// Prepare server's run (app/hosts/prep-host.tsx): its rows, and what its terminal session says. host-prep.sh prints a mark
 // around each of its steps, `tailscale up` prints a login link, sudo and passwd ask on the open line. React- and
 // zod-free: the app bundles it.
 import { t } from '../i18n/index.ts'

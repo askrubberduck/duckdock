@@ -1,5 +1,5 @@
 import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../agents.ts'
-// Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
+// Loadout and usage display shared by the web app (app/agents/models.tsx, app/agents/agents.tsx) and the TUI.
 import { locale, type MsgKey, t, tn } from '../i18n/index.ts'
 import {
   configText,

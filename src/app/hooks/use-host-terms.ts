@@ -1,13 +1,13 @@
 // The terminals of the current host itself and the hosts' commands (an agent's login, an install): the sidebar's
-// Terminals and the page each opens (host-terms.tsx). The page is an overlay of App's; what it showed stays mounted.
+// Terminals and the page each opens (hosts/host-terms.tsx). The page is an overlay of App's; what it showed stays mounted.
 import { useEffect } from 'react'
 
 import { useTerms } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isHostTab, type TabActs, type TermTab } from '../acts/tabs.ts'
+import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
-import { terminals } from '../models.tsx'
 import type { LeaveScreen, Screen, SetDialog, SetScreen } from '../overlay.ts'
 import { useTermList } from './use-term-list.ts'
 

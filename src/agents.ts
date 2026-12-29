@@ -102,7 +102,7 @@ export interface AgentTraits {
   // (codex's refuses --auto-patch);
   // null: neither knows it.
   setup: { rtk: string } | null
-  // The Advanced section's typed env (app/agents.tsx): its proxy base URL variable (null: it reads no single one)
+  // The Advanced section's typed env (app/agents/agents.tsx): its proxy base URL variable (null: it reads no single one)
   // and write-only keys.
   adv: { base: string | null; keys: string[] }
   // Its credits are a balance (AgentUsage.credits), not used of a limit.

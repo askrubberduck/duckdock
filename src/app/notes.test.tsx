@@ -4,7 +4,7 @@ import { createMockClient } from '../client/mock.ts'
 import { automationOwner, type Notes, useNotes } from '../client/notes.ts'
 import { resetStore, state } from '../client/store.ts'
 import { asAutomationId } from '../protocol/ids.ts'
-import { all } from './factory-harness.tsx'
+import { all } from './factory/harness.tsx'
 import { NotesPanel } from './notes.tsx'
 import { host, html } from './phone-harness.tsx'
 

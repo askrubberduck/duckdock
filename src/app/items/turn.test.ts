@@ -4,7 +4,7 @@ import { copyHosts } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Project, Workspace } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
-import type { ForkAt } from '../chat.tsx'
+import type { ForkAt } from '../chat/chat.tsx'
 import { forkMenu, placeMenu, turnMenu } from './turn.tsx'
 
 const fake = (hosts: ReturnType<ForkAt['hosts']>, calls: unknown[]): ForkAt => ({

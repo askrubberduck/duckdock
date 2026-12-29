@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The keymap dialog.
 import { t } from '../i18n/index.ts'
+import { SLOT_KEY } from './agents/models.tsx'
 import { ALT, kbd, MAC, MOD } from './keys.ts'
-import { SLOT_KEY } from './models.tsx'
 import { Dialog, IconButton } from './ui/ui.tsx'
 
 // The keymap: the commands with a key, then the keys that are no command.

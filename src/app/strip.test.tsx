@@ -11,7 +11,7 @@ import { asWorkspaceId } from '../protocol/ids.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { childHead, NativeBody } from './panes/sub.tsx'
 import { RunningStrip } from './running.tsx'
-import { LogView } from './term.tsx'
+import { LogView } from './term/term.tsx'
 import { Confirm } from './ui/ui.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without

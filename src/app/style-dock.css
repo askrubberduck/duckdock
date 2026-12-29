@@ -95,7 +95,7 @@
   max-width: var(--chat-col);
   margin-inline: auto;
 }
-/* the PR in the main area's tab (pr-full.tsx, pr-panel.html): its bar, the tabs, then the body that scrolls */
+/* the PR in the main area's tab (pr/full.tsx, pr-panel.html): its bar, the tabs, then the body that scrolls */
 .pr-page {
   flex: 1;
   min-height: 0;
@@ -105,7 +105,7 @@
   width: 100%;
   container-type: inline-size;
 }
-/* a task's repositories (panel-task.tsx): the name and the diff, its PR under them */
+/* a task's repositories (panel/task.tsx): the name and the diff, its PR under them */
 .task-repo {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -388,7 +388,7 @@
   flex-direction: column;
   overflow: auto;
 }
-/* a text file before its highlighter loads (viewer.tsx) */
+/* a text file before its highlighter loads (screen/viewer.tsx) */
 .viewer-plain {
   margin: 0;
   padding: var(--sp-2);
@@ -572,7 +572,7 @@ html:is(.phone, .tablet) .run-details {
   padding: 0 var(--sp-3) var(--sp-2);
   border-bottom: 1px solid var(--border);
 }
-/* a check's log under its row (pr-checks.tsx): the panel's list runs to the pane's edges */
+/* a check's log under its row (pr/checks.tsx): the panel's list runs to the pane's edges */
 .panel-pane > .check-list {
   margin-inline: calc(-1 * var(--sp-3));
 }
@@ -698,7 +698,7 @@ html:is(.phone, .tablet) .run-details {
   padding: var(--sp-3) 0;
 }
 
-/* The panel's stack block under the PR head (pr-parts.tsx StackBlock, pr-stack.html): capped, so a tall stack leaves
+/* The panel's stack block under the PR head (pr/parts.tsx StackBlock, pr-stack.html): capped, so a tall stack leaves
    room for the tabs under it. */
 .stack-block {
   display: flex;
