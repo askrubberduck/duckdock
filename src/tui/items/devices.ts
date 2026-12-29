@@ -216,7 +216,6 @@ export function devicesItems(
     ...(down ? cause(down) : []),
     ...(st && !st.on && !list.length ? lines(t('devices.off'), C.dim) : []),
     ...(st?.on ? [{ left: t('devices.where'), right: deviceWhere(at), keep: true, run: () => pickPlace(st) }] : []),
-    ...anywhereRows,
     ...(moving && !moving.missing
       ? [{ left: moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) }), right: '', fg: C.dim }]
       : []),
@@ -257,6 +256,20 @@ export function devicesItems(
     st?.on && st.ways.length
       ? [
           heading(t('devices.conn')),
+          ...anywhereRows,
+          ...(any?.on
+            ? [
+                {
+                  left: t('devices.relay'),
+                  right: bareHost(st.own.relay ?? RELAY_HOST),
+                  keep: true,
+                  run: () =>
+                    prompt(t('devices.relay'), t('devices.relay.hint'), bareHost(st.own.relay ?? ''), (v) =>
+                      addr(typedRelay(v)),
+                    ),
+                },
+              ]
+            : []),
           {
             left: t('devices.port'),
             right: String(st.port),
@@ -304,19 +317,6 @@ export function devicesItems(
                   ),
               }
             : { left: t('devices.host'), right: st.own.host ?? t('devices.host.none'), fg: C.dim },
-          ...(any?.on
-            ? [
-                {
-                  left: t('devices.relay'),
-                  right: bareHost(st.own.relay ?? RELAY_HOST),
-                  keep: true,
-                  run: () =>
-                    prompt(t('devices.relay'), t('devices.relay.hint'), bareHost(st.own.relay ?? ''), (v) =>
-                      addr(typedRelay(v)),
-                    ),
-                },
-              ]
-            : []),
         ]
       : []
   return [...accessRows, ...devices, ...conn]
