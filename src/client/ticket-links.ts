@@ -8,12 +8,14 @@ import {
   configured,
   kindOf,
   prefixOf,
+  ticketAt,
   ticketId,
   ticketIn,
   ticketPrefixes,
   TRACKER_NAME,
   trackerName,
   type Ticket,
+  type TicketAt,
   type Tracker,
   type Trackers,
   type TrackersView,
@@ -72,17 +74,23 @@ export interface TicketRef {
   id: string
   ticket?: Ticket
 }
-// The id of the ticket a project's text, chat or factory item calls key (origin: Project.approvedOrigin).
-export function ticketIdIn(key: string, origin: string | null | undefined): string {
-  const { tickets, repos } = peekLists(),
-    repo = origin && originKey(origin)
-  return ticketId(ticketIn(key, repo, (origin && tickets[origin]?.tickets) || [], repos[repo || '']))
+// The id of the ticket a project's text, chat or factory item calls key (origin: Project.approvedOrigin). of: the ticket
+// that the text is of or that a workspace links; a key with its prefix is on its tracker, whatever the repo maps now.
+export function ticketIdIn(key: string, origin: string | null | undefined, of?: TicketAt | null): string {
+  const { tickets, repos, byId } = indexed(),
+    repo = originKey(origin ?? ''),
+    listed = origin ? tickets[origin]?.tickets : undefined
+  return ticketId(
+    of?.tracker && prefixOf(of.key) === prefixOf(key)
+      ? ticketAt(key, of.tracker, repo)
+      : ticketIn(key, repo, repos, listed, byId.values()),
+  )
 }
 // A key links only with a prefix the connected trackers use (ticketPrefixes): SHA-256 and UTF-8 do not. origin: the
-// project's the text is in.
-export function ticketRef(key: string, origin?: string | null): TicketRef | undefined {
+// project's the text is in; of: as ticketIdIn's.
+export function ticketRef(key: string, origin?: string | null, of?: TicketAt): TicketRef | undefined {
   const { byId, prefixes } = indexed(),
-    id = ticketIdIn(key, origin),
+    id = ticketIdIn(key, origin, of),
     ticket = byId.get(id)
   return ticket ? { key, id, ticket } : prefixes.has(prefixOf(key)) ? { key, id } : undefined
 }

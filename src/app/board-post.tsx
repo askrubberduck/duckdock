@@ -9,7 +9,7 @@ import { clock, fullTime } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { Post, Session, SessionId } from '../protocol.ts'
 import { Dispute, Verdict } from './chat-cards.tsx'
-import { Markdown } from './markdown.tsx'
+import { Markdown, TicketScope } from './markdown.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Fold, IconButton } from './ui/ui.tsx'
 
@@ -48,6 +48,7 @@ export function DuckMark({ s }: { s: Pick<Session, 'agent' | 'handle'> }) {
 }
 
 export type PostDeps = {
+  origin?: string | null // the post's project's (TicketScope); none: the feed's own chips (TicketRefs)
   chats: readonly Session[] // the project's, for titles
   chat: (id: SessionId) => Session | undefined
   ticket: (key: string) => ReactNode
@@ -156,6 +157,11 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       <span className="meta">{clockOf}</span>
     </div>
   )
+  const md = (text: string) => (
+    <TicketScope origin={d.origin}>
+      <Markdown text={text} />
+    </TicketScope>
+  )
   const body =
     v.kind === 'call' ? (
       v.verdict ? (
@@ -184,12 +190,10 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           {v.summary}
           {(v.note === 'task' || v.note === 'review') && <span className="accent"> · {t('board.openBrief')}</span>}
         </summary>
-        <Markdown text={v.body} />
+        {md(v.body)}
       </details>
     ) : (
-      <Fold>
-        <Markdown text={v.text} />
-      </Fold>
+      <Fold>{md(v.text)}</Fold>
     )
   const picked = p.options?.length ? d.picked(p) : undefined,
     join = d.join(p)

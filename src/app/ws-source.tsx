@@ -10,7 +10,7 @@ import { trackerLabel } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import { sameTicket } from '../protocol.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
-import { type Ticket } from '../tickets-shared.ts'
+import { type Ticket, ticketId } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 
@@ -62,9 +62,9 @@ export function useSources(client: WsClient, host: string, p: Project, ticket?: 
   // the preselected one even where this project's listing lacks it (Start work picked the project)
   const tickets = [
     ...(tl?.tickets ?? []),
-    ...(ticket && !tl?.tickets.some((x) => x.key === ticket.key) ? [ticket] : []),
+    ...(ticket && !tl?.tickets.some((x) => ticketId(x) === ticketId(ticket)) ? [ticket] : []),
   ].map((x) => ({
-    id: x.key,
+    id: ticketId(x),
     label: `${x.key} ${x.title}`,
     hint: `${x.state} · ${trackerLabel(x.tracker)}`,
     x,

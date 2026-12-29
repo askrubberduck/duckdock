@@ -169,48 +169,59 @@ export const mapsForKey = (ms: readonly RepoMap[], key: string) => {
   const exact = ms.filter((m) => prefixOfMap(m) === prefixOf(key))
   return exact.length ? exact : ms.filter((m) => !prefixOfMap(m))
 }
-// The maps to ask for a key that mapsForKey gives none: another project of the same Jira. An issue tracker has its own keys alone.
-export const mapsToAsk = (ms: readonly RepoMap[], key: string) =>
-  ms.filter((m) => !isIssueTracker(m.tracker) || kindOf(m.tracker) === issueTracker(key))
-// The one tracker that some repo maps by key's own team or project: a key named in another repo's text or chat. An issue's
-// number is its repo's alone: none.
-export const mappedAnywhere = (repos: Record<string, RepoEntry> | undefined, key: string): Tracker | undefined => {
-  if (issueTracker(key)) return undefined
-  const on = new Set(
-    Object.values(repos ?? {}).flatMap((e) =>
-      mapsOf(e).flatMap((m) => (prefixOfMap(m) === prefixOf(key) ? [m.tracker] : [])),
-    ),
+// The trackers a key at repo can be on: those the repo maps for it; else the one that some repo maps by the key's own team
+// or project (a key named in another repo's text or chat); else the repo's others: another project of the same Jira. An
+// issue tracker has its own keys alone, and an issue's number is its repo's: no other repo's map says whose it is.
+export const ownersOf = (
+  repos: Record<string, RepoEntry> | undefined,
+  repo: string | null | undefined,
+  key: string,
+): Tracker[] => {
+  const ms = mapsOf(repos?.[repo ?? '']),
+    hits = mapsForKey(ms, key),
+    issue = issueTracker(key)
+  if (hits.length) return hits.map((m) => m.tracker)
+  const far = new Set(
+    (issue ? [] : Object.values(repos ?? {}))
+      .flatMap(mapsOf)
+      .flatMap((m) => (prefixOfMap(m) === prefixOf(key) ? [m.tracker] : [])),
   )
-  return on.size === 1 ? [...on][0] : undefined
+  if (far.size === 1) return [...far]
+  return ms.map((m) => m.tracker).filter((x) => !isIssueTracker(x) || kindOf(x) === issue)
 }
 // The issue tracker whose keys have key's prefix.
 export const issueTracker = (key: string) => ISSUE_TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
-// A key with the repo it needs, and the two as one id: what tells tickets apart wherever several repos' meet.
-export type TicketAt = Pick<Ticket, 'key' | 'repo'>
-export const ticketId = (t: TicketAt) => (t.repo ? `${t.repo}#${t.key}` : t.key)
+// What tells a ticket from every other: an issue's number is its repo's, another key its tracker's. Neither: nothing
+// says whose the key is.
+export type TicketAt = Pick<Ticket, 'key' | 'repo'> & { tracker?: Tracker }
+export const ticketId = ({ key, repo, tracker }: TicketAt) => [repo ?? tracker ?? [], key].flat().join('#')
 export const parseTicketId = (id: string): TicketAt => {
-  const at = id.lastIndexOf('#')
-  return at < 0 ? { key: id } : { repo: id.slice(0, at), key: id.slice(at + 1) }
+  const at = id.lastIndexOf('#'),
+    where = id.slice(0, Math.max(at, 0)),
+    key = id.slice(at + 1)
+  return { key, ...(isTracker(where) ? { tracker: where } : where && { repo: where }) }
 }
 export const ticketAt = (key: string, tracker: Tracker | undefined, repo: string | null | undefined): TicketAt =>
-  tracker && isIssueTracker(tracker) && repo ? { key, repo } : { key }
-// A key as a repo's text, branch or factory item names it: its listed ticket's, else its tracker's by the map or prefix.
+  !tracker ? { key } : !isIssueTracker(tracker) ? { key, tracker } : repo ? { key, repo, tracker } : { key }
+// A key as a repo's text, branch or factory item names it. listed: the repo's own tickets; all: every repo's. Its
+// tracker is the listed ticket's, else its prefix's in the repo's listing, else the one that the maps, the issues'
+// prefix or, last, the other listings leave.
 export const ticketIn = (
   key: string,
   repo: string | null | undefined,
+  repos: Record<string, RepoEntry>,
   listed: readonly Ticket[] = [],
-  map?: RepoEntry,
+  all: Iterable<Ticket> = [],
 ): TicketAt => {
-  const own = listed.find((x) => x.key === key)
-  if (own) return { key, ...(own.repo && { repo: own.repo }) }
-  // a Linear team or a Jira project may be named GH or GL: its listed tickets say so
-  const team = listed.some((x) => !x.repo && prefixOf(x.key) === prefixOf(key))
-  const maps = mapsOf(map),
-    hits = mapsForKey(maps, key)
+  const like = (x: Ticket) => prefixOf(x.key) === prefixOf(key),
+    near = listed.find((x) => x.key === key) ?? listed.find(like)
+  if (near) return ticketAt(key, near.tracker, repo)
+  const only = (xs: Iterable<Tracker>) => ((s) => (s.size === 1 ? [...s][0] : undefined))(new Set(xs))
   return ticketAt(
     key,
-    (hits.length === 1 ? hits[0]!.tracker : undefined)
-      ?? (maps.length === 1 ? maps[0]!.tracker : team ? undefined : issueTracker(key)),
+    only(ownersOf(repos, repo, key))
+      ?? issueTracker(key)
+      ?? only([...all].flatMap((x) => (!x.repo && like(x) ? [x.tracker] : []))),
     repo,
   )
 }

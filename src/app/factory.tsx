@@ -42,6 +42,7 @@ import { placeWord, providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
 import { peekTickets, readSettings } from '../client/scope.ts'
 import { msg, state, ticketIdOf } from '../client/store.ts'
+import { ticketIdIn } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import {
   builderOf,
@@ -790,7 +791,7 @@ export function Factory({
   const backlog: Back[] = [...new Set(projects.map(originOf).filter((o): o is string => !!o))].flatMap((origin) =>
     backlogOf(
       peekTickets(origin)?.tickets ?? [],
-      projects.flatMap((p) => p.items),
+      projects.flatMap((p) => p.items.filter((i) => ticketIdOf(p.host, p.id, i.key) === ticketIdIn(i.key, origin))),
       Infinity,
     ).rows.map((x) => {
       const ps = fitting(projects, origin, x.key)

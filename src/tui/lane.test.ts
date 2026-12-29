@@ -94,18 +94,18 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
   const lists = (i = item({ ...stand('pr'), asking: null }), l = [...log, pr]) => [
     { h: 'local', r: { items: [i], log: l } },
   ]
-  expect((await roundsFor(lists(), 'DD-29', get)).length).toBe(1)
+  expect((await roundsFor(lists(), { key: 'DD-29' }, get)).length).toBe(1)
   served = 2 // a new round on GitHub: the next poll's read has it
-  expect((await roundsFor(lists(), 'DD-29', get)).length).toBe(2)
+  expect((await roundsFor(lists(), { key: 'DD-29' }, get)).length).toBe(2)
   expect(asked).toEqual(['local/p1/DD-29', 'local/p1/DD-29'])
   // run 3 started, no PR yet: none, and no read
   expect(
     await roundsFor(
       lists(item({ run: 3, asking: null }), [...log, pr, { ...pr, run: 3, from: null, to: 'queued', reason: null }]),
-      'DD-29',
+      { key: 'DD-29' },
       get,
     ),
   ).toEqual([])
   expect(asked.length).toBe(2)
-  expect(await roundsFor(lists(), 'DD-29', async () => Promise.reject(new Error('gh down')))).toEqual([])
+  expect(await roundsFor(lists(), { key: 'DD-29' }, async () => Promise.reject(new Error('gh down')))).toEqual([])
 })

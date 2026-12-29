@@ -466,6 +466,7 @@ export const chatBody = (
                   <TicketScope
                     items={lane?.items}
                     origin={cur.host.projects.find((p) => p.id === cur.session.workspace.projectId)?.approvedOrigin}
+                    of={(!cur.session.factoryKey && cur.session.workspace.ticket) || undefined}
                   >
                     <LineItem.Provider value={lane?.item}>
                       <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>

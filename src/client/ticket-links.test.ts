@@ -1,8 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { asProjectId } from '../ids.ts'
+import { factoryItem } from './lane-fixture.ts'
+import { itemOf } from './lane.ts'
 import { mockTickets } from './mock/tickets.ts'
 import { scope } from './scope.ts'
-import { loadTickets } from './store.ts'
+import { loadTickets, state } from './store.ts'
 import { setTrackers, ticketRef, ticketSpans } from './ticket-links.ts'
 import { ticketChoices } from './workspace-ticket.ts'
 
@@ -22,7 +25,7 @@ const listed = (...keys: string[]) =>
     }),
     'o',
   )
-afterEach(async () => (await scope.emit('lists.reset'), setTrackers({})))
+afterEach(async () => (await scope.emit('lists.reset'), setTrackers({}), (state.hosts = [])))
 // The keys that link, as written.
 const keys = (s: string) => ticketSpans(s).flatMap((x) => (typeof x === 'string' ? [] : [x.raw]))
 
@@ -126,4 +129,33 @@ test("an issue key links to the ticket of the project the text is in, not anothe
   })
   expect(at('https://github.com/me/swan')).toEqual({ key: 'GH-12', id: 'github.com/me/swan#GH-12' })
   expect(at()).toEqual({ key: 'GH-12', id: 'GH-12' }) // no project: no guess
+})
+
+test("a key in two trackers links to the one of the text's own repo; a repo with neither guesses only while one has it", async () => {
+  const of = (o: string) => `https://github.com/me/${o}`
+  const map = (tracker: 'jira' | 'jira-c1') => ({ tracker, project: 'ENG' })
+  const list = (o: string, tracker: 'jira' | 'jira-c1') =>
+    loadTickets(
+      async () => ({
+        tickets: [{ key: 'ENG-1', title: o, url: '', tracker, state: '', category: 'todo', updatedAt: '' }],
+        fetchedAt: Math.random(),
+      }),
+      of(o),
+    )
+  await list('duck', 'jira')
+  setTrackers({ repos: { 'github.com/me/duck': map('jira') } })
+  expect(ticketRef('ENG-1', of('swan'))).toMatchObject({ id: 'jira#ENG-1', ticket: { title: 'duck' } })
+  await list('goose', 'jira-c1')
+  setTrackers({ repos: { 'github.com/me/duck': map('jira'), 'github.com/me/goose': map('jira-c1') } })
+  expect(['duck', 'goose'].map((o) => ticketRef('ENG-1', of(o))?.ticket?.title)).toEqual(['duck', 'goose'])
+  expect(ticketRef('ENG-9', of('goose'))).toEqual({ key: 'ENG-9', id: 'jira-c1#ENG-9' }) // not listed: the map's
+  expect(ticketRef('ENG-1', of('swan'))).toEqual({ key: 'ENG-1', id: 'ENG-1' })
+  // beside a linked ticket: its tracker, though the repo maps another
+  expect(ticketRef('ENG-1', of('duck'), { key: 'ENG-7', tracker: 'jira-c1' })?.ticket?.title).toBe('goose')
+  // goose's factory item is on the card of goose's tracker alone
+  const project = asProjectId('p'),
+    lists = [{ h: 'a', r: { items: [factoryItem(project, 'ENG-1', 'queued', 0)], log: [] } }]
+  state.hosts = [{ name: 'a', projects: [{ id: project, approvedOrigin: of('goose') }] }] as never
+  const on = (tracker: 'jira' | 'jira-c1') => itemOf(lists, { key: 'ENG-1', tracker })?.h
+  expect([on('jira'), on('jira-c1')]).toEqual([undefined, 'a'])
 })

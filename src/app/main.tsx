@@ -76,7 +76,7 @@ import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { LaneSide } from './lane.tsx'
 import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
-import { links } from './markdown.tsx'
+import { links, TicketScope } from './markdown.tsx'
 import {
   boards,
   dialogs,
@@ -966,7 +966,11 @@ function App({ client }: { client: WsClient }) {
     settings,
   }
   const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
-    work = curTicket ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin) }) : undefined
+    // the workspace's own link; a line chat's ticket is its item's, in its project
+    curLink = !cur?.session.factoryKey && wsRow?.ws.ticket?.key === curTicket ? wsRow?.ws.ticket : undefined,
+    work = curTicket
+      ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin, curLink) })
+      : undefined
   const panelView = usePanel(
     client,
     gitRow && thePrActs
@@ -1001,14 +1005,7 @@ function App({ client }: { client: WsClient }) {
               ? {
                   key: curTicket,
                   view: () =>
-                    client.tickets.view(
-                      curTicket,
-                      project?.approvedOrigin ?? undefined,
-                      false,
-                      !cur?.session.factoryKey && wsRow?.ws.ticket?.key === curTicket
-                        ? wsRow.ws.ticket.tracker
-                        : undefined,
-                    ),
+                    client.tickets.view(curTicket, project?.approvedOrigin ?? undefined, false, curLink?.tracker),
                 }
               : undefined,
           work: curTicket && work ? { key: curTicket, open: work } : undefined,
@@ -1223,25 +1220,30 @@ function App({ client }: { client: WsClient }) {
           a={sideActions}
         />
 
-        <main
-          className={`main${l.side ? ' aside' : ''}`}
-          inert={behind}
-          onFocusCapture={() => kids.setFocus(null)}
-          onPointerDownCapture={() => kids.setFocus(null)}
+        <TicketScope
+          origin={project?.approvedOrigin}
+          of={curLink ?? undefined}
         >
-          {area.main}
-        </main>
+          <main
+            className={`main${l.side ? ' aside' : ''}`}
+            inert={behind}
+            onFocusCapture={() => kids.setFocus(null)}
+            onPointerDownCapture={() => kids.setFocus(null)}
+          >
+            {area.main}
+          </main>
 
-        {chatOn && !composing && kids.slot && (
-          <ChildPane
-            key={childPane(kids.slot)}
-            c={kids.slot}
-            place={SLOT}
-            d={chatPanes}
-          />
-        )}
+          {chatOn && !composing && kids.slot && (
+            <ChildPane
+              key={childPane(kids.slot)}
+              c={kids.slot}
+              place={SLOT}
+              d={chatPanes}
+            />
+          )}
 
-        {sidePane(sidePaneModel, sidePaneActs)}
+          {sidePane(sidePaneModel, sidePaneActs)}
+        </TicketScope>
 
         {boards(boardsModel, boardsActs)}
         <HostTermPages
