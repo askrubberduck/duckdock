@@ -4,6 +4,7 @@ import { bareToolName, isSilent, type Session, type SessionEvent, type SessionId
 import { clock, dayText } from './look.ts'
 import { state } from './store.ts'
 import { firstLine } from './tools.ts'
+import type { Ev } from './transcript.ts'
 
 const OWN_TOOLS = ['bot_task', 'bot_change', 'memory_save', 'memory_forget']
 
@@ -37,6 +38,11 @@ export function talkEvents(events: readonly SessionEvent[]): SessionEvent[] {
 // What started a turn that the human did not: a time of the bot, or an event. wakes: the bot's.
 export const wokenBy = (text: string, wakes: readonly Wake[]) =>
   t(wakes.some((w) => w.on.kind !== 'schedule' && text.startsWith(w.text)) ? 'helper.byEvent' : 'helper.bySchedule')
+// Who a call in a chat was for, in the reader's language. helper: none, the foreman.
+export const botName = (e: Ev<'bot_call'>) => (e.helper ? e.name : t('foreman.name'))
+// hostd's own word on the human's order to the foreman: its model never says how it went.
+export const didLine = ({ title, done }: { title: string; done: boolean }) =>
+  t(done ? 'factory.chat.did' : 'factory.chat.missed', { title })
 export const talkTime = (ts: number, by?: string) => [clock(ts), by].filter(Boolean).join(' · ')
 const dayOf = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
 export const sameDay = (a: number, b: number) => dayOf(a) === dayOf(b)

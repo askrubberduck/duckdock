@@ -115,10 +115,7 @@ function OwnMessenger({
   const { name } = BOTS[bot.kind],
     lack = botLack(bot),
     lost = unsentText(bot),
-    { approve = false, foreman = false } = bot,
-    line = labOn('factory')
-  const set = (v: { approve: boolean; foreman: boolean }) =>
-    void run(client.call(host, 'bot.set', { kind: bot.kind, ...v }))
+    { approve = false, foreman = false } = bot
   return (
     <>
       <div className="bot-line">
@@ -155,29 +152,17 @@ function OwnMessenger({
           <Row
             id={`bot-${bot.kind}-approve`}
             title={t('bots.approve')}
-            desc={t(!approve ? 'bots.approveOff' : line ? 'bots.approveOnLine' : 'bots.approveOn', { name })}
+            desc={t(!approve ? 'bots.approveOff' : labOn('factory') ? 'bots.approveOnLine' : 'bots.approveOn', {
+              name,
+            })}
           >
             <Switch
               aria-label={t('bots.approve')}
               checked={approve}
               disabled={!up}
-              onChange={() => set({ approve: !approve, foreman })}
+              onChange={() => void run(client.call(host, 'bot.set', { kind: bot.kind, approve: !approve, foreman }))}
             />
           </Row>
-          {line && (
-            <Row
-              id={`bot-${bot.kind}-foreman`}
-              title={t('bots.foreman')}
-              desc={t(approve ? 'bots.foremanNote' : 'bots.foremanOff')}
-            >
-              <Switch
-                aria-label={t('bots.foreman')}
-                checked={approve && foreman}
-                disabled={!approve || !up}
-                onChange={() => set({ approve, foreman: !foreman })}
-              />
-            </Row>
-          )}
         </>
       )}
     </>

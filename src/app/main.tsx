@@ -11,6 +11,7 @@ import { autoOfNote } from '../client/automations.ts'
 import type { BoxPick } from '../client/box.ts'
 import { parentOf } from '../client/children.ts'
 import { inWorkspace } from '../client/file-links.ts'
+import { foremenNeeds, useForemen } from '../client/foremen.ts'
 import { botNeeds, listed, newHelper, type Offer, useHelpers } from '../client/helpers.ts'
 import { followOps } from '../client/installs.ts'
 import { followMoves } from '../client/kit-reads.ts'
@@ -39,7 +40,6 @@ import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
 import { BOT_PANE } from './bot-page.tsx'
 import { DraftCopy } from './drafts.ts'
-import type { FactoryCounts } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { childOf, childPane, panelOf, tabsOf } from './hooks/panes-area.ts'
 import { composingOf } from './hooks/use-chat.ts'
@@ -83,7 +83,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, loadout, offHosts, screens, type Slot } from './models.tsx'
-import { isPage, type MenuOn, type OpenBot, type ShowChanges } from './overlay.ts'
+import { isPage, type MenuOn, type OpenBot, type OpenForeman, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -127,7 +127,6 @@ function App({ client }: { client: WsClient }) {
   useHostReads()
   useListReads()
   const { screen, dialog, overlay, setScreen, leaveScreen, setDialog } = useOverlay()
-  const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
   const [hostOpen, setHostOpen] = useState<{ host: string; at: Anchor } | null>(null) // the host card
@@ -272,7 +271,7 @@ function App({ client }: { client: WsClient }) {
     },
   )
   const ready = useReady(settled, cur)
-  const { connected } = useHostSync({ screen, wsRow, call, settled })
+  useHostSync({ screen, wsRow, call, settled })
 
   useEffect(() => {
     if (view === 'chat' && !overlay) focusComposer(input.current, composing)
@@ -371,15 +370,20 @@ function App({ client }: { client: WsClient }) {
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory'),
     autoLab = lab('automations')
+  const foremen = useForemen(client, facLab)
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
-    { wsRow, facN, setScreen, setDialog, setHostOpen },
+    { wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen },
   )
   const autos = useAutomations(client, autoLab)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
+  const openForeman: OpenForeman = (host, at) => (
+    drawers.picked(),
+    setScreen({ k: 'foreman', host, ...(at && { at }) })
+  )
   const newBot = (host: string, o?: Offer) =>
     void run(newHelper(call, host, loadout(), o).then((id) => openBot(host, id)))
-  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, autos: autos.rows })
+  useWatch({ client, screen, setScreen, leaveScreen, foremen, facLab, autos: autos.rows })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -728,6 +732,13 @@ function App({ client }: { client: WsClient }) {
           add: isRemote ? [] : newBotItems(bots, newBot),
         }
       : null,
+    foremen: facLab
+      ? {
+          rows: foremen.rows,
+          on: screen?.k === 'foreman' ? screen.host : null,
+          open: (host) => openForeman(host),
+        }
+      : null,
     automations: autoLab
       ? {
           rows: autos.rows,
@@ -742,7 +753,6 @@ function App({ client }: { client: WsClient }) {
     },
     factory: {
       on: screen?.k === 'factory',
-      n: facN,
       open: openFactory,
     },
   }
@@ -769,10 +779,12 @@ function App({ client }: { client: WsClient }) {
       hereChats,
       screens: screens(),
       canSplit: panes.canSplit,
+      foremen: foremen.rows,
       botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {
       newBot,
+      openForeman,
       setScreen,
       leaveScreen,
       setDialog,
@@ -815,7 +827,7 @@ function App({ client }: { client: WsClient }) {
     },
   )
   const menuAlert =
-    phone && needs.length + otherN + (facLab ? facN.needs : 0) + bots.rows.reduce((n, r) => n + botNeeds(r), 0) > 0 // what waits behind the phone's menu
+    phone && needs.length + otherN + foremenNeeds(foremen.rows) + bots.rows.reduce((n, r) => n + botNeeds(r), 0) > 0 // what waits behind the phone's menu
   const sideToggle = (
     <IconButton
       icon={phone ? 'menu' : 'panelLeft'}
@@ -1111,7 +1123,7 @@ function App({ client }: { client: WsClient }) {
   const boardsActs: BoardsActions = {
     setScreen,
     setDialog,
-    setFacN,
+    openForeman,
     setCtx,
     pickChat,
     archiveWs,

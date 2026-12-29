@@ -137,7 +137,9 @@ paths:
   earlier proposal serve no new one (`fresh`), so a no holds in other words too.
 - A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
   The line's own chats never get it: "merge on green" would send a builder past the review.
-- The talk about the line (`src/hostd/factory-talk-line.ts`) is one call without tools an answer. The model names tasks
+- The foreman of a host is one for all its projects, with one conversation (the human, 2026-12-29). Only a project whose
+  foreman is on enters it. A chat that calls the foreman is read by its own project's model alone.
+- That talk (`src/hostd/factory-talk-line.ts`) is one call without tools an answer. The model names tasks
   by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
   acts at once: the queue's order can always go back. Any other act stays on the task's own card.
 - The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
@@ -156,7 +158,7 @@ paths:
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.
-- An advice, and each text of the Factory's first view (`src/client/feed.ts`), has no codes: no ticket key, criterion
+- An advice, and each text of the foreman's page (`src/client/feed.ts`), has no codes: no ticket key, criterion
   id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
 - Read the human's level for a kind of decision through `advisesOn`. A new kind goes into `FOREMAN_KINDS` only with
   the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a criterion and the
@@ -200,7 +202,7 @@ paths:
   and button about the wait comes from that wait through a table by its kind (`perKind`), never from the item's step.
 - `owedOf` (`src/client/lane.ts`; the human, 2026-12-19) is the one list of what waits for the human. A new thing that
   waits for the human goes into it, so that the count, the YOU strip and the cards agree.
-- The Factory's first view shows one card for each entry of `owedOf` and no YOU strip (the human, 2026-12-22). One
+- The foreman's page shows one card for each entry of `owedOf` (the human, 2026-12-22). The YOU strip leads to it. One
   form of a wait shows at a time: the open card's or the ticket card's.
 - A release's sign-off is its project's (`LineProject.signoff`): one entry and one count for a project, not for a
   ticket.

@@ -283,7 +283,8 @@ export type OfferRow = {
 }
 export type LineTalkRow = {
   id: number
-  project: ProjectId
+  foreman: string
+  chat: SessionId | null
   ask: string
   say: string
   state: 'asked' | 'ready' | 'failed'

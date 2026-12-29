@@ -8,7 +8,7 @@ import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
 import { unlessBusy } from '../../client/force.ts'
 import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
-import { botCalled } from '../../client/helpers.ts'
+import { botCalled, callBot } from '../../client/helpers.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { agentWaits, otherAgent, pickModel } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
@@ -578,7 +578,7 @@ export function chatActs(deps: ChatDeps) {
     else if (route === 'deny') planAct('deny')
     else if (route === 'call') {
       if (deps.att.atts.length) notify(t('helper.callText'), 'error')
-      else sent(deps.call(host, 'helper.call', { id: bot!.id, session, text: deps.quotes.out(deps.text) }))
+      else sent(callBot(deps.call, host, session, bot!, deps.quotes.out(deps.text)))
     } else if (route === 'compact') {
       const words = compactOf(deps.text),
         note = words && deps.quotes.out(words)

@@ -8,6 +8,7 @@ import { installOf, toolName, logText } from '../../client/installs.ts'
 import { clock, agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
+import { labOn } from '../../client/scope.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines } from '../../client/store.ts'
 import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
@@ -223,13 +224,21 @@ export function popupView(m: PopupViewModel) {
       case 'board':
         return t(p.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
       case 'factory':
-        return t(p.legend ? 'factory.legend.keys' : p.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
+        return t(
+          p.legend
+            ? 'factory.legend.keys'
+            : p.metrics
+              ? 'factory.met.keys'
+              : p.boss
+                ? 'tui.foremanKeys'
+                : 'tui.factoryKeys',
+        )
       case 'groups':
         if (p.folder) return t('tui.folders.keys')
         if (p.group) return t('tui.folders.groupKeys')
         return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
       case 'helpers':
-        return t(p.helper ? 'tui.helper.foot' : 'tui.helper.keys')
+        return t(p.helper ? 'tui.helper.foot' : labOn('bots') ? 'tui.helper.keys' : 'tui.foremen.keys')
       case 'queue': {
         const base = t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
         const extra = [
@@ -354,6 +363,7 @@ export function popupView(m: PopupViewModel) {
       factoryScreen({
         cols,
         lines,
+        title,
         hint: keysHint,
         ...facScreen(pop),
         ...(pop.legend && { panel: { title: t('factory.legend.title'), lines: legendLines(), w: 72 } }),

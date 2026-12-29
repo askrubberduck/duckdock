@@ -2,10 +2,10 @@
 // dialogs and the host's card, with the current host they work on.
 import type { Dispatch, SetStateAction } from 'react'
 
+import type { ForemanRow } from '../../client/foremen.ts'
 import { currentHost } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { ProjectId } from '../../protocol.ts'
-import type { FactoryCounts } from '../factory.tsx'
 import type { AddProject, OpenFactory, OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
 import type { Anchor } from '../ui/menu.tsx'
@@ -13,13 +13,13 @@ import type { WsRow } from './use-workspace.ts'
 
 export function useOpeners({
   wsRow,
-  facN,
+  foremen,
   setScreen,
   setDialog,
   setHostOpen,
 }: {
   wsRow: WsRow | undefined
-  facN: FactoryCounts
+  foremen: readonly ForemanRow[]
   setScreen: SetScreen
   setDialog: SetDialog
   setHostOpen: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
@@ -29,11 +29,12 @@ export function useOpeners({
   const projectSettings = (host: string, id: ProjectId, sec?: string) =>
     settings('project', { host, project: key(host, id), ...(sec && { sec }) })
   const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
+  const line = foremen.find((r) => r.projects.length)
   // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
   const openFactory: OpenFactory = (fv, pre, item) =>
     fv === 'settings'
-      ? facN.first
-        ? facSetUp(facN.first.host, facN.first.id)
+      ? line
+        ? facSetUp(line.host, line.projects[0])
         : settings('factory')
       : setScreen({ k: 'factory', fv, pre, ...(item && { item }) })
   const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),

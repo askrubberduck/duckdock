@@ -234,11 +234,9 @@ export function useFactoryCounts(client: Pick<Client, 'call' | 'on'>, hosts: str
     const leaves = hs.map((host) => want(client.call, { kind: 'counts', host }))
     return () => leaves.forEach((leave) => leave())
   }, [id])
-  return useDomainValue('hosts', (s) =>
-    hosts.map((h) => {
-      const a = s.by[h]?.reads.counts
-      return a?.err ? null : (a?.v ?? null)
-    }),
+  return useDomainValue(
+    'hosts',
+    (s) => hosts.map((h) => s.by[h]?.reads.counts?.v ?? null), // a read that failed leaves the last one
   )
 }
 

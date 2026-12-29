@@ -37,20 +37,7 @@ button.tok {
   padding: var(--sp-4);
   overflow: auto;
 }
-/* the foreman's feed: one readable column; a folded card is one button */
-.fac-feed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-}
-.fac-feed > .card {
-  flex: none;
-  padding: var(--sp-4);
-  overflow-wrap: anywhere;
-}
+/* a question on the foreman's page that is not the open one: one button */
 .fac-feed-more {
   display: flex;
   flex-direction: column;
@@ -63,18 +50,13 @@ button.tok {
   text-align: left;
   cursor: pointer;
 }
-.fac-feed > .card > h3 {
-  margin: var(--sp-1) 0 0;
-  font-size: var(--t-lg);
-  line-height: var(--lh-lg);
-}
 /* what the foreman did without the human: its cards under the fold */
 .fac-did > .card {
   margin-top: var(--sp-3);
   padding: var(--sp-4);
   overflow-wrap: anywhere;
 }
-/* the talk about the line: the foreman's words behind a rule, the question's field at the feed's foot */
+/* the human's words to the foreman and its answer */
 .fac-talk {
   display: flex;
   flex-direction: column;
@@ -84,33 +66,16 @@ button.tok {
 .fac-talk p {
   margin: 0;
 }
-.fac-talk-him {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border-strong);
-}
-.fac-talk-him > .hrow {
-  flex-wrap: wrap;
-}
-.fac-talk-him > .hrow > .btn {
+/* a step names a whole task */
+.fac-talk .btn {
   height: auto;
   min-height: var(--h-xs);
   max-width: 100%;
   white-space: normal;
   text-align: left;
 }
-/* over the scroller's own padding, so that nothing shows under it */
-.fac-say {
-  position: sticky;
-  bottom: calc(-1 * var(--sp-4));
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
+.fac-log {
+  display: contents;
 }
 /* the foreman's question: each answer a whole row that says what it does */
 .fac-q {
@@ -235,24 +200,6 @@ button.tok {
 .fac-causes > li:first-child {
   padding-top: 0;
   border-top: 0;
-}
-/* a ticket that needs nothing: its title and cost, then what happens */
-.fac-rows {
-  list-style: none;
-  margin: var(--sp-2) 0 0;
-  padding: 0;
-}
-.fac-rows > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--sp-4);
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--border);
-}
-.fac-rows .link {
-  justify-self: start;
-  text-align: left;
-  white-space: normal;
 }
 .stations {
   display: grid;
@@ -382,9 +329,6 @@ button.tok {
   }
   .floor-wrap {
     padding: var(--sp-3);
-  }
-  .fac-say {
-    bottom: calc(-1 * var(--sp-3));
   }
   .stations {
     grid-template-columns: minmax(0, 1fr);

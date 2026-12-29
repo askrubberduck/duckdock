@@ -378,6 +378,13 @@ html.phone .au-under {
   display: flex;
   min-height: 0;
 }
+.bot-chat .au-task > .dock-main {
+  padding: var(--sp-3) var(--composer-text-x) var(--sp-2);
+}
+.bot-chat .au-task .textarea {
+  font-family: var(--font-sans);
+  resize: none;
+}
 .bot-chat {
   flex: 1;
   min-width: 0;

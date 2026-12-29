@@ -25,7 +25,7 @@ import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import { BotPage } from '../bot-page.tsx'
 import type { Confirm } from '../changes.tsx'
-import { Factory, type FactoryCounts } from '../factory.tsx'
+import { Factory } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { ImportModal } from '../import-modal.tsx'
 import type { FileMenus } from '../items/files.tsx'
@@ -41,6 +41,7 @@ import type {
   AddProject as AddProjectAct,
   MenuOn,
   OpenFactory,
+  OpenForeman,
   OpenSettings,
   Dialog as Dialogs,
   Screen,
@@ -71,7 +72,7 @@ export type BoardsModel = {
 export type BoardsActions = {
   setScreen: SetScreen
   setDialog: SetDialog
-  setFacN: Dispatch<SetStateAction<FactoryCounts>>
+  openForeman: OpenForeman
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
@@ -132,7 +133,7 @@ export const boards = (
   {
     setScreen,
     setDialog,
-    setFacN,
+    openForeman,
     setCtx,
     pickChat,
     archiveWs,
@@ -169,25 +170,26 @@ export const boards = (
         />
       </Boundary>
     )}
-    {screen?.k === 'factory' && lab('factory') && (
+    {(screen?.k === 'factory' || screen?.k === 'foreman') && lab('factory') && (
       <Boundary
-        key="factory"
+        key={screen.k === 'foreman' ? `foreman/${screen.host}` : 'factory'}
         className="work"
         close={() => setScreen(null)}
       >
         <Factory
+          key={screen.k === 'foreman' ? screen.at : undefined}
           client={client}
-          pre={screen.pre}
-          item={screen.item}
-          fv={screen.fv}
+          {...(screen.k === 'foreman'
+            ? { boss: screen.host, item: screen.at }
+            : { pre: screen.pre, item: screen.item, fv: screen.fv })}
           go={(fv) => openFactory(fv)}
+          toForeman={openForeman}
           close={() => setScreen(null)}
           nav={nav}
           openChat={pickChat}
           openTicket={(item) => setScreen({ k: 'work', item })}
           setUp={facSetUp}
           openProject={projectSettings}
-          onCounts={setFacN}
         />
       </Boundary>
     )}

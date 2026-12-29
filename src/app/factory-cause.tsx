@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// A repeated cause of failed reviews in the foreman's feed (FactoryCause): how often it came, the tasks that failed for
+// A repeated cause of failed reviews on the foreman's page (FactoryCause): how often it came, the tasks that failed for
 // it, the change against it and the human's answer. And the Causes tab: each cause that came back, with what was done.
 import { useEffect, useState } from 'react'
 

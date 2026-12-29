@@ -51,5 +51,4 @@ export function useHostSync({
     addEventListener('focus', back)
     return () => removeEventListener('focus', back)
   }, [statusHost])
-  return { connected }
 }

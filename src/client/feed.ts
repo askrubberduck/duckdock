@@ -1,4 +1,4 @@
-// The foreman's feed under its questions, for the app and the TUI: the tickets that go on without the human, in plain
+// The foreman's page around its questions, for the app and the TUI: the tickets that go on without the human, in plain
 // words, and those that got done today. No codes, no keys.
 import { locale, t } from '../i18n/index.ts'
 import {
@@ -85,7 +85,8 @@ export function causeNow(c: FactoryCauseSeen): { text: string; warn?: true; done
   return { text: t(after.length < EARLY ? 'factory.cause.now.early' : 'factory.cause.now.gone'), done }
 }
 
-export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string }
+// ts: when it came to where it is.
+export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string; ts: number }
 
 const WORK = ['BUILD', 'CHECK', 'INSPECT', 'REVIEW', 'MERGE'] as const satisfies readonly ScreenTok['f']['phase'][]
 type Work = (typeof WORK)[number]
@@ -107,6 +108,7 @@ function goesOn({ p, i }: ScreenTok, phase: Work) {
       return t('factory.feed.on.merge')
   }
 }
+const movesOf = ({ p, i }: ScreenTok) => p.log.filter((l) => l.key === i.key && l.run === i.run && l.from !== l.to)
 export const goingOn = (toks: readonly ScreenTok[]): FeedRow[] =>
   toks.flatMap((x) => {
     const phase = WORK.find((w) => w === x.f.phase)
@@ -117,6 +119,7 @@ export const goingOn = (toks: readonly ScreenTok[]): FeedRow[] =>
             title: titleOf(x.i),
             text: goesOn(x, phase),
             cost: t('factory.feed.cost', { usd: trimDollars(x.i.costUsd), max: trimDollars(x.i.limits.maxUsd) }),
+            ts: Math.max(...movesOf(x).map((l) => l.ts), x.i.createdAt),
           },
         ]
       : []
@@ -159,6 +162,7 @@ export function doneToday(toks: readonly ScreenTok[], now: number): FeedRow[] {
         title: titleOf(i),
         text: i.release ? t('factory.feed.done.released', { tag: i.release }) : t(as!),
         cost: trimDollars(i.costUsd),
+        ts: Math.max(...rows.map((l) => l.ts)),
       },
     ]
   })

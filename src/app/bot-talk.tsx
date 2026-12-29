@@ -3,7 +3,7 @@
 // first words; and a bot's answer in an ordinary chat. The page around it is bot-page.tsx.
 import { createContext, type ReactNode, useContext } from 'react'
 
-import { dayLine, talkTime, taskRow, wokenBy } from '../client/bot-talk.ts'
+import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../client/bot-talk.ts'
 import { type HelperRow, isDraft } from '../client/helpers.ts'
 import { key, timer } from '../client/store.ts'
 import type { Ev, Item } from '../client/transcript.ts'
@@ -63,7 +63,8 @@ export function Greeting() {
 // The human's @call of a bot in a chat, and its answer once it came. The chat's own agent does not read them.
 export function BotAnswer({ i }: { i: Extract<Item, { k: 'bot' }> }) {
   const { e, end } = i
-  const tag = `@${e.name}`,
+  const name = botName(e),
+    tag = `@${name}`,
     at = e.text.toLowerCase().indexOf(tag.toLowerCase())
   return (
     <>
@@ -82,8 +83,8 @@ export function BotAnswer({ i }: { i: Extract<Item, { k: 'bot' }> }) {
       </div>
       <div className="vstack gap-2">
         <div className="hstack gap-2 xs muted">
-          <b className="ink">{e.name}</b>
-          {t('helper.bot')}
+          <b className="ink">{name}</b>
+          {e.helper && t('helper.bot')}
         </div>
         {!end ? (
           <span className="muted">{t('helper.answering')}</span>
@@ -92,6 +93,7 @@ export function BotAnswer({ i }: { i: Extract<Item, { k: 'bot' }> }) {
         ) : (
           <Markdown text={end.text} />
         )}
+        {end?.did && <p>{didLine(end.did)}</p>}
       </div>
     </>
   )

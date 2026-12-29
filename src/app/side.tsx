@@ -4,7 +4,6 @@ import { useState } from 'react'
 
 import type { AutoRow } from '../client/automations.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
-import type { HelperRow } from '../client/helpers.ts'
 import { agentName } from '../client/look.ts'
 import {
   type ArchivedRow,
@@ -48,7 +47,7 @@ import {
 import type { WorkspaceActs } from './acts/workspace.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
-import type { FactoryCounts, FactoryView } from './factory.tsx'
+import type { FactoryView } from './factory.tsx'
 import type { HostTerms } from './hooks/use-host-terms.ts'
 import { SideTerms } from './host-terms.tsx'
 import type { ChatRow } from './items/sidebar.tsx'
@@ -67,7 +66,7 @@ import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
 import { FactoryMark } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
-import { AutoEnd, BotRows, Marks, pageRow, pressKeys, Rename, UnreadBadge } from './side-row.tsx'
+import { AutoEnd, type BotGroup, BotRows, Marks, pageRow, pressKeys, Rename, UnreadBadge } from './side-row.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems } from './ui/menu.tsx'
 import { IconButton, pastMiddle, Resizer, Stat } from './ui/ui.tsx'
@@ -125,13 +124,13 @@ export interface SideActions {
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
-  // the bots, and the one whose page is open (its host/id); add: a new one's menu, none on a paired device; null: off in the Labs
-  bots: { rows: readonly HelperRow[]; on: string | null; open: (r: HelperRow) => void; add: MenuItems } | null
+  foremen: BotGroup['foremen']
+  bots: BotGroup['bots']
   automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void } | null // null: its lab is off
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
   board: { on: string | null; all: boolean; open: (host: string, project: ProjectId, all?: true) => void }
-  // the Factory page: the counts for its rows, a view or its first project's settings to open
-  factory: { on: boolean; n: FactoryCounts; open: (fv?: FactoryView | 'settings') => void }
+  // the Factory page: a view or its first project's settings to open
+  factory: { on: boolean; open: (fv?: FactoryView | 'settings') => void }
 }
 type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[]
 
@@ -225,6 +224,7 @@ export function Sidebar({
     automations,
     bots,
     factory,
+    foremen,
     board,
   } = a
   const browse = curH && hostBrowser(curH) // none: local, or a paired device (as the host menu)
@@ -629,13 +629,7 @@ export function Sidebar({
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
           {pageRow('columns2', t('work.title'), work, work.n > 0 && <span className="badge-need">{work.n}</span>)}
-          {lab('factory')
-            && pageRow(
-              'zap',
-              t('factory.title'),
-              { on: factory.on, open: () => factory.open() },
-              factory.n.needs > 0 && <span className="badge-need">{factory.n.needs}</span>,
-            )}
+          {lab('factory') && pageRow('zap', t('factory.title'), { on: factory.on, open: () => factory.open() }, null)}
           {automations && pageRow('clock', t('auto.title'), automations, <AutoEnd rows={automations.rows ?? []} />)}
           {feed
             && pageRow(
@@ -652,7 +646,12 @@ export function Sidebar({
               ),
             )}
         </div>
-        {bots && bots.rows.length + bots.add.length > 0 && <BotRows {...bots} />}
+        {(foremen?.rows.length ?? 0) + (bots ? bots.rows.length + bots.add.length : 0) > 0 && (
+          <BotRows
+            foremen={foremen}
+            bots={bots}
+          />
+        )}
         {needs.length + others.length > 0 && (
           <div className="rail-group">
             <div className="rail-lbl">

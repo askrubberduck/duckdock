@@ -142,7 +142,7 @@ export function createFactoryStore(conn: Database) {
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     setCause: (id: number, f: Partial<Omit<CauseRow, 'id' | 'project'>>) => update('factory_causes', f, 'id = ?', id),
     setLineTalk: (id: number, f: Partial<Pick<LineTalkRow, 'state' | 'say' | 'body'>>) =>
-      update('factory_line_talk', f, 'id = ?', id),
+      update('foreman_talk', f, 'id = ?', id),
     setOffer: (id: number, f: Partial<Pick<OfferRow, 'state' | 'body' | 'usd'>>) =>
       update('factory_offers', f, 'id = ?', id),
 

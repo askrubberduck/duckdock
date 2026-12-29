@@ -32,7 +32,8 @@ export type SettingsLink = {
 export type Screen =
   | ({ k: 'settings' } & SettingsLink)
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that id (Card.id)
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default feed); pre: its enqueue form filled in; item: the card open
+  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
+  | { k: 'foreman'; host: string; at?: string } // the foreman's conversation (foreman-page.tsx); at: the question open, its host/project/key
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
   | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
@@ -76,6 +77,7 @@ export const isPage = (s: Screen) => s.k !== 'settings'
 // App's own helpers, typed once for the modules it hands them to.
 export type OpenSettings = (tab?: SettingsTab, extra?: Omit<SettingsLink, 'tab'>) => void
 export type OpenBot = (host: string, id: HelperId) => void
+export type OpenForeman = (host: string, at?: string) => void
 export type AddProject = (host?: string, q?: string) => void
 // pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
 export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void

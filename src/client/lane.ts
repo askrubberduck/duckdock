@@ -159,12 +159,6 @@ export const lateAsks = (r: FactoryCounted, now: number) =>
   }).length
 export const needsYou = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) =>
   Object.values(owedOf(r, sessions)).reduce((n, xs) => n + xs.length, 0)
-// A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.
-export const factoryCounts = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) => ({
-  needs: needsYou(r, sessions),
-  gate: r.items.filter((i) => atGate(placeOf(i))).length,
-})
-
 // The line's places over the hosts shown: their wip caps summed (null: a host has none).
 export const wipMax = (lists: Result<'factory.list'>[]) =>
   lists.every((r) => r.host.wip != null) ? lists.reduce((n, r) => n + (r.host.wip ?? 0), 0) : null

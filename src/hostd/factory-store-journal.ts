@@ -22,6 +22,7 @@ import {
 import { type Bind } from './schema.ts'
 
 // The line's memory: search, tickets, causes, the decision journal.
+const HOST_FOREMAN = 'host' // the one foreman of every project of the host
 export function journalStore({ raw, whereOf }: StoreCtx) {
   const before = (a: AdviceRow, has: "state = 'ready'" | 'opinions IS NOT NULL') =>
     raw
@@ -185,25 +186,26 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     lookedOffers: (project: string, now: number) =>
       raw.query('INSERT OR REPLACE INTO factory_offer_looks (project, ts) VALUES (?, ?)').run(project, now),
 
-    // factory_line_talk: the human's talk with the foreman about the line, the newest TALK_KEEP of a project.
-    lineTalk: (project: string) =>
-      raw.query<LineTalkRow, Bind>('SELECT * FROM factory_line_talk WHERE project = ? ORDER BY id').all(project),
-    putLineTalk: (project: string, ask: string, now: number) => {
+    // foreman_talk: the human's talk with a foreman, the newest TALK_KEEP.
+    lineTalk: () =>
+      raw.query<LineTalkRow, Bind>('SELECT * FROM foreman_talk WHERE foreman = ? ORDER BY id').all(HOST_FOREMAN),
+    putLineTalk: (ask: string, now: number, chat: string | null) => {
       const id = Number(
-        raw.query('INSERT INTO factory_line_talk (project, ask, ts) VALUES (?, ?, ?)').run(project, ask, now)
-          .lastInsertRowid,
+        raw
+          .query('INSERT INTO foreman_talk (foreman, ask, ts, chat) VALUES (?, ?, ?, ?)')
+          .run(HOST_FOREMAN, ask, now, chat).lastInsertRowid,
       )
       raw
         .query(`
-          DELETE FROM factory_line_talk
-          WHERE project = ?1 AND id NOT IN (
-            SELECT id FROM factory_line_talk WHERE project = ?1 ORDER BY id DESC LIMIT ?2
+          DELETE FROM foreman_talk
+          WHERE foreman = ?1 AND id NOT IN (
+            SELECT id FROM foreman_talk WHERE foreman = ?1 ORDER BY id DESC LIMIT ?2
           )
         `)
-        .run(project, TALK_KEEP)
+        .run(HOST_FOREMAN, TALK_KEEP)
       return id
     },
-    dropLineTalk: (id: number) => raw.query('DELETE FROM factory_line_talk WHERE id = ?').run(id),
+    dropLineTalk: (id: number) => raw.query('DELETE FROM foreman_talk WHERE id = ?').run(id),
 
     // factory_decisions: the journal.
     // The human's own verdict on a matter.

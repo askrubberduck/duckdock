@@ -253,43 +253,6 @@ function NoteForm({
   )
 }
 
-// What the foreman remembers in a project, folded under its questions. name: the project's, if the feed has several.
-export function ForemanMemory({
-  client,
-  p,
-  again,
-  changed,
-  name,
-  openChat,
-}: {
-  client: WsClient
-  p: { host: string; id: ProjectId }
-  again: string // useNotes'
-  changed: () => void // and its
-  name?: string
-  openChat: (host: string, s: Session) => void
-}) {
-  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again, changed),
-    n = notes.v && notesView(notes.v.notes).live.length
-  if (!notes.v || (name && !n)) return null // of several projects, those with notes
-  return (
-    <details>
-      <summary>
-        <Chev />
-        {[t('notes.foreman'), name, n].filter((x) => x !== undefined).join(' · ')}
-      </summary>
-      <div className="vstack gap-2">
-        <NotesPanel
-          notes={notes}
-          host={p.host}
-          none={t('notes.noneForeman')}
-          openChat={openChat}
-        />
-      </div>
-    </details>
-  )
-}
-
 // What the foreman kept of the human's words at a task a moment ago: under the questions, each with its way back.
 // task: the task's title, how it stands and its card, while it is on the line; changed: useNotes'.
 export function JustKept({

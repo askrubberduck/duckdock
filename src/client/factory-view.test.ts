@@ -30,7 +30,7 @@ test('the factory screen: the queue, the needs count, the cap, empty and broken 
   const q = queueIn(r.items, p1).map((i) => i.key)
   expect(keys(queue).slice(0, q.length)).toEqual(q)
   expect(queue.length).toBeGreaterThan(q.length)
-  expect(s.counts.needs).toBe(needsYou(r, []))
+  expect(s.yous.length + s.signoffs.length + s.others.length).toBe(needsYou(r, []))
 
   // WIP: a host's cap once, however many of its projects show
   const two: Result<'factory.list'> = {
@@ -116,7 +116,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       you = s.yous[0]
     expect([
       shownNeed(i)?.kind,
-      s.counts.needs,
+      s.yous.length,
       s.cells.find((c) => c.id === 'you')!.text,
       standing(i, [i]).tone,
       you && [you.f.detail, questionOf(you), failing(you.i)],
@@ -137,11 +137,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       }),
     },
   })
-  expect([s.yous.length, s.counts.needs, s.signoffs.map(signoffText)]).toEqual([
-    0,
-    1,
-    ['Sign off release v1.3.0 at abc1234?'],
-  ])
+  expect([s.yous.length, s.signoffs.map(signoffText)]).toEqual([0, ['Sign off release v1.3.0 at abc1234?']])
   expect(s.cells.filter((c) => c.id === 'you' || c.id === 'wait').map((c) => c.text)).toEqual(['YOU 1', 'WAIT 2'])
 })
 

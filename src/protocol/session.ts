@@ -593,9 +593,19 @@ export type AgentEvent =
       auto?: ChildNews | 'task'
     }
   // The human called a bot into this chat (helper.call), and the bot's answer: neither is a turn of the chat's agent,
-  // which reads both with the human's next message. task: the chat where the bot did it.
-  | { type: 'bot_call'; id: string; helper: HelperId; name: string; text: string }
-  | { type: 'bot_said'; id: string; helper: HelperId; name: string; text: string; task: SessionId; failed?: true }
+  // which reads both with the human's next message. helper: none, the foreman (factory.chat_ask). task: the chat where
+  // the bot did it. did: the queued task that the foreman put first on the human's order (false: it was not queued).
+  | { type: 'bot_call'; id: string; helper?: HelperId; name: string; text: string }
+  | {
+      type: 'bot_said'
+      id: string
+      helper?: HelperId
+      name: string
+      text: string
+      task?: SessionId
+      failed?: true
+      did?: { title: string; done: boolean }
+    }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it

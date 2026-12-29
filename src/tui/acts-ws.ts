@@ -145,7 +145,9 @@ export function wsActs(m: WsActsModel) {
     automations: () =>
       labOn('automations') ? setPop({ k: 'menu', kind: 'automations', q: '', idx: 0, title: t('auto.title') }) : false,
     helpers: () =>
-      labOn('bots') ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.title') }) : false,
+      labOn('bots') || labOn('factory')
+        ? setPop({ k: 'menu', kind: 'helpers', q: '', idx: 0, title: t('helper.title') })
+        : false,
     aboutBot: () => {
       const s = cur?.session
       if (!cur || !s?.talk || !s.helper) return false

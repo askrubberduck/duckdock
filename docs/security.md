@@ -77,8 +77,11 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
   foreman reads the output as data, and it is never the proof that an act without you needs.
-- In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
+- In your talk with the foreman its model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
+- The foreman of a host is one for all its projects. The model of one project with a foreman on reads the tasks and the
+  foreman's notes of every such project on that host. A project whose foreman is off stays out of it.
+- When you call the foreman in a chat, it reads the end of that chat. Only the model of the chat's own project gets it.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that
   only you can read. It never goes on a command line. A stopped agent's token is void.
@@ -429,7 +432,7 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
-  - With the switch "The foreman's questions", the bot sends you what the factory line waits for, to its own channel with
+  - With the switch "Write to me in …" in the foreman's About, the bot sends you what the factory line waits for, to its own channel with
     you alone. It needs the approvals from the messenger. A button is for that one question as
     you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
     them. To accept work over its review, to

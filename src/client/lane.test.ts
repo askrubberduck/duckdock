@@ -18,7 +18,6 @@ import {
   backlogOf,
   blockersOf,
   critsOf,
-  factoryCounts,
   needsYou,
   factsOf,
   MERGE_FACTS,
@@ -60,11 +59,7 @@ test('needsYou: one rule for what needs you', () => {
   expect(needsYou({ items: [], causes: [{ id: 1 }], offers: [], projects: {} })).toBe(1) // a repeated cause
   // settings that do not read: each project counts once
   const bad = { [p]: { settingsError: 'x' }, [asProjectId('p2')]: { settingsError: 'y' } }
-  expect(factoryCounts({ items: [g], causes: [], offers: [], projects: bad })).toEqual({ needs: 3, gate: 1 })
-  expect(factoryCounts({ items: [g, w], causes: [], offers: [], projects: {} }, chats as never)).toEqual({
-    needs: 3,
-    gate: 1,
-  })
+  expect(needsYou({ items: [g], causes: [], offers: [], projects: bad })).toBe(3)
 })
 
 // The human's decisions O1 and O2 (2026-11-23): Needs you counts a merge-PR sign, a release's sign-off once a project
