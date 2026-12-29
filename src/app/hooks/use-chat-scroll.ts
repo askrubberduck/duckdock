@@ -139,8 +139,17 @@ export function useChatScroll({
     if (c?.clientHeight && c.scrollHeight <= c.clientHeight && more && !target) loadMore()
   }, [turns])
 
+  // The last match at the view's top, at once: the follow of the end would stop a smooth scroll before its first step.
+  const reveal = (selector: string) => {
+    const c = el.current
+    if (!c) return
+    ;[...c.querySelectorAll(selector)].at(-1)?.scrollIntoView({ block: 'start' })
+    onScroll(c)
+  }
+
   return {
     el,
+    reveal,
     onScroll: (e: UIEvent<HTMLElement>) => onScroll(e.currentTarget),
     live,
     quiet: () => setLive(false), // earlier rows are about to show

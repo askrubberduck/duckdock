@@ -522,8 +522,7 @@ export function Chat({
   useLayoutEffect(() => {
     const at = reveal.current
     reveal.current = null
-    const c = scroll.el.current
-    if (at && c) [...c.querySelectorAll(at())].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (at) scroll.reveal(at())
   }, [open])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
   useEffect(() => {
