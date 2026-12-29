@@ -2,7 +2,7 @@
 // Settings › Kits › Create with an agent: what kit the human wants, the project its chat starts in, the agent.
 import { useState } from 'react'
 
-import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
+import { kitProjects, kitSourceName, startKitChat } from '../../client/kits/chat.ts'
 import { notify } from '../../client/notices.ts'
 import { selectedRow } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

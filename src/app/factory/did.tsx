@@ -2,8 +2,8 @@
 // What the foreman did without the human (ForemanDid), folded in its conversation: by which setting, and the way back.
 import { useState } from 'react'
 
-import type { ScreenProject } from '../../client/factory-screen.ts'
-import { didText, undoDid } from '../../client/foreman-did.ts'
+import { didText, undoDid } from '../../client/factory/foreman-did.ts'
+import type { ScreenProject } from '../../client/factory/screen.ts'
 import { t } from '../../i18n/index.ts'
 import type { ForemanDid } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

@@ -1,5 +1,5 @@
 // The scriptPorts domain (eddy): a script this client started, waited on for a minute until it listens. Its host's
-// ports load (host-domain.ts 'ports') is watched while a wait lasts; the first port of that script lands in heard,
+// ports load (domains/host.ts 'ports') is watched while a wait lasts; the first port of that script lands in heard,
 // and the frontend says so (scope.ts useScriptPorts), with Open.
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'

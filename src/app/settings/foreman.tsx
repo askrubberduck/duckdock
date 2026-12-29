@@ -17,8 +17,8 @@ import {
   limitWord,
   pastWords,
   weekWords,
-} from '../../client/foreman-settings.ts'
-import { flip } from '../../client/kit-look.ts'
+} from '../../client/factory/foreman-settings.ts'
+import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
 import { FACTORY_DEFAULTS, levelsOf, type Result } from '../../protocol.ts'
 import { Icon } from '../ui/icons.tsx'

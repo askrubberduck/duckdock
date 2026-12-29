@@ -92,7 +92,7 @@ export interface TicketList {
 }
 
 // repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
-// trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
+// trackers (client/hosts/conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
 // name: the human's for a tracker, its id aside; absent: its own (trackerName).
 // scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
 // Trackers (the file) and TrackersPatch (trackers.set's) are schema/settings.ts's.

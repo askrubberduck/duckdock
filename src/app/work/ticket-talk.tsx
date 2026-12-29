@@ -3,8 +3,8 @@
 // card (children), the rounds side by side, and a message to one of the ticket's chats.
 import { Fragment, useState, type ReactNode } from 'react'
 
-import { readTalk, useTalk } from '../../client/factory-reads.ts'
-import type { shownNeed } from '../../client/lane.ts'
+import type { shownNeed } from '../../client/factory/lane.ts'
+import { readTalk, useTalk } from '../../client/factory/reads.ts'
 import { clock, when } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { dialogueOf, type Recipient, recipientsOf } from '../../client/talk.ts'

@@ -38,7 +38,7 @@ separate OS user or a sandbox limits that.
 - **Remote.** The client runs `duckdock hostd --bridge` through `ssh`. The bridge copies bytes between its stdio and
   the socket. SSH is the only authentication.
 - **A new host key.** The client shows the key's fingerprint. When you accept it, the client scans the host again.
-  It adds the key only if the host still offers the same one (`src/client/deploy.ts`).
+  It adds the key only if the host still offers the same one (`src/client/hosts/deploy.ts`).
 - **A hub.** The hub has its own SSH key. On a member, that key has `restrict` and a forced command: the bridge. A
   member's block in the hub's SSH config may hold only the host, host name, user and port. Another option could run a
   command on the hub (`src/hostd/hub/hub.ts`).
@@ -56,7 +56,7 @@ separate OS user or a sandbox limits that.
 ## What an agent may tell hostd
 
 hostd looks at the process on the other end of the socket. hostd starts agents, their shells and scripts. A process that
-hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc.ts`). All other methods speak for you:
+hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rpc.ts`). All other methods speak for you:
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.

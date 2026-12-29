@@ -14,7 +14,7 @@ import {
   relayRows,
   saveKey,
 } from './env-list.ts'
-import { kitSyncClient as kitSync } from './kit-sync.ts'
+import { kitSyncClient as kitSync } from './kits/sync.ts'
 import { createMockClient } from './mock.ts'
 import type { HostState } from './types.ts'
 

@@ -3,20 +3,30 @@ import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
 
-import { archiveRunner } from '../client/archive-run.ts'
-import { hostBrowse } from '../client/browse.ts'
+import { archiveRunner } from '../client/archive/run.ts'
 import { clipAtts } from '../client/clip-files.ts'
-import { terminalArgv } from '../client/conn.ts'
-import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
-import { hostForward, hostUnforward } from '../client/forward.ts'
 import { endLogins, loginLog } from '../client/held.ts'
 import { tellHere } from '../client/here.ts'
-import { hostLogin, type Relay } from '../client/hostlogin.ts'
-import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { hostBrowse } from '../client/hosts/browse.ts'
+import { terminalArgv } from '../client/hosts/conn.ts'
+import {
+  check,
+  deploy,
+  keyLogin,
+  newKey,
+  setSshHost,
+  sshHost,
+  sshHosts,
+  sshKeys,
+  trustKey,
+} from '../client/hosts/deploy.ts'
+import { hostForward, hostUnforward } from '../client/hosts/forward.ts'
+import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts/hosts.ts'
+import { hostLogin, type Relay } from '../client/hosts/login.ts'
 import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
 import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
-import { kitSyncClient } from '../client/kit-sync.ts'
+import { kitSyncClient } from '../client/kits/sync.ts'
 import { mockSsh } from '../client/mock.ts'
 import { poolSyncClient } from '../client/pool-sync.ts'
 import {

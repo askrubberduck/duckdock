@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ComponentProps, type ReactNode } from 'react'
 
-import { bindHosts } from '../../client/host-domain.ts'
+import { bindHosts } from '../../client/domains/host.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

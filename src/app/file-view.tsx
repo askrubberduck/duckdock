@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { callable, readFile, threadActs, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
-import type { LineRange, LineThread } from '../client/line-threads.ts'
+import type { LineRange, LineThread } from '../client/factory/line-threads.ts'
 import { notify, clear } from '../client/notices.ts'
 import { artQuote } from '../client/quotes.ts'
 import type { Client } from '../client/types.ts'

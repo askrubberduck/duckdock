@@ -2,7 +2,7 @@
 // draw it. Rendering is theirs.
 import { t } from '../i18n/index.ts'
 import type { FactoryItem, SessionId, UserOrigin } from '../protocol.ts'
-import { type BoardSay, quiet, quoteOf, who } from './board.ts'
+import { type BoardSay, quiet, quoteOf, who } from './board/board.ts'
 import { FROM_LOOK, msgState, type Role } from './look.ts'
 import { disputeState, type FactorySay } from './tools.ts'
 import type { Ev } from './transcript.ts'

@@ -6,8 +6,8 @@
 import { useContext, useState } from 'react'
 
 import { useFolders } from '../../client/folders.ts'
-import { groupName, groupRows, flip } from '../../client/kit-look.ts'
-import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../../client/kit-reads.ts'
+import { groupName, groupRows, flip } from '../../client/kits/look.ts'
+import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../../client/kits/reads.ts'
 import { state } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { AUTO_UPDATE_FORMAT, type DockSettings, type GroupId, onGroup, readsLibrary } from '../../protocol.ts'

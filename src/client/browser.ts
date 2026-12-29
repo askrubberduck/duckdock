@@ -79,7 +79,7 @@ export function browserProfile(b?: HostBrowser, host = '') {
   writeFileSync(f, JSON.stringify({ ...p, net: { ...p.net, network_prediction_options: 2 } }))
   return dir
 }
-// A browser's one route out: its keeper's port (browse-keeper.ts finds its browsers by it, holder() reads it back).
+// A browser's one route out: its keeper's port (hosts/browse-keeper.ts finds its browsers by it, holder() reads it back).
 export const proxyFlag = (port: number) => `--proxy-server=socks5://127.0.0.1:${port}`
 const proxyPort = (cmd: string) => Number(/ --proxy-server=socks5:\/\/127\.0\.0\.1:(\d+) /.exec(`${cmd} `)?.[1])
 // No url: the browser's own new-tab page (hostBrowse's bare browser). host: its window's name, so two hosts' windows

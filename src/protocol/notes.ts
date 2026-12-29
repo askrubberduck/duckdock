@@ -2,7 +2,7 @@
 // the app bundles it.
 import type { NoteOwner } from '../schema/params/notes.ts'
 import type { ProjectId, SessionId } from '../schema/params/params.ts'
-import { HostError } from './rpc.ts'
+import { HostError } from './rpc/rpc.ts'
 
 export type { NoteOwner } from '../schema/params/notes.ts'
 

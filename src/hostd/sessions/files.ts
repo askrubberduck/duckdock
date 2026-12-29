@@ -1,8 +1,8 @@
 import { closeSync, constants, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { archiveRoot } from '../../client/archive-run.ts'
-import { CONFIG } from '../../client/hosts.ts'
+import { archiveRoot } from '../../client/archive/run.ts'
+import { CONFIG } from '../../client/hosts/hosts.ts'
 import { gitNames } from '../../node/git.ts'
 import { MAX_READ_BYTES, type Params, type Workspace } from '../../protocol.ts'
 import { inside } from '../path.ts'

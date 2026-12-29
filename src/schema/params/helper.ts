@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import type { Method } from '../../protocol.ts'
 import { FORGE_AUTHORS, FORGE_EVENTS } from '../../protocol/automation.ts'
-import { FOREMAN_KINDS } from '../../protocol/factory-foreman.ts'
+import { FOREMAN_KINDS } from '../../protocol/factory/foreman.ts'
 import { HELPER_CHARS, LOOK_MINUTES, MAX_WAKES } from '../../protocol/helper.ts'
 import { bool, str } from '../settings.ts'
 import { automationId, forge, schedule } from './automation.ts'

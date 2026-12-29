@@ -1,6 +1,6 @@
-// A workspace's tree (layout-domain.ts WsLayout) read and fitted outside React: a chat's child panes, what is gone, and
+// A workspace's tree (client/domains/layout.ts WsLayout) read and fitted outside React: a chat's child panes, what is gone, and
 // the area as it shows (usePanes).
-import { inMain, type WsLayout } from '../../client/layout-domain.ts'
+import { inMain, type WsLayout } from '../../client/domains/layout.ts'
 import {
   agentOf,
   agentPane,

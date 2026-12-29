@@ -1,4 +1,4 @@
-// The hub: this hostd keeps a connection to each member hostd, as a client does (conn.ts createClient), with no
+// The hub: this hostd keeps a connection to each member hostd, as a client does (client/hosts/conn.ts createClient), with no
 // client open. Its store is its own ssh_config, one Host block a member, and the members' host keys, under
 // $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this. Its members'
 // agents get their tickets from it: it relays them (tracker.offer) with the trackers a client synced here, and
@@ -9,13 +9,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
-import { archiveRestore } from '../../client/archive-restore.ts'
-import { archiveRunner, type ArchiveRunner } from '../../client/archive-run.ts'
-import { createClient } from '../../client/conn.ts'
-import { blocks } from '../../client/hosts.ts'
-import { kitSync } from '../../client/kit-sync.ts'
+import { archiveRestore } from '../../client/archive/restore.ts'
+import { archiveRunner, type ArchiveRunner } from '../../client/archive/run.ts'
+import { createClient } from '../../client/hosts/conn.ts'
+import { blocks } from '../../client/hosts/hosts.ts'
+import { memberBridge } from '../../client/hosts/route.ts'
+import { kitSync } from '../../client/kits/sync.ts'
 import { poolSync } from '../../client/pool-sync.ts'
-import { memberBridge } from '../../client/route.ts'
 import type { Client } from '../../client/types.ts'
 import { aliasOf, kv, validAlias } from '../../lib/sshconfig.ts'
 import { limits } from '../../node/limits.ts'

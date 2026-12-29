@@ -4,7 +4,7 @@
 import type { MsgKey } from './i18n/index.ts'
 import type { AgentId, AgentKind, BoxChoice, HostSettings, Session } from './protocol.ts'
 import { agentSettingsOf } from './protocol/host.ts'
-import { HostError } from './protocol/rpc.ts'
+import { HostError } from './protocol/rpc/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
 // askrubberduck's own marketplace (src/kits/marketplaces.ts orders it first).

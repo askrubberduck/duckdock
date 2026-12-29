@@ -1,5 +1,5 @@
 // Containers that chats run commands in: /run's chooser and the host popup's section.
-import { bytes } from '../../client/archive-rule.ts'
+import { bytes } from '../../client/archive/rule.ts'
 import {
   BOX_LIMITS,
   boxFoot,

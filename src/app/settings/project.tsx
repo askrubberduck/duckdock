@@ -5,7 +5,7 @@
 // host only" picks its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
-import { foremanTab } from '../../client/foreman-settings.ts'
+import { foremanTab } from '../../client/factory/foreman-settings.ts'
 import { projectInherit, TRUST_LOOK } from '../../client/look.ts'
 import { lacking } from '../../client/rules-edit.ts'
 import { readHost } from '../../client/scope.ts'

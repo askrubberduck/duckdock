@@ -2,7 +2,7 @@
 
 import { because } from '../../protocol.ts'
 import type { FactoryEvent, LineProject, ProjectId } from '../../protocol.ts'
-import type { LineItem } from '../lane-fixture.ts'
+import type { LineItem } from '../factory/lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
 
 // The candidate (origin's main head) waiting for the human's sign-off (R5).

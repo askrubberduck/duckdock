@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
-import type { CheckStep } from '../../client/deploy.ts'
+import type { CheckStep } from '../../client/hosts/deploy.ts'
 import { t } from '../../i18n/index.ts'
 import { kv } from '../../lib/sshconfig.ts'
 import { settle } from '../factory/harness.tsx'

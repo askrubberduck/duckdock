@@ -6,7 +6,7 @@ paths:
   - "src/lib/env-over.ts"
   - "src/protocol/groups.ts"
   - "src/client/prefs.ts"
-  - "src/client/conn.ts"
+  - "src/client/hosts/conn.ts"
 ---
 # Settings
 
@@ -30,10 +30,10 @@ paths:
   `SettingsView.sharedMissing` names the secret. A host variable with a missing secret still stops the start.
 - `readDock` (`src/client/prefs.ts`) gives nothing for a `dock.json` with a bad key under `permissions` or `env`. A
   part of either would replace the whole one on each host.
-- `HostState.dockWait`: the hub has not taken the last edit. `conn.ts` derives it, and both frontends read it through
+- `HostState.dockWait`: the hub has not taken the last edit. `client/hosts/conn.ts` derives it, and both frontends read it through
   `dockWaits` (`src/client/store.ts`).
 - A moved panel carries `dock.json` and the mark `dock.json.copy`. No client root sends that copy (`dockToSend`,
-  `src/client/prefs.ts`), and `patchDock` refuses an edit. `conn.ts` refuses `vault.set`, `vault.delete`,
+  `src/client/prefs.ts`), and `patchDock` refuses an edit. `client/hosts/conn.ts` refuses `vault.set`, `vault.delete`,
   `group.put` and `group.delete` there: the whole shared list is read-only (the human, 2026-12-04). The mark is a file
   of its own, so a `prefs.json` that does not parse cannot undo it. The shared Labs (`sharedLabs`) are read-only
   there too. If the human deletes the copied `dock.json`, read-only ends. That machine then sends its Labs.

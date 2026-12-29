@@ -59,11 +59,11 @@ export const KEYS: Binding[] = [
   // The footer's order, most used first: a narrow one drops from the end.
   { id: 'open', ctx: ['ws'], keys: ['return'], label: 'tui.k.open', footer: true },
   { id: 'newWs', ctx: ['ws'], keys: ['n'], label: 'tui.k.newWs', footer: true },
-  // The chats layout's n, as the footer and ? say it: n itself is newWs's key (acts.ts live: one of the two, by the
+  // The chats layout's n, as the footer and ? say it: n itself is newWs's key (acts/acts.ts live: one of the two, by the
   // row's project).
   { id: 'newWs', ctx: ['ws'], keys: [], label: 'tui.k.newChat', footer: true, show: 'n', desc: 'tui.d.newChatIn' },
   { id: 'removeWs', ctx: ['ws'], keys: ['d'], label: 'tui.k.removeWs', footer: true },
-  // A live chat's row's d, as the footer and ? say it: it archives (acts.ts live: one of the two, by the row).
+  // A live chat's row's d, as the footer and ? say it: it archives (acts/acts.ts live: one of the two, by the row).
   { id: 'removeWs', ctx: ['ws'], keys: [], label: 'tui.k.archiveChat', footer: true, show: 'd' },
   { id: 'rename', ctx: ['ws'], keys: ['l'], label: 'tui.k.rename', footer: true, desc: 'tui.d.rename' },
   { id: 'info', ctx: ['ws'], keys: ['w'], label: 'tui.k.wsInfo', footer: true },

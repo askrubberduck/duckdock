@@ -1,5 +1,5 @@
-import { policyOf } from '../../client/factory-keys.ts'
-import { type Capacity, FAC_ON, type FacOn } from '../../client/factory-reads.ts'
+import { policyOf } from '../../client/factory/keys.ts'
+import { type Capacity, FAC_ON, type FacOn } from '../../client/factory/reads.ts'
 import { AGENT_NAME, agentName } from '../../client/look.ts'
 import { configName, configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
 import { modelsOf } from '../../client/scope.ts'

@@ -5,7 +5,7 @@ paths:
   - "src/hostd/sessions/turns.ts"
   - "src/hostd/trackers.ts"
   - "src/client/installs.ts"
-  - "src/protocol/rpc.ts"
+  - "src/protocol/rpc/rpc.ts"
 ---
 # Delivery, ops and once
 
@@ -19,7 +19,7 @@ paths:
   `hostOps` tells each client.
 - A client runs no install itself. It renders hostd's ops (`src/client/installs.ts`). Only duckdock's own update runs
   on the client: it works with local's hostd off, and it replaces hostd's binary.
-- A call whose second run repeats an effect is a `ONCE` method (`src/protocol/rpc.ts`). Its params take `rid`.
+- A call whose second run repeats an effect is a `ONCE` method (`src/protocol/rpc/rpc.ts`). Its params take `rid`.
 - `src/hostd/once.ts` runs a rid once and keeps its row `retentionDays` (a host setting, default off; `off` keeps it
   for good). A sync run's writes and its done share one transaction.
 - A run that waits for an effect is running until done. After a restart it is unknown: its retry gets kind

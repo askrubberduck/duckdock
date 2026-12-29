@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { createClient } from '../client/conn.ts'
+import { createClient } from '../client/hosts/conn.ts'
 import { git } from '../node/git.ts'
 import { type AdapterStart, ALIVE, isKind, type Session, type TodoItem, type Workspace } from '../protocol.ts'
 import { asSessionId } from '../protocol/ids.ts'

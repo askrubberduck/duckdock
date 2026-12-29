@@ -25,9 +25,9 @@ import {
   vaultRole,
   vaultRow,
   vaultWord,
-} from '../../client/kit-look.ts'
-import { useGroups, useHostGroups } from '../../client/kit-reads.ts'
-import { takeFile } from '../../client/kit-sync.ts'
+} from '../../client/kits/look.ts'
+import { useGroups, useHostGroups } from '../../client/kits/reads.ts'
+import { takeFile } from '../../client/kits/sync.ts'
 import { dateText } from '../../client/look.ts'
 import { readGroups, readKits } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'

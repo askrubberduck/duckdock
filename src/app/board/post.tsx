@@ -3,7 +3,7 @@
 // is (postView), the options it offers the human, its acts on hover.
 import { useState, type ReactNode } from 'react'
 
-import { groupHead, labelsOf, postView, type QuietFold, tagName, tagsYou, who } from '../../client/board.ts'
+import { groupHead, labelsOf, postView, type QuietFold, tagName, tagsYou, who } from '../../client/board/board.ts'
 import { DUCK_GRID, DUCK_PALETTE, duckOf } from '../../client/ducks.ts'
 import { clock, fullTime } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'

@@ -17,7 +17,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState, type RefObject } 
 import { flushSync } from 'react-dom'
 
 import { type ChangedFile, fileNote as note } from '../client/changes.ts'
-import type { LineRange, LineThread } from '../client/line-threads.ts'
+import type { LineRange, LineThread } from '../client/factory/line-threads.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { DiffSides } from '../protocol.ts'
 import { BaseChip, type Changes, FileName, rangeLabel } from './changes.tsx'

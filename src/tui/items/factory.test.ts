@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { factoryItem, type LineItem, lineProject } from '../../client/lane-fixture.ts'
-import { shownNeed } from '../../client/lane.ts'
+import { factoryItem, type LineItem, lineProject } from '../../client/factory/lane-fixture.ts'
+import { shownNeed } from '../../client/factory/lane.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

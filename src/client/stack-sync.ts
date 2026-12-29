@@ -2,9 +2,9 @@
 // time from the lowest that needs it upward, each in the workspace that holds it. The app and the TUI only ask and tell.
 import { t } from '../i18n/index.ts'
 import type { ProjectId, PullRequest, Workspace, WorkspaceId } from '../protocol.ts'
+import type { StackSync } from './domains/stack-sync.ts'
 import { holderOf, layerRebase } from './prs.ts'
 import { keepWsStatus, report, runGit, scope, useDomainValue } from './scope.ts'
-import type { StackSync } from './stack-sync-domain.ts'
 import { wsLabel, type Client } from './types.ts'
 
 type SyncStep = { pr: PullRequest; ws: Workspace; onto: string; from?: string; retarget?: true }

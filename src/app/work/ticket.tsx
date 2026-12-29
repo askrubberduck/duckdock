@@ -3,8 +3,8 @@
 import { useState, type KeyboardEvent } from 'react'
 
 import { notify } from '../../client/notices.ts'
-import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../../client/ticket-edit.ts'
-import { TICKET_KEY } from '../../client/ticket-links.ts'
+import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../../client/tickets/edit.ts'
+import { TICKET_KEY } from '../../client/tickets/links.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import { otherRepo, readyRowOf, type Ticket, type TicketView } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
@@ -157,7 +157,7 @@ export function TicketActs({
 
 // Edit (E): the ticket page as a form, the owner's own (no gate): title, Kind (the project's kinds), criteria as rows,
 // the rest of the description as Markdown, status, links (add blocked by or relates, remove). The factory's readiness
-// facts follow the form. Save (⌘↵, client/ticket-edit.ts saveTicket): the ticket changed in the tracker since v was
+// facts follow the form. Save (⌘↵, client/tickets/edit.ts saveTicket): the ticket changed in the tracker since v was
 // read, nothing is written and what changed shows; else done. onLine: the key's state on the line, "" free.
 export function TicketEdit({
   client,

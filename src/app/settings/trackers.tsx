@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { state } from '../../client/store.ts'
-import { setTrackers } from '../../client/ticket-links.ts'
+import { setTrackers } from '../../client/tickets/links.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { FORGE_CLI, FORGE_CLIS } from '../../protocol.ts'
@@ -198,7 +198,7 @@ export function TrackerForm({
 }
 
 export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
-  // each read (a save reloads) sets the names and the repo map that the ticket keys link by (ticket-links.ts)
+  // each read (a save reloads) sets the names and the repo map that the ticket keys link by (client/tickets/links.ts)
   const [v, err, reload] = useLoad(() => api.config().then((x) => (setTrackers(x), x)), [])
   const [checked, setChecked] = useState<Partial<Record<Tracker, Checked>>>({})
   const asked = useRef<Partial<Record<Tracker, number>>>({})

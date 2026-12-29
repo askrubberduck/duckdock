@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fake, fakeSends } from '../../adapters/fake.ts'
-import { createClient } from '../../client/conn.ts'
+import { createClient } from '../../client/hosts/conn.ts'
 import { forgetHost } from '../../client/hub.ts'
 import { git, tryGit } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'

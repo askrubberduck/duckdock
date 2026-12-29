@@ -3,9 +3,17 @@
 // right: its R1–R5 and the runs it joins.
 import type { ReactNode } from 'react'
 
-import { useReady, useReviews } from '../../client/factory-reads.ts'
+import {
+  candidateFacts,
+  candidateOf,
+  factGlyph,
+  factRole,
+  releaseLine,
+  short,
+  titleOf,
+} from '../../client/factory/lane.ts'
+import { useReady, useReviews } from '../../client/factory/reads.ts'
 import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../../client/inspect.ts'
-import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../../client/lane.ts'
 import { AGENT_NAME, itemWord } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { type FactoryItem, waitOf } from '../../protocol.ts'

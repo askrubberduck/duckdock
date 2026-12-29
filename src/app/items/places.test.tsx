@@ -2,7 +2,7 @@
 // row's act does.
 import { expect, test } from 'bun:test'
 
-import { project } from '../../client/lane-fixture.ts'
+import { project } from '../../client/factory/lane-fixture.ts'
 import { FOLDER, taskPlace, type Placed } from '../../client/new-ws.ts'
 import { reposIn } from '../../client/task-folder.ts'
 import { placeRows } from './places.tsx'

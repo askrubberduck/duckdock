@@ -3,7 +3,7 @@
 // them and the human's field.
 import { useState, type ReactNode, type RefObject } from 'react'
 
-import { foldQuiet, REPLIES_SHOWN, who, type Thread } from '../../client/board.ts'
+import { foldQuiet, REPLIES_SHOWN, who, type Thread } from '../../client/board/board.ts'
 import type { MentionSrc } from '../../client/complete.ts'
 import { clock } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'

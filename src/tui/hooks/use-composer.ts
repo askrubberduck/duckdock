@@ -6,8 +6,8 @@ import type { takenBack } from '../../client/attach.ts'
 import { boxesOn } from '../../client/box.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
-import { attOf, type Att } from '../../client/composer-domain.ts'
-import { doAct } from '../../client/factory-act.ts'
+import { attOf, type Att } from '../../client/domains/composer.ts'
+import { doAct } from '../../client/factory/act.ts'
 import { botCalled, callBot } from '../../client/helpers.ts'
 import { agentName } from '../../client/look.ts'
 import { agentGap } from '../../client/models.ts'
@@ -72,7 +72,7 @@ export function useComposer(m: ComposerModel) {
   const formRef = useRef<TextareaRenderable>(null) // the new-chat form's first message
   const [formRows, setFormRows] = useState(1)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
-  // Images and files waiting to go with each chat's next message (client/composer-domain.ts), each named by its placeholder
+  // Images and files waiting to go with each chat's next message (client/domains/composer.ts), each named by its placeholder
   // in the draft (client/tags.ts); numbered per chat for the session.
   const attsOf = (k: Key) => composerOf(k).atts ?? []
   const setAtts = (k: Key, xs: Att[]) => putComposer(k, (s) => ({ ...s, atts: xs.length ? xs : undefined }))
@@ -276,7 +276,7 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(d))
     setInRows(textRows(ta))
   }
-  // The open chat's send in flight and its bubble (client/composer-domain.ts).
+  // The open chat's send in flight and its bubble (client/domains/composer.ts).
   const slot = useComposerSlot(cur?.key)
   // One send of a chat's draft at a time, of any kind (routeSend refuses a second).
   const trackSend = <T>(k: Key, p: Promise<T>): Promise<T> => {

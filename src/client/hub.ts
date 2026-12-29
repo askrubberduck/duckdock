@@ -3,10 +3,10 @@
 import { resolved } from '../lib/sshconfig.ts'
 import { runFile } from '../node/proc.ts'
 import { HostError, HUB_KEY, isKind } from '../protocol.ts'
-import { ssh } from './deploy.ts'
-import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
-import { kitSource, refuseHub } from './kit-look.ts'
-import { canTake, moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
+import { ssh } from './hosts/deploy.ts'
+import { remoteBin, removeAlias, restoreBlock } from './hosts/hosts.ts'
+import { kitSource, refuseHub } from './kits/look.ts'
+import { canTake, moveLibrary, stateAt, wipeOld } from './kits/sync.ts'
 import type { Call } from './move.ts'
 import { readOff, writeHubTook } from './prefs.ts'
 import type { Client, HostState } from './types.ts'
@@ -69,7 +69,7 @@ export const checkMembers = (members: string[]) =>
 // Then each other hub lets go of its members in that epoch (hub.set without them: each gets hub.leave). One the new
 // hub could not set up stays with its hub, in the new epoch too. An old hub that cannot (offline) is named in the
 // error, the new hub stays.
-// The kit library goes with the hub (its source, kit-look.ts kitSource). Before the hub is announced, the new source is
+// The kit library goes with the hub (its source, kits/look.ts kitSource). Before the hub is announced, the new source is
 // marked as waiting for the old one's library and the old one is frozen, so no other client can bring its own; undone
 // if the host refuses. Then kit-sync's moveLibrary copies it and erases the old vault. An old source off line: kit-sync
 // does all that at its next connect.

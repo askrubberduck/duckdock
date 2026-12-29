@@ -2,9 +2,8 @@
 // The Work screen's item page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail.
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { doAct, askForeman } from '../../client/factory-act.ts'
-import { readFactory, useFactoryLists, useReviews } from '../../client/factory-reads.ts'
-import { foremanOf } from '../../client/foreman.ts'
+import { doAct, askForeman } from '../../client/factory/act.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -24,16 +23,17 @@ import {
   roundLine,
   stationWord,
   outcomeText,
-} from '../../client/lane.ts'
+} from '../../client/factory/lane.ts'
+import { readFactory, useFactoryLists, useReviews } from '../../client/factory/reads.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent, usd, when, agentName } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs.ts'
 import { peekLists } from '../../client/scope.ts'
 import { currentTodo, todoCount } from '../../client/steps.ts'
 import { askOf, chatMark, state } from '../../client/store.ts'
-import { kindsFor } from '../../client/ticket-edit.ts'
-import { hasPr } from '../../client/ticket-lane.ts'
-import { trackerLabel } from '../../client/ticket-links.ts'
+import { kindsFor } from '../../client/tickets/edit.ts'
+import { hasPr } from '../../client/tickets/lane.ts'
+import { trackerLabel } from '../../client/tickets/links.ts'
 import { cardHost, type Card, type WorkWs } from '../../client/work.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../../protocol.ts'
@@ -60,7 +60,7 @@ export const cardUsd = (c: Card) =>
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
 // verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
-// when the page opens (trackers/tickets.ts caches the view); every connected host's factory.list, read while it is open (factory-reads.ts).
+// when the page opens (trackers/tickets.ts caches the view); every connected host's factory.list, read while it is open (client/factory/reads.ts).
 export function Item({
   client,
   c,

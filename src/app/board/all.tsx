@@ -16,11 +16,11 @@ import {
   useNextWait,
   type FeedScope,
   sayOnBoard,
-} from '../../client/board.ts'
+} from '../../client/board/board.ts'
+import { useFeedAll } from '../../client/board/use-feed-all.ts'
 import { run } from '../../client/notices.ts'
 import { projectOrigin, state, ticketIdOf } from '../../client/store.ts'
-import { ticketIdIn } from '../../client/ticket-links.ts'
-import { useFeedAll } from '../../client/use-feed-all.ts'
+import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { liveIn, taggable, type Post, type PostId, type ProjectId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

@@ -1,4 +1,4 @@
-import type { BoardFilter } from '../../client/board.ts'
+import type { BoardFilter } from '../../client/board/board.ts'
 import { unlessBusy } from '../../client/force.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { gateClaude, gateHead, type Slot } from '../../client/models.ts'

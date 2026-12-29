@@ -2,8 +2,8 @@
 // Sidebar row widgets: marks, the workspace peek, keyboard press, inline rename, a page row.
 import type { ReactNode } from 'react'
 
-import { inText } from '../../client/automation-when.ts'
-import { autoNeeds, type AutoRow } from '../../client/automations.ts'
+import { autoNeeds, type AutoRow } from '../../client/automations/automations.ts'
+import { inText } from '../../client/automations/when.ts'
 import { useSlowTick } from '../../client/clock.ts'
 import { botDot, botEnd, botNeeds, type HelperRow } from '../../client/helpers.ts'
 import { agentName } from '../../client/look.ts'

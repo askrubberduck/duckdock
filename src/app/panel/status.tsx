@@ -2,7 +2,7 @@
 // The panel's Status tab: the workspace's git sync, its upstream and the last commit (hooks/use-workspace-git.ts reads workspace.status).
 import { type ReactNode, useEffect, useState } from 'react'
 
-import type { GitOp } from '../../client/git-ops-domain.ts'
+import type { GitOp } from '../../client/domains/git-ops.ts'
 import { gitRefusal, syncState, usd, agentName } from '../../client/look.ts'
 import { notify, clear } from '../../client/notices.ts'
 import { runGit, useGitBusy } from '../../client/scope.ts'

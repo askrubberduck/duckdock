@@ -3,7 +3,7 @@
 // spend, and the messenger.
 import { useEffect, useState } from 'react'
 
-import { projectName, type ScreenProject } from '../../client/factory-screen.ts'
+import { projectName, type ScreenProject } from '../../client/factory/screen.ts'
 import { agentName, trimDollars } from '../../client/look.ts'
 import { modelLabel, slotOf } from '../../client/models.ts'
 import { foremanOwner, notesView, useNotes } from '../../client/notes.ts'

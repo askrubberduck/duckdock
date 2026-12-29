@@ -5,7 +5,7 @@
 // library assigns.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { kitProjects } from '../../client/kit-chat.ts'
+import { kitProjects } from '../../client/kits/chat.ts'
 import {
   freshAsk,
   groupList,
@@ -24,9 +24,9 @@ import {
   kitWord,
   stopAsk,
   flip,
-} from '../../client/kit-look.ts'
-import { kitActs, useKitLog, useKitReads } from '../../client/kit-reads.ts'
-import type { Stuck } from '../../client/kit-sync.ts'
+} from '../../client/kits/look.ts'
+import { kitActs, useKitLog, useKitReads } from '../../client/kits/reads.ts'
+import type { Stuck } from '../../client/kits/sync.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'

@@ -1,4 +1,4 @@
-// The pool (protocol/rpc-box.ts box.pool): each host gets the list of the others, so all of them take each other's
+// The pool (protocol/rpc/box.ts box.pool): each host gets the list of the others, so all of them take each other's
 // commands. The human has a host in duckdock: that is the consent, and no chat asks for one. Two give lists, each its
 // own: this machine's client, for every host that it has, and a hub, for itself and its members with no client open.
 // A host that comes or goes starts a run, one at a time. Each list goes again every day, or its host drops it (hostd/pool.ts). One that failed goes again: a host left out must hear of it.

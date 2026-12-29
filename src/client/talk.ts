@@ -3,8 +3,8 @@
 import { steersNow } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import { type AgentKind, type FactoryItem, midTurn, type Session, type SessionId, type Talk } from '../protocol.ts'
-import { logLine, type Seg } from './factory-log.ts'
-import { byText, type shownNeed } from './lane.ts'
+import { byText, type shownNeed } from './factory/lane.ts'
+import { logLine, type Seg } from './factory/log.ts'
 import { AGENT_NAME, CRITERION_LOOK } from './look.ts'
 import { prefsRead } from './scope.ts'
 

@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
-import { hostBrowse } from '../../client/browse.ts'
 import { findBrowser } from '../../client/browser.ts'
 import { loginLog } from '../../client/held.ts'
-import { type Ask as LoginAsk } from '../../client/hostlogin.ts'
+import { hostBrowse } from '../../client/hosts/browse.ts'
+import { type Ask as LoginAsk } from '../../client/hosts/login.ts'
 import {
   hostLoginArgv,
   hostLogoutArgv,
@@ -63,7 +63,7 @@ export function useAway(m: AwayModel) {
   }
 
   // A login row in the host popup (the agents, GitHub; codex's device code, remote), as the app's login tab: in this
-  // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
+  // terminal, relayed (client/hosts/login.ts). The terminal is the login's while it runs, so it asks how its page opens first
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
   // A sign-in hostd runs (client/agent-login.ts): a popup of its page and code, shown again as it goes; o opens the

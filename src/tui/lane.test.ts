@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { item, log, view, stand } from '../client/lane-fixture.ts'
+import { item, log, view, stand } from '../client/factory/lane-fixture.ts'
 import { type FactoryWrite } from '../protocol.ts'
 import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './lane.ts'
 

@@ -9,9 +9,9 @@ import { type Ev, type Item } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
 import { hasJob, type SessionId } from '../protocol.ts'
 import { cut } from './keys.ts'
-import { Gutter } from './transcript-parts.tsx'
-import { Md } from './transcript-text.tsx'
-import { type Shown } from './transcript.tsx'
+import { Gutter } from './transcript/parts.tsx'
+import { Md } from './transcript/text.tsx'
+import { type Shown } from './transcript/transcript.tsx'
 import { C, Click, TextLine } from './views.tsx'
 
 const GLYPH: Record<TaskState, [glyph: string, tone: 'accent' | 'warn' | 'ok' | 'err']> = {

@@ -5,8 +5,8 @@
 // place in its project's queue (the act rank), a backlog ticket into a queue (factory.enqueue).
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 
+import { candidateOf, queueIn, titleOf } from '../../client/factory/lane.ts'
 import { COLUMNS, columnOf, type Column, type Fmt } from '../../client/fmt.ts'
-import { candidateOf, queueIn, titleOf } from '../../client/lane.ts'
 import { ageOf, MOTION_MS } from '../../client/motion.ts'
 import { t } from '../../i18n/index.ts'
 import { rankable, type FactoryItem, placeOf } from '../../protocol.ts'

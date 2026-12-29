@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { createClient } from '../client/conn.ts'
+import { createClient } from '../client/hosts/conn.ts'
 import { connectHostd } from '../node/bridge.ts'
 import { lockNow } from '../node/flock.ts'
 import { isKind, type Project, type Session, type Workspace } from '../protocol.ts'

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { VERSION } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { hostsHarness } from './hosts-harness.ts'
+import { hostsHarness } from './hosts/harness.ts'
 
 const { dir, inBunAsync } = hostsHarness()
 
@@ -129,7 +129,7 @@ test('a copied dock.json: no write to the vault or a group leaves this machine, 
     writeFileSync(join(x.cfg, 'dock.json'), '{}')
     writeFileSync(join(x.cfg, 'dock.json.copy'), '')
     await inBunAsync(
-      `const c = (await import(${JSON.stringify(join(import.meta.dir, 'conn.ts'))})).createClient(['local'])
+      `const c = (await import(${JSON.stringify(join(import.meta.dir, 'hosts/conn.ts'))})).createClient(['local'])
 const e = await c.call('local', 'vault.set', { kind: 'secret', name: 'S', value: 'v' }).then(() => null, (e) => e)
 if (e?.kind !== 'copy') throw new Error('vault.set went through: ' + e)
 const g = await c.call('local', 'group.put', { env: { A: '1' } }).then(() => null, (e) => e)

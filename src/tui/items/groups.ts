@@ -10,7 +10,7 @@ import {
   ownOf,
   versionDiff,
 } from '../../client/folders.ts'
-import { groupList, groupName, groupRows, flip } from '../../client/kit-look.ts'
+import { groupList, groupName, groupRows, flip } from '../../client/kits/look.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, LibraryKit, VaultEntry } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -38,7 +38,7 @@ export const groupsPick = (
 
 type GroupsModel = {
   groups: HostGroups | null
-  group: Record<string, GroupId> // each host's (kit-reads.ts useHostGroups)
+  group: Record<string, GroupId> // each host's (client/kits/reads.ts useHostGroups)
   kits: LibraryKit[]
   entries: VaultEntry[]
   folders: Folders | null // null: the source keeps none

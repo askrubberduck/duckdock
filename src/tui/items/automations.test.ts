@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { AutoRow, HostRun } from '../../client/automations.ts'
+import type { AutoRow, HostRun } from '../../client/automations/automations.ts'
 import type { Notes } from '../../client/notes.ts'
 import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

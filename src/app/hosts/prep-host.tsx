@@ -1,14 +1,11 @@
 /** @jsxImportSource react */
 // Prepare server (Add host after its check; Settings › host › Advanced): a wizard of three steps. The parts and the
 // chosen part's screen, with what will be done under them; then the run with its terminal. One terminal session does the system parts
-// (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
+// (client/hosts/prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
 // group, and the library kits picked go to that group. With Tailscale the HostName moves to the
 // tailnet name once this machine reaches the host by it.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../../client/kit-look.ts'
-import { kitActs, setHostGroup, useKitReads } from '../../client/kit-reads.ts'
-import type { Role } from '../../client/look.ts'
 import {
   cutMarks,
   cutRows,
@@ -24,7 +21,10 @@ import {
   type St,
   stOf,
   tsName,
-} from '../../client/prep-run.ts'
+} from '../../client/hosts/prep-run.ts'
+import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../../client/kits/look.ts'
+import { kitActs, setHostGroup, useKitReads } from '../../client/kits/reads.ts'
+import type { Role } from '../../client/look.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { readKitLib } from '../../client/scope.ts'
 import { msg, state, timer } from '../../client/store.ts'
@@ -162,7 +162,7 @@ type RunParts = Pick<
 >
 
 // The run: the system parts in one terminal session, then the host added, the kits, and the HostName moved to the
-// tailnet name. The rows and the session's state change only through client/prep-run.ts.
+// tailnet name. The rows and the session's state change only through client/hosts/prep-run.ts.
 function usePrepRun(
   client: WsClient,
   o: {
@@ -403,7 +403,7 @@ function usePrepRun(
   }
   const noTs = () => ((skipTs.current = true), keep(noLink(live.current)), keys.current?.('\x03'))
 
-  // Step marks, a login link and a password prompt from the terminal's output (client/prep-run.ts)
+  // Step marks, a login link and a password prompt from the terminal's output (client/hosts/prep-run.ts)
   const onText = (s: string) => {
     const r = feed(live.current, s, Date.now())
     keep(r.s)

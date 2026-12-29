@@ -37,7 +37,7 @@ import {
   reviewLine,
   standing,
   whyLine,
-} from './lane.ts'
+} from './factory/lane.ts'
 import {
   AGENT_NAME,
   CRITERION_LOOK,
@@ -232,7 +232,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
 // The inspector's head (the app's): its key · kind → state · its pips, why it exists (its epic, the project's goal),
 // then a fact a row: where it stands now, its class with its limits, who builds it (model: its chat's), who inspects
 // it (read-only) and the reviewers' pool with its fallback, where it runs, its attempts (its $ and turns: the card's
-// Limits, client/lane.ts limitsOf), where it came in, what
+// Limits, client/factory/lane.ts limitsOf), where it came in, what
 // blocks it, its PR with its sha, and its release; a row without data left out.
 export function inspectHead(
   i: FactoryItem,

@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState }
 
 import type { takenBack } from '../client/attach.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
-import { type Att, attOf } from '../client/composer-domain.ts'
+import { type Att, attOf } from '../client/domains/composer.ts'
 import { newId } from '../client/journal.ts'
 import { notify } from '../client/notices.ts'
 import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/quotes.ts'
@@ -136,7 +136,7 @@ export function useAttachments(
   append: (k: string, s: string) => void,
   clip?: (selection: ClipboardFiles) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
-  const mine = useComposerSlot(k).atts ?? NONE // client/composer-domain.ts: every composer of k sees them
+  const mine = useComposerSlot(k).atts ?? NONE // client/domains/composer.ts: every composer of k sees them
   const [over, setOver] = useState(false)
   const now = useRef({ k })
   now.current = { k }

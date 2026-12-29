@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 
 import { toInstall } from '../../client/installs.ts'
-import { kitSource } from '../../client/kit-look.ts'
-import { setHostGroup, useGroups, useHostGroups } from '../../client/kit-reads.ts'
+import { kitSource } from '../../client/kits/look.ts'
+import { setHostGroup, useGroups, useHostGroups } from '../../client/kits/reads.ts'
 import { DOCK, dockRead, watchLoadout } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
@@ -170,7 +170,7 @@ export function useHostInfo(m: HostInfoModel) {
         }
       : null
   const terms = useTerms(sysHost, undefined) // its own terminals
-  // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
+  // H's popup: host.system every 5 s while open, host.procs while its rows list (client/domains/host.ts).
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
   const screen = sysHost && sv && labOn('browser') ? { host: sysHost, c: screenSettings(sv.host.screen) } : null

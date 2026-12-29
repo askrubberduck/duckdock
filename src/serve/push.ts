@@ -15,7 +15,7 @@ import {
 import { mkdirSync } from 'node:fs'
 
 import { type Attention, attentionOf, noteOf, switchOf, unread, watchAttention } from '../client/attention.ts'
-import { lateAsks, needsYou } from '../client/lane.ts'
+import { lateAsks, needsYou } from '../client/factory/lane.ts'
 import { type Client, type Key, key } from '../client/types.ts'
 import { secretStore } from '../hostd/secrets.ts'
 import { langOf, tn } from '../i18n/index.ts'
@@ -123,7 +123,7 @@ export const sendPush = (s: PushSub, p: Push, v: { pub: string; priv: string }, 
     signal: AbortSignal.timeout(10_000),
   })
 
-// Each connected host's needsYou (client/lane.ts) but its chats (they push for themselves), of those that answer factory.counts within waitMs: one that hangs is left out this time,
+// Each connected host's needsYou (client/factory/lane.ts) but its chats (they push for themselves), of those that answer factory.counts within waitMs: one that hangs is left out this time,
 // not waited for (it would hold every other host's push).
 // late: filled with each such host's lateAsks.
 export async function needsNow(

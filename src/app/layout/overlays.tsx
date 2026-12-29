@@ -3,10 +3,10 @@
 // over them.
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
-import type { Automations } from '../../client/automation-reads.ts'
+import type { Automations } from '../../client/automations/reads.ts'
 import type { Helpers } from '../../client/helpers.ts'
+import { movingName } from '../../client/hosts/move-project.ts'
 import { localUrl } from '../../client/loopback.ts'
-import { movingName } from '../../client/move-project.ts'
 import { run, notify } from '../../client/notices.ts'
 import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

@@ -16,9 +16,9 @@ import {
   readsLibrary,
   type Result,
 } from '../protocol.ts'
-import { readAllowed, readFolders, settlesFolders } from './host-domain.ts'
-import { hubPlaced, kitSlug, kitSource, lineDiff } from './kit-look.ts'
-import { useGroups, useHostGroups, useKitLib } from './kit-reads.ts'
+import { readAllowed, readFolders, settlesFolders } from './domains/host.ts'
+import { hubPlaced, kitSlug, kitSource, lineDiff } from './kits/look.ts'
+import { useGroups, useHostGroups, useKitLib } from './kits/reads.ts'
 import { FOLDER_ROLE, fmtTime, folderWord, kilobytes, type Role } from './look.ts'
 import { notify } from './notices.ts'
 import { readGroups, report, scope, useHostsLoad } from './scope.ts'

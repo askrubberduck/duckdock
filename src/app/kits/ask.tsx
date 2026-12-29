@@ -3,7 +3,7 @@
 // typed, the terminal where there is one, and how long it waits. Settings › Kits' host row and Prepare server's run.
 import { useState } from 'react'
 
-import { askChoices, kitAsk } from '../../client/kit-look.ts'
+import { askChoices, kitAsk } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { unsent } from '../unsent.ts'

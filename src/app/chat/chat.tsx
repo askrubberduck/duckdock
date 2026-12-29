@@ -3,13 +3,13 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { boardRuns } from '../../client/board.ts'
+import { boardRuns } from '../../client/board/board.ts'
 import { sameDay, talkEvents } from '../../client/bot-talk.ts'
 import { poolWaits } from '../../client/box.ts'
 import { useCleared } from '../../client/cleared.ts'
 import { spinFrame, useTick } from '../../client/clock.ts'
-import type { PendingSend } from '../../client/composer-domain.ts'
-import type { Foreman } from '../../client/foreman.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
+import type { Foreman } from '../../client/factory/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../../client/handoff.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
 import { omittedOf, todoCount } from '../../client/steps.ts'

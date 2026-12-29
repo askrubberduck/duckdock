@@ -3,7 +3,7 @@
 // post is hidden. Each is a view of the one feed. Muted labels sit last; a click unmutes one.
 import type { CSSProperties, ReactNode } from 'react'
 
-import { chatViewName, feedScopes, scopeOf, viewKey, type BoardFilter, type sideOf } from '../../client/board.ts'
+import { chatViewName, feedScopes, scopeOf, viewKey, type BoardFilter, type sideOf } from '../../client/board/board.ts'
 import { memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

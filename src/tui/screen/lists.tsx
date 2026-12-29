@@ -15,10 +15,10 @@ import { type Scripts } from '../hooks/use-scripts.ts'
 import { type ProjectTrust } from '../hooks/use-trust.ts'
 import { windowStart, cut } from '../keys.ts'
 import { type Place } from '../nav.ts'
-import { WsInfo } from '../panel-info.tsx'
-import { FileLine } from '../panel.tsx'
+import { WsInfo } from '../panel/info.tsx'
+import { FileLine } from '../panel/panel.tsx'
 import { Trust } from '../popup.tsx'
-import { Md } from '../transcript-text.tsx'
+import { Md } from '../transcript/text.tsx'
 import { C, Click, type Row, textRow, TextLine } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>

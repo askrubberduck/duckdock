@@ -2,9 +2,9 @@
 // The foreman's questions on its page (factory/foreman-page.tsx): the form of a task's, and of the tasks that one task holds up.
 import { Fragment } from 'react'
 
-import { type Foreman, type Plain, type PlainAnswer, starts, type Views } from '../../client/foreman.ts'
+import { type Foreman, type Plain, type PlainAnswer, starts, type Views } from '../../client/factory/foreman.ts'
+import { whyLine } from '../../client/factory/lane.ts'
 import { type HeldAnswer, type HeldBy, shortTitle } from '../../client/held-by.ts'
-import { whyLine } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../../protocol.ts'
 import { Chev } from '../ui/icons.tsx'

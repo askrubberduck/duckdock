@@ -3,7 +3,7 @@
 import { z } from 'zod'
 
 import { KIT_AGENTS, PLUGIN_AGENTS } from '../agents.ts'
-import { PREP_STEPS } from '../client/host-prep.ts'
+import { PREP_STEPS } from '../client/hosts/prep.ts'
 import type { Op } from '../client/journal.ts'
 import { validOp } from '../client/journal.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from '../client/look.ts'
@@ -200,7 +200,7 @@ const request = z.discriminatedUnion(
     req('ssh.key.new', { name: str }), // A new ed25519 key at ~/.ssh/<name>. Result {path}.
     // The argv of a password login that adds key's .pub to the host's authorized_keys, for pty.open on local. Result {argv}.
     req('ssh.key.login', { key: str, ...opt }),
-    // Prepare server: the terminal's argv (pty.open on local) that runs host-prep.sh on the host. Result {argv}.
+    // Prepare server: the terminal's argv (pty.open on local) that runs client/hosts/prep.sh on the host. Result {argv}.
     req('host.prep', { prep, ...opt }),
     req('host.tailnet', { alias: str }), // Result {name}: the host's MagicDNS name, null: none
     // The kit.toml of these picks, to show. Result {toml}.
@@ -213,7 +213,7 @@ const request = z.discriminatedUnion(
     // move.ts copyChat from host `from` to `to`, progress as log frames. Result: CopyResult.
     req('chat.copy', { from: str, to: str, ...copyOpts.shape }),
     // result {pty}
-    // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
+    // relay: an agent login whose URLs are asked about (openAsk; client/hosts/login.ts), a remote one going through the
     // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as binary pty frames (wire.ts ptyFrame).
     req('pty.open', {
       host: str,
@@ -260,10 +260,10 @@ const request = z.discriminatedUnion(
     // dock.json as the settings forms show it (prefs.ts dockRead), sent again as a dock message on every change of the file.
     // Denied to a device.
     req('dock.get', {}),
-    // A host's archive run now (client/archive-run.ts), on serve's disk; answered once it ends. Its status comes as archive
+    // A host's archive run now (client/archive/run.ts), on serve's disk; answered once it ends. Its status comes as archive
     // messages. Denied to a device.
     req('archive.now', { host: str }),
-    // from's archive restored onto to (archive-run.ts restore): answered once to's hostd took it and restarts.
+    // from's archive restored onto to (client/archive/run.ts restore): answered once to's hostd took it and restarts.
     req('archive.restore', { from: str, to: str }),
     // trackers.json (trackers/tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
     // test: {user} the saved credentials sign in as.

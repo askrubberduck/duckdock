@@ -4,10 +4,10 @@ import { type ReactNode, Fragment } from 'react'
 import { steersNow } from '../../agents.ts'
 import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
 import { spinFrame, useElapsed, useTick } from '../../client/clock.ts'
-import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
+import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
+import { kindLine } from '../../client/factory/kind-line.ts'
+import { needText } from '../../client/factory/lane.ts'
 import { botStatus } from '../../client/helpers.ts'
-import { kindLine } from '../../client/kind-line.ts'
-import { needText } from '../../client/lane.ts'
 import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
@@ -32,7 +32,7 @@ import {
 } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { hasChanges } from '../../client/task-folder.ts'
-import { TicketsSeen } from '../../client/ticket-links.ts'
+import { TicketsSeen } from '../../client/tickets/links.ts'
 import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import {
   callsInView,
@@ -50,7 +50,7 @@ import {
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { midTurn, queueHolds, ranModel, SILENT, type UsageWindow } from '../../protocol.ts'
-import { type ChatActs } from '../acts-chat.ts'
+import { type ChatActs } from '../acts/chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
 import { type Composer } from '../hooks/use-composer.ts'
@@ -67,7 +67,7 @@ import { ASK_WORD, cut, type Seg, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import { Greeting, TaskLine, TurnTime } from '../talk.tsx'
-import { chatNear, LiveBlocks } from '../transcript-parts.tsx'
+import { chatNear, LiveBlocks } from '../transcript/parts.tsx'
 import {
   ArtifactsLab,
   LineItem,
@@ -80,7 +80,7 @@ import {
   type StepLive,
   StepsLive,
   TurnFoot,
-} from '../transcript.tsx'
+} from '../transcript/transcript.tsx'
 import { C, Click, TextLine } from '../views.tsx'
 import { Working } from '../working.tsx'
 import { asideLines, asideRows } from './aside.tsx'

@@ -1,5 +1,5 @@
-// A JSON-RPC line: one message, one '\n'. Node-free: conn.ts, mcp/mcp.ts, hostd and the app's bundle may import it.
-import { HostError, rpcError, type RpcResponse } from '../protocol/rpc.ts'
+// A JSON-RPC line: one message, one '\n'. Node-free: client/hosts/conn.ts, mcp/mcp.ts, hostd and the app's bundle may import it.
+import { HostError, rpcError, type RpcResponse } from '../protocol/rpc/rpc.ts'
 
 export const rpcLine = (m: unknown) => JSON.stringify(m) + '\n'
 

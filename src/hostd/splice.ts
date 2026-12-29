@@ -4,7 +4,7 @@ import type { Socket } from 'node:net'
 
 import { limits } from '../node/limits.ts'
 import { exitOf, pipeWrite } from '../node/proc.ts'
-import { HostError } from '../protocol/rpc.ts'
+import { HostError } from '../protocol/rpc/rpc.ts'
 
 export interface End {
   read: AsyncIterable<Uint8Array> // ends as the other side closes

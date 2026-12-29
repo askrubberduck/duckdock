@@ -6,7 +6,7 @@ import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../proto
 import { isTracker, stopsReady } from '../trackers/shared.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
 import { configName } from './models.ts'
-import { trackerLabel } from './ticket-links.ts'
+import { trackerLabel } from './tickets/links.ts'
 
 export function factText(f: FactoryFact): { label: string; text: string } {
   if (f.id === 'tracker' && isTracker(f.detail))

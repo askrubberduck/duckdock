@@ -2,10 +2,10 @@
 // Settings › a host's pages: Git, and the host's tabs: Overview, SSH (Connection).
 import { useEffect, useState } from 'react'
 
-import { archivedHost, ownOr } from '../../client/archive-rule.ts'
+import { archivedHost, ownOr } from '../../client/archive/rule.ts'
 import { newerOf, updateAll } from '../../client/installs.ts'
-import { groupList, kitSource } from '../../client/kit-look.ts'
-import { setHostGroup, useGroups, useHostGroups } from '../../client/kit-reads.ts'
+import { groupList, kitSource } from '../../client/kits/look.ts'
+import { setHostGroup, useGroups, useHostGroups } from '../../client/kits/reads.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../../client/look.ts'
 import { loginAuth } from '../../client/native.ts'
 import { notify } from '../../client/notices.ts'

@@ -1,10 +1,10 @@
-// A project's line ([factory.steps], protocol/factory-steps.ts lineOf) as hostd runs it: built-in steps set up by the
+// A project's line ([factory.steps], protocol/factory/steps.ts lineOf) as hostd runs it: built-in steps set up by the
 // project. Scripted agents, a fake gh.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { lineNotes } from '../../client/factory-cli.ts'
+import { lineNotes } from '../../client/factory/cli.ts'
 import { git } from '../../node/git.ts'
 import { waitOf, type FactoryItem, type FactoryLineView, type Session } from '../../protocol.ts'
 import { openDb } from '../db.ts'

@@ -66,7 +66,7 @@ function wsColumn(w: WorkWs): Column | undefined {
 }
 
 // prs: the lists domain's ("host/projectId"); tickets: its tickets (by origin); repos: Trackers.repos (by originKey, as
-// the lists domain's repos, as ticketOf and ticket-links.ts read it); usage:
+// the lists domain's repos, as ticketOf and tickets/links.ts read it); usage:
 // every host's usage.byBranch rows.
 export function workCards(
   hosts: HostState[],

@@ -32,7 +32,7 @@ export function ComposerSweep() {
 }
 
 // One composer: the attachments and quotes of draftFor's draft, whether it runs as a shell command, and its in-flight
-// send state (client/composer-domain.ts: each composer of one draft sees the same). Its text is the field's to read
+// send state (client/domains/composer.ts: each composer of one draft sees the same). Its text is the field's to read
 // (drafts.ts). attachTo: where dropped and pasted files go (undefined: nowhere). Called once per composer on screen.
 export function useComposer({
   client,

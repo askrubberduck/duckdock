@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { acpSettings, agentsOf } from '../../client/acp.ts'
+import { prefsOf } from '../../client/domains/prefs.ts'
 import { agentName } from '../../client/look.ts'
 import {
   agentGap,
@@ -25,7 +26,6 @@ import {
   type Slot,
 } from '../../client/models.ts'
 import { notify } from '../../client/notices.ts'
-import { prefsOf } from '../../client/prefs-domain.ts'
 import type { Links } from '../../client/prefs.ts'
 import {
   labOn,

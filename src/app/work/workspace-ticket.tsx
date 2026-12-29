@@ -2,8 +2,8 @@
 import { useState } from 'react'
 
 import { msg, wsLabel } from '../../client/store.ts'
-import { trackerLabel } from '../../client/ticket-links.ts'
-import { linkOf, matchTickets, resolveTicket, ticketChoices } from '../../client/workspace-ticket.ts'
+import { trackerLabel } from '../../client/tickets/links.ts'
+import { linkOf, matchTickets, resolveTicket, ticketChoices } from '../../client/tickets/workspace-ticket.ts'
 import { t } from '../../i18n/index.ts'
 import type { Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'

@@ -26,7 +26,7 @@ import {
   wakeWhen,
   works,
 } from '../../client/helpers.ts'
-import { flip } from '../../client/kit-look.ts'
+import { flip } from '../../client/kits/look.ts'
 import { notesView, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'
 import { loadModels } from '../../client/scope.ts'

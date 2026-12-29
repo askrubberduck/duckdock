@@ -2,7 +2,7 @@
 // dialogs and the host's card, with the current host they work on.
 import type { Dispatch, SetStateAction } from 'react'
 
-import type { ForemanRow } from '../../client/foremen.ts'
+import type { ForemanRow } from '../../client/factory/foremen.ts'
 import { currentHost } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { ProjectId } from '../../protocol.ts'

@@ -2,8 +2,8 @@
 // Move a worktree workspace, a task, a folder's chat or a whole project to another connected host.
 import { useEffect, useState } from 'react'
 
+import { moveRow, type Moving, movingName } from '../client/hosts/move-project.ts'
 import { lacks } from '../client/look.ts'
-import { moveRow, type Moving, movingName } from '../client/move-project.ts'
 import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { state, msg, tilde } from '../client/store.ts'

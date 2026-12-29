@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { factoryItem, type LineItem } from '../../client/lane-fixture.ts'
+import { factoryItem, type LineItem } from '../../client/factory/lane-fixture.ts'
 import {
   ACTS,
   type ActId,

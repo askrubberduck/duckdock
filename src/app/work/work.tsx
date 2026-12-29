@@ -10,7 +10,7 @@ import { forgeName } from '../../client/prs.ts'
 import { peekLists, peekPrs } from '../../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../../client/sidebar.ts'
 import { loadPrs, loadTickets, state, waits, wsLabel } from '../../client/store.ts'
-import { setTrackers } from '../../client/ticket-links.ts'
+import { setTrackers } from '../../client/tickets/links.ts'
 import type { HostState } from '../../client/types.ts'
 import {
   cardHost,

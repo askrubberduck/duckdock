@@ -73,6 +73,6 @@ paths:
   times each. Compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such
   as `scripts/test.sh`. It kills the runs of all other agents on the machine.
-- Tests make data with the shared fixtures (`factoryItem` in `src/client/lane-fixture.ts`). They use the harness helpers
+- Tests make data with the shared fixtures (`factoryItem` in `src/client/factory/lane-fixture.ts`). They use the harness helpers
   too (`client`, `readBlob`, `sha256`, `commit`, `waitStatus` in `src/hostd/hostd-harness.ts`). Do not write a
   local copy.

@@ -1,4 +1,3 @@
-import type { Automations } from '../../client/automation-reads.ts'
 import {
   autoGroups,
   autoLine,
@@ -22,7 +21,8 @@ import {
   taskHead,
   taskText,
   there,
-} from '../../client/automations.ts'
+} from '../../client/automations/automations.ts'
+import type { Automations } from '../../client/automations/reads.ts'
 import { asleep } from '../../client/helpers.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import type { Notes } from '../../client/notes.ts'

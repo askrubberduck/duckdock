@@ -168,7 +168,7 @@ export function archiveFinished(
   })
 }
 // The groups in their order (subchats, subagents, checkers), an empty one left out; each by state (asks, failed,
-// running, done), then newest first. hidden: the subagents the human hid one by one (hidden-domain.ts). count: the
+// running, done), then newest first. hidden: the subagents the human hid one by one (domains/hidden.ts). count: the
 // children by state, and waits: the subchat the chat waits on, the chip's text (look.ts childChip); done: what Archive
 // finished takes.
 export function childList(

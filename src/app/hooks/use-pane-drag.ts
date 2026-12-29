@@ -2,7 +2,7 @@
 // drop, and the drop (usePanes).
 import { useEffect, useState } from 'react'
 
-import type { WsLayout } from '../../client/layout-domain.ts'
+import type { WsLayout } from '../../client/domains/layout.ts'
 import { groupOf, move, moveAt, place, strands, type Side } from '../../client/layout.ts'
 import { reveal } from './panes-area.ts'
 

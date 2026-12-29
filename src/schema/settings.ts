@@ -374,7 +374,7 @@ const factoryWriteRule = z.strictObject(
 const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
   error: 'a list of { agent, model, effort, off }',
 })
-// A step's condition (protocol/factory-when.ts whenOf): every key holds, one of a list is enough. source: whose proposal:
+// A step's condition (protocol/factory/when.ts whenOf): every key holds, one of a list is enough. source: whose proposal:
 // a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the tracker's (tracker, intake), or human. parent: a ticket's key. priority: the tracker's word. paths: globs over the branch's changed
 // paths; lines: how many it changed. steps: the outcomes of the project's earlier steps; facts: what their commands wrote.
 // not: the keys in it do not all hold.
@@ -395,7 +395,7 @@ const plainWhen = table({
   facts: z.record(z.string(), z.union([range, words]), TABLE),
 })
 const when = plainWhen.extend({ not: plainWhen.optional() })
-// steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
+// steps: the project's line, by name (protocol/factory/steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with run. off: the line passes over it. minutes:
 // how long an item may stand there before it is the human's. row: the review's: the matrix
 // row of its reviewers.
@@ -878,7 +878,7 @@ export const projectSettings = table({
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
 })
 export type ProjectSettings = z.infer<typeof projectSettings>
-// The hosts' archive (src/archive.ts, client/archive-run.ts): off by default. to: where it lies, this client's disk
+// The hosts' archive (src/archive.ts, client/archive/run.ts): off by default. to: where it lies, this client's disk
 // ("mac", under dir) or the hub. every: minutes between runs (15). clean: off by default (the human, 2026-11-22). hosts: by alias, a host's own on and its extra paths
 // (absolute, or ~/ for the host's home); a host not listed is archived while on.
 export const archivePath = rule<string>(
@@ -893,7 +893,7 @@ const archiveSettings = table({
   every: minutes,
   // days: a host's agent session files the archive holds whole are deleted from the host past this age; absent: never
   clean: days,
-  // a host's clean over the one above (off: never there; archive-rule.ts archiveClean)
+  // a host's clean over the one above (off: never there; client/archive/rule.ts archiveClean)
   hosts: z.record(
     z.string(),
     table({

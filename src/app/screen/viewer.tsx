@@ -5,8 +5,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { readFile } from '../../client/artifacts.ts'
+import type { LineRange, LineThread } from '../../client/factory/line-threads.ts'
 import { FRAME_PATH } from '../../client/html-page.ts'
-import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import type { Client } from '../../client/types.ts'
 import { byteType, type FileContent, isHtml, isMd, type WorkspaceId } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'

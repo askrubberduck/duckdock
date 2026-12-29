@@ -1,4 +1,4 @@
-// A hub's move and its cleanup on real hostds (client/hub.ts moveHub, kit-sync.ts, hostd/kits/library.ts): the vault is
+// A hub's move and its cleanup on real hostds (client/hub.ts moveHub, client/kits/sync.ts, hostd/kits/library.ts): the vault is
 // whole in at least one place at each step, and in one alone at the end.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import {
@@ -15,8 +15,8 @@ import {
 import { join } from 'node:path'
 
 import { moveHub } from '../../client/hub.ts'
-import { freshAsk, kitSource } from '../../client/kit-look.ts'
-import { kitSyncClient, moveLibrary, type Stuck, stuckLibrary, unfreeze, wipeOld } from '../../client/kit-sync.ts'
+import { freshAsk, kitSource } from '../../client/kits/look.ts'
+import { kitSyncClient, moveLibrary, type Stuck, stuckLibrary, unfreeze, wipeOld } from '../../client/kits/sync.ts'
 import type { ClientUpdate, HostState } from '../../client/types.ts'
 import { HostError, type Method, type Params, type Result } from '../../protocol.ts'
 import { setEnv } from '../../test-hostd.ts'

@@ -1,6 +1,6 @@
 // `duckdock pool explain "<command>"`: where the pool would run a command from this folder now, and why.
 import { setLang, t } from '../i18n/index.ts'
-import { termText } from './board.ts'
+import { termText } from './board/board.ts'
 import { poolSize, poolWhy } from './box.ts'
 import { tuiLang } from './prefs.ts'
 import { msg } from './types.ts'
@@ -10,7 +10,7 @@ export async function main(argv: string[]) {
   const [act, ...rest] = argv,
     command = rest.join(' ').trim()
   if (act !== 'explain' || !command) (console.error(t('pool.cli.usage')), process.exit(2))
-  const c = (await import('./conn.ts')).createClient(['local'])
+  const c = (await import('./hosts/conn.ts')).createClient(['local'])
   const until = Date.now() + 15_000
   while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(50)
   if (!c.hosts()[0]?.connected) (console.error(t('pool.cli.down')), process.exit(1))

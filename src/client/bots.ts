@@ -2,7 +2,7 @@
 // one is per messenger (botSetup).
 import { type MsgKey, t } from '../i18n/index.ts'
 import { type Bot, BOTS, type BotKind } from '../protocol.ts'
-import { atText } from './automation-when.ts'
+import { atText } from './automations/when.ts'
 
 const MANIFEST = {
   display_information: { name: 'duckdock' },

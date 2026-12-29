@@ -1,14 +1,13 @@
 /** @jsxImportSource react */
-// The ticket lane in a chat (DD-41, client/ticket-lane.ts): the pin under the chat bar, the task card heading the feed, this
+// The ticket lane in a chat (DD-41, client/tickets/lane.ts): the pin under the chat bar, the task card heading the feed, this
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
 // factory.list of the chat's project is read while the chat shows a ticket (client/use-chat-lane.ts), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
-import { doAct } from '../../client/factory-act.ts'
-import { readFactory } from '../../client/factory-reads.ts'
-import { adviceLine, foremanOf } from '../../client/foreman.ts'
-import type { ChatRef, KindLine } from '../../client/kind-line.ts'
+import { doAct } from '../../client/factory/act.ts'
+import { adviceLine, foremanOf } from '../../client/factory/foreman.ts'
+import type { ChatRef, KindLine } from '../../client/factory/kind-line.ts'
 import {
   classTip,
   type Shown,
@@ -25,7 +24,8 @@ import {
   roundLine,
   whyLine,
   outcomeText,
-} from '../../client/lane.ts'
+} from '../../client/factory/lane.ts'
+import { readFactory } from '../../client/factory/reads.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import {
@@ -37,7 +37,7 @@ import {
   type Task,
   taskScore,
   taskText,
-} from '../../client/ticket-lane.ts'
+} from '../../client/tickets/lane.ts'
 import { rowKey, TASK_KEY } from '../../client/transcript.ts'
 import { useChatLane } from '../../client/use-chat-lane.ts'
 import { t } from '../../i18n/index.ts'
@@ -117,7 +117,7 @@ const focusAnswer = () => {
   el?.focus()
 }
 
-// A line chat's kind line (client/kind-line.ts) in its pin's place, with the pin's needs-you; a human chat's checkers
+// A line chat's kind line (client/factory/kind-line.ts) in its pin's place, with the pin's needs-you; a human chat's checkers
 // above its pin. open: a named chat's link (a gone one plain text); mine, ticket: as LanePin's.
 export function KindPin({
   line,
@@ -376,7 +376,7 @@ export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
     )}
   </>
 )
-// One line; only a failed check or a park opens by itself (ticket-lane.ts opens), a review a click away.
+// One line; only a failed check or a park opens by itself (client/tickets/lane.ts opens), a review a click away.
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c))
   const [cls, ic, what] = head(c)

@@ -8,9 +8,9 @@ import { termControl, typed } from '../lib/term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../lib/tmux.ts'
 import { exitOf, pipeWrite, userScope } from '../node/proc.ts'
 import type { Result } from '../protocol.ts'
-import { terminalArgv } from './conn.ts'
-import { remoteBin } from './hosts.ts'
-import { routeOf } from './route.ts'
+import { terminalArgv } from './hosts/conn.ts'
+import { remoteBin } from './hosts/hosts.ts'
+import { routeOf } from './hosts/route.ts'
 import type { Terminal, TerminalOpts } from './types.ts'
 
 // tmux's control mode, whatever carries it.
@@ -51,7 +51,7 @@ function sshWire(host: string, argv: string[], env: Record<string, string | unde
 }
 
 // A host that only its hostd answers for (behind a hub): a connection of its own, term.attach on it, then tmux. bridge:
-// the argv of a hostd connection (route.ts). terms: the host's list, on the client's own connection.
+// the argv of a hostd connection (hosts/route.ts). terms: the host's list, on the client's own connection.
 export function hostdWire(
   bridge: string[],
   argv: string[],

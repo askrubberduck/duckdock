@@ -104,7 +104,7 @@ export function mockClient(long = false) {
       view: async (k: string) => f(await tk.view(k)),
     },
     call: (async (...a: Parameters<typeof mock.call>) => f(await mock.call(...a))) as typeof mock.call,
-    on: mock.on, // the mock's pushes: the factory lists follow them (factory-reads.ts)
+    on: mock.on, // the mock's pushes: the factory lists follow them (client/factory/reads.ts)
   }
 }
 

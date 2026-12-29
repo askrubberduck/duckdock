@@ -12,7 +12,7 @@ import {
   type TodoItem,
   waiting,
 } from '../protocol.ts'
-import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
+import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board/board.ts'
 import { agentName } from './look.ts'
 import {
   bgEnd,

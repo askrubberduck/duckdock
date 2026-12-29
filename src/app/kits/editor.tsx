@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The one kit editor: Settings › Kits' Edit and New kit (kits/new.tsx KitEdit). Under the caller's name rows: the description and agents, then Tools, Skills and plugins, and
-// Contents. The draft, its rules and its save are src/client/kit-edit.ts; this renders them. KitSide is its preview.
+// Contents. The draft, its rules and its save are src/client/kits/edit.ts; this renders them. KitSide is its preview.
 import { type ReactNode, useEffect, useId, useState } from 'react'
 
 import { AGENT_TRAITS, DUCK_MARKET, KIT_AGENTS } from '../../agents.ts'
@@ -28,7 +28,7 @@ import {
   toggleHostSkill,
   toggleMarketSkill,
   togglePlugin,
-} from '../../client/kit-edit.ts'
+} from '../../client/kits/edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

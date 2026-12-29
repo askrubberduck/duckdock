@@ -2,8 +2,8 @@
 // The foreman's advice on what an item waits for: what it advises and why; a park's one main button, the other acts in a menu.
 import { useRef, useState, type ReactNode } from 'react'
 
-import { doesOf, type Foreman } from '../../client/foreman.ts'
-import { resolveLabel, type PlainAct } from '../../client/lane.ts'
+import { doesOf, type Foreman } from '../../client/factory/foreman.ts'
+import { resolveLabel, type PlainAct } from '../../client/factory/lane.ts'
 import { dropAnswer, keptAnswer, useKeepAnswer } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, needOf, waitOf } from '../../protocol.ts'

@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { item, stand } from '../client/lane-fixture.ts'
+import { item, stand } from '../client/factory/lane-fixture.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../lib/tmux.ts'

@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { traitsOf } from '../../agents.ts'
-import { wsFeedOff } from '../../client/board.ts'
+import { wsFeedOff } from '../../client/board/board.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'

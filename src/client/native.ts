@@ -24,7 +24,7 @@ import { agentName } from './look.ts'
 import type { Client } from './types.ts'
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
-// A remote login's browser runs here but goes through the host (hostlogin.ts); device: a device code instead
+// A remote login's browser runs here but goes through the host (hosts/login.ts); device: a device code instead
 // (remote hosts offer it), its page opens wherever the user likes.
 // A forge's CLI takes its own (FORGE_CLI); gh asks itself whether git should use the login, and the answer stands.
 const LOGIN_ARGS: Record<AgentKind, string[]> = {

@@ -3,8 +3,8 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode } from 'react'
 
-import { doAct, askForeman } from '../../client/factory-act.ts'
-import { foremanOf } from '../../client/foreman.ts'
+import { doAct, askForeman } from '../../client/factory/act.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
 import {
   chainOf,
   needText,
@@ -17,7 +17,7 @@ import {
   type Shown,
   titleOf,
   outcomeText,
-} from '../../client/lane.ts'
+} from '../../client/factory/lane.ts'
 import { offerText } from '../../client/offer.ts'
 import { t } from '../../i18n/index.ts'
 import {

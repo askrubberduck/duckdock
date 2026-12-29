@@ -3,7 +3,7 @@
 import { wilson } from '../../lib/stats.ts'
 import { FACTORY_ROUTE, rankRoute, placeOf, isEnd, hasPr } from '../../protocol.ts'
 import type { FactoryDecision, Place } from '../../protocol.ts'
-import type { LineItem } from '../lane-fixture.ts'
+import type { LineItem } from '../factory/lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
 
 export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryDecision[]) =>

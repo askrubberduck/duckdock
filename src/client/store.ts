@@ -31,6 +31,7 @@ import {
 import { type Ticket, type TicketList } from '../trackers/shared.ts'
 import { unread } from './attention.ts'
 import { tabbed, workProjects } from './children.ts'
+import { bindHosts } from './domains/host.ts'
 import {
   append,
   attachEvents,
@@ -43,19 +44,18 @@ import {
   viewed,
   type Target,
 } from './events.ts'
-import { bindHosts } from './host-domain.ts'
 import { shortModel, agentName } from './look.ts'
 import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { needSettings, peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
-import { ticketIdIn } from './ticket-links.ts'
+import { ticketIdIn } from './tickets/links.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
 export { key, msg, wsLabel, type Key }
 export { allEvents, hasOlder, loadOlder, pinned, reach, release, turnSince } from './events.ts'
 
 export const state = {
-  // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
+  // The hosts as the hosts domain keeps them (domains/host.ts), in the client's order: frozen snapshots that a change
   // replaces, never changes. A test's assignment puts its hosts there as a client's update would.
   get hosts(): HostState[] {
     return shownHosts()
@@ -705,7 +705,7 @@ export function openApprovals(
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
-// Only the latest read of a listing lands (lists-domain.ts).
+// Only the latest read of a listing lands (domains/lists.ts).
 let listN = 0
 export async function loadPrs(client: Pick<Client, 'call'>, host: string, project: ProjectId, refresh = false) {
   const k = key(host, project),
@@ -972,7 +972,7 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(lost)
     if (u.type === 'usage')
       return void scope.emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() }).catch(lost)
-    // A workspace's lasts while it is listed; conn.ts's failure (no workspace) while its host is down.
+    // A workspace's lasts while it is listed; hosts/conn.ts's failure (no workspace) while its host is down.
     if (u.type === 'notice')
       return void (u.host
         ? notify(u.text, undefined, {

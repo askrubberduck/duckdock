@@ -1,4 +1,4 @@
-// The streams of synced folders between two hostds (protocol/rpc-folders.ts): the center's sync engine gets the stdin
+// The streams of synced folders between two hostds (protocol/rpc/folders.ts): the center's sync engine gets the stdin
 // and stdout of one program on another machine. This module knows machines, streams and who dials whom. What a folder
 // is, which program serves it and which machines take part are its caller's.
 import { randomBytes, timingSafeEqual } from 'node:crypto'

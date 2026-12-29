@@ -3,7 +3,7 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { type Moving, movingOf } from '../../client/move-project.ts'
+import { type Moving, movingOf } from '../../client/hosts/move-project.ts'
 import { run } from '../../client/notices.ts'
 import { forgeName } from '../../client/prs.ts'
 import {

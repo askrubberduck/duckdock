@@ -89,7 +89,7 @@ export async function appHarness(
     import('./prefs-feed.ts'),
     import('./activity.ts'),
     import('../client/prefs.ts'),
-    import('../client/hosts.ts'),
+    import('../client/hosts/hosts.ts'),
   ])
   // A static import of a module that reads them, loaded before this file set the env, would read the human's config.
   for (const [name, path] of [

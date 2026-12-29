@@ -10,7 +10,7 @@ import type {
 } from '../schema/params/automation.ts'
 import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
 import type { GroupId, MachineId } from '../schema/settings.ts'
-import { HostError } from './rpc.ts'
+import { HostError } from './rpc/rpc.ts'
 
 export type {
   Automation,

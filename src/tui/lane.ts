@@ -1,4 +1,4 @@
-import { advisedFirst, foremanOf } from '../client/foreman.ts'
+import { advisedFirst, foremanOf } from '../client/factory/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -25,11 +25,11 @@ import {
   roundLine,
   stationWord,
   outcomeText,
-} from '../client/lane.ts'
+} from '../client/factory/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
-import { hasPr } from '../client/ticket-lane.ts'
-import { trackerLabel } from '../client/ticket-links.ts'
+import { hasPr } from '../client/tickets/lane.ts'
+import { trackerLabel } from '../client/tickets/links.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (app/work/work.tsx Item) as coloured lines. Header,

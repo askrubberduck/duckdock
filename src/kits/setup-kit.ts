@@ -258,7 +258,7 @@ export function setupPlan(picks: readonly SetupId[]) {
   for (const i of items) for (const d of setupItem(i).deps ?? []) if (!picked.has(d)) (why[d] ??= []).push(i)
   return { items, why }
 }
-// The system packages that host-prep.sh installs with the terminal's sudo (its pkg step): those of one name on each
+// The system packages that client/hosts/prep.sh installs with the terminal's sudo (its pkg step): those of one name on each
 // manager. git always, sudo when a part needs it.
 export const isPrepPkg = (i: SetupId) => setupItem(i).by === 'pkg' && !setupItem(i).pm
 export function prepPkgs(sel: { items: readonly SetupId[]; sudo?: boolean }) {

@@ -21,7 +21,7 @@ import { PrepHost } from './prep-host.tsx'
 export const sshReason = (e: string) =>
   (e.startsWith('ssh ') && e.includes(': ') ? e.slice(e.indexOf(': ') + 2) : e).replace(/^ssh: /, '')
 
-// Resolves once the host is connected: an add returns before its first connect (conn.ts addHost).
+// Resolves once the host is connected: an add returns before its first connect (client/hosts/conn.ts addHost).
 const UP_MS = 120_000
 const whenUp = (client: WsClient, name: string) =>
   new Promise<void>((res, rej) => {

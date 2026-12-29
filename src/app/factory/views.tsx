@@ -2,7 +2,7 @@
 // The parts that the foreman's cards share: an answer's button, the talk, and what the human's bots think of the case.
 import type { ReactNode } from 'react'
 
-import type { Foreman, Views } from '../../client/foreman.ts'
+import type { Foreman, Views } from '../../client/factory/foreman.ts'
 import { t } from '../../i18n/index.ts'
 
 // best: the foreman's own pick. more: between its label and what it does.

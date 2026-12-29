@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { type FactoryReview } from '../protocol.ts'
+import { item, log } from './factory/lane-fixture.ts'
 import { inspectOf, type InspectData } from './inspect.ts'
-import { item, log } from './lane-fixture.ts'
 
 const now = Date.UTC(2026, 10, 3, 14, 0)
 const data = (o: Partial<InspectData> = {}): InspectData => ({ items: [], log: [], now, ...o })

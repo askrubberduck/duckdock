@@ -10,10 +10,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
-import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
+import { buildFor, payload, ssh, TARGETS, upload } from '../client/hosts/deploy.ts'
+import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts/hosts.ts'
+import { direct, marked, viaHub } from '../client/hosts/route.ts'
 import { DOCK, PREFS, readPrefs, readRemote, TRACKERS, type WayId, writePrefs } from '../client/prefs.ts'
-import { direct, marked, viaHub } from '../client/route.ts'
 import type { HostState } from '../client/types.ts'
 import { withLock } from '../node/flock.ts'
 import { runFile } from '../node/proc.ts'

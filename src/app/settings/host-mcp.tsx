@@ -15,8 +15,8 @@ import {
   relayRows,
   type RelayRow,
 } from '../../client/env-list.ts'
-import { groupList, kitSource } from '../../client/kit-look.ts'
-import { useGroups } from '../../client/kit-reads.ts'
+import { groupList, kitSource } from '../../client/kits/look.ts'
+import { useGroups } from '../../client/kits/reads.ts'
 import { readGroups, useViewReads } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'

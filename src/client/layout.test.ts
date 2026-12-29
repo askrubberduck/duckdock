@@ -1,7 +1,7 @@
 // The main area's split tree (layout.ts): one table over its operations, each case the bug it catches.
 import { expect, test } from 'bun:test'
 
-import { focusIn, lastChatOf, sideIn, type WsLayout } from './layout-domain.ts'
+import { focusIn, lastChatOf, sideIn, type WsLayout } from './domains/layout.ts'
 import {
   close,
   columnOf,

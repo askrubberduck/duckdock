@@ -3,7 +3,7 @@
 import type { ServerWebSocket } from 'bun'
 
 import { findBrowsers } from '../client/browser.ts'
-import { createClient } from '../client/conn.ts'
+import { createClient } from '../client/hosts/conn.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { copyChat, moveChat, moveWorkspace } from '../client/move.ts'
