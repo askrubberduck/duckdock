@@ -152,10 +152,10 @@ test("a key in two trackers links to the one of the text's own repo; a repo with
   expect(ticketRef('ENG-1', of('swan'))).toEqual({ key: 'ENG-1', id: 'ENG-1' })
   // beside a linked ticket: its tracker, though the repo maps another
   expect(ticketRef('ENG-1', of('duck'), { key: 'ENG-7', tracker: 'jira-c1' })?.ticket?.title).toBe('goose')
-  // goose's factory item is on the card of goose's tracker alone
   const project = asProjectId('p'),
     lists = [{ h: 'a', r: { items: [factoryItem(project, 'ENG-1', 'queued', 0)], log: [] } }]
   state.hosts = [{ name: 'a', projects: [{ id: project, approvedOrigin: of('goose') }] }] as never
-  const on = (tracker: 'jira' | 'jira-c1') => itemOf(lists, { key: 'ENG-1', tracker })?.h
-  expect([on('jira'), on('jira-c1')]).toEqual([undefined, 'a'])
+  const projects = [{ on: [{ h: { name: 'a' }, p: { id: project } }] }] as never
+  const on = (tracker: 'jira' | 'jira-c1') => itemOf(lists, { key: 'ENG-1', tracker, projects })?.h
+  expect([on('jira'), on('jira-c1')]).toEqual([undefined, 'a']) // though a goose workspace links jira's
 })

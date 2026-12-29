@@ -627,14 +627,11 @@ export const itemOf = (
   const id = ticketId(c),
     mine = (h: string, i: FactoryItem) =>
       !!c.projects?.some((g) => g.on.some((x) => x.h.name === h && x.p.id === i.project))
-  // an id that is the key alone: nothing says whose it is; for an issue that is no match
-  const its = (x: string) => x === id || (!c.repo && (x === c.key || id === c.key))
+  // an id that is the key alone: nothing says whose it is; for an issue only the card's own project does
+  const its = (h: string, i: FactoryItem, x = ticketIdOf(h, i.project, c.key)) =>
+    x === id || (c.repo ? x === c.key && mine(h, i) : x === c.key || id === c.key)
   return lists
-    .flatMap(({ h, r }) =>
-      r.items
-        .filter((i) => i.key === c.key && (mine(h, i) || its(ticketIdOf(h, i.project, c.key))))
-        .map((i) => ({ h, i, log: r.log })),
-    )
+    .flatMap(({ h, r }) => r.items.filter((i) => i.key === c.key && its(h, i)).map((i) => ({ h, i, log: r.log })))
     .sort((a, b) => Number(mine(b.h, b.i)) - Number(mine(a.h, a.i)) || b.i.updatedAt - a.i.updatedAt)[0]
 }
 
