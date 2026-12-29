@@ -99,32 +99,37 @@ If the network of this machine blocks outgoing UDP, this way does not work. Use 
 
 You can run the service in your own Cloudflare account. Then the limits are yours, and duckdock's service sees nothing.
 
-1. In the Cloudflare dashboard, open Realtime › TURN and create a TURN key.
-2. Create an API token with the right **Account Analytics: Read**. The service reads the traffic volume with it.
-3. In a clone of this repository, run these commands. Each `secret put` asks for a value:
+1. In the Cloudflare dashboard, open Realtime › TURN and create a key.
+2. Create an API token with the right **Account Analytics: Read**. The relay reads the traffic volume with it.
+3. In a clone of this repository, write the values to `relay/.env`:
+
+   ```bash
+   ACCOUNT_ID=        # your Cloudflare account's id
+   TURN_KEY_ID=
+   TURN_KEY_TOKEN=
+   ANALYTICS_TOKEN=   # the token from step 2
+   ```
+
+4. Publish the relay, then delete the file. Cloudflare keeps the values:
 
    ```bash
    bun install
    cd relay
    bun install
-   bunx wrangler deploy
-   bunx wrangler secret put ACCOUNT_ID        # your Cloudflare account's id
-   bunx wrangler secret put TURN_KEY_ID
-   bunx wrangler secret put TURN_KEY_TOKEN
-   bunx wrangler secret put ANALYTICS_TOKEN   # the token from step 2
+   bunx wrangler deploy --secrets-file .env
+   rm .env
    ```
 
-   To give the relay a name of your own, publish it with `bunx wrangler deploy --domain relay.example.com`. The domain
-   must be in the same Cloudflare account. Cloudflare makes the DNS record and the certificate. Use the same command
-   for each later update.
+   For a name of your own, add `--domain relay.example.com`. The domain must be in the same Cloudflare account.
+   Cloudflare makes the DNS record and the certificate.
 
-4. Put the address that `deploy` prints into **Own relay** in Settings › Remote access, under Connection.
-5. Connect each paired device one time over LAN or VPN, so that it learns the address. A new device gets it from the QR
+5. Put the relay's address into **Own relay** in Settings › Remote access, under Connection.
+6. Connect each paired device one time over LAN or VPN, so that it learns the address. A new device gets it from the QR
    code.
 
-The limits are `DAY_GB` and `MONTH_GB` in `relay/wrangler.jsonc`. `0` turns a limit off. With both off, the service needs
-no `ANALYTICS_TOKEN`. **Cloudflare bills you for the traffic past its free volume.** To stop the relay at once, run
-`bunx wrangler secret put OFF` with any value.
+To update the relay, run `deploy` again without `--secrets-file`, with the same `--domain`. The limits are `DAY_GB` and
+`MONTH_GB` in `relay/wrangler.jsonc`. **Cloudflare bills you for the traffic past its free volume.** To stop the relay,
+delete its TURN key in the dashboard.
 
 ## What a paired device may do
 

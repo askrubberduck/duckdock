@@ -14,6 +14,6 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Meter"] }],
   "ratelimits": [{ "name": "CALLS", "namespace_id": "7787", "simple": { "limit": 60, "period": 60 } }],
-  // DAY_GB: a machine's, MONTH_GB: all machines'; 0: no limit, and ANALYTICS_TOKEN is not needed
-  "vars": { "DAY_GB": "5", "MONTH_GB": "900", "COUNT_S": "300" },
+  // DAY_GB: a machine's, MONTH_GB: all machines'
+  "vars": { "DAY_GB": "5", "MONTH_GB": "900" },
 }

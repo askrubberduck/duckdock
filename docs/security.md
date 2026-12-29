@@ -507,6 +507,7 @@ An agent's output is untrusted.
 - Three workflows have one more token. The Homebrew workflow writes the tap. The page workflow publishes
   `app.duckdock.dev`, whose code holds the tokens of paired devices. The relay workflow publishes the relay service, by
   hand only. The jobs with the last two tokens run no code of the repository, only the CLI of the hosting service.
+  The relay's own secrets pass through its job to the service.
 
 **Known limits:**
 

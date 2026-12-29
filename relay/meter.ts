@@ -17,14 +17,11 @@ const nextMonth = (now: number) => {
 
 // day: each room's bytes that day, the largest first.
 export type Count = { at: number; month: number; day: Record<string, number> }
-export type Limits = { off: boolean; dayGb: number; monthGb: number } // 0: no such limit
+export type Limits = { dayGb: number; monthGb: number }
 export function limitOf(c: Count | undefined, l: Limits, room: string, now = Date.now()): RelayLimit | undefined {
-  if (l.off) return { of: 'off' }
-  if (!l.dayGb && !l.monthGb) return
   if (!c || now - c.at > BLIND_MS) return { of: 'off' }
-  if (l.monthGb && monthOf(c.at) === monthOf(now) && c.month >= l.monthGb * GB)
-    return { of: 'month', until: nextMonth(now) }
-  if (l.dayGb && dayOf(c.at) === dayOf(now) && (c.day[room] ?? 0) >= l.dayGb * GB)
+  if (monthOf(c.at) === monthOf(now) && c.month >= l.monthGb * GB) return { of: 'month', until: nextMonth(now) }
+  if (dayOf(c.at) === dayOf(now) && (c.day[room] ?? 0) >= l.dayGb * GB)
     return { of: 'day', gb: l.dayGb, until: nextDay(now) }
 }
 
