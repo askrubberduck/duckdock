@@ -5,6 +5,7 @@ import * as oneshot from '../adapters/claude-oneshot.ts'
 import { fake } from '../adapters/fake.ts'
 import { asAutomationId, asHelperId } from '../ids.ts'
 import {
+  type AdapterFactory,
   type Automation,
   type NoteDraft,
   type NoteOwner,
@@ -22,6 +23,12 @@ import { createNotes } from './notes.ts'
 
 afterEach(cleanup)
 const DAY = 86_400_000
+async function runNow(c: Awaited<ReturnType<typeof client>>, id: string) {
+  const runs = async () => (await c.call<Result<'automation.runs'>>('automation.runs', { id })).runs
+  const n = (await runs()).length
+  await c.call('automation.run', { id })
+  return until(async () => ((xs) => (xs.length > n && xs[0]!.endedAt && xs[0]) || null)(await runs()), 10_000)
+}
 
 test('a memory loses nothing in silence: a full one refuses, an edit and a forgotten note come back for 30 days', async () => {
   const s = await start(await temp()),
@@ -156,15 +163,7 @@ test("an automation's next chat starts with what the last one saved, and finds t
     b = of('two'),
     plain = of('three', { memory: undefined })
   await c.call('automation.sync', { automations: [a, b, plain] })
-  const run = async (x: Automation) => {
-    const n = starts.length
-    await c.call('automation.run', { id: x.id })
-    await until(async () => {
-      const { runs } = await c.call<Result<'automation.runs'>>('automation.runs', { id: x.id })
-      return (starts.length > n && runs.every((r) => r.endedAt)) || null
-    }, 10_000)
-    return starts.at(-1)!
-  }
+  const run = async (x: Automation) => (await runNow(c, x.id), starts.at(-1)!)
   const order = { kind: 'order', text: 'Report in two lines' }
   await c.call('notes.put', { owner: { kind: 'automation', id: a.id }, note: order })
   const first = await run(a)
@@ -195,15 +194,8 @@ test("an automation's next chat starts with what the last one saved, and finds t
 // Else a helper's chat lacks its instruction or has another's memory, an automation works in its name with other rights,
 // or it goes on past the human's limit or in a project that they did not give it.
 test('work in a helper’s name has its instruction, memory and rights, till its dollars of the day are spent', async () => {
-  const starts: { token: string; permission: string; instructions: string }[] = []
-  const s = await start(await temp(), (o) => {
-      starts.push({
-        token: o.mcp!.env.DUCKDOCK_MCP_TOKEN!,
-        permission: o.permission,
-        instructions: o.instructions ?? '',
-      })
-      return fake(o)
-    }),
+  const starts: Parameters<AdapterFactory>[0][] = []
+  const s = await start(await temp(), (o) => (starts.push(o), fake(o))),
     c = await client(s.path),
     dir = await repo()
   await c.call('settings.labs', { board: true, artifacts: true, automations: true })
@@ -226,7 +218,11 @@ test('work in a helper’s name has its instruction, memory and rights, till its
   await waitStatus(c, x.id, 'idle')
   expect(x).toMatchObject({ helper: editor.id, permission: 'bypass' })
   expect(starts[0]!.instructions).toMatch(/Write the pelican notes\.[^]*Two languages/)
-  await c.call('notes.agent_save', { token: starts[0]!.token, kind: 'fact', text: 'The dump is at noon' })
+  await c.call('notes.agent_save', {
+    token: starts[0]!.mcp!.env.DUCKDOCK_MCP_TOKEN,
+    kind: 'fact',
+    text: 'The dump is at noon',
+  })
   await expect(chat(other.id)).rejects.toMatchObject({ kind: 'absent' })
 
   const { id: machine } = await c.call<Result<'library.state'>>('library.state')
@@ -237,14 +233,7 @@ test('work in a helper’s name has its instruction, memory and rights, till its
     action: { kind: 'chat', agent: 'claude', permission: 'ask', prompt: 'look', helper: asHelperId(editor.id) },
   }
   await c.call('automation.sync', { automations: [a] })
-  const run = async () => {
-    const { runs: before } = await c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })
-    await c.call('automation.run', { id: a.id })
-    return until(async () => {
-      const { runs } = await c.call<Result<'automation.runs'>>('automation.runs', { id: a.id })
-      return (runs.length > before.length && runs[0]!.endedAt && runs[0]) || null
-    }, 10_000)
-  }
+  const run = () => runNow(c, a.id)
   expect((await run()).state).toBe('ok')
   expect(starts.at(-1)!.permission).toBe('bypass')
   expect(starts.at(-1)!.instructions).toContain('The dump is at noon')
@@ -293,11 +282,7 @@ test('the look back at a quiet talk keeps what its quote shows, once, and not wh
       action: { kind: 'chat', agent: 'claude', permission: 'bypass', prompt: 'the daily run' },
     }
     await c.call('automation.sync', { automations: [a] })
-    await c.call('automation.run', { id })
-    const session = await until(async () => {
-      const { runs } = await c.call<Result<'automation.runs'>>('automation.runs', { id })
-      return (runs[0]?.endedAt && runs[0].session) || null
-    }, 10_000)
+    const { session } = await runNow(c, id)
     const live = async () => (await c.call<Result<'notes.list'>>('notes.list', { owner })).notes.filter((x) => !x.gone)
     const text = 'never deploy on a Friday, the team is away'
     await c.call('session.send', { session, text })

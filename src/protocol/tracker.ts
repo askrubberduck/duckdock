@@ -55,7 +55,8 @@ export const createdKeys = (text: string) =>
 // tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
 // them, in hostd, and mode ask holds each message for the human's Deliver. mcp_relay_list reads the relay's servers, env
 // names only. automation_draft leaves a draft that nothing runs till the human turns it on. memory_save, memory_forget and chat_find
-// reach the notes and the chats of the chat's own automation alone, which the human gave a memory. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put,
+// reach the notes and the chats of the chat's own automation alone, which the human gave a memory. The bot_* tools are
+// a bot's own hands: hostd holds them to its projects, its dollars and the feed's limits. factory_enqueue, review_request and kit_save are not: the chat's user approves each. mcp_relay_put,
 // device_open and device_act are not either: hostd asks the human itself (MCP_HOSTD_ASKS).
 export const MCP_READ_TOOLS = [
   'ticket_get',
@@ -79,6 +80,8 @@ export const MCP_READ_TOOLS = [
   'memory_forget',
   'chat_find',
   'bot_change',
+  'bot_look',
+  'bot_say',
   'bot_task',
   'artifact_threads',
   'artifact_reply',

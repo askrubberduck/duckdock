@@ -7,19 +7,25 @@ export type { HelperId } from '../params-base-schema.ts'
 export type { Helper, Wake } from '../params-helper-schema.ts'
 
 // Beside a bot's own row. talk: its one conversation with the human, a chat in a folder of its own; none till the first
-// word. draft: the human has not started it yet, so it does nothing but talk. quiet: it writes nothing to the messenger
-// by itself. ask: the change that its agent asks for, which the human alone makes (helper.decide).
+// word. off: the human paused it, so it starts nothing by itself. quiet: it writes nothing to the messenger by itself.
+// every: the minutes between its own looks at what goes on. next: when it looks next; absent: it looks at nothing. ask:
+// the change that its agent asks for, which the human alone makes (helper.decide).
 export type HelperState = {
   talk?: SessionId
-  draft?: true
+  off?: true
   quiet?: true
+  every: number
+  next?: number
   ask?: HelperAsk
   wakes: Wake[]
 }
-export type HelperAsk = { at: number; helper: Helper; wakes: Wake[] }
+export type HelperAsk = { at: number; helper: Helper }
+export const LOOK_MINUTES = { least: 15, usual: 60, most: 1440 }
+// The dollars a day of a new bot. Also the most that one without a limit may have spent when it starts by itself.
+export const OWN_USD = 5
 
 // A helper that a kit on this host offers (its bots/<file>.md). It works nowhere till the human enables it: a helper
-// with from is then made. sha: of the prompt; it differs from from's once the kit changed it. title: the kit's.
+// with from is then made, and begins by itself. sha: of the prompt; it differs from from's once the kit changed it. title: the kit's.
 export interface KitHelper {
   kit: string
   title?: string
@@ -48,7 +54,11 @@ export const keepPick = (asked: Helper, was: Helper | null | undefined, now: Hel
 // The kinds of question that a bot advises the foreman on: hostd takes them of a Claude bot alone.
 export const kindsFor = ({ agent, kinds }: Pick<Helper, 'agent' | 'kinds'>) =>
   agent === 'claude' && kinds?.length ? { kinds } : {}
-export const DRAFT = '-' // a draft's instruction before its agent wrote one: a row has some
+// The instruction of a bot that has no job yet: a row has some. Its agent writes the first one by the human's words.
+export const NO_JOB = '-'
+export const hasJob = (x: Pick<Helper, 'prompt'>) => x.prompt !== NO_JOB
+// How the message of its own look begins (hostd/bot-look.ts).
+export const LOOKED = 'You looked around by yourself.'
 // A bot's answer to news that needs no words: the clients and the messengers show nothing.
 export const SILENT = 'NOTHING_TO_SAY'
 export const isSilent = (text: string) => text.trim() === SILENT

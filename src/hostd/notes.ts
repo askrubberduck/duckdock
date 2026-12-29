@@ -5,6 +5,7 @@ import type { Database } from 'bun:sqlite'
 import {
   fitNote,
   HostError,
+  noteKindsOf,
   type Note,
   type NoteBy,
   type NoteDraft,
@@ -127,6 +128,7 @@ export function createNotes(o: {
       db.transaction(() => {
         must(w)
         may(from.by, d)
+        if (!noteKindsOf(w).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a bot's own`)
         const text = o.redact(d.text.trim()),
           ends = d.ends?.trim() && o.redact(d.ends.trim()),
           xs = live(w)

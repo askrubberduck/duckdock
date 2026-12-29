@@ -62,6 +62,7 @@ import { createAutomations } from './automation.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { type BotChats, createBotChats } from './bot-chats.ts'
+import { createBotLook } from './bot-look.ts'
 import { createBotMail } from './bot-mail.ts'
 import { type BotTalk, createBotTalk } from './bot-talk.ts'
 import { appleThere } from './box-apple.ts'
@@ -616,6 +617,7 @@ export async function startServer(
     redact: (v) => settings.redact(v),
     redactStored: settings.redactStored,
     project: (id) => !!db.project(id),
+    unsafe: settings.unsafe,
     projects: () => db.projects().filter((p) => !settings.isAuto(p)),
     kits: () => kits.helpers(),
   })
@@ -736,6 +738,11 @@ export async function startServer(
     ...{ db, home, settings, sessions, helpers, checkModel },
     changed: () => (botTalk?.meet(), broadcast('bots', {})),
   }))
+  const looks = createBotLook({
+    ...{ db, settings, sessions, helpers, chats: bots },
+    items: () => line.list({}).items,
+    changed: () => broadcast('bots', {}),
+  })
   const factories = () => db.projects().filter((p) => !!settings.effective(p.id).factory)
   const messengers = (botTalk = createBotTalk({
     ...{ db, mail, sessions, helpers, chats: bots },
@@ -790,6 +797,7 @@ export async function startServer(
   life.add(look.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
   life.every(limits.botCardsTickMs, messengers.tick, { unref: true, name: 'timer bot cards' })
+  life.every(limits.botLookTickMs, () => void looks.tick(), { unref: true, name: 'timer bot looks' })
   life.every(limits.automationTickMs, auto.tick, { unref: true, name: 'timer automations' })
   remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
@@ -1307,6 +1315,7 @@ export async function startServer(
     ...auto.handlers,
     ...helpers.handlers,
     ...bots.handlers,
+    ...looks.handlers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
     ...botHandlers({ mail, talk: messengers, known: helpers.has }),

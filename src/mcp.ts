@@ -611,6 +611,28 @@ const TOOLS = [
   }),
   // Only in a bot's chats (DUCKDOCK_MCP_BOT): hostd/bot-chats.ts.
   tool({
+    name: 'bot_look',
+    for: 'chat',
+    bot: 'talk',
+    method: 'helper.agent_look',
+    description:
+      'See what goes on in your projects now: the chats of the human with their state and last words, and the tasks of the factory line. session_read reads one chat closer.',
+    args: PARAMS['helper.agent_look'].omit(noToken),
+    send: (_, token) => ({ token }),
+    text: (r) => r.text,
+  }),
+  tool({
+    name: 'bot_say',
+    for: 'chat',
+    bot: 'talk',
+    method: 'helper.agent_say',
+    description:
+      "Tell a chat of the human's something: a finding, an objection, to go on after a failure. It is a post in the feed of its project that wakes that chat, and the human sees it. The chat's agent weighs it as a colleague's word. What it does then comes with a later look.",
+    args: PARAMS['helper.agent_say'].omit(noToken),
+    send: withToken,
+    text: () => 'Said. Do not wait for an answer.',
+  }),
+  tool({
     name: 'bot_task',
     for: 'chat',
     bot: 'task',
@@ -627,10 +649,13 @@ const TOOLS = [
     bot: 'talk',
     method: 'helper.agent_ask',
     description:
-      'Ask the human to change what you are: your name, instruction, projects, permission, dollars a day, or when you start by yourself. They see a card and decide: nothing changes before that. Give only what changes; wakes is always the whole list. A new call replaces the last card.',
+      'Change what you are. When you look (every) and your exact times (wakes, always the whole list) change at once. So do your name, job and projects while you have no job yet. Everything else is a card that the human decides on: more rights, dollars or projects, another job. Give only what changes. A new call replaces the last card.',
     args: PARAMS['helper.agent_ask'].omit(noToken),
     send: withToken,
-    text: () => 'The human sees the card. Nothing has changed yet. End your turn.',
+    text: (r) =>
+      r.asks
+        ? 'The human sees a card for what only they change. That has not changed yet. The rest is done.'
+        : 'Done. Go on.',
   }),
   // Only in a chat with a memory, an automation's or a helper's (DUCKDOCK_MCP_MEMORY).
   tool({
@@ -639,7 +664,7 @@ const TOOLS = [
     memory: 'write',
     method: 'notes.agent_save',
     description:
-      "Save a note that later chats of this automation or helper read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
+      "Save a note that later chats of this automation or bot read. Only what a later run needs and cannot find in the code: what the human decided, how something outside the code is, and for a bot what it thinks and plans. Not this task's progress, nothing that holds for this run alone, no secret. A procedure goes to a skill with kit_save. Only the human gives a standing order: ask them to add it in duckdock.",
     args: PARAMS['notes.agent_save'].omit(noToken),
     send: withToken,
     text: (r) => `Saved as note #${r.id}.`,

@@ -31,10 +31,11 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'artifact.reply': [{ token, thread: '' }, 'thread must be 1 to 64 characters'],
   'kit.agent_read': [{ token, name: '../x' }, 'name must be lower case letters'],
   'kit.agent_save': [{ token, name: 'a', folder: 'a', base: 'x' }, 'base must be a sha256 in hex'],
-  'notes.agent_save': [{ token, kind: 'order', text: 'x' }, 'kind must be decision or fact'],
+  'notes.agent_save': [{ token, kind: 'order', text: 'x' }, 'kind must be decision, fact, view or plan'],
   'notes.agent_forget': [{ token, id: 0 }, "id must be a note's number"],
   'notes.agent_find': [{ token, query: '' }, 'query must be 1 to 200 characters'],
   'helper.agent_ask': [{ token, name: '' }, 'name must be 1 to 100 characters'],
+  'helper.agent_say': [{ token, chat: 's', text: '' }, 'text must be 1 to 4000 characters'],
   'helper.agent_task': [{ token, where: '' }, 'where must be 1 to 200 characters'],
   'automation.agent_draft': [{ token, name: 'a', cron: '* * * * *', where: 'x' }, 'where must be project or own'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
@@ -67,16 +68,17 @@ const bad: Partial<Record<Method, [object, string]>> = {
 
 test('every agent method refuses malformed params by path, before its handler; an extra key passes', async () => {
   const c = await client((await start(await temp())).path)
+  const alone = [
+    'session.peers',
+    'session.options',
+    'session.review_read',
+    'kit.agent_list',
+    'mcp.agent_list',
+    'helper.agent_look',
+  ]
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
-    if (
-      m === 'session.peers'
-      || m === 'session.options'
-      || m === 'session.review_read'
-      || m === 'kit.agent_list'
-      || m === 'mcp.agent_list'
-    )
-      continue // a token alone
+    if (alone.includes(m)) continue // a token alone
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)
   }

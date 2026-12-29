@@ -9,6 +9,7 @@ import {
   type BotKind,
   type Helper,
   type HelperId,
+  hasJob,
   isSilent,
   midTurn,
   type Session,
@@ -49,7 +50,7 @@ type Row = {
 
 // A long text in pieces of at most max characters, cut at a line's end where there is one. A code block that a cut goes
 // through ends before it and begins again after it.
-export function pieces(text: string, max: number): string[] {
+function pieces(text: string, max: number): string[] {
   const out: string[] = []
   let rest = text
   while (rest.length > max) {
@@ -122,7 +123,7 @@ export function createBotTalk(o: {
       at: was?.at ?? 0,
     }
   }
-  const bots = () => (helpers.on() ? helpers.all().filter((x) => !helpers.state(x.id).draft) : [])
+  const bots = () => (helpers.on() ? helpers.all().filter(hasJob) : [])
   const say = (kind: BotKind, k: MsgKey, vars?: Record<string, string | number>) =>
     t(k, vars, langOf(mail.langOf(kind)))
   const clock = (kind: BotKind, ms: number) =>

@@ -893,6 +893,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     archivedDays: () => app().archivedDays,
     // The shell a project's commands run in (scripts, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
+    unsafe: (projectId: ProjectId) => modeOf(projectId) === 'unsafe', // the human does not trust what the project says
     defaultPermission: (a: AgentId, projectId: string) =>
       defaultPermissionOf(app(), host(), a, modeOf(projectId) === 'unsafe'),
     // A new chat of the agent renews its cache while it waits: the host's own setting; off by default.

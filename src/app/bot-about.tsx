@@ -13,13 +13,14 @@ import {
   helperFrom,
   helperOwner,
   type HelperRow,
-  helperTask,
-  isDraft,
+  lookText,
   mayLines,
   nameTaken,
   projectsOf,
   putHelper,
   renewed,
+  rhythms,
+  rhythmText,
   setAdvice,
   takeNew,
   wakeWhen,
@@ -30,7 +31,7 @@ import { notesView, useNotes } from '../client/notes.ts'
 import { run } from '../client/notices.ts'
 import { loadModels } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type Helper, HELPER_CHARS, type Session } from '../protocol.ts'
+import { AGENTS, hasJob, type Helper, HELPER_CHARS, HUMAN_KINDS, type NoteKind, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Part } from './automation-form.tsx'
 import { BotMail } from './bots.tsx'
@@ -42,7 +43,7 @@ import { undoable } from './notices.ts'
 import { hasReviewer, PermChip, useHostSettingsValue } from './perm-plan.tsx'
 import { useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
-import { Seg, Toggles } from './ui/menu.tsx'
+import { Seg, Select, Toggles } from './ui/menu.tsx'
 import { Dialog, DialogX, Switch } from './ui/ui.tsx'
 
 export const Sec = ({ title, act, children }: { title: string; act?: ReactNode; children: ReactNode }) => (
@@ -113,7 +114,10 @@ export function BotAbout({
     [open, setOpen] = useState<'form' | 'notes' | 'text'>(),
     close = () => setOpen(undefined)
   const notes = useNotes(call, host, helperOwner(x.id), String(talk?.lastSeq)),
-    kept = notes.v ? notesView(notes.v.notes).live : []
+    all = notes.v ? notesView(notes.v.notes).live : [],
+    of = (k: NoteKind) => all.filter((n) => n.kind === k),
+    kept = all.filter((n) => HUMAN_KINDS.includes(n.kind)),
+    set = (y: { off?: boolean; every?: number }) => void run(call(host, 'helper.set', { id: x.id, ...y }))
   useEffect(() => void (up && loadModels(call, host, x.agent)), [up, host, x.agent])
   const take = () =>
     next
@@ -132,50 +136,50 @@ export function BotAbout({
       className="bot-about"
       aria-label={t('helper.about')}
     >
-      <Sec
-        title={t('helper.what')}
-        act={
-          !isRemote
-          && !isDraft(row) && (
-            <button
-              type="button"
-              className="btn ghost sm"
-              disabled={off}
-              onClick={() => setOpen('form')}
+      {hasJob(x) && (
+        <Sec
+          title={t('helper.what')}
+          act={
+            !isRemote && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={off}
+                onClick={() => setOpen('form')}
+              >
+                {t('helper.change')}
+              </button>
+            )
+          }
+        >
+          <p className="bot-what">{x.prompt}</p>
+          {next && (
+            <>
+              <p className="xs warn">{`${t('helper.kitChanged')} ${t('helper.kitFormer')}`}</p>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setOpen('text')}
+              >
+                {t('helper.compare')}
+              </button>
+            </>
+          )}
+        </Sec>
+      )}
+      {(['view', 'plan'] as const).map(
+        (k) =>
+          of(k).length > 0 && (
+            <Sec
+              key={k}
+              title={t(`notes.kinds.${k}`)}
             >
-              {t('helper.change')}
-            </button>
-          )
-        }
-      >
-        <p className="bot-what">{helperTask(x) ? x.prompt : t('helper.greet')}</p>
-        {next && (
-          <>
-            <p className="xs warn">{`${t('helper.kitChanged')} ${t('helper.kitFormer')}`}</p>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => setOpen('text')}
-            >
-              {t('helper.compare')}
-            </button>
-          </>
-        )}
-      </Sec>
-      <Sec title={t('helper.when')}>
-        {wakes.length ? (
-          wakes.map((w) => (
-            <Fact
-              key={w.id}
-              name={w.text.split('\n')[0]!}
-              value={wakeWhen(host, w)}
-            />
-          ))
-        ) : (
-          <p className="muted">{t('helper.never')}</p>
-        )}
-        <p className="xs muted">{t('helper.whenNote')}</p>
-      </Sec>
+              {of(k).map((n) => (
+                <p key={n.id}>{n.text}</p>
+              ))}
+            </Sec>
+          ),
+      )}
       <Sec
         title={t('helper.remembers')}
         act={
@@ -195,6 +199,36 @@ export function BotAbout({
         ))}
         {!kept.length && <p className="xs muted">{t('helper.noteNone')}</p>}
       </Sec>
+      {row.state && hasJob(x) && (
+        <section>
+          <Choice
+            label={t('helper.alone')}
+            note={lookText(row) || t('helper.aloneNote')}
+            on={!row.state.off}
+            off={off}
+            set={() => set({ off: !row.state!.off })}
+          />
+          {!row.state.off && (
+            <div className="bot-fact">
+              <span className="grow">{t('helper.looks')}</span>
+              <Select
+                label={t('helper.looks')}
+                value={String(row.state.every)}
+                options={rhythms(row.state.every).map((m) => ({ value: String(m), label: rhythmText(m) }))}
+                disabled={off}
+                onChange={(m) => set({ every: Number(m) })}
+              />
+            </div>
+          )}
+          {wakes.map((w) => (
+            <Fact
+              key={w.id}
+              name={w.text.split('\n')[0]!}
+              value={wakeWhen(host, w)}
+            />
+          ))}
+        </section>
+      )}
       <Sec title={t('helper.may')}>
         {mayLines(host, x, row.today).map(([name, value]) => (
           <Fact

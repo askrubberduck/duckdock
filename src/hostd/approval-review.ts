@@ -40,7 +40,9 @@ const data = (label: string, s: string) => `<data label="${label}">\n${bare(s)}\
 // The human's own words: a user event the human sent, not one relayed from a board, another chat or the factory.
 // A plan the human handed off counts as theirs (the human, 2026-11-24). sessions-turns' send resets the reviewer on
 // the same sends.
-export const human = (e: AgentEvent) => e.type === 'user' && !e.relay && !e.origin
+export const human = (e: AgentEvent) => e.type === 'user' && !e.relay && !e.origin && !e.own
+// The human's words of this moment, not an automation's text.
+export const byHand = (e: AgentEvent | null) => e?.type === 'user' && human(e) && !e.automation
 const shown = (e: SessionEvent) =>
   e.type === 'assistant_text'
     ? `${e.parent ? 'subagent' : 'agent'}: ${e.text}`

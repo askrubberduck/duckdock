@@ -5,7 +5,7 @@ import { steersNow } from '../../agents.ts'
 import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
-import { botStatus, isDraft } from '../../client/helpers.ts'
+import { botStatus } from '../../client/helpers.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { needText } from '../../client/lane.ts'
 import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
@@ -351,7 +351,7 @@ export function transcriptView(m: TranscriptViewModel) {
             </text>
           </Click>
         )}
-        {bot && (isDraft(bot) || (!turns.length && !showPending)) && <Greeting row={bot} />}
+        {bot && !turns.length && !showPending && <Greeting row={bot} />}
         {cleared.rewound > 0 && (
           <Click
             flexShrink={0}
@@ -839,7 +839,7 @@ export function composerView(m: ComposerViewModel) {
           {asideRows(card)}
           {bot?.state?.ask && (
             <TextLine fg={C.accentText}>
-              {cut(`! ${t(isDraft(bot) ? 'helper.startAsk' : 'helper.changeAsk')}`, aw - 12)}
+              {cut(`! ${t('helper.changeAsk')}`, aw - 12)}
               <span fg={C.dim}>{'  ^o'}</span>
             </TextLine>
           )}

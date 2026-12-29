@@ -11,7 +11,6 @@ import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
 import type { Foreman } from '../client/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
-import { isDraft } from '../client/helpers.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../client/look.ts'
 import { omittedOf, todoCount } from '../client/steps.ts'
 import {
@@ -605,7 +604,7 @@ export function Chat({
                   />
                 )}
                 {!wait && lane?.head}
-                {talk && !wait && !olderOf(k) && (isDraft(talk.row) || (!turns.length && !showPending)) && <Greeting />}
+                {talk && !wait && !olderOf(k) && !turns.length && !showPending && <Greeting />}
                 {!talk && !events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>

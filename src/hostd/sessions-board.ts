@@ -600,6 +600,13 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
       return write(p.project, null, p.text, p.parent, undefined, p.channel)
     },
+    // A bot's word to a chat of another project than its own folder's (helper.agent_say).
+    boardTell(from: Session, to: Session, text: string): Post {
+      if (feedOff(to)) throw new HostError('refused', 'that chat is out of the feed: tell the human here')
+      return write(to.workspace.projectId, from, `@${to.id} ${text}`)
+    },
+    // The answers to its words since: a bot is out of the feed, so none wakes it.
+    boardReplies: store.replies,
     // The human sent to the chat itself: its chain starts again.
     boardHuman: (id: SessionId) => store.setChain(id, 0),
     boardRead(p: Params<'board.read'>): { posts: Post[]; chats: BoardChat[]; channels: Channel[] } {

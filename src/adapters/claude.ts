@@ -472,7 +472,7 @@ export function claudeOptions(
     // returns to that mode, not the user's settings' defaultMode (auto drops a bypass chat's bypass for good).
     permissionMode: workMode(opts.permission),
     ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
-    ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
+    ...((opts.readOnly || opts.ownTools) && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
     ...(opts.permission === 'bypass' && { allowDangerouslySkipPermissions: true }),
     // A bypass chat's asks are those of its plan mode, of the human's own ask rules and hooks, and of the CLI's check for
     // a dangerous removal, which is refused unasked below. AskUserQuestion comes here in bypass too (CLI 2.1, despite

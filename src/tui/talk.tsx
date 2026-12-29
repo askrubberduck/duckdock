@@ -3,11 +3,11 @@
 import { type SyntaxStyle } from '@opentui/core'
 
 import { botName, dayLine, didLine, sameDay, talkTime, taskRow, type TaskState, wokenBy } from '../client/bot-talk.ts'
-import { type HelperRow, isDraft } from '../client/helpers.ts'
+import type { HelperRow } from '../client/helpers.ts'
 import { key, sessionOf } from '../client/store.ts'
 import { type Ev, type Item } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
-import { type SessionId } from '../protocol.ts'
+import { hasJob, type SessionId } from '../protocol.ts'
 import { cut } from './keys.ts'
 import { Gutter } from './transcript-parts.tsx'
 import { Md } from './transcript-text.tsx'
@@ -75,10 +75,10 @@ export function TurnTime({
 }
 export const Greeting = ({ row }: { row: HelperRow }) => (
   <text
-    fg={isDraft(row) ? C.text : C.dim}
+    fg={hasJob(row.x) ? C.dim : C.text}
     flexShrink={0}
   >
-    {t(isDraft(row) ? 'helper.greet' : 'helper.talkStart')}
+    {t(hasJob(row.x) ? 'helper.talkStart' : 'helper.greet')}
   </text>
 )
 

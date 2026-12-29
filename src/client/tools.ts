@@ -120,6 +120,8 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   memory_save: { act: 'effect', glyph: '✎' },
   memory_forget: { act: 'effect', glyph: '✎' },
   chat_find: { act: 'read', glyph: '≡' },
+  bot_look: { act: 'read', glyph: '≡' },
+  bot_say: { act: 'effect', glyph: '↗' },
   mcp_relay_list: { act: 'read', glyph: '≡' },
 })
 // What a call wrote to tickets (none yet: it waits at the factory gate): the act (act.<as>, fold.<as>Tickets) and their keys.
@@ -227,6 +229,15 @@ export function duckRow(
       return { verb: v('act.forget', 'act.forgetLive'), what: `#${String(o.id ?? '')}` }
     case 'chat_find':
       return { verb: v('act.find', 'act.findLive'), what: s('query'), saw: t('act.saw.own') }
+    case 'bot_look':
+      return { verb: v('act.look', 'act.lookLive'), what: '', saw: t('act.saw.projects') }
+    case 'bot_say': {
+      const id = s('chat')
+      return {
+        verb: v('act.tell', 'act.tellLive'),
+        what: at(rows().find((r) => r.session.id === id)?.session.title || id, `· ${firstLine(s('text'))}`),
+      }
+    }
     case 'feed_post': // its own row, while it waits for its approval
       return { verb: v('act.post', 'act.postLive'), what: firstLine(s('text')) }
     default: // words to the factory, the same

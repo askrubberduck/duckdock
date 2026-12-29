@@ -63,7 +63,8 @@ export function createAutomations(
       const k = was.get(spec.id)
       was.delete(spec.id)
       if (JSON.stringify(k?.spec) === JSON.stringify(spec)) continue
-      const same = JSON.stringify(k?.spec.sources) === JSON.stringify(spec.sources)
+      // one that rested begins from now: no time or event of its rest comes later
+      const same = k?.spec.on === spec.on && JSON.stringify(k.spec.sources) === JSON.stringify(spec.sources)
       store.put({ spec, since: k && same ? k.since : Date.now() })
       if (!same) store.unlook(spec.id)
     }
@@ -130,7 +131,8 @@ export function createAutomations(
     if (down) return
     const queued = store.active().filter((r) => r.state === 'queued')
     if (!queued.length) return
-    const off = settings.automationsOn() ? [] : queued.filter((r) => !(specOf(r.automation) as Woken | undefined)?.bot)
+    const rests = (a?: Woken) => (a?.bot ? !a.on : !settings.automationsOn()),
+      off = queued.filter((r) => rests(specOf(r.automation)))
     if (off.length) {
       for (const r of off) store.set(r.id, { state: 'skipped', skip: 'off', ended: Date.now() })
       changed()

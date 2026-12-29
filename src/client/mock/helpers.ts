@@ -13,7 +13,11 @@ import {
   type ProjectId,
   type Session,
   titleOf,
+  hasJob,
   keepPick,
+  LOOK_MINUTES,
+  LOOKED,
+  SILENT,
   worksIn,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -83,10 +87,12 @@ export const seedHelpers = (): HelperSeed[] => [
 const FRIDAY = { kind: 'schedule' as const, cron: '0 17 * * 5', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }
 const PROMPT = 'Every Friday tell me what changed in the project.'
 export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSeed[] = []) {
+  const born = Date.now()
   const kept = new Map<string, Helper[]>()
   for (const { host, x } of seed) kept.set(host, [...(kept.get(host) ?? []), x])
   const states = new Map<HelperId, Omit<HelperState, 'talk'>>()
-  const stateOf = (id: HelperId) => states.get(id) ?? { wakes: [] }
+  const stateOf = (id: HelperId): Omit<HelperState, 'talk'> =>
+    states.get(id) ?? { every: LOOK_MINUTES.usual, wakes: [] }
   const of = (host: string) => kept.get(host) ?? []
   const project = (host: string, id: ProjectId) => cx.H(host).projects.some((p) => p.id === id)
   // a removed project is left out, as in hostd
@@ -156,6 +162,9 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
     [200, { type: 'turn_end', turn: n }],
     [0, { type: 'status', status: 'idle' }],
   ]
+  const noAgents = () => {
+    throw new HostError('refused', "only a bot's chat has this tool")
+  }
   const later = (ms: number, run: () => void) => setTimeout(run, ms / mockLimits.speed)
 
   const handlers: HelperHandlers = {
@@ -167,9 +176,11 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         .map((x) => read(host, x))
         .toSorted((a, b) => a.name.localeCompare(b.name)),
       state: Object.fromEntries(
-        of(host).map(({ id }) => {
-          const at = talkOf(host, id)?.id
-          return [id, { ...stateOf(id), ...(at && { talk: at }) }]
+        of(host).map((x) => {
+          const at = talkOf(host, x.id)?.id,
+            s = stateOf(x.id)
+          const next = !s.off && hasJob(x) && { next: born + s.every * 60_000 }
+          return [x.id, { ...s, ...(at && { talk: at }), ...next }]
         }),
       ),
     }),
@@ -192,36 +203,36 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       changed(host)
       return {}
     },
-    'helper.new': (host, { helper, ready }) => {
+    'helper.new': (host, { helper }) => {
       if (of(host).some((x) => x.id === helper.id)) throw new HostError('refused', 'this bot is here already')
       put(host, helper)
-      states.set(helper.id, {
-        ...{ draft: true, wakes: [] },
-        ...(ready && { ask: { at: Date.now(), helper, wakes: [] } }),
-      })
       return talk(host, helper.id)
     },
     'helper.talk': (host, { id, anew }) => talk(host, id, anew),
     'helper.decide': (host, { id, at, helper }) => {
       must(host, id)
-      const { ask, draft, ...was } = stateOf(id)
+      const { ask, ...was } = stateOf(id)
       if (!ask || ask.at !== at) throw new HostError('stale', 'the bot asks for something else now')
       if (helper) put(host, helper)
-      setState(host, id, helper ? { ...was, wakes: ask.wakes } : { ...was, ...(draft && { draft }) })
+      setState(host, id, was)
       cx.emit({ type: 'hosts', host })
       return {}
     },
-    'helper.quiet': (host, { id, quiet }) => {
+    'helper.set': (host, { id, off, quiet, every }) => {
       must(host, id)
-      const { quiet: _, ...x } = stateOf(id)
-      setState(host, id, { ...x, ...(quiet && { quiet: true as const }) })
+      const { off: wasOff, quiet: wasQuiet, ...x } = stateOf(id)
+      setState(host, id, {
+        ...{ ...x, every: every ?? x.every },
+        ...((off ?? wasOff) && { off: true as const }),
+        ...((quiet ?? wasQuiet) && { quiet: true as const }),
+      })
       return {}
     },
     'helper.call': (host, { id, session: to, text }) => {
       const x = must(host, id),
         { s: at } = mods().find(host, to)
       if (!callsBots(at)) throw new HostError('refused', 'a bot is called in a chat of yours')
-      if (stateOf(id).draft || !worksIn(x, at.workspace.projectId))
+      if (!hasJob(x) || !worksIn(x, at.workspace.projectId))
         throw new HostError('refused', `${x.name} does not work in this project`)
       const call = rid(),
         by = { id: call, helper: id, name: x.name }
@@ -232,16 +243,15 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       later(1200, () => mods().push(host, at.id, { type: 'bot_said', ...by, text: answer, task: task.id }))
       return { id: call }
     },
-    'helper.agent_ask': () => {
-      throw new HostError('refused', "only a bot's chat has this tool")
-    },
-    'helper.agent_task': () => {
-      throw new HostError('refused', "only a bot's chat has this tool")
-    },
+    'helper.agent_ask': noAgents,
+    'helper.agent_look': noAgents,
+    'helper.agent_say': noAgents,
+    'helper.agent_task': noAgents,
   }
   return {
     handlers,
-    // A message in a bot's conversation. A draft's bot asks to start with what the human wrote; "task <what>" starts one.
+    // A message in a bot's conversation. One without a job takes what the human wrote and begins; "more" asks for
+    // more rights; "task <what>" starts one.
     talkTurn(host: string, s: Session, text: string, images?: ImageRef[], files?: FileRef[]): Step[] {
       const x = must(host, s.helper!),
         was = stateOf(x.id),
@@ -250,18 +260,17 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         [0, { type: 'user', text, ...(images?.length && { images }), ...(files?.length && { files }) }],
         ...turnOf(n, [[600, { type: 'assistant_text', text: words }]]),
       ]
-      if (was.draft) {
-        later(700, () =>
-          setState(host, x.id, {
-            ...was,
-            ask: {
-              at: Date.now(),
-              helper: { ...x, name: titleOf(text) || x.name, prompt: text, maxUsd: 5 },
-              wakes: [{ id: asAutomationId(crypto.randomUUID()), text: PROMPT, on: FRIDAY }],
-            },
-          }),
-        )
-        return say('I can do that. Look at what I may do, and start me.')
+      if (!hasJob(x)) {
+        later(700, () => {
+          put(host, { ...x, name: titleOf(text) || x.name, prompt: text })
+          changed(host)
+        })
+        return say('I take it. I look at the projects first, and tell you what I see.')
+      }
+      if (text === 'more') {
+        const helper: Helper = { ...x, permission: 'bypass', maxUsd: 20 }
+        later(700, () => setState(host, x.id, { ...was, ask: { at: Date.now(), helper } }))
+        return say('I need more for that. Say yes on the card.')
       }
       const title = /^task (.+)$/.exec(text)?.[1],
         at = cx.H(host).workspaces.find((w) => worksIn(x, w.projectId) && !w.archivedAt)
@@ -277,6 +286,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       const host = 'local',
         x = of(host).find((y) => y.id === EDITOR)!
       states.set(EDITOR, {
+        every: LOOK_MINUTES.usual,
         wakes: [{ id: asAutomationId('5e1f0000-0000-4000-8000-0000000000a1'), text: PROMPT, on: FRIDAY }],
       })
       const t = talk(host, EDITOR),
@@ -346,6 +356,18 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
           ],
           [0, { type: 'tool_result', id: 'bs3', output: 'Saved as note #8.', isError: false }],
           [0, { type: 'assistant_text', text: 'Good. I keep that in mind for the next notes too.' }],
+        ]),
+        [0, { type: 'user', text: `${LOOKED} Nothing new.`, automation: true }],
+        ...turnOf(3, [[0, { type: 'assistant_text', text: SILENT }]]),
+        [0, { type: 'user', text: `${LOOKED} A task landed.`, automation: true }],
+        ...turnOf(4, [
+          [
+            0,
+            {
+              type: 'assistant_text',
+              text: '#216 landed: a refund in one tap. It belongs at the top of the notes, above the photo search. I put it there.',
+            },
+          ],
         ]),
       ])
     },

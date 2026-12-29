@@ -270,6 +270,15 @@ export function createBoardStore(raw: Database) {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)
       return r ? postOf(r) : null
     },
+    // What others answered to the chat's own posts after a ts, the newest first.
+    replies: (chat: SessionId, after: number, limit: number): Post[] =>
+      raw
+        .query<PostRow, [string, number, string, number]>(
+          `SELECT ${POST_COLS} FROM posts p JOIN posts o ON o.id = p.parent
+          WHERE o.by_chat = ? AND p.ts > ? AND p.by_chat != ? AND p.hidden = 0 AND p.channel = '' ORDER BY p.ts DESC LIMIT ?`,
+        )
+        .all(chat, after, chat, limit)
+        .map(postOf),
     // The human's page: newest first, hidden ones too.
     page(project: ProjectId, before = Number.MAX_SAFE_INTEGER, limit = 100): Post[] {
       return raw

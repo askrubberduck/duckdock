@@ -42,8 +42,10 @@ export const NOTES_PARAMS = {
   'notes.agent_save': P({
     ...token,
     kind: z
-      .enum(['decision', 'fact'], { error: 'decision or fact' })
-      .describe('decision: what the human decided, and why. fact: how something is'),
+      .enum(['decision', 'fact', 'view', 'plan'], { error: 'decision, fact, view or plan' })
+      .describe(
+        "decision: what the human decided, and why. fact: how something is. In a bot's own conversation alone: view, what you think and why; plan, what you do next",
+      ),
     text: chars(1, NOTE_CHARS).describe('One short statement that a later run understands without this chat'),
     here: bool.describe("true: it holds in this chat's project alone").optional(),
     days: z.int({ error: DAYS }).min(1, DAYS).max(3650, DAYS).describe('It holds for so many days').optional(),

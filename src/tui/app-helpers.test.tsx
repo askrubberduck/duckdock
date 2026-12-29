@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { appHarness } from './app-harness.tsx'
 
 // Else a new bot has no conversation, or starts without the word of the human.
-test('/bots makes a bot by words, and it works once the human starts it', async () => {
+test('/bots makes a bot by words, and the human allows it more', async () => {
   const h = await appHarness({ prefs: { labs: ['bots'] } })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.type('/bots')
@@ -13,15 +13,17 @@ test('/bots makes a bot by words, and it works once the human starts it', async 
   await h.until('the hosts', (s) => s.includes('1 local'))
   h.later(1000) // a choice takes no key that was typed ahead
   await h.keys('1')
-  await h.until('the draft', (s) => s.includes('What shall I do?') && s.includes('Write to the bot'))
+  await h.until('the draft', (s) => s.includes('What shall I take on?') && s.includes('Write to the bot'))
   await h.type('Write the notes')
   await h.keys('Enter')
-  await h.until('its card', (s) => s.includes('Start the work?'))
+  await h.until('its job', (s) => s.includes('I take it.') && !s.includes('What shall I take on?'))
+  await h.type('more')
+  await h.keys('Enter')
+  await h.until('its card', (s) => s.includes('Allow the changes?'))
   await h.keys('C-o')
-  await h.until('what it may do', (s) => s.includes('$5 at most') && s.includes('› Start'))
+  await h.until('what it may do', (s) => s.includes('$20 at most') && s.includes('› Allow'))
   await h.keys('Enter')
   await h.until('it works', () => h.calls.some((x) => x[1] === 'helper.decide'))
-  await h.until('no card', (s) => !s.includes('Start the work?'))
   expect(h.calls.find((x) => x[1] === 'helper.decide')![2]).toMatchObject({ helper: { prompt: 'Write the notes' } })
 })
 

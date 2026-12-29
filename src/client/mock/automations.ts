@@ -115,6 +115,12 @@ export const seedNotes = (): Record<string, Note[]> => {
     [`local/helper/${EDITOR}`]: [
       n(8, 'order', 'Write the notes in two languages.', { by: 'human' }),
       n(9, 'decision', 'The notes leave out changes of tests.', { at: at(2) }),
+      n(12, 'view', 'The notes sell the work too low: people ask about payments first, and we put them last.', {
+        at: at(1),
+      }),
+      n(13, 'plan', 'Propose an order of the notes by what people ask about. Then check the links on the site.', {
+        at: at(1),
+      }),
       n(10, 'fact', 'The release goes out on Thursday.', { at: at(3) }),
       n(11, 'fact', 'The site takes the notes from the tag.', { at: at(6) }),
     ],

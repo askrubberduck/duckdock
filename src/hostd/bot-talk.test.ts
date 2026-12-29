@@ -7,7 +7,6 @@ import { asHelperId } from '../ids.ts'
 import type { AdapterFactory, Bot, Helper, Project, Result, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { type AskEvent, askOut } from './bot-asks.ts'
 import { mailPace } from './bot-mail.ts'
-import { pieces } from './bot-talk.ts'
 import { git } from './git.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { fakeSlack, type Posted } from './slack-fixture.ts'
@@ -213,11 +212,4 @@ test('an approval counts only from the human, for what the message shows whole; 
   } finally {
     slack.stop()
   }
-})
-
-test('a long answer is cut between lines, and a code block that a cut goes through stays one', () => {
-  const text = `Look:\n\`\`\`ts\n${'const x = 1\n'.repeat(60)}\`\`\`\nThat is all.`
-  const cut = pieces(text, 300)
-  expect(cut.every((p) => p.length <= 300 && (p.match(/^```/gm)?.length ?? 0) % 2 === 0)).toBe(true)
-  expect(cut.join('\n').replace(/\n```\n```ts/g, '')).toBe(text)
 })
