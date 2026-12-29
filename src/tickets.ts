@@ -20,11 +20,10 @@ import {
 } from './tickets-port.ts'
 import {
   kindOf,
-  mappedAnywhere,
   mapsForKey,
   mapsOf,
-  mapsToAsk,
   outerParent,
+  ownersOf,
   type Created,
   type RepoMap,
   type Status,
@@ -175,31 +174,25 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     }
   }
 
-  const repo = (c: Trackers, origin?: string) => (origin ? c.repos?.[originKey(origin) ?? ''] : undefined)
-  const mapsAt = (c: Trackers, origin?: string) => mapsOf(repo(c, origin))
+  const mapsAt = (c: Trackers, origin?: string) => mapsOf(c.repos?.[originKey(origin ?? '') ?? ''])
   const unset = (m: RepoMap) => `${kindOf(m.tracker)} is mapped for this repo but not set up`
-  const hitsAt = (c: Trackers, key: string, origin?: string) => mapsForKey(mapsAt(c, origin), key)
   // The factory line's ops (mapped): a mapped tracker of the repo, and a key of its team or project (a mapping without
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
   const mappedFor = (c: Trackers, key: string, origin?: string) => {
-    const hits = hitsAt(c, key, origin)
+    const hits = mapsForKey(mapsAt(c, origin), key)
     if (!hits.length) return false
     const miss = hits.find((m) => !c[m.tracker])
     if (miss) throw new Error(unset(miss))
     return true
   }
 
-  // The tracker that key is on, for a project at origin: the one its repo maps for it, else the one that some repo maps
-  // the key's team or project to, else the one of the repo's that has it.
+  // The tracker that key is on, for a project at origin (ownersOf); several can have it: the one that does.
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
-    const exact = hitsAt(c, key, origin),
-      far = exact.length ? undefined : mappedAnywhere(c.repos, key)
-    if (far) return far
-    const hits = exact.length ? exact : mapsToAsk(mapsAt(c, origin), key)
-    if (hits.length < 2) return hits[0]?.tracker
-    // A listing is not a full index: an unlisted ticket on the other hit still owns the key.
+    const xs = ownersOf(c.repos, originKey(origin ?? ''), key)
+    if (xs.length < 2) return xs[0]
+    // A listing is not a full index: an unlisted ticket on the other one still owns the key.
     const present: Tracker[] = []
-    for (const x of hits.filter((m) => c[m.tracker]).map((m) => m.tracker)) {
+    for (const x of xs.filter((y) => c[y])) {
       const has = await port(c, x, origin)
         .found(key)
         .catch((e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e)))
@@ -208,43 +201,36 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     if (present.length > 1) throw new Error(`${key} is on more than one mapped tracker`)
     return present[0]
   }
-  // run on key's tracker; none known: on each the repo maps in turn (mapsToAsk).
-  async function each<T>(
-    c: Trackers,
-    owner: Tracker | undefined,
-    key: string,
-    origin: string | undefined,
-    run: (x: Tracker) => Promise<T>,
-  ): Promise<T> {
-    if (owner && !c[owner]) throw new Error(`${kindOf(owner)} is not set up`)
-    const ms = mapsAt(c, origin).filter((m) => c[m.tracker]),
-      order = owner ? [owner] : mapsToAsk(ms, key).map((m) => m.tracker)
-    if (!order.length)
-      throw new Error(ms.length ? `no tracker of this repo has ${key}` : hasTracker(c) ? NOT_MAPPED : NOT_SET)
-    let err: unknown
-    for (const x of order) {
-      try {
-        return await run(x)
-      } catch (e) {
-        err = e
-      }
-    }
-    throw err
+  // key's tracker: the one named, else ownerOf's; none: why.
+  async function trackerOf(c: Trackers, key: string, origin?: string, named?: Tracker): Promise<Tracker> {
+    const x = named ?? (await ownerOf(c, key, origin))
+    if (x && !c[x]) throw new Error(`${kindOf(x)} is not set up`)
+    if (x) return x
+    if (mapsAt(c, origin).length) throw Object.assign(new Error(`no issue ${key}`), { absent: true })
+    throw new Error(hasTracker(c) ? NOT_MAPPED : NOT_SET)
   }
-  // run on key's port: its tracker's (named, else ownerOf's), else each's of the repo in turn.
   const on = async <T>(
     key: string,
     origin: string | undefined,
     tracker: Tracker | undefined,
-    run: (p: TrackerPort) => Promise<T>,
+    run: (p: TrackerPort, x: Tracker) => Promise<T>,
   ) => {
-    const c = read()
-    return each(c, tracker ?? (await ownerOf(c, key, origin)), key, origin, (x) => run(port(c, x, origin)))
+    const c = read(),
+      x = await trackerOf(c, key, origin, tracker)
+    return run(port(c, x, origin), x)
   }
   // The factory line's ops (mapped) on a key the tracker has no issue for: null, nothing to do (a mapping without team
   // or project can't tell a hand-made key).
   const absentNull = (mapped?: boolean) => (e: Error & { absent?: boolean }) =>
     mapped && e.absent ? null : Promise.reject(e)
+  // on's; mapped: only a key of the repo's own tracker, else null, nothing sent.
+  const write = async <T>(
+    key: string,
+    origin: string | undefined,
+    tracker: Tracker | undefined,
+    mapped: boolean | undefined,
+    run: (p: TrackerPort, x: Tracker) => Promise<T>,
+  ) => (mapped && !mappedFor(read(), key, origin) ? null : on(key, origin, tracker, run).catch(absentNull(mapped)))
 
   return {
     // origin: Project.origin; its repos entry names the trackers and their filters. q filters the listing by key or title.
@@ -276,14 +262,12 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         : listed
     },
     // tracker: the ticket's own; none: ownerOf's.
-    // Cached by the tracker it resolves to and the origin: the same key can be another ticket in the other tracker.
+    // Cached by its tracker and the origin: the same key can be another ticket in the other tracker.
     async view(key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> {
       const c = read(),
-        owner = tracker ?? (await ownerOf(c, key, origin))
-      if (!tracker && !owner && hitsAt(c, key, origin).length > 1)
-        throw Object.assign(new Error(`no issue ${key}`), { absent: true })
-      return views.once(`${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
-        each(c, owner, key, origin, (x) => view(port(c, x, origin), key, x)),
+        x = await trackerOf(c, key, origin, tracker)
+      return views.once(`${x}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
+        view(port(c, x, origin), key, x),
       )
     },
     // mapped (the factory line's): as move's; else null, nothing sent. id: the comment to edit.
@@ -295,12 +279,8 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       id?: string,
       tracker?: Tracker,
     ): Promise<{ id: string } | null> {
-      const c = read()
-      if (mapped && !mappedFor(c, key, origin)) return null
-      const pin = tracker ?? (mapped ? await ownerOf(c, key, origin) : undefined)
-      if (mapped && !pin) return null
-      const r = await on(key, origin, pin, (p) => comment(p, key, text, id)).catch(absentNull(mapped))
-      views.clear((k) => k.endsWith(`:${key}`))
+      const r = await write(key, origin, tracker, mapped, (p) => comment(p, key, text, id))
+      if (r) views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
     // was: the ticket as the edit's question showed it, read again first: its title or description changed since, the
@@ -314,24 +294,19 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       tracker?: Tracker,
       mapped?: boolean,
     ): Promise<{} | null> {
-      const c = read()
-      if (mapped && !mappedFor(c, key, origin)) return null
-      const owner = tracker ?? (await ownerOf(c, key, origin))
-      if (mapped && !owner) return null
-      try {
-        const now =
-          was && (await each(c, owner, key, origin, async (x) => ({ x, v: await view(port(c, x, origin), key, x) })))
-        if (now && (now.v.ticket.title !== was!.title || now.v.body !== was!.body))
-          throw new Error(
-            `${key} changed in the tracker since the question was asked: nothing was written; read it again`,
-          )
-        await each(c, now ? now.x : owner, key, origin, (x) => port(c, x, origin).edit(key, e))
-        return {}
-      } catch (err) {
-        return await Promise.reject(err).catch(absentNull(mapped))
-      } finally {
-        clear() // listings show titles too
-      }
+      return write(key, origin, tracker, mapped, async (p, x) => {
+        try {
+          const now = was && (await view(p, key, x))
+          if (now && (now.ticket.title !== was!.title || now.body !== was!.body))
+            throw new Error(
+              `${key} changed in the tracker since the question was asked: nothing was written; read it again`,
+            )
+          await p.edit(key, e)
+          return {}
+        } finally {
+          clear() // listings show titles too
+        }
+      })
     },
     // Every view goes: the other side of a relation changed too.
     async link(
@@ -341,12 +316,9 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       tracker?: Tracker,
       mapped?: boolean,
     ): Promise<{} | null> {
-      const c = read()
-      if (mapped && !mappedFor(c, key, origin)) return null
-      const pin = tracker ?? (mapped ? await ownerOf(c, key, origin) : tracker)
-      if (mapped && !pin) return null
+      if (mapped && !mappedFor(read(), key, origin)) return null
       try {
-        await on(key, origin, pin, (p) => link(p, key, a))
+        await on(key, origin, tracker, (p) => link(p, key, a))
         views.clear()
         return {}
       } catch (err) {
@@ -355,7 +327,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         if (mapped) {
           await Promise.reject(err).catch(absentNull(true))
           try {
-            await on(key, origin, pin, (p) => p.relations(key))
+            await on(key, origin, tracker, (p) => p.relations(key))
           } catch (miss) {
             return await Promise.reject(miss).catch(absentNull(true))
           }
@@ -372,12 +344,8 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       mapped?: boolean,
       tracker?: Tracker,
     ): Promise<{ state: string } | null> {
-      const c = read()
-      if (mapped && !mappedFor(c, key, origin)) return null
-      const pin = tracker ?? (mapped ? await ownerOf(c, key, origin) : undefined)
-      if (mapped && !pin) return null
-      const r = await on(key, origin, pin, (p) => move(p, key, to)).catch(absentNull(mapped))
-      clear() // its listings changed too
+      const r = await write(key, origin, tracker, mapped, (p) => move(p, key, to))
+      if (r) clear() // its listings changed too
       return r
     },
     // The app's and the TUI's: where key can move, and moving it there.
@@ -392,22 +360,11 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     },
     // The factory line's only (mapped, as move's).
     async release(key: string, version: string, origin?: string): Promise<{ version: string } | null> {
-      const c = read()
-      if (!mappedFor(c, key, origin)) return null
-      const pin = await ownerOf(c, key, origin)
-      if (!pin) return null
-      const r = await on(
-        key,
-        origin,
-        pin,
-        async (p) => (
-          await p.release(key, version),
-          {
-            version,
-          }
-        ),
-      ).catch(absentNull(true))
-      views.clear((k) => k.endsWith(`:${key}`))
+      const r = await write(key, origin, undefined, true, async (p) => {
+        await p.release(key, version)
+        return { version }
+      })
+      if (r) views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
     // To the repo's tracker; several: the existing parent's if the repo maps it, else the first that is set up. None: the

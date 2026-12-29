@@ -18,7 +18,8 @@ import {
   sayOnBoard,
 } from '../client/board.ts'
 import { run } from '../client/notices.ts'
-import { state, ticketIdOf } from '../client/store.ts'
+import { projectOrigin, state, ticketIdOf } from '../client/store.ts'
+import { ticketIdIn } from '../client/ticket-links.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t, tn } from '../i18n/index.ts'
 import { liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
@@ -112,13 +113,14 @@ export function BoardAll({
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
     const ss = c ? sessionsOf(c) : []
     return {
+      origin: c && projectOrigin(c.host, c.project),
       chats: c ? ss.filter((x) => liveIn(x, c.project)) : [],
       chat: (id) => ss.find((x) => x.id === id),
       ticket: (key) => (
         <TicketChip
           key={`t:${key}`}
           k={key}
-          open={openTicket && (() => openTicket(c ? ticketIdOf(c.host, c.project, key) : key))}
+          open={openTicket && (() => openTicket(c ? ticketIdOf(c.host, c.project, key) : ticketIdIn(key, undefined)))}
           menu={
             s
             && ((e: MouseEvent) => {

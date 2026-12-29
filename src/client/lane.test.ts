@@ -348,10 +348,10 @@ test("a key's item: the card's own project first, else the latest", () => {
     ['own project on no list', own('c', 'p3'), 'b/p2'],
   ]
   for (const [why, o, want] of rows) {
-    const f = itemOf(lists, 'DD-1', o)
+    const f = itemOf(lists, { key: 'DD-1', projects: o })
     expect(`${why}: ${f?.h}/${f?.i.project}`).toBe(`${why}: ${want}`)
   }
-  expect(itemOf(lists, 'DD-2')).toBeUndefined()
+  expect(itemOf(lists, { key: 'DD-2' })).toBeUndefined()
 })
 
 // One set of a card's acts for the app and the TUI, by the TUI's rules (the human, 2026-11-29): a row a case.

@@ -66,10 +66,10 @@ import {
   walkOf,
   type LineStep,
 } from '../protocol.ts'
-import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { acceptanceOf, type Ticket, type TicketAt, ticketId, type TicketView } from '../tickets-shared.ts'
 import { type ResolveAct, whyLine } from './factory-words.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord, trimDollars } from './look.ts'
-import { ago, msg, startChat, state } from './store.ts'
+import { ago, msg, startChat, state, ticketIdOf } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -619,18 +619,19 @@ export const roundLine = (r: NonNullable<FactoryItem['review']>) =>
   t('lane.roundProgress', { round: r.round, done: r.seat, n: r.seats })
 
 // The key's item over each host's list (the Work page's, the TUI's ticket page's): in one of own's projects first (its
-// card's), then the latest. only: nowhere else (an issue's number is its repo's alone).
+// card's), then the latest. An item of a project where the key is another ticket is none of it.
 export const itemOf = (
   lists: { h: string; r: Pick<Result<'factory.list'>, 'items' | 'log'> }[],
-  k: string,
-  own: Card['projects'] = [],
-  only = false,
+  c: TicketAt & { projects?: Card['projects'] },
 ) => {
-  const mine = (h: string, i: FactoryItem) => own.some((g) => g.on.some((x) => x.h.name === h && x.p.id === i.project))
+  const id = ticketId(c),
+    mine = (h: string, i: FactoryItem) =>
+      !!c.projects?.some((g) => g.on.some((x) => x.h.name === h && x.p.id === i.project))
+  // an id that is the key alone: nothing says whose it is; for an issue only the card's own project does
+  const its = (h: string, i: FactoryItem, x = ticketIdOf(h, i.project, c.key)) =>
+    x === id || (c.repo ? x === c.key && mine(h, i) : x === c.key || id === c.key)
   return lists
-    .flatMap(({ h, r }) =>
-      r.items.filter((i) => i.key === k && (!only || mine(h, i))).map((i) => ({ h, i, log: r.log })),
-    )
+    .flatMap(({ h, r }) => r.items.filter((i) => i.key === c.key && its(h, i)).map((i) => ({ h, i, log: r.log })))
     .sort((a, b) => Number(mine(b.h, b.i)) - Number(mine(a.h, a.i)) || b.i.updatedAt - a.i.updatedAt)[0]
 }
 

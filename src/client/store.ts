@@ -744,7 +744,7 @@ export async function loadTickets(
   scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
   return peekTickets(origin) ?? r
 }
-const projectOrigin = (host: string, project: ProjectId) =>
+export const projectOrigin = (host: string, project: ProjectId) =>
   state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === project)?.approvedOrigin
 // The id of the ticket a factory item's or a post's key names, in its project (ticketIdIn).
 export const ticketIdOf = (host: string, project: ProjectId, key: string) =>

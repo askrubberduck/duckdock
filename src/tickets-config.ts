@@ -8,11 +8,10 @@ import {
   ISSUE_SITE,
   isTracker,
   kindOf,
-  mappedAnywhere,
   mapsForKey,
   mapsOf,
-  mapsToAsk,
   outerParent,
+  ownersOf,
   TRACKER_NAME,
   trackerName,
   type RepoMap,
@@ -196,17 +195,14 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 export function loginsFor(c: Trackers, a: TrackerArgs, op: TrackerOp): string[] {
   // An older hostd still puts the workspace ticket on search, and query may be absent.
   const key = op === 'search' ? undefined : (a.key ?? (a.items && outerParent(a.items)))?.toUpperCase(),
-    maps = mapsOf(a.origin ? c.repos?.[originKey(a.origin) ?? ''] : undefined),
-    hits = key ? mapsForKey(maps, key) : [],
+    repo = originKey(a.origin ?? ''),
+    maps = mapsOf(c.repos?.[repo ?? '']),
     hosts = (xs: Tracker[]) => xs.flatMap((x) => loginHost(c, x) ?? []),
-    on = (ms: RepoMap[]) => hosts(ms.map((m) => m.tracker))
+    on = maps.map((m) => m.tracker)
   if (a.tracker) return hosts([a.tracker])
-  // Several hits: the op may ask any of them.
-  if (hits.length) return on(hits)
-  if (a.items && (!key || maps.length === 1)) return on(maps.filter((m) => c[m.tracker]).slice(0, 1))
-  if (!key) return on(maps)
+  if (a.items && (!key || maps.length === 1)) return hosts(on.filter((x) => c[x]).slice(0, 1))
+  if (!key) return hosts(on)
   // mapped: a key no map owns needs no login
-  if (a.mapped) return []
-  const other = mappedAnywhere(c.repos, key)
-  return other ? hosts([other]) : on(mapsToAsk(maps, key))
+  if (a.mapped && !mapsForKey(maps, key).length) return []
+  return hosts(ownersOf(c.repos, repo, key))
 }

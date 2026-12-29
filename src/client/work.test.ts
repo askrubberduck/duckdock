@@ -242,28 +242,30 @@ test('a workspace links only by its stored ticket, even when the branch names an
   }
 })
 
-test("an issue's number is its repo's: two projects' GH-12 are two cards, each with its own workspace, PR and item", () => {
-  const issue = (repo: string, title: string): Ticket => ({ ...tk('GH-12'), title, tracker: 'github', repo })
-  const w = ws('w1', duck, 'gh-12-x', { ticket: { tracker: 'github', key: 'GH-12' } })
-  const tickets = {
-    [duck.origin!]: { tickets: [issue(DUCK, 'Quack')], fetchedAt: 0 },
-    [goose.origin!]: { tickets: [issue(GOOSE, 'Honk')], fetchedAt: 0 },
+// DD-255: one card took both trackers' tickets, and the second one opened the first one's
+test("one key of two repos or two trackers is two cards, each with its own workspace and PR; a branch's cost is neither's", () => {
+  const map = (tracker: Ticket['tracker']) => ({ tracker, project: 'ENG' })
+  const cases: [string, Partial<Ticket>, Partial<Ticket>, Parameters<typeof workCards>[3], string[]][] = [
+    ['GH-12', { tracker: 'github', repo: DUCK }, { tracker: 'github', repo: GOOSE }, {}, [DUCK, GOOSE]],
+    [
+      'ENG-1',
+      { tracker: 'jira' },
+      { tracker: 'jira-c1' },
+      { [DUCK]: map('jira'), [GOOSE]: map('jira-c1') },
+      ['jira', 'jira-c1'],
+    ],
+  ]
+  for (const [key, a, b, repos, at] of cases) {
+    const listed = (title: string, o: Partial<Ticket>) => ({ tickets: [{ ...tk(key), title, ...o }], fetchedAt: 0 })
+    const w = ws('w1', duck, `${key}-x`, { ticket: { tracker: a.tracker!, key } })
+    const tickets = { [duck.origin!]: listed('Quack', a), [goose.origin!]: listed('Honk', b) },
+      prs = { 'local/p2': { prs: [pr(5, `${key}-y`)], fetchedAt: 0 } },
+      usage = [{ branch: `${key}-x`, costUsd: 3, turns: 1, estimated: false, unpriced: false }]
+    const cards = workCards([host('local', [duck, goose], [w], [])], prs, tickets, repos, usage)
+    const of = (c: Card) => [c.id, c.ticket?.title, c.rule, c.projects.map((g) => g.name), c.costUsd]
+    expect(cards.map((c) => [...of(c), c.workspaces.length, c.prs.length])).toEqual([
+      [`${at[0]}#${key}`, 'Quack', 'fixed', ['duck'], undefined, 1, 0],
+      [`${at[1]}#${key}`, 'Honk', 'fixed', ['goose'], undefined, 0, 1],
+    ])
   }
-  const prs = { 'local/p2': { prs: [pr(5, 'gh-12-y')], fetchedAt: 0 } },
-    usage = [{ branch: 'gh-12-x', costUsd: 3, turns: 1, estimated: false, unpriced: false }]
-  const cards = workCards([host('local', [duck, goose], [w], [])], prs, tickets, {}, usage)
-  expect(
-    cards.map((c) => [
-      c.id,
-      c.ticket?.title,
-      c.rule,
-      c.projects.map((g) => g.name),
-      c.workspaces.length,
-      c.prs.length,
-      c.costUsd,
-    ]),
-  ).toEqual([
-    [`${DUCK}#GH-12`, 'Quack', 'fixed', ['duck'], 1, 0, undefined],
-    [`${GOOSE}#GH-12`, 'Honk', 'fixed', ['goose'], 0, 1, undefined],
-  ])
 })

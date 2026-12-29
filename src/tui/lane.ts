@@ -95,13 +95,12 @@ const WIDE = 100
 // again each time (hostd caches them): a new run without a PR has none, never the last run's. A failed read: none.
 export const roundsFor = (
   lists: Parameters<typeof itemOf>[0],
-  k: string,
+  c: Parameters<typeof itemOf>[1],
   get: (host: string, p: { project: ProjectId; key: string; run: number }) => Promise<FactoryReview[]>,
-  own?: Pick<Card, 'projects' | 'repo'>,
 ): Promise<FactoryReview[]> => {
-  const f = itemOf(lists, k, own?.projects, !!own?.repo)
+  const f = itemOf(lists, c)
   return f && hasPr(f.i, f.log)
-    ? get(f.h, { project: f.i.project, key: k, run: f.i.run }).catch(() => [])
+    ? get(f.h, { project: f.i.project, key: c.key, run: f.i.run }).catch(() => [])
     : Promise.resolve([])
 }
 

@@ -30,6 +30,7 @@ import {
 } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem, Standing } from '../protocol.ts'
+import type { TicketAt } from '../tickets-shared.ts'
 import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
 import { Chev } from './ui/icons.tsx'
@@ -55,25 +56,30 @@ export const TicketRefs = createContext<((key: string) => ReactNode) | undefined
 // The factory items a ticket link's card may name the place of: the open chat's project's line (useLane's listing).
 const WEB = /^https?:/i
 const TicketItems = createContext<readonly Pick<FactoryItem, 'key' | 'waits' | keyof Standing>[]>([])
-// The origin of the project a text is in: an issue key names a ticket of that repo.
-const TicketOrigin = createContext<string | undefined>(undefined)
+// Whose tickets a text's keys name (ticketIdIn): its project's origin, and the ticket that it is of.
+const TicketHome = createContext<{ origin?: string | null; of?: TicketAt }>({})
 const NO_ITEMS: FactoryItem[] = []
-// A chat's transcript: its ticket links' items, and one store subscription for them all (TicketsSeen).
+// Texts of one project: their ticket links' items, and one store subscription for them all (TicketsSeen).
 export const TicketScope = ({
   items = NO_ITEMS,
   origin,
+  of,
   children,
 }: {
   items?: FactoryItem[]
   origin?: string | null
+  of?: TicketAt
   children: ReactNode
-}) => (
-  <TicketItems.Provider value={items}>
-    <TicketOrigin.Provider value={origin ?? undefined}>
-      <TicketsSeen>{children}</TicketsSeen>
-    </TicketOrigin.Provider>
-  </TicketItems.Provider>
-)
+}) => {
+  const home = useMemo(() => ({ origin, of }), [origin, of?.key, of?.tracker])
+  return (
+    <TicketItems.Provider value={items}>
+      <TicketHome.Provider value={home}>
+        <TicketsSeen>{children}</TicketsSeen>
+      </TicketHome.Provider>
+    </TicketItems.Provider>
+  )
+}
 
 // A ticket key that links (ticket-links.ts): mono in the accent, its tracker status's dot, a card on hover. A click
 // opens its panel, ⌘-click (Ctrl elsewhere) the tracker; neither toggles the row around it (a <summary>, a tab).
@@ -128,9 +134,9 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
 // provider (TicketRefs) shows its own chips instead.
 export function TicketText({ s }: { s: string }) {
   const chip = useContext(TicketRefs),
-    origin = useContext(TicketOrigin)
+    { origin, of } = useContext(TicketHome)
   useTicketsSeen()
-  return ticketSpans(s, (key) => (chip ? (chip(key) ? { key, id: key } : undefined) : ticketRef(key, origin))).map(
+  return ticketSpans(s, (key) => (chip ? (chip(key) ? { key, id: key } : undefined) : ticketRef(key, origin, of))).map(
     (x, i) =>
       typeof x === 'string' ? (
         x

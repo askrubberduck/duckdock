@@ -12,7 +12,7 @@ import { key, state, subagentBrief, type Key } from '../../client/store.ts'
 import { planOf } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type HelperId, type PermissionMode } from '../../protocol.ts'
-import type { Ticket } from '../../tickets-shared.ts'
+import { type Ticket, ticketId } from '../../tickets-shared.ts'
 import { chatActs, type ChatDeps } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -253,7 +253,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       composing: s.composing,
       place: bare && (
         <NewPlace
-          key={`${key(bare.h.name, bare.p.id)}/${f.preset?.key ?? ''}`} // Start work's ticket opens its list
+          key={`${key(bare.h.name, bare.p.id)}/${f.preset ? ticketId(f.preset) : ''}`} // Start work's ticket opens its list
           client={m.client}
           host={bare.h}
           p={bare.p}
