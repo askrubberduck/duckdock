@@ -42,15 +42,14 @@ import type { ChatPaneDeps } from './sub.tsx'
 type ChatArgs = Parameters<typeof useChat>[0]
 // The new-chat form (App's): App's chat holds it, every chat pane a form that does nothing.
 // place, preset: the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket.
-type ChatForm = Pick<
-  ChatArgs,
-  'compose' | 'setCompose' | 'setPerm' | 'setBox' | 'plan' | 'setPlan' | 'sel' | 'setSel' | 'setPlace' | 'setPreset'
-> & {
-  perm: '' | PermissionMode
-  box: BoxPick | null // null: the host's default
-  place: Placed
-  preset: Ticket | null
-}
+type ChatForm = Pick<ChatArgs, 'compose' | 'plan' | 'sel'>
+  & Pick<ComposerPaneActions, 'setPerm' | 'setBox' | 'setPlan' | 'setSel'>
+  & Pick<ChatDeps, 'setPlace'> & {
+    perm: '' | PermissionMode
+    box: BoxPick | null // null: the host's default
+    place: Placed
+    preset: Ticket | null
+  }
 // What App lends every chat pane's state: the open workspace's context, and the acts that pick and create.
 export type ChatStateDeps = {
   chat: Omit<ChatArgs, 'input' | keyof ChatForm | 'cur' | 'attach'>
@@ -75,7 +74,6 @@ export type ChatStateDeps = {
 const none = () => {}
 const NO_FORM: ChatForm = {
   compose: false,
-  setCompose: none,
   setPerm: none,
   setBox: none,
   plan: '',
@@ -83,7 +81,6 @@ const NO_FORM: ChatForm = {
   sel: null,
   setSel: none,
   setPlace: none,
-  setPreset: none,
   perm: '',
   box: null,
   place: FOLDER,

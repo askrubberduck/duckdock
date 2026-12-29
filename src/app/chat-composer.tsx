@@ -373,7 +373,7 @@ export function ApprovalStrip({
       title={approvalQuestion(ask)}
       aside={
         <span className="hstack gap-2 flex-none">
-          {more && more.n > 1 && (
+          {more && (
             <span className="hstack gap-1">
               <button
                 className="icon-btn"

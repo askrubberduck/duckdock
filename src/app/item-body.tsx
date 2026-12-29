@@ -41,6 +41,7 @@ import {
   Mark,
   Omitted,
   OpenEvent,
+  Opens,
   PlanBlock,
   QuestionBlock,
   Row,
@@ -708,20 +709,10 @@ function ItemBody({
 
 // A run of board posts with one chat (DD-178): one line, the chat a link, the post count, the newest post's start and
 // the time span; open, the posts and wakes as they show alone.
-export function ThreadRow({
-  x,
-  open,
-  toggle,
-  running,
-  link,
-}: {
-  x: Thread
-  open: boolean
-  toggle: () => void
-  running: boolean
-  link?: Link
-}) {
-  const r = x.run,
+export function ThreadRow({ x, running, link }: { x: Thread; running: boolean; link?: Link }) {
+  const o = useContext(Opens),
+    open = o.isOpen(openKey(x), false),
+    r = x.run,
     go = link?.(r.chat.id).open
   return (
     <div
@@ -732,7 +723,7 @@ export function ThreadRow({
         <button
           className="fold-row flex-none"
           aria-expanded={open}
-          onClick={toggle}
+          onClick={() => o.toggle(openKey(x), open)}
         >
           <Chev />
           <span className="g">{FROM_LOOK.board.glyph}</span>

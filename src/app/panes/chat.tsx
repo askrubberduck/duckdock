@@ -426,8 +426,6 @@ export const chatBody = (
     setText,
   }: ChatBodyActions,
 ) => {
-  // an agent installed and signed in on this computer
-  const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
   // the item of its open question, as the lane draws it: the foreman's draft goes with the advice it is from
   const q = cur?.session?.asking,
     asked = q && lane?.item && needOf(lane.item)?.id === q.id ? lane.item : undefined
@@ -539,13 +537,12 @@ export const chatBody = (
                                   changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
                                   link={chatLink}
                                   from={cur.session.handoffFrom}
-                                  turnStat={session.turnStat}
                                   host={cur.host.name}
                                   session={session}
                                   pendingSend={pendingSend}
                                   asides={asides}
                                   fork={cur.session.talk ? undefined : forkAt(cur)} // a bot has one conversation
-                                  retry={retry || undefined}
+                                  retry={retry}
                                   image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
                                   file={(id) =>
                                     call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
@@ -583,7 +580,7 @@ export const chatBody = (
                     approve={approve}
                     plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
                     waiting={waiting.length ? { n: waiting.length, jump: () => nextWaiting() } : undefined}
-                    stopped={cur?.session.autoStop}
+                    stopped={cur.session.autoStop}
                   />
                 )}
                 {quest && (
@@ -609,108 +606,126 @@ export const chatBody = (
           )}
           {composerEl}
         </Boundary>
-      ) : noProjects && !noHosts && !connecting ? (
-        // first run (onboarding.html): the host, an agent signed in, a project
-        <div className="empty">
-          <div className="card first-run">
-            <div className="first-run-head">
-              <span className="mono">duckdock</span>
-              <div>
-                <h2 className="title">{t('first.title')}</h2>
-                <span className="xs muted">{t('first.lead')}</span>
-              </div>
-            </div>
-            <div>
-              <div className="step-row">
-                <span>
-                  <span className="ok">✓</span> <b>{t('first.host', { host: curHost })}</b>
-                </span>
-              </div>
-              {signedIn ? (
-                <div className="step-row">
-                  <span>
-                    <span className="ok">✓</span> <b>{t('first.agentDone')}</b>
-                  </span>
-                </div>
-              ) : (
-                <div className="step-row">
-                  <span>
-                    <span className="dot accent" /> <b>{t('first.agent')}</b>
-                  </span>
-                  <button
-                    className="btn solid sm"
-                    onClick={() => settings('agents', { host: 'local' })}
-                  >
-                    {t('first.signIn')}
-                  </button>
-                </div>
-              )}
-              <div className="step-row">
-                <span className={signedIn ? undefined : 'muted'}>
-                  <span className="dot hollow" /> {signedIn ? <b>{t('first.project')}</b> : t('first.project')}
-                </span>
-                <button
-                  className={signedIn ? 'btn solid sm' : 'btn sm'}
-                  autoFocus={signedIn}
-                  title={kbd('O')}
-                  onClick={() => addProject(curHost)}
-                >
-                  {t('first.add')}
-                </button>
-              </div>
-            </div>
-            <div className="spread">
-              {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
-              {!isRemote && (
-                <button
-                  className="btn ghost sm"
-                  onClick={addHost}
-                >
-                  {t('cmd.addHost')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
       ) : (
-        <div className="empty">
-          {noHosts ? (
-            <p>{t('empty.noHosts')}</p>
-          ) : connecting ? (
-            <p className="muted">{t('side.connectingTo', { host: curHost })}</p>
-          ) : (
-            <p className="muted">{t('chat.pick')}</p>
-          )}
-          <div className="actions">
-            {noHosts ? (
-              <button
-                className="btn solid"
-                autoFocus
-                onClick={() => settings()}
-              >
-                {t('empty.openHosts')}
-              </button>
-            ) : (
-              <button
-                className="btn solid"
-                onClick={() => addProject(curHost)}
-              >
-                {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
-              </button>
-            )}
-            {!isRemote && (
-              <button
-                className="btn"
-                onClick={addHost}
-              >
-                {t('cmd.addHost')}
-              </button>
-            )}
-          </div>
-          {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
-        </div>
+        noChat({ curHost, noProjects, noHosts, connecting, localSt }, { settings, addProject, addHost })
       )}
     </>
+  )
+}
+
+// The main area with no chat and no workspace: the first run, else what to open.
+const noChat = (
+  {
+    curHost,
+    noProjects,
+    noHosts,
+    connecting,
+    localSt,
+  }: Pick<ChatBodyModel, 'curHost' | 'noProjects' | 'noHosts' | 'connecting' | 'localSt'>,
+  { settings, addProject, addHost }: Pick<ChatBodyActions, 'settings' | 'addProject' | 'addHost'>,
+) => {
+  // an agent installed and signed in on this computer
+  const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
+  return noProjects && !noHosts && !connecting ? (
+    // first run (onboarding.html): the host, an agent signed in, a project
+    <div className="empty">
+      <div className="card first-run">
+        <div className="first-run-head">
+          <span className="mono">duckdock</span>
+          <div>
+            <h2 className="title">{t('first.title')}</h2>
+            <span className="xs muted">{t('first.lead')}</span>
+          </div>
+        </div>
+        <div>
+          <div className="step-row">
+            <span>
+              <span className="ok">✓</span> <b>{t('first.host', { host: curHost })}</b>
+            </span>
+          </div>
+          {signedIn ? (
+            <div className="step-row">
+              <span>
+                <span className="ok">✓</span> <b>{t('first.agentDone')}</b>
+              </span>
+            </div>
+          ) : (
+            <div className="step-row">
+              <span>
+                <span className="dot accent" /> <b>{t('first.agent')}</b>
+              </span>
+              <button
+                className="btn solid sm"
+                onClick={() => settings('agents', { host: 'local' })}
+              >
+                {t('first.signIn')}
+              </button>
+            </div>
+          )}
+          <div className="step-row">
+            <span className={signedIn ? undefined : 'muted'}>
+              <span className="dot hollow" /> {signedIn ? <b>{t('first.project')}</b> : t('first.project')}
+            </span>
+            <button
+              className={signedIn ? 'btn solid sm' : 'btn sm'}
+              autoFocus={signedIn}
+              title={kbd('O')}
+              onClick={() => addProject(curHost)}
+            >
+              {t('first.add')}
+            </button>
+          </div>
+        </div>
+        <div className="spread">
+          {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
+          {!isRemote && (
+            <button
+              className="btn ghost sm"
+              onClick={addHost}
+            >
+              {t('cmd.addHost')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="empty">
+      {noHosts ? (
+        <p>{t('empty.noHosts')}</p>
+      ) : connecting ? (
+        <p className="muted">{t('side.connectingTo', { host: curHost })}</p>
+      ) : (
+        <p className="muted">{t('chat.pick')}</p>
+      )}
+      <div className="actions">
+        {noHosts ? (
+          <button
+            className="btn solid"
+            autoFocus
+            onClick={() => settings()}
+          >
+            {t('empty.openHosts')}
+          </button>
+        ) : (
+          <button
+            className="btn solid"
+            onClick={() => addProject(curHost)}
+          >
+            {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
+          </button>
+        )}
+        {!isRemote && (
+          <button
+            className="btn"
+            onClick={addHost}
+          >
+            {t('cmd.addHost')}
+          </button>
+        )}
+      </div>
+      {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
+    </div>
   )
 }
 
@@ -762,8 +777,8 @@ function PendingApprovals({
   const { events } = useTranscript(chatKey)
   const list = openApprovals(events, latest)
   const [pick, setPick] = useState<string | null>(null)
-  const i = pick ? list.findIndex((a) => a.id === pick) : list.length - 1
-  const at = i >= 0 ? i : list.length - 1
+  const i = list.findIndex((a) => a.id === pick)
+  const at = i < 0 ? list.length - 1 : i
   const ask = list[at] ?? latest
   return (
     <ApprovalStrip

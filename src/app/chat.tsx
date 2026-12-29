@@ -13,14 +13,11 @@ import type { Foreman } from '../client/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
 import { isDraft } from '../client/helpers.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../client/look.ts'
-import { notify } from '../client/notices.ts'
 import { omittedOf, todoCount } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
-  loadOlder as loadOlderOf,
   pendingApproval,
   isAgentTool,
-  pinned,
   turnSince,
   release,
   forkSeqOf,
@@ -80,6 +77,7 @@ import {
   Opens,
   since,
 } from './chat-rows.tsx'
+import { useChatScroll } from './hooks/use-chat-scroll.ts'
 import { ItemView, ThreadRow } from './item-body.tsx'
 import { turnMenu } from './items/turn.tsx'
 import { groupSteps } from './models.tsx'
@@ -391,12 +389,6 @@ function cardPath(shown: readonly (readonly (Item | Group | Thread)[])[], id: st
   return card ?? row
 }
 
-// Hide an edge as soon as the last pixel there is visible. Sticky scrolling has a larger threshold.
-function chatEdges(el: HTMLElement) {
-  el.toggleAttribute('data-more-top', el.scrollTop > 1)
-  el.toggleAttribute('data-more-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 1)
-}
-
 export function Chat({
   k,
   events,
@@ -419,16 +411,14 @@ export function Chat({
   answerAsk,
   lane,
   quote,
-  turnStat,
   pendingSend,
   asides,
   host = '',
   session,
 }: {
   host?: string // its host's name, for the offline line
-  session?: Pick<Session, 'bg' | 'todos' | 'planSeq' | 'poolWait'> // its turn line's background commands, task list and plan
+  session?: Pick<Session, 'bg' | 'todos' | 'planSeq' | 'poolWait' | 'turnStat'> // its turn line's: background commands, task list, plan, files so far
   asides?: ReactNode // its /btw cards (panes/aside.tsx), under the transcript, above its working row
-  turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
   advised?: Foreman | null // the foreman's advice on it
@@ -458,13 +448,6 @@ export function Chat({
     brief?: { seq: number; node: ReactNode }
   }
 }) {
-  const el = useRef<HTMLDivElement>(null)
-  // A search hit this chat opens at (store.ts reach): not at its end while its pages load, then at the hit.
-  const target = state.target?.k === k ? state.target : null
-  const [stuck, setStuck] = useState(!target)
-  const follow = useRef(stuck) // stuck as of now: a scroll and a resize in one frame come before the next render
-  const top = useRef(0) // scrollTop as last seen
-  const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Map<OpenKey, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
   const reveal = useRef<(() => string) | null>(null) // where the card openTool opened is: scrolled to once it shows
   const talk = useContext(Talk),
@@ -495,7 +478,6 @@ export function Chat({
   }))
   const busy = midTurn(status)
   const forkSeq = fork?.back ? forkSeqOf(events) : 0
-  const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
   // Hide the optimistic bubble once hostd broadcasts its real user event; animate live user events from elsewhere
   // (never history, and never double-animate one that replaced the optimistic bubble).
   const showPending =
@@ -514,56 +496,15 @@ export function Chat({
   const isFresh = (seq: number) =>
     initSeq.current !== null && seq > initSeq.current && (pendingBase.current === null || seq <= pendingBase.current)
 
-  const toEnd = () => {
-    const c = el.current!
-    c.scrollTop = c.scrollHeight
-    top.current = c.scrollTop
-  }
-  const stick = (on: boolean) => {
-    follow.current = on
-    setStuck(on)
-    if (on) toEnd()
-    else seen.current = events.length
-  }
-  // a send goes to the end from wherever the human had scrolled, a queued one too
-  useLayoutEffect(() => void (pendingSend && stick(true)), [!!pendingSend])
-  useLayoutEffect(() => {
-    const c = el.current
-    if (!c) return
-    const o = older.current
-    if (o && events[0]?.seq !== o.first) ((c.scrollTop += c.scrollHeight - o.h), (older.current = null)) // keep the view
-    // rows that fold as others come can leave the height as it was, yet the browser has moved the view
-    else if (follow.current) toEnd()
+  const finding = state.target?.k === k && !state.target.ready // its pages load up to a search hit
+  const scroll = useChatScroll({
+    k,
+    events,
+    turns,
+    folded: cleared.hidden > 0,
+    sending: !!pendingSend,
+    unfold: (x) => setOpen((s) => new Map(s).set(openKey(x), true)),
   })
-  useLayoutEffect(() => void (target && stick(false)), [target])
-  // The hit in the top third, lit 2 s: the last item at or before its seq (a folded group holding it opens). None at
-  // its seq (rewound, cleared): it says so and stands at the one before.
-  useLayoutEffect(() => {
-    const c = el.current
-    if (!c || !target?.ready) return
-    // the narrowest anchor whose range holds it (a thread shows at its last member, its range from its first), else
-    // the last before it
-    const all = [...c.querySelectorAll<HTMLElement>('.ev-at')],
-      span = (a: HTMLElement) => Number(a.dataset.last) - Number(a.dataset.seq),
-      held = all.filter((a) => Number(a.dataset.seq) <= target.seq && Number(a.dataset.last) >= target.seq)
-    const holds = held.reduce<HTMLElement | undefined>((m, a) => (!m || span(a) < span(m) ? a : m), undefined),
-      at = holds ?? all.findLast((a) => Number(a.dataset.seq) <= target.seq)
-    if (!holds) notify(t('toast.matchGone'), 'error')
-    if (at) {
-      const fold =
-        holds
-        && turns
-          .flatMap((x) => x.shown)
-          .find((x) => (x.k === 'group' || x.k === 'thread') && x.seq === Number(at.dataset.seq))
-      if (fold) setOpen((s) => new Map(s).set(openKey(fold), true))
-      c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
-      if (!fold) onScroll() // a hit in the last screen may move nothing: at the end it follows again
-      const row = at.nextElementSibling
-      row?.classList.add('hit-flash')
-      setTimeout(() => row?.classList.remove('hit-flash'), 2000)
-    }
-    release(k)
-  }, [target, turns])
   useEffect(() => {
     const f = (id: string) => {
       const c = cardPath(
@@ -581,7 +522,7 @@ export function Chat({
   useLayoutEffect(() => {
     const at = reveal.current
     reveal.current = null
-    const c = el.current
+    const c = scroll.el.current
     if (at && c) [...c.querySelectorAll(at())].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [open])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
@@ -592,61 +533,19 @@ export function Chat({
     document.addEventListener('visibilitychange', look)
     return () => (document.removeEventListener('visibilitychange', look), mark(false))
   }, [k, hidden, beside])
-  useEffect(() => (pinned(k, stuck), () => pinned(k, false)), [k, stuck])
-  // The log reads out rows added live, never history: it is silent until the first render with events and while a
-  // page of older ones comes in or shows.
-  const [liveFor, setLiveFor] = useState<Key | null>(null)
-  useEffect(() => void (liveFor !== k && events.length && !older.current && setLiveFor(k)))
-  const hasOlder = olderOf(k)
-  const loadOlder = () => {
-    if (older.current || !events[0]) return
-    const first = events[0].seq
-    older.current = { h: el.current!.scrollHeight, first }
-    setLiveFor(null)
-    // nothing came (refused): done; else the render with them keeps the view (the store renders them later)
-    void loadOlderOf(k).finally(
-      () => void (state.events.get(k)?.[0]?.seq === first && ((older.current = null), setLiveFor(k))),
-    )
+  const opens = {
+    isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt,
+    toggle: (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown)),
   }
-  // a long turn folds into a few lines: older pages come in until the view is full, as nothing there scrolls to them
-  useEffect(() => {
-    const c = el.current
-    if (c?.clientHeight && c.scrollHeight <= c.clientHeight && hasOlder && !cleared.hidden && !target) loadOlder()
-  }, [turns])
-  // Any change of the view's or the content's height keeps the end in view while it follows; no scroll event says so.
-  useLayoutEffect(() => {
-    const c = el.current
-    if (!c || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => {
-      if (follow.current) toEnd()
-      c.parentElement?.style.setProperty('--chat-gutter', `${c.offsetWidth - c.clientWidth}px`)
-      chatEdges(c)
-    })
-    ro.observe(c)
-    if (c.firstElementChild) ro.observe(c.firstElementChild)
-    return () => ro.disconnect()
-  }, [])
-  const onScroll = () => {
-    const c = el.current!
-    chatEdges(c)
-    const end = c.scrollHeight - c.clientHeight,
-      left = end - c.scrollTop,
-      was = top.current
-    top.current = c.scrollTop
-    // The event comes after the content may have grown: only a move up ends the follow, never the distance alone. The
-    // browser moves the view up too, when the content gets shorter than where it stood.
-    const on = left <= 1 || (left < 40 && c.scrollTop > was) || (follow.current && (c.scrollTop > was - 1 || end < was))
-    if (on !== follow.current) stick(on)
-    if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
-  }
-  const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
-  const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
-  const groupOpen = (g: Group) => open.get(openKey(g)) ?? false
   // the running turn's rows on screen: their background commands leave the strip above the composer
   useEffect(() =>
     setInView(
       k,
-      callsInView(turns.at(-1), groupOpen, (id) => taskRuns(k, id)),
+      callsInView(
+        turns.at(-1),
+        (g) => opens.isOpen(openKey(g), false),
+        (id) => taskRuns(k, id),
+      ),
     ),
   )
   useEffect(() => () => setInView(k, new Set()), [k])
@@ -665,21 +564,21 @@ export function Chat({
           <div className="chat-wrap">
             <div
               className="chat"
-              ref={el}
-              onScroll={onScroll}
+              ref={scroll.el}
+              onScroll={scroll.onScroll}
             >
               {/* a log: new rows are read out, a streaming row's text changes are not */}
               <div
                 className="chat-col"
                 role="log"
-                aria-live={liveFor === k ? 'polite' : 'off'}
-                aria-busy={liveFor !== k || undefined}
+                aria-live={scroll.live ? 'polite' : 'off'}
+                aria-busy={!scroll.live || undefined}
                 aria-relevant="additions"
               >
-                {hasOlder && !cleared.hidden && (
+                {scroll.loadMore && (
                   <button
                     className="link older"
-                    onClick={loadOlder}
+                    onClick={scroll.loadMore}
                   >
                     {t('chat.loadOlder')}
                   </button>
@@ -687,7 +586,7 @@ export function Chat({
                 {cleared.hidden > 0 && (
                   <button
                     className="link older"
-                    onClick={() => (setLiveFor(null), cleared.show())}
+                    onClick={() => (scroll.quiet(), cleared.show())}
                   >
                     {tn('chat.earlier', cleared.hidden)}
                   </button>
@@ -695,7 +594,7 @@ export function Chat({
                 {cleared.rewound > 0 && (
                   <button
                     className="link older"
-                    onClick={() => (setLiveFor(null), cleared.toggleRewound())}
+                    onClick={() => (scroll.quiet(), cleared.toggleRewound())}
                   >
                     {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
                   </button>
@@ -707,7 +606,7 @@ export function Chat({
                   />
                 )}
                 {!wait && lane?.head}
-                {talk && !wait && !hasOlder && (isDraft(talk.row) || (!turns.length && !showPending)) && <Greeting />}
+                {talk && !wait && !olderOf(k) && (isDraft(talk.row) || (!turns.length && !showPending)) && <Greeting />}
                 {!talk && !events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>
@@ -779,16 +678,12 @@ export function Chat({
                             ) : i.k === 'thread' ? (
                               <ThreadRow
                                 x={i}
-                                open={open.get(openKey(i)) ?? false}
-                                toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? false)}
                                 running={live}
                                 link={link}
                               />
                             ) : i.k === 'group' ? (
                               <GroupRow
                                 g={i}
-                                open={groupOpen(i)}
-                                toggle={() => toggle(openKey(i), groupOpen(i))}
                                 running={live}
                                 link={link}
                               />
@@ -850,7 +745,7 @@ export function Chat({
                       to={line.k === 'off' ? events.at(-1)?.ts : undefined}
                       wait={since(pendingApproval(k)?.ts ?? lastStart)}
                       host={host}
-                      turnStat={turnStat}
+                      turnStat={session?.turnStat}
                       changes={changes}
                     />
                   </div>
@@ -872,7 +767,7 @@ export function Chat({
                 <span className="spin" />
               </div>
             )}
-            {target && !target.ready && (
+            {finding && (
               <div
                 className="finding"
                 role="status"
@@ -887,18 +782,18 @@ export function Chat({
                 </button>
               </div>
             )}
-            {!stuck && (
+            {scroll.toEnd && (
               <button
                 className="btn jump sm"
-                onClick={() => stick(true)}
+                onClick={scroll.toEnd}
               >
                 {t('chat.jump')}
-                {events.length > seen.current ? ` · ${events.length - seen.current}` : ''}
+                {scroll.unseen > 0 && ` · ${scroll.unseen}`}
               </button>
             )}
             {quote && (
               <SelPop
-                root={el}
+                root={scroll.el}
                 acts={quote}
               />
             )}

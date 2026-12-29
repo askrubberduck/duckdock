@@ -30,7 +30,6 @@ import { type Project, type ProjectId, type PullRequest, type Session, type Work
 import type { Ticket } from '../../tickets-shared.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
-import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
 import { undoable } from '../notices.ts'
@@ -39,24 +38,25 @@ import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 
 // What workspaceActs reads from App.
-export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
-  & Pick<ChatState, 'toChat' | 'resetComposer'> & {
-    setWsSel: Dispatch<SetStateAction<string | null>>
-    setProjSel: Dispatch<SetStateAction<string | null>>
-    picked: () => void
-    setScreen: SetScreen
-    leaveScreen: LeaveScreen
-    setDialog: SetDialog
-    setTick: Dispatch<SetStateAction<number>>
-    call: WsClient['call']
-    flashWs: (k: string) => void
-    client: WsClient
-    addProject: (host?: string, q?: string) => void
-    setRenaming: Dispatch<SetStateAction<string | null>>
-    setCompose: Dispatch<SetStateAction<boolean>>
-    setPreset: (t: Ticket | null) => void
-    setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
-  }
+export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'> & {
+  toChat: () => void
+  resetComposer: () => void
+  setWsSel: Dispatch<SetStateAction<string | null>>
+  setProjSel: Dispatch<SetStateAction<string | null>>
+  picked: () => void
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
+  setDialog: SetDialog
+  setTick: Dispatch<SetStateAction<number>>
+  call: WsClient['call']
+  flashWs: (k: string) => void
+  client: WsClient
+  addProject: (host?: string, q?: string) => void
+  setRenaming: Dispatch<SetStateAction<string | null>>
+  setCompose: Dispatch<SetStateAction<boolean>>
+  setPreset: (t: Ticket | null) => void
+  setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
+}
 
 type NavEntry = { host: string; wsId: string; sessionId?: string }
 type NavHistory = { stack: NavEntry[]; at: number; jumping: boolean }

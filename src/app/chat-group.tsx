@@ -3,26 +3,16 @@ import { useContext } from 'react'
 
 import { taskRuns } from '../client/store.ts'
 import { foldPreview, type Group, groupLine, openKey } from '../client/transcript.ts'
-import { ChatKey, type Link, Row, ToolRow } from './chat-rows.tsx'
+import { ChatKey, type Link, Opens, Row, ToolRow } from './chat-rows.tsx'
 import { ItemView } from './item-body.tsx'
 import { TicketText } from './markdown.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Stat } from './ui/ui.tsx'
 
-export function GroupRow({
-  g,
-  open,
-  toggle,
-  running,
-  link,
-}: {
-  g: Group
-  open: boolean
-  toggle: () => void
-  running: boolean
-  link?: Link
-}) {
-  const k = useContext(ChatKey)
+export function GroupRow({ g, running, link }: { g: Group; running: boolean; link?: Link }) {
+  const k = useContext(ChatKey),
+    o = useContext(Opens),
+    open = o.isOpen(openKey(g), false)
   const h = groupLine(g, (id) => link?.(id).title)
   const preview = open ? undefined : foldPreview(g, running, (id) => !!k && taskRuns(k, id))
   return (
@@ -66,7 +56,7 @@ export function GroupRow({
           {preview.text && (
             <button
               className="fold-row w-full"
-              onClick={toggle}
+              onClick={() => o.toggle(openKey(g), open)}
               title={preview.text}
             >
               <Icon name="quote" />
