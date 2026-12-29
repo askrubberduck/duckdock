@@ -816,19 +816,17 @@ export function Chat({
                             <LiveRows k={k} />
                           </div>
                         )}
-                        {!(talk && turn.end && !(retry && n === turns.length - 1)) && (
-                          <TurnFooter
-                            turn={turn}
-                            prev={prev}
-                            live={live}
-                            changes={changes}
-                            fork={fork}
-                            busy={busy}
-                            last={events.at(-1)?.seq ?? 0}
-                            since={forkSeq}
-                            retry={n === turns.length - 1 ? retry : undefined}
-                          />
-                        )}
+                        <TurnFooter
+                          turn={turn}
+                          prev={prev}
+                          live={live}
+                          changes={changes}
+                          fork={fork}
+                          busy={busy}
+                          last={events.at(-1)?.seq ?? 0}
+                          since={forkSeq}
+                          retry={n === turns.length - 1 ? retry : undefined}
+                        />
                       </section>
                       {after}
                     </Fragment>

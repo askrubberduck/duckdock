@@ -378,20 +378,20 @@ html:not(.phone, .tablet) .side.rail {
     display: block;
   }
 }
-html:not(.phone, .tablet) .nav-it.ws {
+html:not(.phone, .tablet) .nav-it:is(.ws, .bot) {
   min-height: 28px;
 }
 @media (prefers-contrast: more) {
-  .side .nav-it.ws.on {
+  .side .nav-it:is(.ws, .bot).on {
     outline: 1px solid var(--fg);
     outline-offset: -1px;
   }
 }
-.side .nav-it.ws.on {
+.side .nav-it:is(.ws, .bot).on {
   background: var(--row-selected);
   box-shadow: inset 2px 0 var(--accent);
 }
-.side .nav-it.ws.on:not(.unread, .mk-input) {
+.side .nav-it:is(.ws, .bot).on:not(.unread, .mk-input) {
   font-weight: 400;
 }
 .side .rail-lbl {

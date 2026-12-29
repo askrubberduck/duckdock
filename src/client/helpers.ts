@@ -19,7 +19,7 @@ import type {
   SessionId,
   Wake,
 } from '../protocol.ts'
-import { actsAs, BOTS, callsBots, DRAFT, midTurn, worksIn } from '../protocol.ts'
+import { actsAs, BOTS, callsBots, DRAFT, kindsFor, midTurn, worksIn } from '../protocol.ts'
 import { scheduleText } from './automation-when.ts'
 import { foremanIn } from './foremen.ts'
 import { agentName, fmtTime } from './look.ts'
@@ -291,7 +291,7 @@ export function helperFrom(f: HelperForm): Helper | null {
     max = maxOf(f)
   if (!name || !prompt || f.projects?.length === 0 || badMax(f)) return null
   const { agent, model, effort, fast } = f.slot
-  const { id, kinds, from } = f.x
+  const { id, from } = f.x
   return {
     ...{ id, name, prompt, agent, permission: f.permission },
     ...(f.projects && { projects: f.projects }),
@@ -299,7 +299,7 @@ export function helperFrom(f: HelperForm): Helper | null {
     ...(effort && { effort }),
     ...(fast && { fast }),
     ...(max && { maxUsd: Number(max) }),
-    ...(kinds?.length && agent === 'claude' && { kinds }),
+    ...kindsFor({ agent, kinds: f.x.kinds }),
     ...(from && { from }),
   }
 }

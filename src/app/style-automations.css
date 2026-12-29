@@ -382,7 +382,7 @@ html.phone .au-under {
   padding: var(--sp-3) var(--composer-text-x) var(--sp-2);
 }
 .bot-chat .au-task .textarea {
-  font-family: var(--font-sans);
+  font: 400 var(--t-sm) / var(--lh-md) var(--font-sans);
   resize: none;
 }
 .bot-chat {
@@ -487,10 +487,6 @@ html.phone .bot-page {
 .bot-of {
   align-self: flex-start;
   margin: var(--sp-1) var(--sp-3);
-}
-.rail-lbl.rail-add {
-  display: flex;
-  align-items: center;
 }
 /* what an automation or the foreman remembers (notes.tsx) */
 .mem-notes {

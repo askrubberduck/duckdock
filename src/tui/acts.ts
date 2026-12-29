@@ -183,9 +183,9 @@ export function acts(m: ActsModel) {
     && (b.id !== 'aboutBot' || !!cur?.session.talk)
     && (b.id !== 'ticketAttach' || (!!at?.h.connected && !!w && !w.archivedAt))
     && (b.id !== 'ticketDetach' || (!!at?.h.connected && !!w?.ticket && !w.archivedAt))
-    && (b.id !== 'run' || (!!cur && boxesOn(cur.session)))
+    && (b.id !== 'run' || (!!cur && !cur.session.talk && boxesOn(cur.session)))
     && (b.id !== 'usageLimit' || !!cur?.session.limit)
-    && (b.id !== 'planMode' || (!!cur && traitsOf(cur.session.agent).plan))
+    && (b.id !== 'planMode' || (!!cur && !cur.session.talk && traitsOf(cur.session.agent).plan))
     && (b.id !== 'remote' || (!!cur && traitsOf(cur.session.agent).remote))
     && (b.id === 'approvals'
       ? !!next()
@@ -204,7 +204,7 @@ export function acts(m: ActsModel) {
                   : b.id === 'subWrite' || b.id === 'subRead'
                     ? !!cur?.session.parent && !!cur.session.readOnly === (b.id === 'subWrite')
                     : b.id === 'keepWarm'
-                      ? !!cur && traitsOf(cur.session.agent).keepWarm
+                      ? !!cur && !cur.session.talk && traitsOf(cur.session.agent).keepWarm
                       : b.id === 'restoreWs'
                         ? !!w?.archivedAt || !!at?.s?.archivedAt
                         : b.id === 'removeWs'

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createMockClient } from './mock.ts'
-import { handOff } from './models.ts'
+import { handOff } from './pick.ts'
 
 // Another agent's model for a started chat, mid-turn too: a new chat on that agent with the whole conversation; the
 // source keeps its agent and gets a handoff event.

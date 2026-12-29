@@ -183,7 +183,7 @@ export function BotRows({ foremen, bots }: BotGroup) {
   const row = (k: string, on: boolean, open: () => void, dot: string, name: string, end: ReactNode) => (
     <div
       key={k}
-      className={`nav-it${on ? ' on' : ''}`}
+      className={`nav-it bot${on ? ' on' : ''}`}
       onClick={open}
       {...pressKeys(open)}
     >
@@ -203,8 +203,8 @@ export function BotRows({ foremen, bots }: BotGroup) {
       role="group"
       aria-label={t('helper.title')}
     >
-      <div className="rail-lbl rail-add">
-        <span className="grow">{t('helper.title')}</span>
+      <div className="spread">
+        <span className="rail-lbl">{t('helper.title')}</span>
         {more.length ? (
           <MenuButton
             className="icon-btn"

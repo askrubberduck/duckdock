@@ -9,21 +9,23 @@ import { key, rows as chats } from '../client/store.ts'
 import { answerParams, approvalQuestion, planOf } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
 import type { Helper, HelperAsk, HelperId, Session } from '../protocol.ts'
-import type { WsClient } from './app-types.ts'
+import type { Row, WsClient } from './app-types.ts'
 import { BotAbout, BotForm, Fact } from './bot-about.tsx'
 import { Talk } from './bot-talk.tsx'
 import type { Confirm } from './changes.tsx'
 import { AskCard } from './chat-cards.tsx'
 import { AskButtons, AskPreview, QuestionCard } from './chat-composer.tsx'
+import type { Child } from './hooks/panes-area.ts'
 import type { WsRow } from './hooks/use-workspace.ts'
 import type { Dialog } from './overlay.ts'
 import { ChatPane } from './panes/chat-pane.tsx'
 import { windowBanners } from './panes/chat.tsx'
-import type { ChatPaneDeps } from './panes/sub.tsx'
+import { ChildPane, BOT_SIDE, type ChatPaneDeps } from './panes/sub.tsx'
 import { isRemote } from './tauri.ts'
 import { Loading } from './ui/ui.tsx'
 
-export const BOT_PANE = 'bot' // the page's composer among the chat panes (ChatPaneDeps.owner)
+// The page's composers among the chat panes (ChatPaneDeps.owner): the conversation's, and its task's beside it.
+export const BOT_PANE = 'bot'
 
 export function BotPage({
   client,
@@ -50,12 +52,21 @@ export function BotPage({
 }) {
   const row = helperAt(rows, host, id),
     [about, setAbout] = useState(false),
+    [side, setSide] = useState<Child | null>(null),
     lacks = !!row && row.up && !!row.state && !row.state.talk
   // its first opening makes its conversation; the host then says so to every client
   useEffect(() => void (lacks && run(client.call(host, 'helper.talk', { id }))), [lacks, host, id])
+  // to the task's own workspace, with its changes and its pull request
+  const beside = side && chats().find((x) => x.key === keyOf(side) && !x.session.archivedAt),
+    besideWs = beside && wsRowOf(beside),
+    asChat = () => beside && openChat(host, beside.session)
+  useEffect(() => {
+    if (!side || beside) return
+    setSide(null)
+    d.setFocus(null)
+  }, [side, !!beside])
   const talk = row?.talk && chats().find((r) => r.key === key(host, row.talk!.id)),
-    ws = talk?.host.workspaces.find((w) => w.id === talk.session.workspace.id),
-    wsRow = talk && ws && { host: talk.host, ws }
+    wsRow = talk && wsRowOf(talk)
   return (
     <section
       className="work bot-page"
@@ -73,14 +84,18 @@ export function BotPage({
             type="button"
             className={`btn ghost sm${about ? ' on' : ''}`}
             aria-expanded={about}
-            onClick={() => setAbout(!about)}
+            onClick={() => (setAbout(!about || !!side), setSide(null))}
           >
             {t('helper.about')}
           </button>
         )}
       </header>
       <div className="bot-body">
-        <div className="bot-chat">
+        <div
+          className="bot-chat"
+          onPointerDownCapture={() => d.setFocus(null)}
+          onFocusCapture={() => d.setFocus(null)}
+        >
           {!row ? (
             <p className="muted bot-note">{t('helper.gone')}</p>
           ) : !row.state ? (
@@ -89,11 +104,12 @@ export function BotPage({
             <Talk.Provider
               value={{
                 row,
-                open: (s) => openChat(host, s),
+                open: (s) => setSide({ sub: key(host, s.id) }),
                 cards: (
                   <TalkCards
                     {...{ client, row, rows }}
-                    open={(s) => openChat(host, s)}
+                    beside={side && 'sub' in side ? side.sub : ''}
+                    open={(s) => setSide({ sub: key(host, s.id) })}
                   />
                 ),
               }}
@@ -103,7 +119,7 @@ export function BotPage({
                 key={talk.key}
                 row={talk}
                 id={BOT_PANE}
-                d={paneAt(d, wsRow, dialog)}
+                d={paneAt(d, wsRow, dialog, setSide)}
                 top
               />
             </Talk.Provider>
@@ -111,14 +127,38 @@ export function BotPage({
             <Loading />
           )}
         </div>
-        {row?.state && about && <BotAbout {...{ client, row, rows, openChat, confirm, left }} />}
+        {side && besideWs && (
+          <ChildPane
+            c={side}
+            place={BOT_SIDE}
+            d={{
+              ...paneAt(d, besideWs, dialog, setSide, asChat),
+              behind: false,
+              close: () => setSide(null),
+              detach: asChat,
+            }}
+          />
+        )}
+        {row?.state && about && !side && <BotAbout {...{ client, row, rows, openChat, confirm, left }} />}
       </div>
     </section>
   )
 }
 
-// App's chat panes work in the open workspace: the bot's works in its own folder, and has no lane.
-const paneAt = (d: ChatPaneDeps, wsRow: WsRow, dialog: Dialog | null): ChatPaneDeps => {
+const keyOf = (c: Child) => ('sub' in c ? c.sub : c.parent)
+const wsRowOf = ({ host, session }: Row): WsRow | undefined => {
+  const ws = host.workspaces.find((w) => w.id === session.workspace.id)
+  return ws && { host, ws }
+}
+// App's chat panes work in the open workspace, these in their chat's own. The page has no tab for a file or the changes:
+// leave opens the chat where they are. The bot's own folder has none.
+const paneAt = (
+  d: ChatPaneDeps,
+  wsRow: WsRow,
+  dialog: Dialog | null,
+  open: (c: Child) => void,
+  leave: () => void = () => {},
+): ChatPaneDeps => {
   const at = {
     wsRow,
     bare: undefined,
@@ -130,6 +170,7 @@ const paneAt = (d: ChatPaneDeps, wsRow: WsRow, dialog: Dialog | null): ChatPaneD
       chat: { ...d.pane.chat, ...at, wsKey: key(wsRow.host.name, wsRow.ws.id) },
       acts: { ...d.pane.acts, project: at.project },
     },
+    viewActs: { ...d.viewActs, open: (_, c) => open(c), tab: open, showChanges: leave, openFile: leave },
     view: { ...d.view, ...at, lane: null, waiting: [], overlay: dialog },
   }
 }
@@ -141,21 +182,25 @@ function TalkCards({
   row,
   rows,
   open,
+  beside,
 }: {
   client: WsClient
   row: HelperRow
+  beside: string
   rows: readonly HelperRow[]
   open: (s: Session) => void
 }) {
   return (
     <>
-      {taskAsks(row).map((s) => (
-        <TaskAsk
-          key={`${s.id}/${(s.approval ?? s.question)!.id}`}
-          {...{ client, s, open }}
-          host={row.host}
-        />
-      ))}
+      {taskAsks(row)
+        .filter((s) => key(row.host, s.id) !== beside)
+        .map((s) => (
+          <TaskAsk
+            key={`${s.id}/${(s.approval ?? s.question)!.id}`}
+            {...{ client, s, open }}
+            host={row.host}
+          />
+        ))}
       {row.state?.ask && (
         <ChangeAsk
           key={row.state.ask.at}

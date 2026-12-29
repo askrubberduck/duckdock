@@ -6,18 +6,27 @@ import { state } from './store.ts'
 import { firstLine } from './tools.ts'
 import type { Ev } from './transcript.ts'
 
-const OWN_TOOLS = ['bot_task', 'bot_change', 'memory_save', 'memory_forget']
+const OWN_TOOLS = ['bot_task', 'bot_change']
 
-// Its transcript without what only its agent needs: its thoughts, its calls of a bot's tools, the news of its tasks
-// and its answers to news that need no words. A task keeps one event, its first message.
+// Its transcript without what only its agent needs: the calls that a card or a task's row shows, the news of its tasks,
+// and a turn on news that needed no words. A task keeps one event, its first message.
 export function talkEvents(events: readonly SessionEvent[]): SessionEvent[] {
   const calls = new Set(
       events.flatMap((e) => (e.type === 'tool_call' && OWN_TOOLS.includes(bareToolName(e.name) ?? '') ? [e.id] : [])),
     ),
+    silent = new Set<SessionEvent>(), // the steps of such turns
     tasks = new Set<SessionId>()
+  let steps: SessionEvent[] = [],
+    said = false
+  for (const e of events) {
+    if (e.type === 'thinking' || e.type === 'tool_call' || e.type === 'tool_result') steps.push(e)
+    if (e.type === 'assistant_text' && !isSilent(e.text)) said = true
+    if (e.type === 'assistant_text' && isSilent(e.text) && !said) steps.forEach((x) => silent.add(x))
+    if (e.type === 'turn_start') ((steps = []), (said = false))
+  }
   return events.filter((e) => {
+    if (silent.has(e)) return false
     switch (e.type) {
-      case 'thinking':
       case 'message':
       case 'message_resolved':
         return false

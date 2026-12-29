@@ -2,6 +2,7 @@ import { permissionFixed, traitsOf } from '../../agents.ts'
 import { agentsOn } from '../../client/acp.ts'
 import { agentName } from '../../client/look.ts'
 import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
+import { configure } from '../../client/pick.ts'
 import { modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -62,7 +63,7 @@ export function modelItems(
           },
         ]
       : []),
-    ...(!back && cur && traitsOf(slot.agent).plan
+    ...(!back && cur && !cur.session.talk && traitsOf(slot.agent).plan
       ? [
           {
             id: 'plan',
@@ -82,7 +83,7 @@ export function modelItems(
             left: `${t('common.permission')}: ${t(`perm.${p}`)}`,
             right: on ? '✓' : late && traitsOf(slot.agent).narrowsNextTurn ? t('perm.nextTurn') : '',
             keep: true,
-            run: () => run(call(host, 'session.configure', { session: cur.session.id, permission: p })),
+            run: () => run(configure(call, host, cur.session, { permission: p })),
           }
         })
       : []),

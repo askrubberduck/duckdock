@@ -32,6 +32,22 @@ const MAX_HELPERS = 50 // on a host
 export const MAX_WAKES = 20 // of a bot
 export const MAX_TASKS = 5 // of a bot at work at once
 export const HELPER_CHARS = 20_000 // an instruction's
+// The bot of an ask that waits, after the human changed the bot from was to now: an ask never changes the model, and
+// rights that it did not ask to change stay the human's.
+export const keepPick = (asked: Helper, was: Helper | null | undefined, now: Helper): Helper => {
+  const { model: _, effort: _e, fast: _f, kinds, ...rest } = asked,
+    { agent, model, effort, fast } = now
+  return {
+    ...{ ...rest, agent, permission: asked.permission === was?.permission ? now.permission : asked.permission },
+    ...(model && { model }),
+    ...(effort && { effort }),
+    ...(fast && { fast }),
+    ...kindsFor({ agent, kinds }),
+  }
+}
+// The kinds of question that a bot advises the foreman on: hostd takes them of a Claude bot alone.
+export const kindsFor = ({ agent, kinds }: Pick<Helper, 'agent' | 'kinds'>) =>
+  agent === 'claude' && kinds?.length ? { kinds } : {}
 export const DRAFT = '-' // a draft's instruction before its agent wrote one: a row has some
 // A bot's answer to news that needs no words: the clients and the messengers show nothing.
 export const SILENT = 'NOTHING_TO_SAY'
