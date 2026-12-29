@@ -13,13 +13,13 @@ export const FAR = {
   host: RELAY_HOST, // of a machine that names no other
   afterMs: 1000, // its own addresses first: at home nothing goes by the service
   askMs: 5000, // for the service to answer
-  ms: 12_000, // then for the channel to open
-  gatherMs: 2000, // for the page to find its addresses
+  ms: 22_000, // then for the channel to open: a phone's network may hold its first packets for 10 s and more
+  gatherMs: 2000, // for the page to find the rest of its addresses, after the first
   portMs: 500, // the machine's own requests go out before the page's
   againMs: 1000, // a silent service is asked again: a phone that woke has no network yet
 }
 // The longest that rtcSocket takes to open or to say why it cannot.
-export const RTC_OPEN_MS = 30_000
+export const RTC_OPEN_MS = 40_000
 const HIGH = 1 << 20 // what the channel holds before more is given to it
 
 // lost: called once the connection is gone, unless closed from here.
@@ -115,7 +115,9 @@ async function far(m: Machine, token: string | undefined, open: (w: Way) => void
       { pc } = w
     open(w)
     // This page's addresses, for the machine to send to: what it sends first opens its network.
-    let mine = ''
+    let mine = '',
+      told = () => {}
+    const first = new Promise<void>((ok) => (told = ok))
     const found: string[] = []
     const tell = (c: string) => {
       const [, , protocol, , ip = '', port] = c.split(' ')
@@ -123,6 +125,7 @@ async function far(m: Machine, token: string | undefined, open: (w: Way) => void
       const { sdp } = pc.localDescription!,
         of = (k: string) => new RegExp(`^a=${k}:(.*)$`, 'm').exec(sdp)![1]!.trim()
       say({ op: 'cands', ufrag: of('ice-ufrag'), pwd: of('ice-pwd'), mine, list: [{ ip, port: Number(port) }] })
+      told()
     }
     const gathered = new Promise<void>((ok) => {
       pc.onicecandidate = (e) => {
@@ -146,7 +149,9 @@ async function far(m: Machine, token: string | undefined, open: (w: Way) => void
     await pc.setRemoteDescription({ type: 'answer', sdp: answer })
     found.forEach(tell)
     // Not all of them: a TURN server that this network keeps it from takes long to give up.
-    void Promise.race([gathered, wait(FAR.gatherMs)])
+    // None yet: the machine has nowhere to send, so its network is still shut.
+    void first
+      .then(() => Promise.race([gathered, wait(FAR.gatherMs)]))
       .then(() => wait(FAR.portMs))
       .then(() =>
         pc.addIceCandidate({ candidate: `candidate:2 1 udp 2130706430 ${ip} ${port} typ host`, sdpMLineIndex: 0 }),
