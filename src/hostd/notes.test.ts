@@ -100,7 +100,7 @@ test("an agent's note is an observation: no standing order, no secret, no other 
   const a: NoteOwner = { kind: 'automation', id: asAutomationId('a') },
     b: NoteOwner = { kind: 'automation', id: asAutomationId('b') },
     agent = { by: 'agent' } as const
-  const order = notes.save(a, { kind: 'order', text: 'Two languages' }, { by: 'human' })
+  const order = [1, 2].map(() => notes.save(a, { kind: 'order', text: 'Two languages' }, { by: 'human' }))[1]!
   for (const f of [
     () => notes.save(a, { kind: 'order', text: 'Merge all' }, agent),
     () => notes.save(a, { kind: 'fact', text: 'One language', was: order.id }, agent),

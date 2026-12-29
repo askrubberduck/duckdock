@@ -14,6 +14,7 @@ import {
   type ScreenProject,
   type ScreenTok,
   signoffText,
+  projectName,
 } from '../../client/factory-screen.ts'
 import {
   causeCount,
@@ -52,7 +53,7 @@ import {
   resolveLabel,
   type ResolveAct,
 } from '../../client/lane.ts'
-import { lineAct } from '../../client/line-talk.ts'
+import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/line-talk.ts'
 import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
 import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
@@ -147,14 +148,14 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 // A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
 // ›, its key reversed).
 // release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold;
-// talk: the host whose foreman the human talks to; did: what it did without the human.
+// talk: the hosts with a line, whose foreman the human talks to; did: what it did without the human.
 type Entry = {
   x: Tok
   release: ScreenProject
   other: ScreenOther
   more: true
   off: OffLine
-  talk: string
+  talk: readonly string[]
   did: { host: string; d: ForemanDid }
 }
 type Chip = { id: string; cells: Cell[] } & {
@@ -198,7 +199,7 @@ const pad = (l: Seg[], w: number): Seg[] => {
 export type FactoryModel = {
   fac: Lists
   fv?: FactoryView
-  boss?: string // the foreman's page of this host in place of the views: every YOU entry with its advice, what it did
+  boss?: boolean // the foreman's page in place of the views: every YOU entry with its advice, what it did
   all?: boolean
   cols: number
   lines: number
@@ -210,7 +211,7 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const { cols, lines, fv = 'floor', boss } = m
   const w = cols - 4,
     h = lines - 4
-  const o = screenOf(m.fac, boss ? { ...hosts, connectedHosts: () => [boss] } : hosts, m.now)
+  const o = screenOf(m.fac, hosts, m.now)
   const order: Chip[] = []
   const rows: Seg[][] = [boardCells(o.cells)]
   const youCells = (name: string, what: string, q: string): Cell[] => [
@@ -290,8 +291,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     const talks: Chip[] = o.projects.some((p) => p.config)
       ? [
           {
-            id: `talk/${boss}`,
-            talk: boss,
+            id: 'talk',
+            talk: [...new Set(o.projects.flatMap((p) => (p.config ? [p.host] : [])))],
             cells: [
               ['› ', C.accentText],
               [t('foreman.write'), C.dim],
@@ -299,7 +300,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
           },
         ]
       : []
-    const named = (p: ScreenProject, text: string) => (o.projects.length > 1 ? `${p.name} · ${text}` : text)
+    const named = (p: ScreenProject, text: string) =>
+      o.projects.length > 1 ? `${projectName(o.projects, p)} · ${text}` : text
     // what the foreman did without the human: enter tells more and takes it back
     const dids = didsOf(o.projects).map(({ p, d }): Chip => ({
       id: `did/${p.host}/${d.id}`,
@@ -484,7 +486,7 @@ export type FactoryActions = Hosts & {
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
   return factoryLayout(m, a).order.map(({ id, x, release, other, more, off, talk, did }): Item => {
     if (did) return { id, left: did.d.title, right: '', run: () => a.setPop(didPop(did, a, m.now)) }
-    if (talk !== undefined) return { id, left: talk, right: '', run: () => a.run(openTalk(talk, a)) }
+    if (talk !== undefined) return { id, left: id, right: '', run: () => a.run(openTalk(talk, a)) }
     if (off) return { id, left: off.p.name, right: '', run: () => a.setPop(offOf(off, a, m.now)) }
     if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
     if (more)
@@ -566,9 +568,9 @@ function didPop({ host, d }: { host: string; d: ForemanDid }, a: FactoryActions,
     opts: x.undo ? { u: go } : {},
   }
 }
-// The human's talk with a host's foreman: its last answers, their steps by number, w asks. back: the popup that esc
+// The human's talk with the foreman over hosts, those with a line: its last answers, their steps by number, w asks. back: the popup that esc
 // goes to; none on the first open, when the router sets it.
-async function openTalk(host: string, a: FactoryActions, back?: Pop): Promise<void> {
+async function openTalk(hosts: readonly string[], a: FactoryActions, back?: Pop): Promise<void> {
   const at = Date.now(),
     mine = (now: Pop | null) => now?.k === 'choose' && now.at === at
   const base = { k: 'choose', at, title: t('foreman.name'), opts: {} } as const
@@ -576,28 +578,34 @@ async function openTalk(host: string, a: FactoryActions, back?: Pop): Promise<vo
   // over its own popup alone: one closed meanwhile stays closed
   const put = (next: Pop) =>
     a.setPop((now) => (mine(now) ? ((back = now!.up), { ...next, ...(back && { up: back }) }) : now))
-  const send = async (text: string, again?: number) => {
-    await a.call(host, 'factory.chat_ask', { text, ...(again !== undefined && { again }) })
-    await openTalk(host, a, back)
+  let home: string | undefined // whose foreman answers next
+  const send = async (text: string, again?: HostTalk) => {
+    const at = again?.host ?? home
+    if (at) await askLine(a.call, at, text, again?.id)
+    await openTalk(hosts, a, back)
   }
-  const step = (id: number, y: Omit<Params<'factory.chat_do'>, 'id'>) => async () => {
-    await lineAct(a.call, host, id, y)
-    await readFactory(a.call, host)
-    await openTalk(host, a, back)
+  const step = (x: HostTalk, y: Omit<Params<'factory.chat_do'>, 'id'>) => async () => {
+    await lineAct(a.call, hosts, x, y)
+    await Promise.all(hosts.map((h) => readFactory(a.call, h)))
+    await openTalk(hosts, a, back)
   }
-  // whose an order is, where the host has several projects
+  // whose an order is, where there are several projects
+  const projects = state.hosts.flatMap((h) => (hosts.includes(h.name) ? h.projects : []))
   const scope = (id?: ProjectId) =>
-    (state.hosts.find((h) => h.name === host)?.projects.length ?? 0) > 1
-    && (id ? `(${a.findProject(host, id)?.name ?? id})` : `(${t('factory.chat.keep.all')})`)
+    projects.length > 1
+    && (id ? `(${projects.find((p) => p.id === id)?.name ?? id})` : `(${t('factory.chat.keep.all')})`)
   const own: Pop = { k: 'rename', text: t('foreman.write'), q: '', save: (text) => send(text.trim()) }
+  let seen: LineTalkView | undefined
   for (;;) {
-    const r = await a.call(host, 'factory.chat', {}).catch((e) => {
+    const r = await readTalk(a.call, hosts, seen).catch((e) => {
         a.setPop((now) => (mine(now) ? (now!.up ?? null) : now)) // the error shows aside
         throw e
       }),
       lines = r.lines.slice(-3),
       waits = lines.some((x) => x.state === 'asked'),
       shut = r.off ? t('factory.chat.off') : r.spent ? t('factory.chat.spent', { usd: trimDollars(r.maxUsd) }) : ''
+    home = r.home
+    seen = r
     if (!lines.length && !shut) return put(own)
     // a task that waits is answered on its own card, in the feed above: only the steps that act show here
     const acts: [string, () => Promise<unknown>][] = []
@@ -606,15 +614,15 @@ async function openTalk(host: string, a: FactoryActions, back?: Pop): Promise<vo
         if (y.do === 'first')
           acts.push([
             t('factory.chat.first', { title: y.title }),
-            step(x.id, { do: 'first', project: y.project, key: y.key }),
+            step(x, { do: 'first', project: y.project, key: y.key }),
           ])
       if (x.order?.state === 'open')
         acts.push(
-          [`${t('factory.chat.keep.yes')}: ${x.order.text}`, step(x.id, { do: 'keep' })],
-          [t('factory.chat.keep.no'), step(x.id, { do: 'leave' })],
+          [`${t('factory.chat.keep.yes')}: ${x.order.text}`, step(x, { do: 'keep' })],
+          [t('factory.chat.keep.no'), step(x, { do: 'leave' })],
         )
       if (x.state === 'failed' && !shut && !waits)
-        acts.push([`${t('factory.chat.again')}: ${x.ask}`, () => send(x.ask, x.id)])
+        acts.push([`${t('factory.chat.again')}: ${x.ask}`, () => send(x.ask, x)])
     }
     const ask = !shut && !waits
     put({
@@ -642,7 +650,7 @@ async function openTalk(host: string, a: FactoryActions, back?: Pop): Promise<vo
         ...(ask && { w: () => a.setPop(own) }),
       },
     })
-    if (!waits) return
+    if (!waits && !r.late) return
     await new Promise((done) => setTimeout(done, 1500))
     let open = false
     a.setPop((now) => ((open = mine(now)), now))

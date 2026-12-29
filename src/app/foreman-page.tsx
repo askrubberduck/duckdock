@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
-// The foreman's page: its one conversation about every project of a host in place of a chat, what waits for the human in
+// The foreman's page: its one conversation about every project of every host in place of a chat, what waits for the human in
 // it, the field, and the panel about it (foreman-about.tsx). The questions' forms are the Factory's (factory.tsx).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { didLine, sameDay, talkTime } from '../client/bot-talk.ts'
-import type { ScreenProject } from '../client/factory-screen.ts'
+import { projectName, type ScreenProject } from '../client/factory-screen.ts'
 import { type OffLine, offLine, offText } from '../client/feed.ts'
 import { didText } from '../client/foreman-did.ts'
-import { type TalkRow, talkRows, useLineTalk } from '../client/line-talk.ts'
+import { type HostTalk, keepers, type TalkRow, talkRows, useLineTalk } from '../client/line-talk.ts'
 import { dayText, trimDollars } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -21,6 +21,7 @@ import { ForemanAbout } from './foreman-about.tsx'
 import { imeKey } from './keys.ts'
 import { PlanGlyph } from './perm-plan.tsx'
 import { Err } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 
 // title: what it is, with its project; q: what it asks, in the foreman's words where it has them; open: its whole card,
@@ -29,8 +30,7 @@ export type ForemanAsk = { k: string; key: string; title: string; q: string; ope
 
 export function ForemanPage({
   client,
-  host,
-  up,
+  hosts,
   empty,
   card,
   rev,
@@ -53,11 +53,10 @@ export function ForemanPage({
   openChat,
 }: {
   client: WsClient
-  host: string
-  up: boolean
-  empty?: 'reads' | (() => void) // its line is not read yet; a function: it has none, and that opens its settings
+  hosts: readonly string[] // the connected ones
+  empty?: 'reads' | (() => void) // no line is not read yet; a function: there is none, and that opens its settings
   card: boolean // a card is open over the page: About waits under it
-  rev: unknown // useLineTalk's
+  rev: string // useLineTalk's
   nav?: ReactNode
   projects: readonly ScreenProject[]
   toks: readonly Tok[]
@@ -77,41 +76,46 @@ export function ForemanPage({
   openChat: (host: string, s: Session) => void
 }) {
   const [about, setAbout] = useState(false),
-    talk = useLineTalk(client.call, host, up, rev, changed),
+    lines = projects.filter((p) => p.config),
+    ons = hosts.filter((h) => lines.some((p) => p.host === h)),
+    talk = useLineTalk(client.call, ons, rev, changed),
     { v } = talk,
     rows = talkRows(v?.lines ?? [], toks, projects, Date.now()),
-    lines = projects.filter((p) => p.config),
     live = toks.filter((x) => !isOffLine(placeOf(x.i))).length,
     col = useRef<HTMLDivElement>(null),
     said = v?.lines.at(-1)
-  const nameOf = (p: Pick<ScreenProject, 'name'>) => (lines.length > 1 ? p.name : undefined)
+  const nameOf = (p: Pick<ScreenProject, 'name' | 'host'>) => (lines.length > 1 ? projectName(lines, p) : undefined)
   const scopeOf = (id?: ProjectId) => {
     const p = projects.find((y) => y.id === id)
-    return p ? `${p.name}.` : t('factory.chat.keep.all')
+    return p ? `${projectName(lines, p)}.` : t('factory.chat.keep.all')
   }
   // opened: at the open question, else at the end; then at the last words, under which the questions may be many
   const shown = useRef(false),
-    ready = !!v && empty !== 'reads',
+    ready = (!!v || !lines.length) && empty !== 'reads',
     toAsk = () => col.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' })
   const [picks, setPicks] = useState(0) // the questions opened from the talk: each one comes into sight
   useEffect(() => void (picks && toAsk()), [picks])
   useEffect(() => {
     if (!ready) return
-    const at = shown.current ? `[data-talk="${said?.id}"]` : '[data-on]'
+    const at = shown.current ? `[data-talk="${said?.host}/${said?.id}"]` : '[data-on]'
     shown.current = true
     ;(col.current?.querySelector(at) ?? col.current?.lastElementChild)?.scrollIntoView({ block: 'nearest' })
-  }, [ready, said?.id, said?.state])
+  }, [ready, said?.host, said?.id, said?.state])
   const row = (x: TalkRow) => {
     if ('say' in x)
       return (
         <Line
           x={x.say}
+          far={isRemote && !!keepers(ons, x.say).length}
           off={!v || v.off || v.spent}
           busy={talk.busy}
-          again={() => void talk.ask(x.say.ask, x.say.id)}
-          answer={(a) => (pick(`${host}/${a.project}/${a.key}`), setPicks((n) => n + 1))}
+          again={() => void talk.ask(x.say.ask, x.say)}
+          answer={(a) => {
+            const p = projects.find((y) => y.id === a.project)
+            if (p) (pick(`${p.host}/${p.id}/${a.key}`), setPicks((n) => n + 1))
+          }}
           scope={lines.length > 1 ? scopeOf(x.say.order?.project) : ''}
-          act={(a) => void talk.act(x.say.id, a)}
+          act={(a) => void talk.act(x.say, a)}
         />
       )
     if ('task' in x)
@@ -177,8 +181,7 @@ export function ForemanPage({
               {!rows.length && !asks.length && (
                 <Empty
                   is={empty}
-                  up={up}
-                  host={host}
+                  up={hosts.length > 0}
                 />
               )}
               <div
@@ -249,7 +252,7 @@ export function ForemanPage({
               {offLine(toks).map((x) => (
                 <AskCard
                   key={x.k}
-                  head={x.p.name}
+                  head={projectName(projects, x.p)}
                   foot={
                     <button
                       type="button"
@@ -267,7 +270,7 @@ export function ForemanPage({
             </div>
           </div>
           <Say
-            k={`foreman/${host}`}
+            k="foreman"
             err={err || talk.err}
             busy={talk.busy}
             off={
@@ -275,17 +278,17 @@ export function ForemanPage({
                 ? {
                     why: v.off ? t('factory.chat.off') : t('factory.chat.spent', { usd: trimDollars(v.maxUsd) }),
                     label: t(v.off ? 'factory.chat.on' : 'factory.chat.limit'),
-                    act: () => setUp(lines[0]!),
+                    act: () => setUp(lines.find((p) => p.config?.foreman?.model !== false) ?? lines[0]!),
                   }
                 : undefined
             }
             ask={talk.ask}
-            can={up && !!v && !v.off && !v.spent}
+            can={hosts.length > 0 && !!v?.home}
           />
         </div>
         {about && !card && (
           <ForemanAbout
-            {...{ client, host, up, projects: lines, notesAt, levels, changed, openChat }}
+            {...{ client, hosts, projects: lines, notesAt, levels, changed, openChat }}
             spent={v && !v.off ? v : undefined}
           />
         )}
@@ -295,8 +298,8 @@ export function ForemanPage({
   )
 }
 
-function Empty({ is, up, host }: { is?: 'reads' | (() => void); up: boolean; host: string }) {
-  if (!up) return <p className="muted">{t('chat.hostOffline', { host })}</p>
+function Empty({ is, up }: { is?: 'reads' | (() => void); up: boolean }) {
+  if (!up) return <p className="muted">{t('foreman.noHosts')}</p>
   if (typeof is !== 'function') return <p className="muted">{t(is ? 'common.loading' : 'foreman.greet')}</p>
   return (
     <div className="vstack items-start">
@@ -315,6 +318,7 @@ function Empty({ is, up, host }: { is?: 'reads' | (() => void); up: boolean; hos
 // The human's words and the foreman's answer, with the steps that it offers and an order that it may keep.
 function Line({
   x,
+  far,
   off,
   scope,
   busy,
@@ -322,7 +326,8 @@ function Line({
   answer,
   act,
 }: {
-  x: FactoryLineTalk
+  x: HostTalk
+  far: boolean // a paired device may not keep its order: it reaches another host
   off: boolean // it answers nothing now
   scope: string // whose the order is, where there are several projects
   busy: boolean
@@ -344,7 +349,7 @@ function Line({
   return (
     <div
       className="vstack gap-snug fac-talk"
-      data-talk={x.id}
+      data-talk={`${x.host}/${x.id}`}
     >
       <div className="user-wrap">
         <div className="user-msg">{x.ask}</div>
@@ -378,7 +383,11 @@ function Line({
           head={t('factory.chat.keep.q')}
           foot={
             <>
-              {button(t('factory.chat.keep.yes'), () => act({ do: 'keep' }), ' solid')}
+              {far ? (
+                <span className="muted grow">{t('env.onComputer')}</span>
+              ) : (
+                button(t('factory.chat.keep.yes'), () => act({ do: 'keep' }), ' solid')
+              )}
               {button(t('factory.chat.keep.no'), () => act({ do: 'leave' }), ' ghost')}
             </>
           }

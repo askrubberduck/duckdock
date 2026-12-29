@@ -58,13 +58,13 @@ type CommandItemsModel = {
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device
-  foremen: readonly { host: string }[] // the hosts with one to talk to
+  foreman: boolean // there is one to talk to
   botHosts: string[] // where a bot can be made, the current host first; none on a paired device
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
   newBot: (host: string) => void
-  openForeman: (host: string) => void
+  openForeman: () => void
   setScreen: SetScreen
   leaveScreen: LeaveScreen
   setDialog: SetDialog
@@ -127,7 +127,7 @@ export const commandItems = (
     hereChats,
     screens,
     canSplit,
-    foremen,
+    foreman,
     botHosts,
   }: CommandItemsModel,
   {
@@ -397,12 +397,13 @@ export const commandItems = (
       run: () => setScreen({ k: 'automations' }),
       keywords: 'automations schedule cron автоматизации расписание',
     },
-    ...foremen.map(({ host }) => ({
-      id: `foreman/${host}`,
-      label: foremen.length > 1 ? `${t('foreman.name')} · ${host}` : t('foreman.name'),
-      run: () => openForeman(host),
+    {
+      id: 'foreman',
+      label: t('foreman.name'),
+      off: !foreman,
+      run: () => openForeman(),
       keywords: 'foreman factory questions мастер фабрика вопросы',
-    })),
+    },
     {
       id: 'newBot',
       label: t('helper.new'),

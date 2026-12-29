@@ -3,7 +3,7 @@
 // spend, and the messenger.
 import { useEffect, useState } from 'react'
 
-import type { ScreenProject } from '../client/factory-screen.ts'
+import { projectName, type ScreenProject } from '../client/factory-screen.ts'
 import { agentName, trimDollars } from '../client/look.ts'
 import { modelLabel, slotOf } from '../client/models.ts'
 import { foremanOwner, notesView, useNotes } from '../client/notes.ts'
@@ -21,8 +21,7 @@ const FEW = 3 // notes of a project on the panel, the rest behind "All"
 
 export function ForemanAbout({
   client,
-  host,
-  up,
+  hosts,
   projects,
   spent,
   notesAt,
@@ -31,8 +30,7 @@ export function ForemanAbout({
   openChat,
 }: {
   client: WsClient
-  host: string
-  up: boolean
+  hosts: readonly string[] // the connected ones
   projects: readonly ScreenProject[] // those with a line
   spent?: Pick<Result<'factory.chat'>, 'usd' | 'maxUsd'>
   notesAt: (p: ScreenProject) => string
@@ -42,16 +40,23 @@ export function ForemanAbout({
 }) {
   const { call } = client,
     bots = labOn('bots')
-  useEffect(() => void (up && bots && readHost(call, host, 'bots').catch(() => {})), [up, bots, host])
+  useEffect(
+    () => void (bots && hosts.forEach((h) => void readHost(call, h, 'bots').catch(() => {}))),
+    [bots, hosts.join()],
+  )
   const on = projects.filter((p) => p.config?.foreman?.model !== false), // those that it leads
-    agents = [...new Set(on.map((p) => p.config?.foreman?.model || null).map((m) => m && m.agent))].filter((x) => !!x)
-  useEffect(() => void (up && agents.forEach((x) => loadModels(call, host, x))), [up, host, agents.join()])
-  const mail = useDomainValue('hosts', (s) => s.by[host]?.reads.bots?.v?.bots)
-  const model = ({ config }: ScreenProject) => {
+    models = on.flatMap((p) =>
+      p.config?.foreman?.model ? [{ host: p.host, agent: p.config.foreman.model.agent }] : [],
+    )
+  useEffect(() => models.forEach((x) => void loadModels(call, x.host, x.agent)), [JSON.stringify(models)])
+  const by = useDomainValue('hosts', (s) => s.by),
+    mail = hosts.flatMap((host) => (by[host]?.reads.bots?.v?.bots ?? []).map((bot) => ({ host, bot })))
+  const model = ({ host, config }: ScreenProject) => {
     const m = config?.foreman?.model || undefined
     return m?.model ? modelLabel(slotOf(m), peekModels(host, m.agent)?.models) : agentName(m?.agent ?? 'claude')
   }
-  const named = (title: string, p: ScreenProject) => (projects.length > 1 ? `${title} · ${p.name}` : title)
+  const named = (title: string, p: ScreenProject) =>
+    projects.length > 1 ? `${title} · ${projectName(projects, p)}` : title
   return (
     <aside
       className="bot-about"
@@ -62,7 +67,7 @@ export function ForemanAbout({
       </Sec>
       {projects.map((p) => (
         <Sec
-          key={p.id}
+          key={`${p.host}/${p.id}`}
           title={named(t('foreman.itself'), p)}
           act={
             !isRemote && (
@@ -90,7 +95,7 @@ export function ForemanAbout({
       ))}
       {projects.map((p) => (
         <Memory
-          key={p.id}
+          key={`${p.host}/${p.id}`}
           {...{ client, p, changed, openChat }}
           title={named(t('helper.remembers'), p)}
           again={notesAt(p)}
@@ -99,7 +104,7 @@ export function ForemanAbout({
       <Sec title={t('helper.may')}>
         <Fact
           name={t('factory.projects')}
-          value={on.map((p) => p.name).join(', ')}
+          value={on.map((p) => projectName(projects, p)).join(', ')}
         />
         {on.length > 0 && (
           <Fact
@@ -116,10 +121,11 @@ export function ForemanAbout({
       </Sec>
       {bots
         && !isRemote
-        && mail?.map((bot) => (
+        && mail.map(({ host, bot }) => (
           <MailTo
-            key={bot.kind}
-            {...{ client, host, bot, up }}
+            key={`${host}/${bot.kind}`}
+            {...{ client, host, bot }}
+            of={mail.length > 1 ? host : undefined}
           />
         ))}
     </aside>
@@ -127,14 +133,15 @@ export function ForemanAbout({
 }
 
 // Whether the factory's questions come to the messenger: only where the human answers approvals from there too.
-function MailTo({ client, host, bot, up }: { client: WsClient; host: string; bot: Bot; up: boolean }) {
+// of: its host, where several have one.
+function MailTo({ client, host, bot, of }: { client: WsClient; host: string; bot: Bot; of?: string }) {
   const { approve = false, foreman = false } = bot
   return (
     <Choice
-      label={t('helper.mailTo', { name: BOTS[bot.kind].name })}
+      label={[t('helper.mailTo', { name: BOTS[bot.kind].name }), of].filter(Boolean).join(' · ')}
       note={t(approve ? 'helper.mailNote' : 'bots.foremanOff')}
       on={approve && foreman}
-      off={!approve || !up}
+      off={!approve}
       set={() => void run(client.call(host, 'bot.set', { kind: bot.kind, approve, foreman: !foreman }))}
     />
   )

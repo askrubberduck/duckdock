@@ -34,8 +34,8 @@ export async function mount(
     openChat?: (h: string, s: { id: string }) => void
     openProject?: (h: string, id: ProjectId) => void
     openTicket?: (key: string) => void
-    boss?: string
-    toForeman?: (host: string, k: string) => void
+    boss?: boolean
+    toForeman?: (k: string) => void
     extra?: (v: V) => ReactNode
   } = {},
 ) {

@@ -56,13 +56,13 @@ export function useWatch({
     invoke('notify', failNote(row, host, r))
   })
   useEffect(() => void (!facLab && leaveScreen((s) => s.k === 'factory' || s.k === 'foreman')), [facLab])
-  // Needs you tapped: the foreman that waits, as the push counted, once that is known; answered since, the Factory.
+  // Needs you tapped: the foreman if it waits, as the push counted, once that is known; answered since, the Factory.
   const [tapped, setTapped] = useState(false),
-    waits = foremen.rows.find((r) => r.own)?.host
+    waits = foremen.rows.some((r) => r.own)
   useEffect(() => {
     if (!tapped || !(waits || foremen.read)) return
     setTapped(false)
-    setScreen(waits ? { k: 'foreman', host: waits } : { k: 'factory' })
+    setScreen(waits ? { k: 'foreman' } : { k: 'factory' })
   }, [tapped, waits, foremen.read])
   // A push tapped (serve --remote's sw.js): its open, /?needs or /?chat=<key>, as the page's URL if the tap opened it, else
   // as a message to it.

@@ -73,7 +73,7 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
       bots: null,
-      foremen: null,
+      foreman: null,
       accounts: { on: false, open() {} },
       factory: { on: false, open() {} },
       ...more,
@@ -213,12 +213,11 @@ test('the rail keeps one Automations row, whatever their number: how many need t
   expect(needs[0]).toContain('<span class="badge-need">2</span>')
 })
 
-test('DD-165: what the factory asks the human shows on its foreman’s row, first of the bots; the host too when there are two', () => {
-  const row = (needs: number, hosts = ['local']) =>
-    render(h, { foremen: { rows: hosts.map((host) => ({ host, projects: [], needs, own: needs })), on: null } })
+test('DD-165: what the factory asks the human shows on the foreman’s row, first of the bots', () => {
+  const row = (needs: number) =>
+    render(h, { foreman: { needs, on: false, open() {} } })
       .split('class="nav-it')
       .find((b) => b.includes(`>${t('foreman.name')}</span>`))!
   expect(row(2)).toContain('<span class="badge-need">2</span>')
   expect(row(0)).not.toContain('badge')
-  expect([row(2), row(2, ['local', 'server-1'])].map((b) => b.includes('>local<'))).toEqual([false, true])
 })

@@ -22,6 +22,7 @@ import type {
 import { actsAs, BOTS, callsBots, DRAFT, kindsFor, midTurn, worksIn } from '../protocol.ts'
 import { scheduleText } from './automation-when.ts'
 import { foremanIn } from './foremen.ts'
+import { othersFacts } from './line-talk.ts'
 import { agentName, fmtTime } from './look.ts'
 import { modelLabel, type Slot, slotOf, unavailable } from './models.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from './scope.ts'
@@ -245,8 +246,16 @@ export const callable = (host: string, project: ProjectId): Callable[] => [
     : []),
   ...(labOn('factory') && foremanIn(host, project) ? [{ name: t('foreman.name'), what: t('foreman.what') }] : []),
 ]
-export const callBot = (call: Client['call'], host: string, session: SessionId, { id }: Callable, text: string) =>
-  id ? call(host, 'helper.call', { id, session, text }) : call(host, 'factory.chat_ask', { session, text })
+export const callBot = async (
+  call: Client['call'],
+  host: string,
+  session: SessionId,
+  { id }: Callable,
+  text: string,
+): Promise<unknown> =>
+  id
+    ? call(host, 'helper.call', { id, session, text })
+    : call(host, 'factory.chat_ask', { session, text, ...(await othersFacts(call, host)) })
 const WORD = /[\p{L}\p{N}_]/u
 export function calledAt(text: string, bots: readonly Callable[]) {
   if (text.startsWith('/')) return undefined

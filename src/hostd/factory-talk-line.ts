@@ -4,6 +4,8 @@ import {
   HostError,
   isOffLine,
   needOf,
+  type ForemanFacts,
+  type OthersFacts,
   noteHolds,
   type Params,
   placeOf,
@@ -101,7 +103,10 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     landed: store.landedLast(id, now - LANDED_DAYS * DAY, LANDED).map((x) => ({ title: headOf(x), ts: x.ts })),
     money: moneyOf(id, config(id)?.weekUsd, now),
     halted: !!halted(id),
-    notes: memory.list({ kind: 'foreman', id }).notes.filter((x) => noteHolds(x, now)),
+    notes: memory
+      .list({ kind: 'foreman', id })
+      .notes.filter((x) => noteHolds(x, now))
+      .map((x) => x.text),
     offers: [
       ...store.causesProposed(id).map((x) => mods().causeView(x).question),
       ...mods()
@@ -110,39 +115,56 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     ],
   })
 
-  // The talk before, as the payer's model may read it: no answer from a chat of another project, or from a project whose
-  // foreman is off now.
-  const before = (id: number, payer: ProjectId, ids: readonly ProjectId[]) =>
+  // The answers before row id, as a model may read them: from a chat only payer's own reads them.
+  const before = (id: number, payer?: ProjectId) =>
     store
       .lineTalk()
       .filter(
         (x) =>
-          x.id < id
-          && x.state === 'ready'
-          && (!x.chat || chatOf(x.chat)?.workspace.projectId === payer)
-          && bodyOf(x).saw.every((y) => ids.includes(y)),
+          x.id < id && x.state === 'ready' && (!x.chat || (!!payer && chatOf(x.chat)?.workspace.projectId === payer)),
       )
-      .slice(-TALKED)
-
-  // payer: the project whose foreman's model answers, on its dollars.
-  async function answer(payer: ProjectId, id: number, asked: string, calm: boolean, chat?: string) {
+      .map((x) => ({ ask: x.ask, say: x.say, ts: x.ts, saw: [...bodyOf(x).saw] }))
+  function facts(): ForemanFacts {
     const now = Date.now(),
-      ids = lineIds(),
-      clean = mods().cleaner(...ids.flatMap(rowsOf))
-    const tasks = clean(inTurn(ids.map(tasksOf)))
+      ids = lineIds()
+    return mods().cleaner(...ids.flatMap(rowsOf))({
+      lines: ids.map((x) => lineOf(x, now)),
+      tasks: ids.flatMap(tasksOf),
+      talk: before(Infinity).slice(-3 * TALKED), // the host that asks leaves out what it may not read
+    })
+  }
+
+  // payer: the project whose foreman's model answers, on its dollars. also: the lines of the human's other hosts.
+  async function answer(
+    payer: ProjectId,
+    id: number,
+    asked: string,
+    { calm, chat, also }: { calm: boolean; chat?: string; also?: OthersFacts },
+  ) {
+    const now = Date.now(),
+      here = lineIds(),
+      clean = mods().cleaner(...here.flatMap(rowsOf)),
+      own = facts(),
+      lines = [...own.lines, ...(also?.lines.filter((x) => !here.includes(x.id)) ?? [])],
+      ids = lines.map((x) => x.id),
+      all = [...own.tasks, ...(also?.tasks ?? [])]
+    const tasks = clean(inTurn(ids.map((x) => all.filter((y) => y.project === x))))
+    // the answers before, each made only from projects whose foreman is on now, or whose host cannot say
+    const may = [...ids, ...(also?.away ?? [])],
+      said = [...before(id, payer), ...(also?.talk ?? [])].filter((x) => x.saw.every((y) => may.includes(y)))
     const text = talkAsk(
       clean({
-        lines: ids.map((x) => lineOf(x, now)),
+        lines,
         tasks,
         chat,
-        before: before(id, payer, ids),
+        before: said.toSorted((x, y) => x.ts - y.ts).slice(-TALKED),
         ask: asked,
         today: new Date(now).toLocaleDateString('sv'),
       }),
     )
     const out = await mods().askModel(payer, 'factory: foreman', TALK_SYSTEM, text)
     if (cx.down) return null
-    const x = out && talkSays(out.text, asked, tasks, ids, Date.now(), clean, calm)
+    const x = out && talkSays(out.text, asked, tasks, ids, here, Date.now(), clean, calm)
     if (!x) return null
     const { first, say, ...rest } = x
     // the human's order, on the queue as it is now: hostd says how it went, the model never
@@ -181,7 +203,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
     flying = id
     const answered = async () => {
       for (const payer of payers) {
-        const x = await answer(payer, id, ask, calm, chat?.said)
+        const x = await answer(payer, id, ask, { calm, chat: chat?.said, also: p.also })
         if (x || cx.down) return x
       }
       return null
@@ -210,6 +232,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
   return {
     lineAsk,
     api: {
+      chat_facts: facts,
       chat(): Result<'factory.chat'> {
         const ids = lineIds()
         return {
@@ -222,12 +245,21 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
       },
       chat_ask: (p: Params<'factory.chat_ask'>): Result<'factory.chat_ask'> => lineAsk(p, { calm: false }),
       chat_do(p: Params<'factory.chat_do'>): Result<'factory.chat_do'> {
+        const here = (x: ProjectId) => !!db.project(x)
+        const put = (project: ProjectId, key: string) => {
+          if (!mods().goFirst(project, key)) throw new HostError('stale', `${key} is not queued now`)
+        }
+        if (p.id === undefined) {
+          if (p.do !== 'first' || !p.project || !p.key) throw new Error('a step without its answer is first alone')
+          put(p.project, p.key)
+          return {}
+        }
         const x = row(p.id),
           b = bodyOf(x)
         if (p.do === 'first') {
           const a = b.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key)
           if (!a) throw new HostError('stale', 'this step is done or has changed')
-          if (!mods().goFirst(a.project, a.key)) throw new HostError('stale', `${a.key} is not queued now`)
+          if (here(a.project)) put(a.project, a.key)
           store.setLineTalk(x.id, {
             body: JSON.stringify({
               ...b,
@@ -240,7 +272,7 @@ export function createLineTalk(cx: Deps, mods: () => Ctx) {
         const { order } = b
         if (order?.state !== 'open') throw new HostError('stale', 'this is answered or has changed')
         if (p.do === 'keep')
-          for (const id of order.project ? [order.project] : lineIds())
+          for (const id of order.project ? [order.project].filter(here) : lineIds())
             memory.save(
               { kind: 'foreman', id },
               { kind: 'order', text: order.text, ...(order.until && { until: order.until }) },

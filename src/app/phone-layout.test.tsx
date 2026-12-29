@@ -73,7 +73,7 @@ async function render() {
       wsAt: () => [],
       factory: { on: false, open() {} },
       bots: { rows: [], add: [] },
-      foremen: { rows: [] },
+      foreman: null,
       work: { n: 3, on: false, open() {} },
       report: { on: false, open() {} },
       accounts: { on: false, open() {} },

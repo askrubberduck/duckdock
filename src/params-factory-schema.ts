@@ -24,7 +24,7 @@ import {
   ticketKey,
   token,
 } from './params-base-schema.ts'
-import { FACTORY_KINDS, MAX_ASK, type Method } from './protocol.ts'
+import { FACTORY_KINDS, MAX_ASK, type Method, PLACES } from './protocol.ts'
 import { bool, intRange, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A new task's title (factory_propose) and its text.
@@ -34,6 +34,40 @@ const taskTitle = typed(
   (v) => !!v.trim() && !v.includes('\n') && v.length <= 200,
 ).describe('One line')
 const taskText = chars(1, 30_000)
+// What a host's foreman knows of its lines (factory.chat_facts). The human has one foreman over all their hosts: their
+// client gives the facts of the others to the one that answers.
+const talkTask = z.strictObject({
+  project: projectId,
+  key: str,
+  at: num, // its place in its project's queue, from 0; -1: not queued
+  title: str,
+  place: oneOf(PLACES),
+  waits: str, // what it waits for, in hostd's words
+  human: bool, // it waits for the human
+  blockedBy: z.array(str),
+  usd: num,
+})
+const talkLine = z.strictObject({
+  id: projectId,
+  name: str,
+  queued: num,
+  landed: z.array(z.strictObject({ title: str, ts: num })), // newest first
+  money: str,
+  halted: bool,
+  notes: z.array(str), // what it remembers for the project
+  offers: z.array(str), // the questions that wait for the human beside the tasks
+})
+const foremanFacts = z.strictObject({
+  lines: z.array(talkLine).max(100),
+  tasks: z.array(talkTask).max(5000),
+  // its last answers, none from a chat; saw: the projects that each was made from
+  talk: z.array(z.strictObject({ ask: str, say: str, ts: num, saw: z.array(projectId) })).max(1000),
+})
+// away: the projects of the hosts that gave no facts now. Any other project without a line is off or gone.
+const othersFacts = foremanFacts.extend({ away: z.array(projectId).max(1000) })
+export type OthersFacts = z.infer<typeof othersFacts>
+export type ForemanFacts = z.infer<typeof foremanFacts>
+
 // The human's act on an item (factory.act), each with its own fields; what opens it: ACTS (protocol/factory-acts.ts).
 const note = str.optional(),
   kind = str.optional()
@@ -163,9 +197,13 @@ export const FACTORY_PARAMS = {
     text: str.optional(),
   }),
   'factory.chat': P({}),
-  'factory.chat_ask': P({ ...rid, text: chars(1, 4000), again: num.optional(), session: sessionId.optional() }),
+  'factory.chat_facts': P({}),
+  'factory.chat_ask': P({
+    ...{ ...rid, text: chars(1, 4000), again: num.optional(), session: sessionId.optional() },
+    also: othersFacts.optional(),
+  }),
   'factory.chat_do': P({
-    ...{ id: num, do: oneOf(['first', 'keep', 'leave']) },
+    ...{ id: num.optional(), do: oneOf(['first', 'keep', 'leave']) },
     ...{ project: projectId.optional(), key: str.optional() },
   }),
 } satisfies Partial<Record<Method, z.ZodType>>

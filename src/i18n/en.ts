@@ -4092,6 +4092,7 @@ export const en = {
   'foreman.write': 'Write to the foreman',
   'foreman.itself': 'Does by itself',
   'foreman.tasks': '{n} task on the factory|{n} tasks on the factory',
+  'foreman.noHosts': 'No host is connected',
   'foreman.greet': 'Ask what goes on, or give an order. When a decision is needed, its question comes here.',
   'foreman.answers': 'The foreman is answering',
   'foreman.noAnswer.limit': 'No answer: the daily limit is spent. The advice stands.',

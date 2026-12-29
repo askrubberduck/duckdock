@@ -55,6 +55,8 @@ export type {
   MoveMeta,
   TaskMeta,
   MovedChat,
+  ForemanFacts,
+  OthersFacts,
   ProjectId,
   RelayChat,
   RelayPost,

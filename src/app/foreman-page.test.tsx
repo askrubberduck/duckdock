@@ -26,17 +26,16 @@ test('the foreman’s one talk: an answer’s step and an order act on the human
   )
   let down = true
   const call = (h: string, m: string, p: object) => {
-    if (m !== 'factory.chat') sent.push([m, p])
+    if (m !== 'factory.chat' && m !== 'factory.chat_facts') sent.push([m, p])
     return down ? Promise.reject(new Error('connection lost')) : c.call(h, m as never, p as never)
   }
   const none = () => {}
   const v = await host(() => (
     <ForemanPage
       client={{ call } as never}
-      host="local"
-      up
+      hosts={['local']}
       card={false}
-      rev={0}
+      rev=""
       projects={projects}
       toks={[]}
       asks={[]}
@@ -76,7 +75,8 @@ test('the foreman’s one talk: an answer’s step and an order act on the human
   sent.length = 0
   expect(await say().ask('remember: no releases')).toBe(true)
   await show()
-  expect(sent).toHaveLength(1) // the answer alone does nothing
+  expect(sent).toHaveLength(1) // the answer alone does nothing; the lines of the other hosts went with the question
+  expect(sent).toMatchObject([['factory.chat_ask', { also: { lines: [{ name: expect.any(String) }] } }]])
   await press('Answer:')
   expect(opened).toHaveLength(1)
   expect(await press('” first')).toContain('is first now.')

@@ -137,6 +137,17 @@ export function createNotes(o: {
           throw new HostError('absent', `no project ${d.project} on this host`)
         const was = d.was === undefined ? undefined : find(xs, d.was)
         if (was) may(from.by, was)
+        // an order said again is kept once: a press may be sent again
+        const same = xs.find(
+          (x) =>
+            !was
+            && d.kind === 'order'
+            && x.kind === 'order'
+            && x.text === text
+            && x.until === d.until
+            && x.project === d.project,
+        )
+        if (same) return same
         const rest = xs.filter((x) => x !== was)
         fitNote(rest, text)
         if (was) leave(was.id)

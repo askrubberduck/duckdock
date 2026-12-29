@@ -46,6 +46,11 @@ const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: Sc
   events: r.events.filter((e) => e.project === id),
 })
 export type ScreenProject = ReturnType<typeof projectOf>
+// p among the projects of a page over all the hosts: with its host where two have its name.
+export const projectName = (
+  projects: readonly Pick<ScreenProject, 'name'>[],
+  p: Pick<ScreenProject, 'name' | 'host'>,
+) => (projects.filter((x) => x.name === p.name).length > 1 ? `${p.name} · ${p.host}` : p.name)
 // A ticket on the screen: its project, its item and its words; k: host/project/key.
 export type ScreenTok = { p: ScreenProject; i: FactoryItem; f: Fmt; k: string }
 

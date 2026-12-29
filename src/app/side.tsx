@@ -124,7 +124,7 @@ export interface SideActions {
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
-  foremen: BotGroup['foremen']
+  foreman: BotGroup['foreman']
   bots: BotGroup['bots']
   automations: { rows: readonly AutoRow[] | null; on: boolean; open: () => void } | null // null: its lab is off
   // on: the open board's host/project key; all: the feed of all projects (board-all.tsx) is open
@@ -224,7 +224,7 @@ export function Sidebar({
     automations,
     bots,
     factory,
-    foremen,
+    foreman,
     board,
   } = a
   const browse = curH && hostBrowser(curH) // none: local, or a paired device (as the host menu)
@@ -646,9 +646,9 @@ export function Sidebar({
               ),
             )}
         </div>
-        {(foremen?.rows.length ?? 0) + (bots ? bots.rows.length + bots.add.length : 0) > 0 && (
+        {(!!foreman || (bots ? bots.rows.length + bots.add.length : 0) > 0) && (
           <BotRows
-            foremen={foremen}
+            foreman={foreman}
             bots={bots}
           />
         )}

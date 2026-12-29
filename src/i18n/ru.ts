@@ -4107,6 +4107,7 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.write': 'Напишите мастеру',
   'foreman.itself': 'Делает сам',
   'foreman.tasks': 'на фабрике {n} задача|на фабрике {n} задачи|на фабрике {n} задач',
+  'foreman.noHosts': 'Нет подключённых хостов',
   'foreman.greet': 'Спросите, как идут дела, или дайте указание. Когда понадобится решение, вопрос появится здесь.',
   'foreman.answers': 'Мастер отвечает',
   'foreman.noAnswer.limit': 'Ответа нет: дневной предел исчерпан. Совет прежний.',

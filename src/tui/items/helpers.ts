@@ -1,5 +1,5 @@
 import { botLack, healthText, lackText, unsentText } from '../../client/bots.ts'
-import { type ForemanRow } from '../../client/foremen.ts'
+import { type ForemanRow, foremenNeeds } from '../../client/foremen.ts'
 import {
   advises,
   askLines,
@@ -57,27 +57,29 @@ type HelperActions = {
   setPop: SetPop
 }
 
-// /bots: the list, the foremen first, enter opens a bot's conversation; o: about it, as ^o there; n: a new one, which the human makes by
+// /bots: the list, the foreman first, enter opens a bot's conversation; o: about it, as ^o there; n: a new one, which the human makes by
 // words.
 export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
   const { rows, offers, hosts } = m.list,
     text = wrapped(m.wide)
   if (m.open) return m.row ? sheet(m.row, m, a, text) : [note(t('helper.gone'))]
   const keys: Item['keys'] = hosts.length ? { n: () => create(hosts, a) } : {}
-  const bosses = m.foremen.map((r): Item => {
-    const needs = r.needs ? t('helper.waits', { n: r.needs }) : ''
+  const boss = (): Item => {
+    const n = foremenNeeds(m.foremen),
+      needs = n ? t('helper.waits', { n }) : ''
     return {
-      id: `foreman/${r.host}`,
+      id: 'foreman',
       left: t('foreman.name'),
       right: '',
       lines: [
         [[t('foreman.name'), C.text], ...(needs ? [[`  ${needs}`, C.warn] as [string, string]] : [])],
-        [[`  ${m.foremen[1] ? r.host : t('foreman.what')}`, C.dim]],
+        [[`  ${t('foreman.what')}`, C.dim]],
       ],
       keys,
-      run: () => a.setPop(foremanPop(r.host)),
+      run: () => a.setPop(foremanPop()),
     }
-  })
+  }
+  const bosses = m.foremen.length ? [boss()] : []
   const bots = listed(rows).map((r): Item => {
     const end = r.state ? botStatus(r) || botEnd(r) : ''
     return {
@@ -103,9 +105,9 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
     return text(t(hosts.length ? 'tui.helper.none' : 'tui.helper.noneYet'), C.dim).map((x) => ({ ...x, keys }))
   return [...bosses, ...bots, ...kits]
 }
-export const foremanPop = (host: string): Pop => ({
+export const foremanPop = (): Pop => ({
   ...{ k: 'menu', kind: 'factory', q: '', idx: 0 },
-  ...{ boss: host, title: t('foreman.name') },
+  ...{ boss: true, title: t('foreman.name') },
 })
 const ASK_ROW = 'ask' // the yes to the change that the bot asks for: About opens on it
 export const about = (host: string, { id, name }: Pick<Helper, 'id' | 'name'>): Pop => ({

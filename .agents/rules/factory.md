@@ -137,8 +137,11 @@ paths:
   earlier proposal serve no new one (`fresh`), so a no holds in other words too.
 - A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
   The line's own chats never get it: "merge on green" would send a builder past the review.
-- The foreman of a host is one for all its projects, with one conversation (the human, 2026-12-29). Only a project whose
-  foreman is on enters it. A chat that calls the foreman is read by its own project's model alone.
+- The factory is one over all the hosts, and so is its foreman, with one conversation (the human, 2026-12-29). Only a
+  project whose foreman is on enters it. A chat that calls the foreman is read by its own project's model alone.
+- A host does not know the others. The client merges the talks and asks one host (`readTalk`, `askLine`,
+  `src/client/line-talk.ts`), with the facts of the others and their last answers (`factory.chat_facts`). A step for
+  another host's project goes to that host (`lineAct`). A messenger's talk knows its own host alone.
 - That talk (`src/hostd/factory-talk-line.ts`) is one call without tools an answer. The model names tasks
   by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
   acts at once: the queue's order can always go back. Any other act stays on the task's own card.

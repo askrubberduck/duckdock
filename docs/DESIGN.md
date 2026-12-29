@@ -1127,17 +1127,17 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 
 ### 7.16 Foreman
 
-- The foreman of a host is one for all its projects. Its row is the first in the group Bots (`BotRows`), with the count
-  of what waits for the human. If several hosts have a factory line, each has a row with its host's name. The row shows
-  with the factory on, the bots off too.
+- One foreman leads all the projects of all the hosts. Its row is the first in the group Bots (`BotRows`), with the count
+  of what waits for the human on every host. The row shows with the factory on, the bots off too.
 - The page (`foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
   that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
-- With several projects, each row and card names its project.
+- With several projects, each row and card names its project. Two of one name get their host too (`projectName`).
 - What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
   another. Open the task shows the whole ticket card.
 - An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
+  A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
 - About (`foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
-  dollars today, and the switch "Write to me in …" of a connected messenger.
+  dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
 - `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a bot.
 - TUI: the first row of `/bots`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
   talk. The levels, the notes and the messenger change only in the app.

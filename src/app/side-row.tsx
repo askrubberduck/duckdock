@@ -5,7 +5,6 @@ import type { ReactNode } from 'react'
 import { inText } from '../client/automation-when.ts'
 import { autoNeeds, type AutoRow } from '../client/automations.ts'
 import { useSlowTick } from '../client/clock.ts'
-import type { ForemanRow } from '../client/foremen.ts'
 import { botDot, botEnd, botNeeds, type HelperRow } from '../client/helpers.ts'
 import { agentName } from '../client/look.ts'
 import { run } from '../client/notices.ts'
@@ -171,13 +170,13 @@ export function Rename({
   )
 }
 
-// The foreman of each host first, then the bots: each one's conversation, and + for a new bot.
+// The foreman first, then the bots: each one's conversation, and + for a new bot.
 // on: whose page is open, a bot's as its host/id; add: a new one's menu, none on a paired device; null: off in the Labs.
 export type BotGroup = {
-  foremen: { rows: readonly ForemanRow[]; on: string | null; open: (host: string) => void } | null
+  foreman: { needs: number; on: boolean; open: () => void } | null // needs: how many wait for the human, on every host
   bots: { rows: readonly HelperRow[]; on: string | null; open: (r: HelperRow) => void; add: MenuItems } | null
 }
-export function BotRows({ foremen, bots }: BotGroup) {
+export function BotRows({ foreman, bots }: BotGroup) {
   const label = t('helper.new'),
     [first, ...more] = bots?.add ?? []
   const row = (k: string, on: boolean, open: () => void, dot: string, name: string, end: ReactNode) => (
@@ -223,19 +222,15 @@ export function BotRows({ foremen, bots }: BotGroup) {
           )
         )}
       </div>
-      {foremen?.rows.map((r) =>
-        row(
-          `foreman/${r.host}`,
-          r.host === foremen.on,
-          () => foremen.open(r.host),
-          r.needs ? 'warn' : '',
+      {foreman
+        && row(
+          'foreman',
+          foreman.on,
+          foreman.open,
+          foreman.needs ? 'warn' : '',
           t('foreman.name'),
-          <>
-            {foremen.rows.length > 1 && <span className="meta">{r.host}</span>}
-            {need(r.needs)}
-          </>,
-        ),
-      )}
+          need(foreman.needs),
+        )}
       {bots?.rows.map((r) => {
         const k = `${r.host}/${r.x.id}`
         return row(

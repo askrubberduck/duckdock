@@ -1,5 +1,5 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
-import type { ProjectId } from '../params-schema.ts'
+import type { ForemanFacts, ProjectId } from '../params-schema.ts'
 import type { FactoryDecision } from './factory-decisions.ts'
 import type { FactFail, ForemanDid, ForemanKind, ForemanPast } from './factory-foreman.ts'
 import type { FactoryRoom } from './factory-hub.ts'
@@ -174,11 +174,15 @@ export interface FactoryMethods {
   // The human's one talk with the foreman about every line of the host, oldest first. off: it has no model in any project;
   // spent: its dollars of the day (usd of maxUsd, of all the projects) are used.
   'factory.chat': { lines: FactoryLineTalk[]; off: boolean; spent: boolean; usd: number; maxUsd: number }
-  // The human's words to it: the answer comes with a later factory.chat (factory notification). again: the question that
+  // What this host's foreman knows of its lines, for the one of another host (also).
+  'factory.chat_facts': ForemanFacts
+  // The human's words to it: the answer comes with a later factory.chat (factory notification). also: the lines of the
+  // human's other hosts, as their factory.chat_facts gave them. It moves nothing there: an order for one is a step. again: the question that
   // got none, asked anew in its place. session: a chat of the human's that they called it in: it reads that chat, and
   // answers there too (events bot_call and bot_said). Never an agent's.
   'factory.chat_ask': { id: number }
   // The human's button under an answer: first, the queued task (project, key) goes to the head of its queue; keep, leave: the
-  // foreman keeps the order for good, or not. Done or changed since: kind stale. Never an agent's.
+  // foreman keeps the order for good, or not. A step for a project of another host is noted here only: the client has
+  // done it there, a task by first with no id, an order by notes.put. Done or changed since: kind stale. Never an agent's.
   'factory.chat_do': {}
 }
