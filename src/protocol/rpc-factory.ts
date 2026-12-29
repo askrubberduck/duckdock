@@ -1,5 +1,5 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
-import type { ForemanFacts, ProjectId } from '../params-schema.ts'
+import type { ForemanFacts, ProjectId } from '../schema/params/params.ts'
 import type { FactoryDecision } from './factory-decisions.ts'
 import type { FactFail, ForemanDid, ForemanKind, ForemanPast } from './factory-foreman.ts'
 import type { FactoryRoom } from './factory-hub.ts'

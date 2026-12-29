@@ -3,9 +3,9 @@ import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { claude } from '../adapters/claude.ts'
+import { limits } from '../node/limits.ts'
 import { type AdapterFactory, HostError, type Session, type SessionEvent } from '../protocol.ts'
 import { chat, cleanup, client, manual, PNG, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { idleLimits } from './sessions-turns.ts'
 
 const saved = { ...limits },

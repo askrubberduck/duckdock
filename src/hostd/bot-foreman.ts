@@ -2,11 +2,11 @@
 // offers, each a message with buttons. The talk itself is the factory's (factory-talk-line.ts): here is where it is shown.
 import type { Database } from 'bun:sqlite'
 
-import type { Inbound, Outbound, Place } from '../bot-port.ts'
 import { trimDollars } from '../client/look.ts'
 import { langOf, type MsgKey } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
+import type { Inbound, Outbound, Place } from '../messengers/port.ts'
 import { type BotKind, type FactoryLineTalk, isKind, type Params, type ProjectId, type Result } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { visible } from './bot-asks.ts'
 import type { BotMail } from './bot-mail.ts'
 import { type Bind, table } from './schema.ts'

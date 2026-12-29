@@ -10,7 +10,7 @@ import {
   placeOf,
   isEnd,
 } from '../protocol.ts'
-import { onLineOf, ticketOpen, readyRowOf, type TicketView } from '../tickets.ts'
+import { onLineOf, ticketOpen, readyRowOf, type TicketView } from '../trackers/tickets.ts'
 import { lineView, pathView, ticketReads, waysView } from './factory-path.ts'
 import { foremanModel } from './factory-policy-foreman.ts'
 import { wentSo } from './factory-policy-verdict.ts'

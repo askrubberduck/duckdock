@@ -1,8 +1,8 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 
+import { git } from '../node/git.ts'
 import { FORGES, type PrDetail, type Project, type Result } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
-import { git } from './git.ts'
 import { cleanup, client, mainRepo, realTemp, start } from './hostd-harness.ts'
 
 afterEach(cleanup)

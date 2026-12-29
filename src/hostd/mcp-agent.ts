@@ -1,4 +1,4 @@
-// The MCP server's relay tools (mcp.ts mcp_relay_list, mcp_relay_put): an ordinary chat's agent reads what this host
+// The MCP server's relay tools (mcp/mcp.ts mcp_relay_list, mcp_relay_put): an ordinary chat's agent reads what this host
 // runs for its chats and puts a server into this host's own layer. Each put waits for the human (hostd asks, in every
 // permission mode: a bypass chat's agent asks nobody), then goes through settings.setHost's write. Groups stay the
 // human's. env leaves by name only; a command line, redacted and its secret args masked, only for a server of the
@@ -15,7 +15,7 @@ import {
   type SessionId,
   URL_CREDS,
 } from '../protocol.ts'
-import { mcpServer, parse } from '../settings-schema.ts'
+import { mcpServer, parse } from '../schema/settings.ts'
 import type { Db } from './db.ts'
 import { mcpFound } from './mcp-found.ts'
 import { lists } from './mcp-run.ts'

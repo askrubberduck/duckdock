@@ -2,7 +2,7 @@
 paths:
   - "src/protocol/factory-*.ts"
   - "src/protocol/rpc-factory.ts"
-  - "src/params-factory-schema.ts"
+  - "src/schema/params/factory.ts"
   - "src/hostd/server-factory.ts"
   - "src/hostd/factory*.ts"
   - "src/hostd/scripts.ts"
@@ -11,7 +11,7 @@ paths:
   - "src/client/foreman*.ts"
   - "src/client/feed.ts"
   - "src/client/talk.ts"
-  - "src/external-foreman-schema.ts"
+  - "src/schema/external/foreman.ts"
 ---
 # Factory
 

@@ -1,4 +1,3 @@
-import { foremanAnswer, foremanKeeps, foremanNeeds, foremanRole, foremanSpec } from '../external-foreman-schema.ts'
 import {
   hasPr,
   isAnswerAct,
@@ -27,7 +26,8 @@ import {
   type Quote,
   type Talk,
 } from '../protocol.ts'
-import { acceptanceOf, kindOfBody } from '../tickets-shared.ts'
+import { foremanAnswer, foremanKeeps, foremanNeeds, foremanRole, foremanSpec } from '../schema/external/foreman.ts'
+import { acceptanceOf, kindOfBody } from '../trackers/shared.ts'
 import { endOfDay, line, parsed } from './factory-policy-causes.ts'
 import { cut, DAY, data, DRAFTED, type Kinds } from './factory-policy.ts'
 import { whyOf, type ItemRow, type RuledRow, type SpecRow } from './factory-store.ts'

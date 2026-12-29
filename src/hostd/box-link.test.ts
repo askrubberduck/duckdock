@@ -7,7 +7,8 @@ import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asAutomationId } from '../ids.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   ALIVE,
   type Automation,
@@ -23,12 +24,11 @@ import {
   type Session,
   type Workspace,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost, PoolHost } from '../settings-schema.ts'
+import { asAutomationId } from '../protocol/ids.ts'
+import type { BoxChoice, PeerHost, PoolHost } from '../schema/settings.ts'
 import { setEnv, sh } from '../test-hostd.ts'
 import { boxDocker } from './box-docker.ts'
-import { git } from './git.ts'
 import { agent, cleanup, client, repo, servers, temp, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { createMux } from './mux.ts'
 import { startServer } from './server.ts'
 import { type End, socketEnd, splice } from './splice.ts'

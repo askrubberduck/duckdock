@@ -1,4 +1,4 @@
-import { flights } from '../cache.ts'
+import { flights } from '../lib/cache.ts'
 import {
   ACTS,
   actOfAnswer,
@@ -32,7 +32,7 @@ import {
   type Opinion,
   type Quote,
 } from '../protocol.ts'
-import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../tickets.ts'
+import { draftOf, kindOfBody, ticketOpen, type TicketView } from '../trackers/tickets.ts'
 import { backendOf } from './decide.ts'
 import {
   FOREMAN_SYSTEM,

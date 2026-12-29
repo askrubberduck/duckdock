@@ -1,6 +1,6 @@
 // The hosts' workspaces: made, archived, switched, reviewed and synced with git. Composed with the modules of their
 // projects, folders, files, PRs, scripts and moves.
-import { DUCKS } from '../../ducks.ts'
+import { DUCKS } from '../../lib/ducks.ts'
 import { chatKind, cleanName, HostError, midTurn, otherAgent, sameTicket, taskRepos } from '../../protocol.ts'
 import type { Params, Review, Workspace } from '../../protocol.ts'
 import { createFiles } from './files.ts'

@@ -1,7 +1,7 @@
 // A host: its info, tools, agents' sign-in, load, processes, ports, terminals and its op queue. Free of zod and node imports: the app bundles it.
-import type { HostGpu } from '../external-schema.ts'
-import type { SessionId, WorkspaceId } from '../params-schema.ts'
-import type { HostSettings } from '../settings-schema.ts'
+import type { HostGpu } from '../schema/external/external.ts'
+import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { HostSettings } from '../schema/settings.ts'
 import { isAcpId, type AcpId, type AgentId, type AgentKind, type Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
@@ -148,7 +148,7 @@ export interface HostSystem extends HostLoad {
   ips: { iface: string; address: string }[] // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number }
 }
-export type { HostGpu } from '../external-schema.ts'
+export type { HostGpu } from '../schema/external/external.ts'
 // One process of hostd's tree. cpu: % of the whole host (0..100, normalized by cores): Linux since the previous
 // sample, macOS ps's recent average; session, script: what started a root.
 export interface HostProc {

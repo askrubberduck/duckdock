@@ -1,6 +1,7 @@
-import type { flights } from '../cache.ts'
-import { renamed } from '../ducks.ts'
+import type { flights } from '../lib/cache.ts'
+import { renamed } from '../lib/ducks.ts'
 import { nativeCmd } from '../native-cmd.ts'
+import { removeCheckpoints } from '../node/git.ts'
 import {
   cleanName,
   HostError,
@@ -11,7 +12,6 @@ import {
   type SessionId,
   type SessionStatus,
 } from '../protocol.ts'
-import { removeCheckpoints } from './git.ts'
 import type { createAgent } from './sessions-agent.ts'
 import type { createHandles } from './sessions-handles.ts'
 import type { createUsageLimits } from './sessions-limits.ts'

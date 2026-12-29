@@ -1,5 +1,5 @@
-import { lineOf } from '../diff.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
+import { lineOf } from '../lib/diff.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.

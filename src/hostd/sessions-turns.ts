@@ -3,9 +3,14 @@ import { basename } from 'node:path'
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { canSteerQueued, compactCheck, compactText, traitsOf } from '../agents.ts'
-import { flights } from '../cache.ts'
-import type { Lifetime } from '../lifetime.ts'
-import { MAX_SEND } from '../params-schema.ts'
+import { flights } from '../lib/cache.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { capHead, capRedacted } from '../lib/redact.ts'
+import { decide, ruleText } from '../lib/rules.ts'
+import { git } from '../node/git.ts'
+import { checkImages, createImages } from '../node/images.ts'
+import { eventBytes } from '../node/limits.ts'
+import { mark } from '../node/watchdog.ts'
 import {
   canAutoAnswerApproval,
   HostError,
@@ -42,16 +47,12 @@ import {
   branchLine,
   BOX_TOOL,
 } from '../protocol.ts'
-import { decide, ruleText } from '../rules.ts'
+import { MAX_SEND } from '../schema/params/params.ts'
 import { human } from './approval-review.ts'
 import { BOT_RID, isRunRid } from './automation-chats.ts'
 import { chargeOf } from './factory-policy.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
-import { git } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
-import { checkImages, createImages } from './images.ts'
-import { eventBytes } from './limits.ts'
-import { capHead, capRedacted } from './redact.ts'
 import { createAgent } from './sessions-agent.ts'
 import { createAsks } from './sessions-asks.ts'
 import { createHandles } from './sessions-handles.ts'
@@ -66,7 +67,6 @@ import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
 import { createKeepWarm } from './sessions-warm.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { recordUsage, settleAccount } from './usage.ts'
-import { mark } from './watchdog.ts'
 
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'

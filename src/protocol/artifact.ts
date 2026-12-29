@@ -1,6 +1,6 @@
 // Files and artifacts of a workspace, and their comment threads. Free of zod and node imports: the app bundles it.
-import type { ScreenPin, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { ProjectSettings } from '../settings-schema.ts'
+import type { ScreenPin, SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { ProjectSettings } from '../schema/settings.ts'
 import type { SessionEvent } from './session.ts'
 
 export interface FileContent {

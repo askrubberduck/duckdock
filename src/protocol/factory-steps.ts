@@ -1,6 +1,6 @@
 // The factory line as data: its steps in order, where an item stands, and what each place means. Free of zod and node
 // imports: the app bundles it.
-import type { FactorySettings } from '../settings-schema.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 import { taskRows } from './board.ts'
 import { readsDiff, readWhen, type Holds, type When, type WhenFacts } from './factory-when.ts'
 import type { EffectiveSettings } from './settings.ts'

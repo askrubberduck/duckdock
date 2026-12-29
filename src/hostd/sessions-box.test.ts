@@ -4,13 +4,13 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asAutomationId } from '../ids.ts'
+import { git, gitDirs } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
+import { runFile } from '../node/proc.ts'
 import type { Automation, BoxList, BoxRun, Result, Session, Workspace } from '../protocol.ts'
+import { asAutomationId } from '../protocol/ids.ts'
 import { boxDocker } from './box-docker.ts'
-import { git, gitDirs } from './git.ts'
 import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
-import { limits } from './limits.ts'
-import { runFile } from './proc.ts'
 
 afterEach(cleanup)
 

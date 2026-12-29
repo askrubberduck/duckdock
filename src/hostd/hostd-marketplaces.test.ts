@@ -2,7 +2,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readKit } from '../kit.ts'
+import { readKit } from '../kits/kit.ts'
 import type { BlobInfo, Marketplace } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
 import { cleanup, client, readBlob, repo, start, temp } from './hostd-harness.ts'

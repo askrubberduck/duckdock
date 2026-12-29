@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { loadTickets, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { originKey } from '../protocol.ts'
-import { repoOn } from '../tickets-issues.ts'
+import { repoOn } from '../trackers/issues.ts'
 import {
   configured,
   entryOf,
@@ -23,7 +23,7 @@ import {
   trackerName,
   type TrackersPatch,
   type TrackersView,
-} from '../tickets-shared.ts'
+} from '../trackers/shared.ts'
 import { Err, Mark, Sec, useSave } from './settings-kit.tsx'
 import type { Checked, TicketsApi } from './settings-trackers.tsx'
 import { List, ListRow } from './ui/list.tsx'

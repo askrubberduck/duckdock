@@ -5,8 +5,8 @@
 // (interactive with stdout piped).
 import { homedir } from 'node:os'
 
-import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { exitOf } from '../node/proc.ts'
 import { endBrowse, hostBrowse } from './browse.ts'
 import { findBrowser, type HostBrowser } from './browser.ts'
 import { terminalArgv } from './conn.ts'

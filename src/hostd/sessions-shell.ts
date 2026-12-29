@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
+import { capRedacted, redactStream } from '../lib/redact.ts'
+import { exitOf, killGroup } from '../node/proc.ts'
 import type { AgentEvent, AgentId, Params, ProjectId, Result, Session, SessionId } from '../protocol.ts'
-import { exitOf, killGroup } from './proc.ts'
-import { capRedacted, redactStream } from './redact.ts'
 import type { Live } from './sessions-live.ts'
 import type { createOutput } from './sessions-output.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -48,7 +48,7 @@ export function createShells(cx: Deps, mods: () => Ctx, t: Port) {
       env: { ...process.env, ...env },
     })
     const { keep } = shellLimits
-    // Redacted as it streams (redact.ts), so only redacted text is ever cut.
+    // Redacted as it streams (lib/redact.ts), so only redacted text is ever cut.
     let out = '',
       cut = false,
       failed = ''

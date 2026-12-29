@@ -1,4 +1,5 @@
 import { builtIn } from '../agents.ts'
+import { gitRun } from '../node/git.ts'
 import {
   because,
   midTurn,
@@ -46,7 +47,6 @@ import {
   type ItemRow,
 } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { gitRun } from './git.ts'
 
 // The build stage: a run's start (its worktree, its builder chat), its builder's
 // turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
@@ -159,7 +159,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         bindings.unbind(r)
         if (!current(r)) return
       }
-      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (trackers/tickets.ts draftOf)
       if (!r.workspace) {
         const pr = await openPr(r)
         if (!current(r)) return

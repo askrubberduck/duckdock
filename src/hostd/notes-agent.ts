@@ -1,5 +1,5 @@
 // The memory of an automation or a helper as its chats' agents have it: the notes in their instructions, and the MCP server's
-// memory_save, memory_forget and chat_find (mcp.ts).
+// memory_save, memory_forget and chat_find (mcp/mcp.ts).
 import {
   HIT_OFF,
   HIT_ON,

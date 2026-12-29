@@ -5,13 +5,13 @@
 import type { Database } from 'bun:sqlite'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
-import { type KitPlugin, kitPlugins } from '../client/setup-kit.ts'
-import type { Kit } from '../kit.ts'
+import type { Kit } from '../kits/kit.ts'
+import { type KitPlugin, kitPlugins } from '../kits/setup-kit.ts'
+import { userHome } from '../node/proc.ts'
 import type { AgentKind, KitTool } from '../protocol.ts'
 import { exec } from './host-ops.ts'
 import { type KitEnv, type KitSteps, PKG_MS } from './kit-steps.ts'
 import type { Marketplaces } from './marketplaces.ts'
-import { userHome } from './proc.ts'
 import { table } from './schema.ts'
 
 const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({

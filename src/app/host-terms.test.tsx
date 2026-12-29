@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { asWorkspaceId } from '../ids.ts'
 import type { Session } from '../protocol.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
 import { isHostTab, tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import type { HostTerms } from './hooks/use-host-terms.ts'

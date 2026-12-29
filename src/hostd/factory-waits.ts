@@ -1,5 +1,5 @@
 // What an item waits for (FactoryItem.waits), from its facts: the one place that decides it. No I/O: the mock reads it too.
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
 import {
   agentOf,
   factOf,

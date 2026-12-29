@@ -8,7 +8,7 @@
 // restart too): each member runs it once.
 import type { Database } from 'bun:sqlite'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
 import {
   HostError,
   HUB_ASK_MS,

@@ -8,7 +8,7 @@ process.env.DUCKDOCK_BUILD ??= '1.test'
 // killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
 process.env.DUCKDOCK_TEST_PID = String(process.pid)
 
-// A bridge's start and a refresh (proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
+// A bridge's start and a refresh (node/proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
 // project's scripts run in `$SHELL -lc`: else the user's own zsh with its whole profile (nvm and the like) each time. A
 // test that cares passes its own SHELL.
 process.env.SHELL = '/bin/sh'
@@ -62,7 +62,7 @@ if ((await import('node:fs')).existsSync(appleGit)) {
 }
 process.env.PATH = `${bin}:${process.env.PATH}`
 // Nor opencode's DB or agy's conversations and login; a test points them at its own (usage-fixtures.ts).
-const { vendorData } = await import('./hostd/proc.ts')
+const { vendorData } = await import('./node/proc.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 vendorData.agyLogins = () => []
@@ -76,7 +76,7 @@ titling.title = async () => {
 // The factory line ticks 8× as often, a hub joins 50×, the PR polls (the line's intake and PR facts, the hub's
 // placing) run every 200 ms: tests wait for a count of ticks or polls (hostd-harness.ts aTick, polls), never for a
 // time. hostd reads them at its start, so every hostd of a run gets the same.
-const { limits } = await import('./hostd/limits.ts')
+const { limits } = await import('./node/limits.ts')
 Object.assign(limits, {
   factoryTickMs: 250,
   automationTickMs: 100,
@@ -131,9 +131,9 @@ beforeEach(() => void (fakeCalls.splice(0), fakeSends.splice(0), fakeForks.calls
 // its own homes.
 const { afterAll } = await import('bun:test')
 const { leakedHostds, runEnds } = await import('./test-hostd.ts')
-// No runFile group outlives its test process (proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
+// No runFile group outlives its test process (node/proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
 // waits are bounded for that.
-const { killRunning } = await import('./hostd/proc.ts')
+const { killRunning } = await import('./node/proc.ts')
 process.on('exit', killRunning)
 afterAll(async () => {
   await runEnds() // the harnesses' templates and rigs

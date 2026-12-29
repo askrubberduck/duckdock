@@ -10,7 +10,7 @@ import {
   type Params,
   type FactoryCriterion,
 } from '../protocol.ts'
-import { acceptanceOf } from '../tickets.ts'
+import { acceptanceOf } from '../trackers/tickets.ts'
 import { seatsOf } from './factory-policy-line.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import type { VerdictRow } from './factory-store-rows.ts'

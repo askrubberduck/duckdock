@@ -21,9 +21,8 @@ import {
 import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
-import { kitPlugins } from '../client/setup-kit.ts'
-import type { KitManifest } from '../kit-schema.ts'
-import { type Kit, kitHelpers, readKit, sha256 } from '../kit.ts'
+import { type Kit, kitHelpers, readKit, sha256 } from '../kits/kit.ts'
+import { kitPlugins } from '../kits/setup-kit.ts'
 import {
   agentOn,
   type AgentKind,
@@ -35,6 +34,7 @@ import {
   type KitRef,
   type Params,
 } from '../protocol.ts'
+import type { KitManifest } from '../schema/kit.ts'
 import type { HostOps } from './host-ops.ts'
 import { kitRoot } from './kit-capture.ts'
 import type { KitRun } from './kit-run.ts'

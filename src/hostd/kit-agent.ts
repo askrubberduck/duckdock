@@ -1,4 +1,4 @@
-// The MCP server's kit tools (mcp.ts kit_list, kit_read, kit_save) over the kit library: an ordinary chat's agent reads
+// The MCP server's kit tools (mcp/mcp.ts kit_list, kit_read, kit_save) over the kit library: an ordinary chat's agent reads
 // kits and saves one from a folder of its workspace. What it saves waits for the human's kit.approve (kit-library.ts
 // hold), so a chat whose agent asks nobody (bypass) puts nothing on a host. A read-only chat lists and reads, and saves
 // nothing; a line's and a reviewer's chat gets none of it.
@@ -6,6 +6,7 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
+import { editKit, filesOf, type Kit, kitOf, kitTools, showKit } from '../kits/kit.ts'
 import {
   SETUP_ITEMS,
   type SetupCmds,
@@ -14,8 +15,7 @@ import {
   setupLine,
   setupPlan,
   toolsWith,
-} from '../client/setup-kit.ts'
-import { editKit, filesOf, type Kit, kitOf, kitTools, showKit } from '../kit.ts'
+} from '../kits/setup-kit.ts'
 import { HostError, type Params, type Result, type Session } from '../protocol.ts'
 import type { createKitLibrary } from './kit-library.ts'
 

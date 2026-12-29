@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asGroupId } from '../ids.ts'
 import type { FoundMcp, HostGroups, SettingsView, VaultHostState } from '../protocol.ts'
+import { asGroupId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import {
   canDropCopy,

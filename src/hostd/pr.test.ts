@@ -2,9 +2,10 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { listPrs } from '../forges/gh.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
-import { listPrs } from './gh.ts'
-import { git } from './git.ts'
 import {
   addCommit,
   cleanup,
@@ -20,7 +21,6 @@ import {
   until,
   waitStatus,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 

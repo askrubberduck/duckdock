@@ -1,10 +1,10 @@
 // The line's motion (DD-130, DD-133): a change of state moves, a healthy line stays still. Each list read is set
 // against the host's last (none: the first read, nothing moves); what changed is noted by its kind and
 // key, the app draws it while it is new (ageOf). A ticket's key: host/project/key; a tag's: host/project/tag.
-import { ttlCache } from '../cache.ts'
-import { asProjectId } from '../ids.ts'
+import { ttlCache } from '../lib/cache.ts'
 import type { FactoryItem, Result } from '../protocol.ts'
 import { waitOf, placeOf, takesWip } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { candidateOf } from './lane.ts'
 
 // step: its state or run changed; flash: a verdict, an acceptance, a question, a stop (it leaves running for the

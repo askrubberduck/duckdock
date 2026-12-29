@@ -1,4 +1,3 @@
-import { bareHost } from '../../client/https-origin.ts'
 import {
   anywhere,
   devicePlaces,
@@ -17,12 +16,13 @@ import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.t
 import { labOn } from '../../client/scope.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { deviceName, type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
+import { bareHost } from '../../lib/https-origin.ts'
+import { deviceName, type RemoteAddr, remoteAddr } from '../../schema/serve.ts'
+import { parse } from '../../schema/settings.ts'
 import type { Device } from '../../serve/devices.ts'
 import type { panel } from '../../serve/panel.ts'
 import { RELAY_HOST } from '../../serve/relay-wire.ts'
 import type { RemoteStatus } from '../../serve/remote-cli.ts'
-import { parse } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import { heading, type Item, type Pop, type SetPop } from './pop.ts'
 

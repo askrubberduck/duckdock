@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { fake, fakeSends } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
 import { forgetHost } from '../client/hub.ts'
+import { git, tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   type BoxList,
   type AdapterStart,
@@ -28,7 +30,6 @@ import {
 import { setEnv, stopHostd, testHome } from '../test-hostd.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
-import { git, tryGit } from './git.ts'
 import {
   act,
   aTick,
@@ -49,7 +50,6 @@ import {
 } from './hostd-harness.ts'
 import { createHubFeed } from './hub-feed.ts'
 import { createHubLine, type HubCall } from './hub-line.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 
@@ -144,7 +144,7 @@ test("the hub places its library's kits on its members, from its own connection"
   let c = await client(s.path)
   let own = await temp() // the hub's own claude dir: it places its kits on itself too
   await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: own } } })
-  const { encodeKit } = await import('../kit.ts')
+  const { encodeKit } = await import('../kits/kit.ts')
   const text = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
   const b = encodeKit(
     new Map([

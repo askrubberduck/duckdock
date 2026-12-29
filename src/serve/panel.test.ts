@@ -52,7 +52,7 @@ async function tests() {
   const { plistPath, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
   const { keepVapid, vapidSecret } = await import('./push.ts')
   const { panel, PANEL } = await import('./panel.ts')
-  const { runFile } = await import('../hostd/proc.ts')
+  const { runFile } = await import('../node/proc.ts')
   const { VERSION } = await import('../protocol.ts')
   const service = () => (process.platform === 'linux' ? unitPath() : plistPath())
 
@@ -232,7 +232,7 @@ async function tests() {
     // Another mover: a process holding the move's lock from its "in" for ms, its last line the time it lets go.
     // The move here is to where the panel is: a no-op under the lock.
     const mover = async (ms: number) => {
-      const flock = JSON.stringify(join(import.meta.dir, '../hostd/flock.ts')),
+      const flock = JSON.stringify(join(import.meta.dir, '../node/flock.ts')),
         lock = JSON.stringify(join(dirname(PREFS), 'remote-move.lock'))
       const m = Bun.spawn(
         [

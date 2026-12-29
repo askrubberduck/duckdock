@@ -30,6 +30,9 @@ import {
   togglePlugin,
 } from '../client/kit-edit.ts'
 import { AGENT_NAME } from '../client/look.ts'
+import { msg } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
+import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from '../kits/marketplaces.ts'
 import {
   dropped,
   type KitPlugin,
@@ -41,10 +44,7 @@ import {
   setupLine,
   setupLines,
   setupPlan,
-} from '../client/setup-kit.ts'
-import { msg } from '../client/store.ts'
-import { t } from '../i18n/index.ts'
-import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from '../marketplaces.ts'
+} from '../kits/setup-kit.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'

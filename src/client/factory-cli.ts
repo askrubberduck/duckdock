@@ -24,7 +24,7 @@ import {
   type Holds,
   type Walk,
 } from '../protocol.ts'
-import { HIDDEN } from '../settings-schema.ts'
+import { HIDDEN } from '../schema/settings.ts'
 import { termText } from './board.ts'
 import { decisionLine } from './decisions.ts'
 import { causeCount, causeNow } from './feed.ts'

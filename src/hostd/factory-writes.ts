@@ -1,4 +1,3 @@
-import { KEY, OP_ARGS } from '../params-schema.ts'
 import {
   because,
   FACTORY_WRITE_OPS,
@@ -13,15 +12,16 @@ import {
   placeOf,
   isLive,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { drafts, editOf, linkOf } from '../tickets-acts.ts'
-import { acceptanceOf, kindOfBody, type TicketView } from '../tickets.ts'
+import { KEY, OP_ARGS } from '../schema/params/params.ts'
+import { parse } from '../schema/settings.ts'
+import { drafts, editOf, linkOf } from '../trackers/acts.ts'
+import { acceptanceOf, kindOfBody, type TicketView } from '../trackers/tickets.ts'
 import { still } from './factory-acts.ts'
 import { writesOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const MAX_WRITES = 30 // a write batch's rows
-// A line chat's write as tracker.call passed it, checked by runOp's own schema and checks (tickets-acts.ts), its args the
+// A line chat's write as tracker.call passed it, checked by runOp's own schema and checks (trackers/acts.ts), its args the
 // op's own; a refusal is runOp's, after ticket_<op>:.
 function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
   if (op === 'create') return { op, args: { items: drafts(a.items) }, why: '' }

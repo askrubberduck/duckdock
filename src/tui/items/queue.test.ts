@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import type { AgentKind, QueueAction, QueuedMessage, SessionStatus } from '../../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import type { Cur } from './pop.ts'
 import { queueItems } from './queue.ts'
 

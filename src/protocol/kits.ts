@@ -1,6 +1,6 @@
 // Kits, the vault, marketplaces and host kits. Free of zod and node imports: the app bundles it.
-import type { KitManifest } from '../kit-schema.ts'
-import type { GroupId } from '../settings-schema.ts'
+import type { KitManifest } from '../schema/kit.ts'
+import type { GroupId } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
 
 export const KIT_LOG = 256 << 10
@@ -64,7 +64,7 @@ export type KitShow = {
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
 // at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
-// An item's name is its id (client/setup-kit.ts): its install and its setup are one state. A plugin's name is
+// An item's name is its id (kits/setup-kit.ts): its install and its setup are one state. A plugin's name is
 // plugin@marketplace, agent the agent whose CLI installs it. why: a failed install's cause, one line.
 export type KitTool = {
   kind: 'pkg' | 'npm' | 'bin' | 'plugin' | 'item'
@@ -85,7 +85,7 @@ export const ASK_IDLE = 3000
 export const ASK_MS = 30 * 60_000
 // Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. at: its start while
 // it runs, else its end. step: the setup item it runs now (install.sh's `@@duckdock step <id>` lines); n of of: how many
-// of its text's items it has begun (kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a
+// of its text's items it has begun (kits/kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a
 // failed one's cause, one line; a run that an earlier build kept has neither.
 export type KitScript = {
   state: 'running' | 'asks' | 'ok' | 'failed' | 'unknown'
@@ -117,8 +117,8 @@ export type Marketplace = {
   error?: string
 }
 // A library's kit. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none). missing: in kits.json, its
-// file gone from the folder (hosts keep theirs, a new host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
-// hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
+// file gone from the folder (hosts keep theirs, a new host gets none). exec: what its version may run (src/kits/kit.ts execOf); '' none. tools: the [tools] names of the version
+// hosts get (ready) by kind, a kind only when it lists some (src/kits/kit.ts kitTools); none with no ready version.
 // install.sh's own installs are not in it. script: the ready version has an install.sh.
 export type LibraryKit = {
   name: string

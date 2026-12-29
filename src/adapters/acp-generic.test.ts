@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import { limits } from '../hostd/limits.ts'
+import { limits } from '../node/limits.ts'
 import type { AdapterEvent, AdapterStart } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { module } from './acp-generic.ts'

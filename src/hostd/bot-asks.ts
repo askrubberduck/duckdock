@@ -1,7 +1,7 @@
 // What an agent asks, in a messenger: an approval or a question with its buttons, and how it ended. Pure. The rule of
 // an approval: the human sees the whole act to the letter, or cannot allow it there.
-import type { Outbound, Place } from '../bot-port.ts'
 import type { MsgKey } from '../i18n/index.ts'
+import type { Outbound, Place } from '../messengers/port.ts'
 import { planOf, type Question, type SessionEvent } from '../protocol.ts'
 
 export type AskEvent = Extract<SessionEvent, { type: 'approval_request' | 'question' }>

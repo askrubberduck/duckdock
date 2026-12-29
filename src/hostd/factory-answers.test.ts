@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { lineReplyOf } from '../client/tools.ts'
+import { git } from '../node/git.ts'
 import {
   placeOf,
   type FactoryMetrics,
@@ -14,7 +15,6 @@ import {
   isKind,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import { act, agent, aTick, cleanup, client, commit, fakeGh, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -149,7 +149,7 @@ describe("a builder's question", () => {
     const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
     await expect(ask('from the reviewer', i)).rejects.toThrow('this chat builds no item now')
     // the tools: factory_ask in a builder's chat; none of the chats' own in a line chat
-    const { listed } = await import('../mcp.ts')
+    const { listed } = await import('../mcp/mcp.ts')
     const names = (reviewer: boolean, builder: boolean) =>
       listed({ write: true, tickets: true, reviewer, builder })
         .map((t) => t.name)

@@ -2,7 +2,6 @@
 // (hostd/parity.test.ts), on a fresh side of its own, and checks the same refusals and results on both.
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import {
   isKind,
   type FactoryItem,
@@ -18,6 +17,7 @@ import {
   type Place,
   placeOf,
 } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 
 interface Side {

@@ -7,9 +7,9 @@ import type {
   AutomationPlace,
   AutomationSource,
   ForgeSource,
-} from '../params-automation-schema.ts'
-import type { SessionId, WorkspaceId } from '../params-schema.ts'
-import type { GroupId, MachineId } from '../settings-schema.ts'
+} from '../schema/params/automation.ts'
+import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { GroupId, MachineId } from '../schema/settings.ts'
 import { HostError } from './rpc.ts'
 
 export type {
@@ -20,7 +20,7 @@ export type {
   AutomationSource,
   ForgeSource,
   Schedule,
-} from '../params-automation-schema.ts'
+} from '../schema/params/automation.ts'
 
 // What happens on a host that starts an automation (hostd/automation-watch.ts). Chats are the human's own.
 export const DUCK_EVENTS = ['chat-ended', 'chat-failed', 'script-failed', 'factory-waits', 'factory-done'] as const
@@ -46,7 +46,7 @@ export const isPrEvent = (e: ForgeEvent) => e.startsWith('pr-')
 // The lists of the forge that an event is in.
 export const kindsOf = (e: ForgeEvent): ItemKind[] =>
   isPrEvent(e) ? ['pr'] : e === 'issue-new' ? ['issue'] : e === 'release-new' ? ['release'] : ['pr', 'issue']
-// A PR, an issue or a published release, as its forge's port reads it (forges.ts recent). at: when it was made, a
+// A PR, an issue or a published release, as its forge's port reads it (forges/forges.ts recent). at: when it was made, a
 // release published.
 export type ForgeItem = {
   kind: ItemKind

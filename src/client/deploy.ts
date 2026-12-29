@@ -3,7 +3,8 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } fr
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { exitOf, runFile } from '../hostd/proc.ts'
+import { aliasOf, DEFAULT_BIN, extra, kv, resolved, type Resolved, validKeyFile } from '../lib/sshconfig.ts'
+import { exitOf, runFile } from '../node/proc.ts'
 import { type HostInfo, rpcError } from '../protocol.ts'
 import {
   editOwn,
@@ -18,7 +19,6 @@ import {
   writeOwn,
   writeUser,
 } from './hosts.ts'
-import { aliasOf, DEFAULT_BIN, extra, kv, resolved, type Resolved, validKeyFile } from './sshconfig.ts'
 
 // DUCKDOCK_SSH replaces the ssh command (e.g. "ssh -F /tmp/cfg"; tests point it at a local script) and with it
 // duckdock's ssh_config, which is otherwise passed once it exists. config: another -F file (a draft's). batch false:

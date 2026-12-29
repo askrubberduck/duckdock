@@ -1,10 +1,10 @@
 // A workspace's screen as an Android device that adb knows (ScreenPort): an emulator or a phone. The picture and the
 // input go through scrcpy.ts, what an agent reads through uiautomator and logcat.
 
+import { quote } from '../lib/shell-words.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, type ScreenLog } from '../protocol.ts'
-import { quote } from '../shell-words.ts'
 import { readDump } from './android-tree.ts'
-import { runFile } from './proc.ts'
 import { type Adb, createAdb, createJar, startScrcpy } from './scrcpy.ts'
 import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './screen-device.ts'
 import type { DevicePort, Screen } from './screens.ts'

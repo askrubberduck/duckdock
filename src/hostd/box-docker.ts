@@ -7,8 +7,9 @@
 // and a network between the two containers alone. gVisor has a network of its own, so nothing can share it. Without it
 // the commands' container shares the relay's network: so its localhost can be the source's. Neither has root, a
 // capability, a mount, the docker socket or a variable of the host's.
-import { ttlCache } from '../cache.ts'
 import { SANDBOX_RUNTIME } from '../install-cmd.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { exitOf, pipeWrite } from '../node/proc.ts'
 import { HostError } from '../protocol.ts'
 import {
   type BoxEngine,
@@ -27,7 +28,6 @@ import {
 import { NET_ADD, NET_BASE } from './box-net.ts'
 import { imageTar } from './image-pull.ts'
 import { turns } from './in-turn.ts'
-import { exitOf, pipeWrite } from './proc.ts'
 import { available } from './system.ts'
 
 const MIN_DOCKER = 28 // the first with gateway_mode isolated

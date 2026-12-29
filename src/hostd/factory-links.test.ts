@@ -7,9 +7,9 @@ import { factoryScreen } from '../client/factory-screen.ts'
 import { heldBy } from '../client/held-by.ts'
 import { needsYou } from '../client/lane.ts'
 import type { Client } from '../client/types.ts'
+import { git } from '../node/git.ts'
 import { deadBlockerOf, type FactoryItem, type Method, type Project, type TicketDraft, waitOf } from '../protocol.ts'
-import { type Ticket } from '../tickets.ts'
-import { git } from './git.ts'
+import { type Ticket } from '../trackers/tickets.ts'
 import {
   act,
   agent,

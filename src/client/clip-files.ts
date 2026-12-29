@@ -5,12 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import { type ClipboardFiles, clipboardPaths } from '../client-schema.ts'
-import { sniff } from '../hostd/images.ts'
-import { runFile } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { sniff } from '../node/images.ts'
+import { runFile } from '../node/proc.ts'
 import { cleanFileName, type ImageMime, MAX_FILE_BYTES, MAX_IMAGE_BYTES } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { type ClipboardFiles, clipboardPaths } from '../schema/client.ts'
+import { parse } from '../schema/settings.ts'
 
 // An image the agents take, else a file (name, base64 data) hostd writes into the worktree.
 export type LocalAtt =

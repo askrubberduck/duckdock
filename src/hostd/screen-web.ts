@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
 import { installedBrowsers } from '../client/browser.ts'
+import { killGroup, quiet, within } from '../node/proc.ts'
 import {
   type BrowserId,
   HostError,
@@ -25,7 +26,6 @@ import {
   SCREEN_TILE,
 } from '../protocol.ts'
 import { type Cdp, createCdp } from './cdp.ts'
-import { killGroup, quiet, within } from './proc.ts'
 import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
 import { type HostFonts, hostFonts } from './screen-fonts.ts'
@@ -253,7 +253,7 @@ export function createWebScreens(o: {
     const gone = new Promise<void>((r) => {
       p.on('error', () => r()) // no such program
       p.on('exit', () => r())
-      from.on('close', () => r()) // Bun can lose an exit (proc.ts)
+      from.on('close', () => r()) // Bun can lose an exit (node/proc.ts)
     }).then(() => {
       cdp.end()
       if (p.pid) killGroup(p.pid, 'SIGKILL')

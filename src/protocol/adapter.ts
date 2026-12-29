@@ -1,5 +1,5 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
-import type { ImageInput, ParamsOf } from '../params-schema.ts'
+import type { ImageInput, ParamsOf } from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'

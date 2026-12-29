@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { lineNotes } from '../client/factory-cli.ts'
+import { git } from '../node/git.ts'
 import { waitOf, type FactoryItem, type FactoryLineView, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { git } from './git.ts'
 import {
   act,
   agent,

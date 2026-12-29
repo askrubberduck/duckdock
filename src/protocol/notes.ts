@@ -1,10 +1,10 @@
 // What an automation, a helper or a project's foreman remembers between its runs (hostd/notes.ts). Free of zod and node imports:
 // the app bundles it.
-import type { NoteOwner } from '../params-notes-schema.ts'
-import type { ProjectId, SessionId } from '../params-schema.ts'
+import type { NoteOwner } from '../schema/params/notes.ts'
+import type { ProjectId, SessionId } from '../schema/params/params.ts'
 import { HostError } from './rpc.ts'
 
-export type { NoteOwner } from '../params-notes-schema.ts'
+export type { NoteOwner } from '../schema/params/notes.ts'
 
 // order: a standing instruction, the human's alone. decision: what the human decided, and why. fact: how something is.
 // A bot has two more, its own: view, what it thinks of the work and why; plan, what it does next about it.

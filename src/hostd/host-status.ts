@@ -7,11 +7,11 @@ import { join } from 'node:path'
 import { modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
-import { claudePlugins } from '../external-plugin-schema.ts'
-import { FORGE_PORTS } from '../forges.ts'
+import { FORGE_PORTS } from '../forges/forges.ts'
 import { launches } from '../install-cmd.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from '../node/proc.ts'
 import {
   type AcpId,
   AGENTS,
@@ -36,11 +36,11 @@ import {
   FORGE_CLIS,
   SCM_TOOLS,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { claudePlugins } from '../schema/external/plugin.ts'
+import { parse } from '../schema/settings.ts'
 import { claudeAuthCheck } from './accounts.ts'
 import { npmVersion, unpacked, uvTool } from './acp-registry.ts'
 import { authProbe } from './auth-probe.ts'
-import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from './proc.ts'
 import { toolPath } from './tool-path.ts'
 import { viaOf } from './updates.ts'
 

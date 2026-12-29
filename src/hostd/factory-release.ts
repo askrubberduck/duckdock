@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 
-import { ttlCache } from '../cache.ts'
-import type { ForgeLanded, ForgePr } from '../forges.ts'
-import { KEY } from '../params-base-schema.ts'
+import type { ForgeLanded, ForgePr } from '../forges/forges.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { GIT_SHA, git, gitLimits, gitRun, tryGit } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import {
   originKey,
   because,
@@ -24,8 +25,9 @@ import {
   type Place,
   isOffLine,
 } from '../protocol.ts'
-import { issueTracker } from '../tickets-shared.ts'
-import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
+import { KEY } from '../schema/params/base.ts'
+import { issueTracker } from '../trackers/shared.ts'
+import { blockerCleared, COMMENT_MAX, type Ticket } from '../trackers/tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { blockerWhy } from './factory-policy-merge.ts'
 import { heldOf, landedOutside, windowEnd } from './factory-policy-release.ts'
@@ -33,8 +35,6 @@ import { tableOf } from './factory-policy-verdict.ts'
 import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { GIT_SHA, git, gitLimits, gitRun, tryGit } from './git.ts'
-import { runFile } from './proc.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/

@@ -9,7 +9,7 @@ import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { CipherContext, type RTCDataChannel, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../protocol.ts'
-import { rtcAsk } from '../serve-schema.ts'
+import { rtcAsk } from '../schema/serve.ts'
 import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY, relayHost } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import { relay } from './relay.ts'

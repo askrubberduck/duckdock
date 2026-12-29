@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
+import { git } from '../node/git.ts'
 import {
   type AdapterStart,
   HostError,
@@ -14,9 +14,9 @@ import {
   type TodoItem,
   type Workspace,
 } from '../protocol.ts'
-import { loginsFor } from '../tickets-config.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
+import { loginsFor } from '../trackers/config.ts'
 import { openDb, type TodoNotes } from './db.ts'
-import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
 import { createSettings } from './settings.ts'

@@ -7,7 +7,7 @@ import { nativeHint, SPAWN_MODES, SPAWN_NATIVE, spawnPatch, spawnWord, type Spaw
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
-import type { SpawnSettings } from '../settings-schema.ts'
+import type { SpawnSettings } from '../schema/settings.ts'
 import { loadout, ModelMenu } from './models.tsx'
 import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'

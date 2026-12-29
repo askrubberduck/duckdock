@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { vendorData } from '../node/proc.ts'
 import { resetAccounts, resolveAccount } from './accounts.ts'
-import { vendorData } from './proc.ts'
 
 // Catches: one subscription shown once per host, as its sign-ins have different user ids; a broken login taken as the
 // account; Grok 1 asked `whoami`, which it runs as a paid turn; claude's cached account given to grok.

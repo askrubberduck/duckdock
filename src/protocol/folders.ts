@@ -1,10 +1,10 @@
 // A host group's folders (groups.json, HostGroup.folders): each is the same on every machine that takes part. Free of
 // zod and node imports: the app bundles it.
-import { asMachineId } from '../ids.ts'
-import type { GroupFolder } from '../kit-schema.ts'
-import type { MachineId } from '../settings-schema.ts'
-import type { GroupId } from '../settings-schema.ts'
+import type { GroupFolder } from '../schema/kit.ts'
+import type { MachineId } from '../schema/settings.ts'
+import type { GroupId } from '../schema/settings.ts'
 import type { HostGroups } from './groups.ts'
+import { asMachineId } from './ids.ts'
 
 // MachineId: a hostd's lasting id, LibraryState.id (a host's name is each computer's own: "local").
 export type { GroupFolder, MachineId }
@@ -72,7 +72,7 @@ export const fold = (s: string) =>
     .toUpperCase()
     .toLowerCase()
 
-// A folder's path (GroupFolder's path and own; kit-schema.ts checks it). A two-way sync spreads what is there to every
+// A folder's path (GroupFolder's path and own; schema/kit.ts checks it). A two-way sync spreads what is there to every
 // machine and takes their changes back, and no machine reads another's disk, so the rule is textual, and closed: a path
 // under ~ or one of ROOTS, and any other is refused. Programs keep keys, settings and autostart in a home's hidden
 // folders and its Library: none at the first level under ~. Elsewhere the text does not tell where a home starts, so

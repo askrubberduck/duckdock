@@ -8,12 +8,12 @@
     "lines": 7718
   },
   "hostd": {
-    "tests": 1268,
-    "lines": 46066
+    "tests": 1220,
+    "lines": 44369
   },
   "client": {
-    "tests": 378,
-    "lines": 13757
+    "tests": 373,
+    "lines": 13599
   },
   "adapters": {
     "tests": 220,
@@ -28,7 +28,7 @@
     "lines": 787
   },
   "core": {
-    "tests": 95,
-    "lines": 3910
+    "tests": 148,
+    "lines": 5765
   }
 }

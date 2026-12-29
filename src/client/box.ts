@@ -16,7 +16,7 @@ import {
   type Session,
   type WorkspaceId,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import { bytes } from './archive-rule.ts'
 import type { Role } from './look.ts'
 import { labOn, scope } from './scope.ts'

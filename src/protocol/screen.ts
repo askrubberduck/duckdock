@@ -1,8 +1,8 @@
 // A workspace's screen: a page in the host's own Chrome, or a device connected to the host, shown to each viewer as a
 // stream (rpc-screen.ts screen.attach).
 // Zod- and node-free: the app bundles it.
-import type { ScreenPin } from '../params-schema.ts'
-import type { HostSettings } from '../settings-schema.ts'
+import type { ScreenPin } from '../schema/params/params.ts'
+import type { HostSettings } from '../schema/settings.ts'
 
 // The Chromium-family browsers, by id, in the order of the search for one (client/browser.ts).
 export const BROWSER_NAMES = {

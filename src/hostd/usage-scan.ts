@@ -22,15 +22,7 @@ import {
   type ClaudeSeen,
 } from '../adapters/turn-usage.ts'
 import { AGENT_TRAITS } from '../agents.ts'
-import { grokResult } from '../external-acp-schema.ts'
-import {
-  claudeLine,
-  codexLine,
-  opencodeRow,
-  type CodexMeta,
-  type CodexTokens,
-  type OpencodeRow,
-} from '../external-transcript-schema.ts'
+import { repoDir } from '../node/git.ts'
 import {
   AGENTS,
   midTurn,
@@ -41,9 +33,17 @@ import {
   type TurnUsage,
   type SessionId,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { grokResult } from '../schema/external/acp.ts'
+import {
+  claudeLine,
+  codexLine,
+  opencodeRow,
+  type CodexMeta,
+  type CodexTokens,
+  type OpencodeRow,
+} from '../schema/external/transcript.ts'
+import { parse } from '../schema/settings.ts'
 import type { openDb } from './db.ts'
-import { repoDir } from './git.ts'
 import { type Bind, sqlIn } from './schema.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 
@@ -520,7 +520,7 @@ function namesIn(dir: string): string[] {
 
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
 
-// The agents' history roots (proc.ts transcriptRoots).
+// The agents' history roots (node/proc.ts transcriptRoots).
 export type TranscriptRoots = Record<AgentKind, string[]>
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {

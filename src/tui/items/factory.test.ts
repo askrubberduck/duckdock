@@ -5,8 +5,8 @@ import { shownNeed } from '../../client/lane.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryItem, type Result } from '../../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import {
   cardOf,
   factoryItems,

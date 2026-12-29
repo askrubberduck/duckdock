@@ -2,10 +2,10 @@
 // while the chat shows a ticket or runs on the line, its run's review rounds once it has a PR, and the tracker's view.
 import { useEffect, useState } from 'react'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
 import { type Session } from '../protocol.ts'
-import { sessionTicket, sessionTracker } from '../tickets-shared.ts'
-import { type Tickets, type TicketView } from '../tickets.ts'
+import { sessionTicket, sessionTracker } from '../trackers/shared.ts'
+import { type Tickets, type TicketView } from '../trackers/tickets.ts'
 import { useFactoryList, useReviews } from './factory-reads.ts'
 import { peekTickets } from './scope.ts'
 import { loadTickets } from './store.ts'

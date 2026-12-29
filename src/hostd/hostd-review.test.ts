@@ -2,8 +2,8 @@
 // chat's card, rounds stacked, findings fixed by commit or dismissed. Scripted agents (the reviewer held) and a fake gh.
 import { afterEach, expect, test } from 'bun:test'
 
+import { git } from '../node/git.ts'
 import type { Review, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { git } from './git.ts'
 import {
   agent,
   cleanup,

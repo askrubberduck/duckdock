@@ -23,9 +23,9 @@ import {
   textPath,
 } from '../../client/kit-edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { type SetupId, setupPlan } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
-import { marketOfSource } from '../../marketplaces.ts'
+import { marketOfSource } from '../../kits/marketplaces.ts'
+import { type SetupId, setupPlan } from '../../kits/setup-kit.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { kitPlugItems, kitToolsItems } from './kit-sec.ts'

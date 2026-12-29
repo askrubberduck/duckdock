@@ -17,8 +17,8 @@ paths:
 - Test what the App shows or does in-process with `app-harness.tsx` (`src/tui/app-*.test.tsx`). Use tmux only for the
   real terminal: exit code, tty modes, suspend, watchdog, SIGHUP.
 - Put a new test in the directory of its zone.
-- `test:core` names each root test by its path (`package.json`). Add a new `src/*.test.ts` to that list. If you do
-  not, CI never runs it.
+- `test:core` names each folder of `src/` outside the other zones (`package.json`). Add a new folder to that list and
+  to `shared` in `.github/workflows/check.yml`. If you do not, CI never runs its tests.
 - CI scans for secrets (`.github/workflows/gitleaks.yml`). If a test value looks like a secret, allow that value in
   `.gitleaks.toml`.
 - A `src/app` test that starts a process (hostd, serve, tmux, git, Chrome) moves from `test:ui` to `test:core`. Add it
@@ -62,7 +62,7 @@ paths:
 - Never use `expect(promise).rejects` or `.resolves` while this process reads a child's pipe (a hub's ssh, a bridge, an
   adapter). Bun runs the event loop inside the matcher, and an event of the pipe can be lost. Await the promise first,
   then check its value or its error.
-- A hostd interval that a test waits past is a field of `limits` (`src/hostd/limits.ts`), set short in
+- A hostd interval that a test waits past is a field of `limits` (`src/node/limits.ts`), set short in
   `src/test-setup.ts`. Never make it a constant that a test must outwait.
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a
   state from the journal (`factory.list`'s `log`), not from the item.

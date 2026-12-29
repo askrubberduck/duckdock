@@ -16,7 +16,7 @@ import {
   placeOf,
   isAfterMerge,
 } from '../protocol.ts'
-import { stopsReady } from '../tickets-shared.ts'
+import { stopsReady } from '../trackers/shared.ts'
 import {
   blockersOf,
   classTip,

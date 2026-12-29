@@ -1,5 +1,4 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
-import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, loggedAs, atGate, hasPr, placeOf, titleOf } from '../../protocol.ts'
 import type {
   FactoryDecision,
@@ -14,6 +13,7 @@ import type {
   ForemanDid,
   Talk,
 } from '../../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
 import { PRODUCT, SECURITY } from './helpers.ts'

@@ -1,6 +1,5 @@
 import { builtIn, isAgent, traitsOf } from '../agents.ts'
 import { type MsgKey, t, tn } from '../i18n/index.ts'
-import { asAutomationId } from '../ids.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -17,6 +16,7 @@ import {
   type PermissionMode,
   type SessionId,
 } from '../protocol.ts'
+import { asAutomationId } from '../protocol/ids.ts'
 import { cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './automation-when.ts'
 import { autoLine, placesText, type Repo } from './automations.ts'
 import { type BoxPick, boxPickName } from './box.ts'

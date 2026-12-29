@@ -2,8 +2,8 @@
 // journal, group and machine id, kept by the hosts domain (scope.ts readHost). Their acts are here too.
 import { useEffect, useRef, useState } from 'react'
 
-import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
+import { ttlCache } from '../lib/cache.ts'
 import {
   type Automation,
   type AutomationId,

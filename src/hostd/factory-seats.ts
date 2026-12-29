@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
+import { GIT_SHA, git, gitLimits, gitNames, tryGit } from '../node/git.ts'
 import {
   type AgentConfig,
   because,
@@ -13,7 +14,6 @@ import { fallbackOf, RISK, risksOf, seatOf, seatsOf } from './factory-policy-lin
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import { type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 
 // The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
 // seat takes, the builder's family last.

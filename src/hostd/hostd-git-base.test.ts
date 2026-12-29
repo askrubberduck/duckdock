@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { git, tryGit } from '../node/git.ts'
 import type { Project, Workspace } from '../protocol.ts'
-import { git, tryGit } from './git.ts'
 import { cleanup, client, commit, moveRig, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)

@@ -22,17 +22,6 @@ import {
 import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { asGroupId, asMachineId } from '../ids.ts'
-import {
-  groupsJson,
-  KIT_NAME,
-  kitsJson,
-  type KitsJson,
-  libraryJson,
-  librarySnapshot,
-  vaultJson,
-  vaultSecrets,
-} from '../kit-schema.ts'
 import {
   editKit,
   encodeKit,
@@ -47,8 +36,7 @@ import {
   renamed,
   scanKit,
   sha256,
-} from '../kit.ts'
-import { automationsJson } from '../params-automation-schema.ts'
+} from '../kits/kit.ts'
 import {
   type Automation,
   automationEdits,
@@ -69,7 +57,19 @@ import {
   putGroup,
   withoutFolders,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { asGroupId, asMachineId } from '../protocol/ids.ts'
+import {
+  groupsJson,
+  KIT_NAME,
+  kitsJson,
+  type KitsJson,
+  libraryJson,
+  librarySnapshot,
+  vaultJson,
+  vaultSecrets,
+} from '../schema/kit.ts'
+import { automationsJson } from '../schema/params/automation.ts'
+import { parse } from '../schema/settings.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
 import { inside } from './path.ts'

@@ -1,6 +1,6 @@
 // A board post for tests (client, app, TUI): the human's, top level, unless o says otherwise.
-import { asProjectId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 
 export const boardPost = (id: string, ts: number, o: Partial<Post> = {}): Post => ({
   id,

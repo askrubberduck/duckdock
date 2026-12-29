@@ -8,8 +8,8 @@ import type { Socket } from 'bun'
 
 import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
-import { syncedOf } from '../tickets-config.ts'
-import type { Trackers } from '../tickets.ts'
+import { syncedOf } from '../trackers/config.ts'
+import type { Trackers } from '../trackers/tickets.ts'
 import { createClient } from './conn.ts'
 
 const home = await testHome('dd-ctrk-')

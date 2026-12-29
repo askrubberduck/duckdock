@@ -7,9 +7,9 @@ import {
   type SessionMessage,
 } from '@anthropic-ai/claude-agent-sdk'
 
-import { claudeLine } from '../external-transcript-schema.ts'
 import { type AgentImport, type Found, type Step } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { claudeLine } from '../schema/external/transcript.ts'
+import { parse } from '../schema/settings.ts'
 import { mapClaudeMessage } from './claude-events.ts'
 import { isStep } from './import.ts'
 

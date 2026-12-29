@@ -1,5 +1,4 @@
 // The mock's helpers on each host, by hostd's rules (hostd/helpers.ts, hostd/bot-chats.ts).
-import { asAutomationId, asHelperId, asProjectId } from '../../ids.ts'
 import {
   type FileRef,
   fitHelper,
@@ -20,6 +19,7 @@ import {
   SILENT,
   worksIn,
 } from '../../protocol.ts'
+import { asAutomationId, asHelperId, asProjectId } from '../../protocol/ids.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits, project as folder, rid, session, type Step, workspace } from './seed.ts'
 

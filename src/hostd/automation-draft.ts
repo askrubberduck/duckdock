@@ -1,11 +1,11 @@
-// The MCP server's automation_draft (mcp.ts): an ordinary chat's agent puts a draft into the library, and the human turns
+// The MCP server's automation_draft (mcp/mcp.ts): an ordinary chat's agent puts a draft into the library, and the human turns
 // it on.
 import { randomUUID } from 'node:crypto'
 
-import { asAutomationId } from '../ids.ts'
-import { automation } from '../params-automation-schema.ts'
 import { type AutomationPlace, type Params, type Result, type Session } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { asAutomationId } from '../protocol/ids.ts'
+import { automation } from '../schema/params/automation.ts'
+import { parse } from '../schema/settings.ts'
 import type { createKitLibrary } from './kit-library.ts'
 
 export function createAutomationDraft(o: {

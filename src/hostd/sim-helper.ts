@@ -5,7 +5,7 @@ import { dlopen, FFIType } from 'bun:ffi'
 import { closeSync, writeSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
-import { lineBuffer } from '../lines.ts'
+import { lineBuffer } from '../lib/lines.ts'
 
 export type SimAsk =
   | { do: 'touch'; type: 'down' | 'move' | 'up'; x: number; y: number } // of the picture: 0 to 1

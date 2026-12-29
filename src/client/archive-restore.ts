@@ -8,7 +8,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { join, relative } from 'node:path'
 
 import { archiveOwn, type HostCall } from '../archive.ts'
-import { withLock } from '../hostd/flock.ts'
+import { withLock } from '../node/flock.ts'
 import { type ArchiveMeta, isKind } from '../protocol.ts'
 
 const CHUNK = 1 << 20

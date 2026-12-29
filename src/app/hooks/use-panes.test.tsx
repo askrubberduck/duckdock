@@ -5,7 +5,7 @@ import { act, useState } from 'react'
 
 import { chatPane } from '../../client/layout.ts'
 import { scope } from '../../client/scope.ts'
-import { asWorkspaceId } from '../../ids.ts'
+import { asWorkspaceId } from '../../protocol/ids.ts'
 import { tabsOf } from './panes-area.ts'
 import { useDockPanel } from './use-dock-panel.ts'
 import { usePanes, type Panes } from './use-panes.ts'

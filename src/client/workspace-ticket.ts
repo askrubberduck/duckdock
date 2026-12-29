@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.ts'
 import { sameTicket, type Workspace } from '../protocol.ts'
-import { isTracker, keyOf, mapsAt, mapsForKey, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { isTracker, keyOf, mapsAt, mapsForKey, type Ticket, type TicketView } from '../trackers/shared.ts'
 import { peekLists } from './scope.ts'
 import { TICKET_KEY } from './ticket-links.ts'
 

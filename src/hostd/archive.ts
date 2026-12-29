@@ -15,9 +15,9 @@ import {
 import { join } from 'node:path'
 
 import { fileShaAsync } from '../archive.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { userHome } from '../node/proc.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
-import { userHome } from './proc.ts'
 import { openVendor, type TranscriptRoots } from './usage-scan.ts'
 
 // A walk stops there: a path set on a whole disk by mistake.

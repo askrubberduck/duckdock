@@ -13,7 +13,7 @@ import {
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GateConfig } from '../../protocol.ts'
-import type { PermissionRule } from '../../settings-schema.ts'
+import type { PermissionRule } from '../../schema/settings.ts'
 import { dockKeeps } from './use-factory-settings.ts'
 
 // /permissions and /subchats: every host's rules (dock.json; all, locked while it does not parse, or

@@ -21,12 +21,12 @@ import {
 import { dirname, join, relative } from 'node:path'
 
 import { fileSha } from '../archive.ts'
+import { git, gitLimits, netEnv, refSha, tryGit } from '../node/git.ts'
+import { userHome } from '../node/proc.ts'
 import type { Params, Result, WorkspaceId } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
 import { restoreRef } from './checkpoints.ts'
 import type { openDb } from './db.ts'
-import { git, gitLimits, netEnv, refSha, tryGit } from './git.ts'
-import { userHome } from './proc.ts'
 import type { TranscriptRoots } from './usage-scan.ts'
 
 const restoreDir = (home: string) => join(home, 'restore')

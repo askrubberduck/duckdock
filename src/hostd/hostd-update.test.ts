@@ -4,10 +4,10 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, wr
 import { join, relative } from 'node:path'
 
 import { createClient } from '../client/conn.ts'
+import { connectHostd } from '../node/bridge.ts'
+import { lockNow } from '../node/flock.ts'
 import { isKind, type Project, type Session, type Workspace } from '../protocol.ts'
 import { setEnv, stopHostd } from '../test-hostd.ts'
-import { connectHostd } from './bridge.ts'
-import { lockNow } from './flock.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)

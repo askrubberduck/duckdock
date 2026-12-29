@@ -3,7 +3,7 @@ import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../proto
 // The readiness card's words (protocol.ts FactoryReady), the app's and the TUI's alike: a fact's label and its detail
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
-import { isTracker, stopsReady } from '../tickets-shared.ts'
+import { isTracker, stopsReady } from '../trackers/shared.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
 import { configName } from './models.ts'
 import { trackerLabel } from './ticket-links.ts'

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { chatMarkdown } from './chat-md.ts'
 import { logged, mapped } from './recorded-fixture.ts'
 

@@ -6,7 +6,7 @@ import { bindHosts } from '../client/host-domain.ts'
 import { createMockClient } from '../client/mock.ts'
 import { resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { all, html, mount } from './factory-harness.tsx'
 
 afterEach(() => (bindHosts(undefined), resetStore()))

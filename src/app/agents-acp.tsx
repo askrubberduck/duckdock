@@ -9,6 +9,7 @@ import { readHost, readSettings, useDomainValue } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, type MsgKey } from '../i18n/index.ts'
+import { quoted } from '../lib/shell-words.ts'
 import {
   defaultPermissionOf,
   toolOn,
@@ -17,7 +18,6 @@ import {
   type DockSettings,
   type PermissionMode,
 } from '../protocol.ts'
-import { quoted } from '../shell-words.ts'
 import { AgentEnv, permissions } from './agents-body.tsx'
 import type { Known } from './hooks/use-host-statuses.ts'
 import { useHostSettings } from './settings-host.tsx'

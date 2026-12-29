@@ -3,13 +3,13 @@
 // executor) serves: it opens no stream itself. The executor serves only whom its human let in (box.grant, box.pool).
 // Two hosts of the pool that cannot reach each other go through the one that calls both: the source's stream says where
 // to, that one says whose it is, and joins the two.
-import { ttlCache } from '../cache.ts'
-import { rpcLine } from '../lines.ts'
-import { type BoxHop, boxHop } from '../params-box-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { rpcLine } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
 import { ALIVE, HostError, isKind, type MachineId, type Params } from '../protocol.ts'
-import { parse, type PeerHost } from '../settings-schema.ts'
+import { type BoxHop, boxHop } from '../schema/params/box.ts'
+import { parse, type PeerHost } from '../schema/settings.ts'
 import { createDialer, type Way } from './dial.ts'
-import { limits } from './limits.ts'
 import { createMux, type Mux } from './mux.ts'
 import { type End, taker, through } from './splice.ts'
 

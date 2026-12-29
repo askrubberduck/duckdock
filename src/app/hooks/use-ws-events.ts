@@ -2,13 +2,13 @@
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
 import { useEffect, type Dispatch, useRef, type SetStateAction } from 'react'
 
-import { ttlCache } from '../../cache.ts'
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
 import { scriptDone } from '../../client/scripts.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
 import { setTrackers } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
+import { ttlCache } from '../../lib/cache.ts'
 import type { Project, Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { useScripts } from '../dock.tsx'

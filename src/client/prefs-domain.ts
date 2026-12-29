@@ -4,8 +4,8 @@
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import type { Slot } from '../client-schema.ts'
-import type { Lab } from './labs.ts'
+import type { Lab } from '../lib/labs.ts'
+import type { Slot } from '../schema/client.ts'
 import type { BrowserProfile, Notify, OpenLinks, PrefLang, StatusField } from './prefs.ts'
 import type { ClientUpdate, SelfUpdate } from './types.ts'
 

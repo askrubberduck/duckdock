@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { CipherContext } from 'werift'
 
-import type { FromMachine, FromPhone, ToMachine, ToPhone } from '../src/relay-schema.ts'
+import type { FromMachine, FromPhone, ToMachine, ToPhone } from '../src/schema/relay.ts'
 import { callMac, proof, relayUrl, roomOf } from '../src/serve/relay-wire.ts'
 
 const GB = 1e9

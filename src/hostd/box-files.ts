@@ -6,11 +6,11 @@ import { lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { chmod, copyFile, mkdir, mkdtemp, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
+import { git, gitDirs, gitLimits, snapshot, tryGit } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import type { BoxAt } from './box-ask.ts'
 import { sha } from './box-engine.ts'
-import { git, gitDirs, gitLimits, snapshot, tryGit } from './git.ts'
 import { treePath } from './path.ts'
-import { runFile } from './proc.ts'
 
 const SEND_MS = 10 * 60_000
 const MAX_FILE = 200 << 20 // bytes of one file taken out

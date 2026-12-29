@@ -1,7 +1,6 @@
 // The automations as the app and the TUI show them: the library's list joined with each host's journal, and the words
 // of both. Pure: automation-reads.ts reads the hosts.
 import { type MsgKey, t } from '../i18n/index.ts'
-import { asAutomationId } from '../ids.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -19,6 +18,7 @@ import {
   RUN_RAN,
   samePlace,
 } from '../protocol.ts'
+import { asAutomationId } from '../protocol/ids.ts'
 import { atText, inText, scheduleText } from './automation-when.ts'
 import { boxPickName } from './box.ts'
 import { groupsWord } from './kit-look.ts'

@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
-import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { ArtifactThread, ScreenPin, SessionId, ThreadNote, WorkspaceId } from '../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { table } from './schema.ts'
 
 type ThreadRow = {

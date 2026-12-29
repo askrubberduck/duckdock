@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 
 import type { Client } from '../client/types.ts'
-import { tmuxNew } from '../tmux.ts'
+import { tmuxNew } from '../lib/tmux.ts'
 import { appHarness } from './app-harness.tsx'
 
 // The terminal pane over the mock's echo: the terminal has every key (the app's own too), ^] leaves it running and, in the

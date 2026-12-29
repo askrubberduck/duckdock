@@ -18,9 +18,9 @@ import { fake } from '../adapters/fake.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import { createMockClient } from '../client/mock.ts'
 import type { Call } from '../client/move.ts'
-import { asHelperId } from '../ids.ts'
-import { encodeKit, type KitFiles, packTar } from '../kit.ts'
+import { encodeKit, type KitFiles, packTar } from '../kits/kit.ts'
 import type { AdapterStart, HostOp, KitTool, Result, Session, Workspace } from '../protocol.ts'
+import { asHelperId } from '../protocol/ids.ts'
 import { openDb } from './db.ts'
 import { cleanup, client, repo, sha256, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -400,7 +400,7 @@ test('install.sh runs once per text, with the kit as its folder; kit.rerun runs 
 // Catches an answer echoed into the log, an answer to a question asked since (at), and sudo's password typed into
 // a plain input.
 test('install.sh that asks waits for kit.answer in its pty, with its step; unanswered past askMs it fails', async () => {
-  const { limits } = await import('./limits.ts')
+  const { limits } = await import('../node/limits.ts')
   const was = { askIdleMs: limits.askIdleMs, askMs: limits.askMs }
   Object.assign(limits, { askIdleMs: 150, askMs: 1500 })
   try {
@@ -1298,7 +1298,7 @@ test("a capture takes a host's agent's files as a kit; placed back there it has 
     commands: [],
   })
   const r = await c.call<{ data: string }>('blob.read', { token: b.token, offset: 0 })
-  const { readKit } = await import('../kit.ts')
+  const { readKit } = await import('../kits/kit.ts')
   const got = readKit(Buffer.from(r.data, 'base64'))
   expect(got.manifest).toMatchObject({ name: 'mine', title: 'Мой кит' })
   const v = await send(got.files)
@@ -1336,7 +1336,7 @@ test("a capture carries the host's MCP server whose env names secrets only; the 
     mcp: ['gh'],
   })
   const r = await c.call<{ data: string }>('blob.read', { token: b.token, offset: 0 })
-  const { readKit } = await import('../kit.ts')
+  const { readKit } = await import('../kits/kit.ts')
   const k = readKit(Buffer.from(r.data, 'base64'))
   expect(k.manifest.mcp?.gh).toEqual({
     command: 'npx',

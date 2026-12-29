@@ -2,8 +2,8 @@
 // login: a private image is refused by its registry, and the error says so.
 import { z } from 'zod'
 
-import type { ImageParts } from '../params-box-schema.ts'
-import { parse } from '../settings-schema.ts'
+import type { ImageParts } from '../schema/params/box.ts'
+import { parse } from '../schema/settings.ts'
 
 const LIST = 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json',
   ONE = 'application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'

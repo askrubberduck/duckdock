@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
+import { priceOf } from '../lib/prices.ts'
 import type {
   Account,
   AgentUsage,
@@ -15,7 +16,6 @@ import type {
   UsageState,
 } from '../protocol.ts'
 import { PENDING_ACCOUNT, periodOf } from '../protocol.ts'
-import { priceOf } from './prices.ts'
 import { type Bind, table } from './schema.ts'
 
 export function usageTables(db: Database): void {

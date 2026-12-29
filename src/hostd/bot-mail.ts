@@ -3,9 +3,9 @@
 import type { Database } from 'bun:sqlite'
 import { randomInt } from 'node:crypto'
 
-import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../bot-port.ts'
-import { BOT_PORTS } from '../bots.ts'
 import { langOf, t } from '../i18n/index.ts'
+import { BOT_PORTS } from '../messengers/bots.ts'
+import { BotError, type BotPort, type Inbound, type Outbound, type Place } from '../messengers/port.ts'
 import { type Bot, BOT_KINDS, type BotHealth, type BotKind, BOTS, type HelperId, HostError } from '../protocol.ts'
 import { type Bind, table } from './schema.ts'
 import type { secretStore } from './secrets.ts'

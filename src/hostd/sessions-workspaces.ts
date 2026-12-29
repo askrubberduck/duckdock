@@ -11,8 +11,29 @@ import {
 import { rm } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
 
-import { flights } from '../cache.ts'
-import { DUCK_NAMES, defaultNamed } from '../ducks.ts'
+import { resolveTarget } from '../forges/gh.ts'
+import { flights } from '../lib/cache.ts'
+import { DUCK_NAMES, defaultNamed } from '../lib/ducks.ts'
+import { errorHead } from '../lib/redact.ts'
+import {
+  checkBranch,
+  checkpoint,
+  cleanOrigin,
+  git,
+  gitBusy,
+  gitDirs,
+  gitOp,
+  hasRef,
+  refSha,
+  removeCheckpoints,
+  repoDir,
+  snapshot,
+  symRef,
+  tryGit,
+  worktreeAdd,
+  worktreeList,
+  worktreeRemove,
+} from '../node/git.ts'
 import {
   cleanName,
   sameTicket,
@@ -32,27 +53,6 @@ import {
 import { dropAuto, tipRef } from './checkpoints.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { newWorkspaceId, type ProjectRow } from './db.ts'
-import { resolveTarget } from './gh.ts'
-import {
-  checkBranch,
-  checkpoint,
-  cleanOrigin,
-  git,
-  gitBusy,
-  gitDirs,
-  gitOp,
-  hasRef,
-  refSha,
-  removeCheckpoints,
-  repoDir,
-  snapshot,
-  symRef,
-  tryGit,
-  worktreeAdd,
-  worktreeList,
-  worktreeRemove,
-} from './git.ts'
-import { errorHead } from './redact.ts'
 import { createWorkspaceGit } from './sessions-workspace-git.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { openTerms } from './terms.ts'

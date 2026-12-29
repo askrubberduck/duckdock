@@ -9,7 +9,8 @@ import { askForeman, sendTold } from '../client/factory-act.ts'
 import { type Foreman, foremanOf } from '../client/foreman.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   because,
   type Method,
@@ -38,10 +39,10 @@ import {
   type WorkspaceStatus,
   type GateVerdict,
 } from '../protocol.ts'
-import { acceptanceOf } from '../tickets.ts'
+import { asProjectId } from '../protocol/ids.ts'
+import { acceptanceOf } from '../trackers/tickets.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { git } from './git.ts'
 import {
   putAt,
   stood,
@@ -64,7 +65,6 @@ import {
   seats,
   worded,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset, prIs } = fakeGh()
@@ -219,7 +219,7 @@ describe('a document kind', () => {
       undefined,
       undefined,
     ])
-    const { listed } = await import('../mcp.ts')
+    const { listed } = await import('../mcp/mcp.ts')
     const names = (reviewer = false, builder = false, doc = false) =>
       listed({ write: true, tickets: true, reviewer, builder, doc })
         .filter((t) => t.name.startsWith('factory'))

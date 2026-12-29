@@ -1,6 +1,5 @@
 import { prOfWhy } from '../hostd/factory-policy.ts'
 import { asksOf, waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import {
@@ -23,7 +22,8 @@ import {
   stepsOf,
   type Workspace,
 } from '../protocol.ts'
-import type { Category, Ticket, TicketView } from '../tickets.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+import type { Category, Ticket, TicketView } from '../trackers/tickets.ts'
 import { fmt, type FmtCtx } from './fmt.ts'
 import type { HostState } from './types.ts'
 

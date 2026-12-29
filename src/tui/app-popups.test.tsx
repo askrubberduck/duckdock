@@ -3,8 +3,8 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createMockClient } from '../client/mock.ts'
-import { asSessionId } from '../ids.ts'
-import { nativeName, tmuxNew } from '../tmux.ts'
+import { nativeName, tmuxNew } from '../lib/tmux.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // The TUI's popups in-process (app-harness.tsx): the palette's stack, questions, tasks, tickets, devices, a ticket page.

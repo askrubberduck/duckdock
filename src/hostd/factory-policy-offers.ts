@@ -1,5 +1,5 @@
-import { offerAnswer, ruleOffer, taskOffer } from '../external-foreman-schema.ts'
 import { type FactoryOffer, type Place, waitingOn } from '../protocol.ts'
+import { offerAnswer, ruleOffer, taskOffer } from '../schema/external/foreman.ts'
 import { line, parsed, wholeTask, words } from './factory-policy-causes.ts'
 import { DAY, data, gist } from './factory-policy.ts'
 

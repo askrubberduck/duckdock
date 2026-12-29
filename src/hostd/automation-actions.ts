@@ -2,6 +2,9 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
+import { quote } from '../lib/shell-words.ts'
+import { head } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -13,16 +16,13 @@ import {
   type RunSkip,
   settled,
 } from '../protocol.ts'
-import type { BoxChoice } from '../settings-schema.ts'
-import { quote } from '../shell-words.ts'
+import type { BoxChoice } from '../schema/settings.ts'
 import { ridOf, type RunChat } from './automation-chats.ts'
 import { type Forge, forgeOf } from './automation-forge.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './automation-store.ts'
 import type { BotChats, Woken } from './bot-chats.ts'
 import type { Db } from './db.ts'
-import { head } from './git.ts'
 import type { createHelpers } from './helpers.ts'
-import { limits } from './limits.ts'
 import { namedRun, runSteps, stepsBy } from './scripts.ts'
 import type { InBox } from './sessions-box.ts'
 import { eventFramed } from './sessions-frame.ts'

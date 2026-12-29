@@ -4,8 +4,8 @@
 import { test } from 'bun:test'
 import { join } from 'node:path'
 
-import { git } from './hostd/git.ts'
 import { bridge } from './hostd/hostd-harness.ts'
+import { git } from './node/git.ts'
 import { testHome } from './test-hostd.ts'
 import { tuiHarness } from './tui/tui-harness.ts'
 

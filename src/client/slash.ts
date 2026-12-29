@@ -1,9 +1,9 @@
 // The slash commands both frontends list in a composer: duckdock's own, the word being typed, the match order, and the
 // agent's list as hostd gives it, kept to show while a fresh one loads.
-import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { labsTyped, type Lab } from '../lib/labs.ts'
 import type { AgentId, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
-import { labsTyped, type Lab } from './labs.ts'
 import { labOn } from './scope.ts'
 import type { Client } from './types.ts'
 

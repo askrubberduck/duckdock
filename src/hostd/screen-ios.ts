@@ -4,11 +4,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { self } from '../node/bridge.ts'
+import { exitOf, pipeWrite, runFile } from '../node/proc.ts'
 import { HostError, type ScreenLog } from '../protocol.ts'
-import { self } from './bridge.ts'
 import { kept } from './download.ts'
 import { readSimNodes } from './ios-tree.ts'
-import { exitOf, pipeWrite, runFile } from './proc.ts'
 import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './screen-device.ts'
 import type { DevicePort, Screen } from './screens.ts'
 import { SIM_FRAME, type SimAsk, type SimFront, type SimNode } from './sim-helper.ts'

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import type { FactoryMetrics, FactoryRoute } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { metricsSections } from './metrics.ts'
 
 const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({

@@ -1,5 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { ttlCache } from '../../cache.ts'
+import { ttlCache } from '../../lib/cache.ts'
+import { nativeOf, termOf, tmuxName } from '../../lib/tmux.ts'
 import type {
   AgentEvent,
   AgentId,
@@ -30,7 +31,6 @@ import {
   ONCE,
   ONCE_MS,
 } from '../../protocol.ts'
-import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'

@@ -1,5 +1,5 @@
 // A hub's view of its members' lines: a member's room and the claims on tickets. Free of zod and node imports: the app bundles it.
-import type { ProjectId } from '../params-schema.ts'
+import type { ProjectId } from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 
 // A member's room (factory.room), as its hub reads it each tick: by git project with an origin (originKey). wip: the

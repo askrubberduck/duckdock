@@ -1,4 +1,4 @@
-import type { SessionId } from '../params-schema.ts'
+import type { SessionId } from '../schema/params/params.ts'
 import type { BotKind } from './bot.ts'
 import type { Helper, HelperId, HelperState, KitHelper } from './helper.ts'
 import type { Session } from './session.ts'

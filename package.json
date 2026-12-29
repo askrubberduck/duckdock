@@ -17,7 +17,7 @@
     "test:ui": "sh scripts/light.sh bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/{shared,phone-layout,phone-screens}.test.{ts,tsx}'",
     "test:tui": "sh scripts/test.sh src/tui",
     "test:hostd": "sh scripts/test.sh --no-isolate src/hostd",
-    "test:core": "sh scripts/test.sh src/archive src/kit src/install-argv src/client src/serve src/adapters src/cache src/mcp src/tickets src/stats src/settings-schema src/rules src/shell-words src/lifetime src/test-hostd src/protocol src/term-control src/app/shared src/app/phone-layout src/app/phone-screens",
+    "test:core": "sh scripts/test.sh src/lib src/node src/schema src/kits src/mcp src/trackers src/forges src/messengers src/client src/serve src/adapters src/protocol src/archive.test.ts src/install-argv.test.ts src/test-hostd.test.ts src/app/shared src/app/phone-layout src/app/phone-screens",
     "typecheck": "tsc --noEmit",
     "check": "sh scripts/light.sh sh -c 'oxfmt --check src scripts package.json && oxlint --type-aware src scripts && tsc --noEmit && bun scripts/test-budget.ts'",
     "fix": "oxfmt src scripts package.json && oxlint --type-aware --fix src scripts",

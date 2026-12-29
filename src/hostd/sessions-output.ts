@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 
+import { capRedacted, redactStream, safeAt } from '../lib/redact.ts'
 import {
   LIVE_CAP,
   OUTPUT_LINES,
@@ -10,7 +11,6 @@ import {
   type Session,
   type SessionId,
 } from '../protocol.ts'
-import { capRedacted, redactStream, safeAt } from './redact.ts'
 import type { Live, LiveBlock, Out } from './sessions-live.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -177,7 +177,7 @@ export function createOutput(
         }
         if (mods().ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own
         if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`)
-        // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
+        // A secret's length more is read before the tail, and the tail starts where no secret runs (lib/redact.ts): a
         // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
         // An agent's is its transcript: a longer tail, shown as a chat (whole lines only, redacted once parsed). ponytail:
         // parsed again on every read; keep the chat by offset if a poll of a long transcript shows.

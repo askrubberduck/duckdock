@@ -2,9 +2,9 @@
 // the past tasks that its card draws.
 import type { z } from 'zod'
 
-import { causeFix, causeNames } from '../external-foreman-schema.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen } from '../protocol.ts'
-import { acceptanceOf } from '../tickets-shared.ts'
+import { causeFix, causeNames } from '../schema/external/foreman.ts'
+import { acceptanceOf } from '../trackers/shared.ts'
 import { cut, data, gist } from './factory-policy.ts'
 import type { CauseRow, FailureRow } from './factory-store.ts'
 

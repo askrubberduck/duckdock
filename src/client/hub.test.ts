@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { runFile } from '../hostd/proc.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, isKind } from '../protocol.ts'
 import { ADD_KEY, forgetHost, moveHub, removeHost } from './hub.ts'
 

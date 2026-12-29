@@ -4,6 +4,8 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { chatMark } from '../client/store.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import type {
   AdapterEvent,
   AdapterFactory,
@@ -14,7 +16,6 @@ import type {
   Workspace,
 } from '../protocol.ts'
 import { createBlobs, MAX_LIVE } from './blob.ts'
-import { git } from './git.ts'
 import {
   chat,
   claudeTranscript,
@@ -32,7 +33,6 @@ import {
   withClaudeDir,
   commit,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { idleLimits } from './sessions-turns.ts'
 
 afterEach(cleanup)

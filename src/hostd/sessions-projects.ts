@@ -1,8 +1,11 @@
 import { type Dirent, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 
-import { flights, ttlCache } from '../cache.ts'
-import { FORGE_PORTS } from '../forges.ts'
+import { FORGE_PORTS } from '../forges/forges.ts'
+import { flights, ttlCache } from '../lib/cache.ts'
+import { errorHead } from '../lib/redact.ts'
+import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from '../node/git.ts'
+import { runFile, userHome } from '../node/proc.ts'
 import {
   cleanName,
   dirName,
@@ -15,9 +18,6 @@ import {
   type Result,
 } from '../protocol.ts'
 import { newProjectId, type ProjectRow } from './db.ts'
-import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from './git.ts'
-import { runFile, userHome } from './proc.ts'
-import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const MAX_DIRS = 500

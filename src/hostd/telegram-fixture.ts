@@ -1,5 +1,5 @@
 // Telegram as a bot meets it: the Bot API, in this process. An update comes again till a later poll confirms it.
-import { telegram } from '../bot-telegram.ts'
+import { telegram } from '../messengers/telegram.ts'
 import { until } from './hostd-harness.ts'
 
 export const TELEGRAM_TOKEN = '1:bot'

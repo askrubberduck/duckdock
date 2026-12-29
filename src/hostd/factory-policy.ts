@@ -1,6 +1,8 @@
 // The factory's decisions that need no I/O (factory.ts createFactory reads their inputs and performs what they decide):
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { priceOf } from '../lib/prices.ts'
+import { GIT_SHA } from '../node/git.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   type FactorySettings,
@@ -29,10 +31,8 @@ import {
   isAfterMerge,
   type AgentUsage,
 } from '../protocol.ts'
-import { type TicketView, kindOfBody, acceptanceOf, ticketOpen, draftOf, STATUS_HEAD } from '../tickets.ts'
+import { type TicketView, kindOfBody, acceptanceOf, ticketOpen, draftOf, STATUS_HEAD } from '../trackers/tickets.ts'
 import { type Asking, type ItemRow, type RunRow, whyTextOf, type Out, type ProviderWas } from './factory-store.ts'
-import { GIT_SHA } from './git.ts'
-import { priceOf } from './prices.ts'
 
 export const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings & LineConfig

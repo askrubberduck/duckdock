@@ -8,9 +8,9 @@ import { isIPv4 } from 'node:net'
 
 import { classes, Message, methods, parseMessage } from 'werift'
 
-import { isPublic } from '../public-ip.ts'
-import { type FromMachine, toMachine, type ToMachine } from '../relay-schema.ts'
-import type { RelayTrouble } from '../serve-schema.ts'
+import { isPublic } from '../node/public-ip.ts'
+import { type FromMachine, toMachine, type ToMachine } from '../schema/relay.ts'
+import type { RelayTrouble } from '../schema/serve.ts'
 import { APP_ORIGIN } from './front-rtc.ts'
 import { proof, relayUrl, roomOf } from './relay-wire.ts'
 

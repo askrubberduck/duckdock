@@ -8,7 +8,7 @@ import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
 import type { AskOption, Place } from '../protocol.ts'
-import type { PermissionRule } from '../settings-schema.ts'
+import type { PermissionRule } from '../schema/settings.ts'
 import { imeKey } from './keys.ts'
 import { Markdown, PathText } from './markdown.tsx'
 

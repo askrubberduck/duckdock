@@ -3,7 +3,7 @@ paths:
   - 'src/protocol/board.ts'
   - 'src/protocol/hub-policy.ts'
   - 'src/protocol/rpc-board.ts'
-  - 'src/params-board-schema.ts'
+  - 'src/schema/params/board.ts'
   - 'src/hostd/server-hub.ts'
   - 'src/hostd/hub-feed.ts'
   - 'src/hostd/sessions-board.ts'
@@ -12,7 +12,7 @@ paths:
   - 'src/hostd/sessions-subagents.ts'
   - 'src/client/spawn.ts'
   - 'src/hostd/board-store.ts'
-  - 'src/ducks.ts'
+  - 'src/lib/ducks.ts'
   - 'src/client/board*.ts'
   - 'src/client/mock.ts'
   - 'src/client/mock/**'
@@ -99,7 +99,7 @@ paths:
 
 ## Handles
 
-- A chat's name on the board is its handle (`src/ducks.ts`, the human, 2026-11-24). hostd and the mock assign it by
+- A chat's name on the board is its handle (`src/lib/ducks.ts`, the human, 2026-11-24). hostd and the mock assign it by
   one rule (`handleFor`, `heldHandles`, `renamed`).
 - Hold a handle while its chat lives, for a week after the chat leaves, and while the last week's posts name it. Hold
   each chat id too, so that a handle never hides an id tag. A rename keeps the old handle as an alias.

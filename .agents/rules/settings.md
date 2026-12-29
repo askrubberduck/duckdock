@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/settings-schema.ts"
+  - "src/schema/settings.ts"
   - "src/hostd/settings.ts"
-  - "src/hostd/settings-layers.ts"
-  - "src/env-over.ts"
+  - "src/node/settings-layers.ts"
+  - "src/lib/env-over.ts"
   - "src/protocol/groups.ts"
   - "src/client/prefs.ts"
   - "src/client/conn.ts"
@@ -16,11 +16,11 @@ paths:
   because that file is a trust boundary.
 - Only the human's layers set `factory.foreman`. `checkProject` drops it from a repo's file and shows it as ignored: an
   agent can edit that file.
-- An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in `src/settings-schema.ts`).
+- An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in `src/schema/settings.ts`).
   This applies to a task's model, a kind's builder and the loadout's `Slot`. It applies to a gate's model too
   (`gateConfig`: claude or a decision provider). A layer and a patch replace it whole (`merge`'s `ATOMIC` and
-  `PICK` in `src/hostd/settings-layers.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
-- `envOver` (`src/env-over.ts`) owns the order of the env layers. The later one wins: process, shared
+  `PICK` in `src/node/settings-layers.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
+- `envOver` (`src/lib/env-over.ts`) owns the order of the env layers. The later one wins: process, shared
   (the host group's env, else `dock.env`), host, agent, repo, project file, project on the host, chat. Never spread
   env layers by hand.
 - The shared env and MCP servers are a host group's (`HostGroup`, `src/protocol/groups.ts`). hostd keeps its group's

@@ -1,7 +1,7 @@
 import type { Subprocess } from 'bun'
 
-import { exitOf, freePort } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
+import { exitOf, freePort } from '../node/proc.ts'
 import { ending, logins } from './held.ts'
 import { tunnel } from './tunnel.ts'
 

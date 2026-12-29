@@ -1,7 +1,7 @@
 // The board: posts, channels, tags, refs, peers, subchats and their bounds. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS, traitsOf } from '../agents.ts'
-import type { AskOption, ChannelId, ProjectId, RelayAuthor, RelayChat, SessionId } from '../params-schema.ts'
-import type { AgentConfig, SpawnSettings, TaskRow } from '../settings-schema.ts'
+import type { AskOption, ChannelId, ProjectId, RelayAuthor, RelayChat, SessionId } from '../schema/params/params.ts'
+import type { AgentConfig, SpawnSettings, TaskRow } from '../schema/settings.ts'
 import type { AgentId, AgentKind } from './base.ts'
 import { type Session, liveIn } from './session.ts'
 import type { SessionStatus } from './turn.ts'
@@ -24,7 +24,7 @@ export const MAX_MESSAGE = 16 << 10
 // The longest session.wait, in seconds; the agents' MCP clients wait for a call of duckdock's server a minute longer.
 export const MAX_WAIT_SEC = 600
 export const MCP_CALL_SEC = MAX_WAIT_SEC + 60
-// An agent's own subagent start: how long its hook (mcp.ts hook) waits for hostd, and how long hostd's classifier may
+// An agent's own subagent start: how long its hook (mcp/mcp.ts hook) waits for hostd, and how long hostd's classifier may
 // route it (sessions-peers.ts, spawn.native duckdock); a hook where hostd routes waits HOOK_MS past the route.
 export const HOOK_MS = 5000
 export const ROUTE_MS = 15_000

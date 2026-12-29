@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   because,
   landed,
@@ -10,6 +9,7 @@ import {
   type Place,
   type FactoryWhy,
 } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { heldBy } from './held-by.ts'
 import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
 import {

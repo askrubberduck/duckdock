@@ -213,7 +213,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
 test('the TUI confirms a completed Codex plan and starts a new turn', async () => {
   const { createMockClient } = await import('../client/mock.ts')
   const client = createMockClient()
-  const { asSessionId } = await import('../ids.ts')
+  const { asSessionId } = await import('../protocol/ids.ts')
   const session = asSessionId('b004')
   const chat = await client.call('local', 'session.configure', { session, plan: true })
   const h = await appHarness({ client, last: { host: 'local', ws: chat.workspace.id, chat: session } })

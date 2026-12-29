@@ -2,8 +2,8 @@
 import { expect, test } from 'bun:test'
 
 import { startChat } from '../client/store.ts'
-import { asProjectId } from '../ids.ts'
 import type { Project } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { chatParams } from './kit-chat.tsx'
 
 const p = { id: asProjectId('p'), name: 'dd', git: true } as Project

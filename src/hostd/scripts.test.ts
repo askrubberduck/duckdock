@@ -2,10 +2,10 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asProjectId } from '../ids.ts'
+import { limits as serverLimits } from '../node/limits.ts'
 import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { cleanup, client, realTemp, repo as baseRepo, start, until } from './hostd-harness.ts'
-import { limits as serverLimits } from './limits.ts'
 import { limits, runNamed } from './scripts.ts'
 import type { Settings } from './settings.ts'
 

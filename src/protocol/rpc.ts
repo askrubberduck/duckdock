@@ -1,4 +1,4 @@
-import type { FolderOpen } from '../params-folders-schema.ts'
+import type { FolderOpen } from '../schema/params/folders.ts'
 // JSON-RPC: the methods and their results, notifications, the agent-callable set, error kinds. Free of zod and node imports: the app bundles it.
 import type {
   ParamsOf,
@@ -8,7 +8,7 @@ import type {
   SessionId,
   TrackerArgs,
   WorkspaceId,
-} from '../params-schema.ts'
+} from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 import type { Channel, Post } from './board.ts'
 import type { AgentUsage, HostLoad, HostOp } from './host.ts'
@@ -31,7 +31,7 @@ import type { TrackerOp } from './tracker.ts'
 import type { LiveKind } from './turn.ts'
 import type { Project, Workspace } from './workspace.ts'
 
-// JSON-RPC methods: name -> result. Params are PARAMS' (params-schema.ts), as Params<M>.
+// JSON-RPC methods: name -> result. Params are PARAMS' (schema/params/params.ts), as Params<M>.
 interface Methods
   extends
     HostMethods,
@@ -400,7 +400,7 @@ export type ErrorKind =
   | 'absent'
   // the host's gh is missing or not logged in
   | 'gh'
-  // the project's forge has no port in this hostd (forges.ts): its PR calls do nothing
+  // the project's forge has no port in this hostd (forges/forges.ts): its PR calls do nothing
   | 'forge'
   // a private channel refused it: a judge called in, a tag of a chat not in it, the human posting uncalled
   | 'channel'

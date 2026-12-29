@@ -1,19 +1,8 @@
 import os from 'node:os'
 
-import {
-  oc as OC,
-  ocPeek,
-  type OcAgent,
-  type OcCommand,
-  type OcEvent,
-  type OcFormField,
-  type OcIntegration,
-  type OcMessage,
-  type OcModelInfo,
-  type OpenrouterKey,
-} from '../external-opencode-schema.ts'
+import { words } from '../lib/shell-words.ts'
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
-import { exitOf, quiet, runFile } from '../hostd/proc.ts'
+import { exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
   MCP_UNASKED,
@@ -40,8 +29,19 @@ import {
   type AgentImport,
   type Found,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import {
+  oc as OC,
+  ocPeek,
+  type OcAgent,
+  type OcCommand,
+  type OcEvent,
+  type OcFormField,
+  type OcIntegration,
+  type OcMessage,
+  type OcModelInfo,
+  type OpenrouterKey,
+} from '../schema/external/opencode.ts'
+import { parse } from '../schema/settings.ts'
 import { heavyEnv } from './agent-mcp.ts'
 import {
   COMPACTION_LOOP,

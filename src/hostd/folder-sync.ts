@@ -10,9 +10,7 @@ import { mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
-import { asMachineId } from '../ids.ts'
-import { foldersAnswer } from '../params-folders-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
 import {
   centerRow,
   foldersOn,
@@ -27,7 +25,9 @@ import {
   type Params,
   type Result,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { asMachineId } from '../protocol/ids.ts'
+import { foldersAnswer } from '../schema/params/folders.ts'
+import { parse } from '../schema/settings.ts'
 import type { FolderEngine, Pair, PairId, PairState } from './folder-engine.ts'
 import { type PairEnd } from './folder-link.ts'
 import { isIn, type Opened, type Place, type Places, renewed } from './folder-place.ts'

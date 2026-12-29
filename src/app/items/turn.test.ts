@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { copyHosts } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
-import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { Project, Workspace } from '../../protocol.ts'
+import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
 import type { ForkAt } from '../chat.tsx'
 import { forkMenu, placeMenu, turnMenu } from './turn.tsx'
 

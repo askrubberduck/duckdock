@@ -3,9 +3,9 @@
 // content); one whose settings do not read is not trusted. What leaves goes through redact: a known secret's value in a
 // command, an argument or env is its ${secret:NAME}.
 import { modules } from '../adapters/index.ts'
+import { envOf } from '../node/proc.ts'
 import { AGENTS, type FoundMcp } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { envOf } from './proc.ts'
 import type { Settings } from './settings.ts'
 
 export async function mcpFound(settings: Settings, db: Db): Promise<FoundMcp[]> {

@@ -2,8 +2,8 @@
 // theirs.
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
+import { ttlCache } from '../lib/cache.ts'
 import {
   CHAT_NOTES,
   humanIn,

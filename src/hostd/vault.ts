@@ -22,8 +22,8 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 
-import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { userHome } from '../node/proc.ts'
 import {
   type GroupId,
   HostError,
@@ -35,8 +35,8 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { userHome } from './proc.ts'
+import { SECRET_NAME, vaultFile, vaultJson } from '../schema/kit.ts'
+import { parse } from '../schema/settings.ts'
 import { table } from './schema.ts'
 import { BOT_SECRETS, type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 

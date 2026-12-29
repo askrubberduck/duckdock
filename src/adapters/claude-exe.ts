@@ -1,4 +1,4 @@
-import { which } from '../hostd/proc.ts'
+import { which } from '../node/proc.ts'
 
 // The SDK wants a path: the setting, else a lookup in the PATH the agent runs with (an env PATH set in duckdock's
 // layers wins over hostd's, as for codex and opencode, which are spawned by name).

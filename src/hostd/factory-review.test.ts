@@ -6,6 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   type Result,
   type AdapterFactory,
@@ -18,12 +20,11 @@ import {
   type Workspace,
   waitOf,
 } from '../protocol.ts'
-import { acceptanceOf } from '../tickets.ts'
+import { acceptanceOf } from '../trackers/tickets.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-policy-verdict.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { git } from './git.ts'
 import {
   putAt,
   act,
@@ -45,7 +46,6 @@ import {
   waitStatus,
   worded,
 } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset, prIs } = fakeGh()

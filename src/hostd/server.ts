@@ -6,12 +6,17 @@ import type { Socket } from 'bun'
 
 import { adapterOf, loginOf, modules, moduleOf } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
 import { remoteBin } from '../client/hosts.ts'
 import { routeOf } from '../client/route.ts'
 import { isEngineTool } from '../install-cmd.ts'
-import { lifetime } from '../lifetime.ts'
-import { PARAMS } from '../params-schema.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { errorHead } from '../lib/redact.ts'
+import { lockNow } from '../node/flock.ts'
+import { ensureHome } from '../node/home.ts'
+import { fit, limits } from '../node/limits.ts'
+import { reloadPath, transcriptRoots, userHome, which, within } from '../node/proc.ts'
+import { lastMark, mark } from '../node/watchdog.ts'
 import {
   AGENTS,
   channelOf,
@@ -50,7 +55,8 @@ import {
   type ProjectId,
   type Tool,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { PARAMS } from '../schema/params/params.ts'
+import { parse } from '../schema/settings.ts'
 import { resolveAccount } from './accounts.ts'
 import { createAcpRegistry } from './acp-registry.ts'
 import { createAgentCatalog } from './agent-catalog.ts'
@@ -72,7 +78,6 @@ import { createBoxes } from './boxes.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
-import { lockNow } from './flock.ts'
 import { createFolderFiles } from './folder-files.ts'
 import { createFolderHost } from './folder-host.ts'
 import { createFolderLink, type FolderEnds } from './folder-link.ts'
@@ -80,7 +85,6 @@ import { createPlaces } from './folder-place.ts'
 import { createFolderSync } from './folder-sync.ts'
 import { keepWatching } from './folder-watch.ts'
 import { createHelpers } from './helpers.ts'
-import { ensureHome } from './home.ts'
 import { createHostOps } from './host-ops.ts'
 import { findAcp, findAllAcp, findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
@@ -91,7 +95,6 @@ import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
-import { fit, limits } from './limits.ts'
 import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
 import { createMcpRelay } from './mcp-relay.ts'
@@ -103,10 +106,8 @@ import { createNotesLook } from './notes-look.ts'
 import { createNotes, notesHandlers } from './notes.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { reloadPath, transcriptRoots, userHome, which, within } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { createPrune } from './prune.ts'
-import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
@@ -134,7 +135,6 @@ import { createUpdates, readChannel, versionNumber } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
-import { lastMark, mark } from './watchdog.ts'
 
 interface Conn {
   dec: TextDecoder
@@ -146,7 +146,7 @@ interface Conn {
   ours?: boolean // the client is a process this hostd started (peer.ts); asked once: a broadcast, or a method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
   here?: boolean // the human is at its computer (host.here)
-  agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
+  agent?: boolean // each method it called is an agent's (src/mcp/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
   raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe, box.join, screen.attach): its bytes are no RPC
   wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
@@ -341,7 +341,7 @@ export async function startServer(
       const id = (params as Notifications['output']).session
       return notify((s) => s.data.subs.has(id), { method, params })
     }
-    // an agent's MCP server reads only its answers and ping (src/mcp.ts); nor does a process this hostd started hear
+    // an agent's MCP server reads only its answers and ping (src/mcp/mcp.ts); nor does a process this hostd started hear
     // of the host, whatever it called
     notify((s) => !s.data.agent && !(s.data.ours ??= ours(s.fd)), { method, params })
     // the groups, this host's own one, the members, or its own hub

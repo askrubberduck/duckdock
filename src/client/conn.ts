@@ -4,12 +4,14 @@
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 
-import { ttlCache } from '../cache.ts'
-import { exitOf, runFile } from '../hostd/proc.ts'
-import { redact } from '../hostd/redact.ts'
 import { t as tr } from '../i18n/index.ts'
-import { lifetime } from '../lifetime.ts'
-import { lineBuffer, rpcLine } from '../lines.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { sharedLabs } from '../lib/labs.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { lineBuffer, rpcLine } from '../lib/lines.ts'
+import { redact } from '../lib/redact.ts'
+import { quote } from '../lib/shell-words.ts'
+import { exitOf, runFile } from '../node/proc.ts'
 import {
   ALIVE,
   type DockSettings,
@@ -28,8 +30,7 @@ import {
   TRACKER_WRITES,
   VERSION,
 } from '../protocol.ts'
-import { quote } from '../shell-words.ts'
-import { runOp } from '../tickets-acts.ts'
+import { runOp } from '../trackers/acts.ts'
 import {
   hasTracker,
   isTrackerSecret,
@@ -40,15 +41,14 @@ import {
   tokensOf,
   trackerSecret,
   trackerSecrets,
-} from '../tickets-config.ts'
-import { configured, createTickets, type Trackers } from '../tickets.ts'
+} from '../trackers/config.ts'
+import { configured, createTickets, type Trackers } from '../trackers/tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
 import { interactiveLogin } from './hostlogin.ts'
 import { remoteBin } from './hosts.ts'
 import { hubPlaced } from './kit-look.ts'
-import { sharedLabs } from './labs.ts'
 import { connectLocal } from './local.ts'
 import { dockCopied, readHubTook, readLabs, writeHubTook } from './prefs.ts'
 import { ALIVE_OPTS, memberBridge, mux, routeOf } from './route.ts'
@@ -188,7 +188,7 @@ const latest = (run: () => Promise<void>) => {
   }
 }
 
-// trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
+// trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (trackers/tickets.ts
 // AGENTS_MODES); without it, hosts are left as they are. dock: the client's dock.json (prefs.ts readDock), the app layer
 // every host but a hub's members gets (settings.dock; the hub sends them its copy), undefined when unreadable (none sent then), null for a moved panel's copy (nor the Labs); without it, none is sent. fetch: tests'. log: where serve --remote traces the link to each
 // hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet). via: the

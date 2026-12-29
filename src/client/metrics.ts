@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
+import { wilson } from '../lib/stats.ts'
 import {
   FACTORY_DEFAULTS,
   FACTORY_ROUTE,
@@ -18,7 +19,6 @@ import {
   type FactoryRouteModel,
   type HostLoad,
 } from '../protocol.ts'
-import { wilson } from '../stats.ts'
 import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './look.ts'
 import { useHostsLoad } from './scope.ts'

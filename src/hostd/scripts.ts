@@ -4,6 +4,8 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { redactStream } from '../lib/redact.ts'
+import { exitOf, killGroup, psRows, runFile } from '../node/proc.ts'
 import type {
   Notifications,
   Params,
@@ -19,8 +21,6 @@ import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { failedFiles } from './factory-policy-verdict.ts'
 import { inside } from './path.ts'
-import { exitOf, killGroup, psRows, runFile } from './proc.ts'
-import { redactStream } from './redact.ts'
 import { type Broadcast, type Settings } from './settings.ts'
 
 // Mutable for tests.
@@ -339,7 +339,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       runsChanged(w.id)
     }
     for (const stream of [child.stdout!, child.stderr!]) {
-      // Whole lines, a line over 4 KB in pieces (redact.ts).
+      // Whole lines, a line over 4 KB in pieces (lib/redact.ts).
       const push = redactStream(
         () => settings.secretLines(secrets),
         (s) => append(w.id, name, s),
@@ -359,7 +359,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     let failed: string | undefined
     child.on('error', (e) => (failed = e.message))
     // close: exited and its output drained. A spawn error closes with a negative errno. Bun can lose
-    // close (#41024, see proc.ts): once the whole group is gone, the poll ends it with the exit code if
+    // close (#41024, see node/proc.ts): once the whole group is gone, the poll ends it with the exit code if
     // that event came, else null, and flushes output whose end never came.
     const closed = new Promise<number | null>((res) => child.on('close', res))
     const exited = (pid ? exitOf({ pid, exited: closed }, true) : closed).then((code) => {

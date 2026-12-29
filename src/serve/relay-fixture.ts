@@ -5,7 +5,7 @@ import { createSocket } from 'node:dgram'
 import { classes, Message, methods, parseMessage } from 'werift'
 
 import { room, type Sock } from '../../relay/room.ts'
-import type { RelayLimit } from '../relay-schema.ts'
+import type { RelayLimit } from '../schema/relay.ts'
 
 export async function relayFixture() {
   const socks = new Set<Sock>(),

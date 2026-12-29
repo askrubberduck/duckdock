@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 
 import { t, tn } from '../i18n/index.ts'
-import { asHelperId } from '../ids.ts'
 import type {
   Automation,
   Bot,
@@ -33,6 +32,7 @@ import {
   permissionsOf,
   worksIn,
 } from '../protocol.ts'
+import { asHelperId } from '../protocol/ids.ts'
 import { scheduleText } from './automation-when.ts'
 import { foremanIn } from './foremen.ts'
 import { othersFacts } from './line-talk.ts'

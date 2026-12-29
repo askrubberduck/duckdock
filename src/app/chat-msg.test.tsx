@@ -6,8 +6,8 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
-import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import { type Link } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
 

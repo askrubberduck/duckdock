@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
-import type { Inbound } from '../bot-port.ts'
+import type { Inbound } from '../messengers/port.ts'
 import { mailTo } from './bot-mail-fixture.ts'
 import { mailPace } from './bot-mail.ts'
 import { fakeDiscord } from './discord-fixture.ts'

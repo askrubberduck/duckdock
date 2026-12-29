@@ -1,15 +1,15 @@
 // The host's checkpoints to each project's remote (host settings checkpoints; off by default): every `every` minutes each live
 // worktree's state, its commits and its uncommitted and untracked files, saved as refs/duckdock-checkpoints/auto-<id>
-// (git.ts checkpoint) and force-pushed to that remote under the same ref, unless it is what the last push sent. A host
+// (node/git.ts checkpoint) and force-pushed to that remote under the same ref, unless it is what the last push sent. A host
 // lost overnight keeps its agents' unsaved work there; a restore takes it back (restore.ts restoreTrees).
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { capRedacted, redact } from '../lib/redact.ts'
+import { checkpoint, gitLimits, netEnv, snapshot, tryGit } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
-import { checkpoint, gitLimits, netEnv, snapshot, tryGit } from './git.ts'
-import { runFile } from './proc.ts'
-import { capRedacted, redact } from './redact.ts'
 
 export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
 // An archived workspace's branch tip, kept while archive deleted the branch (deleteBranchOnArchive).

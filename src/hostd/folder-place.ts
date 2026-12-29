@@ -6,8 +6,8 @@ import { type BigIntStats, realpathSync, statSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-import { limits } from './limits.ts'
-import { userHome, within } from './proc.ts'
+import { limits } from '../node/limits.ts'
+import { userHome, within } from '../node/proc.ts'
 
 // real: without a link in it; what is not there stays as written, after the real place of what is. silent: no answer.
 // dir: which directory it is, with the time it was made, as each new disk may count its inodes from the same number.

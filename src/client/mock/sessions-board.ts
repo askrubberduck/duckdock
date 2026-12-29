@@ -1,6 +1,5 @@
 // The mock's feed: its posts and channels, a chat's place in them, and the calls of agents that the mock has none for.
 
-import { asChannelId } from '../../ids.ts'
 import {
   chatNames,
   feedOffBy,
@@ -13,6 +12,7 @@ import {
   HostError,
 } from '../../protocol.ts'
 import type { Channel, Post, Session } from '../../protocol.ts'
+import { asChannelId } from '../../protocol/ids.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import type { Core } from './sessions-core.ts'
 

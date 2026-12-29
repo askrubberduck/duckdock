@@ -1,3 +1,4 @@
+import { effective } from '../node/settings-layers.ts'
 import {
   FACTORY_CLASS,
   isStep,
@@ -15,10 +16,9 @@ import {
   type Said,
   type Went,
 } from '../protocol.ts'
-import type { TicketView } from '../tickets.ts'
+import type { TicketView } from '../trackers/tickets.ts'
 import { limitsOf, lineFacts, mayRise, type Reads } from './factory-policy-line.ts'
 import { readOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
-import { effective } from './settings-layers.ts'
 
 // factory.line, pure, hostd's and the mock's: the line as a project's settings make it, with what is wrong with them.
 // A file that is not trusted as it stands sets nothing of the line; its errors are told all the same, as if it were.

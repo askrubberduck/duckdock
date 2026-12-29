@@ -3,8 +3,6 @@
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
 import * as rules from '../../hostd/library-marks.ts'
 import type { Marks } from '../../hostd/library-marks.ts'
-import { asGroupId, asMachineId } from '../../ids.ts'
-import { SECRET_NAME, folderPatch, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
   encodeKit,
@@ -18,8 +16,9 @@ import {
   scanKit,
   scriptSteps,
   showKit,
-} from '../../kit.ts'
-import { knownMarkets, marketAgent } from '../../marketplaces.ts'
+} from '../../kits/kit.ts'
+import { knownMarkets, marketAgent } from '../../kits/marketplaces.ts'
+import { kitPlugins, setupItem, setupPlan } from '../../kits/setup-kit.ts'
 import {
   agentOn,
   AGENTS,
@@ -51,8 +50,9 @@ import {
   groupsNeed,
   withoutFolders,
 } from '../../protocol.ts'
-import { parse } from '../../settings-schema.ts'
-import { kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
+import { asGroupId, asMachineId } from '../../protocol/ids.ts'
+import { SECRET_NAME, folderPatch, vaultFile } from '../../schema/kit.ts'
+import { parse } from '../../schema/settings.ts'
 import { seedAutomations } from './automations.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'

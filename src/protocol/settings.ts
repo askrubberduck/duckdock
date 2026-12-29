@@ -1,15 +1,15 @@
 // Settings layers as a client sees them: the effective values, where each comes from, who may edit it. Free of zod and node imports: the app bundles it.
-import type { DockSettings, HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { DockSettings, HostSettings, ProjectSettings } from '../schema/settings.ts'
 import type { KitRef } from './kits.ts'
 
 // Settings layers, later wins: app (the client's dock.json, settings.dock; factory and git keys) -> host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
-// Writing styles: a rule hostd puts before every agent's prompt (settings-layers.ts STYLE_TEXT); none: the agent's own.
+// Writing styles: a rule hostd puts before every agent's prompt (node/settings-layers.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
-// lineError: a layer's factory line does not parse (settings-schema.ts parse): lineOf says it, and none of its tables
+// lineError: a layer's factory line does not parse (schema/settings.ts parse): lineOf says it, and none of its tables
 // counts.
 // Without the host's own: its box and its screen are the human's alone, no project layer
 export type EffectiveSettings = Omit<HostSettings, 'factory' | 'box' | 'screen'>

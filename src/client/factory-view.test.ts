@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asHelperId, asProjectId } from '../ids.ts'
 import { type AdvisedAct, because, type FactoryItem, type NeedKind, type Result } from '../protocol.ts'
+import { asHelperId, asProjectId } from '../protocol/ids.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './factory-screen.ts'
 import { foremanOf } from './foreman.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'

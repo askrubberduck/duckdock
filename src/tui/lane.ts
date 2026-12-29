@@ -47,7 +47,7 @@ import {
   type ProjectId,
   type WaitOf,
 } from '../protocol.ts'
-import type { TicketView } from '../tickets.ts'
+import type { TicketView } from '../trackers/tickets.ts'
 
 // A write batch at the gate, as its popup's text: each row [x] checked, [ ] unchecked (off) or [-] changed in the tracker
 // since; its op, ticket and why, then an edit's diff or the agent's text, fenced (shown, never rendered).

@@ -11,7 +11,7 @@ import {
   type RelayNo,
   type ToMachine,
   type ToPhone,
-} from '../src/relay-schema.ts'
+} from '../src/schema/relay.ts'
 import { proof, roomOf } from '../src/serve/relay-wire.ts'
 
 type Tag = {

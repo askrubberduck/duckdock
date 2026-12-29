@@ -4,12 +4,13 @@ import { existsSync, renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, w
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { loadout } from '../client-schema.ts'
-import { withLockSync } from '../hostd/flock.ts'
-import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
+import { LABS, sharedLabs, type Lab } from '../lib/labs.ts'
+import { withLockSync } from '../node/flock.ts'
+import { merge } from '../node/settings-layers.ts'
 import { BROWSER_IDS } from '../protocol/screen.ts'
 import { steersOn } from '../protocol/turn.ts'
+import { loadout } from '../schema/client.ts'
 import {
   dockSettings,
   type DockSettings,
@@ -18,10 +19,9 @@ import {
   repoEntry,
   trackersFile,
   type Trackers,
-} from '../settings-schema.ts'
+} from '../schema/settings.ts'
 import type { BoardMarks, MarksStore } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
-import { LABS, sharedLabs, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
 import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
 import { normalize, type Slot } from './models.ts'
@@ -153,7 +153,7 @@ export const writeLinks = (v: Links, file = PREFS) => {
 // serve --remote (serve/remote.ts). port ("remotePort"): UDP for a direct connection (serve/front-rtc.ts), TCP on
 // 127.0.0.1 for the human's own proxy (front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
 // the host alias the panel runs on (serve/panel.ts), absent: this machine.
-// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (https-origin.ts).
+// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (lib/https-origin.ts).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
 // host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
 export const remoteHostOk = (v: string) =>
@@ -215,7 +215,7 @@ export async function setHostOn(
   name: string,
   on: boolean,
   client?: Pick<Client, 'addHost' | 'removeHost'>,
-  stop = async () => void (await (await import('../hostd/bridge.ts')).shutdownHeld()),
+  stop = async () => void (await (await import('../node/bridge.ts')).shutdownHeld()),
 ) {
   const was = readOff()
   writeOff(on ? was.filter((h) => h !== name) : [...was, name])
@@ -254,7 +254,7 @@ export const lastFile = (): LastStore => ({
   },
   save: (l) => write(LAST, JSON.stringify(l)),
 })
-// The trackers' credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
+// The trackers' credentials (trackers/tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
 // map not of its shape drops whole (a field of it dropped could widen its listing), any other key off trackersFile's
 // shape drops alone, each logged once. Missing counts as none set; unparseable too, but for trackers.set (refuse), whose
 // save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.

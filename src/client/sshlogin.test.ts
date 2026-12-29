@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf } from '../node/proc.ts'
 import { until } from '../test-hostd.ts'
 import { hostLogin } from './hostlogin.ts'
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../../i18n/index.ts'
-import { asGroupId } from '../../ids.ts'
+import { asGroupId } from '../../protocol/ids.ts'
 import { pasteActs } from '../paste.ts'
 import type { Pop } from './pop.ts'
 import { envItems } from './vault.ts'

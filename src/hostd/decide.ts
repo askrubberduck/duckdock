@@ -6,7 +6,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 
-import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-typesafe-schema.ts'
+import { priceOf } from '../lib/prices.ts'
 import {
   TYPESAFE_CREDIT_USD,
   providerOf,
@@ -16,9 +16,9 @@ import {
   type HostSettings,
   type ProjectId,
 } from '../protocol.ts'
-import { parse as check } from '../settings-schema.ts'
+import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../schema/external/typesafe.ts'
+import { parse as check } from '../schema/settings.ts'
 import type { Db } from './db.ts'
-import { priceOf } from './prices.ts'
 import type { Settings } from './settings.ts'
 import { recordUsage } from './usage.ts'
 

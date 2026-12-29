@@ -1,10 +1,10 @@
 // issues.api: a client's GitHub or GitLab Issues request run through this host's gh or glab login, which never leaves
-// the host. Only what tickets-github.ts and tickets-gitlab.ts ask for: issues and what hangs on them, and who the login is.
+// the host. Only what trackers/github.ts and trackers/gitlab.ts ask for: issues and what hangs on them, and who the login is.
 import { homedir } from 'node:os'
 
+import { netEnv } from '../node/git.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, type IssueTracker, type Params, type Result } from '../protocol.ts'
-import { netEnv } from './git.ts'
-import { runFile } from './proc.ts'
 
 type Rule = [methods: string, path: RegExp]
 const CLI: Record<IssueTracker, { exe: 'gh' | 'glab'; allow: Rule[] }> = {

@@ -23,7 +23,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
-import { sha256 } from './kit.ts'
+import { sha256 } from './kits/kit.ts'
 import {
   ARCHIVE_BLOCK,
   ARCHIVE_CLEAN_MAX,

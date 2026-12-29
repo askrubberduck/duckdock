@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { flights, ttlCache } from '../cache.ts'
-import { grokResult } from '../external-acp-schema.ts'
+import { sha256 } from '../kits/kit.ts'
+import { flights, ttlCache } from '../lib/cache.ts'
+import { agentHome, claudeJson, runFile, userHome, vendorData, which } from '../node/proc.ts'
+import { nextMonthly, type Account, type AccountPlan, type AgentId, type AgentKind } from '../protocol.ts'
+import { grokResult } from '../schema/external/acp.ts'
 import {
   agyAuthFile,
   claudeAuthStatus,
@@ -11,11 +14,8 @@ import {
   codexAuthFile,
   jwtClaims,
   type ClaudeAuthStatus,
-} from '../external-auth-schema.ts'
-import { sha256 } from '../kit.ts'
-import { nextMonthly, type Account, type AccountPlan, type AgentId, type AgentKind } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { agentHome, claudeJson, runFile, userHome, vendorData, which } from './proc.ts'
+} from '../schema/external/auth.ts'
+import { parse } from '../schema/settings.ts'
 
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
 export const keyId = (key: string) => 'key:' + sha256(key).slice(0, 8)

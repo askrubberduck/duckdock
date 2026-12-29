@@ -6,12 +6,12 @@ import { chmodSync, rmSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 
-import { lineBuffer, rpcLine } from '../lines.ts'
-import { folderAsk, type FolderOpen, folderOpen } from '../params-folders-schema.ts'
+import { lineBuffer, rpcLine } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
 import { ALIVE, HostError, isKind, type MachineId, type Method, type Notifications, type Params } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { folderAsk, type FolderOpen, folderOpen } from '../schema/params/folders.ts'
+import { parse } from '../schema/settings.ts'
 import { createDialer, type Way } from './dial.ts'
-import { limits } from './limits.ts'
 import { type End, type Program, socketEnd, splice } from './splice.ts'
 
 const MAX_LINE = 1 << 16 // a hub's, and the engine's

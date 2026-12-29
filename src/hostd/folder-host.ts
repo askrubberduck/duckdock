@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+import { exitOf, userHome } from '../node/proc.ts'
 import {
   type AllowedFolder,
   fold,
@@ -20,7 +21,6 @@ import {
 import type { FolderEnds } from './folder-link.ts'
 import { isIn, type Place, type Places, realOf, renewed } from './folder-place.ts'
 import type { MutagenFiles } from './mutagen-files.ts'
-import { exitOf, userHome } from './proc.ts'
 import type { Program } from './splice.ts'
 
 type Name = Pick<AllowedFolder, 'group' | 'folder'>

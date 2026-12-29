@@ -1,9 +1,9 @@
 // A raw connection to another hostd: its bridge over ssh, one call, and from the answer on the bytes alone. Who dials
 // whom and what the bytes are is the caller's (folder-link.ts).
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
+import { limits } from '../node/limits.ts'
+import { exitOf, within } from '../node/proc.ts'
 import { HostError, isKind, type Method, type Params, type Result } from '../protocol.ts'
-import { limits } from './limits.ts'
-import { exitOf, within } from './proc.ts'
 import { type End, type Program, programEnd } from './splice.ts'
 
 // How this hostd reaches another one (client/route.ts): the argv of a connection to it, and Route.forget for it.

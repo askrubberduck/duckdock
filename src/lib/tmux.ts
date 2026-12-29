@@ -1,0 +1,128 @@
+// duckdock's terminals (dock, native agent, TUI shell) live in its own tmux server on the host, apart from the human's:
+// its options over theirs (no status bar inside the app's tab), its sessions out of their `tmux ls`. Options go in the
+// command itself, after the server reads the human's ~/.tmux.conf, so the host needs no file of ours.
+import type { SessionId, WorkspaceId } from '../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+
+const TMUX = ['tmux', '-L', 'duckdock']
+// What tmux says when a terminal is not there: no such session, or no server of ours (none started, or it ended with its
+// last session). The one rule: hostd's list and kill, serve's clients and tmuxHas below all read it. Anything else it
+// says is a failure, and tells nothing of the terminal. Each: its parts in order, a path between them.
+export const GONE = [
+  ["can't find session"],
+  ['no sessions'],
+  ['no server running'],
+  ['server exited unexpectedly'], // it ended as this call came
+  ['error connecting to ', '(No such file or directory)'],
+  ['error connecting to ', '(Connection refused)'],
+]
+export const termGone = (said: string) =>
+  GONE.some(([a, b = '']) => said.includes(b, said.indexOf(a!)) && said.includes(a!))
+const NO_TMUX = 127 // the shell's: no such command
+// A host without tmux has no terminals; a start there fails and says so.
+export const noTerms = (code: number | null, said: string) => code === NO_TMUX || termGone(said)
+// Exit 0: it runs. 1: gone, or its program ended and tmux keeps it for the exit code. 2: tmux could not say.
+const ALIVE = `o=$(${TMUX.join(' ')} list-panes -t "=$1:" -F "#{pane_dead}" 2>&1)
+r=$?
+[ $r = ${NO_TMUX} ] && exit 1
+[ $r = 0 ] && case "$o" in *0*) exit 0;; *) exit 1;; esac
+case "$o" in ${GONE.map((x) => `*${x.map((y) => `"${y}"*`).join('')}`).join('|')}) exit 1;; esac
+exit 2`
+const OPTS = [
+  ['set', '-g', 'status', 'off'],
+  ['set', '-s', 'escape-time', '0'],
+  ['set', '-g', 'history-limit', '50000'],
+  // A terminal whose program ended stays for a moment: its clients, told once a second, learn the exit code.
+  ['set', '-g', 'remain-on-exit', 'on'],
+  ['set-hook', '-g', 'pane-died', 'run-shell -b "sleep 3; tmux -S #{socket_path} kill-pane -t #{hook_pane}"'],
+]
+
+// A plain attach's size again, after a control client's own (lib/term-control.ts).
+const LATEST = [';', 'set', '-w', 'window-size', 'latest']
+// One whose programs all ended but that stays (remain-on-exit) gives its name up: `new -A` would attach to it. Not killed:
+// its other clients learn the exit code yet, and the server, if it was its last, would number its panes anew, so that
+// pane-died's kill would hit a new one.
+const ENDED = (name: string) => [
+  'if-shell',
+  '-t',
+  `=${name}:`,
+  '-F',
+  // its name: for a session that is not there tmux reads another client's
+  `#{&&:#{==:#{session_name},${name}},#{?#{W:#{P:#{?pane_dead,,1}}},,#{pane_dead}}}`,
+  `rename-session -t =${name} "ended-#{pane_id}"`,
+]
+// Attaches to session `name`, else starts it in dir running cmd (the login shell without one). No dir: in that of the
+// process that runs it, ssh's home.
+export const tmuxNew = (name: string, dir?: string, cmd: string[] = []) => [
+  ...TMUX,
+  'start',
+  ...OPTS.flatMap((o) => [';', ...o]),
+  ';',
+  ...ENDED(name),
+  ';',
+  'new',
+  '-A',
+  '-s',
+  name,
+  ...(dir === undefined ? [] : ['-c', dir]),
+  ...cmd,
+  ...LATEST,
+]
+// What a duckdock tmux argv does (the mocks fake it): new, attach or kill-session; undefined for any other argv.
+export const tmuxVerb = (argv: string[]) =>
+  argv[0] === TMUX[0] && argv[2] === TMUX[2] ? (argv[3] === 'start' ? 'new' : argv[3]) : undefined
+const NAME_AT = tmuxNew('\0').indexOf('\0')
+// A tmuxNew terminal's way back after serve's socket dropped: attach to its session. It fails (exit 1) once the session
+// ended meanwhile; new -A would start its command again (a native agent that hostd took back).
+export const tmuxAttach = (argv: string[]) =>
+  tmuxVerb(argv) === 'new' ? [...TMUX, 'attach', '-t', `=${argv[NAME_AT]!}`] : undefined
+// The same in control mode (lib/term-control.ts), for a tmuxNew or tmuxAttach argv: it leaves whose size it is.
+export const tmuxControl = (argv: string[]) => [
+  ...TMUX,
+  '-u',
+  '-C',
+  ...argv.slice(TMUX.length, argv.at(-1) === 'latest' ? -LATEST.length : undefined),
+]
+// The session a tmuxNew or tmuxAttach argv is on.
+export const tmuxName = (argv: string[]) =>
+  tmuxVerb(argv) === 'attach' ? argv[argv.length - 1]!.slice(1) : argv[NAME_AT]!
+export const tmuxHas = (name: string) => ['sh', '-c', ALIVE, 'sh', name]
+// `=`: tmux takes a name's prefix too, and dd-w-1's is dd-w-10's.
+export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
+// Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its pid, whether it ended,
+// its last output (epoch seconds), whether its output is piped (tmuxPipe), its program's status (tmuxStatus, '' for none),
+// the command in it.
+export const tmuxList = [
+  ...TMUX,
+  'list-sessions',
+  '-F',
+  '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{pane_current_command}',
+]
+// A terminal's output, as it comes, to cmd (a shell command), which tmux runs on the host.
+export const tmuxPipe = (name: string, cmd: string) => [...TMUX, 'pipe-pane', '-O', '-t', `=${name}:`, cmd]
+// A terminal's program status (OSC 7501, osc-status.ts statusText) kept on its pane; '' unsets it.
+export const tmuxStatus = (name: string, v: string) => [
+  ...TMUX,
+  'set',
+  '-p',
+  ...(v ? [] : ['-u']),
+  '-t',
+  `=${name}:`,
+  '@dd_status',
+  ...(v ? [v] : []),
+]
+// Terminal n of a workspace, or of the host itself (none): its session's name, and back (a chat's, nativeName's, is none).
+export const termName = (workspace: WorkspaceId | undefined, n: number) =>
+  workspace === undefined ? `ddhost-${n}` : `dd-${workspace}-${n}`
+export const termOf = (name: string): { workspace?: WorkspaceId; n: number } | undefined => {
+  const m = /^(?:ddhost|dd-(.+))-(\d+)$/.exec(name)
+  return m ? { ...(m[1] && { workspace: asWorkspaceId(m[1]) }), n: Number(m[2]) } : undefined
+}
+// The terminal of a chat's agent, its own TUI: its session's name, and back.
+export const nativeName = (session: SessionId) => `dd-${session}-native`
+export const nativeOf = (name: string) => {
+  const m = /^dd-(.+)-native$/.exec(name)
+  return m ? asSessionId(m[1]!) : undefined
+}
+// A shell at its prompt: nothing to lose as the terminal ends.
+export const SHELL = /^-?(sh|bash|zsh|fish|dash|ksh|csh|tcsh|nu|elvish|xonsh)$/

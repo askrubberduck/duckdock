@@ -1,9 +1,9 @@
 // The agents over ACP of the hosts, as both frontends show them: an entry of a host's settings (`agents."acp:<id>"`),
 // the human's own or put there by the catalog (agent.catalog). Its sign-in is known only by a listing of its models.
 import { t } from '../i18n/index.ts'
+import { words } from '../lib/shell-words.ts'
 import { isAcpId, type AcpId, type AgentAuth, agentOn, AGENTS, type AgentId } from '../protocol.ts'
-import type { AgentSettings } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import type { AgentSettings } from '../schema/settings.ts'
 import { askSettings, loadStatus, peekModels, readModels, readSettings, scope } from './scope.ts'
 import { type Client, msg } from './types.ts'
 

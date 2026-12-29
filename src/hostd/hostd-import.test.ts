@@ -4,8 +4,8 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { git } from '../node/git.ts'
 import { type Project, type Session, type SessionEvent, VERSION, type Workspace } from '../protocol.ts'
-import { git } from './git.ts'
 import { handoffText } from './handoff.ts'
 import {
   answered,

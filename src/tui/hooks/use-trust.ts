@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react'
 import { clear, notify } from '../../client/notices.ts'
 import { readHost } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
-import { asProjectId } from '../../ids.ts'
 import { type Result, type SettingsView, type ProjectId } from '../../protocol.ts'
+import { asProjectId } from '../../protocol/ids.ts'
 import { type Nav } from './use-nav.ts'
 
 type TrustModel = Pick<Nav, 'at' | 'pop' | 'view'> & { call: Client['call'] }

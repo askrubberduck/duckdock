@@ -2,8 +2,8 @@
 // Anyone on the internet may reach that port through it, so a request proves nothing but the device's token, and no
 // answer names this machine.
 import { readRemote } from '../client/prefs.ts'
-import type { Lifetime } from '../lifetime.ts'
-import type { RemoteDoubt } from '../serve-schema.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import type { RemoteDoubt } from '../schema/serve.ts'
 import type { Front } from './front.ts'
 import { stopped, tell, told, untell } from './way-state.ts'
 

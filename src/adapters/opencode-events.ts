@@ -1,4 +1,6 @@
-import { applyPatch, capDiff, content, hunk, unified } from '../diff.ts'
+import { applyPatch, capDiff, content, hunk, unified } from '../lib/diff.ts'
+import { shownCommand } from '../lib/shell-words.ts'
+import { type AdapterEvent, type BgTask, type FileDiff, kindOf, type TokenCounts, type Step } from '../protocol.ts'
 import {
   oc as OC,
   OC_EVENTS,
@@ -7,10 +9,8 @@ import {
   ocPeek,
   type OcEvent,
   type OcMessage,
-} from '../external-opencode-schema.ts'
-import { type AdapterEvent, type BgTask, type FileDiff, kindOf, type TokenCounts, type Step } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { shownCommand } from '../shell-words.ts'
+} from '../schema/external/opencode.ts'
+import { parse } from '../schema/settings.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
 import { limitOrError } from './usage-limit.ts'

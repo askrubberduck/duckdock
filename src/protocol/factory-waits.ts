@@ -1,5 +1,5 @@
 // What a factory item waits for, and who holds it. Free of zod and node imports: the app bundles it.
-import type { AskOption, SessionId } from '../params-schema.ts'
+import type { AskOption, SessionId } from '../schema/params/params.ts'
 import type { AgentId } from './base.ts'
 import type { Advice } from './factory-foreman.ts'
 import { isOffLine, type Place } from './factory-steps.ts'

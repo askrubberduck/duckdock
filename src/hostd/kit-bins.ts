@@ -17,7 +17,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { type Kit, sha256 } from '../kit.ts'
+import { type Kit, sha256 } from '../kits/kit.ts'
 import type { KitTool } from '../protocol.ts'
 import { binDir, sys } from './host-ops.ts'
 import type { KitSteps } from './kit-steps.ts'

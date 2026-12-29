@@ -244,7 +244,7 @@ export function useFactoryCounts(client: Pick<Client, 'call' | 'on'>, hosts: str
 const common = <T>(xs: T[]) =>
   xs.toSorted((a, b) => xs.filter((x) => x === b).length - xs.filter((x) => x === a).length)[0]
 // A host's own factory.on: true runs every project's line, false none, unset (auto) only projects with their own
-// [factory] (settings-layers.ts). Written as FAC_ON's value; null clears it.
+// [factory] (node/settings-layers.ts). Written as FAC_ON's value; null clears it.
 export const FAC_ON = { on: true, auto: null, off: false } as const
 export type FacOn = keyof typeof FAC_ON
 const onOf = (x: boolean | undefined): FacOn => (x === undefined ? 'auto' : x ? 'on' : 'off')

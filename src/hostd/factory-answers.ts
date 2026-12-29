@@ -12,7 +12,7 @@ import {
   waitOf,
   placeOf,
 } from '../protocol.ts'
-import { COMMENT_MAX } from '../tickets.ts'
+import { COMMENT_MAX } from '../trackers/tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { fixedCriterion } from './factory-policy-verdict.ts'
 import { gist } from './factory-policy.ts'

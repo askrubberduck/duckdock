@@ -1,12 +1,12 @@
-// Agent ticket access: the duckdock MCP server each agent gets (src/mcp.ts) calls tracker.call with its chat's token.
+// Agent ticket access: the duckdock MCP server each agent gets (src/mcp/mcp.ts) calls tracker.call with its chat's token.
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to its hub's connection (the
 // hub of this host's epoch, hub.join), else the last client that offered (it holds the tokens). Tokens of trackers
 // never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from 'node:crypto'
 
-import { ttlCache } from '../cache.ts'
-import { sha256 } from '../kit.ts'
-import { trackerArgs } from '../params-schema.ts'
+import { sha256 } from '../kits/kit.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { self } from '../node/bridge.ts'
 import {
   HostError,
   isKind,
@@ -26,11 +26,11 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { runOp } from '../tickets-acts.ts'
-import { hasTracker, loginHost, loginsFor } from '../tickets-config.ts'
-import { configured, sessionTicket, sessionTracker } from '../tickets-shared.ts'
-import { createTickets, type TicketList, type TicketView } from '../tickets.ts'
-import { self } from './bridge.ts'
+import { trackerArgs } from '../schema/params/params.ts'
+import { runOp } from '../trackers/acts.ts'
+import { hasTracker, loginHost, loginsFor } from '../trackers/config.ts'
+import { configured, sessionTicket, sessionTracker } from '../trackers/shared.ts'
+import { createTickets, type TicketList, type TicketView } from '../trackers/tickets.ts'
 import type { TodoNotes } from './db.ts'
 import type { Once } from './once.ts'
 import type { Settings } from './settings.ts'
@@ -109,7 +109,7 @@ export function createTrackers<S>(o: {
     const c = synced()
     // a listing with nobody to ask still has the trackers served here, the other's failure in its error
     if (c && !(away(c, args, op) && (offering.size || op !== 'search')))
-      return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
+      return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by trackers/tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
   const reachable = () => {
@@ -354,7 +354,7 @@ export function createTrackers<S>(o: {
     // question. null: no tracker, no key, or the read failed (the question shows the edit alone). busy: another question
     // on that ticket is open in this chat, so this one is refused unasked.
     async before(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null> {
-      // As mcp.ts takes it: a null argument is unset. Input it refuses reads as none.
+      // As mcp/mcp.ts takes it: a null argument is unset. Input it refuses reads as none.
       const a =
         trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {}
       const s = o.session(session),

@@ -1,7 +1,7 @@
 // The page's end of `serve --rtc` (serve/rtc.ts, rtc-wire.ts): a machine it knows from its QR, asked and connected to over
 // WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
-import type { FromPhone, RelayNo, ToPhone } from '../relay-schema.ts'
-import type { RtcAsk } from '../serve-schema.ts'
+import type { FromPhone, RelayNo, ToPhone } from '../schema/relay.ts'
+import type { RtcAsk } from '../schema/serve.ts'
 import { callMac, RELAY_HOST, relayUrl, roomOf, sha256 } from '../serve/relay-wire.ts'
 import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, SCREEN_CHANNEL, type Told, Z } from '../serve/rtc-wire.ts'
 

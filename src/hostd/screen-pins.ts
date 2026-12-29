@@ -1,6 +1,5 @@
 // The elements of a page that the human comments on (ScreenSpot), and where each stands now, over CDP. An element is
 // named by all that tells it apart, so that a pin finds it after a reload; one that cannot be told for sure is gone.
-import { screenPin } from '../params-screen-schema.ts'
 import {
   PAGE_DATA,
   type ScreenAt,
@@ -9,7 +8,8 @@ import {
   type ScreenRect,
   type ScreenSpot,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { screenPin } from '../schema/params/screen.ts'
+import { parse } from '../schema/settings.ts'
 
 const QUOTE_MAX = 2000, // artifact.comment's quote
   LABEL_MAX = 60

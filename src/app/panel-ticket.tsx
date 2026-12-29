@@ -2,7 +2,7 @@
 // The panel's Ticket tab: the workspace ticket with its details, and a ticket's badge.
 import { TICKET_DOT } from '../client/look.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { Ticket, TicketView as TicketData } from '../tickets.ts'
+import type { Ticket, TicketView as TicketData } from '../trackers/tickets.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { copy } from './tauri.ts'

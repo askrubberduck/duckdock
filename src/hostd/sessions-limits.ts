@@ -1,4 +1,5 @@
-import type { Lifetime } from '../lifetime.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import type { createImages } from '../node/images.ts'
 import {
   HostError,
   limitModeOf,
@@ -16,7 +17,6 @@ import {
 import type { StoredLimit } from './db.ts'
 import type { createFiles } from './files.ts'
 import { handoffText } from './handoff.ts'
-import type { createImages } from './images.ts'
 import type { Deps, Relay, Via } from './sessions.ts'
 
 type UsageLimitDeps = Pick<Deps, 'db' | 'settings'> & {

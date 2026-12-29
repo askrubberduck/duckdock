@@ -3,7 +3,7 @@
 import { connect } from 'node:net'
 import { PassThrough } from 'node:stream'
 
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
 
 const END_MS = 5000
 

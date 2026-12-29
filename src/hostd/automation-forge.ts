@@ -2,7 +2,10 @@
 // once a minute, through the host's own login: it needs no webhook and no open port. What it saw is kept, so a restart
 // or a sleep loses nothing; the first look at a repository starts nothing. A push that an automation's chat made starts
 // none, nor does an issue that one filed as a ticket, else one would go round for ever.
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { errorHead } from '../lib/redact.ts'
+import { checkBranch, git, gitLimits, netEnv, refSha, tryGit } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import {
   type Automation,
   type AutomationEvent,
@@ -21,13 +24,10 @@ import {
   type Result,
   type RunItem,
 } from '../protocol.ts'
-import { ISSUE_PREFIX } from '../tickets-shared.ts'
+import { ISSUE_PREFIX } from '../trackers/shared.ts'
 import type { AutomationStore } from './automation-store.ts'
 import { TEXT } from './automation-watch.ts'
 import type { Db } from './db.ts'
-import { checkBranch, git, gitLimits, netEnv, refSha, tryGit } from './git.ts'
-import { limits } from './limits.ts'
-import { errorHead } from './redact.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 

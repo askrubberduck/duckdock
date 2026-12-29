@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 // The stages' decides (factory-steps.ts), each on its inputs alone: no hostd, no git, no clock.
 import { stand } from '../client/lane-fixture.ts'
-import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type AgentKind } from '../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { stopsPush } from './factory-policy-verdict.ts'
 import { authorOf, claimOf, judgeOf, outOf, reviewOf, tickOf } from './factory-steps.ts'
 

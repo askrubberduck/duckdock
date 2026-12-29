@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { PREFS, type WayId } from '../client/prefs.ts'
-import { type RemoteCause, type WayState, wayState } from '../serve-schema.ts'
+import { type RemoteCause, type WayState, wayState } from '../schema/serve.ts'
 
 const file = (way: WayId) => join(dirname(PREFS), `${way}.state`)
 export const tell = (way: WayId, s: Partial<WayState> = {}) =>

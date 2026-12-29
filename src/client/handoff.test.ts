@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
 import { HostError, implementPlan } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import { type HandoffAt, handoffOf, handoffProject, startHandoff } from './handoff.ts'
 import { createMockClient, mockLimits } from './mock.ts'

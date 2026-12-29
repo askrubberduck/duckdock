@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
+import { limits } from '../node/limits.ts'
 import {
   HostError,
   HUB_ASK_MS,
@@ -26,7 +27,6 @@ import {
   type Params,
 } from '../protocol.ts'
 import type { Outbox } from './board-store.ts'
-import { limits } from './limits.ts'
 
 // A handle ask (DD-237) as a chat's host makes it: its id and epoch come with the send.
 export type HandleAsk = Omit<Extract<Notifications['hub.ask'], { op: 'handle' }>, 'id' | 'epoch' | 'op'>

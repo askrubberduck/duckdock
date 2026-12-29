@@ -1,6 +1,6 @@
 // The chats' shared state: events, timers and the lookups of a chat, as the modules of sessions.ts use them.
 
-import { handleFor, heldHandles, defaultNamed } from '../../ducks.ts'
+import { handleFor, heldHandles, defaultNamed } from '../../lib/ducks.ts'
 import { ACTIVITY, ASIDE_REPLY, CODEX_PLAN, planOf, REPLY, saidOf, waiting } from '../../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../../protocol.ts'
 import type { Deps } from './index.ts'

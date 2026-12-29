@@ -5,9 +5,9 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
+import { git } from '../node/git.ts'
 import type { AdapterStart, Session, Workspace } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
-import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createMcpRunner } from './mcp-run.ts'
 

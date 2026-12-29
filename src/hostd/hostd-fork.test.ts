@@ -3,10 +3,10 @@ import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } fro
 import { join } from 'node:path'
 
 import { fake, fakeForks, fakeSends } from '../adapters/fake.ts'
+import { git } from '../node/git.ts'
 // A chat's history moved on: a fork (native or by a handoff), /clear, a rewind, and what the next send carries.
 import { liveEvents } from '../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
-import { git } from './git.ts'
 import { FORKED_EARLIER, handoffText } from './handoff.ts'
 import { chat, cleanup, client, manual, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
 import { startServer } from './server.ts'

@@ -1,6 +1,19 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import { envOver } from '../env-over.ts'
 import { t, tn } from '../i18n/index.ts'
+import { envOver } from '../lib/env-over.ts'
+// A permission rule as the app's and the TUI's editors hold it (settings › Permissions, an approval's
+// "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
+import {
+  REPO_ALLOW,
+  commandOf,
+  decide,
+  lineOf,
+  prefixOf,
+  ruleMatches,
+  ruleText,
+  type RuleDecision,
+} from '../lib/rules.ts'
+import { quoted, words } from '../lib/shell-words.ts'
 import { AGENTS, REVIEW_AGENT_ROUNDS, secretRef } from '../protocol.ts'
 import type {
   AgentKind,
@@ -12,11 +25,7 @@ import type {
   SessionEvent,
   SettingsView,
 } from '../protocol.ts'
-// A permission rule as the app's and the TUI's editors hold it (settings › Permissions, an approval's
-// "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
-import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
-import type { PermissionRule, SpawnSettings, TaskRow } from '../settings-schema.ts'
-import { quoted, words } from '../shell-words.ts'
+import type { PermissionRule, SpawnSettings, TaskRow } from '../schema/settings.ts'
 import { configLabel, typesafeOf } from './models.ts'
 import { readSettings } from './scope.ts'
 import { denied } from './steps.ts'

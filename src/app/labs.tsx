@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Labs dialog: features in testing.
-import { LABS_LISTED, toggled } from '../client/labs.ts'
 import { t } from '../i18n/index.ts'
+import { LABS_LISTED, toggled } from '../lib/labs.ts'
 import { hostBrowsing, setLinks } from './models.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
 

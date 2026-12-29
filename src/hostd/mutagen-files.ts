@@ -5,11 +5,11 @@ import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { limits } from '../node/limits.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError } from '../protocol.ts'
 import { download } from './download.ts'
-import { limits } from './limits.ts'
-import { runFile } from './proc.ts'
 
 export const VERSION = '0.18.1'
 const PLATFORM = `${process.platform}_${process.arch === 'x64' ? 'amd64' : process.arch}`

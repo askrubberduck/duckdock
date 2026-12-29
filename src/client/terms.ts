@@ -1,13 +1,13 @@
-// A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
+// A duckdock terminal (Client.terminal): tmux's control mode (lib/term-control.ts) over ssh, a hostd connection or here. Its
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
 import { homedir } from 'node:os'
 
-import { exitOf, pipeWrite, userScope } from '../hostd/proc.ts'
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
+import { termControl, typed } from '../lib/term-control.ts'
+import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../lib/tmux.ts'
+import { exitOf, pipeWrite, userScope } from '../node/proc.ts'
 import type { Result } from '../protocol.ts'
-import { termControl, typed } from '../term-control.ts'
-import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
 import { terminalArgv } from './conn.ts'
 import { remoteBin } from './hosts.ts'
 import { routeOf } from './route.ts'

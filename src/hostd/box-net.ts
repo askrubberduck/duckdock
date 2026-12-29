@@ -7,8 +7,8 @@ import { type LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { connect, type Socket } from 'node:net'
 
+import { isPublic } from '../node/public-ip.ts'
 import { HostError, PACKAGES } from '../protocol.ts'
-import { isPublic } from '../public-ip.ts'
 import { createMux } from './mux.ts'
 import { type End, endPair, socketEnd, taker, through } from './splice.ts'
 

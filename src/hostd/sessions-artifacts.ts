@@ -2,7 +2,8 @@ import { realpathSync, statSync } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 
-import { sha256 } from '../kit.ts'
+import { sha256 } from '../kits/kit.ts'
+import { gitDirs, gitNames } from '../node/git.ts'
 import {
   type ArtifactThread,
   ARTIFACT_COPY,
@@ -23,7 +24,6 @@ import {
   threadMessage,
   type Workspace,
 } from '../protocol.ts'
-import { gitDirs, gitNames } from './git.ts'
 import { unfence } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createThreadStore } from './thread-store.ts'
@@ -192,7 +192,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
         path,
         ...(quote && { quote }),
         ...(page && p.pin && { pin: cleanPin(p.pin, secrets) }),
-        ...(shot && { shot: sha256(Buffer.from(shot, 'base64')) }), // the id that the chat keeps it by (images.ts)
+        ...(shot && { shot: sha256(Buffer.from(shot, 'base64')) }), // the id that the chat keeps it by (node/images.ts)
       }
       const calm = (settings.effective(w.projectId).commentWake ?? COMMENT_WAKE) === 'idle'
       let stored: ArtifactThread | undefined

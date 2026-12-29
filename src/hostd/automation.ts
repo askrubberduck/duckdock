@@ -2,6 +2,7 @@
 // client and no hub. A run is a row of the journal first (queued), then its check and its action.
 import { randomUUID } from 'node:crypto'
 
+import { errorHead } from '../lib/redact.ts'
 import {
   actsAs,
   type Automation,
@@ -29,7 +30,6 @@ import { lastDue, nextDue, nextTimes, standsStill } from './automation-policy.ts
 import { createAutomationStore, type RunPatch } from './automation-store.ts'
 import { createWatch, type WatchDeps } from './automation-watch.ts'
 import type { Woken } from './bot-chats.ts'
-import { errorHead } from './redact.ts'
 import type { Broadcast } from './settings.ts'
 
 export function createAutomations(

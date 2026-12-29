@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { factoryItem } from './lane-fixture.ts'
 import { itemOf } from './lane.ts'
 import { mockTickets } from './mock/tickets.ts'

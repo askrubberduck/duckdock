@@ -3,10 +3,10 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asHelperId } from '../ids.ts'
+import { limits } from '../node/limits.ts'
 import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { asHelperId } from '../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 
 const { botLookTickMs } = limits
 afterEach(async () => ((limits.botLookTickMs = botLookTickMs), await cleanup()))

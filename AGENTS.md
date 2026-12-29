@@ -16,7 +16,7 @@ Run the tests of the zone that you edited, not the full set:
 | `src/app/**`, `src/i18n/**` (design, styles, copy)                  | `bun run test:ui` and `bun run typecheck` |
 | `src/tui/**`                                                        | `bun run test:tui`                        |
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
-| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
+| Any other file in `src/` (`client`, `serve`, `lib`, `node`…) | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
 | More than one zone                                                  | the run of each zone above, never `bun run test` |
 | `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | `bun run test:all`                        |
 
@@ -54,6 +54,18 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   Draw only what changes rarely: no file names, limits, counts or full lists. `src/protocol/architecture.test.ts`
   compares the states, the line and the methods with the code. It cannot check the rest.
 
+## Folders
+
+- A file's place is its zone, its domain and its own name: `src/trackers/jira.ts`. A domain gets a folder from four
+  files on. With fewer, its files stay at the zone's root. Only `src/hostd/factory` has a third level.
+- The folder's name does not repeat in the file's name. The main file has the folder's name: `src/forges/forges.ts`.
+- A domain's tests, fixtures and styles lie beside its code.
+- Import the file itself by its relative path. Add no `index.ts` that re-exports and no path alias.
+- What two zones share lies outside both: `src/lib` (free of node and zod, the app bundles it), `src/node` (processes,
+  files, sockets), `src/schema` (zod), `src/protocol` (the wire).
+- A lower layer never imports a higher one. `no-restricted-imports` in `.oxlintrc.json` holds the rule and names each
+  exception. That list only shrinks. Move the shared code down instead of a new exception.
+
 ## Code rules
 
 - `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users.
@@ -69,9 +81,9 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - If data crosses a trust boundary, parse it one time, at that boundary, with one zod schema. This applies to
   settings, RPC params, MCP tool input, and tracker, gh and agent-adapter JSON. Its type is `z.infer` of the schema.
   Never write a type by hand beside it.
-- Schemas live in `src/*-schema.ts`. An MCP tool's own input lives in `src/mcp.ts`. `protocol.ts` re-exports the wire
+- Schemas live in `src/schema/`. An MCP tool's own input lives in `src/mcp/mcp.ts`. `protocol.ts` re-exports the wire
   types.
-- The app imports types only. zod must not go into `dist/app`. Parse with `parse` from `src/settings-schema.ts`. Its
+- The app imports types only. zod must not go into `dist/app`. Parse with `parse` from `src/schema/settings.ts`. Its
   errors read `<path> must be <what>`.
 - A module that the app bundles reads nothing untrusted itself. The read and its parse go to the side that does the
   I/O (serve, TUI, hostd). A value that only the app reads (its `localStorage`) keeps a zod-free guard.
@@ -80,7 +92,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   in handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
 - Brand ids (`SessionId`, `WorkspaceId`, `ProjectId`, `ChannelId`, `GroupId`, `MachineId`). The schemas brand them
-  where they parse them. A row type or a result type carries them. Only `src/ids.ts` applies a brand without a parse.
+  where they parse them. A row type or a result type carries them. Only `src/protocol/ids.ts` applies a brand without a parse.
   The cases are a fresh id (hostd's, the mock's), an id that this side stored or built itself, and a test's literal.
   Type an id field or parameter with its brand, never `string`. Never use `as` to put a brand in place.
 - Shared code branches on an error's `kind` (`isKind(e, 'busy')`), never on its text. A new branch needs a kind in
@@ -116,7 +128,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   (`needOf`) is hostd's rule too, so it is in `src/protocol/factory-waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
-- If you keep a value for a time, use a `ttlCache` (`src/cache.ts`, zod- and node-free). Never use a `Map` of
+- If you keep a value for a time, use a `ttlCache` (`src/lib/cache.ts`, zod- and node-free). Never use a `Map` of
   `{ at, … }`. Use a finite `max` only when a cache miss reads the values again. A contract can count on a record (a
   dedupe, a limit's counter). Such a record sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by
   capacity.
@@ -133,7 +145,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - A module has one context. If it is above ~1.5k lines or has several unrelated state owners, split it by context. Do
   not make it larger. Put new code into the module that owns its context, not into the composition root.
 - An external system is behind a port: an interface with one implementation for each system.
-  - Trackers: `TrackerPort` in `src/tickets-port.ts`, implemented in `src/tickets-<tracker>.ts`.
+  - Trackers: `TrackerPort` in `src/trackers/port.ts`, implemented in `src/trackers/<tracker>.ts`.
   - Agents: `AdapterFactory` in `src/protocol/adapter.ts`, implemented in `src/adapters/`.
   - Shared code (requests, redaction, cache, errors) stays in the module that owns the port.
   - A new operation is a port method in each implementation, never a `tracker === '…'` or `agent === '…'` branch in
@@ -215,7 +227,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
     a branch. The details go to the row's hint. Check that the row has a hint.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
   - Never cut a warning about safety, data loss or a confirmation. Make it shorter, but keep its condition.
-- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings-layers.ts`).
+- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/node/settings-layers.ts`).
 - Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24). They do not keep the
   20-word and one-idea limits.
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the

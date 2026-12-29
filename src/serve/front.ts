@@ -3,8 +3,8 @@
 // its own, so a request's way is the door it came in by, never what it says; a device pairs by one way and gets in by it alone.
 // The panel, its devices and its service know no way by name.
 import { readRemote, WAYS, type WayId } from '../client/prefs.ts'
-import type { Lifetime } from '../lifetime.ts'
-import type { RelayTrouble, RemoteDoubt } from '../serve-schema.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import type { RelayTrouble, RemoteDoubt } from '../schema/serve.ts'
 import { proxy } from './front-proxy.ts'
 import { rtc } from './front-rtc.ts'
 import type { Why } from './way-state.ts'

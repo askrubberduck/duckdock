@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, sep } from 'node:path'
 
 import { type AgentTraits, planning, traitsOf, isAgent } from '../agents.ts'
-import { asSessionId } from '../ids.ts'
-import { FRONT } from '../kit.ts'
+import { FRONT } from '../kits/kit.ts'
+import { git } from '../node/git.ts'
 import {
   AGENTS,
   callsBots,
@@ -36,9 +36,9 @@ import {
   titleOf,
   worksIn,
 } from '../protocol.ts'
-import type { BoxChoice } from '../settings-schema.ts'
-import { slugOf as ticketSlug, type Ticket, type TicketView } from '../tickets.ts'
-import { git } from './git.ts'
+import { asSessionId } from '../protocol/ids.ts'
+import type { BoxChoice } from '../schema/settings.ts'
+import { slugOf as ticketSlug, type Ticket, type TicketView } from '../trackers/tickets.ts'
 import { handoffText, transcript } from './handoff.ts'
 import { framed, type Why } from './sessions-frame.ts'
 import { createSubagents } from './sessions-subagents.ts'

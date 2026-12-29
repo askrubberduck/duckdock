@@ -12,9 +12,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
+import { blockError, extra, kv, resolved, urlBlock } from '../lib/sshconfig.ts'
 import { hostsHarness } from './hosts-harness.ts'
 import { blocks, ownFile, readMarked, systemConfig, withMarked } from './hosts.ts'
-import { blockError, extra, kv, resolved, urlBlock } from './sshconfig.ts'
 
 const { dir, inBun, stub } = hostsHarness()
 

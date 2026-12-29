@@ -10,7 +10,7 @@ import {
 } from '../../client/spawn.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type ProjectId } from '../../protocol.ts'
-import type { SpawnSettings } from '../../settings-schema.ts'
+import type { SpawnSettings } from '../../schema/settings.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 

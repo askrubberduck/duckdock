@@ -1,6 +1,6 @@
 // The condition of a step of the line (its when): one form, no expression language. Free of zod and node imports: the app
 // bundles it.
-import type { FactorySettings } from '../settings-schema.ts'
+import type { FactorySettings } from '../schema/settings.ts'
 
 export type When = NonNullable<NonNullable<FactorySettings['steps']>[string]['when']>
 type Plain = Omit<When, 'not'>

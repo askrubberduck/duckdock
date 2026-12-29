@@ -3,8 +3,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { setHostGroup } from '../client/kit-reads.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import type { Call } from '../client/move.ts'
-import { asAutomationId, asMachineId, asSessionId } from '../ids.ts'
 import { AUTOMATIONS_FORMAT, type Automation, type AutomationId, type Result } from '../protocol.ts'
+import { asAutomationId, asMachineId, asSessionId } from '../protocol/ids.ts'
 import { cleanup, client, start, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)

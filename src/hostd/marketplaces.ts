@@ -1,5 +1,5 @@
 // Plugin marketplaces on this host (protocol.ts kit.marketplaces, kit.marketplace): those an agent's CLI has
-// connected, read from the CLI's own copy, and the known ones not connected (src/marketplaces.ts), read from a shallow
+// connected, read from the CLI's own copy, and the known ones not connected (src/kits/marketplaces.ts), read from a shallow
 // clone in <home>/marketplaces. A plugin's skills are the skill dirs of a plugin that lives in its marketplace's repo.
 // Which plugins an agent has (present) reads its files, and codex's and agy's CLI lists as last read: a kit's status
 // asks often.
@@ -9,7 +9,20 @@ import { dirname, join } from 'node:path'
 import type { z } from 'zod'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
+import { partName, sha256 } from '../kits/kit.ts'
+import {
+  duckFirst,
+  duckSkillsFirst,
+  knownMarkets,
+  marketAgent,
+  MARKET_NAME,
+  MARKET_SOURCE,
+} from '../kits/marketplaces.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { capRedacted } from '../lib/redact.ts'
+import { netEnv } from '../node/git.ts'
+import { agentHome, envOf, runFile, userHome, which } from '../node/proc.ts'
+import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
 import {
   agyPluginList,
   claudePlugins,
@@ -19,16 +32,10 @@ import {
   codexPluginList,
   marketManifest,
   type MarketManifest,
-} from '../external-plugin-schema.ts'
-import { partName, sha256 } from '../kit.ts'
-import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
-import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { netEnv } from './git.ts'
+} from '../schema/external/plugin.ts'
+import { parse } from '../schema/settings.ts'
 import { runPath } from './host-ops.ts'
 import { inside } from './path.ts'
-import { agentHome, envOf, runFile, userHome, which } from './proc.ts'
-import { capRedacted } from './redact.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
 const GIT_MS = 5 * 60_000 // a clone or fetch at most

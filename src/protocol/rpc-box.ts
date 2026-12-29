@@ -1,6 +1,6 @@
 // JSON-RPC methods of the commands' containers (protocol/box.ts): name -> result (rpc.ts Methods). After join and use the
 // connection is no RPC: it carries many streams (hostd/mux.ts). The one of the two hosts that reaches the other calls.
-import type { MachineId } from '../settings-schema.ts'
+import type { MachineId } from '../schema/settings.ts'
 import type { BoxEngineState, BoxList, BoxRun } from './box.ts'
 import type { PoolPlan } from './pool.ts'
 

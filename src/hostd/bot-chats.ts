@@ -3,8 +3,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asAutomationId } from '../ids.ts'
-import { wakes } from '../params-helper-schema.ts'
 import {
   type AutomationId,
   type Automation,
@@ -28,7 +26,9 @@ import {
   LOOK_MINUTES,
   worksIn,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { asAutomationId } from '../protocol/ids.ts'
+import { wakes } from '../schema/params/helper.ts'
+import { parse } from '../schema/settings.ts'
 import { tidy } from './automation-chats.ts'
 import { nextTimes } from './automation-policy.ts'
 import type { Db } from './db.ts'

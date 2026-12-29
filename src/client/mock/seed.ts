@@ -1,6 +1,5 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { isAgent } from '../../agents.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { type ForgeInfo, forgeInfo, forgeKind, layoutOf, repoKey, VERSION, periodOf } from '../../protocol.ts'
 import type {
   AgentProvider,
@@ -23,6 +22,7 @@ import type {
   UsageRow,
   Workspace,
 } from '../../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { parent, type HostState } from '../types.ts'
 
 export type Step = [delayMs: number, e: AgentEvent]

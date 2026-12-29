@@ -1,8 +1,8 @@
 // What a phone needs to scroll a page by itself (protocol/screen.ts ScreenAhead): the page's content some screens
 // around, without the page noticing. Page.captureScreenshot beyond the viewport changes the page's size and scrolls it;
 // a snapshot of the content's layer does not. It draws the whole layer in the page's own thread, so it is rare.
+import { within } from '../node/proc.ts'
 import { type ScreenAhead, SCREEN_SCALE, SCREEN_TILE } from '../protocol.ts'
-import { within } from './proc.ts'
 
 const AROUND = 3, // screens below the shown one, and above it
   REACH = 3500, // Chrome paints a layer 4000 px around the view

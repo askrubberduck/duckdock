@@ -6,7 +6,7 @@ paths:
   - "src/client/mock.ts"
   - "src/client/mock/**"
   - "src/client/conn.ts"
-  - "src/lifetime.ts"
+  - "src/lib/lifetime.ts"
   - "src/serve/main.ts"
   - "src/serve/remote.ts"
 ---
@@ -30,7 +30,7 @@ The roots are hostd's `createFactory` (`src/hostd/factory.ts`), `createSessions`
 - The root checks `Deps` with `satisfies`, types the helpers as `Omit<Ctx, keyof Deps>` and builds
   `const cx: Ctx = Object.assign(deps, helpers)`. A handle that only the root uses (timers, stop functions) stays out
   of `Ctx`.
-- A root that stops registers its timers and subscriptions in one `lifetime()` (`src/lifetime.ts`), where it starts
+- A root that stops registers its timers and subscriptions in one `lifetime()` (`src/lib/lifetime.ts`), where it starts
   them. The roots that stop are hostd's `createFactory`, `createSessions` and `server.ts`, serve's `main.ts` and
   `remote.ts`, and `conn.ts` for each host. A root's `stop()` is that lifetime's stop, which runs them newest first.
   Never use a bare `setInterval` in such a root. A stop that must run in another order is one ordered `add`. An async

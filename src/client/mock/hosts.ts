@@ -1,6 +1,16 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
 import { AGENT_TRAITS, isAgent, traitsOf } from '../../agents.ts'
-import { envOver } from '../../env-over.ts'
+import {
+  installCmd,
+  installResult,
+  isEngineTool,
+  launches,
+  npmAgentCmd,
+  SUDO_EXIT,
+  type Updatable,
+  updateCmd,
+} from '../../install-cmd.ts'
+import { envOver } from '../../lib/env-over.ts'
 import {
   checkHost,
   checkProject,
@@ -16,18 +26,7 @@ import {
   repoLayer,
   trustColor,
   trustState,
-} from '../../hostd/settings-layers.ts'
-import {
-  installCmd,
-  installResult,
-  isEngineTool,
-  launches,
-  npmAgentCmd,
-  SUDO_EXIT,
-  type Updatable,
-  updateCmd,
-} from '../../install-cmd.ts'
-import { SECRET_NAME } from '../../kit-schema.ts'
+} from '../../node/settings-layers.ts'
 import {
   type AcpId,
   type CatalogAgent,
@@ -75,7 +74,8 @@ import {
   SECRET_REF,
   withCharge,
 } from '../../protocol.ts'
-import { dockInput, knownDock, parse, quoted } from '../../settings-schema.ts'
+import { SECRET_NAME } from '../../schema/kit.ts'
+import { dockInput, knownDock, parse, quoted } from '../../schema/settings.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { MOCK_REMOTES } from './projects.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'

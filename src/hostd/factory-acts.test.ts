@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 
 import { factoryItem, type LineItem } from '../client/lane-fixture.ts'
-import { asProjectId } from '../ids.ts'
 import {
   ACTS,
   type ActId,
@@ -12,6 +11,7 @@ import {
   refusalOf,
   waitIdOf,
 } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 
 // What each act needs beside its name.
 const act = (id: ActId) => ({ do: id, outcome: 'accept', text: 'x', class: 'deep', before: null }) as FactoryAct

@@ -1,10 +1,10 @@
 // After the merge, without I/O: the held window, work landed outside the line, the release's facts.
-import type { ForgeLanded } from '../forges.ts'
+import type { ForgeLanded } from '../forges/forges.ts'
+import { GIT_SHA } from '../node/git.ts'
 import { FACTORY_DEFAULTS, type FactoryWhy, because, type FactorySettings } from '../protocol.ts'
 import type { FactorySwitches } from './db.ts'
 import { DAY } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
-import { GIT_SHA } from './git.ts'
 
 // When the held window of work merged at mergedAt ends, by heldDays as it is now (c: the project's factory settings).
 export const windowEnd = (mergedAt: number, c: Pick<FactorySettings, 'heldDays'> | null) =>

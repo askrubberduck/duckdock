@@ -3,7 +3,8 @@
 // is the switch (sessions.remote: the link's id and page), the agent that runs for it (no idle stop), and a link lost.
 // What the human does on claude.ai comes back as the agent's events (sessions-turns.ts said).
 import { REMOTE_CLAUDE_ONLY, remoteCheck, traitsOf } from '../agents.ts'
-import type { Lifetime } from '../lifetime.ts'
+import type { Lifetime } from '../lib/lifetime.ts'
+import { limits } from '../node/limits.ts'
 import {
   type Adapter,
   HostError,
@@ -14,7 +15,6 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { limits } from './limits.ts'
 
 // What remote needs of the chats (sessions-turns.ts).
 interface Chats {

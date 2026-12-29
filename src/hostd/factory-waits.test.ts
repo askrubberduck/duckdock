@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { lineItem } from '../client/lane-fixture.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
 import { because, needOf, needsHuman, WAITS, waitOf, type Place, LINE } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
 import { waitsOf, type WaitFacts, asksOf } from './factory-waits.ts'
 
 const SHA = '7c41d0e2a9b8',

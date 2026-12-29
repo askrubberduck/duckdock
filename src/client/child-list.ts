@@ -2,8 +2,8 @@
 // and asides (/btw), its agent's subagents (its Agent calls in the loaded events, its agent tasks; with the Labs'
 // subagents, a Workflow too) and its checkers, by group, each with its state. Commands and scripts are not children:
 // running.ts has them.
-import { flights } from '../cache.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
+import { flights } from '../lib/cache.ts'
 import { midTurn, ranModel, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { checkOf, subchatAsks } from './children.ts'
 import { hideSubs } from './scope.ts'

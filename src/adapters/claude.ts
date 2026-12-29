@@ -20,9 +20,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 
 import { compactText } from '../agents.ts'
-import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
-import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
-import { claudeJson } from '../hostd/proc.ts'
+import { words } from '../lib/shell-words.ts'
+import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
   MCP_CALL_SEC,
@@ -48,8 +47,9 @@ import {
   type UsageWindow,
   type AgentModule,
 } from '../protocol.ts'
-import { isObj } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../schema/external/external.ts'
+import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../schema/external/plugin.ts'
+import { isObj } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'

@@ -3,7 +3,7 @@
 // since the edit opened (what changed instead), else one edit for title and description, a move for the status and a
 // link per link change. The owner's: no approval asked (an agent's ticket_edit asks).
 import { FACTORY_KINDS, type FactorySettings } from '../protocol.ts'
-import { acceptanceOf, kindOfBody, otherRepo, type Tracker, type TicketView } from '../tickets-shared.ts'
+import { acceptanceOf, kindOfBody, otherRepo, type Tracker, type TicketView } from '../trackers/shared.ts'
 
 // The kinds to pick: the built-in ones, then the project's own.
 export const kindsFor = (c?: FactorySettings) => [
