@@ -94,6 +94,13 @@ jobs:
           bun gvisor.ts
           rm gvisor.ts
           echo SANDBOX_TESTS=1 >>"$GITHUB_ENV"
+      # hostd's tests write to disk all the time, and the runner's stops them for up to 5 s: their temp files stay in memory.
+      # Not /dev/shm: duckdock refuses a path under /dev.
+      - if: startsWith(matrix.part, 'hostd')
+        run: |
+          sudo mkdir /ram
+          sudo mount -t tmpfs -o mode=1777 tmpfs /ram
+          echo TMPDIR=/ram >>"$GITHUB_ENV"
       - env:
           PART: ${{ matrix.part }}
         shell: bash # with pipefail: the pipe's code is the tests'
