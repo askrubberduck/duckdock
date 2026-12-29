@@ -104,6 +104,8 @@ export function termControl(
   let live = false // the snapshot went out: what comes after it is new
   let over = false
   let last = ''
+  let drew = false // output came since the last nudge
+  let late: ReturnType<typeof setTimeout> | undefined // a dead pane whose exit code is not known yet
   const told = (cols: number, rows: number, by: string) => {
     const x = `${cols},${rows},${by}`
     if (x !== last) ((last = x), on.size(cols, rows, by))
@@ -111,6 +113,7 @@ export function termControl(
   const exit = (code: number | null, error?: string) => {
     if (over) return
     over = true
+    clearTimeout(late)
     wait = []
     on.exit(code, error)
   }
@@ -157,6 +160,7 @@ export function termControl(
     }
     const head = dec.decode(l.subarray(0, 64))
     if (head.startsWith('%output ') || head.startsWith('%extended-output ')) {
+      drew = true
       if (!live || head.split(' ', 2)[1] !== at) return // in the snapshot that comes; another pane's
       return on.data(unescape(l.subarray(head.startsWith('%o') ? l.indexOf(32, 8) + 1 : l.indexOf(58) + 2)), false)
     }
@@ -171,9 +175,12 @@ export function termControl(
     } else if (s.startsWith('%subscription-changed dd ')) {
       if (!s.slice(0, s.indexOf(' : ')).endsWith(` ${at}`)) return
       const [dead, code, signal, w, h, ...by] = s.slice(s.indexOf(' : ') + 3).split(',')
+      // tmux marks a pane dead as its output closes, maybe before it knows how the program ended: it reports that next.
+      // 3.2 never tells of a signal: then the wait ends before tmux drops the pane (tmux.ts, 3 s). macOS: its name.
+      if (dead === '1' && !code && !signal) return void (late ??= setTimeout(() => exit(128), 2000))
       if (dead === '1') return exit(code ? Number(code) : 128 + (Number(signal) || 0))
       told(Number(w), Number(h), by.join(','))
-    } else if (s === '%exit' || s.startsWith('%exit ')) exit(live ? null : -1, refused || undefined)
+    } else if (s === '%exit' || s.startsWith('%exit ')) exit(late ? 128 : live ? null : -1, refused || undefined)
     else if (s && !s.startsWith('%')) refused = s // an error before any block: its command line did not parse
   }
   const resize = (cols: number, rows: number, by: string) => {
@@ -217,6 +224,13 @@ export function termControl(
         snap()
         early.splice(0).forEach(input)
       })
+    },
+    // Nothing came for a while, and all that came is read. tmux may hold the rest of the output of a client that fell
+    // behind: its %pause, queued after another notice, goes out only with a next write to that client (3.4 to 3.8).
+    // Never while the client does not read: the answer then waits in the same queue.
+    nudge() {
+      if (drew) send("display-message -p ''")
+      drew = false
     },
     input: (s: string) => void (at ? input(s) : early.push(s)),
     resize,

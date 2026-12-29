@@ -93,8 +93,8 @@ test.skipIf(!Bun.which('tmux'))(
     const third = open(argv, 'third') // before its clients are told (once a second)
     await until(() => anew.code !== undefined && second.code !== undefined, 8000, 'both exits')
     expect([anew.code, second.code, third.code]).toEqual([4, 4, undefined])
-    third.term.input('exit 5\r')
-    await until(() => third.code === 5, 8000, 'its exit')
+    third.term.input('kill -KILL $$\r')
+    await until(() => third.code === (process.platform === 'darwin' ? 128 : 137), 8000, 'its exit') // no number there
     // gone: no connection to try again
     await Bun.sleep(3500)
     const late = open(tmuxAttach(argv)!, 'late')
