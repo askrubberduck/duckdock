@@ -70,7 +70,18 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
 export const SUBS = {
   overview: ['trust', 'workspaces', 'danger'],
   git: ['remote', 'baseBranch', 'branchPrefix', 'autoArchive', 'deleteBranch', 'pushUpstream', 'files'],
-  scripts: ['scripts', 'teardown', 'runMode', 'runScripts', 'sandbox', 'sandboxImage', 'sandboxSetup', 'variables'],
+  scripts: [
+    'scripts',
+    'teardown',
+    'runMode',
+    'runScripts',
+    'sandbox',
+    'sandboxImage',
+    'sandboxSetup',
+    'sandboxNet',
+    'sandboxSites',
+    'variables',
+  ],
   chats: [
     'prompt',
     'agentRules',

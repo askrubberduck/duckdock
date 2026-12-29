@@ -2,6 +2,7 @@
 import { t, tn } from '../i18n/index.ts'
 import {
   type BoxEngineState,
+  type BoxNet,
   type BoxList,
   type BoxRow,
   HostError,
@@ -10,7 +11,10 @@ import {
   type PoolRun,
   type PoolWait,
   type PoolWhy,
+  openToAll,
+  type ProjectId,
   type Session,
+  type WorkspaceId,
 } from '../protocol.ts'
 import type { BoxChoice, PeerHost } from '../settings-schema.ts'
 import { bytes } from './archive-rule.ts'
@@ -129,6 +133,26 @@ export async function boxesNow(
       }),
   )
 }
+// The projects that say what a sandbox of the workspace may reach: its own, and a task's repositories.
+export const boxProjects = (h: HostState | undefined, ws: WorkspaceId): ProjectId[] =>
+  h?.workspaces.filter((w) => w.id === ws || w.parent === ws).map((w) => w.projectId) ?? []
+// What they open to it. A host before 0.16.0 says nothing: its sandboxes have all the internet.
+export const boxNet = async (call: Call, host: string, projects: ProjectId[]) =>
+  openToAll(
+    await Promise.all(
+      projects.map((project) =>
+        call(host, 'settings.get', { project }).then(
+          ({ effective: { sandbox: x } }) => ({ network: 'all', ...x }) as const,
+        ),
+      ),
+    ),
+  )
+// Opens site to the project's sandboxes, or shuts it again, on this host.
+export async function openSite(call: Call, host: string, project: ProjectId, site: string, open: boolean) {
+  const { sites = [] } = (await call(host, 'settings.get', { project })).effective.sandbox ?? {}
+  const next = [...sites.filter((x) => x !== site), ...(open ? [site] : [])]
+  await call(host, 'settings.setLocal', { project, patch: { sandbox: { sites: next } } })
+}
 // Whether to is this client's host: by its machine once that is known, else by the name it was picked under.
 export const isBoxAt = (to: string | PeerHost, host: string, now: BoxesNow) =>
   typeof to === 'string' ? to === host : now[host] ? now[host].machine === to.machine : (to.host ?? 'local') === host
@@ -157,12 +181,14 @@ export function boxOptions({
   now,
   pick: { to, sandbox, pool },
   fixed,
+  net: open,
 }: {
   source: string
   others: HostState[]
   now: BoxesNow
   pick: BoxPick
   fixed?: boolean
+  net?: BoxNet // what the project opens to its sandboxes; none: not known yet
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
   const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
   const target = to ? at?.name : source,
@@ -186,7 +212,7 @@ export function boxOptions({
       : engine === 'gvisor'
         ? t('box.m.gvisor', { host: target! })
         : undefined
-  const net = there && t(there.limits.network ? 'box.m.netOn' : 'box.m.netOff')
+  const net = there?.limits.network === false ? t('box.m.netOff') : open && t(`box.m.net.${open}`)
   // The pool has them all: one that the chat names already stays to be seen.
   const shown = fixed || !mine?.pool ? others : others.filter((h) => h === at)
   return {

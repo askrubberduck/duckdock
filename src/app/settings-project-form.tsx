@@ -17,7 +17,9 @@ import {
   STYLES,
   RUN_MODE_DEFAULT,
   BOX_IMAGE,
+  type BoxNet,
 } from '../protocol.ts'
+import { BoxNetRows } from './box-net.tsx'
 import { lab } from './models.tsx'
 import { chip } from './settings-host-factory.tsx'
 import { Sec, Mark, Row, TextRow, Over, type Save, rowsOf, objOf, patch, KV, empty, Dirty } from './settings-kit.tsx'
@@ -77,6 +79,7 @@ export function LocalForm({
     runMode: cur.scripts?.runMode ?? '',
     image: cur.sandbox?.image ?? '',
     sandboxSetup: cur.sandbox?.setup ?? '',
+    network: cur.sandbox?.network ?? '',
     branchPrefix: cur.branchPrefix ?? '',
     baseBranch: cur.baseBranch ?? '',
     prompt: cur.prompt ?? '',
@@ -84,6 +87,7 @@ export function LocalForm({
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
+  const [sites, setSites] = useState(cur.sandbox?.sites) // undefined: as the layers under it
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   // undefined: this layer leaves it to the layers under it
   const [own, setOwn] = useState<Partial<Inherited>>({
@@ -136,7 +140,11 @@ export function LocalForm({
           ]),
       ),
     },
-    sandbox: { image: f.image.trim(), setup: f.sandboxSetup },
+    sandbox: {
+      ...base.sandbox,
+      ...{ image: f.image.trim(), setup: f.sandboxSetup, sites },
+      network: (f.network || undefined) as BoxNet | undefined,
+    },
     branchPrefix: f.branchPrefix,
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
@@ -518,6 +526,16 @@ export function LocalForm({
                   placeholder={below('sandbox.setup').sandbox?.setup}
                 />
               </TextRow>
+              <BoxNetRows
+                net={f.network as BoxNet | ''}
+                under={u.sandbox?.network}
+                setNet={s('network')}
+                sites={sites ?? u.sandbox?.sites ?? []}
+                // the same as under it: inherited again
+                setSites={(l) => setSites(l.join() === (u.sandbox?.sites ?? []).join() ? undefined : l)}
+                tag={src('sandbox.network')}
+                sitesTag={src('sandbox.sites')}
+              />
             </Sec>
           )}
           <Sec

@@ -4,6 +4,7 @@ import {
   type CodexNotification,
   type CodexRateLimits,
   type CodexUsage,
+  McpText,
 } from '../external-codex-schema.ts'
 import { type AdapterEvent, type AgentUsage, type FileDiff, type TokenCounts, type UsageWindow } from '../protocol.ts'
 import { noteOf } from './codex-app-server.ts'
@@ -183,10 +184,13 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
     result: (it) => ({
       type: 'tool_result',
       id: it.id,
-      // a picture's bytes are the agent's alone: they do not go into the chat's history
-      output: JSON.stringify(it.error ?? it.result, (k, v) =>
-        k === 'data' && typeof v === 'string' && v.length > 10_000 ? '…' : v,
-      ),
+      // The rows of duckdock's own tools read their text (client/steps.ts). A picture's bytes are the agent's alone: they
+      // do not go into the chat's history.
+      output:
+        (it.server === 'duckdock' && !it.error && McpText.safeParse(it.result).data)
+        || JSON.stringify(it.error ?? it.result, (k, v) =>
+          k === 'data' && typeof v === 'string' && v.length > 10_000 ? '…' : v,
+        ),
       isError: it.status !== 'completed',
     }),
   },

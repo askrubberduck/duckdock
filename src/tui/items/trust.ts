@@ -8,6 +8,7 @@ import { t } from '../../i18n/index.ts'
 import {
   ARTIFACT_COPY,
   ARTIFACT_DIR,
+  BOX_NETS,
   COMMENT_WAKE,
   LAYOUTS,
   layoutOf,
@@ -82,6 +83,8 @@ export function trustItems(
   const local = (patch: Params<'settings.setLocal'>['patch']) => () => run(write(patch))
   const copy = trustV?.local?.artifactCopy
   const pool = trustV?.local?.pool
+  const net = trustV?.local?.sandbox?.network,
+    { network: openNet, sites = [] } = trustV?.effective.sandbox ?? {}
   const wake = trustV?.local?.commentWake
   const wakeWord = (w: 'always' | 'idle' | undefined) =>
     t(
@@ -185,6 +188,26 @@ export function trustItems(
               left: `${t('box.pool')}: ${t(pool === undefined ? 'settings.project.inherit' : pool ? 'tui.on' : 'tui.off')}`,
               right: t(trustV?.effective.pool === false ? 'tui.off' : 'tui.on'),
               run: local({ pool: pool === undefined ? false : pool ? null : true }),
+            },
+            {
+              left: `${t('settings.project.boxNet')}: ${net ? t(`settings.project.boxNet.${net}`) : t('settings.project.inherit')}`,
+              right: openNet ? t(`settings.project.boxNet.${openNet}`) : '',
+              run: local({ sandbox: { network: net ? (BOX_NETS[BOX_NETS.indexOf(net) + 1] ?? null) : BOX_NETS[0] } }),
+            },
+            {
+              left: t('settings.project.boxSites'),
+              right: sites.join(', '),
+              run: () =>
+                setPop((m) => ({
+                  k: 'rename',
+                  text: t('settings.project.boxSitesHint'),
+                  q: sites.join(', '),
+                  up: m ?? undefined,
+                  save: (v) => {
+                    const l = v.split(/[\s,]+/).filter(Boolean)
+                    return write({ sandbox: { sites: l.length ? l : null } })
+                  },
+                })),
             },
           ]
         : [],

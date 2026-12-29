@@ -103,6 +103,14 @@ export const within = <T>(p: Promise<T>, ms: number, late: () => T): Promise<T> 
   const timeout = new Promise<void>((r) => (t = setTimeout(r, Math.max(0, ms)))).then(late)
   return Promise.race([p, timeout]).finally(() => clearTimeout(t))
 }
+// p, or signal's reason once it is cut: p goes on.
+export const untilCut = <T>(p: Promise<T>, signal: AbortSignal): Promise<T> => {
+  const { promise, reject } = Promise.withResolvers<never>()
+  const cut = () => reject(signal.reason as Error)
+  if (signal.aborted) cut()
+  signal.addEventListener('abort', cut)
+  return Promise.race([p, promise]).finally(() => signal.removeEventListener('abort', cut))
+}
 // A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
 export const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 

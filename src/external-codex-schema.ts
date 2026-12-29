@@ -54,6 +54,7 @@ const codexItem = z.discriminatedUnion(
       status: s,
       changes: list(obj({ path: s, kind: z.union([s, obj({ type: s, move_path: s.nullish() })]).nullish(), diff: s })),
     }),
+    // result: McpText reads duckdock's own
     item('mcpToolCall', {
       server: s,
       tool: s,
@@ -286,3 +287,8 @@ export const codexResult = {
 }
 export type CodexThread = z.infer<typeof codexResult.read>['thread']
 export const codexTitleReply = z.strictObject({ title: s, branch: s })
+
+// An MCP tool's result that is text alone, as the agent reads it.
+export const McpText = obj({ content: z.array(obj({ type: z.literal('text'), text: s })) }).transform((r) =>
+  r.content.map((c) => c.text).join('\n'),
+)

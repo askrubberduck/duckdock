@@ -5,14 +5,14 @@ sandbox or not.
 The choice stays until you change it. This is a beta feature: turn on "Commands in a container" in Settings › Containers.
 While it is on, your hosts are one [pool](#the-pool), and a new chat uses it.
 
-| Choice | Where a command runs | What it can reach |
-|---|---|---|
-| this host | on the host, as always | all that you can |
-| this host, sandbox | a container here | the project's files and the public internet |
-| another host | a container there | the project's files, `.env`, and the network and `localhost` of the chat's host |
-| another host, sandbox | a container there | the project's files and the public internet |
-| Pool | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host |
-| Pool, sandbox | a container on a host of the pool that has a place | the project's files and the public internet |
+| Choice                | Where a command runs                                                   | What it can reach                                                               |
+| --------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| this host             | on the host, as always                                                 | all that you can                                                                |
+| this host, sandbox    | a container here                                                       | the project's files and the package registries                                  |
+| another host          | a container there                                                      | the project's files, `.env`, and the network and `localhost` of the chat's host |
+| another host, sandbox | a container there                                                      | the project's files and the package registries                                  |
+| Pool                  | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host                                          |
+| Pool, sandbox         | a container on a host of the pool that has a place                     | the project's files and the package registries                                  |
 
 The menu offers another host by its name only if the chat uses it already, or if the hostd of the chat is before 0.16.0.
 An automation can still name one.
@@ -33,8 +33,15 @@ making of an image does, and only for public base images and packages.
   secret's name stay out. Outside a sandbox, the `.env` files go in too.
 - What a command changes stays in the container. The agent names the files that it wants in the workspace, and only a
   chat with full access can take them.
-- The code in a sandbox can use the internet, so it can send the repository's content out. If you do not want that, turn
-  the internet off in the settings of the host that runs it.
+- A sandbox reaches the package registries of npm, PyPI, crates.io, Go, Maven, NuGet, RubyGems, Packagist, Debian, Ubuntu
+  and Alpine. All other sites are closed. Change this in the project's settings, under Scripts › Internet:
+  - **Packages only** is the default. Add more sites there, for example for the browsers of Playwright, for Electron or
+    for a dependency from GitHub. Commands can download from such a site and send to it.
+  - **All** opens the public internet. The code can then send the repository's content out.
+  - **None** closes it. The setup installs the packages beforehand, from the default branch. New packages of a chat's branch
+    do not install, and a task of several repositories gets none. Use it for secret code.
+- A command that asked for a closed site shows it in the chat. You can open the site for the project there.
+- A repository's `.duckdock/settings.toml` cannot change this. If a host has the internet of its sandboxes off, that wins.
 - If the other host does not answer, the command fails at once. duckdock does not run it on the chat's host.
 - Your choice of another host lets the chat's host run commands there. This ends when no chat and no automation uses that
   host.

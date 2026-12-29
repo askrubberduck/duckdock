@@ -100,6 +100,17 @@ test.skipIf(!ready)(
       const refused = await three.run('echo x >x', { take: ['x'] }).catch((e: Error) => e.message)
       expect(refused).toContain('edits are asked for')
 
+      // The break: a sandbox reaches a site that the project does not open, or the human does not hear which.
+      const ask = async (host: string, network?: 'none', sites: string[] | null = null) => {
+        await c.call('settings.setLocal', { project: p.id, patch: { sandbox: { network: network ?? null, sites } } })
+        const r = await one.run(`wget -T5 -qO- https://${host} | grep -c .`)
+        return 'host' in r && [r.code, r.shut]
+      }
+      expect(await ask('pypi.org')).toEqual([0, undefined])
+      expect(await ask('example.com')).toEqual([1, ['example.com']])
+      expect(await ask('example.com', undefined, ['example.com'])).toEqual([0, undefined])
+      expect(await ask('example.com', 'none', ['example.com'])).toEqual([1, ['example.com']])
+      await ask('example.com')
       symlinkSync(dir, join(one.w.dir, 'out'))
       mkdirSync(join(one.w.dir, 'own/.git'), { recursive: true })
       symlinkSync('own/.git', join(one.w.dir, 'docs'))

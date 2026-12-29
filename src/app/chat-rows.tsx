@@ -32,6 +32,7 @@ import { type Item, type Ev, type Tool, lineAsk, callOf, openKey, rowKey, type O
 import { locale, t, tn } from '../i18n/index.ts'
 import { type AgentId, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
 import { AttChip } from './attach.tsx'
+import { ShutSites } from './box-net.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
 import { str } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
@@ -510,6 +511,12 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
           ) : (
             out && <pre className="log">{out}</pre>
           ))}
+        {open && at && s.shut && (
+          <ShutSites
+            at={at}
+            sites={s.shut}
+          />
+        )}
       </Row>
       {live.lines}
     </>

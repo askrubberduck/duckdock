@@ -4,9 +4,9 @@
 // shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
-import type { BoxPick } from '../../client/box.ts'
+import { boxProjects, type BoxPick } from '../../client/box.ts'
 import { asidesOf } from '../../client/children.ts'
-import { FOLDER, type Placed } from '../../client/new-ws.ts'
+import { FOLDER, placeRepos, type Placed } from '../../client/new-ws.ts'
 import { notify } from '../../client/notices.ts'
 import { key, state, subagentBrief, type Key } from '../../client/store.ts'
 import { planOf } from '../../client/tools.ts'
@@ -194,6 +194,9 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       ...s,
       perm: f.perm,
       box: f.box ?? s.defBox,
+      projects: m.wsRow
+        ? boxProjects(m.wsRow.host, m.wsRow.ws.id)
+        : [...(s.at ? [s.at.project.id] : []), ...placeRepos(f.place)],
       helper: f.helper,
       cur,
       composer: {

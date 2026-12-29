@@ -28,6 +28,7 @@ import {
   type ForemanKind,
   type Style,
 } from './protocol.ts'
+import { isSite } from './protocol/box.ts'
 import { selfTest } from './rules.ts'
 import { AGENTS_MODES, prefixOfMap, TRACKERS, type Tracker } from './tickets-shared.ts'
 
@@ -531,6 +532,9 @@ const projectBox = table({
     (v) => isStr(v) && v.length <= 300 && /^[a-z0-9][\w./:@-]*$/i.test(v),
   ),
   setup: str,
+  // What its sandboxes may reach (protocol/box.ts BoxNet), and with packages the sites besides. Never from a repo's file.
+  network: oneOf(['packages', 'all', 'none']),
+  sites: z.array(rule<string>('a site such as cdn.example.com', (v) => isStr(v) && isSite(v))).max(50),
   // Its commands in the pool, over what duckdock measured: a key is the whole command or its first words. memory (GB),
   // cores: what one takes. where: here (the chat's own host), or the names of the hosts that may run it. out: what a
   // build leaves, from the folder it runs in: that comes back, so it may leave the chat's host.

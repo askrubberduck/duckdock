@@ -128,7 +128,8 @@ flowchart LR
   sh -- "never for a sandbox" --> private
 ```
 
-- The container has no network of its own host. The chat's host makes each connection.
+- The container has no network of its own host. The chat's host makes each connection. For a sandbox it opens only what the
+  project allows.
 - All your hosts are one pool. A client, or the hub with no client open, tells each host which others may run commands
   there.
 - If two hosts of the pool cannot reach each other, the machine that gave the list joins their connections: the hub, or

@@ -284,7 +284,7 @@ summary.tool-line:hover {
   color: var(--fg-muted);
   animation: pulse 1.2s ease-in-out infinite;
 }
-.tool-step > :is(.decided, .log, .think-body) {
+.tool-step > :is(.decided, .log, .think-body, .box-sites) {
   margin: var(--sp-1) 0 var(--sp-2) var(--indent);
 }
 .tool-step > .log {

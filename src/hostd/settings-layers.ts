@@ -22,6 +22,7 @@ import {
   type Style,
   STYLE_DEFAULT,
   ARTIFACT_COPY,
+  BOX_NET,
   ARTIFACT_DIR,
   COMMENT_WAKE,
   permissionsOf,
@@ -93,6 +94,7 @@ export const checkHost = (v: unknown, line?: string[]): HostSettings => {
 }
 const FILE_FOREMAN = "project.factory.foreman: only the human's own settings set the foreman"
 const FILE_POOL = "project.pool: only the human's own settings close a project to the pool"
+const FILE_NET = "project.sandbox: only the human's own settings open the internet to sandboxes (network, sites)"
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 // dropped: collects the project file's unknown keys, removed from v, instead of throwing; line: what is wrong with its
 // factory line (parse).
@@ -120,6 +122,12 @@ export const checkProject = (
     if (!dropped) throw new Error(FILE_POOL)
     dropped.push(FILE_POOL)
     delete p.pool
+  }
+  if (at === 'project' && (p.sandbox?.network ?? p.sandbox?.sites) !== undefined) {
+    if (!dropped) throw new Error(FILE_NET)
+    dropped.push(FILE_NET)
+    delete p.sandbox!.network
+    delete p.sandbox!.sites
   }
   const rules = p.permissions?.rules ?? {}
   const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
@@ -227,6 +235,7 @@ export const effective = (
   )
   const said = [repo, project, local].flatMap((l) => l?.agentRules ?? [])
   if (said.length) e.agentRules = [...new Set(said)]
+  e.sandbox = { network: BOX_NET, ...e.sandbox } // absent: a hostd before 0.16.0, whose sandboxes have all the internet
   const { decide: _d, ...base } = hostLayersFactory(app, host)
   const f = merge(base, own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,

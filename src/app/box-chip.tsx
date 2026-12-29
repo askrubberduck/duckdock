@@ -5,6 +5,8 @@ import { useState } from 'react'
 import {
   boxDown,
   boxesNow,
+  boxNet,
+  boxProjects,
   boxFoot,
   boxOptions,
   boxPickName,
@@ -16,7 +18,7 @@ import {
 import { state } from '../client/store.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { Session } from '../protocol.ts'
+import type { BoxNet, ProjectId, Session } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -31,6 +33,7 @@ function boxItems(
     pick,
     busy,
     form,
+    net,
   }: {
     source: string
     all: HostState[]
@@ -38,11 +41,12 @@ function boxItems(
     pick: BoxPick
     busy?: boolean
     form?: boolean // an automation's: its hosts are fixed
+    net?: BoxNet
   },
   set: (p: BoxPick) => void,
 ): MenuItems {
   const others = isRemote ? [] : all.filter((h) => h.name !== source) // hostd takes no other host from a paired device
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, fixed: form })
+  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, fixed: form, net })
   return [
     ...(pool
       ? [
@@ -85,6 +89,7 @@ export function BoxChip({
   busy,
   err,
   form,
+  projects,
 }: {
   call: Client['call']
   source: string // the chat's host
@@ -94,8 +99,10 @@ export function BoxChip({
   err?: string // why the last choice failed: the open menu may cover the strip
   // an automation's: its own words, and hosts, the others that it offers: none without the lab, then a sandbox alone
   form?: { hosts: HostState[] }
+  projects?: ProjectId[] // whose sandboxes: what they may reach
 }) {
-  const [now, setNow] = useState<BoxesNow>({})
+  const [now, setNow] = useState<BoxesNow>({}),
+    [net, setNet] = useState<BoxNet>()
   if (!form && !lab('boxes') && !pick.to && !pick.sandbox && !pick.pool) return null
   const shown = busy ?? pick
   const { to, sandbox } = shown,
@@ -105,9 +112,16 @@ export function BoxChip({
     <MenuButton
       className={`btn ghost sm perm-chip box-chip${down ? ' warn' : ''}`}
       title={down ? t('box.chipDown', { host: boxPickName({ to }, source) }) : `${t('box.chip')}: ${name}`}
-      onOpen={() => void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)}
+      onOpen={() => {
+        void boxesNow(call, state.hosts, isRemote ? [source] : undefined, setNow)
+        if (projects?.length)
+          void boxNet(call, source, projects).then(
+            (x) => setNet(x.network),
+            () => setNet(undefined),
+          )
+      }}
       items={() =>
-        boxItems({ source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form }, set)
+        boxItems({ source, all: form?.hosts ?? state.hosts, now, pick: shown, busy: !!busy, form: !!form, net }, set)
       }
       head={{ title: t('box.chip'), note: form ? t('auto.f.boxHead') : t('box.m.head', { source }) }}
       foot={err ?? (form ? undefined : boxFoot(shown, source, now))}
@@ -157,6 +171,10 @@ export function useChatBox(call: Client['call'], host: string, s: Session) {
         source={host}
         pick={pick}
         set={set}
+        projects={boxProjects(
+          state.hosts.find((h) => h.name === host),
+          s.workspace.id,
+        )}
         busy={mine && !mine.err ? mine.pick : undefined}
         err={failed}
       />
