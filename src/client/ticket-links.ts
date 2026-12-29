@@ -12,6 +12,7 @@ import {
   ticketId,
   ticketIn,
   ticketPrefixes,
+  ticketsById,
   TRACKER_NAME,
   trackerName,
   type Ticket,
@@ -59,9 +60,7 @@ let index:
 function indexed() {
   const { tickets, repos } = peekLists()
   if (index?.tickets !== tickets || index.repos !== repos) {
-    const byId = new Map<string, Ticket>()
-    for (const l of Object.values(tickets))
-      for (const x of l.tickets) if (!byId.has(ticketId(x))) byId.set(ticketId(x), x)
+    const byId = ticketsById(Object.values(tickets))
     index = { tickets, repos, byId, prefixes: ticketPrefixes(byId.values(), repos) }
   }
   return index

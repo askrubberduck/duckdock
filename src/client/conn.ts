@@ -189,7 +189,7 @@ const latest = (run: () => Promise<void>) => {
 }
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
-// AgentsMode); without it, hosts are left as they are. dock: the client's dock.json (prefs.ts readDock), the app layer
+// AGENTS_MODES); without it, hosts are left as they are. dock: the client's dock.json (prefs.ts readDock), the app layer
 // every host but a hub's members gets (settings.dock; the hub sends them its copy), undefined when unreadable (none sent then), null for a moved panel's copy (nor the Labs); without it, none is sent. fetch: tests'. log: where serve --remote traces the link to each
 // hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet). via: the
 // hub's hosts (Via).

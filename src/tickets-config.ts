@@ -8,6 +8,7 @@ import {
   ISSUE_SITE,
   isTracker,
   kindOf,
+  mapsAt,
   mapsForKey,
   mapsOf,
   outerParent,
@@ -22,7 +23,7 @@ import {
 
 // A tracker's access as its kind has it: a Linear key, a Jira's site, email and token, an issue tracker's site with a
 // token or a host's login.
-type Access = { name?: string; apiKey?: string; site?: string; email?: string; token?: string; host?: string }
+export type Access = { name?: string; apiKey?: string; site?: string; email?: string; token?: string; host?: string }
 export const accessOf = (c: Trackers | SyncedTrackers, x: Tracker) => c[x] as Access | undefined
 const byId = <T>(c: Trackers | SyncedTrackers, f: (x: Tracker, a: Access) => T | undefined) =>
   Object.fromEntries(
@@ -68,8 +69,8 @@ export const plainOf = (t: SyncedTrackers): SyncedTrackers | undefined => {
   }
 }
 const ADDED = 'DUCKDOCK_TRACKER_'
-export const trackerSecret = (x: Tracker): string =>
-  x === kindOf(x) ? TRACKER_SECRETS[kindOf(x)] : `${ADDED}${x.replace('-', '_').toUpperCase()}`
+const envOf = (x: Tracker) => x.replace('-', '_').toUpperCase()
+export const trackerSecret = (x: Tracker): string => (x === kindOf(x) ? TRACKER_SECRETS[kindOf(x)] : ADDED + envOf(x))
 export const isTrackerSecret = (name: string) =>
   name.startsWith(ADDED) || Object.values(TRACKER_SECRETS).some((x) => x === name)
 // Each secret that c's trackers need on a host, by its name.
@@ -102,7 +103,7 @@ export const trackerSecrets = (c: Trackers): Record<string, string> =>
   Object.fromEntries(
     configured(c).flatMap((x) => {
       const a = accessOf(c, x)!,
-        k = x.replace('-', '_').toUpperCase()
+        k = envOf(x)
       return [[k, a.apiKey ?? a.token ?? ''], ...(kindOf(x) === 'jira' ? [[`${k}_BASIC`, jiraBasic(a)]] : [])]
     }),
   )
@@ -195,8 +196,7 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 export function loginsFor(c: Trackers, a: TrackerArgs, op: TrackerOp): string[] {
   // An older hostd still puts the workspace ticket on search, and query may be absent.
   const key = op === 'search' ? undefined : (a.key ?? (a.items && outerParent(a.items)))?.toUpperCase(),
-    repo = originKey(a.origin ?? ''),
-    maps = mapsOf(c.repos?.[repo ?? '']),
+    maps = mapsAt(c.repos, a.origin),
     hosts = (xs: Tracker[]) => xs.flatMap((x) => loginHost(c, x) ?? []),
     on = maps.map((m) => m.tracker)
   if (a.tracker) return hosts([a.tracker])
@@ -204,5 +204,5 @@ export function loginsFor(c: Trackers, a: TrackerArgs, op: TrackerOp): string[] 
   if (!key) return hosts(on)
   // mapped: a key no map owns needs no login
   if (a.mapped && !mapsForKey(maps, key).length) return []
-  return hosts(ownersOf(c.repos, repo, key))
+  return hosts(ownersOf(c.repos, originKey(a.origin ?? ''), key))
 }

@@ -78,10 +78,12 @@ export type Login = (host: string, p: Params<'issues.api'>) => Promise<Result<'i
 // readMs or writeMs it fails unsent: whoever asked gives up at 30 s (trackerLimits.askMs), and a write must not run then.
 // mutable for tests
 export const trackerPace = { atOnce: 4, readMs: 20_000, writeMs: 8000, retries: 2, unsaidMs: 2000 }
+// The tracker has no such ticket (the port's absent).
+export const isAbsent = (e: unknown) => !!(e as { absent?: boolean } | null)?.absent
 // The tracker's no to this one request (refused: its port's, unsent): the next may pass. Not a bad login, a rate limit or an outage.
 export const refusal = (e: unknown) => {
-  const x = e as { absent?: boolean; refused?: boolean; limited?: boolean; status?: number }
-  return !!x.absent || !!x.refused || (!x.limited && !!x.status && x.status < 500 && x.status !== 401)
+  const x = e as { refused?: boolean; limited?: boolean; status?: number }
+  return isAbsent(e) || !!x.refused || (!x.limited && !!x.status && x.status < 500 && x.status !== 401)
 }
 const limited = (ms: number) => new Error(`429 rate-limited: again in ${Math.ceil(ms / 1000)} s`)
 function pace() {
@@ -207,7 +209,7 @@ export function trackerRequests(f: Fetch, login?: Login) {
       return parse(schema, j, 'response')
     } catch (e) {
       throw Object.assign(new Error(redact(`${p.name}: ${(e as Error)?.message ?? e}`, secrets)), {
-        absent: !!(e as { absent?: boolean } | null)?.absent,
+        absent: isAbsent(e),
         status: (e as { status?: number } | null)?.status,
         limited: held,
       })

@@ -12,7 +12,7 @@ import {
   repoOn,
 } from './tickets-issues.ts'
 // GitHub Issues' side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
-import type { Rel, Req, TrackerPort } from './tickets-port.ts'
+import { isAbsent, type Rel, type Req, type TrackerPort } from './tickets-port.ts'
 import { otherRepo, type Ticket } from './tickets-shared.ts'
 
 const label = (x: GithubIssue['labels'][number]) => (typeof x === 'string' ? x : (x.name ?? ''))
@@ -27,8 +27,8 @@ export function githubTracker({ site }: { site: string }, req: Req, origin: stri
   const at = (key: string) => `/repos/${keys.repo()}/issues/${keys.num(key)}`
   const absent =
     <T>(none: T) =>
-    (e: Error & { absent?: boolean }) =>
-      e.absent ? none : Promise.reject(e)
+    (e: unknown) =>
+      isAbsent(e) ? none : Promise.reject(e)
 
   const ticket = (i: GithubIssue): Ticket => {
     const labels = i.labels.map(label)

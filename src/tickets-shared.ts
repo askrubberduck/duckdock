@@ -10,6 +10,7 @@ import {
   placeOf,
   atGate,
   isOffLine,
+  originKey,
   type Standing,
 } from './protocol.ts'
 
@@ -100,25 +101,19 @@ type OneMap<T> = T extends readonly (infer M)[] ? M : T
 export type RepoMap = OneMap<RepoEntry>
 // A saved mapping: one tracker as an object, several as a list. Callers read maps, never the stored shape.
 export const mapsOf = (e?: RepoEntry | null): RepoMap[] => (!e ? [] : Array.isArray(e) ? e : [e])
+// The maps of the repo at origin (Project.origin).
+export const mapsAt = (repos: Record<string, RepoEntry> | undefined, origin: string | null | undefined) =>
+  mapsOf(repos?.[originKey(origin ?? '') ?? ''])
 export const entryOf = (ms: readonly RepoMap[]): RepoEntry | null =>
   !ms.length ? null : ms.length === 1 ? ms[0]! : [...ms]
 export const AGENTS_MODES = ['off', 'relay', 'sync'] as const
-type AgentsMode = (typeof AGENTS_MODES)[number]
 export type { Trackers, TrackersPatch }
-// host: the one whose gh or glab login it goes through; absent: a token.
-type IssueView = { name?: string; site: string; host?: string; set: true }
 // What a table by tracker holds for each: its kind's.
 export type ByTracker<T> = T & { [K in keyof T & TrackerKind as `${K}-${string}`]?: T[K] }
+type Shown<T> = Omit<T, 'apiKey' | 'token'> & { set: true }
 // What leaves serve: no secret value, only whether it is set.
-export type TrackersView = ByTracker<{
-  linear?: { name?: string; set: true }
-  jira?: { name?: string; site: string; email: string; set: true }
-  github?: IssueView
-  gitlab?: IssueView
-}> & {
-  repos: Record<string, RepoEntry>
-  agents: AgentsMode
-}
+export type TrackersView = ByTracker<{ [K in TrackerKind]?: Shown<NonNullable<Trackers[K]>> }>
+  & Required<Pick<Trackers, 'repos' | 'agents'>>
 
 // The trackers that are set, in their kinds' order.
 export const configured = (c: object) =>
@@ -146,6 +141,13 @@ export const trackerName = (
 // An issue tracker's part is the repo itself: none.
 export const TRACKER_SCOPE: Partial<Record<TrackerKind, 'team' | 'project'>> = { linear: 'team', jira: 'project' }
 
+type Parted = { tracker: Tracker; team?: string; project?: string }
+// The team or project a map names.
+export const partOf = (m: Parted) => {
+  const f = TRACKER_SCOPE[kindOf(m.tracker)]
+  return f && m[f]
+}
+
 // The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
 // Linear team's or Jira project's (a done ticket is no longer listed).
 export const prefixOf = (key: string) => key.split('-')[0]!
@@ -160,10 +162,8 @@ export const ISSUE_SITE: Record<IssueTracker, string> = { github: 'https://githu
 // Another repo's issue as a relation names it (owner/repo#5): shown and opened at its url, never read or written here.
 export const otherRepo = (key: string) => key.includes('#')
 // The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
-export const prefixOfMap = (m: { tracker: Tracker; team?: string; project?: string }) => {
-  const f = TRACKER_SCOPE[kindOf(m.tracker)]
-  return ISSUE_PREFIX[kindOf(m.tracker)] ?? (f ? m[f]?.trim().toUpperCase() || undefined : undefined)
-}
+export const prefixOfMap = (m: Parted) =>
+  ISSUE_PREFIX[kindOf(m.tracker)] ?? (partOf(m)?.trim().toUpperCase() || undefined)
 // Maps that own this key: an exact prefix wins. A map without a prefix owns any key only when none has that prefix.
 export const mapsForKey = (ms: readonly RepoMap[], key: string) => {
   const exact = ms.filter((m) => prefixOfMap(m) === prefixOf(key))
@@ -225,6 +225,12 @@ export const ticketIn = (
     repo,
   )
 }
+// Every listed ticket by its ticketId, the first listing's.
+export const ticketsById = (lists: Iterable<Pick<TicketList, 'tickets'>>) => {
+  const by = new Map<string, Ticket>()
+  for (const l of lists) for (const x of l.tickets) if (!by.has(ticketId(x))) by.set(ticketId(x), x)
+  return by
+}
 export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoEntry> = {}) =>
   new Set([
     ...[...tickets].map((x) => prefixOf(x.key)),
@@ -232,10 +238,12 @@ export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Re
   ])
 
 export const sessionTicket = (s: Pick<Session, 'workspace' | 'factoryKey'>) => s.factoryKey ?? s.workspace.ticket?.key
-
+// The workspace's link, where it is the chat's: a line chat's ticket is its item's.
+export const sessionLink = (s: Parameters<typeof sessionTicket>[0]) =>
+  (!s.factoryKey && s.workspace.ticket) || undefined
 export function sessionTracker(s: Parameters<typeof sessionTicket>[0], key = sessionTicket(s)) {
-  const link = s.workspace.ticket
-  return !s.factoryKey && link && link.key === key?.toUpperCase() ? link.tracker : undefined
+  const link = sessionLink(s)
+  return link && link.key === key?.toUpperCase() ? link.tracker : undefined
 }
 
 // The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.

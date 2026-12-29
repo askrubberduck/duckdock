@@ -79,13 +79,14 @@ export function Work({
   const phone = usePhone()
   const [col, setCol] = useState<Column>('needs')
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => (setTrackers(v), v.repos)), [])
+  const [, , reload] = useLoad(() => client.tickets.config().then(setTrackers), []) // another client's change too
+  const { repos } = peekLists()
   // a host that fails usage.byBranch adds none: its items show no $
   const [usage] = useLoad(
     () => Promise.all(up.map((h) => client.call(h, 'usage.byBranch', {}).catch(() => []))).then((x) => x.flat()),
     [up.join()],
   )
-  const cards = workCards(state.hosts, peekLists().prs, peekLists().tickets, repos ?? undefined, usage ?? [])
+  const cards = workCards(state.hosts, peekLists().prs, peekLists().tickets, repos, usage ?? [])
   const shown = cards.filter(
     (c) =>
       !closed(c)
@@ -96,10 +97,10 @@ export function Work({
   const rk = (g: Group) => originOf(g) ?? ''
   // the projects cards belong to, and mapped ones without any (their scope may be what hides their tickets)
   const projects = groups(state.hosts).filter(
-    (g) => !!repos?.[rk(g)] || cards.some((c) => c.projects.some((x) => x.key === g.key)),
+    (g) => !!repos[rk(g)] || cards.some((c) => c.projects.some((x) => x.key === g.key)),
   ) // groups() makes new objects per call
   const sel = projects.find((g) => g.key === proj),
-    ms = mapsOf(sel ? repos?.[rk(sel)] : undefined)
+    ms = mapsOf(sel ? repos[rk(sel)] : undefined)
   const scope = (g: Group, maps: RepoMap[], s: '' | 'free' | 'all') =>
     void client.tickets
       .configure({
@@ -115,7 +116,7 @@ export function Work({
 
   const starts = (c: Card) =>
     startItems(
-      { card: c, all: groups(state.hosts), trackersOf: (g) => mapsOf(repos?.[rk(g)]).map((m) => m.tracker) },
+      { card: c, all: groups(state.hosts), trackersOf: (g) => mapsOf(repos[rk(g)]).map((m) => m.tracker) },
       { start },
     )
   const startBtn = (c: Card, label: string, cls = 'btn sm') => {

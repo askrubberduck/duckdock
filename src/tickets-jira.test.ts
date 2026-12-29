@@ -348,11 +348,11 @@ describe('a Jira ticket from the list to its links', () => {
       body: { body: adfOf('line one\nline two\n\nnext') },
     })
     expect(await runOp(t, 'comment', { key: 'API-7', text: 'v2', comment: `${S} 10021` })).toEqual({ id: `${S} 10021` })
-    expect(await t.comment('API-7', 'v3', undefined, false, `${S} 404`)).toEqual({ id: `${S} 10022` })
-    expect(await t.comment('API-7', 'moved', undefined, false, 'https://old.atlassian.net 10000')).toEqual({
+    expect(await t.comment('API-7', 'v3', undefined, undefined, false, `${S} 404`)).toEqual({ id: `${S} 10022` })
+    expect(await t.comment('API-7', 'moved', undefined, undefined, false, 'https://old.atlassian.net 10000')).toEqual({
       id: `${S} 10023`,
     }) // never PUT onto this site's 10000
-    await expect(t.comment('API-7', 'v4', undefined, false, `${S} 500`)).rejects.toThrow('jira: 500')
+    await expect(t.comment('API-7', 'v4', undefined, undefined, false, `${S} 500`)).rejects.toThrow('jira: 500')
     expect(calls.map((c) => `${c.method} ${path(c).replace('/issue/API-7', '')}`)).toEqual([
       'POST /comment',
       'PUT /comment/10021',
@@ -605,7 +605,7 @@ describe('both trackers', () => {
       },
     )
     const reads = Array.from({ length: 5 }, (_, i) => full.view(`API-${i}`, undefined, true, 'jira').catch(() => {}))
-    const say = () => full.comment('API-1', 'hi', undefined, undefined, undefined, 'jira')
+    const say = () => full.comment('API-1', 'hi', undefined, 'jira')
     const { writeMs } = trackerPace
     trackerPace.writeMs = 5
     await expect(say()).rejects.toThrow('jira: too many requests wait')

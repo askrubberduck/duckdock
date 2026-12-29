@@ -10,6 +10,7 @@ import {
   ticketId,
   ticketIn,
   ticketPrefixes,
+  ticketsById,
   type RepoEntry,
   type Ticket,
   type TicketAt,
@@ -92,8 +93,7 @@ export function workCards(
     )
   }
   const fix = (c: Card, g: Group) => ((c.rule = 'fixed'), c.projects.includes(g) || c.projects.push(g))
-  const all = new Map<string, Ticket>()
-  for (const l of Object.values(tickets)) for (const x of l.tickets) if (!all.has(ticketId(x))) all.set(ticketId(x), x)
+  const all = ticketsById(Object.values(tickets))
   // A key counts with a prefix the trackers use (ticketPrefixes), so a branch of a done ticket still links.
   const prefixes = ticketPrefixes(all.values(), repos)
   const listedIn = (g: Group) => g.on.flatMap(({ p }) => (p.approvedOrigin && tickets[p.approvedOrigin]?.tickets) || [])
