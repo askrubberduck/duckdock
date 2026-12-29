@@ -98,10 +98,12 @@ export function openTerm(o: TerminalOpts & { wire?: Wire }): Terminal {
   const w = o.wire ?? sshWire(o.host, o.argv, { ...process.env, ...o.env, TERM: 'xterm-256color', TMUX: undefined })
   let want = { cols: o.cols, rows: o.rows },
     is = { ...want, by: o.by },
-    ended = false
+    ended = false,
+    idle: Timer | undefined // since the last bytes were read
   const exit = (code: number, why?: string) => {
     if (ended) return
     ended = true
+    clearTimeout(idle)
     w.kill()
     o.exit(code, why)
   }
@@ -124,8 +126,10 @@ export function openTerm(o: TerminalOpts & { wire?: Wire }): Terminal {
   const claim = () => ((is = { ...want, by: o.by }), c.resize(want.cols, want.rows, o.by))
   void (async () => {
     for await (const b of w.read) {
+      clearTimeout(idle)
       c.feed(b)
       while (!ended && !o.room()) await Bun.sleep(20)
+      if (!ended) idle = setTimeout(c.nudge, 1000)
     }
     // ssh's shared connection may hold stderr open after it
     const why = (await Promise.race([w.err, Bun.sleep(500).then(() => '')])).trim()
