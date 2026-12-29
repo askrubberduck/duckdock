@@ -14,11 +14,10 @@ type Env = {
   ACCOUNT_ID: string
   TURN_KEY_ID: string
   TURN_KEY_TOKEN: string // secret
-  ANALYTICS_TOKEN?: string // secret: Account Analytics, read
-  OFF?: string // secret, set to anything: no keys, and those given are taken back
+  ANALYTICS_TOKEN: string // secret: Account Analytics, read
   DAY_GB: string
   MONTH_GB: string
-  COUNT_S: string // the traffic is read again after this
+  COUNT_S?: string // a test's: the traffic is read again after this
   API?: string // a test's Cloudflare
 }
 const meter = (env: Env) => env.METER.get(env.METER.idFromName('meter'))
@@ -106,17 +105,16 @@ export class Meter extends DurableObject<Env> {
     this.#sql.exec('CREATE TABLE IF NOT EXISTS limited (room TEXT PRIMARY KEY, of TEXT NOT NULL)')
   }
   get #limits() {
-    return { off: !!this.env.OFF, dayGb: Number(this.env.DAY_GB), monthGb: Number(this.env.MONTH_GB) }
+    return { dayGb: Number(this.env.DAY_GB), monthGb: Number(this.env.MONTH_GB) }
   }
   get #every() {
-    return Number(this.env.COUNT_S) * 1000
+    return Number(this.env.COUNT_S ?? 300) * 1000
   }
   #count = () => this.ctx.storage.kv.get<Count>('count')
 
   // The count read anew once it is old; a failed read leaves the last one, which limitOf trusts for a while.
   async #fresh() {
-    const { off, dayGb, monthGb } = this.#limits
-    if (off || (!dayGb && !monthGb) || Date.now() - (this.#count()?.at ?? 0) < this.#every) return
+    if (Date.now() - (this.#count()?.at ?? 0) < this.#every) return
     this.#reading ??= this.#read()
       .catch((e: Error) => console.error(`traffic: ${e.message}`))
       .finally(() => (this.#reading = undefined))

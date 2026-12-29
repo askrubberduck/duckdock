@@ -222,12 +222,10 @@ test('a limit takes the keys back and gives no more, till the traffic is under i
   at.close()
 })
 
-test('turned off, or with the traffic not known, it gives no keys', async () => {
-  for (const vars of [{ OFF: '1' }, { ANALYTICS_TOKEN: 'wrong' }]) {
-    rmSync(state, { recursive: true, force: true })
-    await serve(vars)
-    const at = await enter(await machine())
-    expect(at.in).toEqual({ op: 'in', limit: { of: 'off' } })
-    at.close()
-  }
+test('with the traffic not known, it gives no keys', async () => {
+  rmSync(state, { recursive: true, force: true })
+  await serve({ ANALYTICS_TOKEN: 'wrong' })
+  const at = await enter(await machine())
+  expect(at.in).toEqual({ op: 'in', limit: { of: 'off' } })
+  at.close()
 })

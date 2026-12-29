@@ -1,4 +1,4 @@
-# The meeting service (relay/): tests it when it changes, and publishes it to https://relay.duckdock.dev by hand. The
+# The meeting service (relay/): tests it when it changes, and publishes it with its secrets by hand. The
 # job with the Cloudflare token runs no code of the repo or of its packages: it only uploads what the test job made.
 name: relay
 
@@ -56,4 +56,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes --before="$(date -u -d '7 days ago' +%F)" wrangler@4.173.1 deploy index.js --no-bundle --domain relay.duckdock.dev
+          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+          TURN_KEY_TOKEN: ${{ secrets.TURN_KEY_TOKEN }}
+          ANALYTICS_TOKEN: ${{ secrets.ANALYTICS_TOKEN }}
+        run: |
+          printf '%s\n' "ACCOUNT_ID=${CLOUDFLARE_ACCOUNT_ID:?}" "TURN_KEY_ID=${TURN_KEY_ID:?}" \
+            "TURN_KEY_TOKEN=${TURN_KEY_TOKEN:?}" "ANALYTICS_TOKEN=${ANALYTICS_TOKEN:?}" > .env
+          npx --yes --before="$(date -u -d '7 days ago' +%F)" wrangler@4.173.1 deploy index.js --no-bundle \
+            --domain relay.duckdock.dev --secrets-file .env
