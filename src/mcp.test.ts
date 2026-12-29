@@ -147,6 +147,12 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     expect(await labs.close()).toBe(0)
   }
 
+  // A bot's conversation changes the bot; a task of it does not.
+  for (const v of ['talk', 'task']) {
+    const bot = shim(me.mcp, { DUCKDOCK_MCP_BOT: v, DUCKDOCK_MCP_MEMORY: 'write' })
+    const names = (await bot.tools()).map((t) => t.name)
+    expect([names.includes('bot_task'), names.includes('bot_change')]).toEqual([true, v === 'talk'])
+  }
   const w = shim()
   const tools = await w.tools()
   expect(await ticketTools(w)).toEqual([

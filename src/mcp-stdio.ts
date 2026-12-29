@@ -134,7 +134,14 @@ export async function main() {
         out({ id: null, error: { code: -32700, message: 'parse error' } })
         continue
       }
-      const h = handle(m).finally(() => inflight.delete(h))
+      const h = handle(m)
+        // unanswered, the agent works on without any of these tools
+        .catch((e: Error) => {
+          const { data } = mcpRequest.safeParse(m)
+          console.error(`duckdock mcp: ${data?.method}: ${e.message}`)
+          if (data) out({ id: data.id, error: { code: -32603, message: e.message } })
+        })
+        .finally(() => inflight.delete(h))
       inflight.add(h)
     }
   })

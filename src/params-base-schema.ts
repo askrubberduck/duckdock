@@ -30,9 +30,8 @@ import {
   bool,
   env,
   groupId,
-  isNum,
   isStr,
-  oneOf,
+  quoted,
   rule,
   tracker,
   sharedEnvSchema,
@@ -80,7 +79,11 @@ export const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSaf
 export const noOther = z.undefined({ error: 'absent: n, of a workspace or the host, or a session' }).optional() // term.attach
 export const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 export const num = typed(z.number, 'a number')
-export const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
+export const overZero = typed(
+  (e) => z.number(e),
+  'a number over 0',
+  (v) => v > 0,
+)
 export const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(', ')}` })
 // agent.usage says it as it always did; so do agent.models and agent.commands (listedChatAgent).
 export const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${String(i.input)}` })
@@ -88,7 +91,7 @@ export const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${Str
 // has it (agentOn); a listing of one it lacks answers with an error.
 export const chatAgent = z.custom<AgentId>(isAgentId, { error: `one of ${AGENTS.join(', ')}` })
 export const listedChatAgent = z.custom<AgentId>(isAgentId, { error: (i) => `: unknown agent ${String(i.input)}` })
-export const permission = oneOf(PERMISSIONS)
+export const permission = z.enum(PERMISSIONS, { error: quoted(PERMISSIONS) }) // an enum: an agent's tool shows it
 export const ticketKey = typed(
   (e) => z.string(e),
   'a ticket key, like ENG-123',
