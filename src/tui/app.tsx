@@ -60,6 +60,7 @@ import { useSelfUpdate } from './hooks/use-self-update.ts'
 import { useSlash } from './hooks/use-slash.ts'
 import { useSyntax } from './hooks/use-syntax.ts'
 import { useTermPane } from './hooks/use-term-pane.ts'
+import { useTerminals } from './hooks/use-terminals.ts'
 import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
@@ -156,6 +157,15 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { leaveTick: () => title.leave() },
   })
   const pane = useTermPane({ call, client, cur: nav.cur, cols, lines })
+  const terms = useTerminals({
+    client,
+    cur: nav.cur,
+    pop: nav.pop,
+    setPop: nav.setPop,
+    pane,
+    shared,
+    host: nav.at?.h.name,
+  })
   const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
@@ -165,6 +175,7 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     away: away.away,
     covered,
+    term: pane.shown,
     at: nav.at,
     cur: nav.cur,
     pop: nav.pop,
@@ -580,6 +591,7 @@ export function App({ deps }: { deps: AppDeps }) {
     facSettings,
     factory,
     form,
+    terms,
     host,
     hostKeep,
     kits,

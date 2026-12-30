@@ -19,18 +19,23 @@ declare module '@opentui/react' {
 export function termView(at: PaneAt, m: TermPane) {
   const { by, room, size } = m
   const names = (m.list ?? []).map((x) => ({ n: x.n, label: termLabel(m.list!, x) }))
+  const n = at.space ? at.space.at : at.n // its place among all
   const all = at.native
     ? [{ n: undefined, label: t('tab.native', { id: at.native.id }) }]
-    : names.some((x) => x.n === at.n)
-      ? names
-      : [...names, { n: at.n, label: t('tab.shell', { id: at.n }) }]
+    : at.space
+      ? at.space.names.map((label, i) => ({ n: i, label }))
+      : names.some((x) => x.n === at.n)
+        ? names
+        : [...names, { n: at.n, label: t('tab.shell', { id: at.n }) }]
   // the first ones go until the one shown fits
-  const shown = all.findIndex((x) => x.n === at.n)
+  const shown = all.findIndex((x) => x.n === n)
   let from = 0
   const line = () => all.slice(from, shown + 1).map((x) => x.label)
   while (from < shown && width(`… │ ${line().join(' │ ')} ${at.host}`) > room.cols) from++
   const tabs = all.slice(from)
-  const hint = t(!at.native ? 'tui.termHint' : m.over ? 'tui.nativeOver' : 'tui.nativeHint')
+  const hint = t(
+    at.space ? 'tui.spaceHint' : !at.native ? 'tui.termHint' : m.over ? 'tui.nativeOver' : 'tui.nativeHint',
+  )
   const rule = <text fg={C.faint}>{'─'.repeat(room.cols)}</text>
   return (
     <box
@@ -52,7 +57,7 @@ export function termView(at: PaneAt, m: TermPane) {
           {tabs.map((x, i) => (
             <span
               key={x.n ?? 'native'}
-              fg={x.n === at.n ? C.accent : C.dim}
+              fg={x.n === n ? C.accent : C.dim}
             >
               {i ? ' │ ' : from ? '… │ ' : ''}
               {x.label}

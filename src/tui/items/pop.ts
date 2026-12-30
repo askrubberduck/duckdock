@@ -126,6 +126,8 @@ export type Pop = { up?: Pop } & (
         | 'devices'
         | 'devicesPick' // /devices' places, or one device's acts
         | 'archive'
+        | 'terms' // /terminals: the spaces of the hosts' terminals
+        | 'termsPick' // where one of them moves
         | 'automations'
         | 'helpers'
         | 'groups'

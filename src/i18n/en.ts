@@ -5607,6 +5607,10 @@ export const en = {
   'tui.kits.exported': '{name} in {to}',
   'tui.kits.loading': 'reading the library…',
   'tui.kits.resolveKeys': "t the kit's file  k the host's  esc back",
+  'tui.terms.keys': 'enter open  n new  a one more in the space  r name  s space name  m move  x end  esc back',
+  'tui.terms.move': 'Move “{name}”',
+  'tui.spaceHint': 'ctrl+] to the list · enter there: the next terminal',
+  'tui.d.terminals': "The hosts' terminals by space",
   'tui.archive.title': 'Archive · {where}',
   'tui.archive.off': 'Archive off · enter turns it on',
   'tui.archive.keys':
