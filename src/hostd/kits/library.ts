@@ -417,6 +417,7 @@ export function createKitLibrary(o: {
     },
     // A wiped vault reads as empty: kit-sync, half way through a pass, would take every entry off its hosts.
     notWiped: () => rules.notWiped(readMarks()),
+    id: () => readMarks().id,
     state: () => rules.stateOf(readMarks(), contents()),
     // from null: the copy given up, the library started again empty (kit-sync then takes its kits off the hosts);
     // its groups stay, with no folders.

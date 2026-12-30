@@ -147,14 +147,24 @@ export async function openSite(call: Call, host: string, project: ProjectId, sit
   const next = [...sites.filter((x) => x !== site), ...(open ? [site] : [])]
   await call(host, 'settings.setLocal', { project, patch: { sandbox: { sites: next } } })
 }
-// Whether to is this client's host: by its machine once that is known, else by the name it was picked under.
-export const isBoxAt = (to: string | PeerHost, host: string, now: BoxesNow) =>
-  typeof to === 'string' ? to === host : now[host] ? now[host].machine === to.machine : (to.host ?? 'local') === host
+// This client's host that to is: by its machine, or, if no host has that one, by the name it was picked under among
+// those that have not told theirs (never connected yet, or before 0.18.0).
+export function boxHost<H extends Pick<HostState, 'name' | 'machine'>>(
+  to: string | PeerHost,
+  hosts: H[],
+  now: BoxesNow,
+) {
+  if (typeof to === 'string') return hosts.find((h) => h.name === to)
+  const machine = (h: H) => now[h.name]?.machine ?? h.machine
+  return (
+    hosts.find((h) => machine(h) === to.machine) ?? hosts.find((h) => !machine(h) && h.name === (to.host ?? 'local'))
+  )
+}
 // Whether the chat takes a choice: the lab is on or a choice is there.
 export const boxesOn = (s: Pick<Session, 'box'>) => labOn('boxes') || !!s.box
 // Whether the host picked is one of this client's and is down.
 export const boxDown = ({ to }: BoxPick, hosts: HostState[], now: BoxesNow) =>
-  !!to && hosts.some((h) => isBoxAt(to, h.name, now) && !h.connected)
+  !!to && boxHost(to, hosts, now)?.connected === false
 
 const GB = 2 ** 30
 const spec = (host: string) => {
@@ -181,7 +191,7 @@ export function boxOptions({
   fixed?: boolean
   net?: BoxNet // what the project opens to its sandboxes; none: not known yet
 }): { pool?: BoxOption; hosts: (BoxOption & { host: string })[]; sandbox: BoxOption } {
-  const at = to ? others.find((h) => isBoxAt(to, h.name, now)) : undefined
+  const at = to ? boxHost(to, others, now) : undefined
   const target = to ? at?.name : source,
     there = target === undefined ? undefined : now[target],
     engine = there?.engine.state
@@ -260,7 +270,8 @@ export function boxOptions({
 export function boxFoot({ to, sandbox, pool }: BoxPick, source: string, now: BoxesNow) {
   if (pool) return t(sandbox ? 'box.m.footPoolSandbox' : 'box.m.footPool', { source })
   if (!to) return t('box.m.foot')
-  const days = Object.entries(now).find(([h]) => isBoxAt(to, h, now))?.[1]?.limits.keepDays
+  const there = typeof to === 'string' ? now[to] : Object.values(now).find((l) => l?.machine === to.machine)
+  const days = there?.limits.keepDays
   return t(sandbox ? 'box.m.footThereSandbox' : 'box.m.footThere', {
     source,
     host: hostName(to),

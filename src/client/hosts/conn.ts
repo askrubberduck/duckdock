@@ -640,6 +640,7 @@ export function createClient(
         set({
           version: info!.version,
           home: info!.home,
+          machine: info!.machine,
           root: info!.root,
           ...(!treesNoted && { trees: info!.trees }),
           hub: info!.hub?.map((m) => m.name),

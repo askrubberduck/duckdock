@@ -5,7 +5,7 @@ import { asMachineId } from '../../protocol/ids.ts'
 import { createMockClient } from '../mock.ts'
 import type { Call } from '../move.ts'
 import type { Client } from '../types.ts'
-import { openSite, withBox, withBoxOn } from './box.ts'
+import { boxHost, openSite, withBox, withBoxOn } from './box.ts'
 import { poolSync } from './pool-sync.ts'
 
 // Two hosts of this client, local and devbox; check: what the chat's host hears from the other one.
@@ -41,6 +41,9 @@ test('the host that has a way to the other one gets its alias', async () => {
     'box.grant',
     { from: { machine: asMachineId('devbox-id'), name: 'devbox', host: 'devbox' } },
   ])
+  // before box.list: this machine, picked from a client that calls it web, as this one calls a host not reached yet
+  const known = [{ name: 'web' }, { name: 'local', machine: asMachineId('local-id') }]
+  expect(boxHost({ ...home.host!, host: 'web' }, known, {})?.name).toBe('local')
 })
 
 // The break: a choice that failed leaves the other host open, or shuts it for the chats that use it already.
