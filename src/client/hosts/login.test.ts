@@ -325,6 +325,15 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
   }
   {
     resetLoginsForTests()
+    // the host log stays at 200 lines through a login that calls the browser 300 times
+    const { host } = await relayed(
+      'i=0; while [ $i -lt 300 ]; do "$BROWSER" https://auth.example/oauth/x; i=$((i+1)); done',
+    )
+    expect(host.length).toBeLessThanOrEqual(200)
+    expect(host.at(-1)).toMatch(/ exit rc=0$/)
+  }
+  {
+    resetLoginsForTests()
     // gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)
     // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
     const { log, host } = await relayed(

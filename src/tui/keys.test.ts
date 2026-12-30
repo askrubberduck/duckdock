@@ -15,6 +15,7 @@ import {
   SLASH,
   type Mode,
   dispatch,
+  ESC_AGAIN,
   keyId,
   KEYS,
   LISTS,
@@ -114,18 +115,19 @@ function typed(text: string, focus: Ctx | 'composer', m: Mode = { escAt: 0, quit
     return r
   })
 }
-const key = (focus: Ctx | 'composer', id: string, o: Partial<{ text: boolean; working: boolean }> = {}) =>
-  route(
-    { escAt: 0, quitAt: 0 },
-    {
-      focus,
-      id,
-      ch: '',
-      text: o.text ?? false,
-      working: o.working ?? false,
-      now: 1,
-    },
-  )
+const key = (
+  focus: Ctx | 'composer',
+  id: string,
+  o: Partial<{ text: boolean; working: boolean; now: number; m: Mode }> = {},
+) =>
+  route(o.m ?? { escAt: 0, quitAt: 0 }, {
+    focus,
+    id,
+    ch: '',
+    text: o.text ?? false,
+    working: o.working ?? false,
+    now: o.now ?? 1,
+  })
 
 test('router: the composer always types, at any speed: words, digits, [ ] ? and the old chat letters', () => {
   for (const w of ['and', 'can', 'deploy', 'yes', 'quit', 'mudcovtIlRH', '[]1209?!/@'])
@@ -154,11 +156,14 @@ test("router: the composer's verbs: tab, ^k, page up/down, alt+1-9, and ← → 
     expect([id, key('composer', id, { text: true })]).toEqual([id, 'input'])
 })
 
-test('router: esc interrupts a running turn from anywhere; else a list goes back', () => {
+test('router: esc interrupts a running turn from anywhere; else a list goes back; a late second esc keeps the draft', () => {
   for (const f of ['composer', 'ws', 'changes', 'main'] as const)
     expect([f, key(f, 'escape', { working: true, text: true })]).toEqual([f, 'interrupt'])
   expect([key('ws', 'escape', { text: true }), key('main', 'escape')]).toEqual(['verb', 'verb']) // back
   expect(key('composer', 'escape')).toBe('verb') // nothing typed: the notice goes
+  const m: Mode = { escAt: 0, quitAt: 0 },
+    esc = (now: number) => key('composer', 'escape', { m, text: true, now })
+  expect([esc(5000), esc(5000 + ESC_AGAIN)]).toEqual(['clearArm', 'clearArm'])
 })
 
 test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {
