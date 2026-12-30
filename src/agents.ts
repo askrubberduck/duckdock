@@ -4,10 +4,10 @@
 import type { MsgKey } from './i18n/index.ts'
 import type { AgentId, AgentKind, BoxChoice, HostSettings, Session } from './protocol.ts'
 import { agentSettingsOf } from './protocol/host.ts'
-import { HostError } from './protocol/rpc.ts'
+import { HostError } from './protocol/rpc/rpc.ts'
 import { midTurn } from './protocol/turn.ts'
 
-// askrubberduck's own marketplace (src/marketplaces.ts orders it first).
+// askrubberduck's own marketplace (src/kits/marketplaces.ts orders it first).
 export const DUCK_MARKET = 'askrubberduck'
 
 export interface AgentTraits {
@@ -62,7 +62,7 @@ export interface AgentTraits {
   // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
   // it (${secret:…}); null: no such key (providers': a key per provider).
   key: { env: string; secret: string } | null
-  // Where a kit's parts go (hostd/kits.ts): its home (homeEnv's dir from the host env, else homeDir under $HOME, or
+  // Where a kit's parts go (hostd/kits/kits.ts): its home (homeEnv's dir from the host env, else homeDir under $HOME, or
   // config under the XDG config home); dir: a dir of its own under $HOME instead. Each part's folder in it; null: a kit
   // puts no file there (its instructions still reach the chats).
   kit: { dir?: string; config?: string; skills: string; agents?: string; commands?: string } | null
@@ -76,12 +76,12 @@ export interface AgentTraits {
   // The model names and efforts its own subagent start's input takes, as hostd routes one (spawn.native duckdock):
   // claude's Agent tool's enums (sdk-tools AgentInput); null: any id, any effort.
   subagentTakes: { models: readonly string[]; efforts: readonly string[] } | null
-  // Its plugins (kit.toml [[plugins]], hostd/kit-plugins.ts): its CLI's argv to add a marketplace (null: it has none; it
+  // Its plugins (kit.toml [[plugins]], hostd/kits/plugins.ts): its CLI's argv to add a marketplace (null: it has none; it
   // takes Claude's), to install plugin@marketplace and to uninstall it; dir: install takes the plugin's folder and uninstall
   // its name alone, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).
   plugins: { add: string[] | null; install: string[]; uninstall: string[]; dir?: true } | null
-  // The marketplaces duckdock knows for its CLI (src/marketplaces.ts); null: it adds none of its own.
+  // The marketplaces duckdock knows for its CLI (src/kits/marketplaces.ts); null: it adds none of its own.
   markets: { name: string; source: string }[] | null
   // Its kit editor reads the host's own skills of it (kit.capturable).
   capture: boolean
@@ -91,18 +91,18 @@ export interface AgentTraits {
   // (url, vendor, the shell it needs, then env assignments). update: 'script' runs the installer again, a string its own
   // update (sh -c); null: only brew's or npm's.
   install: { cask: string | null; script: string[]; update: 'script' | { sh: string } | null }
-  // Its newest version (hostd/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
+  // Its newest version (hostd/agents/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
   // none); null: not checked (opencode's v2 npm versions, 0.0.0-beta-N, don't compare).
   latest: { npm: string | null } | null
-  // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/login-loss.ts).
+  // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/agents/login-loss.ts).
   loginFields: readonly string[]
-  // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
+  // Its CLI's argv to sign in to an MCP server (client/agents/native.ts); null: it says nothing of its servers.
   mcpLogin: string[] | null
-  // A kit's setup items for it (client/setup-kit.ts): codegraph's --target is its name, rtk init -g takes these flags
+  // A kit's setup items for it (kits/setup-kit.ts): codegraph's --target is its name, rtk init -g takes these flags
   // (codex's refuses --auto-patch);
   // null: neither knows it.
   setup: { rtk: string } | null
-  // The Advanced section's typed env (app/agents.tsx): its proxy base URL variable (null: it reads no single one)
+  // The Advanced section's typed env (app/agents/agents.tsx): its proxy base URL variable (null: it reads no single one)
   // and write-only keys.
   adv: { base: string | null; keys: string[] }
   // Its credits are a balance (AgentUsage.credits), not used of a limit.
@@ -244,7 +244,7 @@ export const AGENT_TRAITS = {
     channel: false,
     suggest: 'paid',
   },
-  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (hostd/proc.ts vendorData).
+  // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (node/proc.ts vendorData).
   opencode: {
     exe: 'opencode',
     homeEnv: 'OPENCODE_CONFIG_DIR',
@@ -559,3 +559,12 @@ export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>
 // steer) does not hold it: hostd sends it at that steer's commit. hostd's queue, the mock and the composer's hint.
 export const steersNow = (steer: boolean, s: Pick<Session, 'agent' | 'status'>, waiting: number) =>
   steer && waiting === 0 && midTurn(s.status) && canSteerQueued(s)
+
+// Effort levels from the lowest up: every model menu lists a model's levels in this order. A level not named here goes
+// last, in the agent's own order.
+const EFFORT_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+const rank = (e: string) => {
+  const i = EFFORT_RANK.indexOf(e)
+  return i < 0 ? EFFORT_RANK.length : i
+}
+export const byEffort = (efforts: string[]) => efforts.toSorted((a, b) => rank(a) - rank(b))

@@ -71,8 +71,8 @@ const fieldsOf = (schema: unknown) =>
 
 // message: the elicitation's own words, before the first question's. No properties: one question to accept with.
 export function schemaQuestions(schema: unknown, message: string): Question[] {
-  const qs = fieldsOf(schema).map(fieldQuestion)
-  if (!qs.length) return [{ text: message, options: [{ label: 'Accept' }] }]
+  const qs = fieldsOf(schema).map((f): Question => ({ ...fieldQuestion(f), form: true }))
+  if (!qs.length) return [{ text: message, options: [{ label: 'Accept' }], form: true }]
   qs[0]!.text = message ? `${message}\n\n${qs[0]!.text}` : qs[0]!.text
   return qs
 }

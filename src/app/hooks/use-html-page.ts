@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-
 // An HTML file whole, with its scripts and the files of its folder: whether the tab shows it in place of the safe
 // preview, and its way to the browser.
+import { useEffect, useState } from 'react'
+
 import { wholeHtml } from '../../client/html-page.ts'
 import { notify } from '../../client/notices.ts'
 import type { Client } from '../../client/types.ts'

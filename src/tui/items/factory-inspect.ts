@@ -1,4 +1,4 @@
-import type { InspectRow, InspectSection } from '../../client/inspect.ts'
+import type { InspectRow, InspectSection } from '../../client/factory/inspect.ts'
 import { AGENT_NAME, CRITERION_LOOK } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { cut, width } from '../keys.ts'
@@ -8,7 +8,7 @@ import type { Cell } from './pop.ts'
 
 // What the TUI's panel adds to the inspector's sections: the project's goal and where it runs (project · host).
 type InspectHead = { goal?: string; where?: string }
-// The inspector (client/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
+// The inspector (client/factory/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
 // one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only);
 // with head, the goal and project · host.
 const LW = 11

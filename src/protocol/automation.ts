@@ -7,27 +7,26 @@ import type {
   AutomationPlace,
   AutomationSource,
   ForgeSource,
-} from '../params-automation-schema.ts'
-import type { SessionId, WorkspaceId } from '../params-schema.ts'
-import type { GroupId, MachineId } from '../settings-schema.ts'
-import { HostError } from './rpc.ts'
+} from '../schema/params/automation.ts'
+import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { GroupId, MachineId } from '../schema/settings.ts'
+import { HostError } from './rpc/rpc.ts'
 
 export type {
   Automation,
-  AutomationAction,
   AutomationExec,
   AutomationId,
   AutomationPlace,
   AutomationSource,
   ForgeSource,
   Schedule,
-} from '../params-automation-schema.ts'
+} from '../schema/params/automation.ts'
 
-// What happens on a host that starts an automation (hostd/automation-watch.ts). Chats are the human's own.
+// What happens on a host that starts an automation (hostd/automation/watch.ts). Chats are the human's own.
 export const DUCK_EVENTS = ['chat-ended', 'chat-failed', 'script-failed', 'factory-waits', 'factory-done'] as const
 export type DuckEvent = (typeof DUCK_EVENTS)[number]
 
-// What happens in a repository on GitHub or GitLab (hostd/automation-forge.ts). label-added: on a PR or an issue.
+// What happens in a repository on GitHub or GitLab (hostd/automation/forge.ts). label-added: on a PR or an issue.
 export const FORGE_EVENTS = [
   'pr-new',
   'pr-pushed',
@@ -47,7 +46,7 @@ export const isPrEvent = (e: ForgeEvent) => e.startsWith('pr-')
 // The lists of the forge that an event is in.
 export const kindsOf = (e: ForgeEvent): ItemKind[] =>
   isPrEvent(e) ? ['pr'] : e === 'issue-new' ? ['issue'] : e === 'release-new' ? ['release'] : ['pr', 'issue']
-// A PR, an issue or a published release, as its forge's port reads it (forges.ts recent). at: when it was made, a
+// A PR, an issue or a published release, as its forge's port reads it (forges/forges.ts recent). at: when it was made, a
 // release published.
 export type ForgeItem = {
   kind: ItemKind
@@ -153,7 +152,7 @@ export type AutomationHere = {
 export const RUN_FAILS = 3
 // The human started it themselves: no count of failures and no queue's end holds it.
 export const byHuman = (s: AutomationEvent['source']) => s === 'manual' || s === 'bot'
-// before 0.16.0: a messenger's bot was an automation (hostd/bot-move.ts).
+// before 0.16.0: a messenger's bot was an automation.
 export const botOf = ({ sources: [s] }: Pick<Automation, 'sources'>) => (s?.kind === 'bot' ? s : undefined)
 // The bot (helper.ts) whose work it is.
 export const actsAs = ({ action }: Pick<Automation, 'action'>) => (action.kind === 'chat' ? action.helper : undefined)

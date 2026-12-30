@@ -3,15 +3,15 @@ import { resolve } from 'node:path'
 
 import { useEffect, useState } from 'react'
 
-import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
-import { kitSource } from '../../client/kit-look.ts'
-import { useGroups, useHostGroups } from '../../client/kit-reads.ts'
-import { takeFile } from '../../client/kit-sync.ts'
+import { kitSource } from '../../client/kits/look.ts'
+import { useGroups, useHostGroups } from '../../client/kits/reads.ts'
+import { takeFile } from '../../client/kits/sync.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { readGroups, readHost, readKits } from '../../client/scope.ts'
+import { envWrite, type HostEnv, hostEnv } from '../../client/settings/env-list.ts'
+import { vaultLoad } from '../../client/settings/vault.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
-import { vaultLoad } from '../../client/vault.ts'
 import type { GroupId, Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.

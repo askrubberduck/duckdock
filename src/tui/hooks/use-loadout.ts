@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 
-import { type Slot, modelLabel, pickModel } from '../../client/models.ts'
+import { type Slot, modelLabel, modelsOf } from '../../client/agents/models.ts'
 import { run } from '../../client/notices.ts'
+import { pickModel } from '../../client/pick.ts'
 import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'
-import { modelsOf, setPrefs, useDomainValue } from '../../client/scope.ts'
+import { setPrefs, useDomainValue } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentId, type ProjectId } from '../../protocol.ts'

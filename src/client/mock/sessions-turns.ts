@@ -1,9 +1,9 @@
-// The scripted turns of the mock's chats, and the answers they get to a command's ask (hostd's sessions-turns.ts).
+// The scripted turns of the mock's chats, and the answers they get to a command's ask (hostd's sessions/turns.ts).
 
 import { isAgent } from '../../agents.ts'
+import { decide, ruleText } from '../../lib/rules.ts'
 import { permissionsOf, CODEX_PLAN, REVIEW_STOP, reviewVerdict, stopOf } from '../../protocol.ts'
 import type { AskReview, FileRef, ImageRef, Risk, Session } from '../../protocol.ts'
-import { decide, ruleText } from '../../rules.ts'
 import type { Deps } from './index.ts'
 import { MODELS, PATCH_TURN, stat, todoList, type Step } from './seed.ts'
 import type { Core } from './sessions-core.ts'
@@ -215,7 +215,7 @@ export function createTurns(cx: Deps, c: Core) {
     ]
   }
 
-  // "run <command>": the agent asks to run it (Bash), answered as hostd answers (sessions-turns.ts handle): bypass asks
+  // "run <command>": the agent asks to run it (Bash), answered as hostd answers (hostd/sessions/turns.ts handle): bypass asks
   // nothing, the project's rules first, then an auto chat's reviewer, else the human. The mock's reviewer rates by the
   // command's words (rm critical, push high, else low), asked when the human's earlier messages name its first word.
   // Denied, the agent tries again, till the reviewer stops (REVIEW_STOP) and the ask goes to the human.

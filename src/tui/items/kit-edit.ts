@@ -10,7 +10,6 @@ import {
   kitPicks,
   NO_PICKS,
   PART_GROUP,
-  PART_NAME,
   pathFor,
   type Picks,
   PICK_GROUPS,
@@ -21,11 +20,12 @@ import {
   resetCmd,
   setCmd,
   textPath,
-} from '../../client/kit-edit.ts'
+} from '../../client/kits/edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { type SetupId, setupPlan } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
-import { marketOfSource } from '../../marketplaces.ts'
+import { marketOfSource } from '../../kits/marketplaces.ts'
+import { type SetupId, setupPlan } from '../../kits/setup-kit.ts'
+import { KIT_PART } from '../../protocol.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { kitPlugItems, kitToolsItems } from './kit-sec.ts'
@@ -372,7 +372,7 @@ export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts,
     prompt(t('tui.kits.writePrompt'), '', (line) => {
       const [kind, name = ''] = line.trim().split('/')
       const k = WRITE_KINDS.find((x) => x === kind)
-      if (!k || (k !== 'instructions' && !PART_NAME.test(name))) return a.note(t('tui.kits.writePrompt'))
+      if (!k || (k !== 'instructions' && !KIT_PART.test(name))) return a.note(t('tui.kits.writePrompt'))
       const path = pathFor(k, name)
       void a.run(
         a

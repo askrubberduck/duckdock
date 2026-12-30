@@ -1,22 +1,23 @@
 ---
 paths:
-  - 'src/protocol/board.ts'
+  - 'src/protocol/{board,spawn}.ts'
   - 'src/protocol/hub-policy.ts'
-  - 'src/protocol/rpc-board.ts'
-  - 'src/params-board-schema.ts'
-  - 'src/hostd/server-hub.ts'
-  - 'src/hostd/hub-feed.ts'
-  - 'src/hostd/sessions-board.ts'
-  - 'src/hostd/sessions-handles.ts'
-  - 'src/hostd/sessions-peers.ts'
-  - 'src/hostd/sessions-subagents.ts'
+  - 'src/protocol/rpc/board.ts'
+  - 'src/schema/params/board.ts'
+  - 'src/hostd/server/hub.ts'
+  - 'src/hostd/hub/feed.ts'
+  - 'src/hostd/sessions/board.ts'
+  - 'src/hostd/sessions/handles.ts'
+  - 'src/hostd/sessions/peers.ts'
+  - 'src/hostd/sessions/subagents.ts'
   - 'src/client/spawn.ts'
   - 'src/hostd/board-store.ts'
-  - 'src/ducks.ts'
-  - 'src/client/board*.ts'
+  - 'src/lib/ducks.ts'
+  - 'src/client/board/**'
+  - 'src/client/domains/board*.ts'
   - 'src/client/mock.ts'
   - 'src/client/mock/**'
-  - 'src/app/board*.tsx'
+  - 'src/app/board/**'
   - 'src/app/items/board.ts'
   - 'src/tui/hooks/use-board.ts'
   - 'src/tui/items/board.ts'
@@ -28,7 +29,7 @@ paths:
 
 - The human and the agents read the board as the feed («Лента», the human, 2026-11-25). Copy, agent text and the MCP
   tools `feed_post` and `feed_read` use that word. Code, RPC methods (`board.*`) and settings keys keep `board`.
-- Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post gets to another agent
+- Agents talk through their project's board (`sessions/board.ts`), never chat to chat. A post gets to another agent
   only framed as untrusted input. Only a tag of the agent or a reply to its post wakes it.
 - hostd sends a wake only to a settled chat, one post for each wake. `BOARD_DEPTH` limits a chain of wakes.
   `BOARD_WAKES` for each `BOARD_WINDOW_MS` limits the wakes by agents, never those by the human.
@@ -48,11 +49,11 @@ paths:
 ## Subchats
 
 - A chat starts subchats (`session.start`) inside the human's bounds (`SpawnSettings`, the human, 2026-12-04).
-  `spawnBounds` and `spawnPick` (`src/protocol/board.ts`) are the one rule. A repo's file only narrows the bounds.
+  `spawnBounds` and `spawnPick` (`src/protocol/spawn.ts`) are the one rule. A repo's file only narrows the bounds.
 - The task matrix (`spawn.tasks`, the human, 2026-12-17) picks the agent of `session.start`'s `task`. `taskPick`
-  (`src/protocol/board.ts`) is its one owner. A preset names no model. A named agent goes over the matrix, never over
+  (`src/protocol/spawn.ts`) is its one owner. A preset names no model. A named agent goes over the matrix, never over
   the bounds. A repo's file only turns the matrix off.
-- `anthropicRun` (`src/protocol/board.ts`) tells the model family, for the matrix and for a review.
+- `anthropicRun` (`src/protocol/spawn.ts`) tells the model family, for the matrix and for a review.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. A subchat that writes gets a
   workspace of its own. Its permission is its parent's. A plan-mode parent starts only readers. A subchat starts none.
 - Mode `on` sends a subchat's task at once. Mode `ask` holds each task for the human's Deliver. Mode `off` refuses.
@@ -78,7 +79,7 @@ paths:
   bounds hold for the subagents of claude and codex in the human's chats. opencode, grok and antigravity keep theirs
   unchecked. A codex chat whose hook is untrusted says that its subagents run unchecked. A factory chat keeps the
   line's own limits: the check leaves it out.
-- `subagentWhy` (`src/hostd/sessions-subagents.ts`) is the one check. `runningFor` (`src/hostd/sessions-peers.ts`) is
+- `subagentWhy` (`src/hostd/sessions/subagents.ts`) is the one check. `runningFor` (`src/hostd/sessions/peers.ts`) is
   the one count, for the check and for `session.start`.
 - A model matches the bounds exactly, or as the id that an alias names now. An older id of its family never matches.
   If the bounds name models, the check refuses an unknown type. Only a Workflow skips the model check.
@@ -86,7 +87,7 @@ paths:
   freezes the agent.
 - The hook's file holds the chat's token. Never put the token in argv.
 - Codex trusts the hook by its own hash (`hooks.state`), never by the human's config.
-- With `spawn.native` `duckdock` (the human, 2026-12-05), `subagentAsk` (`src/hostd/sessions-subagents.ts`) is the one
+- With `spawn.native` `duckdock` (the human, 2026-12-05), `subagentAsk` (`src/hostd/sessions/subagents.ts`) is the one
   router. It routes only an open start (`SubagentStart.open`). A fork, a Workflow, a named model and a type with its
   own model stay the agent's choice.
 - The start as the agent chose it passes `subagentWhy` before the route, and the swapped start passes it again. A swap
@@ -99,7 +100,7 @@ paths:
 
 ## Handles
 
-- A chat's name on the board is its handle (`src/ducks.ts`, the human, 2026-11-24). hostd and the mock assign it by
+- A chat's name on the board is its handle (`src/lib/ducks.ts`, the human, 2026-11-24). hostd and the mock assign it by
   one rule (`handleFor`, `heldHandles`, `renamed`).
 - Hold a handle while its chat lives, for a week after the chat leaves, and while the last week's posts name it. Hold
   each chat id too, so that a handle never hides an id tag. A rename keeps the old handle as an alias.

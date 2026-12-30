@@ -1,26 +1,27 @@
 import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import { useSyncExternalStore } from 'react'
 
-import { type ArchiveRunner } from '../client/archive-run.ts'
+import { type ArchiveRunner } from '../client/archive/run.ts'
 import { useArtifacts } from '../client/artifacts.ts'
-import { sentRefs } from '../client/complete.ts'
+import { sentRefs } from '../client/chat/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { notify, run } from '../client/notices.ts'
+import { useScriptPorts } from '../client/ports/scripts.ts'
 import { readDock } from '../client/prefs.ts'
-import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { useDomainValue, useHostReads, useListReads, usePorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import { subscribeTo, versionOf, state, dockHub, key, type Slice } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
-import { type panel } from '../serve/panel.ts'
-import { type Tickets } from '../tickets.ts'
-import { chatActs } from './acts-chat.ts'
-import { navActs } from './acts-nav.ts'
-import { wsActs } from './acts-ws.ts'
-import { acts } from './acts.ts'
+import { type panel } from '../serve/remote/panel.ts'
+import { type Tickets } from '../trackers/tickets.ts'
+import { acts } from './acts/acts.ts'
+import { chatActs } from './acts/chat.ts'
+import { navActs } from './acts/nav.ts'
+import { wsActs } from './acts/ws.ts'
 import { useAddProject } from './hooks/use-add-project.ts'
 import { useArchiveHub } from './hooks/use-archive-hub.ts'
 import { useArtView } from './hooks/use-art-view.ts'
@@ -201,6 +202,7 @@ export function App({ deps }: { deps: AppDeps }) {
     pending: chat.pending,
     quest: chat.quest,
     thePlan: chat.thePlan,
+    asker: chat.asker,
     at: nav.at,
     cur: nav.cur,
     focus: nav.focus,
@@ -251,7 +253,6 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const helpers = useHelpers(client, nav.pop)
   const form = useForm({
-    helpers: helpers.list.rows,
     call,
     client,
     at: nav.at,
@@ -440,6 +441,7 @@ export function App({ deps }: { deps: AppDeps }) {
     list: scripts.list,
     setScriptIdx: scripts.setScriptIdx,
     drafts: comp.drafts,
+    openLink: links.openLink,
   })
   const actsChat = chatActs({
     archiveChat: wsOps.archiveChat,
@@ -745,6 +747,8 @@ export function App({ deps }: { deps: AppDeps }) {
             qRef: prompts.qRef,
             questing: prompts.questing,
             setQ: prompts.setQ,
+            asker: chat.asker,
+            bot: chat.bot,
             pending: chat.pending,
             quest: chat.quest,
             thePlan: chat.thePlan,
@@ -793,6 +797,9 @@ export function App({ deps }: { deps: AppDeps }) {
             turns: chat.turns,
             open: chat.open,
             opened: chat.opened,
+            asker: chat.asker,
+            bot: chat.bot,
+            offers: chat.offers,
             pending: chat.pending,
             quest: chat.quest,
             started: chat.started,
@@ -883,7 +890,7 @@ export function App({ deps }: { deps: AppDeps }) {
     below && view === 'chats' ? `${t('tui.newBelow', { n: below })} · M-G` : '',
     mainW,
   )
-  const crumb = chatsHead({ at: nav.at, cur: nav.cur }) // the chats layout: no chat tabs
+  const crumb = chatsHead({ at: nav.at, bot: chat.bot, cur: nav.cur }) // the chats layout, a bot: no chat tabs
   const head = (mainOn ? '» ' : '') + (crumb?.head ?? ''),
     info = crumb ? crumb.info : shown.title
   const { popup, keysHint } = popupView({
@@ -892,7 +899,16 @@ export function App({ deps }: { deps: AppDeps }) {
     facScreen: (p) => {
       const sel = selAt(p, menuItems(p)),
         l = factoryLayout(
-          { fac: factory.fac, fv: p.fv, all: p.unfold, cols, lines, now: Date.now(), sel: menuItems(p)[sel]?.id },
+          {
+            fac: factory.fac,
+            fv: p.fv,
+            boss: p.boss,
+            all: p.unfold,
+            cols,
+            lines,
+            now: Date.now(),
+            sel: menuItems(p)[sel]?.id,
+          },
           { connectedHosts, findProject, sessionsOf },
         )
       return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }

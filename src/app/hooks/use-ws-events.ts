@@ -1,17 +1,18 @@
 // What the open workspace's feed moves: a script or a turn ending ticks its reloads, a notification for what the human
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, useRef, type SetStateAction } from 'react'
 
-import { ttlCache } from '../../cache.ts'
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
-import { scriptDone } from '../../client/scripts.ts'
+import { scriptDone } from '../../client/ports/scripts.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
-import { setTicketRepos } from '../../client/ticket-links.ts'
+import { setTrackers } from '../../client/tickets/links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
+import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import type { Project, Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { useScripts } from '../dock.tsx'
+import { useScripts } from '../layout/dock.tsx'
 import { prefs } from '../prefs.ts'
 import { invoke } from '../tauri.ts'
 import type { WsRow } from './use-workspace.ts'
@@ -19,7 +20,7 @@ import type { WsRow } from './use-workspace.ts'
 // Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
 // enabled in app prefs (no-op in a browser).
 // The chats whose error it told a moment ago: an automation that failed in one says nothing more (use-watch.ts).
-export const toldErrors = ttlCache<true>(60_000, 100)
+export const toldErrors = ttlCache<true>(Duration.Minute, 100)
 function onAttention(host: string, s: Session, kind: Attention) {
   if (!prefs().notify[switchOf(kind)]) return
   const k = key(host, s.id) // on screen: the selected chat, or one beside it (a chat's pane, a child)
@@ -37,7 +38,6 @@ function onScriptExit(u: Parameters<typeof scriptDone>[0]) {
 
 export function useWsEvents({
   client,
-  wsRef,
   wsKey,
   wsRow,
   runs,
@@ -46,7 +46,6 @@ export function useWsEvents({
   setTick,
 }: {
   client: WsClient
-  wsRef: RefObject<string | null>
   wsKey: string | null
   wsRow: WsRow | undefined
   runs: WsRow | undefined // whose scripts show: wsRow, or a task's picked repository
@@ -54,6 +53,8 @@ export function useWsEvents({
   tick: number
   setTick: Dispatch<SetStateAction<number>>
 }) {
+  const wsRef = useRef(wsKey)
+  wsRef.current = wsKey
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === 'scriptExit') {
@@ -90,14 +91,7 @@ export function useWsEvents({
     const repos = wsRow!.ws.mode === 'task' ? taskTrees(wsRow!.host, wsRow!.ws).map((x) => x.w.projectId) : []
     for (const id of project?.git ? [project.id] : repos) void loadPrs(client, wsHost, id)
   }, [wsKey])
-  // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
-  useEffect(
-    () =>
-      void client.tickets.config().then(
-        (v) => setTicketRepos(v.repos),
-        () => {},
-      ),
-    [],
-  )
+  // The trackers' repo map, for the ticket keys that link (client/tickets/links.ts); the Work board sets it again as it reads it.
+  useEffect(() => void client.tickets.config().then(setTrackers, () => {}), [])
   return { scripts }
 }

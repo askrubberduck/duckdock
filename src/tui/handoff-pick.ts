@@ -1,6 +1,6 @@
 // A plan handed off (h): the place picked (PLACES' keys), then the new-chat form there with the plan; nothing starts. A
 // waiting plan's prompt and /handoff's decided plans alike.
-import { type Handoff, type HandoffAt, handoffWs, PLACES } from '../client/handoff.ts'
+import { type Handoff, type HandoffAt, handoffWs, PLACES } from '../client/chat/handoff.ts'
 import { notify } from '../client/notices.ts'
 import { loadStatus } from '../client/scope.ts'
 import { wsLabel } from '../client/store.ts'

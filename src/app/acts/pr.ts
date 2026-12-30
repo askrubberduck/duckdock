@@ -1,19 +1,19 @@
-import { notify, run } from '../../client/notices.ts'
-// What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's head and Checks tab and the PR tabs of the main
+// What the selected workspace's PR views do (pr/parts.tsx PrActs): the panel's head and Checks tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
-import { defaultPick } from '../../client/prs.ts'
+import { notify, run } from '../../client/notices.ts'
+import { defaultPick } from '../../client/prs/prs.ts'
+import { syncKey, syncList, syncSaid, syncStack, syncSteps } from '../../client/prs/stack-sync.ts'
 import { keepWsStatus, runGit } from '../../client/scope.ts'
-import { syncKey, syncList, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { loadPrs } from '../../client/store.ts'
 import { wsLabel } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Project } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import type { Confirm } from '../changes.tsx'
+import type { Confirm } from '../files/changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { ShowChanges } from '../overlay.ts'
-import { prAct, stackMergeAct, type PrActs } from '../pr-parts.tsx'
+import { prAct, stackMergeAct, type PrActs } from '../pr/parts.tsx'
 import type { TabActs } from './tabs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 

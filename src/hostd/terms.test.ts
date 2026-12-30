@@ -13,12 +13,12 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { nativeEnded } from '../client/native.ts'
+import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
+import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../lib/tmux.ts'
 import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'
-import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
-import { startServer } from './server.ts'
+import { startServer } from './server/server.ts'
 
 // Two words: tmux gives a single one to the login shell, which may stay in front of it (dash).
 const SHELL_CMD = ['sh', '-i']

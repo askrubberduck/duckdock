@@ -1,14 +1,16 @@
 // A chat: its permission, events, queue, feed marks, plans, diffs, review and the Session itself. Free of zod and node imports: the app bundles it.
-import type { HelperId } from '../params-base-schema.ts'
-import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../settings-schema.ts'
+import { Duration } from '../lib/time.ts'
+import type { HelperId } from '../schema/params/base.ts'
+import type { AskOption, ParamsOf, ProjectId, SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { BoxChoice, DockSettings, GateConfig, HostSettings } from '../schema/settings.ts'
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentId } from './base.ts'
-import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
-import type { FactoryCriterion } from './factory-item.ts'
-import type { WaitOf } from './factory-waits.ts'
+import type { FactoryNote, PostAuthor, PostId } from './board.ts'
+import type { FactoryCriterion } from './factory/item.ts'
+import type { WaitOf } from './factory/waits.ts'
 import { agentSettingsOf } from './host.ts'
 import type { PoolWait } from './pool.ts'
+import type { Child } from './spawn.ts'
 import type { Disputed, TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
@@ -104,7 +106,7 @@ export const approveCheck = (
     throw new Error('attachments go with a plan comment: deny, no hand-off')
 }
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
-// (its agent resumed, hostd/sessions-asks.ts deadApprove).
+// (its agent resumed, hostd/sessions/asks.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
 // A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
 export const cleanName = (v: unknown, k: string) => {
@@ -122,7 +124,7 @@ export const RISKS = ['low', 'medium', 'high', 'critical'] as const
 export type Risk = (typeof RISKS)[number]
 export const reviewVerdict = (risk: Risk, asked: boolean): 'allow' | 'ask' | 'deny' =>
   risk === 'critical' ? 'deny' : risk === 'high' && !asked ? 'ask' : 'allow'
-export const REVIEW_MS = 60_000
+export const REVIEW_MS = Duration.Minute
 export const REVIEW_STOP = { row: 3, of: 10, last: 50 } as const
 // The reviewer stops in a chat (Session.autoStop): REVIEW_STOP.row denies in a row, or .of of its .last answers.
 // denies: its answers there, newest last, true a deny.
@@ -142,7 +144,7 @@ export interface DiffStat {
   removed: number
   from?: string // a rename's old path
   revertable?: boolean // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
-  cut?: boolean // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
+  cut?: boolean // too large to send: its part of the patch is the header alone, no hunks (hostd node/limits.ts diffFileBytes)
 }
 // The two trees a workspace.diff compared (a working tree's: its snapshot): workspace.blob reads a file of either, to
 // show the lines around a change.
@@ -163,7 +165,7 @@ export interface Hunk {
   newStart: number
   lines: string[]
 }
-// One file's change as a tool_result carries it (src/diff.ts). write: the tool wrote the file whole (a new one).
+// One file's change as a tool_result carries it (src/lib/diff.ts). write: the tool wrote the file whole (a new one).
 // cut: its hunks are only the start of its change, or none of it (capDiff; the result's patchCut has the totals).
 export interface FileDiff {
   path: string
@@ -245,7 +247,7 @@ export const NEEDS_V2 = (version: string) =>
 export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim())
 
 // A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting
-// (hostd/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
+// (lib/redact.ts capRedacted), so a secret is never cut in half. Adapters send them whole.
 export const TEXT_CAP = 4000
 export const TASK_CMD = 500
 // A running command's live output (Notifications.output) at most: its last OUTPUT_LINES lines, OUTPUT_TAIL characters.
@@ -342,19 +344,19 @@ export interface ImageRef {
   mime: ImageMime
   bytes: number
   name?: string // the file it was, as the client named it
-  n?: number // its tag's number in the text ("[Image #n]", client/tags.ts)
+  n?: number // its tag's number in the text ("[Image #n]", client/chat/tags.ts)
 }
 // id: the stored file's name in the chat's attachments directory.
 export interface FileRef {
   id: string
   name: string
   bytes: number
-  n?: number // its tag's number in the text ("[File #n]", client/tags.ts)
+  n?: number // its tag's number in the text ("[File #n]", client/chat/tags.ts)
 }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
-// masked as it is typed and in the transcript.
+// masked as it is typed and in the transcript. form: of a tool's own form, which can stand for an approval: no bot answers it.
 export interface Question {
   header?: string
   text: string
@@ -362,6 +364,7 @@ export interface Question {
   multi?: boolean
   custom?: boolean
   secret?: boolean
+  form?: true
 }
 
 // Who a user event is from when hostd sent it, not the human: a chat's message or task (task: the chat that started
@@ -440,7 +443,7 @@ export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
   // chat's first message: the plan of chat planFrom (session.create handed), shown as its mirror block; planTitle: that chat's title, when
   // it is on another host; planComment: the human's words, text's end after the plan. context: the
-  // first send after a move, rewind, fork or change of agent: the condensed transcript (handoff.ts handoffText) the agent got before text.
+  // first send after a move, rewind, fork or change of agent: the condensed transcript (protocol/handoff.ts handoffText) the agent got before text.
   // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
   // got no context.
   | {
@@ -453,6 +456,7 @@ export type AgentEvent =
       relay?: string
       origin?: UserOrigin
       automation?: true // the human's words that an automation sent
+      own?: true // beside automation: a bot's look, time or event sent it, so the words are not the human's
       bot?: true // the human's own, through a messenger bot
       planFrom?: SessionId
       planTitle?: string
@@ -471,7 +475,7 @@ export type AgentEvent =
       kind?: StepKind
       locations?: Location[]
     }
-  // diff: the files the call changed, per file (src/diff.ts capDiff; patchCut: cut short, with the full totals)
+  // diff: the files the call changed, per file (src/lib/diff.ts capDiff; patchCut: cut short, with the full totals)
   | {
       type: 'tool_result'
       id: string
@@ -506,7 +510,7 @@ export type AgentEvent =
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it (host: on
   // that host, a copy of this chat); message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
-  // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
+  // by: who answered when not the human: 'rule', the rule named by rule (lib/rules.ts ruleText), message its why;
   // 'reviewer', an auto chat's reviewer, risk its rating and message its why; 'agent', the agent closed the ask
   // (ask_closed): withdrawn (deny), or allowed on its own side (allow). stop: the human's deny stopped the turn too.
   | {
@@ -525,8 +529,9 @@ export type AgentEvent =
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
   | { type: 'question'; id: string; questions: Question[] }
-  // by 'agent': the agent withdrew the questions (ask_closed), answers null.
-  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent' }
+  // by 'agent': the agent withdrew the questions (ask_closed), answers null. bot: the name of the bot that answered in
+  // the human's place (helper.agent_answer).
+  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent'; bot?: string }
   | { type: 'turn_start'; turn: number }
   | {
       type: 'turn_end'
@@ -591,6 +596,20 @@ export type AgentEvent =
       text: string
       returned?: true
       auto?: ChildNews | 'task'
+    }
+  // The human called a bot into this chat (helper.call), and the bot's answer: neither is a turn of the chat's agent,
+  // which reads both with the human's next message. helper: none, the foreman (factory.chat_ask). task: the chat where
+  // the bot did it. did: the queued task that the foreman put first on the human's order (false: it was not queued).
+  | { type: 'bot_call'; id: string; helper?: HelperId; name: string; text: string }
+  | {
+      type: 'bot_said'
+      id: string
+      helper?: HelperId
+      name: string
+      text: string
+      task?: SessionId
+      failed?: true
+      did?: { title: string; done: boolean }
     }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
@@ -709,13 +728,18 @@ export const REPLY: ReadonlySet<SessionEvent['type']> = new Set([
 export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'turn_end'])
 // Session.said of an assistant text: its last line, at most 300 characters.
 // A chat that may have a subchat (session.fork sub): the human's own, not itself a subchat.
-export const canSubchat = (s: Pick<Session, 'kind' | 'parent'>) => s.kind === 'chat' && !s.parent
+// A bot's talk has tasks in their place (helper.agent_task).
+export const canSubchat = (s: Pick<Session, 'kind' | 'parent' | 'talk'>) => s.kind === 'chat' && !s.parent && !s.talk
+// A chat where the human may call a bot (helper.call).
+export const callsBots = (s: Pick<Session, 'kind' | 'talk'>) => s.kind === 'chat' && !s.talk
 export const ASIDE_REPLY = 4000
 export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
 // Who a chat worked for: the human's own, or the factory's builder or reviewer (a review's too).
 export type ChatKind = 'chat' | 'builder' | 'reviewer'
 // A chat's kind, from what started it (hostd's sessions.opts; the mock's own flags).
+// The removed chats of a host by id, as they were last: a link to one still says its name.
+export type GoneChats = Record<SessionId, Pick<Session, 'title' | 'agent'>>
 export const chatKind = (o: { reviewer?: boolean; reviewOf?: SessionId; factory?: boolean }): ChatKind =>
   o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 
@@ -754,7 +778,7 @@ export interface Session {
   // Derived by hostd: out of the feed, and who turned it off (FeedOff); absent: in it. Off: no feed tools or rules, no
   // wakes, a tag of it refused.
   feedOff?: FeedOff
-  // Its name on the board (ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
+  // Its name on the board (lib/ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
   // a build before handles made, tagged by its id alone.
   handle?: string
   aliases?: string[]
@@ -764,8 +788,10 @@ export interface Session {
   // hostd renews its prompt cache while it waits (AGENT_TRAITS keepWarm only): session.create from the agent's setting,
   // session.configure keepWarm.
   keepWarm?: true
-  // It works in this helper's name (hostd/helpers.ts); a helper that is not on the host any more has no part in it.
+  // It works in this helper's name (hostd/bots/helpers.ts); a helper that is not on the host any more has no part in it.
   helper?: HelperId
+  // The helper's one conversation with the human (HelperState.talk); its subchats are the helper's tasks.
+  talk?: true
   handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
   // A fork with no user event at all since its forked event: session.configure changes its agent as a new chat's (its
   // permission and title too). Any user event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.
@@ -779,7 +805,7 @@ export interface Session {
   // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can
   // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
   readOnly?: true
-  // Where the human runs this chat's commands (hostd/sessions-box.ts); absent: on its host, as ever. It holds until the
+  // Where the human runs this chat's commands (hostd/sessions/box.ts); absent: on its host, as ever. It holds until the
   // human changes it.
   box?: BoxChoice
   // A subchat made by /btw (session.fork ask): its answer shows in its parent as an aside card, out of the parent's
@@ -911,7 +937,7 @@ export function snippetOf(text: string, q: string, room = 60) {
     cut = text.slice(from, to)
   return `${from ? '…' : ''}${words ? cut.replace(words, (m) => `${HIT_ON}${m}${HIT_OFF}`) : cut}${to < text.length ? '…' : ''}`
 }
-// A branch_switch as the agent reads it: handoff's transcript as is, the live note (sessions-turns.ts) with by
+// A branch_switch as the agent reads it: handoff's transcript as is, the live note (hostd/sessions/turns.ts) with by
 // "duckdock: ". A switch changed the files under the agent; a rename did not.
 export const branchLine = (e: Extract<AgentEvent, { type: 'branch_switch' }>, by = '') =>
   e.rename

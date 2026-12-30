@@ -2,11 +2,12 @@ import { type useRenderer } from '@opentui/react'
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
-import { hostBrowse } from '../../client/browse.ts'
-import { findBrowser } from '../../client/browser.ts'
-import { loginLog } from '../../client/held.ts'
-import { type Ask as LoginAsk } from '../../client/hostlogin.ts'
+import { accountLine, loginHow, signIn } from '../../client/agents/login.ts'
+import { type LoginKind, loginName } from '../../client/agents/native.ts'
+import { hostBrowse } from '../../client/hosts/browse.ts'
+import { findBrowser } from '../../client/hosts/browser.ts'
+import { loginLog } from '../../client/hosts/held.ts'
+import { type Ask as LoginAsk } from '../../client/hosts/login.ts'
 import {
   hostLoginArgv,
   hostLogoutArgv,
@@ -14,15 +15,14 @@ import {
   loginDone,
   logoutDone,
   upgradeCmd,
-} from '../../client/install.ts'
-import { followOps, install as hidden, selfUpgrade, terminal, toolName } from '../../client/installs.ts'
-import { type LoginKind, loginName } from '../../client/native.ts'
+} from '../../client/installs/install.ts'
+import { followOps, install as hidden, selfUpgrade, terminal, toolName } from '../../client/installs/installs.ts'
+import { hide } from '../../client/installs/update-offer.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { loadUpdates } from '../../client/scope.ts'
 import { flushSeen } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
 import { type AcpId, type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
@@ -63,10 +63,10 @@ export function useAway(m: AwayModel) {
   }
 
   // A login row in the host popup (the agents, GitHub; codex's device code, remote), as the app's login tab: in this
-  // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
+  // terminal, relayed (client/hosts/login.ts). The terminal is the login's while it runs, so it asks how its page opens first
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
-  // A sign-in hostd runs (client/agent-login.ts): a popup of its page and code, shown again as it goes; o opens the
+  // A sign-in hostd runs (client/agents/login.ts): a popup of its page and code, shown again as it goes; o opens the
   // page, c copies the code, x cancels it. esc (or any other key) only hides it: the sign-in runs on to its end or its
   // 15 minutes, and its host's row (signing, by host and agent) shows it again. Its end: the account it signed in to.
   const [signing, setSigning] = useState<ReadonlyMap<string, { code?: string; show: () => void }>>(new Map())
@@ -268,7 +268,7 @@ export function useAway(m: AwayModel) {
   }
 
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
-  // update hidden (client/installs.ts), its row spinning meanwhile; then hostd re-reads its login PATH and says whether
+  // update hidden (client/installs/installs.ts), its row spinning meanwhile; then hostd re-reads its login PATH and says whether
   // the tool is there. Failed, this client's or another's: its toast and row open the log popup, or it runs the old
   // way (installTerm). Its steps go to followOps once.
   const log = (k: string) => setPop({ k: 'log', key: k })
@@ -290,7 +290,7 @@ export function useAway(m: AwayModel) {
   // A newer duckdock by brew, hidden (the update box shows it run); done, the TUI quits and says to start the new one.
   // Failed: the update box offers Retry, the log and this terminal (selfUpdateTerm).
   async function selfUpdate(latest: string, brew: 'cask' | 'formula') {
-    hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
+    hide(latest) // the offer taken: a wait for quiet (client/installs/update-offer.ts) runs no second one
     await selfUpgrade(client, latest, brew, {
       done: () => quit(latest),
       log,

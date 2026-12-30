@@ -464,7 +464,7 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
   by(fresh, 'Codex: sign in with').run!()
   expect(pop).toMatchObject({ k: 'rename', text: 'Codex API key (CODEX_API_KEY), kept as a host secret:' })
   const save = (pop as unknown as { save: (v: string) => Promise<unknown> }).save
-  expect(save('  ')).rejects.toThrow('Type the key.')
+  await expect(save('  ')).rejects.toThrow('Type the key.')
   await save(' sk-new ')
   expect(d.calls).toEqual([
     ['local', 'secret.set', { name: 'CODEX_API_KEY', value: 'sk-new' }],

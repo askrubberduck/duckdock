@@ -2,10 +2,10 @@
 paths:
   - "src/hostd/once.ts"
   - "src/hostd/host-ops.ts"
-  - "src/hostd/sessions-turns.ts"
-  - "src/hostd/trackers.ts"
-  - "src/client/installs.ts"
-  - "src/protocol/rpc.ts"
+  - "src/hostd/sessions/turns.ts"
+  - "src/hostd/trackers/trackers.ts"
+  - "src/client/installs/installs.ts"
+  - "src/protocol/rpc/rpc.ts"
 ---
 # Delivery, ops and once
 
@@ -17,12 +17,12 @@ paths:
 - A host has one queue of ops, and hostd owns it (`createHostOps`, `src/hostd/host-ops.ts`; the human, 2026-11-23).
   The queue holds tool installs and updates (`tool.install`), and kit applies, drops and runs. They run one at a time.
   `hostOps` tells each client.
-- A client runs no install itself. It renders hostd's ops (`src/client/installs.ts`). Only duckdock's own update runs
+- A client runs no install itself. It renders hostd's ops (`src/client/installs/installs.ts`). Only duckdock's own update runs
   on the client: it works with local's hostd off, and it replaces hostd's binary.
-- A call whose second run repeats an effect is a `ONCE` method (`src/protocol/rpc.ts`). Its params take `rid`.
+- A call whose second run repeats an effect is a `ONCE` method (`src/protocol/rpc/rpc.ts`). Its params take `rid`.
 - `src/hostd/once.ts` runs a rid once and keeps its row `retentionDays` (a host setting, default off; `off` keeps it
   for good). A sync run's writes and its done share one transaction.
 - A run that waits for an effect is running until done. After a restart it is unknown: its retry gets kind
   `unknown` and runs nothing.
-- An agent's `ticket_create` and `ticket_comment` take their own `rid` (`src/hostd/trackers.ts`), never a dedupe by
+- An agent's `ticket_create` and `ticket_comment` take their own `rid` (`src/hostd/trackers/trackers.ts`), never a dedupe by
   content.

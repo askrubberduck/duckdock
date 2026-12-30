@@ -1,5 +1,5 @@
 // A chat's turn state: the status words and the rules on them that hostd, the mock and agents.ts share. Free of zod and node imports: the app bundles it.
-import type { LimitMode } from '../settings-schema.ts'
+import type { LimitMode } from '../schema/settings.ts'
 import type { Session, UsageLimit } from './session.ts'
 
 export type LiveKind = 'text' | 'thinking'

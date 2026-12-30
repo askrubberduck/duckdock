@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { builtIn } from '../../agents.ts'
-import { writerAt } from '../../hostd/handoff.ts'
-import { asSessionId, asWorkspaceId } from '../../ids.ts'
 import { AGENTS, agentOn, HostError, landRepos, liveEvents, midTurn, originKey, secretNames } from '../../protocol.ts'
 import type { AgentId, BlobInfo, MovedChat, Session, TaskMeta, Workspace } from '../../protocol.ts'
+import { writerAt } from '../../protocol/handoff.ts'
+import { asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
 import { isWorktree, notArchived, type Rows } from './workspaces-core.ts'
@@ -226,7 +226,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       wsRow(host, w)
       return w
     },
-    // hostd's refusals (sessions-transfer.ts movable), then the archive.
+    // hostd's refusals (hostd/sessions/transfer.ts movable), then the archive.
     'session.export': (host, p) => {
       const { s } = mods().find(host, p.session),
         w = s.workspace

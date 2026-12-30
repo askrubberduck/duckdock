@@ -1,6 +1,7 @@
+// Claude's stream messages as adapter events.
 import { type SDKMessage, type SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 
-import { capDiff, content } from '../diff.ts'
+import { capDiff, content } from '../lib/diff.ts'
 import { type AdapterEvent, type BgTask, type Hunk, kindOf, type Location, type UsageWindow } from '../protocol.ts'
 import { type TaskCalls, taskCalls } from './claude-agents.ts'
 import { todosOf } from './todos.ts'

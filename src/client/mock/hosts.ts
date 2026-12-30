@@ -1,6 +1,17 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
 import { AGENT_TRAITS, isAgent, traitsOf } from '../../agents.ts'
-import { envOver } from '../../env-over.ts'
+import {
+  installCmd,
+  installResult,
+  isEngineTool,
+  launches,
+  npmAgentCmd,
+  SUDO_EXIT,
+  type Updatable,
+  updateCmd,
+} from '../../install-cmd.ts'
+import { envOver } from '../../lib/env-over.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   checkHost,
   checkProject,
@@ -16,18 +27,7 @@ import {
   repoLayer,
   trustColor,
   trustState,
-} from '../../hostd/settings-layers.ts'
-import {
-  installCmd,
-  installResult,
-  isEngineTool,
-  launches,
-  npmAgentCmd,
-  SUDO_EXIT,
-  type Updatable,
-  updateCmd,
-} from '../../install-cmd.ts'
-import { SECRET_NAME } from '../../kit-schema.ts'
+} from '../../node/settings-layers.ts'
 import {
   type AcpId,
   type CatalogAgent,
@@ -64,18 +64,9 @@ import type {
   ToolStatus,
   Trust,
 } from '../../protocol.ts'
-import {
-  DEFAULT_REMOTE,
-  HostError,
-  hubJoins,
-  hubLeaves,
-  keyMoved,
-  keyPatch,
-  layoutOf,
-  SECRET_REF,
-  withCharge,
-} from '../../protocol.ts'
-import { dockInput, knownDock, parse, quoted } from '../../settings-schema.ts'
+import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, SECRET_REF, withCharge } from '../../protocol.ts'
+import { SECRET_NAME } from '../../schema/kit.ts'
+import { dockInput, knownDock, parse, quoted } from '../../schema/settings.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { MOCK_REMOTES } from './projects.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
@@ -174,7 +165,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   ])
   // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
   const localSettings = new Map<string, ProjectSettings>([
-    ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: ['test'], signoff: true } } }],
+    ['local/p1', { factory: { wip: 1, merge: { alone: 'small' }, release: { test: ['test'], signoff: true } } }],
     ['server-1/p2', { factory: { wip: 2, tasks: { code: [{ agent: 'codex' }] } } }],
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
@@ -198,7 +189,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     shared = new Map<string, Map<string, { at: number; sha: string }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
   const sharedOf = (host: string) => shared.get(host) ?? shared.set(host, new Map()).get(host)!
-  // As hostd's server.ts fromHub: the mock's client is no hub.
+  // As hostd's server/server.ts fromHub: the mock's client is no hub.
   const fromHub = (host: string) => {
     if (hostSettings.get(host)?.hub?.name && !mods().hubMembers(host).length)
       throw new HostError('hub', "this host's kits, secrets, folders and shared settings come from its hub; refused")
@@ -288,7 +279,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const toolOn = (host: string, t: Updatable): ToolStatus | null | undefined => {
     if (isEngineTool(t)) return putOf(host).has(t) ? { path: t, version: null } : null
     const st = api['host.status'](host)
-    return isAcpId(t) ? st.acp?.[t] : st.tools[t]
+    return isAcpId(t) ? st.acp[t] : st.tools[t]
   }
   const acpOn = (host: string, a: AcpId, cmd: string): ToolStatus => {
     const pkg = cmd.split('/').at(-1)!,
@@ -320,10 +311,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const isThere = (host: string, t: Updatable) => !!toolOn(host, t)
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
-  // hostd's containers (boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
+  // hostd's containers (hostd/box/box.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
   const boxes = new Map<string, BoxRow[]>()
   const boxesOf = (host: string) => {
-    const ago = (h: number) => Date.now() - h * 3_600_000
+    const ago = (h: number) => Date.now() - h * Duration.Hour
     const seeded = (): BoxRow[] => [
       ...(cx.hosts.find((h) => h.name === host)?.workspaces ?? []).slice(0, 2).map((w, i) => ({
         ...{ name: w.id, from: '', project: demo.name, workspace: w.id, sandbox: true, disk: 840 * 2 ** 20 },
@@ -458,9 +449,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'host.info': (host) => ({
       version: 'mock',
       home: HOME(host),
+      machine: cx.call(host, 'library.state', {}).id,
       pid: 0,
       busy: { sessions: cx.H(host).sessions.filter(atWork).length, scripts: 0 }, // the mock runs no scripts
-      platform: process.platform,
+      platform: host === 'local' ? 'darwin-arm64' : 'linux-x64',
       tools: {
         git: '2',
         tmux: '3',
@@ -478,7 +470,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         grok: '1.0.97',
       },
     }),
-    // hold: hostd's next start halts every factory line (server.ts); the mock keeps its state over a stop, so at once.
+    // hold: hostd's next start halts every factory line (hostd/server/server.ts); the mock keeps its state over a stop, so at once.
     'host.shutdown': (host, p) => {
       if (p.hold)
         for (const x of cx.H(host).projects)
@@ -496,7 +488,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       arch: 'arm64',
       uptimeS: 86400,
       ips: [{ iface: 'en0', address: '192.168.1.42' }],
-      hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
+      hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - Duration.Hour },
     }),
     // hostd, each chat's agent with its MCP server, a script under the first workspace
     'host.procs': (host) => {
@@ -703,7 +695,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         grok: `${home}/.grok/config.toml`,
       }
       const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
-      const st: HostStatus =
+      const st: Omit<HostStatus, 'acp'> =
         host === 'local'
           ? {
               tools,
@@ -790,12 +782,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         if (!isEngineTool(t) && !isAcpId(t)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
       // an agent over ACP: as one installed from npm, unless its command only launches it
-      st.acp = Object.fromEntries(
+      const acp = Object.fromEntries(
         Object.entries(hostSettings.get(host)?.agents ?? {}).flatMap(([a, x]) =>
           isAcpId(a) && x?.command ? [[a, acpOn(host, a, x.command[0]!)]] : [],
         ),
       )
-      return st
+      return { ...st, acp }
     },
     'tool.install': (host, p) => {
       const m = opsOf(host),
@@ -962,7 +954,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'settings.dock': (host, p) => {
-      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // server.ts dispatch's parse, then hostd's setDock
+      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // hostd/server/server.ts dispatch's parse, then hostd's setDock
       fromHub(host)
       setDock(host, d)
       mods()
@@ -990,17 +982,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
       return {}
     },
-    // As hostd's: an edit judged by the view as it is now.
     'settings.setLocal': (host, p) => {
       const x = proj(host, p.project)
-      let patch = p.patch
-      if (p.edit) {
-        const now = api['settings.get'](host, { project: x.id })
-        if (keyMoved(now, p.edit.path, p.edit.x, p.edit.seen, x.trustMode === 'unsafe'))
-          throw new HostError('stale', `factory.${p.edit.path} changed since it was shown: look again`)
-        patch = keyPatch(now, p.edit.path, 'local', p.edit.x)
-      }
-      const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, patch), 'local')
+      const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, p.patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
       relayout(host)
       return v
@@ -1106,7 +1090,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'mcp.relay': () => {
       throw new Error('mcp.relay: invalid token')
     },
-    // No agent holds a token here: hostd's first refusal (mcp-agent.ts)
+    // No agent holds a token here: hostd's first refusal (hostd/mcp/agent.ts)
     'mcp.agent_list': () => {
       throw new Error('mcp: invalid token')
     },

@@ -19,7 +19,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { CONFIG } from './hosts.ts'
+import { CONFIG } from './hosts/hosts.ts'
 import { newId, journal, sync, type Batch, type Journal, type Op } from './journal.ts'
 import type { Shelf, UserGroup } from './sidebar.ts'
 
@@ -404,7 +404,7 @@ export async function main([sub, ...rest]: string[]) {
     console.log(
       `journal_mode=${q('PRAGMA journal_mode')} synchronous=${q('PRAGMA synchronous')} busy_timeout=${q('PRAGMA busy_timeout')}`,
     )
-    const { self } = await import('../hostd/bridge.ts')
+    const { self } = await import('../node/bridge.ts')
     const t0 = performance.now()
     const codes = await Promise.all(
       ['a', 'b'].map(

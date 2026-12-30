@@ -2,15 +2,17 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { canSteerQueued } from '../../agents.ts'
-import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
-import { placeOf } from '../../client/handoff.ts'
-import { installOf, toolName, logText } from '../../client/installs.ts'
-import { clock, agentName } from '../../client/look.ts'
+import { humanIn, viewTag, who, withTag } from '../../client/board/board.ts'
+import { placeOf } from '../../client/chat/handoff.ts'
+import { todoCount } from '../../client/chat/steps.ts'
+import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/chat/tools.ts'
+import { lastLines } from '../../client/format.ts'
+import { installOf, toolName, logText } from '../../client/installs/installs.ts'
+import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
-import { todoCount } from '../../client/steps.ts'
-import { lastLines } from '../../client/store.ts'
-import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
+import { labOn } from '../../client/scope.ts'
+import { clock } from '../../client/time.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
@@ -40,9 +42,9 @@ import { legendLines } from '../items/factory.ts'
 import { ADD_MODES, NEW_WS_SRC, type Pop, type Item, type Cell } from '../items/pop.ts'
 import { talkLines } from '../items/talk.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
-import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX } from '../nav.ts'
 import { Popup, MenuList, Form, segsText } from '../popup.tsx'
+import { laneLines, optionLine } from '../ticket-page.ts'
 import { C, Click, Elapsed, TextLine } from '../views.tsx'
 import { factoryScreen } from './factory.tsx'
 
@@ -85,7 +87,6 @@ const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
   facSettings: 'factorySettings.tui.keys',
   archive: 'tui.archive.keys',
   automations: 'tui.auto.keys',
-  helpers: 'tui.helper.keys',
   permissions: 'tui.perm.keys',
   statusline: 'statusline.keys',
   box: 'tui.boxKeys',
@@ -224,11 +225,21 @@ export function popupView(m: PopupViewModel) {
       case 'board':
         return t(p.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
       case 'factory':
-        return t(p.legend ? 'factory.legend.keys' : p.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
+        return t(
+          p.legend
+            ? 'factory.legend.keys'
+            : p.metrics
+              ? 'factory.met.keys'
+              : p.boss
+                ? 'tui.foremanKeys'
+                : 'tui.factoryKeys',
+        )
       case 'groups':
         if (p.folder) return t('tui.folders.keys')
         if (p.group) return t('tui.folders.groupKeys')
         return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
+      case 'helpers':
+        return t(p.helper ? 'tui.helper.foot' : labOn('bots') ? 'tui.helper.keys' : 'tui.foremen.keys')
       case 'queue': {
         const base = t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
         const extra = [
@@ -353,6 +364,7 @@ export function popupView(m: PopupViewModel) {
       factoryScreen({
         cols,
         lines,
+        title,
         hint: keysHint,
         ...facScreen(pop),
         ...(pop.legend && { panel: { title: t('factory.legend.title'), lines: legendLines(), w: 72 } }),
@@ -502,7 +514,7 @@ export function popupView(m: PopupViewModel) {
       </Popup>
     )
   } else if (pop?.k === 'log') {
-    // A failed install's log (client/installs.ts): its command and exit, then its output, scrolled.
+    // A failed install's log (client/installs/installs.ts): its command and exit, then its output, scrolled.
     const x = installOf(pop.key)
     popup = x && (
       <Popup

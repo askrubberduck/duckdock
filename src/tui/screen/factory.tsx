@@ -1,4 +1,3 @@
-import { t } from '../../i18n/index.ts'
 import { cutCells, frameTitle } from '../items/factory-term.ts'
 import { type Cell } from '../items/pop.ts'
 import { cut } from '../keys.ts'
@@ -12,6 +11,7 @@ export function factoryScreen(m: {
   lines: number
   stopped: boolean
   rows: Cell[][]
+  title: string
   panel?: { title: string; lines: Cell[][]; w: number }
   hint: string // its keys, on the last line (tui.factoryKeys; the panel's while one is open)
 }) {
@@ -28,7 +28,7 @@ export function factoryScreen(m: {
       zIndex={10}
       border
       borderColor={m.stopped ? C.err : C.faint}
-      title={frameTitle(t('factory.title'), '', cols)}
+      title={frameTitle(m.title, '', cols)}
       titleColor={m.stopped ? C.err : C.dim}
       backgroundColor={C.bg}
       flexDirection="column"

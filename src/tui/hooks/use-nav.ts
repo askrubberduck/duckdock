@@ -1,14 +1,14 @@
 import { type ScrollBoxRenderable } from '@opentui/core'
 import { useState, useRef } from 'react'
 
-import { withChecks, tabbed } from '../../client/children.ts'
+import { withChecks, tabbed } from '../../client/chat/children.ts'
 import { reopen } from '../../client/last.ts'
 import { key, type Key, selectedRow, chatMark, select } from '../../client/store.ts'
 import { hasChanges } from '../../client/task-folder.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, parentOf, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
-import { reveal, wsRows } from '../panel-ws.tsx'
+import { reveal, wsRows } from '../panel/ws.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
 export function useNav() {
@@ -54,7 +54,7 @@ export function useNav() {
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves), a reviewer's (review or factory) right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? ''
-  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel-ws.tsx reveal, wsRows' pick).
+  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel/ws.tsx reveal, wsRows' pick).
   const showPicked = () => {
     const pick = wsPickRef.current,
       sel = !pick && selectedRow()
@@ -85,7 +85,9 @@ export function useNav() {
     const sel = selectedRow(),
       pick = wsPickRef.current
     const selWs = sel && rowOf(sel.host.name, sel.session)
-    const wsCur = pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0]
+    // a bot's conversation has no row: its own folder scopes it, till a row is picked
+    const own = sel?.session.talk && (!pick || pick === selWs) ? selWs : undefined
+    const wsCur = own ?? (pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0])
     return { ids, sel, wsCur, cur: sel && chatKeys(wsCur).includes(sel.key) ? sel : undefined }
   }
   const { ids: wsIds, sel, wsCur } = selection()
@@ -115,6 +117,7 @@ export function useNav() {
 
   function focusOn(f: Focus) {
     if (f === 'changes' && !(at && hasChanges(at.p, at.w))) return
+    if (f === 'ws' && cur?.session.talk) pickWs(wsIds[0]) // the list's verbs act on a row, never on the bot's folder
     mode.current.escAt = 0
     setFocus(f)
     if (f !== 'main' && f !== 'composer') setSide(f)

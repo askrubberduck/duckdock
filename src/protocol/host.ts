@@ -1,7 +1,8 @@
 // A host: its info, tools, agents' sign-in, load, processes, ports, terminals and its op queue. Free of zod and node imports: the app bundles it.
-import type { HostGpu } from '../external-schema.ts'
-import type { SessionId, WorkspaceId } from '../params-schema.ts'
-import type { HostSettings } from '../settings-schema.ts'
+import { Duration } from '../lib/time.ts'
+import type { HostGpu } from '../schema/external/external.ts'
+import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
+import type { HostSettings, MachineId } from '../schema/settings.ts'
 import { isAcpId, type AcpId, type AgentId, type AgentKind, type Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
@@ -9,19 +10,18 @@ import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
 export interface HostInfo {
-  switchAgent?: true // before 0.16.0 a client opens a new chat for another agent without it
-  compactNote?: true // before 0.16.0 a client sends a /compact's note as a message without it
   version: string
   platform: string // e.g. "linux-x64"
   tools: Record<Tool, string | null> // version or null if missing
   pid: number
   busy: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
   home: string // the hostd user's home dir
+  machine?: MachineId // its lasting id, as box.list gives it; absent: a hostd before 0.18.0, or its library does not read
   root?: true // hostd runs as root: claude refuses bypass there (rootBlocked)
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)
   member?: HubEpoch // the hub this host joined, and its epoch (HostSettings.hub)
-  restored?: string // the archive.restore stamp this start took (hostd/restore.ts takeRestore)
+  restored?: string // the archive.restore stamp this start took (hostd/archive/restore.ts takeRestore)
   trees?: true // a restore's projects or worktrees not all back yet: hostd tries again at its next start
 }
 export interface ToolStatus {
@@ -109,12 +109,12 @@ export interface HostStatus {
   tools: Record<Tool, ToolStatus | null>
   agents: Record<AgentKind, AgentAuth>
   // The agents over ACP that the host's settings name; null: the command is not there. version null: unknown, as where
-  // the command only launches the agent (npx). Absent from a hostd before 0.15.0.
-  acp?: Partial<Record<AcpId, ToolStatus | null>>
+  // the command only launches the agent (npx).
+  acp: Partial<Record<AcpId, ToolStatus | null>>
   forges: Partial<Record<ForgeKind, ForgeAuth>> // each forge whose port has a CLI
 }
 // A tool's or an agent's state there; undefined: an agent over ACP that its settings do not name.
-export const toolOn = (st: HostStatus, x: Tool | AcpId) => (isAcpId(x) ? st.acp?.[x] : st.tools[x])
+export const toolOn = (st: HostStatus, x: Tool | AcpId) => (isAcpId(x) ? st.acp[x] : st.tools[x])
 // Live host CPU, memory and GPU load alongside duckdock's own tree share.
 export interface HostLoad {
   cpus: number
@@ -150,7 +150,7 @@ export interface HostSystem extends HostLoad {
   ips: { iface: string; address: string }[] // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number }
 }
-export type { HostGpu } from '../external-schema.ts'
+export type { HostGpu } from '../schema/external/external.ts'
 // One process of hostd's tree. cpu: % of the whole host (0..100, normalized by cores): Linux since the previous
 // sample, macOS ps's recent average; session, script: what started a root.
 export interface HostProc {
@@ -200,7 +200,7 @@ export interface GitSigning {
   key: string | null
 }
 
-export const TERMINAL_MS = 30 * 60_000 // a terminal run's hold on its host's queue at most (tool.terminal)
+export const TERMINAL_MS = 30 * Duration.Minute // a terminal run's hold on its host's queue at most (tool.terminal)
 // One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT); the human's terminal run
 // is a new op (tool.terminal). terminal: that run, holding the queue till the human's terminal ends it. missing: it
 // exited 0, and the tool is still not found. code: its exit, -1 when it could not start or was killed. at: its last

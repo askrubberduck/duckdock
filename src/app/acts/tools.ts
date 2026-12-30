@@ -1,8 +1,9 @@
-import type { RefObject } from 'react'
-
 // A host's tools from the app: an agent's login and logout, an MCP server's sign-in, a tool's install or update
 // (hidden first, a terminal tab when asked), a kit's admin install, and duckdock's own update.
+import type { RefObject } from 'react'
+
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
+import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import {
   hostLoginArgv,
   hostLogoutArgv,
@@ -10,19 +11,18 @@ import {
   loginDone,
   logoutDone,
   upgradeCmd,
-} from '../../client/install.ts'
-import { install as hidden, selfUpgrade, type Steps, terminal, toolName } from '../../client/installs.ts'
-import { loginName, type LoginKind } from '../../client/native.ts'
+} from '../../client/installs/install.ts'
+import { install as hidden, selfUpgrade, type Steps, terminal, toolName } from '../../client/installs/installs.ts'
+import { byHand, hide } from '../../client/installs/update-offer.ts'
 import { notify, run } from '../../client/notices.ts'
 import { loadUpdates } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'
-import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
 import { type AcpId, isAcpId, type Session, type ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { hostBrowsing } from '../models.tsx'
 import type { OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
+import { hostBrowsing } from '../shared-prefs.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import type { TabActs, TermTab } from './tabs.ts'
 
@@ -96,7 +96,7 @@ export function toolActs(deps: ToolDeps) {
         ),
     })
   }
-  // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs.ts):
+  // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs/installs.ts):
   // its button spins meanwhile. Failed, this client's or another's: its toast shows the log (the installLog dialog),
   // or the terminal tab (installTerm) where sudo can ask. App hands opSteps to followOps once.
   const log = (k: string) => deps.setDialog({ k: 'installLog', key: k })
@@ -139,11 +139,11 @@ export function toolActs(deps: ToolDeps) {
     closeTab(id)
     deps.settings(agent ? 'agents' : 'host', { host, ...(agent ? { agent } : { sec: 'tools' }) })
   }
-  // A newer duckdock by brew, hidden on this machine (local): the update toast shows it run (client/installs.ts SELF).
+  // A newer duckdock by brew, hidden on this machine (local): the update toast shows it run (client/installs/installs.ts SELF).
   // Done: the desktop app starts again as the new one (its relaunch); a browser's serve keeps running the old one, so
   // it says to restart it. Failed: the toast keeps it, with its log and the terminal tab (selfUpdateTerm).
   function selfUpdate(latest: string, brew: 'cask' | 'formula') {
-    hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
+    hide(latest) // the offer taken: a wait for quiet (client/installs/update-offer.ts) runs no second one
     const a = { done: () => restart(latest), log, term: () => selfUpdateTerm(latest, brew) }
     void run(selfUpgrade(deps.client, latest, brew, a))
   }

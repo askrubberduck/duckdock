@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: usage.ts, which the app bundle imports, calls table
+import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: usage/usage.ts, which the app bundle imports, calls table
 
 type Col = { name: string; type: string; notnull: number; dflt_value: string | null }
 

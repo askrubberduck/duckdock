@@ -8,29 +8,29 @@ switch (cmd) {
     break
   case 'hostd':
     if (rest[0] === '--osc') await (await import('./term-status.ts')).main(rest[1]!) // before hostd's own modules
-    else if (rest[0] === '--folder') await (await import('./folder-bridge.ts')).main(rest.slice(1))
-    else if (rest[0] === '--sim') await (await import('./sim-helper.ts')).main(rest.slice(1))
+    else if (rest[0] === '--folder') await (await import('./folders/bridge.ts')).main(rest.slice(1))
+    else if (rest[0] === '--sim') await (await import('./screens/sim-helper.ts')).main(rest.slice(1))
     else await (await import('./main.ts')).main(rest)
     break
-  case 'mcp': // started by hostd (trackers.ts)
-    await (await import('../mcp-stdio.ts')).main()
+  case 'mcp': // started by hostd (trackers/trackers.ts)
+    await (await import('../mcp/stdio.ts')).main()
     break
-  case 'hook': // an agent's hook for its own subagent start, set by hostd (sessions-agent.ts)
-    await (await import('../mcp-hook.ts')).hook(rest)
+  case 'hook': // an agent's hook for its own subagent start, set by hostd (sessions/agent.ts)
+    await (await import('../mcp/hook.ts')).hook(rest)
     break
-  case 'open': // a chat's BROWSER, set by hostd (sessions-agent.ts)
-    await (await import('../mcp-open.ts')).open(rest)
+  case 'open': // a chat's BROWSER, set by hostd (sessions/agent.ts)
+    await (await import('../mcp/open.ts')).open(rest)
     break
-  case 'heavy': // a heavy program of a chat, through the wrapper on its PATH (heavy-shim.ts)
-    await (await import('../mcp-heavy.ts')).heavy(rest)
+  case 'heavy': // a heavy program of a chat, through the wrapper on its PATH (heavy/shim.ts)
+    await (await import('../mcp/heavy.ts')).heavy(rest)
     break
   case 'serve':
-    if (rest[0] === '--remote') await (await import('../serve/remote.ts')).main()
-    else if (rest[0] === '--rtc') await (await import('../serve/rtc.ts')).main(rest.slice(1))
+    if (rest[0] === '--remote') await (await import('../serve/remote/remote.ts')).main()
+    else if (rest[0] === '--rtc') await (await import('../serve/remote/rtc.ts')).main(rest.slice(1))
     else usage()
     break
   case 'remote':
-    await (await import('../serve/remote-cli.ts')).main(rest)
+    await (await import('../serve/remote/cli.ts')).main(rest)
     break
   default:
     usage()

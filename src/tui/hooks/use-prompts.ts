@@ -1,9 +1,18 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { handoffOf } from '../../client/handoff.ts'
+import { handoffOf } from '../../client/chat/handoff.ts'
+import {
+  planOf,
+  type PlanAct,
+  answerPlan,
+  answerParams,
+  answersOf,
+  alwaysOf,
+  ANSWER_KEY,
+} from '../../client/chat/tools.ts'
 import { notify, run } from '../../client/notices.ts'
-import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
+import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/settings/rules-edit.ts'
 import {
   rows,
   sessionOf,
@@ -14,7 +23,6 @@ import {
   state,
   type Key,
 } from '../../client/store.ts'
-import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Question } from '../../protocol.ts'
@@ -26,14 +34,30 @@ import { type Chat } from './use-chat.ts'
 import { type ChatForm } from './use-form.tsx'
 import { type Nav } from './use-nav.ts'
 
-type PromptsModel = Pick<Chat, 'pending' | 'quest' | 'thePlan'>
+type PromptsModel = Pick<Chat, 'asker' | 'pending' | 'quest' | 'thePlan'>
   & Pick<Nav, 'at' | 'cur' | 'focus' | 'focusOn' | 'focusRef' | 'pickChat' | 'pop' | 'popRef' | 'setPop' | 'view'> & {
     call: Client['call']
     late: { openForm: ChatForm['openForm'] }
   }
 // The approval and question prompts: which one shows, its state, and the keys that answer it.
 export function usePrompts(m: PromptsModel) {
-  const { at, call, cur, focus, focusOn, focusRef, pending, pickChat, pop, popRef, quest, setPop, thePlan, view } = m
+  const {
+    asker,
+    at,
+    call,
+    cur,
+    focus,
+    focusOn,
+    focusRef,
+    pending,
+    pickChat,
+    pop,
+    popRef,
+    quest,
+    setPop,
+    thePlan,
+    view,
+  } = m
   // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
   const asking = !!pending && ((view === 'chats' && focus !== 'ws') || !at)
   // Chats waiting for the human (waits), less the one whose prompt is on screen: the approval line over the status line.
@@ -54,12 +78,13 @@ export function usePrompts(m: PromptsModel) {
     return !!s?.owes && s.status !== 'needs-approval'
   }
   const waitList = () =>
-    waitingAfter(state.selected, asking || questing || (cur && owesOnly(cur.key)) ? cur?.key : undefined).filter(
-      (x) => {
-        const p = pendingApproval(x.key)
-        return !(p && answered.current.has(p.id))
-      },
-    )
+    waitingAfter(
+      state.selected,
+      asking || questing ? asker?.key : cur && owesOnly(cur.key) ? cur.key : undefined,
+    ).filter((x) => {
+      const p = pendingApproval(x.key)
+      return !(p && answered.current.has(p.id))
+    })
   const waiting = waitList()
   // The chat that ! opens: the first approval, else the first chat waiting.
   const next = () => {
@@ -75,11 +100,21 @@ export function usePrompts(m: PromptsModel) {
   // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
   // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
   // too: keys in one burst run before the next render).
+  // on: the chat on screen (cur); key: the one that asks (asker). The asker as it is now, while that chat is still open.
+  const askerNow = (p: { key: string; on: string }) =>
+    selectedRow()?.key === p.on ? rows().find((x) => x.key === p.key) : undefined
   const promptId = asking ? pending.id : ''
-  const prompt = useRef({ id: '', key: '', at: 0, moved: false, done: false })
+  const prompt = useRef({ id: '', key: '', on: '', at: 0, moved: false, done: false })
   const pickRef = useRef(0)
-  if (prompt.current.id !== promptId)
-    ((prompt.current = { id: promptId, key: cur?.key ?? '', at: Date.now(), moved: false, done: false }),
+  if (prompt.current.id !== promptId || (!!promptId && prompt.current.on !== cur?.key))
+    ((prompt.current = {
+      id: promptId,
+      key: asker?.key ?? '',
+      on: cur?.key ?? '',
+      at: Date.now(),
+      moved: false,
+      done: false,
+    }),
       (pickRef.current = 0))
   const [pick, setPick] = useState(0)
   useEffect(() => setPick(0), [promptId])
@@ -91,6 +126,7 @@ export function usePrompts(m: PromptsModel) {
   const qRef = useRef({
     id: '',
     key: '',
+    on: '',
     i: 0,
     answers: [] as string[][],
     pick: 0,
@@ -101,11 +137,12 @@ export function usePrompts(m: PromptsModel) {
     at: 0,
     done: false,
   })
-  if (qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key))
+  if (qRef.current.id !== qId || (!!qId && (qRef.current.key !== asker?.key || qRef.current.on !== cur?.key)))
     // one question's id may recur in another chat
     qRef.current = {
       id: qId,
-      key: cur?.key ?? '',
+      key: asker?.key ?? '',
+      on: cur?.key ?? '',
       i: 0,
       answers: [],
       pick: 0,
@@ -186,9 +223,8 @@ export function usePrompts(m: PromptsModel) {
           : -1
     if (i < 0 || !quiet || p.done) return true
     // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
-    const r = selectedRow()
-    if (focusRef.current !== 'composer' || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id)
-      return true
+    const r = askerNow(p)
+    if (focusRef.current !== 'composer' || popRef.current || !r || pendingApproval(r.key)?.id !== p.id) return true
     const ask = pendingApproval(r.key),
       plan = planOf(ask)
     if (ask && plan !== undefined) {
@@ -271,9 +307,8 @@ export function usePrompts(m: PromptsModel) {
   function answerQ(answers: string[][] | null) {
     // Live state, as the approval's: the burst may have left the chat.
     const q = qRef.current,
-      r = selectedRow()
-    if (focusRef.current !== 'composer' || popRef.current || r?.key !== q.key || pendingQuestion(r.key)?.id !== q.id)
-      return
+      r = askerNow(q)
+    if (focusRef.current !== 'composer' || popRef.current || !r || pendingQuestion(r.key)?.id !== q.id) return
     q.done = true
     void run(
       call(r.host.name, 'session.answer', { session: r.session.id, id: q.id, answers }).catch(

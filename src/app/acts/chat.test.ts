@@ -3,16 +3,16 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, useState } from 'react'
 
-import type { Att } from '../../client/composer-domain.ts'
-import type { PendingSend } from '../../client/composer-domain.ts'
-import type { Handoff } from '../../client/handoff.ts'
+import type { Handoff } from '../../client/chat/handoff.ts'
+import { expandChips } from '../../client/chat/quotes.ts'
+import { pendingMatched } from '../../client/chat/transcript.ts'
+import type { Att } from '../../client/domains/composer.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
 import type { Placed } from '../../client/new-ws.ts'
-import { expandChips } from '../../client/quotes.ts'
 import { key, state } from '../../client/store.ts'
-import { pendingMatched } from '../../client/transcript.ts'
-import { asProjectId, asSessionId } from '../../ids.ts'
+import { asProjectId, asSessionId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
-import { useQuotes } from '../quote.tsx'
+import { useQuotes } from '../chat/quote.tsx'
 import { chatActs, type ChatDeps } from './chat.ts'
 
 function sendHarness(initial = '', atts: Att[] = []) {
@@ -111,7 +111,7 @@ test('a send while a plan waits denies it with the text; its images go with the 
   expect(calls).toEqual([['session.shell', { session: 's1', command: 'ls' }]])
 })
 
-// Quotes from the transcript (sel-pop.tsx) go out as markdown, each chip in place; sent, they clear.
+// Quotes from the transcript (chat/sel-pop.tsx) go out as markdown, each chip in place; sent, they clear.
 test('a send expands its quotes and clears them immediately (optimistic)', async () => {
   const calls: [string, unknown][] = []
   let cleared = 0

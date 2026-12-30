@@ -1,9 +1,9 @@
-// What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
+// What serve (main.ts) and serve --remote (remote/remote.ts) answer alike. Each side runs its own checks (remote/remote.ts's
 // REMOTE_DENIED_OPS, REMOTE_DENIED) before calling in here.
 import type { ServerWebSocket } from 'bun'
 
-import { findBrowsers } from '../client/browser.ts'
-import { createClient } from '../client/conn.ts'
+import { findBrowsers } from '../client/hosts/browser.ts'
+import { createClient } from '../client/hosts/conn.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { copyChat, moveChat, moveWorkspace } from '../client/move.ts'
@@ -20,13 +20,13 @@ import {
 } from '../client/prefs.ts'
 import { busy, type Snapshot, type State } from '../client/state.ts'
 import type { Client, ClientUpdate, Screen, ScreenOpts, TerminalOpts } from '../client/types.ts'
-import { type TicketAct } from '../params-schema.ts'
 import { SCREEN_FRAME, screenFrame, screenFrames, VERSION } from '../protocol.ts'
-import { toServe } from '../serve-schema.ts'
-import { isObj, parse } from '../settings-schema.ts'
-import { ticketAct } from '../tickets-acts.ts'
-import { patchTrackers, trackersView } from '../tickets-config.ts'
-import { createTickets, type Tickets } from '../tickets.ts'
+import { type TicketAct } from '../schema/params/params.ts'
+import { toServe } from '../schema/serve.ts'
+import { isObj, parse } from '../schema/settings.ts'
+import { ticketAct } from '../trackers/acts.ts'
+import { patchTrackers, trackersView } from '../trackers/config.ts'
+import { createTickets, type Tickets } from '../trackers/tickets.ts'
 import { localeOf } from './env.ts'
 import { type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
@@ -208,7 +208,7 @@ async function applyState(store: State, m: Extract<ToServe, { op: 'state.apply' 
   }
 }
 
-// The ops serve and serve --remote answer alike: each side checks its own first (remote.ts's denials), then calls sharedOp.
+// The ops serve and serve --remote answer alike: each side checks its own first (remote/remote.ts's denials), then calls sharedOp.
 const SHARED_OPS = [
   'host.reconnect',
   'workspace.move',

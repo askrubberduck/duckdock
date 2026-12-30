@@ -1,9 +1,9 @@
 // local's factory metrics on demo: the line's counts and the agents' routes, from the items alone.
 
+import { wilson } from '../../lib/stats.ts'
 import { FACTORY_ROUTE, rankRoute, placeOf, isEnd, hasPr } from '../../protocol.ts'
 import type { FactoryDecision, Place } from '../../protocol.ts'
-import { wilson } from '../../stats.ts'
-import type { LineItem } from '../lane-fixture.ts'
+import type { LineItem } from '../factory/lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
 
 export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryDecision[]) =>

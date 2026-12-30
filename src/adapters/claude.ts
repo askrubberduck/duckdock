@@ -1,3 +1,4 @@
+// Claude Code through its SDK: a chat's process, models, usage, sign-in and MCP. claude-events.ts maps its messages.
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
@@ -20,9 +21,9 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 
 import { compactText } from '../agents.ts'
-import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
-import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
-import { claudeJson } from '../hostd/proc.ts'
+import { words } from '../lib/shell-words.ts'
+import { Duration } from '../lib/time.ts'
+import { claudeJson } from '../node/proc.ts'
 import {
   MCP_UNASKED,
   MCP_CALL_SEC,
@@ -48,8 +49,9 @@ import {
   type UsageWindow,
   type AgentModule,
 } from '../protocol.ts'
-import { isObj } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../schema/external/external.ts'
+import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../schema/external/plugin.ts'
+import { isObj } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls } from './claude-agents.ts'
 import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
@@ -472,7 +474,7 @@ export function claudeOptions(
     // returns to that mode, not the user's settings' defaultMode (auto drops a bypass chat's bypass for good).
     permissionMode: workMode(opts.permission),
     ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
-    ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
+    ...((opts.readOnly || opts.ownTools) && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
     ...(opts.permission === 'bypass' && { allowDangerouslySkipPermissions: true }),
     // A bypass chat's asks are those of its plan mode, of the human's own ask rules and hooks, and of the CLI's check for
     // a dangerous removal, which is refused unasked below. AskUserQuestion comes here in bypass too (CLI 2.1, despite
@@ -670,7 +672,7 @@ const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 // settings hooks (SessionStart, UserPromptSubmit, Stop) run for none: hooks are not in the prompt, so the prefix stays.
 // It ends after WARM_MS, or with o.signal: a stalled CLI holds no chat's renewals.
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
-const WARM_MS = 2 * 60_000
+const WARM_MS = 2 * Duration.Minute
 const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
   const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
   const abortController = new AbortController(),

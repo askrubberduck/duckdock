@@ -4,29 +4,29 @@
 // shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
-import { boxProjects, type BoxPick } from '../../client/box.ts'
-import { asidesOf } from '../../client/children.ts'
+import { boxProjects, type BoxPick } from '../../client/box/box.ts'
+import { asidesOf } from '../../client/chat/children.ts'
+import { planOf } from '../../client/chat/tools.ts'
 import { FOLDER, placeRepos, type Placed } from '../../client/new-ws.ts'
 import { notify } from '../../client/notices.ts'
 import { key, state, subagentBrief, type Key } from '../../client/store.ts'
-import { planOf } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type HelperId, type PermissionMode } from '../../protocol.ts'
-import type { Ticket } from '../../tickets-shared.ts'
+import { canSubchat, type PermissionMode } from '../../protocol.ts'
+import { type Ticket, ticketId } from '../../trackers/shared.ts'
 import { chatActs, type ChatDeps } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
-import { openTool } from '../chat.tsx'
-import type { TextBox } from '../chip-text.tsx'
+import { openTool } from '../chat/chat.tsx'
+import type { TextBox } from '../chat/chip-text.tsx'
+import { NewPlace } from '../chat/new-place.tsx'
+import type { QuoteActs } from '../chat/sel-pop.tsx'
 import { draftOf } from '../drafts.ts'
 import type { Child } from '../hooks/panes-area.ts'
 import { useChat, type ChatState } from '../hooks/use-chat.ts'
 import type { useChildren } from '../hooks/use-children.ts'
 import type { ChatKeys } from '../hooks/use-keys.ts'
-import { NewPlace } from '../new-place.tsx'
-import type { QuoteActs } from '../sel-pop.tsx'
 import { asideCards } from './aside.tsx'
 import {
   chatBanners,
@@ -42,26 +42,14 @@ import type { ChatPaneDeps } from './sub.tsx'
 type ChatArgs = Parameters<typeof useChat>[0]
 // The new-chat form (App's): App's chat holds it, every chat pane a form that does nothing.
 // place, preset: the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket.
-type ChatForm = Pick<
-  ChatArgs,
-  | 'compose'
-  | 'setCompose'
-  | 'setPerm'
-  | 'setBox'
-  | 'plan'
-  | 'setPlan'
-  | 'sel'
-  | 'setSel'
-  | 'setHelper'
-  | 'setPlace'
-  | 'setPreset'
-> & {
-  perm: '' | PermissionMode
-  box: BoxPick | null // null: the host's default
-  helper?: HelperId
-  place: Placed
-  preset: Ticket | null
-}
+type ChatForm = Pick<ChatArgs, 'compose' | 'plan' | 'sel'>
+  & Pick<ComposerPaneActions, 'setPerm' | 'setBox' | 'setPlan' | 'setSel'>
+  & Pick<ChatDeps, 'setPlace'> & {
+    perm: '' | PermissionMode
+    box: BoxPick | null // null: the host's default
+    place: Placed
+    preset: Ticket | null
+  }
 // What App lends every chat pane's state: the open workspace's context, and the acts that pick and create.
 export type ChatStateDeps = {
   chat: Omit<ChatArgs, 'input' | keyof ChatForm | 'cur' | 'attach'>
@@ -78,7 +66,6 @@ export type ChatStateDeps = {
     | 'perm'
     | 'box'
     | 'plan'
-    | 'helper'
     | 'place'
     | 'setPlace'
     | 'form'
@@ -87,16 +74,13 @@ export type ChatStateDeps = {
 const none = () => {}
 const NO_FORM: ChatForm = {
   compose: false,
-  setCompose: none,
   setPerm: none,
   setBox: none,
   plan: '',
   setPlan: none,
   sel: null,
   setSel: none,
-  setHelper: none,
   setPlace: none,
-  setPreset: none,
   perm: '',
   box: null,
   place: FOLDER,
@@ -129,7 +113,6 @@ export function useChatPane(
     perm: f.perm,
     box: f.box,
     plan: f.plan,
-    helper: f.helper,
     place: f.place,
     setPlace: f.setPlace,
     form: d.acts.form ?? s,
@@ -139,7 +122,7 @@ export function useChatPane(
     },
   })
   const keys: ChatKeys = {
-    ...(child && { view: 'chat' }),
+    ...((child || row?.session.talk) && { view: 'chat' }), // a bot's page is over the main area
     compose: f.compose,
     input,
     cur: row,
@@ -173,7 +156,7 @@ export type ChatViewActions = Pick<
   'setScreen' | 'setDialog' | 'call' | 'settings' | 'mcpLogin' | 'login'
 >
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
-  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
+  & Pick<ChatBannersActions, 'restoreWs' | 'showPanel' | 'openBot'> & {
     install: ToolActs['install']
     pickWs: WorkspaceActs['pickWs'] // the New workspace screen's live workspace
     openEvent: TabActs['openEvent']
@@ -197,7 +180,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       projects: m.wsRow
         ? boxProjects(m.wsRow.host, m.wsRow.ws.id)
         : [...(s.at ? [s.at.project.id] : []), ...placeRepos(f.place)],
-      helper: f.helper,
       cur,
       composer: {
         warn: agentMissing({ ...s, host: s.at?.host }, a),
@@ -222,7 +204,6 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       setBox: f.setBox,
       setPlan: f.setPlan,
       setSel: f.setSel,
-      setHelper: f.setHelper,
       ...(!child
         && cur
         && !s.composing && {
@@ -253,7 +234,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       composing: s.composing,
       place: bare && (
         <NewPlace
-          key={`${key(bare.h.name, bare.p.id)}/${f.preset?.key ?? ''}`} // Start work's ticket opens its list
+          key={`${key(bare.h.name, bare.p.id)}/${f.preset ? ticketId(f.preset) : ''}`} // Start work's ticket opens its list
           client={m.client}
           host={bare.h}
           p={bare.p}
@@ -300,7 +281,10 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
         editing: replyEdit,
         edit: (c, text) => (s.quotes.retext(c, text), a.endEdit()),
         // no selection asks a child's subchat: a subchat has none
-        ...(!child && cur && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
+        ...(!child
+          && cur
+          && !cur.session.talk
+          && canSubchat(cur.session) && { sub: (q: string) => acts.subAt(cur, undefined, q) }),
       },
       setText: s.setText,
     },
@@ -314,7 +298,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
       chat: (view: string) =>
         chatBanners(
           { client: m.client, view, wsRow: m.wsRow, cur, composing: s.composing, draftFor: s.draftFor, lane: m.lane },
-          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink },
+          { restoreChat: acts.restoreChat, showPanel: a.showPanel, chatLink: acts.chatLink, openBot: a.openBot },
         ),
     },
   }

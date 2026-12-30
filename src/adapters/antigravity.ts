@@ -1,8 +1,8 @@
+// Antigravity over ACP (acp.ts): its models, usage and tool names.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../external-acp-schema.ts'
 import type {
   AdapterFactory,
   AgentModule,
@@ -13,7 +13,8 @@ import type {
   UsageWindow,
   AgentImport,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { agyArtifactInput, agyResult, type AgyCreditsResult, type AgyUsageResult } from '../schema/external/acp.ts'
+import { parse } from '../schema/settings.ts'
 import {
   acpAdapter,
   mapAcpUpdate,

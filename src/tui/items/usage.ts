@@ -1,18 +1,19 @@
-import { clock, ctxHint, ctxParts } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
   limitScale,
   paceText,
-  resetText,
   spentText,
   usageNote,
   windowLabel,
   windowTicks,
-} from '../../client/models.ts'
+} from '../../client/agents/models.ts'
+import { tokens } from '../../client/format.ts'
+import { ctxHint, ctxParts } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { loadUsage } from '../../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, tokens } from '../../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct } from '../../client/store.ts'
+import { clock, resetText } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type AgentUsage } from '../../protocol.ts'

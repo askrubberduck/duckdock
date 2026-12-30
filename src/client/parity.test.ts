@@ -1,8 +1,8 @@
 // The parity cases (parity-cases.ts) on the mock: each on a mock of its own, on its local host.
-import { asProjectId } from '../ids.ts'
 import { midTurn } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import type { TicketView } from '../tickets-shared.ts'
+import type { TicketView } from '../trackers/shared.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 import { parityCases } from './parity-cases.ts'
 

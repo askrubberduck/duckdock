@@ -3,7 +3,7 @@ import { type ReactNode } from 'react'
 import { hasChanges } from '../../client/task-folder.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
-import { type Acts } from '../acts.ts'
+import { type Acts } from '../acts/acts.ts'
 import { type Changes } from '../hooks/use-changes.ts'
 import { type Keys } from '../hooks/use-keys.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -11,8 +11,8 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Scripts } from '../hooks/use-scripts.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type footBorder, type Seg, shortVer, width, SEP, cut } from '../keys.ts'
-import { Tabs } from '../panel-tabs.tsx'
-import { Panel } from '../panel.tsx'
+import { Panel } from '../panel/panel.tsx'
+import { Tabs } from '../panel/tabs.tsx'
 import { C, Click, TextLine } from '../views.tsx'
 
 type FrameViewModel = Pick<
@@ -93,25 +93,28 @@ export function frameView(m: FrameViewModel) {
   const filterNote = filter ? ` · /${filter.q}` : ''
   // The tabs after the chats': changes with its file count (git only), scripts with ✕ when one failed (setup too), ● while one runs.
   const failed = w?.setup?.state === 'failed' || !!list?.some((s) => s.code != null && s.code !== 0)
-  const extra = [
-    ...(at && hasChanges(at.p, w)
-      ? [
-          {
-            on: view === 'changes',
-            label: t('tui.p.changes'),
-            note: files?.length ? String(files.length) : undefined,
-            click: () => popRef.current || ACT.changesTab!(),
-          },
-        ]
-      : []),
-    {
-      on: view === 'scripts',
-      label: t('tui.p.scripts'),
-      note: failed ? '✕' : w?.running || list?.some((s) => s.running) ? '●' : undefined,
-      noteFg: failed ? C.err : C.dim,
-      click: () => popRef.current || ACT.scriptsTab!(),
-    },
-  ]
+  // A bot's conversation has none.
+  const extra = cur?.session.talk
+    ? []
+    : [
+        ...(at && hasChanges(at.p, w)
+          ? [
+              {
+                on: view === 'changes',
+                label: t('tui.p.changes'),
+                note: files?.length ? String(files.length) : undefined,
+                click: () => popRef.current || ACT.changesTab!(),
+              },
+            ]
+          : []),
+        {
+          on: view === 'scripts',
+          label: t('tui.p.scripts'),
+          note: failed ? '✕' : w?.running || list?.some((s) => s.running) ? '●' : undefined,
+          noteFg: failed ? C.err : C.dim,
+          click: () => popRef.current || ACT.scriptsTab!(),
+        },
+      ]
   return (
     <box
       flexDirection="column"
@@ -154,7 +157,7 @@ export function frameView(m: FrameViewModel) {
               info={info}
               focused={mainOn}
               pick={(k) => popRef.current || tabTo(k)}
-              add={() => popRef.current || ACT.newChat!()}
+              add={cur?.session.talk ? undefined : () => popRef.current || ACT.newChat!()}
               extra={extra}
             />
             <box

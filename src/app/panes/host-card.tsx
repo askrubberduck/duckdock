@@ -3,13 +3,13 @@
 // Its reads (system, ports, tool updates, status) live while it is open.
 import { useEffect } from 'react'
 
-import { portUrl } from '../../client/ports.ts'
+import { portUrl } from '../../client/ports/ports.ts'
 import { loadUpdates, needStatus, useHostLoad } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Session } from '../../protocol.ts'
+import { Link } from '../chat/markdown.tsx'
 import { hostActs, markCounts, type HostActions } from '../items/host.tsx'
-import { Link } from '../markdown.tsx'
 import { hostSt, MarkGlyph } from '../marks.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { HostLoad } from '../ui/host-load.tsx'

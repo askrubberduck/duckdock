@@ -4,31 +4,33 @@
 import { useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { checkOf, checkTitle } from '../../client/children.ts'
+import { checkOf, checkTitle } from '../../client/chat/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
 import { tabRole, agentName } from '../../client/look.ts'
-import { ago, askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
+import { askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ProjectId, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row, WsClient } from '../app-types.ts'
-import type { useChanges } from '../changes.tsx'
-import { ChatHistory } from '../chat-history.tsx'
-import type { TabFile } from '../file-view.tsx'
+import { ChatHistory } from '../chat/history.tsx'
+import { LinkHost, TicketText } from '../chat/markdown.tsx'
+import type { useChanges } from '../files/changes.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import { dragTab } from '../layout/split.tsx'
-import { LinkHost, TicketText } from '../markdown.tsx'
 import { DraftMark, hostSt, MarkGlyph } from '../marks.tsx'
 import type { MenuOn } from '../overlay.ts'
-import { PhoneChatSheet } from '../phone-chats.tsx'
-import { PrBadge } from '../pr-parts.tsx'
-import { TrustIcon } from '../settings-project.tsx'
-import { Rename } from '../side-row.tsx'
+import { PhoneChatSheet } from '../phone/chats.tsx'
+import { PrBadge } from '../pr/parts.tsx'
+import { TrustIcon } from '../settings/project.tsx'
+import { Rename } from '../sidebar/row.tsx'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
@@ -457,7 +459,7 @@ export const tabRow = (
               }
               onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
               className={`chat-tab st-${c.session.status}${c.host.connected ? '' : ' away'}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${tt ? ` tt-${tt}` : ''}${className ? ` ${className}` : ''}`}
-              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${agentName(c.session.agent)} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+              title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: chatNamed(c.host, of)?.title ?? of }) : title}\n${agentName(c.session.agent)} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
               {...drag}
               onClick={() => pickChat(c.host.name, c.session)}
               {...menuOn(() => chatItems(c))}

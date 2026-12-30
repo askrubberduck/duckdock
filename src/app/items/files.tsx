@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-// The editor choices (Open with) and a workspace file's menu (changes.tsx fileItems).
+// The editor choices (Open with) and a workspace file's menu (files/changes.tsx fileItems).
 import type { ChangedFile } from '../../client/changes.ts'
 import { t } from '../../i18n/index.ts'
 import type { LinkActs } from '../acts/links.ts'
-import { fileItems } from '../changes.tsx'
+import { fileItems } from '../files/changes.tsx'
 import type { WorkspaceGit } from '../hooks/use-workspace-git.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { prefs, setPrefs, type Prefs } from '../prefs.ts'
@@ -26,7 +26,7 @@ export function fileMenus(deps: FileMenuDeps) {
     null,
     { label: t('menu.copyPath'), act: () => copy(file ? `${dir}/${file}` : dir) },
   ]
-  // A workspace file's menu (changes.tsx fileItems): f, a changed file's (its revert).
+  // A workspace file's menu (files/changes.tsx fileItems): f, a changed file's (its revert).
   const fileMenu = (path: string, f?: ChangedFile): MenuItems =>
     !deps.wsRow
       ? []

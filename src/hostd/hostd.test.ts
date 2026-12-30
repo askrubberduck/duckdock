@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import type { Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
-import { nativeName } from '../tmux.ts'
+import { nativeName } from '../lib/tmux.ts'
+import { checkpoint, git } from '../node/git.ts'
+import type { Project, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { checkpoint, git } from './git.ts'
 import { chat, cleanup, client, commit, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
-import { startServer } from './server.ts'
-import { diffLimits } from './sessions-diff.ts'
-import { shellLimits } from './sessions-shell.ts'
+import { startServer } from './server/server.ts'
+import { diffLimits } from './sessions/diff.ts'
+import { shellLimits } from './sessions/shell.ts'
 
 afterEach(cleanup)
 
@@ -532,8 +532,12 @@ test('error is logged and turn continues; exit marks error and next send resumes
   await waitStatus(c, s.id, 'idle')
   expect(readFileSync(join(dir, 'fake.txt'), 'utf8')).toBe('!error\nafter\n')
 
+  await c.call('session.rename', { session: s.id, title: 'last name' })
   await c.call('session.remove', { session: s.id })
   await until(() => c.notes.some((n) => n.method === 'removed' && n.params.session === s.id))
+  // the links to it still name it
+  const { gone } = await c.call<Result<'host.bootstrap'>>('host.bootstrap', {})
+  expect(gone).toEqual({ [s.id]: { title: 'last name', agent: s.agent } })
   c.close()
 })
 

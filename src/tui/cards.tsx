@@ -1,6 +1,15 @@
 import { type ReactNode } from 'react'
 
 import {
+  approvalQuestion,
+  askChanges,
+  askNetwork,
+  askWhat,
+  changeAt,
+  ticketEditOf,
+  type Change,
+} from '../client/chat/tools.ts'
+import {
   CRITERION_LOOK,
   DISPUTE_GLYPH,
   FINDING_GLYPH,
@@ -10,15 +19,6 @@ import {
   reviewVerdict,
   agentName,
 } from '../client/look.ts'
-import {
-  approvalQuestion,
-  askChanges,
-  askNetwork,
-  askWhat,
-  changeAt,
-  ticketEditOf,
-  type Change,
-} from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   type AskOption,
@@ -28,7 +28,7 @@ import {
   type SessionEvent,
   type TicketBefore,
 } from '../protocol.ts'
-import { optionLine } from './lane.ts'
+import { optionLine } from './ticket-page.ts'
 import { C } from './views.tsx'
 
 // An edit's or write's summary line, then its lines (numbered when known, -/+ on red/green): the first DIFF, all when open.

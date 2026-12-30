@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // The places a chat or a plan goes from here (one menu, one order, one set of words), as Fork and Hand off open it;
 // and a turn's ⋯: its rewind and review. Forks work mid-turn; a rewind does not.
-import { PLACES, type HandoffAt } from '../../client/handoff.ts'
+import { PLACES, type HandoffAt } from '../../client/chat/handoff.ts'
 import { t } from '../../i18n/index.ts'
-import type { ForkAt } from '../chat.tsx'
+import type { ForkAt } from '../chat/chat.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 

@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
+import { Duration } from '../lib/time.ts'
 import {
   type AutomationId,
-  isKind,
   type Note,
   NOTE_BACK_DAYS,
   NOTE_KINDS,
@@ -17,11 +17,11 @@ import {
   type ProjectId,
   type Result,
 } from '../protocol.ts'
-import { countText, dayText } from './look.ts'
+import { countText } from './look.ts'
 import { msg, state } from './store.ts'
+import { dayText } from './time.ts'
 import type { Client } from './types.ts'
 
-const DAY = 86_400_000
 export type Notes = ReturnType<typeof useNotes>
 
 // again: a new value reads them once more (an agent writes them in a run). changed: the human changed them here.
@@ -43,7 +43,7 @@ export function useNotes(
     const n = ++last.current
     const x = await call(host, 'notes.list', { owner: owner! }).then(
       (v) => ({ v }),
-      (e: unknown) => ({ err: isKind(e, 'unknown_method') ? t('notes.old', { host }) : msg(e) }),
+      (e: unknown) => ({ err: msg(e) }),
     )
     // a failed read keeps the notes from before: the human may be writing beside them
     if (n === last.current) setGot((was) => ({ ...(was.at === at && 'err' in x && { v: was.v }), at, ...x }))
@@ -80,7 +80,7 @@ export function notesView(notes: readonly Note[], now = Date.now()) {
 const JUST = 3
 export const justKept = (notes: readonly Note[], now = Date.now()) =>
   notes
-    .filter((x) => x.by === 'human' && x.task && noteHolds(x, now) && x.at > now - DAY)
+    .filter((x) => x.by === 'human' && x.task && noteHolds(x, now) && x.at > now - Duration.Day)
     .toSorted((a, b) => b.at - a.at)
     .slice(0, JUST)
 const goneAt = (x: Note) => x.gone ?? x.until ?? 0
@@ -106,7 +106,7 @@ export function goneMeta(x: Note, all: readonly Note[]) {
     day = dayText(x.gone!)
   return [
     next ? t(`notes.replaced.${next.by}`, { day }) : t('notes.forgotten', { day }),
-    t('notes.back', { day: dayText(x.gone! + NOTE_BACK_DAYS * DAY) }),
+    t('notes.back', { day: dayText(x.gone! + NOTE_BACK_DAYS * Duration.Day) }),
   ].join(' ')
 }
 // Why text does not fit beside the rest; was: the note that it replaces.
@@ -133,5 +133,5 @@ export const draftOf = (kind: Note['kind'], text: string, term: NoteTerm, was?: 
   ...(was?.project && { project: was.project }),
   ...(term === 'keep'
     ? { ...(was?.until && { until: was.until }), ...(was?.ends && { ends: was.ends }) }
-    : term !== 'always' && { until: Date.now() + TERM_DAYS[term] * DAY }),
+    : term !== 'always' && { until: Date.now() + TERM_DAYS[term] * Duration.Day }),
 })

@@ -1,15 +1,15 @@
-import { clock, clockWidth } from '../../client/look.ts'
+import { type Dialogue, dialogueOf, recipientsOf } from '../../client/factory/talk.ts'
 import { notify } from '../../client/notices.ts'
 import { state } from '../../client/store.ts'
-import { type Dialogue, dialogueOf, recipientsOf } from '../../client/talk.ts'
+import { clock, clockWidth } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Talk } from '../../protocol.ts'
 import { width } from '../keys.ts'
-import type { Line } from '../lane.ts'
+import type { Line } from '../ticket-page.ts'
 import type { Pop, SetPop } from './pop.ts'
 
-// A ticket's dialogue (the app's ticket-talk.tsx) over its page: scrolled, w a message to one of its chats. The need
+// A ticket's dialogue (the app's app/work/ticket-talk.tsx) over its page: scrolled, w a message to one of its chats. The need
 // that waits stays in it as it was said: its keys are the page's.
 export function talkPop(
   { host, i, talk, up }: { host: string; i: FactoryItem; talk: Talk[]; up?: Pop },

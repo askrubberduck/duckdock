@@ -8,7 +8,7 @@ import { useState } from 'react'
 
 import type { LastOpen } from '../client/last.ts'
 import type { Client } from '../client/types.ts'
-import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { RemoteStatus } from '../serve/remote/cli.ts'
 
 // The TUI's App in-process: OpenTUI's test renderer on the mock client, the boot main.tsx does without its terminal
 // (no watchdog, no process handlers, no clipboard). Faster than tui-harness.ts's tmux, and keys are bytes on its stdin.
@@ -83,13 +83,13 @@ export async function appHarness(
     import('../client/mock.ts'),
     import('../client/store.ts'),
     import('../client/state.ts'),
-    import('../serve/panel.ts'),
+    import('../serve/remote/panel.ts'),
     import('./synced.ts'),
     import('./app.tsx'),
     import('./prefs-feed.ts'),
     import('./activity.ts'),
     import('../client/prefs.ts'),
-    import('../client/hosts.ts'),
+    import('../client/hosts/hosts.ts'),
   ])
   // A static import of a module that reads them, loaded before this file set the env, would read the human's config.
   for (const [name, path] of [
@@ -259,7 +259,7 @@ export async function onPr42(key: string, prefs?: object, speed?: number) {
   await h.keys('Tab', key)
   return h
 }
-// The waiting chat, opened as its ask line says; its prompt then takes the keys (tui-harness.ts toApproval).
+// The waiting chat, opened as its ask line says; its prompt then takes the keys (toApproval).
 export async function toApproval() {
   const h = await fresh()
   await h.keys('C-k', 'Enter')

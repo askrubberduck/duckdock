@@ -4,8 +4,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { stepOf } from '../client/steps.ts'
-import { oc as OC } from '../external-opencode-schema.ts'
+import { stepOf } from '../client/chat/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import {
   type AdapterEvent,
@@ -15,7 +14,8 @@ import {
   NEEDS_V2,
   type SessionEvent,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { oc as OC } from '../schema/external/opencode.ts'
+import { parse } from '../schema/settings.ts'
 import { until } from '../test-hostd.ts'
 import { COMPACTION_LOOP, mapOpencodeEvent, newState } from './opencode-events.ts'
 import {
@@ -426,7 +426,9 @@ test('opencode rules and replies', () => {
     'duckdock_session_options:allow',
     'duckdock_review_read:allow',
     'duckdock_artifact_publish:allow',
-    ...['automation_draft', 'memory_save', 'memory_forget', 'chat_find'].map((x) => `duckdock_${x}:allow`),
+    ...'automation_draft memory_save memory_forget chat_find bot_answer bot_change bot_look bot_say bot_task'
+      .split(' ')
+      .map((x) => `duckdock_${x}:allow`),
     'duckdock_artifact_threads:allow',
     'duckdock_artifact_reply:allow',
     'duckdock_open_url:allow',
@@ -1227,7 +1229,7 @@ describe('questions', () => {
       id: 'frm_19a7eb05a001SoDTjAs4R4qMaA',
       questions: [
         {
-          header: 'Color preference',
+          ...{ form: true as const, header: 'Color preference' },
           text: 'Which color do you prefer?',
           options: [
             { label: 'Red', description: 'Prefer the color red.' },

@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId } from '../ids.ts'
 import {
   ACTIVITY,
   type AgentEvent,
@@ -10,9 +9,10 @@ import {
   type SessionEvent,
   type SessionStatus,
 } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import type { TicketList } from '../tickets.ts'
-import { tabbed } from './children.ts'
+import type { TicketList } from '../trackers/tickets.ts'
+import { tabbed } from './chat/children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
@@ -153,7 +153,7 @@ test('chat marks: one rule for the frontends: input over working over error over
   }
 })
 
-// A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
+// A client whose chats have a backlog; emit() delivers a live event as hosts/conn.ts would, then the chat's row as hostd
 // derives it (Session.replySeq, activeAt). reads: the chats session.events was called for.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {
   const fns = new Set<(u: ClientUpdate) => void>(),

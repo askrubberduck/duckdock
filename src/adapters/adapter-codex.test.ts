@@ -3,10 +3,10 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { stepOf } from '../client/steps.ts'
+import { stepOf } from '../client/chat/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import { decide } from '../lib/rules.ts'
 import type { AdapterEvent, AdapterStart, SessionEvent } from '../protocol.ts'
-import { decide } from '../rules.ts'
 import { until } from '../test-hostd.ts'
 import { approvalOf, decisionReply, neverKey } from './codex-approvals.ts'
 import { mapCodexNotification } from './codex-events.ts'
@@ -860,7 +860,7 @@ test("codex: another server's form elicitation is a question, also in bypass; a 
   expect(q).toEqual({
     type: 'question',
     id: expect.any(String),
-    questions: [{ text: 'Allow the user-owned MCP server to run tool "wipe"?', options: [{ label: 'Accept' }] }],
+    questions: schemaQuestions({}, 'Allow the user-owned MCP server to run tool "wipe"?'),
   })
   a.answer!(q.id, null)
   const replies = async () =>

@@ -23,9 +23,9 @@ import {
 import { notify, run } from '../client/notices.ts'
 import { sessionOf, key } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type Note, NOTE_CHARS, NOTE_KINDS, type ProjectId, type Session } from '../protocol.ts'
+import { type Note, NOTE_CHARS, HUMAN_KINDS, type ProjectId, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { useSave } from './settings-kit.tsx'
+import { useSave } from './settings/kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, Select } from './ui/menu.tsx'
@@ -200,12 +200,14 @@ function NoteForm({
       onSubmit={(e) => (e.preventDefault(), save())}
       onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), save())}
     >
-      <Seg
-        label={t('notes.kind')}
-        value={kind}
-        options={NOTE_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }))}
-        onChange={(kind) => change({ kind })}
-      />
+      {HUMAN_KINDS.includes(kind) && (
+        <Seg
+          label={t('notes.kind')}
+          value={kind}
+          options={HUMAN_KINDS.map((k) => ({ value: k, label: t(`notes.kind.${k}`) }))}
+          onChange={(kind) => change({ kind })}
+        />
+      )}
       <textarea
         className="input"
         rows={3}
@@ -250,43 +252,6 @@ function NoteForm({
       </div>
       <p className="xs muted">{t('notes.kindsNote')}</p>
     </form>
-  )
-}
-
-// What the foreman remembers in a project, folded under its questions. name: the project's, if the feed has several.
-export function ForemanMemory({
-  client,
-  p,
-  again,
-  changed,
-  name,
-  openChat,
-}: {
-  client: WsClient
-  p: { host: string; id: ProjectId }
-  again: string // useNotes'
-  changed: () => void // and its
-  name?: string
-  openChat: (host: string, s: Session) => void
-}) {
-  const notes = useNotes(client.call, p.host, foremanOwner(p.id), again, changed),
-    n = notes.v && notesView(notes.v.notes).live.length
-  if (!notes.v || (name && !n)) return null // of several projects, those with notes
-  return (
-    <details>
-      <summary>
-        <Chev />
-        {[t('notes.foreman'), name, n].filter((x) => x !== undefined).join(' · ')}
-      </summary>
-      <div className="vstack gap-2">
-        <NotesPanel
-          notes={notes}
-          host={p.host}
-          none={t('notes.noneForeman')}
-          openChat={openChat}
-        />
-      </div>
-    </details>
   )
 }
 

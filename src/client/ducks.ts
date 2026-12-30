@@ -1,7 +1,7 @@
 // A chat's duck as both frontends draw it (zod- and node-free): its breed's name in the app's language and its 8×8
 // picture, one shape for all, coloured by breed (head, body, wing, beak). The frame's colour is the agent's: theirs.
-import { breedOf, DUCKS, EPITHETS } from '../ducks.ts'
 import { locale, t } from '../i18n/index.ts'
+import { breedOf, DUCKS, EPITHETS } from '../lib/ducks.ts'
 import type { Session } from '../protocol.ts'
 import type { Client } from './types.ts'
 

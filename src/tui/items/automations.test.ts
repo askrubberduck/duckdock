@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import type { AutoRow, HostRun } from '../../client/automations.ts'
+import type { AutoRow, HostRun } from '../../client/automations/automations.ts'
 import type { Notes } from '../../client/notes.ts'
 import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { asAutomationId, asSessionId } from '../../ids.ts'
 import type { Automation, Note } from '../../protocol.ts'
+import { asAutomationId, asSessionId } from '../../protocol/ids.ts'
 import { automationsItems } from './automations.ts'
 import type { Pop } from './pop.ts'
 

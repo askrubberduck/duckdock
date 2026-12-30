@@ -3,7 +3,6 @@
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { ymd } from '../client/accounts.ts'
 import { TYPESAFE_NAME, usd, agentName } from '../client/look.ts'
 import { msg } from '../client/store.ts'
 import {
@@ -21,6 +20,7 @@ import {
   type Merged,
 } from '../client/usage.ts'
 import { t, tn } from '../i18n/index.ts'
+import { Duration, isoDay } from '../lib/time.ts'
 import { periodOf, type UsageState } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
@@ -32,7 +32,7 @@ type Metric = 'cost' | 'tokens' | 'messages'
 // Every period from..to (to exclusive), empty ones included. Steps 12 h so a DST day never skips a date.
 export function periods(from: number, to: number, by: 'day' | 'week', tz: string): string[] {
   const out = new Set<string>()
-  for (let ts = from; ts < to; ts += 12 * 3600_000) out.add(periodOf(ts, by, tz))
+  for (let ts = from; ts < to; ts += 12 * Duration.Hour) out.add(periodOf(ts, by, tz))
   return [...out]
 }
 
@@ -139,9 +139,9 @@ export const UsageBar = ({
 )
 
 export function Report({ client, close, nav }: { client: WsClient; close: () => void; nav?: ReactNode }) {
-  const today = midnight(ymd(Date.now()))
+  const today = midnight(isoDay(Date.now()))
   const [range, setRange] = useState<'7' | '30' | '90' | 'custom'>('30')
-  const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) })
+  const [custom, setCustom] = useState({ from: isoDay(days(today, -29)), to: isoDay(today) })
   const [by, setBy] = useState<'day' | 'week'>('day')
   const [f, setF] = useState({ project: '', account: '', host: '', state: '' })
   const [stack, setStack] = useState<By>('project')

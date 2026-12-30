@@ -1,16 +1,15 @@
-// A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
+// A duckdock terminal (Client.terminal): tmux's control mode (lib/term-control.ts) over ssh, a hostd connection or here. Its
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
 import { homedir } from 'node:os'
 
-import { exitOf, pipeWrite, userScope } from '../hostd/proc.ts'
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
+import { termControl, typed } from '../lib/term-control.ts'
+import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../lib/tmux.ts'
+import { exitOf, pipeWrite, userScope } from '../node/proc.ts'
 import type { Result } from '../protocol.ts'
-import { termControl, typed } from '../term-control.ts'
-import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
-import { terminalArgv } from './conn.ts'
-import { remoteBin } from './hosts.ts'
-import { routeOf } from './route.ts'
+import { remoteBin } from './hosts/hosts.ts'
+import { routeOf, terminalArgv } from './hosts/route.ts'
 import type { Terminal, TerminalOpts } from './types.ts'
 
 // tmux's control mode, whatever carries it.
@@ -31,7 +30,7 @@ export const spawnWire = (argv: string[], env?: Record<string, string | undefine
   }
 }
 
-// A panel that systemd runs (remote-cli.ts unit) takes what it started with it as it stops: a tmux server started there
+// A panel that systemd runs (serve/remote/cli.ts unit) takes what it started with it as it stops: a tmux server started there
 // goes to a scope of its own, or a restart of the panel ends every terminal of the host.
 const scoped = (argv: string[]) => (process.env.INVOCATION_ID ? userScope(argv) : argv)
 
@@ -51,7 +50,7 @@ function sshWire(host: string, argv: string[], env: Record<string, string | unde
 }
 
 // A host that only its hostd answers for (behind a hub): a connection of its own, term.attach on it, then tmux. bridge:
-// the argv of a hostd connection (route.ts). terms: the host's list, on the client's own connection.
+// the argv of a hostd connection (hosts/route.ts). terms: the host's list, on the client's own connection.
 export function hostdWire(
   bridge: string[],
   argv: string[],

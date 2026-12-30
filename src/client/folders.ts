@@ -1,7 +1,7 @@
-import { t, tn } from '../i18n/index.ts'
 // The group folders (protocol/folders.ts) as the app's Groups page and the TUI's /groups show and edit them.
 // This computer is special in two ways. Its human alone opens a folder here to a hub (folders.allow), so its row may
 // wait for a permission. And a hub never counts it into a group: it takes part only where the folder names it in own.
+import { t, tn } from '../i18n/index.ts'
 import {
   type ConflictFile,
   type FolderState,
@@ -11,19 +11,19 @@ import {
   type GroupId,
   groupOf,
   HostError,
-  isKind,
   type HostGroups,
   type MachineId,
   readsLibrary,
   type Result,
 } from '../protocol.ts'
-import { readAllowed, readFolders, settlesFolders } from './host-domain.ts'
-import { hubPlaced, kitSlug, kitSource, lineDiff } from './kit-look.ts'
-import { useGroups, useHostGroups, useKitLib } from './kit-reads.ts'
-import { FOLDER_ROLE, fmtTime, folderWord, kilobytes, type Role } from './look.ts'
+import { readAllowed, readFolders, settlesFolders } from './domains/host.ts'
+import { hubPlaced, kitSlug, kitSource, lineDiff } from './kits/look.ts'
+import { useGroups, useHostGroups, useKitLib } from './kits/reads.ts'
+import { FOLDER_ROLE, folderWord, kilobytes, type Role } from './look.ts'
 import { notify } from './notices.ts'
 import { readGroups, report, scope, useHostsLoad } from './scope.ts'
 import { state } from './store.ts'
+import { fmtTime } from './time.ts'
 import type { Client, HostState } from './types.ts'
 
 const local = () => state.hosts.find((h) => h.name === 'local' && h.connected)
@@ -50,7 +50,7 @@ export type FolderMachine = {
 type Version = { host: string; sha?: string; up: boolean }
 export type FolderVersion = Version & { goes: Version[] }
 export type FolderConflict = { id: string; path: string; versions: [FolderVersion, FolderVersion] }
-export type FolderProblem = { path: string; host: string; error: string }
+type FolderProblem = { path: string; host: string; error: string }
 export type FolderRow = {
   name: string
   f: GroupFolder
@@ -322,10 +322,6 @@ export function folderActs(call: Client['call']) {
         await reread()
       }
     })
-  // A host before 0.15.0 has neither method.
-  const old = (host: string) => (e: unknown) => {
-    throw isKind(e, 'unknown_method') ? new Error(t('folders.old', { host })) : e
-  }
   const save = (id: GroupId, name: string, e: FolderEdit) => put(id, name, (f) => edited(f!, e))
   return {
     // made: the folder is there, even if this computer then refuses to open it
@@ -346,14 +342,14 @@ export function folderActs(call: Client['call']) {
     versions: (group: GroupId, folder: string, { path: file, versions }: FolderConflict) =>
       Promise.all(
         versions.map(async ({ host, sha, up }) =>
-          up ? call(host, 'folders.file', { group, folder, file, sha: sha! }).catch(old(host)) : null,
+          up ? call(host, 'folders.file', { group, folder, file, sha: sha! }) : null,
         ),
       ),
     // The other versions go out of the folder on their hosts, and the sync does the rest.
     keep: async (group: GroupId, folder: string, file: string, { goes }: FolderVersion) => {
       try {
         for (const { host, sha } of goes) {
-          const { path } = await call(host, 'folders.aside', { group, folder, file, sha: sha! }).catch(old(host))
+          const { path } = await call(host, 'folders.aside', { group, folder, file, sha: sha! })
           notify(t('folders.aside', { host, path }))
         }
       } finally {

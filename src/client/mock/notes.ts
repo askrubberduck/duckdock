@@ -1,5 +1,5 @@
-// The mock's memory of automations and foremen on each host, by hostd's rules (hostd/notes.ts).
-import { fitNote, HostError, type Note, noteHolds, type NoteOwner } from '../../protocol.ts'
+// The mock's memory of automations and foremen on each host, by hostd's rules (hostd/notes/notes.ts).
+import { fitNote, HostError, type Note, noteHolds, noteKindsOf, type NoteOwner } from '../../protocol.ts'
 import type { Handlers } from './index.ts'
 
 type NoteHandlers = Pick<Handlers, `notes.${string}` & keyof Handlers>
@@ -31,7 +31,18 @@ export function createNotes(seed: Record<string, Note[]> = {}): NoteHandlers {
         was = old === undefined ? undefined : find(live(all), old),
         id = ++ids,
         note: Note = { ...draft, text: d.text.trim(), id, line: was?.line ?? id, by: 'human', at: Date.now() }
+      if (!noteKindsOf(owner).includes(d.kind)) throw new HostError('refused', `a ${d.kind} is a bot's own`)
       if (d.until !== undefined && d.until <= Date.now()) throw new HostError('refused', 'the note ends in the past')
+      const same = live(all).find(
+        (x) =>
+          !was
+          && x.kind === 'order'
+          && d.kind === 'order'
+          && x.text === note.text
+          && x.until === d.until
+          && x.project === d.project,
+      )
+      if (same) return { note: same }
       fitNote(
         live(all).filter((x) => x !== was),
         note.text,

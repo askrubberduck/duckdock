@@ -6,7 +6,8 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 
-import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-typesafe-schema.ts'
+import { priceOf } from '../lib/prices.ts'
+import { Duration } from '../lib/time.ts'
 import {
   TYPESAFE_CREDIT_USD,
   providerOf,
@@ -16,11 +17,11 @@ import {
   type HostSettings,
   type ProjectId,
 } from '../protocol.ts'
-import { parse as check } from '../settings-schema.ts'
+import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../schema/external/typesafe.ts'
+import { parse as check } from '../schema/settings.ts'
 import type { Db } from './db.ts'
-import { priceOf } from './prices.ts'
-import type { Settings } from './settings.ts'
-import { recordUsage } from './usage.ts'
+import type { Settings } from './settings/settings.ts'
+import { recordUsage } from './usage/usage.ts'
 
 export const UNCLEAR = 'unclear'
 type Reply = { text: string; usd: number }
@@ -88,7 +89,7 @@ type BackendEnv = {
   signal?: AbortSignal // the caller's stop: it ends a call before its deadline
 }
 const deadline = (o: BackendEnv) =>
-  AbortSignal.any([AbortSignal.timeout(o.timeoutMs ?? 120_000), ...(o.signal ? [o.signal] : [])])
+  AbortSignal.any([AbortSignal.timeout(o.timeoutMs ?? 2 * Duration.Minute), ...(o.signal ? [o.signal] : [])])
 // A gate model's env on this host (askerOf): the host layers' claude env and secrets; each provider call a usage row
 // of the project, title what asked, its dollars the asker's (its credits). The approvals'
 // reviewer, the subagents' router. ponytail: every provider's rows are agent typesafe; give UsageAgent a provider's name once a

@@ -1,0 +1,303 @@
+// The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
+// projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
+// object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
+// not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
+import { Duration } from '../../lib/time.ts'
+import {
+  agentOf,
+  reviewerOf,
+  factOf,
+  needOf,
+  perKind,
+  type FactoryItem,
+  type FactoryReleases,
+  type FactorySettings,
+  type ProviderOut,
+  rankable,
+  waitOf,
+  placeOf,
+  hasPr,
+  type BasePlace,
+  baseOf,
+} from '../../protocol.ts'
+import { usageLimitText } from '../look.ts'
+import { clock } from '../time.ts'
+import { heldWindow, openBlockers, queueIn } from './lane.ts'
+
+export const PHASES = [
+  'BACKLOG',
+  'GATE',
+  'QUEUE',
+  'BUILD',
+  'CHECK',
+  'INSPECT',
+  'REVIEW',
+  'MERGE',
+  'HELD',
+  'RELEASE',
+  'KEPT',
+  'DONE',
+  'FAILED',
+] as const
+type Phase = (typeof PHASES)[number]
+export const CONDS = ['FAIL', 'YOU', 'STOP', 'WAIT'] as const
+type Cond = (typeof CONDS)[number]
+export interface Fmt {
+  phase: Phase
+  cond?: Cond
+  obj?: string // WAIT's object: an agent, a ticket key, CI, review, PR, merge queue, a role, author…
+  detail: string
+}
+// The floor's stations, left to right; the board's columns and the phases each holds.
+export const STATIONS = ['GATE', 'QUEUE', 'BUILD', 'CHECK', 'INSPECT', 'REVIEW', 'MERGE', 'HELD', 'RELEASE'] as const
+export const COLUMNS = {
+  BACKLOG: ['BACKLOG'],
+  GATE: ['GATE'],
+  QUEUE: ['QUEUE'],
+  WORK: ['BUILD', 'CHECK', 'INSPECT'],
+  REVIEW: ['REVIEW'],
+  MERGE: ['MERGE'],
+  HELD: ['HELD', 'RELEASE'],
+  END: ['KEPT', 'DONE', 'FAILED'],
+} as const satisfies Record<string, readonly Phase[]>
+export type Column = keyof typeof COLUMNS
+export const columnOf = (p: Phase) => (Object.keys(COLUMNS) as Column[]).find((c) => COLUMNS[c].some((x) => x === p))!
+
+// What fmt reads besides the item: its project's items (queue place, blockers), settings, merge queue,
+// release; the host's out providers; whether the project is halted.
+export interface FmtCtx {
+  items?: FactoryItem[]
+  config?: FactorySettings
+  halted?: boolean
+  mergeQueue?: readonly string[]
+  providers?: readonly ProviderOut[]
+  release?: FactoryReleases
+  now?: number
+}
+
+const PHASE: Record<Exclude<BasePlace, 'hold'>, Phase> = {
+  proposed: 'GATE',
+  deferred: 'GATE',
+  queued: 'QUEUE',
+  build: 'BUILD',
+  check: 'CHECK',
+  review: 'INSPECT',
+  accept: 'REVIEW',
+  pr: 'REVIEW',
+  merge: 'MERGE',
+  window: 'HELD',
+  kept: 'KEPT',
+  accepted: 'DONE',
+  applied: 'DONE',
+  already: 'DONE',
+  escaped: 'FAILED',
+  closed: 'FAILED',
+  dropped: 'DONE',
+}
+const phaseOf = (i: FactoryItem): Phase =>
+  (baseOf(placeOf(i)) === 'window' || placeOf(i) === 'kept') && waitOf(i, 'release') && !i.release
+    ? 'RELEASE'
+    : placeOf(i) === 'dropped' && waitOf(i, 'go')?.by === 'ticket'
+      ? 'BACKLOG' // back to its author
+      : PHASE[baseOf(placeOf({ phase: i.phase, step: i.step, end: i.end })) as Exclude<BasePlace, 'hold'>] // a held one's: its step's
+
+// A span as a board code: 40s, 3m, 2h, 5d.
+const dur = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return s < 60
+    ? `${s}s`
+    : s < 3600
+      ? `${Math.floor(s / 60)}m`
+      : s < 86_400
+        ? `${Math.floor(s / 3600)}h`
+        : `${Math.floor(s / 86_400)}d`
+}
+const prN = (i: FactoryItem) => {
+  const n = i.pr?.n
+  return n ? `#${n}` : 'PR'
+}
+
+// The YOU an item owes the human (needOf): its action, as the board says it; null: none.
+function youOf(i: FactoryItem): string | null {
+  const n = needOf(i)
+  return n
+    ? perKind(
+        {
+          question: () => 'answer',
+          dispute: (n) => `keep ${n.criterion}?`,
+          approval: () => 'answer',
+          step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
+          hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
+          go: () => 'put on line?',
+          watch: (n) => `watch ${n.note}`,
+          merge: () => `merge ${prN(i)}?`,
+        },
+        n,
+      )
+    : null
+}
+
+// A WAIT's object and fact; null: it waits on nothing.
+function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
+  if (waitOf(i, 'push')) return { obj: 'PR', detail: 'to PR' }
+  const o = waitOf(i, 'outage'),
+    until = o?.until && o.until > now ? o.until : null
+  if (o?.limit) return { obj: o.agent ?? 'agent', detail: usageLimitText(o.limit) }
+  // its ticket unreadable: the tracker's, read again at its retry (not its agent's)
+  if (o?.by === 'ticket') return { obj: 'tracker', detail: until ? `retry ${clock(until)}` : 'ticket unreadable' }
+  if (o && until) {
+    const agent = o.agent ?? 'agent',
+      out = x.providers?.find((p) => p.agent === agent)
+    return { obj: agent, detail: out ? `probe ${clock(out.until)}` : `retry ${clock(until)}` }
+  }
+  if (placeOf(i) === 'queued' && !rankable(i)) {
+    const open = openBlockers(i, x.items ?? [])
+    return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
+  }
+  if (waitOf(i, 'go')?.by === 'ticket' || phase === 'BACKLOG') {
+    const fact = i.why?.code === 'notReady' ? i.why.args.fact : undefined
+    return { obj: 'author', detail: fact ? `${fact} not ready` : 'not ready' }
+  }
+  if (hasPr(placeOf(i))) {
+    const w = waitOf(i, 'merge')?.why,
+      a = w?.args ?? {},
+      f = factOf(w)
+    if (f === 'M1') return { obj: 'review', detail: 'M1 verdict' }
+    if (f === 'M2') return { obj: 'PR', detail: 'M2 head' }
+    if (f === 'M3')
+      return {
+        obj: 'CI',
+        detail:
+          w?.code === 'M3late'
+            ? `M3 over ${a.n} min`
+            : w?.code === 'M3untested'
+              ? 'M3 not tested'
+              : a.failing
+                ? `M3 ${a.failing} failing`
+                : a.pending
+                  ? `M3 ${a.pending} left`
+                  : 'M3 CI',
+      }
+    if (f === 'M4') return { obj: 'review', detail: `M4 ${w?.code === 'M4' ? a.n : 'changes'}` }
+    if (f === 'M7' || f === 'M8') return { obj: 'tracker', detail: f === 'M7' ? 'M7 ticket' : 'M8 canceled' }
+    if (f === 'M9') return { obj: 'PR', detail: `M9 ${a.state}` }
+    if (w?.code === 'ghWait' || w?.code === 'ghFailed') return { obj: 'PR', detail: 'gh error' }
+    if (placeOf(i) === 'pr') return { obj: 'review', detail: prN(i) }
+    const at = x.mergeQueue?.indexOf(i.key) ?? -1
+    if (at > 0) return { obj: 'merge queue', detail: `#${at + 1} in queue` }
+  }
+  if (phase === 'RELEASE') {
+    const w = waitOf(i, 'release')?.why,
+      f = factOf(w)
+    if (w?.code === 'R2') return { obj: String(w.args.key), detail: 'R2 settle' }
+    if (f === 'R3') return { obj: 'git', detail: 'R3 tree' }
+    if (f === 'R4') return { obj: 'release test', detail: w?.code === 'R4' ? 'R4 failed' : 'R4 test' }
+    if (f === 'R5') return { obj: 'sign-off', detail: `R5 ${x.release?.next ?? 'release'}` }
+    if (w?.code === 'noTag') return { obj: 'git', detail: 'no tag' }
+  }
+  return null
+}
+
+export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
+  const now = x.now ?? Date.now(),
+    phase = phaseOf(i),
+    tag = x.release?.next ?? 'release',
+    release = waitOf(i, 'release')?.why.code
+  if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: placeOf(i) === 'escaped' ? 'reverted' : 'PR closed' }
+  if (phase === 'RELEASE' && release === 'recipeFailed') return { phase, cond: 'FAIL', detail: 'recipe failed' }
+  const you = youOf(i)
+  if (you) return { phase, cond: 'YOU', detail: you }
+  if (x.halted && (rankable(i) || placeOf(i) === 'merge' || phase === 'RELEASE'))
+    return {
+      phase,
+      cond: 'STOP',
+      detail:
+        placeOf(i) === 'queued'
+          ? `#${queueIn(x.items ?? [i], i.project).indexOf(i) + 1} in queue`
+          : phase === 'RELEASE'
+            ? tag
+            : 'merge',
+    }
+  const w = heldOf(i, x, phase, now)
+  if (w) return { phase, cond: 'WAIT', obj: w.obj, detail: w.detail }
+  const since = dur(now - i.updatedAt)
+  const detail = (() => {
+    switch (phase) {
+      case 'GATE':
+        return i.why?.code === 'after' ? `after ${i.why.args.key}` : placeOf(i)
+      case 'QUEUE': {
+        const n = queueIn(x.items ?? [i], i.project).indexOf(i)
+        return n < 0 ? 'queued' : `#${n + 1} in queue`
+      }
+      case 'BUILD':
+        return `${agentOf(i) ?? 'agent'} ${since}`
+      case 'CHECK':
+        return `check ${since}`
+      case 'INSPECT':
+        return `${reviewerOf(i)?.agent ?? 'reviewer'} ${since}`
+      case 'REVIEW':
+        return `human ${since}`
+      case 'MERGE':
+        return `merging ${prN(i)}`
+      case 'HELD': {
+        const h = heldWindow(i, x.config, now)
+        return h ? `${Math.ceil(h.left / Duration.Day)}d left` : 'held'
+      }
+      case 'RELEASE':
+        return release === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`
+      case 'KEPT':
+        return i.release ?? (i.pr ? prN(i) : 'kept')
+      default: // DONE
+        return placeOf(i) === 'accepted'
+          ? `by ${i.acceptedBy === 'human' ? 'you' : (i.acceptedBy ?? 'human')}`
+          : placeOf(i) === 'applied'
+            ? 'applied'
+            : placeOf(i) === 'already'
+              ? 'done already'
+              : i.why?.code === 'outside'
+                ? `${i.why.args.how} outside`
+                : 'dropped'
+    }
+  })()
+  return {
+    phase,
+    detail:
+      i.attempts > 0 && (phase === 'BUILD' || phase === 'CHECK' || phase === 'INSPECT')
+        ? `↺${i.attempts} ${detail}`
+        : detail,
+  }
+}
+
+// The YOU strip's entries and the Floor's queue shown before their +N (a phone's strip: 1, the app's CSS).
+export const YOU_N = 3,
+  QUEUE_N = 3
+
+// The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
+// for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
+// (a repeated cause, a release to sign off) counted in.
+interface Cell {
+  id: 'line' | 'work' | 'you' | 'wait' | 'fail' | 'out'
+  text: string
+  lit: boolean
+  agent?: string // an out cell's provider
+}
+export function board(
+  fmts: readonly Fmt[],
+  o: { work: number; wip: number | null; stopped: boolean; providers?: readonly ProviderOut[]; you?: number },
+): Cell[] {
+  const n = (c: Cond) => fmts.filter((f) => f.cond === c).length,
+    you = n('YOU') + (o.you ?? 0)
+  return [
+    { id: 'line', text: `LINE ${o.stopped ? 'STOP' : 'RUN'}`, lit: o.stopped },
+    { id: 'work', text: `WORK ${o.work}/${o.wip ?? '–'}`, lit: o.work > 0 },
+    { id: 'you', text: `YOU ${you}`, lit: you > 0 },
+    { id: 'wait', text: `WAIT ${n('WAIT')}`, lit: n('WAIT') > 0 },
+    { id: 'fail', text: `FAIL ${n('FAIL')}`, lit: n('FAIL') > 0 },
+    ...[...new Set((o.providers ?? []).map((p) => p.agent))].map((a): Cell => ({
+      id: 'out',
+      text: `${a.toUpperCase()} OUT`,
+      lit: true,
+      agent: a,
+    })),
+  ]
+}

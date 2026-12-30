@@ -1,12 +1,14 @@
-import { TICK_MS } from '../client/clock.ts'
-import { placeOf } from '../client/handoff.ts'
-import { MARK_LOOK, usd, agentName } from '../client/look.ts'
-import { limitLevel, primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
+import { limitLevel, primaryWindows, windowLabel } from '../client/agents/models.ts'
+import { placeOf } from '../client/chat/handoff.ts'
+import { TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
+import { changeOf, toolLabel, type Answer } from '../client/chat/tools.ts'
+import { SPIN } from '../client/clock.ts'
+import { summary, tokens } from '../client/format.ts'
+import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { type StatusField } from '../client/prefs.ts'
-import { TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { ctxLevel, ctxPct, MARKS, span, summary, tokens, type Mark } from '../client/store.ts'
-import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
+import { ctxLevel, ctxPct, MARKS, type Mark } from '../client/store.ts'
+import { span } from '../client/time.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   VERSION,
@@ -59,11 +61,11 @@ export const KEYS: Binding[] = [
   // The footer's order, most used first: a narrow one drops from the end.
   { id: 'open', ctx: ['ws'], keys: ['return'], label: 'tui.k.open', footer: true },
   { id: 'newWs', ctx: ['ws'], keys: ['n'], label: 'tui.k.newWs', footer: true },
-  // The chats layout's n, as the footer and ? say it: n itself is newWs's key (acts.ts live: one of the two, by the
+  // The chats layout's n, as the footer and ? say it: n itself is newWs's key (acts/acts.ts live: one of the two, by the
   // row's project).
   { id: 'newWs', ctx: ['ws'], keys: [], label: 'tui.k.newChat', footer: true, show: 'n', desc: 'tui.d.newChatIn' },
   { id: 'removeWs', ctx: ['ws'], keys: ['d'], label: 'tui.k.removeWs', footer: true },
-  // A live chat's row's d, as the footer and ? say it: it archives (acts.ts live: one of the two, by the row).
+  // A live chat's row's d, as the footer and ? say it: it archives (acts/acts.ts live: one of the two, by the row).
   { id: 'removeWs', ctx: ['ws'], keys: [], label: 'tui.k.archiveChat', footer: true, show: 'd' },
   { id: 'rename', ctx: ['ws'], keys: ['l'], label: 'tui.k.rename', footer: true, desc: 'tui.d.rename' },
   { id: 'info', ctx: ['ws'], keys: ['w'], label: 'tui.k.wsInfo', footer: true },
@@ -157,6 +159,7 @@ export const KEYS: Binding[] = [
   { id: 'queue', ctx: ['chats'], keys: ['meta+q'], show: 'M-q', label: 'queue.title', desc: 'queue.cmd' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'automations', ctx: G, keys: [], label: 'auto.title', desc: 'tui.d.auto' },
+  { id: 'aboutBot', ctx: ['chats'], keys: ['ctrl+o'], label: 'helper.about', footer: true }, // in a bot's conversation
   { id: 'helpers', ctx: G, keys: [], label: 'helper.title', desc: 'tui.d.helpers' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
@@ -204,6 +207,9 @@ export const KEYS: Binding[] = [
   { id: 'back', ctx: G, keys: ['escape'], label: 'tui.k.back' },
   { id: 'log', ctx: G, keys: [], label: 'tui.k.log', desc: 'tui.d.log' }, // the palette's activity row, /log
   { id: 'help', ctx: G, keys: ['?'], label: 'tui.k.help', desc: 'tui.d.help' },
+  { id: 'reportBug', ctx: G, keys: [], label: 'feedback.bug', desc: 'feedback.bug.d' },
+  { id: 'suggestIdea', ctx: G, keys: [], label: 'feedback.idea', desc: 'feedback.idea.d' },
+  { id: 'askQuestion', ctx: G, keys: [], label: 'feedback.question', desc: 'feedback.question.d' },
   { id: 'quit', ctx: G, keys: [], label: 'tui.k.quit', desc: 'tui.d.quit' }, // /quit, ^c ^c
 ]
 
@@ -233,6 +239,9 @@ export const SLASH: Record<string, string> = {
   export: 'exportMd',
   log: 'log',
   keys: 'help',
+  'report-bug': 'reportBug', // not /bug: Claude Code has its own
+  'suggest-idea': 'suggestIdea',
+  'ask-question': 'askQuestion',
   quit: 'quit',
   checks: 'checks',
   'stack-below': 'stackDown',
@@ -382,7 +391,7 @@ const forCtx = (table: Binding[], ctx: Ctx) => [
 ]
 
 // The key router. Two zones, tab between them. The composer always types: a printable key is its, and of the rest
-// only tab, ^k, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
+// only tab, ^k, ^o, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
 // line editing (^a ^e ^u ^w) keeps the other ctrl keys. A list (or the main view) runs the verb its focused context binds
 // to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
 // back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
@@ -394,7 +403,18 @@ export interface Mode {
   quitAt: number
 }
 type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
-const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'ctrl+]', 'pageup', 'pagedown']
+const COMPOSER_VERBS = [
+  'tab',
+  'shift+tab',
+  'ctrl+k',
+  'ctrl+f',
+  'ctrl+g',
+  'ctrl+o',
+  'ctrl+s',
+  'ctrl+]',
+  'pageup',
+  'pagedown',
+]
 const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
@@ -588,7 +608,7 @@ export function statusSegs(
     now: number
     bg?: number
     plan?: boolean
-    box?: string // where its commands run, if not on its host as they are (client/box.ts boxPickName)
+    box?: string // where its commands run, if not on its host as they are (client/box/box.ts boxPickName)
     boxDown?: boolean // that host is down: they fail
     newSettings?: boolean // Session.newSettings
     mcp?: string[] // Session.mcp's servers: down or waiting for a sign-in (the palette restarts or signs in)
@@ -643,8 +663,6 @@ export function statusSegs(
 // The terminal title from each chat's mark (store.ts chatMark). Chats working lead the title, after the spinner's
 // frame-th step. board: the posts tagging the human unseen on the boards not open (Project.boardYou), before and
 // now: more of them ring. A chat's call to the human is client/attention.ts.
-const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 const VER = `duckdock ${shortVer(VERSION)}`
 export function titleOf(marks: Map<string, Mark | undefined>, frame = 0, board?: { was?: number; now: number }) {

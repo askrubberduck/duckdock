@@ -1,15 +1,14 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
-import { subchatsOf, tabbed } from './children.ts'
-import { hostState, project, session, workspace } from './lane-fixture.ts'
+import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+import { subchatsOf, tabbed } from './chat/children.ts'
+import { hostState, project, session, workspace } from './factory/lane-fixture.ts'
 import { createMockClient } from './mock.ts'
 import {
   addToHost,
   archivedRows,
   chatRows,
-  groupLayout,
   currentHost,
   everywhere,
   groups,
@@ -292,19 +291,6 @@ test('subchats: no tab, a row under the parent only with the project setting on'
   expect(listed({ ...a, archivedAt: 1 }, sub)).toBe(true)
   expect(listed(sub)).toBe(true) // its parent removed
   expect(listed(a)).toBe(true) // no chats
-})
-
-test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {
-  const o = { origin: 'git@github.com:me/web.git' }
-  const g = groups([
-    host('local', [proj('1', '/a/web', { ...o, layout: 'workspaces' })]),
-    host('box', [proj('2', '/b/web', { ...o, layout: 'chats' })]),
-  ])[0]!
-  expect([groupLayout(g, 'box'), groupLayout(g, 'local'), groupLayout(g, 'gone')]).toEqual([
-    'chats',
-    'workspaces',
-    'workspaces',
-  ])
 })
 
 test("chats layout across hosts: a checker follows its own host's chat, not one of the same id on another host", () => {

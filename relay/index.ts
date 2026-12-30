@@ -3,8 +3,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import { z } from 'zod'
 
-import { iceServers, type RelayLimit } from '../src/relay-schema.ts'
-import { type Count, dayOf, KEY_S, limitOf, monthOf, QUERY } from './meter.ts'
+import { iceServers, type RelayLimit } from '../src/schema/relay.ts'
+import { type Count, dayOf, KEY_S, limitOf, monthOf, netOf, nextDay, QUERY } from './meter.ts'
 import { type Keys, room, type Sock } from './room.ts'
 
 type Env = {
@@ -17,9 +17,11 @@ type Env = {
   ANALYTICS_TOKEN: string // secret: Account Analytics, read
   DAY_GB: string
   MONTH_GB: string
+  NET_ROOMS: string
   COUNT_S?: string // a test's: the traffic is read again after this
   API?: string // a test's Cloudflare
 }
+const from = (req: Request, groups: number) => netOf(req.headers.get('CF-Connecting-IP') ?? '', groups)
 const meter = (env: Env) => env.METER.get(env.METER.idFromName('meter'))
 
 const sock = (ws: WebSocket): Sock => ({
@@ -40,8 +42,8 @@ export class Room extends DurableObject<Env> {
         .getWebSockets()
         .filter((ws) => ws.readyState === WebSocket.OPEN && ws.deserializeAttachment())
         .map(sock),
-    keys: (name) => meter(this.env).keys(name),
-    limit: (name) => meter(this.env).limit(name),
+    keys: (name, net) => meter(this.env).keys(name, net),
+    limit: (name, net) => meter(this.env).limit(name, net),
   })
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -56,6 +58,7 @@ export class Room extends DurableObject<Env> {
       u.searchParams.get('as') === 'machine' ? 'machine' : 'phone',
       u.host,
       u.pathname.slice('/room/'.length),
+      from(req, 3), // a /48: what one customer gets at most
     )
     return new Response(null, { status: 101, webSocket: page })
   }
@@ -103,12 +106,16 @@ export class Meter extends DurableObject<Env> {
       'CREATE TABLE IF NOT EXISTS keys (user TEXT PRIMARY KEY, room TEXT NOT NULL, until INTEGER NOT NULL)',
     )
     this.#sql.exec('CREATE TABLE IF NOT EXISTS limited (room TEXT PRIMARY KEY, of TEXT NOT NULL)')
+    // the machines of each network that got keys that day; ok 0: one that came past NET_ROOMS
+    this.#sql.exec(
+      'CREATE TABLE IF NOT EXISTS nets (day TEXT NOT NULL, net TEXT NOT NULL, room TEXT NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (net, room))',
+    )
   }
   get #limits() {
     return { dayGb: Number(this.env.DAY_GB), monthGb: Number(this.env.MONTH_GB) }
   }
   get #every() {
-    return Number(this.env.COUNT_S ?? 300) * 1000
+    return Number(this.env.COUNT_S ?? 60) * 1000
   }
   #count = () => this.ctx.storage.kv.get<Count>('count')
 
@@ -140,16 +147,46 @@ export class Meter extends DurableObject<Env> {
     })
   }
 
-  async limit(name: string) {
+  #limitOf = (name: string) => limitOf(this.#count(), this.#limits, name)
+  // Whether net has a place for name today.
+  async #takes(name: string, net: string) {
+    this.#forget()
+    const { n } = this.#sql
+      .exec<{ n: number }>('SELECT count(*) AS n FROM nets WHERE net = ? AND room <> ? AND ok = 1', net, name)
+      .one()
+    const ok = n < Number(this.env.NET_ROOMS)
+    if (ok) this.#sql.exec('DELETE FROM nets WHERE room = ? AND ok = 0', name)
+    this.#sql.exec('INSERT OR REPLACE INTO nets VALUES (?, ?, ?, ?)', dayOf(Date.now()), net, name, Number(ok))
+    await this.#watch(nextDay(Date.now())) // no network is known past its day
+    return ok
+  }
+  #forget = () => this.#sql.exec('DELETE FROM nets WHERE day <> ?', dayOf(Date.now()))
+  // net: where the machine is now, if that is known: another network may have a place for it.
+  #refused = (name: string, net?: string): RelayLimit | undefined =>
+    this.#sql
+      .exec<{ net: string }>('SELECT net FROM nets WHERE room = ? AND ok = 0', name)
+      .toArray()
+      .some((x) => net === undefined || x.net === net)
+      ? { of: 'off' }
+      : undefined
+
+  async limit(name: string, net: string) {
     await this.#fresh()
-    const l = limitOf(this.#count(), this.#limits, name)
+    this.#forget()
+    return this.#told(name, this.#limitOf(name) ?? this.#refused(name, net))
+  }
+  async #told(name: string, l: RelayLimit | undefined) {
     // The room tells its machine now; the alarm does, once it is over.
     if (l) (this.#limited(name, l), await this.#watch())
     return l
   }
   #limited = (name: string, l: RelayLimit) => this.#sql.exec('INSERT OR REPLACE INTO limited VALUES (?, ?)', name, l.of)
-  async keys(name: string): Promise<Keys> {
-    const limit = await this.limit(name)
+  async keys(name: string, net: string): Promise<Keys> {
+    await this.#fresh()
+    const limit = await this.#told(
+      name,
+      this.#limitOf(name) ?? ((await this.#takes(name, net)) ? undefined : { of: 'off' }),
+    )
     if (limit) return { limit }
     const r = await this.#turn('generate-ice-servers', { ttl: KEY_S, customIdentifier: name })
     if (!r.ok) throw new Error(`TURN keys: HTTP ${r.status}`)
@@ -172,12 +209,14 @@ export class Meter extends DurableObject<Env> {
     )
 
   // While keys are out or a machine is limited: the count again, and what follows from it.
-  async #watch() {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + this.#every)
+  async #watch(at = Date.now() + this.#every) {
+    const was = await this.ctx.storage.getAlarm()
+    if (was === null || was > at) await this.ctx.storage.setAlarm(at)
   }
   override async alarm() {
     await this.#fresh()
     this.#sql.exec('DELETE FROM keys WHERE until < ?', Date.now())
+    this.#forget()
     const rows = () =>
         this.#sql.exec<{ room: string }>('SELECT room FROM keys UNION SELECT room FROM limited').toArray(),
       told = new Map(
@@ -192,7 +231,7 @@ export class Meter extends DurableObject<Env> {
       left--
     }
     for (const { room: name } of rows()) {
-      const l = limitOf(this.#count(), this.#limits, name)
+      const l = this.#limitOf(name) ?? this.#refused(name)
       try {
         if (l) {
           this.#sql.exec('INSERT OR IGNORE INTO limited VALUES (?, ?)', name, '') // not told yet
@@ -207,6 +246,7 @@ export class Meter extends DurableObject<Env> {
       if (!left) return this.ctx.storage.setAlarm(Date.now() + 1000) // the rest
     }
     if (rows().length) await this.#watch()
+    else if (this.#sql.exec('SELECT 1 FROM nets LIMIT 1').toArray().length) await this.#watch(nextDay(Date.now()))
   }
   // Cloudflare ends the link a few minutes later.
   async #revoke(name: string, spend: () => void) {
@@ -226,7 +266,7 @@ export default {
       name = /^\/room\/([0-9a-f]{64})$/.exec(u.pathname)?.[1]
     if (!name) return new Response('duckdock relay: https://duckdock.dev\n', { status: u.pathname === '/' ? 200 : 404 })
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('a WebSocket', { status: 426 })
-    const { success } = await env.CALLS.limit({ key: req.headers.get('CF-Connecting-IP') ?? '' })
+    const { success } = await env.CALLS.limit({ key: from(req, 4) })
     if (!success) return new Response('too many calls', { status: 429 })
     return env.ROOM.get(env.ROOM.idFromName(name)).fetch(req)
   },

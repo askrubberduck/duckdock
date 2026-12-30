@@ -12,7 +12,7 @@ import { dismiss, live } from '../client/notices.ts'
 import { openState } from '../client/state.ts'
 import { state, versionOf } from '../client/store.ts'
 import { createWsClient, offline } from '../client/ws.ts'
-import { startServer } from '../hostd/server.ts'
+import { startServer } from '../hostd/server/server.ts'
 import { t } from '../i18n/index.ts'
 import { more, stopHostd, testHome, until as baseUntil } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
@@ -546,7 +546,7 @@ test('before the first snapshot: an edit and a pin are shown and wait for it, th
 test("F8: the sidebar's pin button reads and toggles the shared shelf, not the prefs", async () => {
   const { createElement, isValidElement } = await import('react')
   const { testRender } = await import('@opentui/react/test-utils')
-  const { Sidebar } = await import('./side.tsx')
+  const { Sidebar } = await import('./sidebar/sidebar.tsx')
   const sh = await import('./shared.ts')
   const fns: ((u: any) => void)[] = []
   void sh.startShared(
@@ -577,7 +577,9 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
     {
       wsAt: () => [{ h, p: { id: 'p', name: 'p' }, w: h.workspaces[0] }],
       putWs: (...x: unknown[]) => put.push(x),
-      factory: { on: false, n: { needs: 0, gate: 0 }, open() {} },
+      factory: { on: false, open() {} },
+      bots: { rows: [], add: [] },
+      foremen: { rows: [] },
     } as any,
     { get: (o, k) => o[k] ?? (() => undefined) },
   )

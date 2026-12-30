@@ -2,12 +2,12 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asProjectId } from '../ids.ts'
+import { limits as serverLimits } from '../node/limits.ts'
 import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { cleanup, client, realTemp, repo as baseRepo, start, until } from './hostd-harness.ts'
-import { limits as serverLimits } from './limits.ts'
 import { limits, runNamed } from './scripts.ts'
-import type { Settings } from './settings.ts'
+import type { Settings } from './settings/settings.ts'
 
 const saved = { ...limits }
 const savedServer = { ...serverLimits }
@@ -68,7 +68,7 @@ const alive = (pid: number) => {
 }
 
 test('setup: env vars, cwd, no secrets, async; failure flagged; log capped; folder workspaces skip it', async () => {
-  // Not hostd's: BUILD and TEST_PID are test-setup.ts's (a real hostd drops both), HAD is an agent's shell's (heavy-shim.ts).
+  // Not hostd's: BUILD and TEST_PID are test-setup.ts's (a real hostd drops both), HAD is an agent's shell's (heavy/shim.ts).
   const src = await repo(`[scripts]
 setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -Ev '^DUCKDOCK_(BUILD|HAD|TEST_PID)=' | sort; echo token=$TOKEN; exit 3"
 `)
@@ -463,7 +463,7 @@ test('a restarted hostd kills script groups its predecessor left running', async
     [
       'bun',
       '-e',
-      `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, 'server.ts'))}); await startServer(${JSON.stringify(home)});`,
+      `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, 'server/server.ts'))}); await startServer(${JSON.stringify(home)});`,
     ],
     { env: process.env, stdout: 'ignore', stderr: 'inherit' },
   )

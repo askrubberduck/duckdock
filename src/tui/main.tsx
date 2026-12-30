@@ -2,11 +2,11 @@ import { createCliRenderer } from '@opentui/core'
 import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
-import { archiveRunner } from '../client/archive-run.ts'
-import { endLogins } from '../client/held.ts'
-import { kitSyncClient } from '../client/kit-sync.ts'
+import { archiveRunner } from '../client/archive/run.ts'
+import { poolSyncClient } from '../client/box/pool-sync.ts'
+import { endLogins } from '../client/hosts/held.ts'
+import { kitSyncClient } from '../client/kits/sync.ts'
 import { notify } from '../client/notices.ts'
-import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   followHosts,
@@ -26,12 +26,12 @@ import {
 import { scope } from '../client/scope.ts'
 import { openState } from '../client/state.ts'
 import { changed, connect, flushSeen } from '../client/store.ts'
-import { setTicketRepos } from '../client/ticket-links.ts'
+import { setTrackers } from '../client/tickets/links.ts'
 import { type Client } from '../client/types.ts'
-import { procStats } from '../hostd/proc.ts'
 import { t, setLang, tn } from '../i18n/index.ts'
-import { panel } from '../serve/panel.ts'
-import { type Tickets, createTickets } from '../tickets.ts'
+import { procStats } from '../node/proc.ts'
+import { panel } from '../serve/remote/panel.ts'
+import { type Tickets, createTickets } from '../trackers/tickets.ts'
 import { logged } from './activity.ts'
 import { App } from './app.tsx'
 import { copyText } from './clip.ts'
@@ -67,7 +67,7 @@ if (process.env.DUCKDOCK_MOCK) {
   mock.mockLimits.speed = Number(process.env.DUCKDOCK_MOCK_SPEED) || 1
   ;[client, tickets] = [mock.createMockClient(() => dockToSend(), true), mock.mockTickets()]
 } else {
-  client = (await import('../client/conn.ts')).createClient(
+  client = (await import('../client/hosts/conn.ts')).createClient(
     hostNames(),
     { read: () => readTrackers(), known: trackersKnown, warn: logActivity },
     undefined,
@@ -79,7 +79,7 @@ if (process.env.DUCKDOCK_MOCK) {
     undefined,
     (host, p) => client.call(host, 'issues.api', p),
   )
-  const repos = () => setTicketRepos(readTrackers().repos ?? {}) // the keys that link (client/ticket-links.ts)
+  const repos = () => setTrackers(readTrackers()) // the keys that link (client/tickets/links.ts)
   repos()
   watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json

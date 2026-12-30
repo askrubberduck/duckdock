@@ -1,17 +1,32 @@
-import { askForeman, doAct, sendTold } from '../../client/factory-act.ts'
-import { adviceLine, advisedFirst, foremanOf, type Foreman, type Told, type Views } from '../../client/foreman.ts'
-import { dropAsk, failedReview, needText, titleOf, type PlainAct, type ResolveAct, whyLine } from '../../client/lane.ts'
+import { askForeman, doAct, sendTold } from '../../client/factory/act.ts'
+import {
+  adviceLine,
+  advisedFirst,
+  foremanOf,
+  type Foreman,
+  type Told,
+  type Views,
+} from '../../client/factory/foreman.ts'
+import {
+  dropAsk,
+  failedReview,
+  needText,
+  titleOf,
+  type PlainAct,
+  type ResolveAct,
+  whyLine,
+} from '../../client/factory/lane.ts'
 import { notify } from '../../client/notices.ts'
-import { type LaneData } from '../../client/ticket-lane.ts'
+import { type LaneData } from '../../client/tickets/lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { actsOf, type FactoryItem, foremanKind, needOf, type Result, waitOf, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
+import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../ticket-page.ts'
 import { closeBoth, sure, type Cur, type Pop, type Run, type SetPop } from './pop.ts'
 
-// ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
+// ^a: the chat's needs-you answer (client/factory/lane.ts needOf), as /factory gives it; the builder's own question is the
 // composer's already. false: nothing to answer (^a stays the composer's line start).
 export function laneAnswer(
   { cur, lane, mainW, now }: { cur: Cur | undefined; lane: LaneData | null | undefined; mainW: number; now: number },

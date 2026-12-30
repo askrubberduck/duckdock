@@ -3,8 +3,8 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createMockClient } from '../client/mock.ts'
-import { asSessionId } from '../ids.ts'
-import { nativeName, tmuxNew } from '../tmux.ts'
+import { nativeName, tmuxNew } from '../lib/tmux.ts'
+import { asMachineId, asSessionId } from '../protocol/ids.ts'
 import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // The TUI's popups in-process (app-harness.tsx): the palette's stack, questions, tasks, tickets, devices, a ticket page.
@@ -256,7 +256,7 @@ test('the ticket page comments (then esc still goes back to its list), moves, li
 
 // /devices: serve --remote's devices, from remote.db beside this TUI's prefs (PREFS_DIR).
 test("/devices: access off, then on; pair shows the code and the link as text; a device's row revokes it after y", async () => {
-  const { openDevices } = await import('../serve/devices.ts') // after app-harness.tsx set the mock's dirs
+  const { openDevices } = await import('../serve/remote/devices.ts') // after app-harness.tsx set the mock's dirs
   const db = openDevices(PREFS_DIR)
   db.pair(db.issue('Old phone', 'proxy'), 'proxy')
   const h = await appHarness({
@@ -497,22 +497,22 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   expect(saved()).toEqual(DEFAULT)
 })
 
-// The break: a choice in /run does not reach the chat, or the chat does not show that its commands leave its host.
-test('/run: the chat runs its commands on the host picked, its line says so, and goes back', async () => {
-  const h = await fresh({ prefs: { labs: ['boxes'] } })
+// The break: a choice in /run does not reach the chat, the chat does not show it, or the menu has a row that goes.
+test('/run: the chat runs its commands in the pool picked, its line says so, and goes back', async () => {
+  const [by, machine, client] = [asMachineId('a'), asMachineId('b'), createMockClient()]
+  await client.call('local', 'box.pool', { set: { by, hosts: [{ machine, name: 'server-1' }] } })
+  const h = await fresh({ client, prefs: { labs: ['boxes'] } })
+  const pool = (on: boolean) => (s: string) => s.includes('─ Commands: Pool · ') === on && !s.includes('[ ] Sandbox')
   const open = async (row: string) => {
-    await h.keys('C-k')
-    await h.type('/run')
-    await h.keys('Enter')
-    await h.until(row, (s) => s.includes(row) && s.includes('[ ] Sandbox'))
+    await h.keys('C-k', ...'/run', 'Enter') // the pool's note comes with the host's answer: a key before it takes another row
+    await h.until(row, (s) => (expect(s).not.toMatch(/│ {4}server-1/), s.includes(row) && /one of 2 hosts/.test(s)))
   }
-  const away = (s: string) => s.includes('─ Commands: server-1 · ') && !s.includes('[ ] Sandbox')
   await open('│› ✓ local (this host)')
-  await h.keys('Down', 'Enter')
-  await h.until('the line led by the host', away)
-  await open('│› ✓ server-1')
-  await h.keys('Up', 'Enter')
-  await h.until('its own host again', (s) => !s.includes('─ Commands: server-1 · ') && !s.includes('[ ] Sandbox'))
+  await h.keys('Up', 'Up', 'Enter') // past the note
+  await h.until('the line led by the pool', pool(true))
+  await open('│› ✓ Pool')
+  await h.keys('Down', 'Down', 'Enter')
+  await h.until('its own host again', pool(false))
 })
 
 // /prefs: the app's Settings › General. The feed and the language go to the prefs file that both share, a value for

@@ -1,10 +1,10 @@
-import { bareHost } from '../../client/https-origin.ts'
 import {
   anywhere,
   devicePlaces,
   deviceWhere,
   type Down,
   moveNote,
+  portNote,
   pairNote,
   panelDown,
   servingWays,
@@ -12,17 +12,19 @@ import {
   troubles,
   wayOff,
 } from '../../client/look.ts'
-import type { WayId } from '../../client/prefs.ts'
 import { typedDomain, typedPort, typedRelay } from '../../client/remote-access.ts'
 import { labOn } from '../../client/scope.ts'
-import { ago, msg } from '../../client/store.ts'
+import { msg } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
-import { deviceName, type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
-import type { Device } from '../../serve/devices.ts'
-import type { panel } from '../../serve/panel.ts'
-import { RELAY_HOST } from '../../serve/relay-wire.ts'
-import type { RemoteStatus } from '../../serve/remote-cli.ts'
-import { parse } from '../../settings-schema.ts'
+import type { WayId } from '../../lib/client-choices.ts'
+import { bareHost } from '../../lib/https-origin.ts'
+import { RELAY_HOST } from '../../protocol/relay-wire.ts'
+import { deviceName, type RemoteAddr, remoteAddr } from '../../schema/serve.ts'
+import { parse } from '../../schema/settings.ts'
+import type { RemoteStatus } from '../../serve/remote/cli.ts'
+import type { Device } from '../../serve/remote/devices.ts'
+import type { panel } from '../../serve/remote/panel.ts'
 import { C } from '../views.tsx'
 import { heading, type Item, type Pop, type SetPop } from './pop.ts'
 
@@ -275,11 +277,8 @@ export function devicesItems(
             right: String(st.port),
             keep: true,
             run: () =>
-              prompt(
-                t('devices.port'),
-                t('devices.port.hint'),
-                st.own.port === undefined ? '' : String(st.own.port),
-                (v) => addr(typedPort(v)),
+              prompt(t('devices.port'), portNote(st), st.own.port === undefined ? '' : String(st.own.port), (v) =>
+                addr(typedPort(v)),
               ),
           },
           ...wrongAt('port'),

@@ -1,50 +1,53 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: the current host's projects > workspaces, its switcher on top |
+// state lives in client/store.ts and client/scope.ts, as the TUI's. Layout: the current host's projects > workspaces, its switcher on top |
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
-// list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
+// list (items/commands.tsx) is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
-import { useAutomations } from '../client/automation-reads.ts'
-import { autoOfNote } from '../client/automations.ts'
-import type { BoxPick } from '../client/box.ts'
-import { parentOf } from '../client/children.ts'
-import { inWorkspace } from '../client/file-links.ts'
-import { followOps } from '../client/installs.ts'
-import { followMoves } from '../client/kit-reads.ts'
+import { autoOfNote } from '../client/automations/automations.ts'
+import { useAutomations } from '../client/automations/reads.ts'
+import { botNeeds, listed, newHelper, type Offer, useHelpers } from '../client/bots/helpers.ts'
+import type { BoxPick } from '../client/box/box.ts'
+import { parentOf } from '../client/chat/children.ts'
+import { inWorkspace } from '../client/chat/file-links.ts'
+import { foremenNeeds, useForemen } from '../client/factory/foremen.ts'
+import { FEEDBACK } from '../client/feedback.ts'
+import { followOps } from '../client/installs/installs.ts'
+import { due } from '../client/installs/update-offer.ts'
+import { followMoves } from '../client/kits/reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel } from '../client/layout.ts'
-import { slotOf } from '../client/models.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
-import { bindForwards } from '../client/port-forwards.ts'
-import { portUrl } from '../client/ports.ts'
-import { defaultPick } from '../client/prs.ts'
-import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { run } from '../client/notices.ts'
+import { bindForwards } from '../client/ports/forwards.ts'
+import { portUrl } from '../client/ports/ports.ts'
+import { useScriptPorts } from '../client/ports/scripts.ts'
+import { defaultPick } from '../client/prs/prs.ts'
+import { keepHidden, peekStatus, useHostReads, useListReads, usePorts } from '../client/scope.ts'
+import { hostProjects } from '../client/sidebar.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
-import { ticketIdIn } from '../client/ticket-links.ts'
-import { due } from '../client/update-offer.ts'
+import { ticketIdIn } from '../client/tickets/links.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  type Helper,
-  type HelperId,
-  type PermissionMode,
-  type Project,
-  type ProjectId,
-  type ProjectLayout,
-} from '../protocol.ts'
-import type { Ticket } from '../tickets-shared.ts'
+import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
+import type { Ticket } from '../trackers/shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
 import { isHostTab, tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
+import { type Slot } from './agents/models.tsx'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
+import { BOT_PANE } from './bots/page.tsx'
+import { links, TicketScope } from './chat/markdown.tsx'
+import type { PlanPick } from './chat/perm-plan.tsx'
+import { ChipGo } from './chat/quote.tsx'
 import { DraftCopy } from './drafts.ts'
-import type { FactoryCounts } from './factory.tsx'
-import type { TabFile } from './file-view.tsx'
+import { LaneSide } from './factory/lane.tsx'
+import type { TabFile } from './files/file-view.tsx'
 import { childOf, childPane, panelOf, tabsOf } from './hooks/panes-area.ts'
 import { composingOf } from './hooks/use-chat.ts'
 import { ownerOf, SLOT, useChildren } from './hooks/use-children.ts'
@@ -68,15 +71,14 @@ import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace, type WsRow } from './hooks/use-workspace.ts'
 import { useWsEvents } from './hooks/use-ws-events.ts'
-import { HostTermPages } from './host-terms.tsx'
+import { HostTermPages } from './hosts/host-terms.tsx'
+import { newBotItems } from './items/bots.ts'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
 import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
-import { LaneSide } from './lane.tsx'
 import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
-import { links } from './markdown.tsx'
 import {
   boards,
   dialogs,
@@ -84,10 +86,9 @@ import {
   type BoardsModel,
   type DialogsActions,
   type DialogsModel,
-} from './menus/overlays.tsx'
-import { hostBrowsing, lab, offHosts, screens, type Slot } from './models.tsx'
-import { isPage, type MenuOn, type ShowChanges } from './overlay.ts'
-import { usePanel } from './panel.tsx'
+} from './layout/overlays.tsx'
+import { isPage, type MenuOn, type OpenBot, type OpenForeman, type ShowChanges } from './overlay.ts'
+import { usePanel } from './panel/panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
   chatView,
@@ -99,15 +100,14 @@ import {
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
 import { HostCard } from './panes/host-card.tsx'
-import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
+import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/right-column.tsx'
+import { BOT_SIDE, ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
 import { Toasts, updateToast } from './panes/toasts.tsx'
-import type { PlanPick } from './perm-plan.tsx'
-import { focusComposer } from './phone.tsx'
+import { focusComposer } from './phone/phone.tsx'
 import { hiddenPref, lastPref, movesPref } from './prefs.ts'
-import { ChipGo } from './quote.tsx'
+import { hostBrowsing, lab, loadout, offHosts, screens } from './shared-prefs.ts'
 import { shelf } from './shared.ts'
-import { type SideActions, Sidebar } from './side.tsx'
+import { type SideActions, Sidebar } from './sidebar/sidebar.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -130,7 +130,6 @@ function App({ client }: { client: WsClient }) {
   useHostReads()
   useListReads()
   const { screen, dialog, overlay, setScreen, leaveScreen, setDialog } = useOverlay()
-  const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
   const [hostOpen, setHostOpen] = useState<{ host: string; at: Anchor } | null>(null) // the host card
@@ -161,7 +160,11 @@ function App({ client }: { client: WsClient }) {
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
   useEffect(() => {
-    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => id === 'check-update' && checkUpdate()
+    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => {
+      if (id === 'check-update') checkUpdate()
+      const kind = FEEDBACK.find((k) => id === `feedback-${k}`)
+      if (kind) feedback(kind)
+    }
   })
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
@@ -169,9 +172,6 @@ function App({ client }: { client: WsClient }) {
   const [box, setBox] = useState<BoxPick | null>(null)
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
-  const [helper, putHelper] = useState<HelperId>()
-  // its model and permission come with it; the human may change them for this chat
-  const setHelper = (x?: Helper) => (putHelper(x?.id), setSel(x ? slotOf(x) : null), setPerm(x?.permission ?? ''))
   // the New workspace screen's (a project without a workspace): where the chat runs, Start work's ticket
   const [place, setPlace] = useState<Placed>(FOLDER)
   const [preset, setPreset] = useState<Ticket | null>(null)
@@ -206,7 +206,7 @@ function App({ client }: { client: WsClient }) {
     wsTabs,
     tops,
     layout,
-    late: { restore: (...a) => restoreTab(...a), leave: () => chat.s.resetComposer() },
+    late: { restore: (...a) => restoreTab(...a), leave: () => resetComposer() },
   })
   const { view, setView, shown, rightOpen, toggleSide } = panes // view: the focused group's shown pane, "chat" (a chat, the new chat) or "t<id>"
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
@@ -226,7 +226,7 @@ function App({ client }: { client: WsClient }) {
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
   const paneDeps: ChatStateDeps = {
-    chat: { client, setView, screen, call, wsKey, wsRow, bare, project },
+    chat: { client, screen, call, wsKey, wsRow, bare, project },
     acts: {
       ...workspace,
       call,
@@ -240,10 +240,15 @@ function App({ client }: { client: WsClient }) {
       setCompose,
     },
   }
-  const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
+  const botLab = lab('bots'),
+    botPage = botLab && screen?.k === 'bot' ? screen : null
+  const owner = botPage
+    ? kids.focus === BOT_SIDE
+      ? BOT_SIDE
+      : BOT_PANE
+    : ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
   const form = {
     compose,
-    setCompose,
     perm,
     setPerm,
     box,
@@ -252,16 +257,23 @@ function App({ client }: { client: WsClient }) {
     setPlan,
     sel,
     setSel,
-    helper,
-    setHelper,
     place,
     setPlace,
     preset,
-    setPreset,
+  }
+  const toChat = () => setView('chat')
+  // Composer choices are per visit: a bypass picked here must not carry into an unsafe project.
+  function resetComposer() {
+    setCompose(false)
+    setPerm('')
+    setBox(null)
+    setPlan('')
+    setSel(null)
+    setPlace(FOLDER)
+    setPreset(null)
   }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
-  const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
-    chat.s
+  const { composing, draftFor, setText, lastEnd, stoppable, quotes, agent, newPlan, handoff, chatPlan } = chat.s
   const focused = () => paneChats.get(owner)
   // the owner's composer: a chat's pane, else App's (the new chat, under All changes)
   const input = {
@@ -278,7 +290,7 @@ function App({ client }: { client: WsClient }) {
     },
   )
   const ready = useReady(settled, cur)
-  const { connected } = useHostSync({ screen, wsRow, call, settled })
+  useHostSync({ screen, wsRow, call, settled })
 
   useEffect(() => {
     if (view === 'chat' && !overlay) focusComposer(input.current, composing)
@@ -287,7 +299,7 @@ function App({ client }: { client: WsClient }) {
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
     [view, state.selected, composing],
   )
-  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, runs: gitRow, project, tick, setTick })
+  const { scripts } = useWsEvents({ client, wsKey, wsRow, runs: gitRow, project, tick, setTick })
   const git = useWorkspaceGit({
     client,
     onChanges,
@@ -375,13 +387,17 @@ function App({ client }: { client: WsClient }) {
   const wsPorts = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote || screens()),
     ports = isRemote ? [] : wsPorts
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
-  const facLab = lab('factory'),
-    autoLab = lab('automations')
-  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
-    { wsRow, facN, setScreen, setDialog, setHostOpen },
-  )
-  const autos = useAutomations(client, autoLab)
-  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, autos: autos.rows })
+  const facLab = lab('factory')
+  const foremen = useForemen(client, facLab)
+  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard, feedback } =
+    useOpeners({ wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen })
+  const autos = useAutomations(client, true)
+  const bots = useHelpers(client, botLab)
+  const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
+  const openForeman: OpenForeman = (at) => (drawers.picked(), setScreen({ k: 'foreman', ...(at && { at }) }))
+  const newBot = (host: string, o?: Offer) =>
+    void run(newHelper(call, host, loadout(), o).then((id) => openBot(host, id)))
+  useWatch({ client, screen, setScreen, leaveScreen, foremen, facLab, autos: autos.rows })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -477,7 +493,8 @@ function App({ client }: { client: WsClient }) {
     editGroup,
   } = workspaceActs({
     ...workspace,
-    ...chat.s,
+    toChat,
+    resetComposer,
     setWsSel,
     setProjSel,
     // a pick: the left drawer shut (and the phone's right pane), the keys no longer a child's
@@ -620,7 +637,7 @@ function App({ client }: { client: WsClient }) {
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
     'session' in at ? call(h, 'board.off', { ...at, off }) : call(h, 'board.workspaceOff', { ...at, off })
-  const noProjects = state.hosts.every((h) => !h.projects.length)
+  const noProjects = state.hosts.every((h) => !hostProjects(h).length)
   const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
@@ -722,14 +739,26 @@ function App({ client }: { client: WsClient }) {
     work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
     report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
     accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
-    helpers: lab('bots') ? { on: screen?.k === 'helpers', open: () => setScreen({ k: 'helpers' }) } : null,
-    automations: autoLab
+    bots: botLab
       ? {
-          rows: autos.rows,
-          on: screen?.k === 'automations',
-          open: () => setScreen({ k: 'automations' }),
+          rows: listed(bots.rows, botPage?.id),
+          on: botPage && key(botPage.host, botPage.id),
+          open: (r) => openBot(r.host, r.x.id),
+          add: isRemote ? [] : newBotItems(bots, newBot),
         }
       : null,
+    foreman: foremen.rows.length
+      ? {
+          needs: foremenNeeds(foremen.rows),
+          on: screen?.k === 'foreman',
+          open: () => openForeman(),
+        }
+      : null,
+    automations: {
+      rows: autos.rows,
+      on: screen?.k === 'automations',
+      open: () => setScreen({ k: 'automations' }),
+    },
     board: {
       on: screen?.k === 'board' && !screen.all ? key(screen.host, screen.project) : null,
       all: screen?.k === 'board' && !!screen.all,
@@ -737,7 +766,6 @@ function App({ client }: { client: WsClient }) {
     },
     factory: {
       on: screen?.k === 'factory',
-      n: facN,
       open: openFactory,
     },
   }
@@ -764,8 +792,12 @@ function App({ client }: { client: WsClient }) {
       hereChats,
       screens: screens(),
       canSplit: panes.canSplit,
+      foreman: foremen.rows.length > 0,
+      botHosts: botLab && !isRemote ? bots.hosts.toSorted((a, b) => +(b === curHost) - +(a === curHost)) : [],
     },
     {
+      newBot,
+      openForeman,
       setScreen,
       leaveScreen,
       setDialog,
@@ -801,13 +833,15 @@ function App({ client }: { client: WsClient }) {
       addHost,
       hostItems,
       checkUpdate,
+      feedback,
       hostCard,
       putWs,
       setFeed,
       split: (dir) => panes.split(panes.pane, dir), // the pane as it is: a chat's view is "chat"
     },
   )
-  const menuAlert = phone && needs.length + otherN + (facLab ? facN.needs : 0) > 0 // what waits behind the phone's menu
+  const menuAlert =
+    phone && needs.length + otherN + foremenNeeds(foremen.rows) + bots.rows.reduce((n, r) => n + botNeeds(r), 0) > 0 // what waits behind the phone's menu
   const sideToggle = (
     <IconButton
       icon={phone ? 'menu' : 'panelLeft'}
@@ -895,6 +929,7 @@ function App({ client }: { client: WsClient }) {
     addHost,
     restoreWs,
     showPanel,
+    openBot,
     openEvent,
     endEdit: () => setReplyEdit(null),
     open: kids.open,
@@ -966,7 +1001,11 @@ function App({ client }: { client: WsClient }) {
     settings,
   }
   const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
-    work = curTicket ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin) }) : undefined
+    // the workspace's own link; a line chat's ticket is its item's, in its project
+    curLink = !cur?.session.factoryKey && wsRow?.ws.ticket?.key === curTicket ? wsRow?.ws.ticket : undefined,
+    work = curTicket
+      ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin, curLink) })
+      : undefined
   const panelView = usePanel(
     client,
     gitRow && thePrActs
@@ -1001,14 +1040,7 @@ function App({ client }: { client: WsClient }) {
               ? {
                   key: curTicket,
                   view: () =>
-                    client.tickets.view(
-                      curTicket,
-                      project?.approvedOrigin ?? undefined,
-                      false,
-                      !cur?.session.factoryKey && wsRow?.ws.ticket?.key === curTicket
-                        ? wsRow.ws.ticket.tracker
-                        : undefined,
-                    ),
+                    client.tickets.view(curTicket, project?.approvedOrigin ?? undefined, false, curLink?.tracker),
                 }
               : undefined,
           work: curTicket && work ? { key: curTicket, open: work } : undefined,
@@ -1047,7 +1079,7 @@ function App({ client }: { client: WsClient }) {
     toChat: (k) => {
       const r = rows().find((x) => x.key === k)
       if (r) setWsSel(key(r.host.name, r.session.workspace.id)) // a parent in another workspace than its child's
-      chat.s.resetComposer() // the new chat's form would cover it
+      resetComposer() // the new chat's form would cover it
       kids.setFocus(null) // the child's pane may be there too
       select(k)
       panes.focus(chatPane(k))
@@ -1093,12 +1125,19 @@ function App({ client }: { client: WsClient }) {
     size: panes.sizeSide,
   }
   const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
-  const boardsModel: BoardsModel = { client, autos, screen, nav: drawers.drawer ? sideToggle : undefined }
+  const boardsModel: BoardsModel = {
+    client,
+    autos,
+    bots,
+    chatPanes,
+    dialog,
+    screen,
+    nav: drawers.drawer ? sideToggle : undefined,
+  }
   const boardsActs: BoardsActions = {
-    startAs: (host, p, x) => void newChatIn(host, p, () => setHelper(x)),
     setScreen,
     setDialog,
-    setFacN,
+    openForeman,
     setCtx,
     pickChat,
     archiveWs,
@@ -1151,6 +1190,7 @@ function App({ client }: { client: WsClient }) {
     openProject,
     newWsIn,
     addHost,
+    feedback,
     unpeek,
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
@@ -1184,12 +1224,7 @@ function App({ client }: { client: WsClient }) {
     },
     () => (focused() || chat).keys,
   )
-  const page =
-    !!screen
-    && isPage(screen)
-    && (screen.k !== 'board' || lab('board'))
-    && (screen.k !== 'automations' || autoLab)
-    && (screen.k !== 'helpers' || lab('bots')) // a page in place of the chat; the sidebar's cursor is on its row
+  const page = !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) && (screen.k !== 'bot' || botLab) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div
@@ -1223,25 +1258,30 @@ function App({ client }: { client: WsClient }) {
           a={sideActions}
         />
 
-        <main
-          className={`main${l.side ? ' aside' : ''}`}
-          inert={behind}
-          onFocusCapture={() => kids.setFocus(null)}
-          onPointerDownCapture={() => kids.setFocus(null)}
+        <TicketScope
+          origin={project?.approvedOrigin}
+          of={curLink ?? undefined}
         >
-          {area.main}
-        </main>
+          <main
+            className={`main${l.side ? ' aside' : ''}`}
+            inert={behind}
+            onFocusCapture={() => kids.setFocus(null)}
+            onPointerDownCapture={() => kids.setFocus(null)}
+          >
+            {area.main}
+          </main>
 
-        {chatOn && !composing && kids.slot && (
-          <ChildPane
-            key={childPane(kids.slot)}
-            c={kids.slot}
-            place={SLOT}
-            d={chatPanes}
-          />
-        )}
+          {chatOn && !composing && kids.slot && (
+            <ChildPane
+              key={childPane(kids.slot)}
+              c={kids.slot}
+              place={SLOT}
+              d={chatPanes}
+            />
+          )}
 
-        {sidePane(sidePaneModel, sidePaneActs)}
+          {sidePane(sidePaneModel, sidePaneActs)}
+        </TicketScope>
 
         {boards(boardsModel, boardsActs)}
         <HostTermPages

@@ -1,13 +1,13 @@
-// The held PR's review threads on their lines in All changes (client/pr-threads.ts). Read only while on: All changes
+// The held PR's review threads on their lines in All changes (client/prs/threads.ts). Read only while on: All changes
 // shows the PR's own diff (defaultPick), whose lines are GitHub's. A thread keeps its object while it stays the same: the diff draws a file again only when its threads change.
 import { useRef } from 'react'
 
 import type { LineThread } from '../../client/line-threads.ts'
 import { notify } from '../../client/notices.ts'
-import { prLineThreads } from '../../client/pr-threads.ts'
+import { prLineThreads } from '../../client/prs/threads.ts'
 import type { Client } from '../../client/types.ts'
 import type { PrThread, ProjectId, PullRequest } from '../../protocol.ts'
-import { type PrActs, usePrView } from '../pr-parts.tsx'
+import { type PrActs, usePrView } from '../pr/parts.tsx'
 
 const NONE: LineThread[] = []
 

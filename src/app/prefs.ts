@@ -1,15 +1,15 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
-// (models.tsx links), applied here. And last.ts's store.
-import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board.ts'
+// (shared-prefs.ts), applied here. And last.ts's store.
+import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board/board.ts'
+import type { WsLayout } from '../client/domains/layout.ts'
+import type { HostMoves } from '../client/domains/moves.ts'
 import type { LastStore } from '../client/last.ts'
-import type { WsLayout } from '../client/layout-domain.ts'
 import { isLayout } from '../client/layout.ts'
-import type { HostMoves } from '../client/moves-domain.ts'
 import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
-import { asGroupId } from '../ids.ts'
-import type { AddMode } from './add-project.tsx'
+import { asGroupId } from '../protocol/ids.ts'
+import type { AddMode } from './dialogs/add-project.tsx'
 import { invoke, tauri } from './tauri.ts'
 
 export interface Prefs {
@@ -30,17 +30,17 @@ export interface Prefs {
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
   lastWs: Record<string, string> // host -> the workspace open there last (acts/workspace.ts switchHost)
   recentDirs: Record<string, string[]> // host -> parents of the last added project paths (folder picker)
-  addMode?: AddMode // Add project's tab last picked (add-project.tsx); absent: Folder
+  addMode?: AddMode // Add project's tab last picked (dialogs/add-project.tsx); absent: Folder
   sideWidth?: number // px, dragged; absent: the stylesheet's default
   subWidth?: number // px, the child slot's (panes/sub.tsx), dragged
   leftOpen: boolean // the sidebar (main.tsx, ⌘B)
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
   archOpen?: boolean // the sidebar's Archived section, unfolded
-  diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
-  prOldest?: boolean // the PR tab's activity, oldest first (pr-activity.tsx); absent: newest first
-  stackFolded?: boolean // the panel's stack block folded (pr-parts.tsx StackBlock)
-  hostExpert?: boolean // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
+  diffStyle?: 'unified' | 'split' // All changes (files/diff.tsx); absent: unified
+  prOldest?: boolean // the PR tab's activity, oldest first (pr/activity.tsx); absent: newest first
+  stackFolded?: boolean // the panel's stack block folded (pr/parts.tsx StackBlock)
+  hostExpert?: boolean // the host form's Expert switch (hosts/hostform.tsx), Add host's and Settings › Connection's
   board?: Record<string, BoardMarks> // "host/projectId" -> what the human read of its board and the labels muted
 }
 
@@ -60,7 +60,7 @@ export const lastPref: LastStore = {
   },
 }
 
-// The host moves that wait for their hosts (kit-reads.ts followMoves): host -> { to, from? }, a key of their own.
+// The host moves that wait for their hosts (client/kits/reads.ts followMoves): host -> { to, from? }, a key of their own.
 const MOVES_KEY = 'duckdock.moves'
 
 export const movesPref = {
@@ -208,7 +208,7 @@ export function setPrefs(p: Partial<Prefs>) {
   changed()
 }
 
-// The language applied last: only the first paint's, until serve's prefs file comes again (models.tsx syncLoadout).
+// The language applied last: only the first paint's, until serve's prefs file comes again (shared-prefs.ts syncLoadout).
 const LANG_KEY = 'duckdock.lang'
 // auto: the browser's language. The caller re-renders (changed).
 export function applyLang(lang: PrefLang) {
@@ -249,9 +249,9 @@ try {
 applyLang(hint ? langOf(hint) : 'auto')
 prefs() // the theme is set before the first render
 
-// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.
+// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-// What the human read of a board and the labels muted (client/board.ts), the app's, in its prefs by "host/projectId".
+// What the human read of a board and the labels muted (client/board/board.ts), the app's, in its prefs by "host/projectId".
 export const prefsMarks: MarksStore = {
   load: (k) => prefs().board?.[k] ?? NO_MARKS,
   save: (k, m) => setPrefs({ board: { ...prefs().board, [k]: m } }),

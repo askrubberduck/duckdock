@@ -2,14 +2,14 @@
 // restoring and removing workspaces; adding and removing projects; the sidebar's groups.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { tabbed } from '../../client/children.ts'
+import { tabbed } from '../../client/chat/children.ts'
+import { lastChatOf } from '../../client/domains/layout.ts'
 import { unlessBusy } from '../../client/force.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
-import { lastChatOf } from '../../client/layout-domain.ts'
 import { notify, run } from '../../client/notices.ts'
-import { switchPr as switchPrFlow } from '../../client/prs.ts'
-import { scope } from '../../client/scope.ts'
+import { switchPr as switchPrFlow } from '../../client/prs/prs.ts'
+import { labOn, scope } from '../../client/scope.ts'
 import { addToHost, landing, placeOf, wsOrder, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
   chatMark,
@@ -27,10 +27,9 @@ import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
-import type { Ticket } from '../../tickets-shared.ts'
+import type { Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
-import type { Confirm } from '../changes.tsx'
-import type { ChatState } from '../hooks/use-chat.ts'
+import type { Confirm } from '../files/changes.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
 import { undoable } from '../notices.ts'
@@ -39,24 +38,25 @@ import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 
 // What workspaceActs reads from App.
-export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
-  & Pick<ChatState, 'toChat' | 'resetComposer'> & {
-    setWsSel: Dispatch<SetStateAction<string | null>>
-    setProjSel: Dispatch<SetStateAction<string | null>>
-    picked: () => void
-    setScreen: SetScreen
-    leaveScreen: LeaveScreen
-    setDialog: SetDialog
-    setTick: Dispatch<SetStateAction<number>>
-    call: WsClient['call']
-    flashWs: (k: string) => void
-    client: WsClient
-    addProject: (host?: string, q?: string) => void
-    setRenaming: Dispatch<SetStateAction<string | null>>
-    setCompose: Dispatch<SetStateAction<boolean>>
-    setPreset: (t: Ticket | null) => void
-    setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
-  }
+export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'> & {
+  toChat: () => void
+  resetComposer: () => void
+  setWsSel: Dispatch<SetStateAction<string | null>>
+  setProjSel: Dispatch<SetStateAction<string | null>>
+  picked: () => void
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
+  setDialog: SetDialog
+  setTick: Dispatch<SetStateAction<number>>
+  call: WsClient['call']
+  flashWs: (k: string) => void
+  client: WsClient
+  addProject: (host?: string, q?: string) => void
+  setRenaming: Dispatch<SetStateAction<string | null>>
+  setCompose: Dispatch<SetStateAction<boolean>>
+  setPreset: (t: Ticket | null) => void
+  setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
+}
 
 type NavEntry = { host: string; wsId: string; sessionId?: string }
 type NavHistory = { stack: NavEntry[]; at: number; jumping: boolean }
@@ -91,7 +91,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
     setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) })
-    // its chats with tabs (children.ts tabbed): a reviewer's reply never reopens over the human's chat; a pinned one does
+    // its chats with tabs (client/chat/children.ts tabbed): a reviewer's reply never reopens over the human's chat; a pinned one does
     const here = rows().filter(
       (r) =>
         r.host.name === host
@@ -111,6 +111,9 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   function pickChat(host: string, s: Session) {
     pushNav({ host, wsId: s.workspace.id, sessionId: s.id })
+    // a bot's conversation is a page of its own
+    if (s.talk && s.helper && !s.archivedAt && labOn('bots'))
+      return (deps.picked(), deps.setScreen({ k: 'bot', host, id: s.helper }))
     leaveWork()
     deps.picked()
     deps.setWsSel(key(host, s.workspace.id))
@@ -206,7 +209,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.resetComposer()
     deps.toChat()
   }
-  // New workspace: the project's screen (new-place.tsx), where its first chat runs and the message. ticket: Start
+  // New workspace: the project's screen (chat/new-place.tsx), where its first chat runs and the message. ticket: Start
   // work's, its list open on it.
   const newWsIn = (host: string, p: Project, ticket?: Ticket) => {
     pickProject(host, p.id)

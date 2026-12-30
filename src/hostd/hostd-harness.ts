@@ -20,6 +20,9 @@ import { join } from 'node:path'
 import { fake, listModels } from '../adapters/fake.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Call } from '../client/move.ts'
+import { Duration } from '../lib/time.ts'
+import { git } from '../node/git.ts'
+import { limits } from '../node/limits.ts'
 import type {
   AdapterEvent,
   AdapterFactory,
@@ -55,14 +58,12 @@ import {
   type FactoryLogWhy,
 } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
-import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
-import { accountProbe, resetAccounts } from './accounts.ts'
+import type { Ticket, TicketComment, TicketView } from '../trackers/tickets.ts'
+import { accountProbe, resetAccounts } from './agents/accounts.ts'
 import { openDb } from './db.ts'
-import { createFactoryStore, type Out } from './factory-store.ts'
-import { pulses } from './factory.ts'
-import { git } from './git.ts'
-import { limits } from './limits.ts'
-import { startServer } from './server.ts'
+import { pulses } from './factory/factory.ts'
+import { createFactoryStore, type Out } from './factory/store/store.ts'
+import { startServer } from './server/server.ts'
 // Every built-in class's reviewers: n (0: no review, a built commit goes straight to pr).
 export const seats = (n: number) => ({
   classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
@@ -189,7 +190,7 @@ export async function client(path: string) {
   const notes: { method: string; params: any }[] = [],
     ons: ((m: { method: string; params: any }) => void)[] = []
   let out = Buffer.alloc(0) // unsent: a big line (a blob chunk) takes several writes
-  // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
+  // A closed connection fails what it still owes, as client/hosts/conn.ts does: under Bun 1.4.4 an expect().rejects on a call
   // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
   let closed = false
   const gone = { error: { message: 'hostd closed the connection', kind: 'disconnected' as const } }
@@ -228,7 +229,7 @@ export async function client(path: string) {
       out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + '\n')])
       flush()
       return new Promise(
-        (res, rej) => pending.set(n, (m) => (m.error ? rej(rpcError(m.error)) : res(m.result))), // as conn.ts
+        (res, rej) => pending.set(n, (m) => (m.error ? rej(rpcError(m.error)) : res(m.result))), // as client/hosts/conn.ts
       )
     },
     close: () => sock.end(),
@@ -249,7 +250,7 @@ export const waitStatus = (c: Pick<Client, 'call'>, id: string, status: string, 
 // The criterion ids (c1, c2…) a reviewer's prompt lists.
 export const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
-// At least ms, and n more runs started of each live line's ticks or PR polls (factory.ts pulses): the time gives the
+// At least ms, and n more runs started of each live line's ticks or PR polls (factory/factory.ts pulses): the time gives the
 // I/O of the runs before it, the count holds on a loaded machine. A line that stops meanwhile counts as done. No live
 // line: a failure, not a wait that passes at once and so checks nothing.
 const pulsed = (k: 'ticks' | 'polls', n: number, ms: number) => {
@@ -268,7 +269,7 @@ export const aTick = () => pulsed('ticks', 2, limits.factoryTickMs * 2 + 100)
 export const polls = (n: number) => pulsed('polls', n, n * limits.prPollMs)
 
 export const types = (es: SessionEvent[]) => es.map((e) => e.type)
-// An agent start's env as the settings made it: without the BROWSER hostd adds to each chat's (sessions-agent.ts).
+// An agent start's env as the settings made it: without the BROWSER hostd adds to each chat's (sessions/agent.ts).
 export const settingsEnv = (o: AdapterStart) => {
   const { BROWSER: _, ...env } = o.env ?? {}
   return env
@@ -585,7 +586,7 @@ const repoCmds = (b: string) =>
     '',
   ].join('\n')
 
-// The factory line's rig (factory-*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
+// The factory line's rig (factory/*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
 // and prints a PR URL; pr view prints the file view (the PR's state), else open; pr list the file list (the merged PRs
 // of landedIs; given a head, for that --head alone), else none; pr close or pr list fails while ghFails; api prints the file
 // api (apiIs), else a PR with no reviews and no threads. gh repo and gh api user(/orgs) read ghFile's files: repos (the
@@ -941,7 +942,7 @@ export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =
     key: 'claude:unknown',
     agent: 'claude',
     account: 'unknown',
-    until: Date.now() + 3_600_000,
+    until: Date.now() + Duration.Hour,
     reason: 'x',
     waits: 1,
     project,
@@ -950,7 +951,7 @@ export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =
   })
 export const allBack = (home: string) => openDb(home).raw.run('DELETE FROM factory_providers')
 
-// claude logged in on this host (accounts.ts resolves it at the next adapter start), o: more of its status.
+// claude logged in on this host (agents/accounts.ts resolves it at the next adapter start), o: more of its status.
 export function claudeAs(email: string, o: object = {}) {
   accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email, ...o })
   resetAccounts()
@@ -989,7 +990,7 @@ export const linearMove = ({ body }: Req, states: object[] = [PROGRESS], id = `u
     : { issue: { id, team: { states: { nodes: states } } } },
 })
 
-// The PR rig (pr.test.ts, workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
+// The PR rig (prs/prs.test.ts, sessions/workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
 // branch main. ghFixture, called at a test file's top level (it registers an afterEach; inside a test it would not): gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
 // test gives and returns gh's argv log. PATH and the FAKE_GH_* vars come back after each test.
 export const realTemp = async () => realpathSync(await temp())

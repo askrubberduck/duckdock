@@ -1,3 +1,4 @@
+// The usage reports of every host merged, for both frontends.
 import { t, tn } from '../i18n/index.ts'
 import {
   type Account,

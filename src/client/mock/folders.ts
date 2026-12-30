@@ -1,5 +1,5 @@
 // The host groups' folders that sync between machines: what each machine opened, the center's pass and its rows.
-import { centerIs } from '../../hostd/library-marks.ts'
+import { centerIs } from '../../hostd/kits/library-marks.ts'
 import { centerRow, folderPathOk, foldersOn, HostError, nested } from '../../protocol.ts'
 import type { AllowedFolder, FolderSync, GroupId, Params, Result } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -20,7 +20,7 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
   const installs = new Map<string, number>(),
     install = (host: string) => installs.has(host) || installs.set(host, Date.now() + 1000 / mockLimits.speed),
     installing = (host: string) => Date.now() < (installs.get(host) ?? 0)
-  // As hostd's folder-host.ts: the same refusals for each opening, and the same place keeps its own.
+  // As hostd's folders/host.ts: the same refusals for each opening, and the same place keeps its own.
   const openFolder = (host: string, name: Pick<AllowedFolder, 'group' | 'folder'>, path: string | null) => {
     const same = (x: AllowedFolder) => x.group === name.group && x.folder === name.folder,
       was = foldersOf(host).find(same),
@@ -36,7 +36,7 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
     machine: cx.call(host, 'library.state', {}).id,
     group: mods().hostOf(host)?.group,
   })
-  // As hostd's folder-sync.ts: each folder on the center, on each of its hosts and on each machine that joined it, where
+  // As hostd's folders/folders.ts: each folder on the center, on each of its hosts and on each machine that joined it, where
   // it takes part.
   const isOf = (center: string) => {
     let member = folderHubs.has(center)

@@ -1,7 +1,7 @@
+// The rows of the project board (sessions/board.ts decides over them), and a hub member's posts that wait for the hub.
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
-import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import {
   type BoardChat,
   CHAT_NOTES,
@@ -18,6 +18,7 @@ import {
   type RelayChat,
   type SessionId,
 } from '../protocol.ts'
+import { asChannelId, asProjectId, asSessionId } from '../protocol/ids.ts'
 import { sqlIn, table } from './schema.ts'
 
 type PostRow = {
@@ -53,7 +54,7 @@ const POST_COLS =
 // The human's read cursor of a project's board, in board_seen beside the chats'.
 const humanKey = (project: string) => `human:${project}`
 
-// The project board's rows (sessions-board.ts decides): posts, their tags, read cursors (each chat's, the human's per
+// The project board's rows (sessions/board.ts decides): posts, their tags, read cursors (each chat's, the human's per
 // project) and each chat's chain depth. A chat's mute is its sessions row's (db.ts).
 export function createBoardStore(raw: Database) {
   table(
@@ -270,6 +271,15 @@ export function createBoardStore(raw: Database) {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)
       return r ? postOf(r) : null
     },
+    // What others answered to the chat's own posts after a ts, the newest first.
+    replies: (chat: SessionId, after: number, limit: number): Post[] =>
+      raw
+        .query<PostRow, [string, number, string, number]>(
+          `SELECT ${POST_COLS} FROM posts p JOIN posts o ON o.id = p.parent
+          WHERE o.by_chat = ? AND p.ts > ? AND p.by_chat != ? AND p.hidden = 0 AND p.channel = '' ORDER BY p.ts DESC LIMIT ?`,
+        )
+        .all(chat, after, chat, limit)
+        .map(postOf),
     // The human's page: newest first, hidden ones too.
     page(project: ProjectId, before = Number.MAX_SAFE_INTEGER, limit = 100): Post[] {
       return raw

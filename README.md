@@ -26,8 +26,14 @@ app or web UI. A daemon (`hostd`) keeps sessions, logins and secrets on each hos
   reviewer model).
 - **Work board, diffs and PRs.** Tickets from Linear, Jira, GitHub and GitLab Issues. Turn-by-turn diffs with file
   revert. PR status, CI checks and stacks.
-- **Tools and remote access.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, automations,
-  encrypted remote panel, any agent over ACP, container sandboxes, and Labs (Factory).
+- **Pool of hosts (beta).** Chats run their commands in containers and sandboxes. Tests and checks go to the host where
+  they end first.
+- **Remote access.** An encrypted panel for a paired phone, at home or by VPN. Access from any network is a beta feature,
+  off by default.
+- **Tools.** Built-in MCP server, per-repo MCP relay, host groups and kits, chat archive, automations and any agent over
+  ACP.
+- **Labs.** Off by default. The factory takes a ticket to a reviewed PR. Bots watch your projects, do tasks and talk with
+  you, in Slack, Discord or Telegram too.
 
 ## Install
 
@@ -103,6 +109,8 @@ shell command. In an unsafe project, permission mode defaults to `ask`. Every ag
 
 - No duckdock account, no telemetry and no crash reports. Data leaves your hosts only for the providers and services you
   use, plus an hourly version check against duckdock.dev or GitHub.
+- Access from any network uses a relay service of duckdock. It sees IP addresses and the traffic volume, never a chat. You
+  can run your own.
 - Host secrets and the vault are plain-text files readable only by your user. Encrypt the host disk and backups.
 - A project's `.duckdock/settings.toml` applies only after you approve its exact content or mark the project trusted.
 - Full security model: [docs/security.md](docs/security.md). Privacy details: [duckdock.dev/privacy](https://duckdock.dev/privacy).
@@ -112,12 +120,21 @@ shell command. In an unsafe project, permission mode defaults to `ask`. Every ag
 - [Architecture](docs/architecture.md) — processes, data and main flows
 - [Hosts](docs/hosts.md) — remote hosts, hub, tools, logins, upgrading and uninstalling
 - [MCP servers](docs/mcp.md) — built-in `duckdock` MCP tools and project MCP relay
-- [Containers (beta)](docs/containers.md) — running chat commands in Docker and gVisor sandboxes
+- [Containers (beta)](docs/containers.md) — running chat commands in containers and sandboxes, and the pool of hosts
 - [Factory (Labs)](docs/factory.md) — configuring a project's factory line
-- [Remote access](docs/remote.md) — paired phone panel and Claude Remote Control
+- [Remote access](docs/remote.md) — paired phone panel, access from anywhere (beta) and Claude Remote Control
 - [Security](docs/security.md) — trust boundaries, secrets and limits
 - [Protocol](src/protocol.ts) — wire contract between `hostd` and clients
 - [Desktop build](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+## Feedback
+
+- [Report a bug](https://github.com/askrubberduck/duckdock/issues/new?template=bug.yml)
+- [Suggest an idea](https://github.com/askrubberduck/duckdock/issues/new?template=idea.yml)
+- [Ask a question](https://github.com/askrubberduck/duckdock/discussions/new?category=q-a)
+
+The same links are in the app: in Settings › General, in the command palette and in the Help menu. In the TUI, use
+`/report-bug`, `/suggest-idea` and `/ask-question`. A vulnerability goes to a private report: see [SECURITY.md](SECURITY.md).
 
 ## Known limits
 

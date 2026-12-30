@@ -1,14 +1,20 @@
-// What an automation, a helper or a project's foreman remembers between its runs (hostd/notes.ts). Free of zod and node imports:
+// What an automation, a helper or a project's foreman remembers between its runs (hostd/notes/notes.ts). Free of zod and node imports:
 // the app bundles it.
-import type { ProjectId, SessionId } from '../params-schema.ts'
-import { HostError } from './rpc.ts'
+import type { NoteOwner } from '../schema/params/notes.ts'
+import type { ProjectId, SessionId } from '../schema/params/params.ts'
+import { HostError } from './rpc/rpc.ts'
 
-export type { NoteOwner } from '../params-notes-schema.ts'
+export type { NoteOwner } from '../schema/params/notes.ts'
 
 // order: a standing instruction, the human's alone. decision: what the human decided, and why. fact: how something is.
+// A bot has two more, its own: view, what it thinks of the work and why; plan, what it does next about it.
 // They enter a case and a chat in this order.
-export const NOTE_KINDS = ['order', 'decision', 'fact'] as const
+export const NOTE_KINDS = ['order', 'decision', 'view', 'plan', 'fact'] as const
 export type NoteKind = (typeof NOTE_KINDS)[number]
+export const OWN_KINDS: readonly NoteKind[] = ['view', 'plan']
+export const HUMAN_KINDS = NOTE_KINDS.filter((k) => !OWN_KINDS.includes(k))
+export const noteKindsOf = (w: Pick<NoteOwner, 'kind'>) =>
+  NOTE_KINDS.filter((k) => w.kind === 'helper' || !OWN_KINDS.includes(k))
 // Who wrote it: the human; an agent, in a chat; review, the look back at a talk that ended.
 export type NoteBy = 'human' | 'agent' | 'review'
 

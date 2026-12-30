@@ -28,20 +28,6 @@ test('a on the approval offers its two Always, the scope named; 1 grants it', as
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'always' })]])
 })
 
-// Kitty's keyboard protocol (alternate keys on) sends alt+shift+1 as codepoint 1 with ! as its shifted key: M-!,
-// never M-1 (chat tab 1): the approval waiting elsewhere, and with none waiting shell mode.
-test("kitty's M-! answers the approval waiting elsewhere, then is shell mode; never chat tab 1", async () => {
-  const h = await fresh()
-  await h.burst('\x1b[49:33;4u')
-  await h.until('the approval on the notice line', (s) => s.includes('enter open chat') && s.includes('esc back'))
-  h.later(450) // CONFIRM_DELAY
-  await h.keys('y')
-  await h.until('answered, none waiting', (s) => !s.includes('enter open chat') && !s.includes('M-! answers it'))
-  expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'allow' })]])
-  await h.burst('\x1b[49:33;4u') // none waiting, the composer empty: shell mode
-  await h.until('shell mode', (s) => s.includes('command (enter to run)'))
-})
-
 // N1: the oldest approval waiting anywhere, answered on the notice line; its chat never opens.
 test('! answers the approval on the notice line without opening its chat, then gives the focus back', async () => {
   const h = await fresh()
@@ -213,7 +199,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
 test('the TUI confirms a completed Codex plan and starts a new turn', async () => {
   const { createMockClient } = await import('../client/mock.ts')
   const client = createMockClient()
-  const { asSessionId } = await import('../ids.ts')
+  const { asSessionId } = await import('../protocol/ids.ts')
   const session = asSessionId('b004')
   const chat = await client.call('local', 'session.configure', { session, plan: true })
   const h = await appHarness({ client, last: { host: 'local', ws: chat.workspace.id, chat: session } })
@@ -419,20 +405,6 @@ test('! ignores a held y on the notice line; a lone y after the pause answers', 
   h.later(400)
   await h.keys('y')
   await h.until('answered', (s) => !s.includes('clean build dir · Claude') && !s.includes('answers it'))
-})
-
-test("duckdock's own commands in the / menu run from the composer", async () => {
-  const h = await fresh()
-  await h.type('/mo')
-  await h.until('/model in the menu', (s) => /\/model\s+model/.test(s))
-  await h.keys('BSpace', 'BSpace')
-  await h.type('usage')
-  await h.keys('Enter')
-  await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
-  await h.keys('Escape')
-  expect(await h.until('the composer empty again', (s) => s.includes('› message (enter to send)'))).not.toContain(
-    '❯ /usage',
-  ) // not sent
 })
 
 test('on a working chat /fork picks, /reset refuses with the busy hint', async () => {

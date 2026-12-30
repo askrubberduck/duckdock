@@ -114,7 +114,7 @@ body {
   white-space: nowrap;
   user-select: none;
 }
-/* a web link's mark (markdown.tsx Link): it leaves the app. A tight row (a port, a PR number, a row with its own globe)
+/* a web link's mark (chat/markdown.tsx Link): it leaves the app. A tight row (a port, a PR number, a row with its own globe)
    shows no glyph: .no-ext */
 .ext {
   margin-left: 0.2em;
@@ -317,6 +317,19 @@ kbd {
   height: var(--h-xs);
   padding: 0 var(--sp-2);
   font-size: var(--t-xs);
+}
+/* a label that can be longer than its place (every answer of a decision): it wraps, both its ends stay */
+:is(.btn.wrap, .decision-actions > .btn:not(.icon-only)) {
+  height: auto;
+  min-height: var(--h-md);
+  max-width: 100%;
+  line-height: var(--lh-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.btn.wrap, .decision-actions > .btn:not(.icon-only)).sm {
+  min-height: var(--h-xs);
+  line-height: var(--lh-xs);
 }
 
 /* Plan: approves a plan (decision bar) */
@@ -1601,7 +1614,7 @@ input[type="radio"] {
 .badge.line {
   box-shadow: inset 0 0 0 1px currentColor;
 }
-/* A project file's trust (settings-project.tsx TrustIcon): a shield in its role; with no file an empty slot of the same width. */
+/* A project file's trust (settings/project.tsx TrustIcon): a shield in its role; with no file an empty slot of the same width. */
 .trust {
   --c: var(--fg-faint);
   display: inline-grid;

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { draftOf, type KitDraft, NO_PICKS, type Picks } from '../../client/kit-edit.ts'
+import { draftOf, type KitDraft, NO_PICKS, type Picks } from '../../client/kits/edit.ts'
 import { t } from '../../i18n/index.ts'
-import { asGroupId } from '../../ids.ts'
 import type { LibraryKit, Marketplace } from '../../protocol.ts'
+import { asGroupId } from '../../protocol/ids.ts'
 import { kitEditItems, kitPartsItems, kitPickItems } from './kit-edit.ts'
 import { kitPlugItems, kitToolsItems } from './kit-sec.ts'
 

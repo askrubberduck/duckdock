@@ -1,9 +1,9 @@
-// The containers that chats run commands in (hostd/sessions-box.ts), on the chat's own host or on another one. The agent
+// The containers that chats run commands in (hostd/sessions/box.ts), on the chat's own host or on another one. The agent
 // itself stays on the chat's host. A command on another host has its processor, memory and disk alone: the network,
 // names and logins stay the chat's host's. A sandbox is for code that nobody trusts: the project's files and what the
 // project opens of the internet (BoxNet), nothing else. Free of zod and node imports.
-import type { WorkspaceId } from '../params-schema.ts'
-import type { BoxChoice, BoxSettings, MachineId, PeerHost, ProjectSettings } from '../settings-schema.ts'
+import type { WorkspaceId } from '../schema/params/params.ts'
+import type { BoxChoice, BoxSettings, MachineId, PeerHost, ProjectSettings } from '../schema/settings.ts'
 import type { PoolRoom, PoolRun } from './pool.ts'
 
 // What a project that names no image gets: git, a compiler, Python, Node and npm.
@@ -31,6 +31,7 @@ export const PACKAGES = [
   ...['pypi.org', 'files.pythonhosted.org', 'rubygems.org', 'index.rubygems.org', 'repo.packagist.org'],
   ...['index.crates.io', 'static.crates.io', 'crates.io', 'static.rust-lang.org', 'proxy.golang.org', 'sum.golang.org'],
   ...['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'services.gradle.org', 'api.nuget.org'],
+  'plugins-artifacts.gradle.org', // where plugins.gradle.org sends for a plugin's files
   ...['deb.debian.org', 'security.debian.org', 'archive.ubuntu.com', 'security.ubuntu.com', 'ports.ubuntu.com'],
   'dl-cdn.alpinelinux.org',
 ]
@@ -40,7 +41,7 @@ export const isSite = (x: string) =>
 
 // What a host's Docker can do. gvisor: it runs commands, but no sandbox: the runtime that isolates is not there; docker:
 // no Docker, or it does not answer (error says why). kind: Apple's container in Docker's place. apple: whether it is
-// installed; absent: this host cannot run it, or a hostd before 0.16.0.
+// installed; absent: this host cannot run it.
 export type BoxEngineState = {
   state: 'ready' | 'gvisor' | 'docker'
   version?: string
@@ -91,11 +92,11 @@ export type BoxList = {
   limits: BoxLimits
   from: PeerHost[]
   boxes: BoxRow[]
-  auto?: true // its chats can be on «Auto»; absent: a hostd before 0.15.0
-  // The other hosts of the pool, none while it is off. give: this one takes the pool's commands. Absent: before 0.16.0.
+  auto?: true // before 0.18.0 a client shows no pool on a host without it
+  // The other hosts of the pool, none while it is off. give: this one takes the pool's commands.
   // by: who let them in. room, runs: while it is on: what this host has for one more command, and the pool's that run here. more: how many
   // usual ones fit beside them; absent: none ran since hostd's start.
-  pool?: { hosts: PeerHost[]; by?: PoolGiver[]; give: boolean; room?: PoolRoom; runs?: PoolRun[]; more?: number }
+  pool: { hosts: PeerHost[]; by?: PoolGiver[]; give: boolean; room?: PoolRoom; runs?: PoolRun[]; more?: number }
 }
 
 // What a command in a container did. preparing, waiting: it did not run; waiting: others hold every place, or this
@@ -120,7 +121,7 @@ export type BoxRun =
     }
 // BoxRun.host where that is the chat's own.
 export const THIS_HOST = 'this host'
-// The first line of box_run's answer, which the agent reads and the chat's row shows (client/steps.ts).
+// The first line of box_run's answer, which the agent reads and the chat's row shows (client/chat/steps.ts).
 const secs = (ms: number) => Math.round(ms / 1000)
 export const boxHead = (r: Extract<BoxRun, { host: string }>) =>
   `${r.state === 'done' ? `Exit code ${r.code}` : r.state === 'timeout' ? 'Stopped at its timeout, with all that ran there,' : 'Stopped'} ${r.sandbox ? 'in a sandbox ' : ''}on ${r.host}. Command ${secs(r.ms.command)} s, files ${secs(r.ms.files)} s. Files taken: ${r.taken?.length ?? 0}.`

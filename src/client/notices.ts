@@ -1,11 +1,10 @@
-// Toasts: one way in, notify(); the notices domain (notices-domain.ts) decides the rest. A text "✕ …" is an error, any
+// Toasts: one way in, notify(); the notices domain (domains/notices.ts) decides the rest. A text "✕ …" is an error, any
 // other text info, unless level says; a thrown value is an error with its message. A disconnected host's error counts
 // on its host's toast (host:<name>), which goes when the host is back; one that failed for serve being down counts on
 // serve's standing notice. notify("") does nothing.
-// store.ts imports this module back: read its imports inside functions only, never at load.
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
-import type { Notice } from './notices-domain.ts'
+import type { Notice } from './domains/notices.ts'
 import { report, scope } from './scope.ts'
 import { msg } from './types.ts'
 

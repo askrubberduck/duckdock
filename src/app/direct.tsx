@@ -2,22 +2,22 @@
 // The static page (app.duckdock.dev, scripts/page.ts): the app for a machine it connects to directly, over WebRTC
 // (client/rtc-socket.ts). Its link (#p=, the machine's QR) carries the addresses, the certificate's fingerprint and a
 // pairing code; the machine is kept with its token, which goes to that fingerprint alone. From another network the
-// meeting service (serve/relay-wire.ts) leads to it, while access from there is on. The page knows one machine.
+// meeting service (protocol/relay-wire.ts) leads to it, while access from there is on. The page knows one machine.
 // Each release's app is under /v/<version>/, the newest at / too: the page moves to the one its machine runs, so the
 // two always speak the same version. Code never comes from a machine.
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 
-import { clock, dayText } from '../client/look.ts'
 import { askMachine, Away, type Machine, rtcSocket, type Why } from '../client/rtc-socket.ts'
+import { clock, dayText } from '../client/time.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { VERSION } from '../protocol.ts'
-import { RELAY_HOST } from '../serve/relay-wire.ts'
-import { readInvite } from '../serve/rtc-wire.ts'
+import { RELAY_HOST } from '../protocol/relay-wire.ts'
+import { readInvite } from '../protocol/rtc-wire.ts'
 import type { WsClient } from './app-types.ts'
-import { deviceName, Facts, Hero, isIPad, Pair, type Who } from './pair.tsx'
-import { unsubscribed } from './settings-app.tsx'
+import { deviceName, Facts, Hero, isIPad, Pair, type Who } from './hosts/pair.tsx'
+import { unsubscribed } from './settings/app.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 

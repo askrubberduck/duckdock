@@ -1,4 +1,4 @@
-// What makes the web app a page of its own, installable and locked to its origin: the panel's (remote.ts) and the static
+// What makes the web app a page of its own, installable and locked to its origin: the panel's (remote/remote.ts) and the static
 // one a device connects from directly (scripts/page.ts).
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
@@ -17,7 +17,7 @@ export function csp(origin: string | undefined, html = '') {
     + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
   )
 }
-// The frame of an HTML file shown whole on a paired device (app/viewer.tsx): a page of its own, as srcdoc and blob: inherit
+// The frame of an HTML file shown whole on a paired device (app/files/viewer.tsx): a page of its own, as srcdoc and blob: inherit
 // the app's CSP, which runs no script of the file. It holds what the app sends it. Its origin is opaque by the CSP and
 // by the frame's sandbox; without either it takes nothing, since this origin holds the device's token.
 export const FRAME_CSP = "sandbox allow-scripts; frame-ancestors 'self'"

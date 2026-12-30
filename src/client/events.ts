@@ -1,11 +1,11 @@
 // A chat's events in memory: live and read events merged by seq, older pages on demand, the tail kept bounded, and the
 // jump to a search hit.
-// store.ts imports this module back: read its imports inside functions only, never at load.
 import { t } from '../i18n/index.ts'
+import { Duration } from '../lib/time.ts'
 import type { Params, SessionEvent, SessionId } from '../protocol.ts'
 import { notify, clear } from './notices.ts'
-import { beside, bump, rows, state, taskRuns, type Slice } from './store.ts'
 import { key, type Client, type Key } from './types.ts'
+import { beside, bump, rows, state, taskRuns, type Slice } from './ui-state.ts'
 
 // When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer. The latest turn per chat.
 const received = new Map<string, number>()
@@ -22,7 +22,7 @@ export const turnSince = (k: Key, start: { seq: number; ts: number } | undefined
 // its head and tail.
 export const TAIL = 300
 const PAGE = 300,
-  EVICT_MS = 5 * 60_000,
+  EVICT_MS = 5 * Duration.Minute,
   OUT_CAP = 64_000
 function capped(e: SessionEvent): SessionEvent {
   if (e.type !== 'tool_result' || e.output.length <= OUT_CAP) return e
@@ -153,7 +153,7 @@ export function loadOlder(k: Key): Promise<void> {
 export async function allEvents(host: string, session: SessionId): Promise<SessionEvent[]> {
   const pages: SessionEvent[][] = []
   const client = current
-  // before from the first page: a read without it subscribes the connection to the chat (server.ts)
+  // before from the first page: a read without it subscribes the connection to the chat (hostd/server/server.ts)
   for (let before = Number.MAX_SAFE_INTEGER; ;) {
     if (!client) throw new Error(t('bar.offline'))
     const page = await readEvents(client, host, { session, since: 0, limit: PAGE, before })
@@ -239,7 +239,7 @@ export function release(k: Key) {
 // connect()'s part: client reads from now on, and the eviction timer runs.
 export function attachEvents(client: Client) {
   current = client
-  evicting ??= setInterval(evict, 60_000)
+  evicting ??= setInterval(evict, Duration.Minute)
   ;(evicting as { unref?: () => void }).unref?.()
 }
 // resetStore's part: no reads, pages, jump or eviction timer.

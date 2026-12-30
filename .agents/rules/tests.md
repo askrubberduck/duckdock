@@ -1,8 +1,8 @@
 ---
 paths:
   - "**/*.test.{ts,tsx}"
-  - "src/**/*-harness.{ts,tsx}"
-  - "src/**/*-fixture.ts"
+  - "src/**/*harness.{ts,tsx}"
+  - "src/**/*fixture.{ts,tsx}"
   - "src/test-setup.ts"
   - "src/test-hostd.ts"
   - "scripts/test.sh"
@@ -17,8 +17,8 @@ paths:
 - Test what the App shows or does in-process with `app-harness.tsx` (`src/tui/app-*.test.tsx`). Use tmux only for the
   real terminal: exit code, tty modes, suspend, watchdog, SIGHUP.
 - Put a new test in the directory of its zone.
-- `test:core` names each root test by its path (`package.json`). Add a new `src/*.test.ts` to that list. If you do
-  not, CI never runs it.
+- `test:core` names each folder of `src/` outside the other zones (`package.json`). Add a new folder to that list and
+  to `shared` in `.github/workflows/check.yml`. If you do not, CI never runs its tests.
 - CI scans for secrets (`.github/workflows/gitleaks.yml`). If a test value looks like a secret, allow that value in
   `.gitleaks.toml`.
 - A `src/app` test that starts a process (hostd, serve, tmux, git, Chrome) moves from `test:ui` to `test:core`. Add it
@@ -29,7 +29,7 @@ paths:
   - A scenario walks one real flow through hostd, serve, the app harness or the mock. Its steps carry the state
     over. The mock counts as real because it follows hostd's rules.
   - A structural test is one table over the whole case set of a shared rule. Such a rule is a `protocol.ts` table, a
-    `src/client` rule, a schema at its boundary, a `factory-policy.ts` decision or an item builder.
+    `src/client` rule, a schema at its boundary, a `hostd/factory/policy/policy.ts` decision or an item builder.
 - Each test catches an important break (the human, 2026-12-21). It is one of these:
   - Data, work or git state is lost or corrupted.
   - A secret leaks, or a trust or permission check is passed by.
@@ -62,17 +62,17 @@ paths:
 - Never use `expect(promise).rejects` or `.resolves` while this process reads a child's pipe (a hub's ssh, a bridge, an
   adapter). Bun runs the event loop inside the matcher, and an event of the pipe can be lost. Await the promise first,
   then check its value or its error.
-- A hostd interval that a test waits past is a field of `limits` (`src/hostd/limits.ts`), set short in
+- A hostd interval that a test waits past is a field of `limits` (`src/node/limits.ts`), set short in
   `src/test-setup.ts`. Never make it a constant that a test must outwait.
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix
   it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy, DD-231),
-  `src/hostd/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
+  `src/hostd/hub/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
 - If you think that your change causes a flake, run the file alone on your branch and `main` in turns. Do it five
   times each. Compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such
   as `scripts/test.sh`. It kills the runs of all other agents on the machine.
-- Tests make data with the shared fixtures (`factoryItem` in `src/client/lane-fixture.ts`). They use the harness helpers
+- Tests make data with the shared fixtures (`factoryItem` in `src/client/factory/lane-fixture.ts`). They use the harness helpers
   too (`client`, `readBlob`, `sha256`, `commit`, `waitStatus` in `src/hostd/hostd-harness.ts`). Do not write a
   local copy.

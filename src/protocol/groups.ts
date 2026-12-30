@@ -1,10 +1,10 @@
-// Host groups on the kits' source (groups.json beside kits.json, hostd/kit-library.ts). Kits, vault entries, and the
+// Host groups on the kits' source (groups.json beside kits.json, hostd/kits/library.ts). Kits, vault entries, and the
 // shared env and MCP servers go to a group; a host takes its group's (HostSettings.group). Free of zod and node
 // imports: the app bundles it.
-import { asGroupId } from '../ids.ts'
-import type { AutoUpdate, DockSettings, GroupId, HostSettings } from '../settings-schema.ts'
+import type { AutoUpdate, DockSettings, GroupId, HostSettings } from '../schema/settings.ts'
 import { folderOn, type GroupFolder, type MachineId, MAX_FOLDERS, noFolderClash } from './folders.ts'
 import { AUTO_UPDATE_FORMAT, FOLDERS_FORMAT } from './hub.ts'
+import { asGroupId } from './ids.ts'
 
 // A group: its name (not its key: a rename moves nothing), its env and MCP servers for its hosts (settings.group), the
 // folders its hosts share (protocol/folders.ts) by their names.

@@ -2,13 +2,13 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 
 import { changedFiles, watchEdits, fileOrder, diffPicks, liveTurn, pickOnChatSwitch } from '../../client/changes.ts'
 import { notify } from '../../client/notices.ts'
-import { diffBases, defaultPick } from '../../client/prs.ts'
+import { diffBases, defaultPick } from '../../client/prs/prs.ts'
 import { state, loadPrs } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useDiff, useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import { t } from '../../i18n/index.ts'
 import { LOAD_DELAY } from '../nav.ts'
-import { wsStack } from '../panel-info.tsx'
+import { wsStack } from '../panel/info.tsx'
 import { type Nav } from './use-nav.ts'
 
 type ChangesModel = Pick<Nav, 'at' | 'cur' | 'mainRef' | 'mode' | 'view'> & { call: Client['call']; client: Client }

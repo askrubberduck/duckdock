@@ -2,8 +2,8 @@ import { useState } from 'react'
 
 import { useRemoteAccess } from '../../client/remote-access.ts'
 import { msg } from '../../client/store.ts'
-import { type Device } from '../../serve/devices.ts'
-import { type panel } from '../../serve/panel.ts'
+import { type Device } from '../../serve/remote/devices.ts'
+import { type panel } from '../../serve/remote/panel.ts'
 
 type DevicesModel = { remotePanel: ReturnType<typeof panel>; open: boolean }
 

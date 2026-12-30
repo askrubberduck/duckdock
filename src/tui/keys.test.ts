@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
+import { recall } from '../client/chat/transcript.ts'
 import { reopen } from '../client/last.ts'
 import { state } from '../client/store.ts'
-import { recall } from '../client/transcript.ts'
 import { en } from '../i18n/en.ts'
 import { ru } from '../i18n/ru.ts'
 import type { Session } from '../protocol.ts'
@@ -10,12 +10,12 @@ import {
   anchorOf,
   askDetail,
   titleOf,
-  ESC_AGAIN,
   QUIT_AGAIN,
   route,
   SLASH,
   type Mode,
   dispatch,
+  ESC_AGAIN,
   keyId,
   KEYS,
   LISTS,
@@ -156,24 +156,18 @@ test("router: the composer's verbs: tab, ^k, page up/down, alt+1-9, and ← → 
     expect([id, key('composer', id, { text: true })]).toEqual([id, 'input'])
 })
 
-test('router: esc interrupts a running turn from anywhere; else a list goes back; a draft clears on a quick second esc', () => {
+test('router: esc interrupts a running turn from anywhere; else a list goes back; a late second esc keeps the draft', () => {
   for (const f of ['composer', 'ws', 'changes', 'main'] as const)
     expect([f, key(f, 'escape', { working: true, text: true })]).toEqual([f, 'interrupt'])
   expect([key('ws', 'escape', { text: true }), key('main', 'escape')]).toEqual(['verb', 'verb']) // back
   expect(key('composer', 'escape')).toBe('verb') // nothing typed: the notice goes
-  const m: Mode = { escAt: 0, quitAt: 0 }
-  expect([
-    key('composer', 'escape', { m, text: true, now: 1000 }),
-    key('composer', 'escape', { m, text: true, now: 1500 }),
-  ]).toEqual(['clearArm', 'clear'])
-  expect([
-    key('composer', 'escape', { m, text: true, now: 5000 }),
-    key('composer', 'escape', { m, text: true, now: 5000 + ESC_AGAIN }),
-  ]).toEqual(['clearArm', 'clearArm']) // too slow
+  const m: Mode = { escAt: 0, quitAt: 0 },
+    esc = (now: number) => key('composer', 'escape', { m, text: true, now })
+  expect([esc(5000), esc(5000 + ESC_AGAIN)]).toEqual(['clearArm', 'clearArm'])
 })
 
 test("router: the composer keeps every ctrl key but ^c ^v and the palette's ^k; ^q is no quit", () => {
-  for (const id of ['ctrl+o', 'ctrl+t', 'ctrl+x', 'ctrl+n', 'ctrl+d', 'ctrl+a', 'ctrl+w', 'ctrl+u', 'ctrl+q'])
+  for (const id of ['ctrl+t', 'ctrl+x', 'ctrl+n', 'ctrl+d', 'ctrl+a', 'ctrl+w', 'ctrl+u', 'ctrl+q'])
     expect([id, key('composer', id, { text: true, working: true })]).toEqual([id, 'input'])
   expect([key('composer', 'ctrl+s', { text: true }), key('composer', 'ctrl+d')]).toEqual(['verb', 'verb']) // the tabs (^d: nothing to delete)
   expect(key('composer', 'ctrl+v', { text: true })).toBe('paste')

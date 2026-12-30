@@ -1,7 +1,7 @@
 // Code forges: which one a repository is on, what its port can do, where its PR URLs put the number. Free of zod and
-// node imports: the app bundles it. hostd's ports are src/forges.ts's.
+// node imports: the app bundles it. hostd's ports are src/forges/forges.ts's.
 import type { AgentAuth } from './host.ts'
-import type { Method } from './rpc.ts'
+import type { Method } from './rpc/rpc.ts'
 
 export const FORGE_KINDS = ['github', 'gitlab', 'azure', 'sourcecraft', 'bitbucket'] as const
 export type ForgeKind = (typeof FORGE_KINDS)[number]

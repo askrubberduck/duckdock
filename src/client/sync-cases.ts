@@ -1,5 +1,5 @@
 // Chat event delivery through a real hostd, run by sync.test.ts for each client the store runs on: the TUI's
-// (client/sync.test.ts, conn.ts) and the app's (serve/sync.test.ts, ws.ts over `duckdock serve`). hostd's output cap
+// (client/sync.test.ts, hosts/conn.ts) and the app's (serve/sync.test.ts, ws.ts over `duckdock serve`). hostd's output cap
 // is lowered so a few messages of 100 KB stand for a long history.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync } from 'node:fs'
@@ -7,11 +7,11 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { limits } from '../hostd/limits.ts'
-import { startServer } from '../hostd/server.ts'
+import { startServer } from '../hostd/server/server.ts'
+import { limits } from '../node/limits.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
-import { createClient } from './conn.ts'
+import { createClient } from './hosts/conn.ts'
 import { connect, hasOlder, loadOlder, rows, select, state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -223,7 +223,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     })
 
     // ws.ts dropped hostd's load push, so the chart in Settings › Host stood still after its first read. A frontend's
-    // connection asks for the push itself (conn.ts host.load); it comes each LOAD_EVERY_MS.
+    // connection asks for the push itself (hosts/conn.ts host.load); it comes each LOAD_EVERY_MS.
     test('the load push reaches the client', async () => {
       let got = false
       const off = K.client.on((u) => void (u.type === 'load' && u.host === K.host && (got = true)))

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The New workspace screen's places (new-place.tsx): the project's spots (new-ws.ts spots).
+// The New workspace screen's places (chat/new-place.tsx): the project's spots (new-ws.ts spots).
 import { SPOT_LABEL, spots, type Placed, type Spot } from '../../client/new-ws.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import type { Project } from '../../protocol.ts'

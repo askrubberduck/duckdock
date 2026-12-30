@@ -1,4 +1,4 @@
-import { foremanTab } from '../../client/foreman-settings.ts'
+import { foremanTab } from '../../client/factory/foreman-settings.ts'
 import { projectInherit } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { spawnUnder } from '../../client/spawn.ts'

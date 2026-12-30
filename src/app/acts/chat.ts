@@ -1,20 +1,34 @@
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
+// Remote.
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { traitsOf } from '../../agents.ts'
-import { readBack, takenBack, uploaded } from '../../client/attach.ts'
-import { type BoxPick, withBox } from '../../client/box.ts'
-import { exportChat } from '../../client/chat-md.ts'
-import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
-import { runningSubs } from '../../client/children.ts'
+import { agentWaits, otherAgent } from '../../client/agents/models.ts'
+import { botCalled, callBot } from '../../client/bots/helpers.ts'
+import { type BoxPick, withBox } from '../../client/box/box.ts'
+import { readBack, takenBack, uploaded } from '../../client/chat/attach.ts'
+import { archiveFinished, type ChildRow } from '../../client/chat/child-list.ts'
+import { runningSubs } from '../../client/chat/children.ts'
+import {
+  fromChat,
+  type Handoff,
+  handoffOf,
+  handoffWs,
+  startHandoff,
+  type HandoffAt,
+} from '../../client/chat/handoff.ts'
+import { exportChat } from '../../client/chat/markdown.ts'
+import { withReply } from '../../client/chat/quotes.ts'
+import { routeSend } from '../../client/chat/send-route.ts'
+import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/chat/tools.ts'
+import { recall, sentTexts } from '../../client/chat/transcript.ts'
 import { unlessBusy } from '../../client/force.ts'
-import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
+import { chatNamed } from '../../client/hosts/rows.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
-import { agentWaits, otherAgent, pickModel } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
-import { withReply } from '../../client/quotes.ts'
+import { configure as configureChat, pickModel } from '../../client/pick.ts'
 import { peekModels, unhideSubs } from '../../client/scope.ts'
-import { routeSend } from '../../client/send-route.ts'
 import {
   btwOf,
   key,
@@ -28,10 +42,6 @@ import {
   state,
   compactOf,
 } from '../../client/store.ts'
-import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
-// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
-// Remote.
-import { recall, sentTexts } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
@@ -44,20 +54,20 @@ import {
   queueHolds,
   type SessionId,
   type WorkspaceId,
-  type HelperId,
 } from '../../protocol.ts'
+import { fastOf, nextEffort, type Slot } from '../agents/models.tsx'
 import type { Row, WsClient } from '../app-types.ts'
-import { sendable } from '../attach.tsx'
-import type { ForkAt } from '../chat.tsx'
-import type { TextBox } from '../chip-text.tsx'
+import { sendable } from '../chat/attach.tsx'
+import type { ForkAt } from '../chat/chat.tsx'
+import type { TextBox } from '../chat/chip-text.tsx'
+import type { PlanPick } from '../chat/perm-plan.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
-import { fastOf, loadout, nextEffort, type Slot } from '../models.tsx'
 import { undoable } from '../notices.ts'
 import type { SetDialog } from '../overlay.ts'
-import type { PlanPick } from '../perm-plan.tsx'
 import { setPrefs } from '../prefs.ts'
+import { loadout } from '../shared-prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
 // What chatActs reads from App.
@@ -104,7 +114,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     perm: '' | PermissionMode
     box: BoxPick | null // a new chat's; null: its host's default, which hostd gives it
     plan: PlanPick
-    helper?: HelperId // a new chat works in its name
     place: Placed // the New workspace screen's (no workspace row)
     setPlace: Dispatch<SetStateAction<Placed>>
   }
@@ -112,8 +121,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
 export function chatActs(deps: ChatDeps) {
   const configure = (r: Row, m: Slot) =>
     run(
-      deps.call(r.host.name, 'session.configure', {
-        session: r.session.id,
+      configureChat(deps.call, r.host.name, r.session, {
         model: m.model || null,
         effort: m.effort || null,
         fast: m.fast || null,
@@ -147,7 +155,7 @@ export function chatActs(deps: ChatDeps) {
     if (r) void configure(r, next)
     else deps.setSel(next)
   }
-  // A chat of cur's host by id (a handoff's other end); the id once it is gone.
+  // A chat of cur's host by id (a handoff's other end); a removed one by its last name, no open.
   const chatLink = (id: string) => {
     const { cur } = deps
     const r = cur && rows().find((x) => x.key === key(cur.host.name, id))
@@ -158,14 +166,14 @@ export function chatActs(deps: ChatDeps) {
           status: r.session.status,
           open: () => deps.pickChat(r.host.name, r.session),
         }
-      : { title: id }
+      : { title: id, ...(cur && chatNamed(cur.host, id)) }
   }
   const approve = (d: Answer, id = deps.pending?.id) =>
     deps.cur
     && id
     && deps.cur.host.connected
     && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, ...answerParams(d) }))
-  // The a key: the strip's one "Always" (chat-composer.tsx AlwaysButton), its menu naming what each choice grants.
+  // The a key: the strip's one "Always" (chat/chat-composer.tsx AlwaysButton), its menu naming what each choice grants.
   const askAlways = (a: { id: string }) => {
     const el = document.querySelector<HTMLElement>(`[data-always="${CSS.escape(a.id)}"]`)
     ;(el instanceof HTMLButtonElement ? el : el?.querySelector('button'))?.click()
@@ -517,7 +525,6 @@ export function chatActs(deps: ChatDeps) {
       const params = {
         agent: m.agent,
         ...(deps.perm && { permission: deps.perm }),
-        ...(deps.helper && { helper: deps.helper }),
         ...(m.model && { model: m.model }),
         ...(m.effort && { effort: m.effort }),
         ...(fast && { fast: true }),
@@ -559,6 +566,7 @@ export function chatActs(deps: ChatDeps) {
     }
     const r = deps.cur
     if (!r) return
+    const bot = botCalled(deps.text, r)
     const route = routeSend(deps.text, {
       shell: deps.bang,
       more: deps.att.atts.length > 0,
@@ -567,6 +575,7 @@ export function chatActs(deps: ChatDeps) {
       missing: deps.missing,
       plan: deps.thePlan !== undefined,
       subchat: canSubchat(r.session),
+      call: !!bot,
     })
     const host = r.host.name,
       session = r.session.id
@@ -576,7 +585,10 @@ export function chatActs(deps: ChatDeps) {
     }
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
     else if (route === 'deny') planAct('deny')
-    else if (route === 'compact') {
+    else if (route === 'call') {
+      if (deps.att.atts.length) notify(t('helper.callText'), 'error')
+      else sent(callBot(deps.call, host, session, bot!, deps.quotes.out(deps.text)))
+    } else if (route === 'compact') {
       const words = compactOf(deps.text),
         note = words && deps.quotes.out(words)
       sent(deps.call(host, 'session.compact', { session, ...(note && { note }) }))
@@ -641,12 +653,13 @@ export function chatActs(deps: ChatDeps) {
     ...(r.session.fast && { fast: true }),
   })
   const busy = (r: Row) => midTurn(r.session.status)
-  function nextWaiting() {
-    const r = waitingAfter(state.selected, state.selected)[0]
+  // from: the open bot's conversation; else the selected chat.
+  function nextWaiting(from = state.selected) {
+    const r = waitingAfter(from, from)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
-  function nextUnread() {
-    const r = unreadAfter(state.selected, state.selected)[0]
+  function nextUnread(from = state.selected) {
+    const r = unreadAfter(from, from)[0]
     if (r) deps.pickChat(r.host.name, r.session)
   }
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
@@ -656,7 +669,7 @@ export function chatActs(deps: ChatDeps) {
     void run(
       deps.call(h, 'workspace.review', { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }),
     )
-  // The chat as a Markdown download, every event read (client/chat-md.ts).
+  // The chat as a Markdown download, every event read (client/chat/markdown.ts).
   const exportMd = (r: Row) =>
     void exportChat(r.host, r.session).then(
       ({ name, md }) => {

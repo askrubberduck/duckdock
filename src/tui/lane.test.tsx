@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 
-import { kindLine } from '../client/kind-line.ts'
-import { kindChats } from '../client/lane-fixture.ts'
+import { kindLine } from '../client/factory/kind-line.ts'
+import { kindChats } from '../client/factory/lane-fixture.ts'
 import { createMockClient } from '../client/mock.ts'
-import { chatLane } from '../client/ticket-lane.ts'
+import { chatLane } from '../client/tickets/lane.ts'
 import { type FactoryReview, type Session } from '../protocol.ts'
 import { CardLine, KindRow } from './lane.tsx'
 

@@ -1,14 +1,14 @@
-// Makes a host the dock's hub (hostd/hub.ts): each member's Host block as this client's ssh resolves it, with the host
+// Makes a host the dock's hub (hostd/hub/hub.ts): each member's Host block as this client's ssh resolves it, with the host
 // keys this client already trusts for it, then the hub's key in each member's authorized_keys, restricted to the bridge.
-import { runFile } from '../hostd/proc.ts'
+import { resolved } from '../lib/sshconfig.ts'
+import { runFile } from '../node/proc.ts'
 import { HostError, HUB_KEY, isKind } from '../protocol.ts'
-import { ssh } from './deploy.ts'
-import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
-import { kitSource, refuseHub } from './kit-look.ts'
-import { canTake, moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
+import { ssh } from './hosts/deploy.ts'
+import { remoteBin, removeAlias, restoreBlock } from './hosts/hosts.ts'
+import { kitSource, refuseHub } from './kits/look.ts'
+import { canTake, moveLibrary, stateAt, wipeOld } from './kits/sync.ts'
 import type { Call } from './move.ts'
 import { readOff, writeHubTook } from './prefs.ts'
-import { resolved } from './sshconfig.ts'
 import type { Client, HostState } from './types.ts'
 
 // Appends the line read from stdin unless the file has it, on a line of its own (a last line without its newline
@@ -69,7 +69,7 @@ export const checkMembers = (members: string[]) =>
 // Then each other hub lets go of its members in that epoch (hub.set without them: each gets hub.leave). One the new
 // hub could not set up stays with its hub, in the new epoch too. An old hub that cannot (offline) is named in the
 // error, the new hub stays.
-// The kit library goes with the hub (its source, kit-look.ts kitSource). Before the hub is announced, the new source is
+// The kit library goes with the hub (its source, kits/look.ts kitSource). Before the hub is announced, the new source is
 // marked as waiting for the old one's library and the old one is frozen, so no other client can bring its own; undone
 // if the host refuses. Then kit-sync's moveLibrary copies it and erases the old vault. An old source off line: kit-sync
 // does all that at its next connect.
@@ -229,8 +229,8 @@ async function askBehind(call: Call, src: string) {
   throw new HostError('behind', [...new Set(late.map((r) => `${r.folder} (${r.host ?? r.name})`))].join(', '))
 }
 
-// Its hub lets a removed name go and frees its tickets, name on line or not; then name, on line, erases the shared
-// secrets' layer (host.forget), and only that. Whether it
+// Its hub lets a removed name go and frees its tickets, name on line or not. The other hosts run no commands for it any
+// more. Then name, on line, erases the shared secrets' layer (host.forget), and only that. Whether it
 // erased; one that answers and does not erase throws.
 export async function forgetHost(
   call: Call,
@@ -244,6 +244,7 @@ export async function forgetHost(
   for (const h of hosts)
     if (h.connected && h.name !== name && h.hub?.includes(name))
       await late(h.name, call(h.name, 'hub.drop', { host: name })).catch(() => {})
+  await endAccess((h, m, p) => late(h, call(h, m, p)), hosts, name)
   if (!hosts.find((h) => h.name === name)?.connected) return false
   return late(name, call(name, 'host.forget', {})).then(
     () => true,
@@ -252,6 +253,17 @@ export async function forgetHost(
       throw new Error(`${name} is removed, but its shared secrets may still be there: ${e.message}`)
     },
   )
+}
+// The access that the human gave name for its own chats (box.grant). A host off line keeps it: Settings › Containers
+// there ends it. name off line: its id is not known, so the name that the grant shows tells it.
+async function endAccess(call: Call, hosts: Pick<HostState, 'name' | 'connected'>[], name: string) {
+  const on = hosts.filter((h) => h.connected),
+    id = on.some((h) => h.name === name) && (await call(name, 'box.pool', {}).catch(() => null))?.machine
+  const end = async (h: string) => {
+    const from = id ? [id] : (await call(h, 'box.list', {})).from.flatMap((x) => (x.name === name ? [x.machine] : []))
+    for (const machine of from) await call(h, 'box.revoke', { machine })
+  }
+  await Promise.all(on.flatMap((h) => (h.name === name ? [] : [end(h.name).catch(() => {})])))
 }
 // The human removes name from duckdock (serve, the TUI, the CLI): refused for a hub that answers; erased (forgetHost)
 // while it is still in the lists, then unlisted (unlist: the hosts file and its ssh block), then disconnected.

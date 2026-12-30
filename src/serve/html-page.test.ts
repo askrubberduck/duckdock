@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { asWorkspaceId } from '../ids.ts'
+import { asWorkspaceId } from '../protocol/ids.ts'
 import { createHtmlPages } from './html-page.ts'
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dd-html-')))

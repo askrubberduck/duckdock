@@ -1,7 +1,7 @@
 // The mock's automations on each host, as hostd's: the last list it was sent, its journal, and the human's own runs. No
 // clock starts one: a schedule only says its next time.
-import { nextDue, nextTimes, standsStill } from '../../hostd/automation-policy.ts'
-import { asAutomationId } from '../../ids.ts'
+import { nextDue, nextTimes, standsStill } from '../../hostd/automation/policy.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   type Automation,
   type AutomationHere,
@@ -24,9 +24,10 @@ import {
   samePlace,
   settled,
 } from '../../protocol.ts'
+import { asAutomationId } from '../../protocol/ids.ts'
 import { EDITOR } from './helpers.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
-import { HOUR, mockLimits } from './seed.ts'
+import { mockLimits } from './seed.ts'
 
 const DEMO = { kind: 'repo', origin: 'git@github.com:me/demo.git' } as const,
   APP = { kind: 'repo', origin: 'git@github.com:me/app.git' } as const
@@ -100,7 +101,7 @@ export const seedAutomations = (local: MachineId): Automation[] => [
 ]
 // What the digest's runs and the foreman remember in the running app.
 export const seedNotes = (): Record<string, Note[]> => {
-  const at = (days: number) => Date.now() - days * 24 * HOUR
+  const at = (days: number) => Date.now() - days * Duration.Day
   const n = (id: number, kind: Note['kind'], text: string, x: Partial<Note> = {}): Note => ({
     ...{ id, line: id, kind, text, by: 'agent', at: at(4) },
     ...x,
@@ -115,13 +116,19 @@ export const seedNotes = (): Record<string, Note[]> => {
     [`local/helper/${EDITOR}`]: [
       n(8, 'order', 'Write the notes in two languages.', { by: 'human' }),
       n(9, 'decision', 'The notes leave out changes of tests.', { at: at(2) }),
+      n(12, 'view', 'The notes sell the work too low: people ask about payments first, and we put them last.', {
+        at: at(1),
+      }),
+      n(13, 'plan', 'Propose an order of the notes by what people ask about. Then check the links on the site.', {
+        at: at(1),
+      }),
       n(10, 'fact', 'The release goes out on Thursday.', { at: at(3) }),
       n(11, 'fact', 'The site takes the notes from the tag.', { at: at(6) }),
     ],
     'local/foreman/p1': [
       n(5, 'decision', 'Does the shop have a test account? Not yet', { by: 'human', at: at(5) }),
       n(7, 'decision', 'The export is CSV only. Nobody asked for PDF.', { by: 'human', at: at(0.1), task: 'ENG-168' }),
-      n(6, 'order', 'Propose no release before January.', { by: 'human', until: Date.now() + 9 * 24 * HOUR }),
+      n(6, 'order', 'Propose no release before January.', { by: 'human', until: Date.now() + 9 * Duration.Day }),
     ],
   }
 }
@@ -229,14 +236,14 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
       .toSorted((x, y) => y.id - x.id)
 
   function seed(host: string, h: Here) {
-    const top = Math.floor(Date.now() / HOUR) * HOUR
+    const top = Math.floor(Date.now() / Duration.Hour) * Duration.Hour
     for (const a of h.specs) {
       const rows = SEEDS.get(a.id)
       if (!rows || h.seeded.has(a.id)) continue
       h.seeded.add(a.id)
       for (const [i, x] of [...rows.entries()].reverse())
         for (const place of a.places) {
-          const at = top - i * HOUR,
+          const at = top - i * Duration.Hour,
             here = place.kind === 'own' || projectAt(host, place),
             [s] = a.sources,
             hit = s?.kind === 'forge' && place.kind === 'repo' ? fitting(s, [place.origin])[0] : undefined
@@ -317,7 +324,7 @@ export function createAutomations(cx: Deps, mods: () => Ctx) {
             return {
               id: a.id,
               ...(next < Infinity && { next }),
-              ...(looks && { looked: Date.now() - 60_000 }),
+              ...(looks && { looked: Date.now() - Duration.Minute }),
               stopped: a.places.filter((x) => standsStill(ran(h, a.id, x))),
             }
           }),

@@ -1,9 +1,9 @@
-import type { BoardFilter } from '../../client/board.ts'
+import { gateClaude, gateHead, type Slot } from '../../client/agents/models.ts'
+import type { BoardFilter } from '../../client/board/board.ts'
+import type { Handoff } from '../../client/chat/handoff.ts'
+import type { Dialogue } from '../../client/factory/talk.ts'
 import { unlessBusy } from '../../client/force.ts'
-import type { Handoff } from '../../client/handoff.ts'
-import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
-import type { Dialogue } from '../../client/talk.ts'
 import {
   type AgentConfig,
   type AgentKind,
@@ -19,7 +19,7 @@ import {
   type WaitOf,
   type HelperId,
 } from '../../protocol.ts'
-import type { LaneData } from '../lane.ts'
+import type { LaneData } from '../ticket-page.ts'
 import { C } from '../views.tsx'
 import type { FactoryView } from './factory.ts'
 
@@ -158,6 +158,7 @@ export type Pop = { up?: Pop } & (
       title?: string
       pick?: ConfigPick
       fv?: FactoryView // /factory's view (tab or v)
+      boss?: boolean // the foreman's page in its place
       unfold?: boolean // its YOU strip unfolded
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen
@@ -189,7 +190,7 @@ export type Pop = { up?: Pop } & (
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
   // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
-  // card: the head of the approval block (views.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
+  // card: the head of the approval block (cards.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
   // a report to see.
   | {
       k: 'choose'
@@ -215,7 +216,7 @@ export type Pop = { up?: Pop } & (
     }
   | FormPop
   | { k: 'tasks'; at?: string; open?: string; ended?: boolean } // /tasks: the chat's background tasks; at: the selected row's id (use-running.ts rowId), open: the row opened under itself, ended: the ended ones unfolded
-  | { k: 'log'; key: string } // a failed hidden install's log (client/installs.ts), by its key: r retry, t terminal
+  | { k: 'log'; key: string } // a failed hidden install's log (client/installs/installs.ts), by its key: r retry, t terminal
   // l: a workspace label or chat title; picks: answers ←→ puts in (a kit's question, kitAsk); hide: a secret, shown as dots
   | {
       k: 'rename'

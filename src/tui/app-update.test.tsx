@@ -5,13 +5,13 @@ import { appHarness } from './app-harness.tsx'
 // A newer duckdock by brew, found at start (the app's modules import this mock: appHarness loads them after it); the
 // real module back after, for the worker's next file.
 const U = { latest: '99.0.0', brew: 'cask' as const }
-const real = { ...(await import('../client/self-update.ts')) }
-void mock.module('../client/self-update.ts', () => ({
+const real = { ...(await import('../client/installs/self-update.ts')) }
+void mock.module('../client/installs/self-update.ts', () => ({
   ...real,
   selfUpdate: async () => U,
   pollSelfUpdate: (_every: unknown, found: (u: typeof U) => void) => (found(U), async () => U),
 }))
-afterAll(() => void mock.module('../client/self-update.ts', () => real))
+afterAll(() => void mock.module('../client/installs/self-update.ts', () => real))
 
 test('the update box: chats at work offer the wait, which lists them; cancel calls it off; × hides it', async () => {
   const h = await appHarness({ speed: 0.001 }) // the mock holds still: the chats at work stay so

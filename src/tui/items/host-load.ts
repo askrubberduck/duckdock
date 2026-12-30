@@ -1,7 +1,7 @@
 // Shared TUI host load rows (1-to-1 in H host popup and m factory metrics):
 // header (■ DD | Overall) + CPU, MEM and optional GPU rows with composite ticks, sparkline, HOT and spec, then a row a
 // disk (no spark) and the disk I/O and network rates (no ticks).
-import { spark } from '../../client/lane.ts'
+import { spark } from '../../client/factory/lane.ts'
 import { DISK_AT, diskRows, flowRows, loadCells, loadHistory, type LoadLevel } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostLoad } from '../../protocol.ts'

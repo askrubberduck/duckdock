@@ -6,7 +6,7 @@
 // PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
-import type { WsLayout } from '../../client/layout-domain.ts'
+import type { WsLayout } from '../../client/domains/layout.ts'
 import {
   chatHome,
   chatOf,
@@ -22,16 +22,16 @@ import {
 import { t } from '../../i18n/index.ts'
 import type { WorkspacePort } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import type { Docked } from '../dock.tsx'
 import { areaOf, childOf, panelOf } from '../hooks/panes-area.ts'
 import type { Panes } from '../hooks/use-panes.ts'
-import { terminals } from '../models.tsx'
-import { panelActs, panelHead, type PanelView } from '../panel.tsx'
+import { panelActs, panelHead, type PanelView } from '../panel/panel.tsx'
 import { mainBar, tabRow, type BarActions, type BarModel } from '../panes/bar.tsx'
 import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from '../panes/chat.tsx'
 import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
+import { terminals } from '../shared-prefs.ts'
 import { IconButton } from '../ui/ui.tsx'
+import type { Docked } from './dock.tsx'
 import { paneBodies } from './pane-bodies.tsx'
 import { orderTab, paneMenuOf, termKey, titleOf } from './pane-menu.ts'
 import { sideStrip } from './side-strip.tsx'
@@ -53,7 +53,7 @@ export type MainAreaModel = {
   ports: WorkspacePort[] // the workspace's listening ports (the dock's Ports tab)
   strip: boolean // the right column folded to its tab labels (usePanes strip)
   dragged: string | null // a tab's pane on its way to a group (usePanes)
-  panel: PanelView | undefined // the panel's reads and tabs (panel.tsx usePanel)
+  panel: PanelView | undefined // the panel's reads and tabs (panel/panel.tsx usePanel)
 }
 export type MainAreaActions = {
   orderChat: (k: string, to: string, after: boolean) => void // the shelf's chat order (useWorkspace)
@@ -70,7 +70,7 @@ function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   return m.bar.composing && m.tops.has(f.active) ? f : undefined
 }
 
-// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/side.tsx
+// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/right-column.tsx
 // sidePane), or its strip, none without a column pane in it.
 export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNode; side: ReactNode } {
   const { client, phone, bar, dock } = m

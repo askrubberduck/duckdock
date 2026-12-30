@@ -1,5 +1,5 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
-import type { ImageInput, ParamsOf } from '../params-schema.ts'
+import type { ImageInput, ParamsOf } from '../schema/params/params.ts'
 import type { AgentKind } from './base.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
@@ -119,6 +119,7 @@ export interface AdapterStart {
   compactAt?: number // the context size, in tokens, where the agent compacts on its own (AGENT_TRAITS compactAt); absent: its own
   disallowedTools?: string[] // tools the agent never gets (claude): a read-only chat's writes
   readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
+  ownTools?: boolean // claude: duckdock's MCP server alone, as for readOnly, with its writes (a bot's conversation)
   shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
   instructions?: string // project prompt
   trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks
@@ -131,7 +132,7 @@ export interface AdapterStart {
   mcp?: { command: string; args: string[]; env: Record<string, string> }
   // Project MCP servers (`duckdock mcp --relay <name>`), by name, beside it: none in a read-only chat.
   // The chat is in the pool: a dir that goes first on the PATH of the agent's shell, and an env file that puts it there.
-  // A login shell would sort PATH again (hostd/heavy-shim.ts). shell: one in the place of the human's own that does not.
+  // A login shell would sort PATH again (hostd/heavy/shim.ts). shell: one in the place of the human's own that does not.
   heavy?: { dir: string; envFile: string; had: string; shell?: string }
   servers?: Record<string, { command: string; args: string[]; env: Record<string, string> }>
   // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
@@ -214,7 +215,7 @@ export interface Adapter {
   stop(): Promise<void>
 }
 // An agent's MCP server: ok (connected or off), starting, failed (error: the agent's words) or auth (waits for a sign-in,
-// `<agent> mcp login <name>`, src/client/native.ts mcpLoginCmd).
+// `<agent> mcp login <name>`, src/client/agents/native.ts mcpLoginArgv).
 export type McpServer = { name: string; state: 'ok' | 'starting' | 'failed' | 'auth'; error?: string }
 export type McpTrouble = McpServer & { state: 'failed' | 'auth' }
 export const mcpTrouble = (ss: McpServer[]): McpTrouble[] =>
@@ -335,7 +336,7 @@ export interface AgentModule {
   // Its TUI's args and env that add these MCP servers to its own for one run (nativeCmd); none: it reads them from its
   // config files alone
   nativeMcp?: (mcp: NonNullable<AdapterStart['mcp']>, servers: AdapterStart['servers']) => NativeMcp
-  // The npm dist-tag that its own update follows, from its config (hostd/updates.ts distTag); none: latest
+  // The npm dist-tag that its own update follows, from its config (hostd/agents/updates.ts readChannel); none: latest
   channel?: (env: Record<string, string | undefined>) => AgentChannel
   // Sets the release channel in its user config, every other key kept (AGENT_TRAITS.channel: the human picks it in
   // duckdock); null: removes the one duckdock wrote (was), if it is still that. pin: the installed version, which a

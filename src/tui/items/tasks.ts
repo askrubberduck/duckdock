@@ -1,4 +1,4 @@
-import { configName, same, slotOf } from '../../client/models.ts'
+import { configName, same, slotOf } from '../../client/agents/models.ts'
 import { taskModels, taskName, taskPatch, tasksUnder, typesPut, typesText, type Tasks } from '../../client/tasks.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type ProjectId } from '../../protocol.ts'

@@ -2,9 +2,9 @@
 import { join } from 'node:path'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { installedBrowsers } from '../client/browser.ts'
+import { installedBrowsers } from '../client/hosts/browser.ts'
+import { userHome, which } from '../node/proc.ts'
 import type { Tool } from '../protocol.ts'
-import { userHome, which } from './proc.ts'
 
 const adb = (PATH?: string) =>
   which('adb', PATH)

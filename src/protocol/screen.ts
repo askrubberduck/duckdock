@@ -1,10 +1,10 @@
 // A workspace's screen: a page in the host's own Chrome, or a device connected to the host, shown to each viewer as a
-// stream (rpc-screen.ts screen.attach).
+// stream (rpc/screen.ts screen.attach).
 // Zod- and node-free: the app bundles it.
-import type { ScreenPin } from '../params-schema.ts'
-import type { HostSettings } from '../settings-schema.ts'
+import type { ScreenPin } from '../schema/params/params.ts'
+import type { HostSettings } from '../schema/settings.ts'
 
-// The Chromium-family browsers, by id, in the order of the search for one (client/browser.ts).
+// The Chromium-family browsers, by id, in the order of the search for one (client/hosts/browser.ts).
 export const BROWSER_NAMES = {
   chrome: 'Google Chrome',
   chromium: 'Chromium',
@@ -18,6 +18,14 @@ export const SCREEN_AGENTS = ['act', 'look', 'off'] as const
 export type ScreenAgents = (typeof SCREEN_AGENTS)[number]
 // HostSettings.screen with its defaults. idle: minutes with no viewer before it closes; browser: none, the first found.
 export const screenSettings = (s: HostSettings['screen']) => ({ agents: 'act' as ScreenAgents, idle: 10, ...s })
+
+// The page's log: the lines kept, and one line's characters. A longer line is cut, and what reads it drops its last word:
+// half a secret would pass redaction.
+export const SCREEN_LOGS_MAX = 300
+export const SCREEN_LOG_MAX = 1500
+// A comment's quote (artifact.comment), and the label at the top of one on the page.
+export const QUOTE_MAX = 2000
+export const SCREEN_LABEL_MAX = 60
 
 // What a frame carries. state: a ScreenState as JSON. key, delta: H.264 at one pixel a CSS pixel (annex B), a delta only
 // after the frame before it. still: a JPEG at SCREEN_SCALE pixels a CSS pixel, sent once the picture rests; it stands until the next

@@ -1,27 +1,28 @@
 // oxlint-disable react/jsx-key -- cardText returns [icon, text] tuples, not rendered lists
-// The ticket lane in a TUI chat (DD-41, client/ticket-lane.ts): the pin as an inverted line under the title, the task box
+// The ticket lane in a TUI chat (DD-41, client/tickets/lane.ts): the pin as an inverted line under the title, the task box
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
-// (main.tsx laneAnswer).
+// (items/lane-answer.ts laneAnswer).
 import { MouseButton } from '@opentui/core'
 import { useState, type ReactNode } from 'react'
 
-import type { ChatRef, KindLine } from '../client/kind-line.ts'
-import { needText, type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
-import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { type Card, type LaneData, taskScore, taskText } from '../client/ticket-lane.ts'
+import { currentTodo, TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
+import type { ChatRef, KindLine } from '../client/factory/kind-line.ts'
+import { needText, type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/factory/lane.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK } from '../client/look.ts'
+import { type Card, type LaneData, taskScore, taskText } from '../client/tickets/lane.ts'
+import { fmtTime } from '../client/time.ts'
 import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
-import { TicketText } from './transcript-text.tsx'
+import { TicketText } from './transcript/text.tsx'
 import { C, Click, TextLine } from './views.tsx'
 
-// The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.
+// The pin's needs-you and its key (^a answers it, items/lane-answer.ts laneAnswer); null: none.
 const needLine = (n: Shown | null | undefined) =>
   n && `${t('lane.needs', { what: needText(n) })}${n.kind === 'watch' || n.kind === 'push' ? '' : '  ^a'} `
 
-// A line chat's kind line (client/kind-line.ts) in its pin's place, a human chat's checkers above its pin: each chat
+// A line chat's kind line (client/factory/kind-line.ts) in its pin's place, a human chat's checkers above its pin: each chat
 // named a click that opens it (a gone one plain). Narrow, its left part and the chat it names are cut: the state, the
 // needs-you and the checkers stay whole.
 export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) => void }) {

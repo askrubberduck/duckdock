@@ -6,13 +6,14 @@
 // every 5 min only (the human, 2026-12-20). A turn's end reads it at once (store.ts).
 import { useEffect, useRef } from 'react'
 
+import { Duration } from '../lib/time.ts'
 import { settled } from '../protocol.ts'
-import type { TicketList } from '../tickets-shared.ts'
-import { workProjects } from './children.ts'
+import type { TicketList } from '../trackers/shared.ts'
+import { workProjects } from './chat/children.ts'
 import { key, loadPrs, loadTickets, state } from './store.ts'
 import type { Client } from './types.ts'
 
-const POLL_MS = 60_000
+const POLL_MS = Duration.Minute
 const IDLE_TICKS = 5
 
 // items read now and every POLL_MS while ticking; again as they change. read and ticking: stable for a frontend's life.

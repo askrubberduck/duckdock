@@ -1,0 +1,332 @@
+/* A token here is a button: undo the button's own box and text */
+button.tok {
+  align-items: stretch;
+  height: auto;
+  min-width: 0;
+  color: var(--fg);
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+/* a failed ticket: the kit draws only the human's need */
+.tok.bad {
+  border-color: var(--err);
+}
+.tok-top > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The screen (factory.html): the bar, the floor with its inspector at the right, the status foot */
+.ff {
+  min-height: 0;
+  overflow: hidden;
+}
+.ff-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.floor-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  overflow: auto;
+}
+/* a question on the foreman's page that is not the open one: one button */
+.fac-feed-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* what the foreman did without the human: its cards under the fold */
+.fac-did > .card {
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+/* the human's words to the foreman and its answer */
+.fac-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  overflow-wrap: anywhere;
+}
+.fac-talk p {
+  margin: 0;
+}
+/* a step names a whole task */
+.fac-talk .btn {
+  text-align: left;
+}
+.fac-log {
+  display: contents;
+}
+/* the foreman's question: each answer a whole row that says what it does */
+.fac-q {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.fac-q > p {
+  margin: 0;
+}
+.fac-opt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.fac-opt[data-best] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--accent);
+}
+.fac-opt:hover {
+  background: var(--hover);
+}
+.fac-opt > .muted {
+  font-size: var(--t-sm);
+}
+.fac-q pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fac-q blockquote {
+  white-space: pre-wrap;
+  margin: var(--sp-2) 0 0;
+}
+/* the helpers' opinions over the buttons, where they are not of one mind; off: not the foreman's act */
+.fac-did blockquote,
+:is(.fac-q, .fac-foreman) blockquote[data-side] {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border-strong);
+}
+:is(.fac-q, .fac-foreman) blockquote[data-side="off"] {
+  border-color: var(--warn);
+}
+/* the last tasks that a review judged, a mark each: failed for the card's cause, for another one, passed */
+.trail,
+.trail-key,
+.trail-key > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.trail-key {
+  gap: var(--sp-3);
+}
+.trail-key > span {
+  gap: var(--sp-1);
+}
+:is(.trail, .trail-key) i {
+  flex: none;
+  width: 9px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+}
+.trail-key i {
+  width: 7px;
+  height: 12px;
+}
+:is(.trail, .trail-key) i[data-mark="other"] {
+  background: var(--border-strong);
+}
+:is(.trail, .trail-key) i[data-mark="cause"] {
+  border-color: var(--err);
+  background: var(--err);
+}
+.fac-fails {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fac-fails > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.fac-fails > li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.fac-fails .link {
+  text-align: left;
+  font-weight: 600;
+  white-space: normal;
+}
+/* the Causes tab: a cause a row */
+.fac-causes {
+  list-style: none;
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+}
+.fac-causes > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--border);
+}
+.fac-causes .spread > .xs {
+  flex: none;
+}
+.fac-causes > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.stations {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(150px, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+.ff-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+/* a ticket's prompt is prose: it wraps in the kit output */
+.ff .output pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* a project's colour stripe */
+.pc {
+  width: 4px;
+  height: 12px;
+  background: var(--pc);
+}
+
+/* The line paused: its stations red, their tickets grey */
+.stn.halt {
+  border-top-color: var(--err);
+}
+.vstack.halt {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+/* A station's quiet loop while it works (reduced motion: a slow fade, ui.css) */
+.lp {
+  display: inline-block;
+  position: relative;
+  width: 24px;
+  height: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.lp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fg-muted);
+  transform-origin: left;
+  animation: ffFill 2s var(--ease) infinite;
+}
+/* transform, not width: the compositor runs it without a layout each frame */
+@keyframes ffFill {
+  from {
+    transform: scaleX(0);
+  }
+  80%,
+  to {
+    transform: none;
+  }
+}
+/* motion.ts: a YOU just raised lifts, a new tag stamps, a key joins its release */
+.tok.lift {
+  animation: ffLift 900ms var(--ease) 1;
+}
+@keyframes ffLift {
+  40% {
+    transform: translateY(-16px);
+  }
+}
+.fresh {
+  animation: ffStamp 700ms var(--ease) backwards;
+}
+@keyframes ffStamp {
+  0% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.95);
+    opacity: 1;
+  }
+}
+.chip.in {
+  animation: ffDrop 500ms var(--ease) backwards;
+}
+@keyframes ffDrop {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+/* the one toast, in the foot */
+.ff-toast {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  opacity: 0;
+  transition: opacity 300ms var(--ease);
+}
+.ff-toast.on {
+  opacity: 1;
+}
+@media (max-width: 1100px) {
+  /* the bar's tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
+  .ff > .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--sp-1) var(--sp-3);
+  }
+  .ff > .topbar > .hrow {
+    flex-wrap: wrap;
+  }
+  .stations {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .stn:not(.active) > .faint {
+    display: none;
+  }
+  .floor-wrap {
+    padding: var(--sp-3);
+  }
+  .stations {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

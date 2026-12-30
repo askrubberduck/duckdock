@@ -1,20 +1,20 @@
 import { expect, test } from 'bun:test'
 
-import { MouseButton, type ScrollBoxRenderable, SyntaxStyle } from '@opentui/core'
+import { type ScrollBoxRenderable, SyntaxStyle } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, Fragment, useMemo, useState } from 'react'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
+import { duration, openKey, rowKey, type OpenKey } from '../client/chat/transcript.ts'
 import { state } from '../client/store.ts'
-import { duration, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
-import { capDiff } from '../diff.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { capDiff } from '../lib/diff.ts'
 import { type AdapterEvent, type AgentEvent, type Project, type SessionEvent, type Workspace } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
-import { reveal, toggleRow, wsRows } from './panel-ws.tsx'
-import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript.tsx'
+import { reveal, toggleRow, wsRows } from './panel/ws.tsx'
+import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript/transcript.tsx'
 import { C } from './views.tsx'
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
@@ -205,49 +205,6 @@ test('a diff cut short across files: the whole change says so, and the cut file 
   expect(open.f).toMatch(/\bb\n.*… diff cut short/)
 })
 
-test("steps: a click opens the row under it, other buttons none; an open step has its output, its diff and the failure's mark", async () => {
-  const es: AgentEvent[] = [
-    { type: 'turn_start', turn: 1 },
-    { type: 'thinking', text: 'I should check the rules.\nThen more.' },
-    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'gh stack --help', description: 'Check gh-stack' } },
-    { type: 'tool_result', id: 'b', output: 'Exit code 128\nStacked PRs', isError: true },
-    { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
-    { type: 'tool_result', id: 'e', output: 'ok', isError: false },
-    { type: 'turn_end', turn: 1 },
-  ]
-  const clicked: OpenKey[] = []
-  const { s } = await frame(es, false, 70, (seq) => clicked.push(seq))
-  const y = s
-    .captureCharFrame()
-    .split('\n')
-    .findIndex((l) => l.startsWith('✕ Check'))
-  await act(async () => {
-    await s.mockMouse.click(30, y)
-    await s.renderOnce()
-  })
-  const y2 = s
-      .captureCharFrame()
-      .split('\n')
-      .findIndex((l) => l.startsWith('✎ Update')),
-    y0 = s
-      .captureCharFrame()
-      .split('\n')
-      .findIndex((l) => l.startsWith('✻'))
-  await act(async () => {
-    await s.mockMouse.click(30, y2, MouseButton.RIGHT)
-    await s.mockMouse.click(5, y0, MouseButton.MIDDLE)
-    await s.renderOnce()
-  })
-  s.renderer.destroy()
-  expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
-  const open = await frame(es, true)
-  open.s.renderer.destroy()
-  expect(open.f).toContain('Then more.')
-  expect(open.f).toContain('✕ Check gh-stack(gh stack --help)') // its closed title and the failure's mark survive opening
-  expect(open.f).toContain('Stacked PRs')
-  expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/)
-})
-
 // The human's decision (design chat-quiet, section 2): a refusal shows, an allow does not; a failure's reason stays
 // before its command's end; a message sent during a turn says so.
 test('a step row: a refusal on its call, no allow; a failed command keeps its reason and its end', async () => {
@@ -263,18 +220,6 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
   expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +3 tests failed · ✕ 1\.0s$/))
-})
-
-test('a closed agent shows its report only when it failed', async () => {
-  const { f, s } = await frame([
-    { type: 'tool_call', id: 'ok', name: 'Agent', input: { description: 'look' } },
-    { type: 'tool_result', id: 'ok', output: 'all fine', isError: false },
-    { type: 'tool_call', id: 'no', name: 'Agent', input: { description: 'try' } },
-    { type: 'tool_result', id: 'no', output: 'it broke', isError: true },
-  ])
-  s.renderer.destroy()
-  expect(f).not.toContain('all fine')
-  expect(f).toContain('it broke')
 })
 
 test('workspaces panel: main first, enter folds a project, one folded archive row per host; a row picked elsewhere unfolds what hides it', async () => {

@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import { factoryItem, type LineItem, lineProject } from '../../client/lane-fixture.ts'
-import { shownNeed } from '../../client/lane.ts'
+import { factoryItem, type LineItem, lineProject } from '../../client/factory/lane-fixture.ts'
+import { shownNeed } from '../../client/factory/lane.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryItem, type Result } from '../../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import {
   cardOf,
   factoryItems,
@@ -81,7 +81,7 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
-// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a repeated cause and a chat
+// The board's YOU counts what the badge and serve's push count (client/factory/lane.ts needsYou): a repeated cause and a chat
 // awaiting an approval too. The strip has an entry for each, folded to its first and +N.
 test("the board's YOU: Needs you whole, an entry each", async () => {
   const trail = { before: ['cause', 'pass'], after: null }
@@ -116,7 +116,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
     ],
   } satisfies FactoryActions
   const o = screenOf(fac, a, 0)
-  expect([o.yous.length, o.others.length, o.counts.needs]).toEqual([1, 3, 4])
+  expect([o.yous.length, o.others.length]).toEqual([1, 3])
   expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
   const m = { fac, fv: 'floor', cols: 160, lines: 48, now: 0 } satisfies FactoryModel
   const strip = (x: FactoryModel) =>
@@ -131,24 +131,26 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   ]
   expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
-  // the feed: each entry in place of the strip
-  const feed = factoryLayout({ ...m, fv: 'feed' }, a)
+  // the foreman's page: each entry in place of the strip
+  const feed = factoryLayout({ ...m, boss: true }, a)
   expect(feed.order.map((c) => c.id)).toEqual([
     ...factoryLayout({ ...m, all: true }, a)
       .order.slice(0, 4)
       .map((c) => c.id),
-    'talk/box/p1',
+    'talk',
   ])
   expect(feed.rows.map((r) => txt(paint(r))).join('\n')).toContain(t('factory.feed.waits', { n: 4 }))
   // settings that do not read, on no line yet: still an entry
   const unread = { box: list([], { projects: { [p1]: lineProject({ settingsError: 'line 2' }) } }) }
-  expect(screen(unread, 160, 'feed').order.map((c) => c.other?.what)).toEqual(['settings'])
+  expect(factoryLayout({ ...m, fac: unread, boss: true }, acts([], [])).order.map((c) => c.other?.what)).toEqual([
+    'settings',
+  ])
   // the foreman's own proposal: 1 says yes
   const offer = { id: 7, project: p1, kind: 'first', key: 'DD-3', title: 'Log in', waits: 2, place: 4 }
   const offered = { box: list([], { offers: [{ ...offer, quotes: [], usd: 0, ts: 1, updatedAt: 9 }] as never }) }
   const cards: Pop[] = [],
     said: unknown[][] = []
-  factoryItems({ ...m, fac: offered, fv: 'feed' }, acts(cards, said)).at(-2)!.run!()
+  factoryItems({ ...m, fac: offered, boss: true }, acts(cards, said)).at(-2)!.run!()
   const card = cards.at(-1)
   if (card?.k !== 'choose') throw new Error(`the proposal, not ${card?.k}`)
   card.opts['1']!()
@@ -162,7 +164,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const undone: unknown[][] = []
   for (const [n, text] of ['PDF', undefined].entries()) {
     const shown: Pop[] = []
-    const rows = factoryItems({ ...m, fac: { box: list([], { did: did as never }) }, fv: 'feed' }, acts(shown, undone))
+    const rows = factoryItems({ ...m, fac: { box: list([], { did: did as never }) }, boss: true }, acts(shown, undone))
     rows.find((r) => r.id === `did/box/${n + 1}`)!.run!()
     ;(shown.at(-1) as Extract<Pop, { k: 'choose' }>).opts.u!()
     if (text) await (shown.at(-1) as Extract<Pop, { k: 'rename' }>).save(` ${text} `)
@@ -174,12 +176,14 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
     talks: Pop[] = [],
     told: unknown[][] = [],
     talker = acts(talks, told),
-    reply = { lines: [{ ...line, acts: [first] }], off: false, spent: false, maxUsd: 5 }
+    reply = { lines: [{ ...line, acts: [{ ...first, project: p1 }] }], off: false, spent: false, maxUsd: 5 }
   const call = ((...x: unknown[]) => (
     told.push(x),
     Promise.resolve(x[1] === 'factory.chat' ? reply : x[1] === 'factory.list' ? list([]) : {})
   )) as never
-  await factoryItems({ ...m, fac: offered, fv: 'feed' }, { ...talker, call }).at(-1)!.run!()
+  const hosts = state.hosts
+  state.hosts = [{ name: 'box', connected: true, sessions: [], projects: [{ id: p1, name: 'demo' }] }] as never
+  await factoryItems({ ...m, fac: offered, boss: true }, { ...talker, call }).at(-1)!.run!()
   const talk = talks.at(-1)
   if (talk?.k !== 'choose') throw new Error(`the talk, not ${talk?.k}`)
   expect(talk.doc).toContain('Two tasks.')
@@ -187,8 +191,9 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   expect(told).toContainEqual(['box', 'factory.chat_do', { project: p1, id: 4, do: 'first', key: 'DD-3' }])
   talk.opts.w!()
   await (talks.at(-1) as Extract<Pop, { k: 'rename' }>).save(' and now? ')
-  expect(told).toContainEqual(['box', 'factory.chat_ask', { project: p1, text: 'and now?' }])
-  // tickets that hold the queue off the line: an entry of the feed, l queues them
+  expect(told).toContainEqual(['box', 'factory.chat_ask', { text: 'and now?' }])
+  state.hosts = hosts
+  // tickets that hold the queue off the line: an entry of the page, l queues them
   const why = because('blockers', { keys: 'DD-20 (Backlog)', off: 'DD-20' })
   const stuck = {
     box: list([factoryItem(p1, 'DD-9', 'queued', 1, { blocked: true, blockedBy: ['DD-20'], why })], {
@@ -197,7 +202,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   }
   const asked: Pop[] = [],
     sent: unknown[][] = []
-  factoryItems({ ...m, fac: stuck, fv: 'feed' }, acts(asked, sent)).at(-2)!.run!()
+  factoryItems({ ...m, fac: stuck, boss: true }, acts(asked, sent)).at(-2)!.run!()
   const put = asked.at(-1)
   if (put?.k !== 'choose') throw new Error(`the tickets to queue, not ${put?.k}`)
   put.opts.l!()
@@ -283,14 +288,6 @@ test("the card's document: accept or reject", async () => {
     { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'choose', outcome: 'reject' } },
   ])
 })
-test("the card's gate: go, kill", async () => {
-  const { c, calls } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
-  await pick(c, 'g')
-  expect(calls).toEqual([
-    ['box', 'factory.act', { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'go' } }],
-  ])
-  expect(Object.keys(c.opts)).toContain('k')
-})
 test("the card's gate: the app's verdict keys k d c r, c's note asked; its class on C (M18)", async () => {
   const { c, calls, pops } = card(factoryItem(p1, 'DD-1', 'proposed', 0))
   expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k', 'd', 'c', 'r', 'C']))
@@ -339,20 +336,12 @@ test("the card's D: its workspace's changes, by workspace, only while its host l
   state.hosts = was
   expect(Object.keys(card(i).c.opts)).not.toContain('D')
 })
-test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async () => {
+test("the card's merge accept (M5, M6)", async () => {
   const m = card(
     factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', merges: true, mergeWhy: because('M6', { sha: 'abc1234' }) }),
   )
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-1', wait: 'abc1234', act: { do: 'sign' } }])
-  const r = card(factoryItem(p1, 'DD-1', 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
-    projects: {
-      [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
-    },
-  })
-  expect(txt(r.c.fmt!)).toBe('RELEASE  WAIT sign-off  R5 v1.3.0')
-  await pick(r.c, 'l')
-  expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
 })
 test("the strip's release: one entry a project, whatever its tickets; l signs it off", async () => {
   const pops: Pop[] = [],

@@ -1,0 +1,622 @@
+/* The Work board and item page (work/work.tsx): in place of the main column and the right one, which stay mounted. */
+.app.on-work > .main,
+.app.on-work > aside.right {
+  display: none !important;
+}
+.work-link > .icon:last-child {
+  color: var(--fg-muted);
+}
+/* Work's count: branches waiting on the board, not the Needs you queue: no accent */
+.work-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-2);
+}
+.btn.work-link {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.work {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.work[hidden],
+.lane > li:last-child::before {
+  display: none;
+}
+/* work.html .filters: the filter row (factory/enqueue.tsx's too), the board grid (its columns set in work/work.tsx: an empty
+   one folds to a 36px strip), a column */
+.work-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.work-filters > .input {
+  width: 240px;
+}
+.work .board {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: var(--sp-3);
+  align-items: start;
+  padding: var(--sp-4);
+}
+.work .col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  transition:
+    opacity var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.col-fold {
+  margin-left: auto;
+}
+/* a column's fold: on hover or keyboard focus; always on touch */
+@media (hover: hover) {
+  html:not(.phone, .tablet) .col-h:not(:hover) .col-fold:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+.col-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 36px;
+  min-height: 180px;
+  padding: var(--sp-3) 0;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+}
+.col-strip:hover {
+  border-color: var(--border-strong);
+}
+.col-strip .v {
+  writing-mode: vertical-rl;
+  color: var(--fg);
+  font-weight: 600;
+}
+/* work-p2.html: a card is title, state, foot; one floor height, the foot on the bottom edge; a card that asks for
+   you has a bar on its left edge, a PR badge stays quiet */
+.work .board .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  min-height: 104px;
+  padding: var(--sp-2) 10px;
+  gap: 6px;
+}
+.work .card.need {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.work .card.need:not(:hover, .is-source) {
+  border-color: var(--border);
+}
+.work .card > .wcard-foot {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+.work .card .pr-badge {
+  padding: 0;
+  background: none;
+  color: var(--fg-muted);
+}
+/* the card's title is its open button and covers it; the ⋯ and the foot's buttons stay pressable above it */
+.work .card > .wcard-title {
+  display: block;
+  min-height: 0;
+  padding: 0 var(--sp-6) 0 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.work .card > .wcard-title > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.work .card > .wcard-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.work .card > .dots {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: var(--z-raise);
+}
+.work .card:is(:hover, :focus-within) .reveal {
+  visibility: visible;
+}
+.work .card > .xs {
+  overflow-wrap: anywhere;
+}
+.wcard-foot :is(button, [aria-haspopup]) {
+  position: relative;
+  z-index: var(--z-raise);
+}
+/* drag and drop: the columns a drop would act in, the rest dimmed; a card whose action is under way */
+.work .col.drop-ok {
+  outline: 1px dashed var(--border-strong);
+  outline-offset: -1px;
+}
+.work .col.over {
+  outline: 1px solid var(--fg);
+  background: var(--selected);
+}
+.work .col.drop-no {
+  opacity: 0.4;
+}
+.work .card.pending {
+  cursor: progress;
+  border-style: dashed;
+}
+.work .card.pending > :not(.xs) {
+  opacity: 0.6;
+}
+.wi-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-6) var(--sp-8) var(--sp-8);
+}
+.wi-head {
+  display: grid;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-6);
+}
+.wi-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+.wi-head h1 {
+  margin: 0;
+  font-size: var(--t-md);
+  line-height: var(--lh-md);
+  font-weight: 600;
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+.wi-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+/* the rail first in the markup: a narrow window shows it above the task */
+.wi-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-areas: "task rail";
+  gap: var(--sp-8);
+  align-items: start;
+  max-width: 1180px;
+  margin-top: var(--sp-4);
+}
+.wi-rail {
+  grid-area: rail;
+}
+.wi-task {
+  grid-area: task;
+}
+/* the ticket's dialogue (work/ticket-talk.tsx): time, who, text; its need stands last, the message under it */
+.talk {
+  gap: 0;
+  max-width: 1180px;
+  margin-bottom: var(--sp-6);
+}
+.talk-row {
+  display: grid;
+  grid-template-columns: 5.5em 12em minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  padding-block: var(--sp-2);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
+.talk-row > time {
+  color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-sm) var(--font-mono);
+}
+.talk-row > b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* a move says its own who */
+.talk-row > time + .talk-text {
+  grid-column: 2 / -1;
+}
+.talk-text {
+  min-width: 0;
+  max-height: 24em;
+  overflow: auto;
+}
+.talk-text pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.talk-round {
+  margin-top: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+}
+.talk > .needs {
+  margin-block: var(--sp-3);
+}
+.talk > .needs pre {
+  max-height: 14em;
+  overflow: auto;
+}
+.talk summary {
+  padding-block: var(--sp-2);
+  color: var(--fg-muted);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.talk-table {
+  overflow-x: auto;
+}
+.talk-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
+.talk-table :is(th, td) {
+  min-width: 9em;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.talk-table tr > th:first-child {
+  min-width: 5em;
+}
+.talk-table small {
+  display: block;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.talk-write {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.talk-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.talk-field .textarea {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .talk-row {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .talk-row > .talk-text {
+    grid-column: 1 / -1;
+  }
+}
+/* the ticket's acts: a move, a comment, a new ticket; full width, so one column on the phone too */
+.wi-tacts,
+.wi-tnew {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.wi-tacts .r,
+.wi-edit .r {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.wi-tacts .r > input {
+  flex: 1;
+  min-width: 0;
+}
+.wi-tacts textarea,
+.wi-tnew > input,
+.wi-edit .f > input,
+.wi-edit .f > textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.wi-edit {
+  display: grid;
+  gap: var(--sp-3);
+}
+.wi-edit .f {
+  display: grid;
+  gap: var(--sp-1);
+}
+.wi-edit .f > .dd-sel {
+  max-width: 240px;
+}
+.wi-edit .crow {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.wi-edit .crow input {
+  min-width: 0;
+}
+.wi-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--fg-muted);
+}
+.wi-sum b {
+  color: var(--fg);
+  font: var(--t-sm)/var(--font-extent) var(--font-mono);
+}
+.work .needs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  border: 1px solid var(--accent);
+  background: var(--selected);
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+  max-width: 1180px;
+}
+.work .needs .w {
+  flex: 1;
+  min-width: 200px;
+}
+.work .needs .w b {
+  color: var(--accent-text);
+}
+.work .needs .w span,
+.work .needs pre {
+  display: block;
+  margin: var(--sp-1) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--t-sm);
+  white-space: pre-wrap;
+}
+.work .blk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+/* six whole lines, whatever space is between them; max-height: for a table, whose lines the clamp does not count; six
+   headings with their margins stay under it */
+.wi-desc:not(.open) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  max-height: 14lh;
+  overflow: hidden;
+}
+/* the clamp counts a code block's lines only where nothing but the fold clips them */
+.wi-desc:not(.open) :is(.output, .output pre) {
+  max-height: none;
+  padding-bottom: 0;
+  overflow: visible;
+}
+.work .crit-list,
+.lane {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.work .crit-list li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: var(--sp-2);
+  align-items: start;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.work .crit-list li:first-child {
+  border-top: 0;
+}
+.work .crit-list .m {
+  font: 600 var(--t-code)/var(--lh-code) var(--font-mono);
+  text-align: center;
+}
+.work .crit-list .pass {
+  color: var(--ok);
+}
+.work .crit-list .fail {
+  color: var(--err);
+}
+.work .crit-list .none {
+  color: var(--fg-muted);
+}
+.work .crit-list .why {
+  display: block;
+  color: var(--err);
+  margin-top: var(--sp-1);
+  white-space: pre-wrap;
+}
+.work .sub {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: auto;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.work .sub .t {
+  flex: 1;
+}
+.work .chk {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.work .chk li {
+  padding: var(--sp-1) 0;
+}
+.work .chk li.d {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
+.work .prog {
+  height: 8px;
+  background: var(--surface-2);
+  overflow: hidden;
+  flex: 1;
+  max-width: 120px;
+}
+.work .prog i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.work .links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--fg-muted);
+}
+.lane > li {
+  position: relative;
+  padding: 0 0 var(--sp-3) var(--sp-6);
+}
+.lane > li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 16px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--border);
+}
+.lane > li > .n {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: var(--bg);
+}
+.lane > li.d > .n {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.lane > li.c > .n {
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+.lane > li.h > .n {
+  background: transparent;
+  border-color: var(--ok);
+}
+.lane > li.w > .n {
+  background: var(--accent);
+  border-color: var(--accent);
+  outline: 1px solid var(--fg);
+}
+.lane > li.x > .n {
+  background: var(--err);
+  border-color: var(--err);
+}
+.lane > li.f > .n {
+  border-style: dashed;
+}
+.lane > li.f {
+  color: var(--fg-muted);
+}
+.lane .ev {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+/* a long branch alone on its line, cut short */
+.lane .ev > .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+} /* a failure's reason wraps */
+.lane .ev .tm {
+  flex: none;
+  margin-left: auto;
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+}
+.lane .evd {
+  margin-top: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  padding: var(--sp-2) var(--sp-2);
+  color: var(--fg-muted);
+}
+.lane .evd .r {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-1) 0;
+}
+.wi-grid h4,
+.talk h4,
+.factory h4 {
+  margin: 0;
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+  color: var(--fg-muted);
+}
+@media (max-width: 1180px) {
+  .wi-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "rail" "task";
+  }
+}
+
+.work .meta {
+  font-size: 12px;
+}
+
+.col-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  font: 600 var(--t-code) / var(--lh-code) var(--font-mono);
+}
+.wcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-top: var(--sp-1);
+  min-width: 0;
+}
+.wcard-title {
+  font-weight: 600;
+  line-height: 18px;
+}

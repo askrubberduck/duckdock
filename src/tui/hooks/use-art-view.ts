@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { comment, openThreads, readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
+import { artQuote } from '../../client/chat/quotes.ts'
 import { notify, run } from '../../client/notices.ts'
-import { artQuote } from '../../client/quotes.ts'
 import { key as chatKey } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

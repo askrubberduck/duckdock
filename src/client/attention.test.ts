@@ -1,7 +1,7 @@
 import { expect, jest, onTestFinished, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
 import { CODEX_PLAN, type Session, WAKE_MS } from '../protocol.ts'
+import { asProjectId } from '../protocol/ids.ts'
 import { type Attention, watchAttention } from './attention.ts'
 import { createMockClient } from './mock.ts'
 import type { ClientUpdate } from './types.ts'

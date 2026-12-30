@@ -1,22 +1,24 @@
 /** @jsxImportSource react */
-import { labsTyped } from '../../client/labs.ts'
+import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import { prRole, prWords, agentName } from '../../client/look.ts'
-import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
-import { holderOf } from '../../client/prs.ts'
+import { holderOf } from '../../client/prs/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
-import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
+import { hostProjects } from '../../client/sidebar.ts'
+import { find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
 import { reposIn } from '../../client/task-folder.ts'
+import { ago } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { labsTyped } from '../../lib/labs.ts'
 import type { Project, ProjectId, PullRequest, Session, Workspace } from '../../protocol.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { MarkGlyph } from '../marks.tsx'
 import { prefs } from '../prefs.ts'
-import type { SettingsTab } from '../settings.tsx'
+import type { SettingsTab } from '../settings/settings.tsx'
 import { shelf } from '../shared.ts'
-import { marked } from '../side-row.tsx'
+import { marked } from '../sidebar/row.tsx'
 import { isRemote } from '../tauri.ts'
 import type { PickItem } from '../ui/menu.tsx'
 import { loginsOf } from './host.tsx'
@@ -79,9 +81,9 @@ export function paletteItems(
     prsOf,
   }: PaletteActions,
 ): (PickItem & { run: () => void })[] {
-  const wss = state.hosts.flatMap((h) =>
-    h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })),
-  )
+  const wss = state.hosts
+    .flatMap((h) => h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })))
+    .filter((x) => !x.p?.auto)
   const wsItem =
     (group: string) =>
     ({ h, w, p }: (typeof wss)[number]) => ({
@@ -210,7 +212,7 @@ export function paletteItems(
         run: c.run,
       })),
     ...state.hosts.flatMap((h) =>
-      h.projects
+      hostProjects(h)
         .flatMap((p) => [
           ...(canAddWs(h, p) && h.connected
             ? [

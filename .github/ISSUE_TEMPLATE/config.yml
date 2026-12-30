@@ -3,3 +3,6 @@ contact_links:
   - name: Vulnerability
     url: https://github.com/askrubberduck/duckdock/security/advisories/new
     about: Report it in private. Do not open an issue.
+  - name: Question
+    url: https://github.com/askrubberduck/duckdock/discussions/new?category=q-a
+    about: Ask how to do something. A question is not an issue.

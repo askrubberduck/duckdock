@@ -3,9 +3,9 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { type Moving, movingOf } from '../../client/move-project.ts'
+import { type Moving, movingOf } from '../../client/hosts/move-project.ts'
 import { run } from '../../client/notices.ts'
-import { forgeName } from '../../client/prs.ts'
+import { forgeName } from '../../client/prs/prs.ts'
 import {
   type ArchivedRow,
   type chatRows,
@@ -33,10 +33,10 @@ import {
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import { links } from '../chat/markdown.tsx'
 import { kbd } from '../keys.ts'
-import { links } from '../markdown.tsx'
-import { screens } from '../models.tsx'
 import type { SetDialog } from '../overlay.ts'
+import { screens } from '../shared-prefs.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'

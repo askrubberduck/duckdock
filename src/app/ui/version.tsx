@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// A tool's version on a host (client/installs.ts versionLook): the number and a ring that acts. The ring's arrow, down
+// A tool's version on a host (client/installs/installs.ts versionLook): the number and a ring that acts. The ring's arrow, down
 // everywhere, updates or installs, a running arc opens the log, red with "!" retries (stopped at sudo: opens a
 // terminal); the target and the error are in its tip. While an update goes, its target shows at once, green italic;
 // a success shows a check for a while. One queued behind another op of its host says so in its tip.
 import { useEffect, useState } from 'react'
 
-import { newerOf, toolName, updateAll, versionLook } from '../../client/installs.ts'
+import { newerOf, toolName, updateAll, versionLook } from '../../client/installs/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'

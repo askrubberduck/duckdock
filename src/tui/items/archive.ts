@@ -1,5 +1,6 @@
-import { restoreTargets } from '../../client/archive-pick.ts'
-import { bytes, ownOr } from '../../client/archive-rule.ts'
+import { restoreTargets } from '../../client/archive/pick.ts'
+import { ownOr } from '../../client/archive/rule.ts'
+import { bytes } from '../../client/format.ts'
 import { archiveLook, cpWord, daysWord } from '../../client/look.ts'
 import { hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -11,7 +12,7 @@ import {
   type DockSettings,
   type HostSettings,
 } from '../../protocol.ts'
-import type { ArchiveSettings } from '../../settings-schema.ts'
+import type { ArchiveSettings } from '../../schema/settings.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 

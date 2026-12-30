@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test'
 
-import { factoryScreen } from '../../client/factory-screen.ts'
-import { factoryItem, lineProject } from '../../client/lane-fixture.ts'
+import { factoryItem, lineProject } from '../../client/factory/lane-fixture.ts'
+import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { chatRows, groups } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
-import { setLinks } from '../models.tsx'
+import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
+import { setLinks } from '../shared-prefs.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, rankMenu, type LineMenuActions } from './factory.ts'
@@ -21,7 +21,7 @@ const press = (items: MenuItems, label: string) => items.find((x) => x?.label ==
 
 const mock = createMockClient()
 const hosts = mock.hosts()
-// local's projects on the Factory screen (factory-screen.ts), their names its host's
+// local's projects on the Factory screen (client/factory/screen.ts), their names its host's
 const projectsIn = (r: Result<'factory.list'>) =>
   factoryScreen(
     { local: r },

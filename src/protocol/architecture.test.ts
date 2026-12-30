@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { PARAMS } from '../params-schema.ts'
-import { LINE, type LineFacts, nextOf, walkOf } from './factory-steps.ts'
+import { PARAMS } from '../schema/params/params.ts'
+import { LINE, type LineFacts, nextOf, walkOf } from './factory/steps.ts'
 import type { SessionStatus } from './turn.ts'
 
 const page = await Bun.file(new URL('../../docs/architecture.md', import.meta.url)).text()

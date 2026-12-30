@@ -1,9 +1,10 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
-import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
-import { retryLeft } from '../../hostd/factory-policy-line.ts'
-import { wentSo } from '../../hostd/factory-policy-verdict.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
+import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory/path.ts'
+import { retryLeft } from '../../hostd/factory/policy/line.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory/policy/policy.ts'
+import { wentSo } from '../../hostd/factory/policy/verdict.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   didUndo,
   FOREMAN_KINDS,
@@ -49,6 +50,8 @@ import {
   needOf,
   titleOf,
   foremanKind,
+  callsBots,
+  shelved,
   placeOf,
   atGate,
   notStarted,
@@ -62,6 +65,7 @@ import {
   actOfAnswer,
   askedBy,
   wordsIn,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import type {
   ActId,
@@ -86,8 +90,8 @@ import type {
   TalkBody,
   TalkSaid,
 } from '../../protocol.ts'
-import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
-import { factsIn, lineItem, type LineItem, shownItem, stand } from '../lane-fixture.ts'
+import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../trackers/shared.ts'
+import { factsIn, lineItem, type LineItem, shownItem, stand } from '../factory/lane-fixture.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
 import { seedFactory } from './factory-seed.ts'
@@ -100,7 +104,7 @@ const seenOf = (
   { id, project, name, fails, trail }: FactoryCause,
   x: Pick<FactoryCauseSeen, 'state' | 'form' | 'landed'> & { item?: string },
 ): FactoryCauseSeen => ({ id, project, name, fails, trail, item: null, ...x })
-const HUMAN = because('by', { by: 'the human' })
+const HUMAN = because('by', { by: HUMAN_BY })
 
 export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
@@ -117,7 +121,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fDecisions: FactoryDecision[] = [],
     fCauses: FactoryCause[] = [],
     fOffers: FactoryOffer[] = [],
-    fChat = new Map<ProjectId, FactoryLineTalk[]>(),
+    fChat = new Map<string, FactoryLineTalk[]>(), // by host
     fDid: ForemanDid[] = [], // what the foreman did without the human
     fTaken: FactoryOffer[] = [], // the rules that the human took
     fSeen: FactoryCauseSeen[] = [], // the causes that wait for no answer
@@ -126,7 +130,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const weekOf = (p: ProjectId) =>
     fItems
       .filter((i) => i.project === p && i.source !== 'human' && !atGate(placeOf(i)))
-      .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
+      .filter((i) => Date.now() - i.updatedAt < Duration.Week)
       .reduce((n, i) => n + i.costUsd, 0)
   const release = createRelease(cx, fItems, fEvents)
   const originAt = (host: string, id: string) => H(host).projects.find((x) => x.id === id)?.origin ?? undefined
@@ -163,13 +167,21 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   }
   // hostd's toLine: the human's go queues it; its reason then its blockers', if any
   const toLine = (i: LineItem) => {
-    fMove(i, 'queued', HUMAN, 'the human')
+    fMove(i, 'queued', HUMAN, HUMAN_BY)
     i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', '), off: '' }) : null
   }
   const openPr = (i: LineItem) => {
     if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
     fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
   }
+  // those whose foreman answers
+  const linesOf = (host: string) =>
+    H(host)
+      .projects.map((x) => x.id)
+      .filter((project) => {
+        const { factory } = cx.call(host, 'settings.get', { project }).effective
+        return !!factory && factory.foreman?.model !== false
+      })
   const queueIn = (project: string) =>
     queueOf(
       fItems.filter((x) => x.project === project),
@@ -207,7 +219,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       from: 'proposed',
       to: 'queued',
       reason: whyText(HUMAN),
-      by: 'the human',
+      by: HUMAN_BY,
     })
     return key
   }
@@ -236,7 +248,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     return [...verdict, ...kept, ...said, ...moves].sort((a, b) => a.ts - b.ts)
   }
   // A step of the human's that leaves the item where it is, in its journal.
-  const said = (i: LineItem, why: FactoryLogWhy, by: string | null = 'the human') =>
+  const said = (i: LineItem, why: FactoryLogWhy, by: string | null = HUMAN_BY) =>
     fLog.push({
       project: i.project,
       key: i.key,
@@ -259,7 +271,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       note = text?.trim()
     said(i, `dispute ${verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`)
     if (verdict === 'drop') said(i, `criterion dropped: ${d.text}`, null)
-    talk(i, 'ruling', { by: 'the human', criterion: d.criterion, verdict, ...(note && { note }) })
+    talk(i, 'ruling', { by: HUMAN_BY, criterion: d.criterion, verdict, ...(note && { note }) })
     const s = H(host).sessions.find((x) => x.id === i.session)
     if (s) {
       const body =
@@ -295,9 +307,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     answer: (host, i, { text }) => {
       said(i, {
         code: 'humanAnswered',
-        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`,
+        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / Duration.Minute)}m: ${gist(text)}`,
       })
-      talk(i, 'answer', { by: 'the human', text: text.trim() })
+      talk(i, 'answer', { by: HUMAN_BY, text: text.trim() })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's answerIn)
@@ -319,22 +331,22 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
       const note = a.note?.trim() ?? ''
       if (a.outcome === 'accept') {
-        fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
+        fMove(i, 'accepted', note ? because('byNote', { by: HUMAN_BY, note }) : HUMAN, HUMAN_BY)
         i.acceptedBy = 'human'
       } else {
         const { to, spends } = nextOf(stepsIn(i), 'accept', 'reject', factsOf(i))
-        fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
+        fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: HUMAN_BY, note }), HUMAN_BY)
         if (spends) i.attempts++
       }
     },
     go: (host, i, a) => {
       gateKind(i, a)
       if (a.class !== undefined) setClass(host, i, a.class)
-      fMove(i, 'queued', noteWhy(a.note), 'the human')
+      fMove(i, 'queued', noteWhy(a.note), HUMAN_BY)
       if (a.blockedBy?.length) Object.assign(i, { blockedBy: a.blockedBy, blocked: true })
     },
-    kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), 'the human'),
-    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), 'the human')),
+    kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), HUMAN_BY),
+    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), HUMAN_BY)),
     clarify: (_, i, a) => {
       if (placeOf(i) !== 'proposed') throw new Error(`${i.key} is deferred; go it first`)
       const note = a.note?.trim()
@@ -373,9 +385,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         from: null,
         to: 'queued',
         reason: `research for ${i.key}`,
-        by: 'the human',
+        by: HUMAN_BY,
       })
-      if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
+      if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), HUMAN_BY)
     },
     split: (_, i, { note }) => {
       const key = fpNext(),
@@ -390,13 +402,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       const at = { project: i.project, key, run: 1, ts: now, by: null }
       fLog.push({ ...at, from: null, to: 'proposed', reason: `from ${i.key}` })
-      fMove(i, 'deferred', because('split', { keys: key }), 'the human')
+      fMove(i, 'deferred', because('split', { keys: key }), HUMAN_BY)
     },
     sign: (_, i, { note }) => {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
-    rerun: (_, i) => fMove(i, i.step!, i.why, 'the human'),
+    rerun: (_, i) => fMove(i, i.step!, i.why, HUMAN_BY),
     skip: (_, i) => {
       // hostd's: its first outcome that goes forward
       const line = stepsIn(i),
@@ -405,17 +417,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         .map((w) => nextOf(line, i.step!, w, factsOf(i)).to)
         .find((x) => line.findIndex((s) => s.id === x) > n)
       if (!to) throw new Error(`no outcome of the step ${nameOf(i.step!)} goes on`)
-      fMove(i, to, i.why, 'the human')
+      fMove(i, to, i.why, HUMAN_BY)
     },
     rework: (_, i) => {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       refuse(i)
-      fMove(i, 'build', HUMAN, 'the human')
+      fMove(i, 'build', HUMAN, HUMAN_BY)
     },
-    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, 'the human'), (i.attempts = 0)),
+    swap: (_, i) => (refuse(i), fMove(i, 'build', HUMAN, HUMAN_BY), (i.attempts = 0)),
     already: (_, i) => {
       if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
-      fMove(i, 'already', HUMAN, 'the human')
+      fMove(i, 'already', HUMAN, HUMAN_BY)
     },
     reviewAgain: (_, i) => {
       if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
@@ -423,7 +435,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
       const { to } = nextOf(stepsIn(i), 'build', 'pass', factsOf(i)) // judged as its builder's claim is
       if (to === 'pr') return openPr(i)
-      fMove(i, to, HUMAN, 'the human')
+      fMove(i, to, HUMAN, HUMAN_BY)
       if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
     },
     amend: (host, i, a) => {
@@ -442,14 +454,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `criterion ${id} changed: ${to}`)
       talk(i, 'amend', { criterion: id, from, to })
     },
-    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, 'the human'), (i.attempts = 0)),
+    requeue: (_, i) => (refuse(i), fMove(i, 'queued', HUMAN, HUMAN_BY), (i.attempts = 0)),
     toPr: (_, i) => {
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
       openPr(i)
     },
-    drop: (_, i) => fMove(i, 'dropped', HUMAN, 'the human'),
-    stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), 'the human'), (i.ask = null)),
+    drop: (_, i) => fMove(i, 'dropped', HUMAN, HUMAN_BY),
+    stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), HUMAN_BY), (i.ask = null)),
     settle: (_, i) => {
       if (placeOf(i) !== 'escaped') throw new Error(`${i.key} has no escaped run to settle`)
       said(i, { code: 'settled', text: 'settled by the human' })
@@ -460,7 +472,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${i.key} is ${hasWindow(placeOf(i)) ? 'past its held window' : placeOf(i)}; only a merged run in its held window escapes`,
         )
-      fMove(i, 'escaped', because('other', { text: reason }), 'the human')
+      fMove(i, 'escaped', because('other', { text: reason }), HUMAN_BY)
     },
     class: (host, i, a) => setClass(host, i, a.class),
     rank: (_, i, { before }) => {
@@ -514,7 +526,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             return [
               id,
               {
-                ...(e.factory && { config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks) }),
+                ...(e.factory && {
+                  config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks),
+                  foreman: e.factory.foreman?.model !== false,
+                }),
                 ...(halted && { halted }),
                 // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
                 held: its.filter((i) => (takesWip(placeOf(i)) || i.hold) && holds(i, new Set())).length,
@@ -535,9 +550,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ts: Date.now(),
           what: p.on ? 'halt' : 'resume',
           text: null,
-          by: 'the human',
+          by: HUMAN_BY,
         })
-      if (p.on) fHalted.set(p.project, { at: Date.now(), by: 'the human' })
+      if (p.on) fHalted.set(p.project, { at: Date.now(), by: HUMAN_BY })
       else fHalted.delete(p.project)
       return {}
     },
@@ -699,7 +714,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped, ...(notes.length && { notes }) }
       }
-      // hostd's claim before the put (factory-gate.ts claim): a member with a hub asks it
+      // hostd's claim before the put (hostd/factory/gate.ts claim): a member with a hub asks it
       const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).approvedOrigin) // hostd's claim: the approved one
       const asked = joined?.name && origin ? { hub: joined.name, epoch: joined.epoch, origin } : null
       if (asked) mods().hubAsk(host, asked.epoch, asked.hub, asked.origin, p.key.toUpperCase(), p.hub !== undefined)
@@ -933,7 +948,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ]
         }),
       ) as Record<ForemanKind, ForemanPast>
-      return { kinds, week: weekOf(p.project), fails: [] }
+      const alone = {
+        small: { n: mine.length && 21, undone: 0 },
+        usual: {
+          n: mine.length && 9,
+          undone: mine.length && 2,
+          ...(mine.length && { rests: Date.now() + 6 * Duration.Day }),
+        },
+      }
+      return { kinds, alone, week: weekOf(p.project), fails: [] }
     },
     'factory.foreman_undo': (host, p) => {
       const n = fDid.findIndex((x) => x.id === p.id && x.project === p.project),
@@ -944,7 +967,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new HostError('stale', `${d.key} has gone on: this cannot be taken back now`)
       if (d.undo === 'answer') {
         if (!p.text?.trim()) throw new Error('text is empty: it is the right answer')
-        talk(i, 'answer', { by: 'the human', text: p.text.trim() })
+        talk(i, 'answer', { by: HUMAN_BY, text: p.text.trim() })
       } else if (d.undo === 'return') fMove(i, 'proposed', HUMAN)
       else run(host, i, { do: 'stop' }, 'stop')
       const { undo: _, ...kept } = d
@@ -966,7 +989,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               reviewer: 'codex-reviewer',
               sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
               verdict: 'changes',
-              ts: Date.now() - 30 * 60_000,
+              ts: Date.now() - 30 * Duration.Minute,
               changed: null,
               url: 'https://github.com/me/demo/pull/48#pullrequestreview-1',
               findings: [
@@ -985,7 +1008,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               reviewer: 'codex-reviewer',
               sha: '9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90',
               verdict: 'approve',
-              ts: Date.now() - 10 * 60_000,
+              ts: Date.now() - 10 * Duration.Minute,
               changed: ['src/export.ts', 'src/export.test.ts'],
               url: 'https://github.com/me/demo/pull/48#pullrequestreview-2',
               findings: [],
@@ -1053,51 +1076,98 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fSeen.unshift(seenOf(c, { state: 'going', form: c.was, landed: c.landed, item: key }))
       return { key }
     },
-    'factory.chat': (_, p) => ({ lines: fChat.get(p.project) ?? [], off: false, spent: false, maxUsd: FOREMAN_USD }),
+    'factory.chat': (host) => {
+      const n = linesOf(host).length
+      return { lines: fChat.get(host) ?? [], off: !n, spent: false, usd: 0.9, maxUsd: n * FOREMAN_USD }
+    },
+    'factory.chat_facts': (host) => {
+      const ids = linesOf(host)
+      return {
+        lines: ids.map((id) => ({
+          ...{ id, name: cx.H(host).projects.find((p) => p.id === id)?.name ?? '', queued: queueIn(id).length },
+          ...{ landed: [], money: '', halted: false, notes: [], offers: [] },
+        })),
+        tasks: fItems
+          .filter((i) => ids.includes(i.project) && !isOffLine(placeOf(i)))
+          .map((i) => ({
+            ...{ project: i.project, key: i.key, at: queueIn(i.project).indexOf(i), place: placeOf(i), waits: '' },
+            ...{
+              title: titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''),
+              human: !!needOf(shown(i)),
+              blockedBy: [],
+              usd: 0,
+            },
+          })),
+        talk: [],
+      }
+    },
     // hostd's model answers from the line; the demo counts it, and offers the last of the queue
-    'factory.chat_ask': (_, p) => {
+    'factory.chat_ask': (host, p) => {
       const text = p.text.trim(),
-        queue = queueIn(p.project),
-        waits = fItems.find((i) => i.project === p.project && needOf(shown(i))),
+        at = p.session && mods().find(host, p.session).s,
+        ids = linesOf(host),
+        tasks = [...api['factory.chat_facts'](host).tasks, ...(p.also?.tasks ?? [])],
+        queue = tasks.filter((x) => x.at >= 0),
+        waits = tasks.find((x) => x.human),
         last = queue.length > 1 ? queue.at(-1) : undefined,
-        lines = (fChat.get(p.project) ?? []).filter((x) => x.id !== p.again),
-        name = (i: LineItem) => titleOf(i.prompt).replace(/^[A-Z]+-\d+: /, ''), // no codes, as hostd's
+        lines = (fChat.get(host) ?? []).filter((x) => x.id !== p.again),
         id = Math.max(0, ...[...fChat.values()].flat().map((x) => x.id)) + 1
       if (!text) throw new Error('say something to the foreman')
+      if (at && shelved(at)) throw new HostError('absent', `no session ${at.id}`)
+      if (at && !callsBots(at)) throw new HostError('refused', 'the foreman is called in a chat of yours')
+      if (at ? !ids.includes(at.workspace.projectId) : !ids.length) throw new Error('the foreman is off')
       const x: FactoryLineTalk = {
         id,
         ts: Date.now(),
         ask: text,
-        say: `${queue.length} tasks wait in the queue.${waits ? ` "${name(waits)}" waits for you.` : ''}`,
+        say: `${queue.length} tasks wait in the queue.${waits ? ` "${waits.title}" waits for you.` : ''}`,
         state: 'ready',
         acts: [
-          ...(waits ? [{ do: 'open' as const, key: waits.key, title: name(waits) }] : []),
-          ...(last ? [{ do: 'first' as const, key: last.key, title: name(last) }] : []),
+          ...(waits ? [{ do: 'open' as const, project: waits.project, key: waits.key, title: waits.title }] : []),
+          ...(last ? [{ do: 'first' as const, project: last.project, key: last.key, title: last.title }] : []),
         ],
         did: null,
-        order: /remember|запомни/i.test(text) ? { text, state: 'open' } : null,
+        order: /remember|запомни/i.test(text)
+          ? { ...(ids.length === 1 && !p.also?.lines.length && { project: ids[0]! }), text, state: 'open' }
+          : null,
       }
-      fChat.set(p.project, [...lines, x])
+      fChat.set(host, [...lines, x])
+      if (at) {
+        const by = { id: `foreman:${id}`, name: 'foreman' }
+        mods().push(host, at.id, { type: 'bot_call', ...by, text })
+        mods().push(host, at.id, { type: 'bot_said', ...by, text: x.say })
+      }
       return { id }
     },
     'factory.chat_do': (host, p) => {
-      const x = fChat.get(p.project)?.find((y) => y.id === p.id)
+      const x = fChat.get(host)?.find((y) => y.id === p.id)
+      const put = (project: ProjectId, key: string) => {
+        const queue = queueIn(project),
+          ranks = queue.some((y) => y.key === key) && rerank(queue, key, queue[0]!.key)
+        if (!ranks) throw new HostError('stale', `${key} is not queued now`)
+        putRanks(project, ranks)
+      }
+      const here = (id: ProjectId) => cx.H(host).projects.some((y) => y.id === id)
+      if (p.id === undefined) {
+        if (p.do !== 'first' || !p.project || !p.key) throw new Error('a step without its answer is first alone')
+        put(p.project, p.key)
+        return {}
+      }
       if (p.do === 'first') {
-        const a = x?.acts.find((y) => y.do === 'first' && y.key === p.key),
-          queue = queueIn(p.project),
-          ranks = a && queue.some((y) => y.key === a.key) && rerank(queue, a.key, queue[0]!.key)
-        if (!x || !a || !ranks) throw new HostError('stale', 'this step is done or has changed')
-        putRanks(p.project, ranks)
+        const a = x?.acts.find((y) => y.do === 'first' && y.project === p.project && y.key === p.key)
+        if (!x || !a) throw new HostError('stale', 'this step is done or has changed')
+        if (here(a.project)) put(a.project, a.key)
         x.acts = x.acts.filter((y) => y !== a)
-        x.did = { key: a.key, title: a.title, done: true }
+        x.did = { project: a.project, key: a.key, title: a.title, done: true }
         return {}
       }
       if (x?.order?.state !== 'open') throw new HostError('stale', 'this is answered or has changed')
       if (p.do === 'keep')
-        cx.call(host, 'notes.put', {
-          owner: { kind: 'foreman', id: p.project },
-          note: { kind: 'order', text: x.order.text },
-        })
+        for (const id of x.order.project ? [x.order.project].filter(here) : linesOf(host))
+          cx.call(host, 'notes.put', {
+            owner: { kind: 'foreman', id },
+            note: { kind: 'order', text: x.order.text },
+          })
       x.order = { ...x.order, state: p.do === 'keep' ? 'kept' : 'left' }
       return {}
     },

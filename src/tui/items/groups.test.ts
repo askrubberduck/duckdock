@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { FolderMachine, FolderRow } from '../../client/folders.ts'
-import { asGroupId, asMachineId } from '../../ids.ts'
+import { asGroupId, asMachineId } from '../../protocol/ids.ts'
 import { groupsItems } from './groups.ts'
 import type { Pop } from './pop.ts'
 

@@ -1,0 +1,223 @@
+/** @jsxImportSource react */
+// Settings › Hosts, under the list: the host groups on the kits' source (group.list), each one's hosts, kits, folders
+// and variables. A row opens to where the group is assembled: its name (saved by itself), its hosts (a click moves one here, as the host's
+// own page does; one off line moves once it connects, followMoves), its kits (kit.assign, as the Kits page does), its
+// folders (settings/folders.tsx), its update rule, its variables (a count, edited on Environment) and its delete; main is never deleted.
+import { useContext, useState } from 'react'
+
+import { useFolders } from '../../client/folders.ts'
+import { groupName, groupRows, flip } from '../../client/kits/look.ts'
+import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../../client/kits/reads.ts'
+import { state } from '../../client/store.ts'
+import { t, tn } from '../../i18n/index.ts'
+import { AUTO_UPDATE_FORMAT, type DockSettings, type GroupId, onGroup, readsLibrary } from '../../protocol.ts'
+import type { WsClient } from '../app-types.ts'
+import { List, ListRow, ListStatus } from '../ui/list.tsx'
+import { Toggles } from '../ui/menu.tsx'
+import { ConfirmDialog } from '../ui/ui.tsx'
+import { AutoUpdateRow } from './auto-update.tsx'
+import { useVault } from './env-fields.tsx'
+import { GroupFolders } from './folders.tsx'
+import { AutoField, Ctx, Err, Mark, Row, Sec, useSave } from './kit.tsx'
+
+const names = (xs: string[], mono = false) =>
+  xs.length ? <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ')}</span> : '—'
+
+// dock: dock.json, whose update rule a group without its own takes; none (a paired device): no group's rule shows.
+export function GroupsPage({
+  client,
+  toEnv,
+  dock,
+}: {
+  client: Pick<WsClient, 'call' | 'on'>
+  toEnv: () => void
+  dock?: DockSettings
+}) {
+  const { lib, groups, group } = useKitReads(client, true)
+  const vault = useVault(client)
+  const acts = kitActs(client.call)
+  const moves = useHostMoves()
+  const folders = useFolders()
+  const s = useSave()
+  const c = useContext(Ctx)
+  const [open, setOpen] = useState<GroupId | null>(null)
+  const [drop, setDrop] = useState<GroupId | null>(null)
+  const [blank, setBlank] = useState(0) // a name cleared: its field again, showing the group's name
+  const put = (id: GroupId, name: string) =>
+    name
+      ? s.go(() => client.call(vault.src, 'group.put', { id, name }).then(acts.reread))
+      : (setBlank((n) => n + 1), Promise.resolve(true))
+  // a group named New group, open to its name
+  const add = () =>
+    s.go(async () => {
+      const { id } = await client.call(vault.src, 'group.put', { name: t('groups.newName') })
+      await acts.reread()
+      setOpen(id)
+    })
+  // A host into group id: at once while it is connected; else its move waits (a click on it again cancels it). Its own
+  // group's chip does nothing: a host is in one group.
+  const moveHost = (h: string, id: GroupId) => {
+    if (state.hosts.find((x) => x.name === h)?.connected)
+      return void (group[h] !== id && s.go(() => setHostGroup(client.call, h, id)))
+    if (moves[h]?.to === id) return cancelMove(h)
+    if (group[h] !== id) queueMove(h, id, group[h])
+  }
+  const kits = lib?.kits ?? []
+  const rows = groups ? groupRows(groups, { group, kits, entries: vault.v?.entries ?? [] }) : []
+  return (
+    <Sec
+      id="groups"
+      title={t('settings.page.groups')}
+      head={
+        <>
+          <span className="grow" />
+          <Mark s={s} />
+          <button
+            className="btn solid sm"
+            disabled={!groups || s.busy || c?.copy}
+            onClick={() => void add()}
+          >
+            {t('groups.new')}
+          </button>
+        </>
+      }
+    >
+      <Err e={s.err} />
+      {!!rows.length && (
+        <List
+          label={t('settings.page.groups')}
+          cols={`minmax(120px, 1fr) minmax(120px, 1.2fr) ${folders ? 'minmax(100px, 1fr) ' : ''}minmax(100px, 1fr) minmax(140px, 1.4fr)`}
+          head={[
+            t('groups.col.group'),
+            t('kits.col.hosts'),
+            t('settings.page.kits'),
+            ...(folders ? [t('folders.col')] : []),
+            t('groups.col.vars'),
+          ]}
+          open={open ?? undefined}
+          setOpen={(x) => c.guard(() => setOpen((x as GroupId | undefined) ?? null))}
+        >
+          {rows.map((r) => (
+            <ListRow
+              key={r.id}
+              id={r.id}
+              name={r.name}
+              cells={[
+                r.name,
+                names(r.hosts, true),
+                names(r.kits),
+                ...(folders ? [names(r.folders, true)] : []),
+                names(r.vars, true),
+              ]}
+              body={
+                <fieldset
+                  className="host-page"
+                  disabled={c?.copy}
+                >
+                  <AutoField
+                    key={blank}
+                    label={t('groups.name')}
+                    value={r.name}
+                    save={(v) => put(r.id, v)}
+                    name="group-name"
+                  />
+                  <Row
+                    id="group-hosts"
+                    title={t('kits.col.hosts')}
+                    desc={t('groups.hostsHint')}
+                  >
+                    <Toggles
+                      label={t('kits.col.hosts')}
+                      on={state.hosts.map((h) => h.name).filter((h) => group[h] === r.id)}
+                      onChange={(h) => moveHost(h, r.id)}
+                      options={state.hosts.map((h) => {
+                        const wait = !h.connected && moves[h.name]?.to === r.id
+                        return {
+                          value: h.name,
+                          label: h.name,
+                          off: !h.connected,
+                          wait,
+                          title: wait
+                            ? t('groups.moveWaits', { host: h.name })
+                            : h.connected
+                              ? undefined
+                              : t('groups.hostOff', { host: h.name }),
+                        }
+                      })}
+                    />
+                  </Row>
+                  <Row
+                    id="group-kits"
+                    title={t('settings.page.kits')}
+                    desc={t('groups.kitsHint')}
+                  >
+                    <Toggles
+                      label={t('settings.page.kits')}
+                      disabled={s.busy} // a second pick reads the first one's groups
+                      on={kits.filter((k) => onGroup(k.groups, r.id)).map((k) => k.name)}
+                      onChange={(name) =>
+                        void s.go(() => acts.assign(name, flip(kits.find((k) => k.name === name)!.groups, r.id)))
+                      }
+                      options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
+                    />
+                  </Row>
+                  {folders && (
+                    <GroupFolders
+                      client={client}
+                      id={r.id}
+                      folders={folders}
+                    />
+                  )}
+                  {dock && lib && readsLibrary(lib.format, AUTO_UPDATE_FORMAT) && (
+                    <AutoUpdateRow
+                      own={groups!.groups[r.id]?.autoUpdate}
+                      inherited={dock.autoUpdate}
+                      over={{ own: t('autoUpdate.ownGroup'), inherit: t('settings.asAllHosts') }}
+                      save={(autoUpdate) =>
+                        client.call(vault.src, 'group.put', { id: r.id, autoUpdate }).then(acts.reread)
+                      }
+                    />
+                  )}
+                  <Row
+                    id="group-vars"
+                    title={t('groups.col.vars')}
+                    desc={tn('groups.varsCount', r.vars.length)}
+                  >
+                    <button
+                      className="btn ghost sm"
+                      onClick={toEnv}
+                    >
+                      {t('groups.toEnv')}
+                    </button>
+                  </Row>
+                  {r.id !== groups!.main && (
+                    <div className="ls-acts">
+                      <span className="grow" />
+                      <button
+                        className="btn danger sm"
+                        onClick={() => setDrop(r.id)}
+                      >
+                        {t('kits.removeGo')}
+                      </button>
+                    </div>
+                  )}
+                </fieldset>
+              }
+            />
+          ))}
+        </List>
+      )}
+      {folders && <ListStatus {...folders.center} />}
+      {groups && <span className="xs muted">{t('groups.newHost', { name: groupName(groups, groups.main) })}</span>}
+      {drop && groups && (
+        <ConfirmDialog
+          text={t('groups.deleteAsk', { name: groupName(groups, drop), main: groupName(groups, groups.main) })}
+          close={() => setDrop(null)}
+          act={() =>
+            s.go(() => client.call(vault.src, 'group.delete', { id: drop }).then(() => (setOpen(null), acts.reread())))
+          }
+        />
+      )}
+    </Sec>
+  )
+}

@@ -1,19 +1,8 @@
+// One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import os from 'node:os'
 
-import {
-  oc as OC,
-  ocPeek,
-  type OcAgent,
-  type OcCommand,
-  type OcEvent,
-  type OcFormField,
-  type OcIntegration,
-  type OcMessage,
-  type OcModelInfo,
-  type OpenrouterKey,
-} from '../external-opencode-schema.ts'
-// One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
-import { exitOf, quiet, runFile } from '../hostd/proc.ts'
+import { words } from '../lib/shell-words.ts'
+import { exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
   MCP_UNASKED,
@@ -40,8 +29,19 @@ import {
   type AgentImport,
   type Found,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import {
+  oc as OC,
+  ocPeek,
+  type OcAgent,
+  type OcCommand,
+  type OcEvent,
+  type OcFormField,
+  type OcIntegration,
+  type OcMessage,
+  type OcModelInfo,
+  type OpenrouterKey,
+} from '../schema/external/opencode.ts'
+import { parse } from '../schema/settings.ts'
 import { heavyEnv } from './agent-mcp.ts'
 import {
   COMPACTION_LOOP,
@@ -103,7 +103,9 @@ const fieldsOf = (f: { fields: OcFormField[] }) =>
             : (x.options?.find((o) => o.label === s)?.value ?? s),
     }
   })
-const formQuestions = (f: { fields: OcFormField[] }): Question[] => fieldsOf(f).map(fieldQuestion)
+// form: opencode does not tell its question tool's from a server's.
+const formQuestions = (f: { fields: OcFormField[] }): Question[] =>
+  fieldsOf(f).map((x) => ({ ...fieldQuestion(x), form: true }))
 const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.

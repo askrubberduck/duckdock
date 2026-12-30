@@ -480,7 +480,7 @@ test.each(AGENTS)('%s: a new adapter resumes the agent session of the one before
 
 // 6. The CLI exits mid-turn: the chat hears it (the events of `died`), and nothing waits on it. An exit with no
 // turn_complete is the contract: hostd sets error and keeps the turn open, which the factory reads as a provider
-// outage (factory-providers.test.ts). Catches: a dead agent the chat shows as working forever, a crash of hostd on the
+// outage (hostd/factory/providers.test.ts). Catches: a dead agent the chat shows as working forever, a crash of hostd on the
 // closed pipe.
 test.each(AGENTS)('%s: the CLI dying mid-turn is reported', async (agent) => {
   const rig = RIGS[agent]

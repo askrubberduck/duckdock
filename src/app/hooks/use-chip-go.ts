@@ -1,18 +1,18 @@
-import { useEffect, useState } from 'react'
-
-import type { LineRange } from '../../client/line-threads.ts'
 // The chat's chips and cards as App wires them: a line comment into the draft, a chip's click (its diff or file, its
 // reply to edit), and an artifact's comment.
+import { useEffect, useState } from 'react'
+
+import type { Chip } from '../../client/chat/quotes.ts'
+import type { LineRange } from '../../client/line-threads.ts'
 import { notify } from '../../client/notices.ts'
-import type { Chip } from '../../client/quotes.ts'
 import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { SessionId } from '../../protocol.ts'
 import type { Row } from '../app-types.ts'
-import type { Focus } from '../diff.tsx'
-import type { TabFile } from '../file-view.tsx'
+import type { QuoteActs } from '../chat/sel-pop.tsx'
+import type { Focus } from '../files/diff.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import type { ShowChanges } from '../overlay.ts'
-import type { QuoteActs } from '../sel-pop.tsx'
 import type { ChatState } from './use-chat.ts'
 import { draftId } from './use-draft-threads.ts'
 import type { WsRow } from './use-workspace.ts'

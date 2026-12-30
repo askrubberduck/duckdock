@@ -4,19 +4,38 @@ import { existsSync, renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, w
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { loadout } from '../client-schema.ts'
-import { withLockSync } from '../hostd/flock.ts'
-import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
+import {
+  BROWSER_PROFILES,
+  type BrowserProfile,
+  OPEN_LINKS,
+  type OpenLinks,
+  PREF_LANGS,
+  type PrefLang,
+  type WayId,
+  remotePortOk,
+  remoteHostOk,
+  WAYS,
+} from '../lib/client-choices.ts'
+import { LABS, sharedLabs, type Lab } from '../lib/labs.ts'
+import { withLockSync } from '../node/flock.ts'
+import { merge } from '../node/settings-layers.ts'
 import { BROWSER_IDS } from '../protocol/screen.ts'
 import { steersOn } from '../protocol/turn.ts'
-import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
-import type { BoardMarks, MarksStore } from './board.ts'
-import { CONFIG, HOSTS, readHosts } from './hosts.ts'
-import { LABS, sharedLabs, type Lab } from './labs.ts'
+import { loadout } from '../schema/client.ts'
+import {
+  dockSettings,
+  type DockSettings,
+  isObj,
+  parse,
+  repoEntry,
+  trackersFile,
+  type Trackers,
+} from '../schema/settings.ts'
+import { normalize, type Slot } from './agents/models.ts'
+import type { BoardMarks, MarksStore } from './board/board.ts'
+import { CONFIG, HOSTS, readHosts } from './hosts/hosts.ts'
 import type { LastStore } from './last.ts'
-import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
-import { normalize, type Slot } from './models.ts'
 import type { Client } from './types.ts'
 
 export { type Lab }
@@ -81,7 +100,7 @@ export const tuiLang = () => {
 // a CI check, a tracker's ticket.
 export const readOpenLinks = (file = PREFS) => oneOf(OPEN_LINKS, prefs(file).openLinks, 'ask')
 export const readOpenGitLinks = () => oneOf(OPEN_LINKS, prefs(PREFS).openGitLinks, 'ask')
-// Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
+// Through the host (Settings › General): which browser (hosts/browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
   const p = prefs(file)
@@ -90,10 +109,10 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
     profile: oneOf(BROWSER_PROFILES, p.browserProfile, 'host'),
   }
 }
-// undefined: never set here, or a file that does not read. The hosts then keep theirs (conn.ts).
+// undefined: never set here, or a file that does not read. The hosts then keep theirs (hosts/conn.ts).
 export const readLabs = (file = PREFS): Lab[] | undefined =>
   ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : undefined))(prefs(file).labs)
-// Whose pool list this machine's clients give (pool-sync.ts): one word for serve and the TUI, made once.
+// Whose pool list this machine's clients give (box/pool-sync.ts): one word for serve and the TUI, made once.
 export function clientId() {
   const file = join(dirname(PREFS), 'client-id')
   if (!existsSync(file)) {
@@ -142,23 +161,14 @@ export const writeLinks = (v: Links, file = PREFS) => {
   writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }
 
-// serve --remote (serve/remote.ts). port ("remotePort"): UDP for a direct connection (serve/front-rtc.ts), TCP on
-// 127.0.0.1 for the human's own proxy (front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
-// the host alias the panel runs on (serve/panel.ts), absent: this machine.
-// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (https-origin.ts).
-export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
-// host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
-export const remoteHostOk = (v: string) =>
-  /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
-    ? v.split('.').every((n) => Number(n) <= 255)
-    : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
+// serve --remote (serve/remote/remote.ts). port ("remotePort"): UDP for a direct connection (serve/remote/front-rtc.ts), TCP on
+// 127.0.0.1 for the human's own proxy (serve/remote/front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
+// the host alias the panel runs on (serve/remote/panel.ts), absent: this machine.
 // proxy ("remoteProxy"): the origin of the human's own domain, an HTTPS proxy that leads to the port.
-// ways: how phones reach the panel (serve/front.ts), the first a code's by default. The domain once it is set; directly
+// ways: how phones reach the panel (serve/remote/front.ts), the first a code's by default. The domain once it is set; directly
 // unless turned off ("remoteDirect": false), which takes a domain: never none.
-// anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/relay.ts); relay
+// anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/remote/relay.ts); relay
 // ("remoteRelay"): the origin of the human's own, absent: duckdock's.
-export const WAYS = ['proxy', 'rtc'] as const
-export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
   ownPort?: number
@@ -201,13 +211,13 @@ export const writeOff = (names: string[]) => writePrefs({ off: [...new Set(names
 // The hosts a client connects to: "local" and the added ones, less those off.
 export const hostNames = () => ((off) => ['local', ...readHosts()].filter((h) => !off.includes(h)))(readOff())
 // A host turned off or back on, and the client's connection with it. Off: a local hostd is stopped held (its chats wait
-// for the human's Deliver, its factory halted), after the off is written: from then no client starts one (conn.ts open);
+// for the human's Deliver, its factory halted), after the off is written: from then no client starts one (hosts/conn.ts open);
 // a remote one keeps running, headless. stop: the mock's own.
 export async function setHostOn(
   name: string,
   on: boolean,
   client?: Pick<Client, 'addHost' | 'removeHost'>,
-  stop = async () => void (await (await import('../hostd/bridge.ts')).shutdownHeld()),
+  stop = async () => void (await (await import('../node/bridge.ts')).shutdownHeld()),
 ) {
   const was = readOff()
   writeOff(on ? was.filter((h) => h !== name) : [...was, name])
@@ -219,7 +229,7 @@ export async function setHostOn(
   await (on ? client?.addHost(name) : client?.removeHost(name))
 }
 
-// What the human read of a board and the labels muted (client/board.ts), the TUI's, by "host/projectId".
+// What the human read of a board and the labels muted (client/board/board.ts), the TUI's, by "host/projectId".
 const boardMarksIn = (b: unknown, at: string): BoardMarks => {
   const m = (b as Record<string, Partial<BoardMarks>> | undefined)?.[at]
   return m && typeof m.read === 'object' && m.read !== null && Array.isArray(m.muted)
@@ -246,21 +256,20 @@ export const lastFile = (): LastStore => ({
   },
   save: (l) => write(LAST, JSON.stringify(l)),
 })
-// The trackers' credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
+// The trackers' credentials (trackers/tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
 // map not of its shape drops whole (a field of it dropped could widen its listing), any other key off trackersFile's
 // shape drops alone, each logged once. Missing counts as none set; unparseable too, but for trackers.set (refuse), whose
 // save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.
 export const TRACKERS = join(dirname(PREFS), 'trackers.json')
 const logged = new Set<string>()
 const once = (log: (s: string) => void, s: string) => !logged.has(s) && (logged.add(s), log(s))
-const repoMap = trackersFile.shape.repos.unwrap().valueType
 export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) => void = () => {}): Trackers {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     const dropped: string[] = []
     const repos = isObj(raw) && isObj(raw.repos) ? raw.repos : {}
     for (const [k, v] of Object.entries(repos))
-      if (!repoMap.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
+      if (!repoEntry.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
     const c = parse(trackersFile, raw, file, dropped)
     if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c
@@ -272,7 +281,7 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
     return {}
   }
 }
-// Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (conn.ts syncOnce).
+// Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (hosts/conn.ts syncOnce).
 export const trackersKnown = () => {
   try {
     return isObj(JSON.parse(readFileSync(TRACKERS, 'utf8')))
@@ -311,11 +320,11 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     return undefined
   }
 }
-// A moved panel's dock.json here is a copy of another computer's: read, never sent nor edited. Its mark (remote-cli.ts
+// A moved panel's dock.json here is a copy of another computer's: read, never sent nor edited. Its mark (serve/remote/cli.ts
 // take), void once the file is gone.
 export const dockCopyMark = (file = DOCK) => `${file}.copy`
 export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
-// What a client sends (conn.ts): null for a copy.
+// What a client sends (hosts/conn.ts): null for a copy.
 export const dockToSend = (log?: (s: string) => void) => (dockCopied() ? null : readDock(undefined, false, log))
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
@@ -342,7 +351,7 @@ export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void
   return c
 }
 
-// What each hub took of this client's dock.json and Labs last, their sha256 by host (conn.ts dockWait), kept over a
+// What each hub took of this client's dock.json and Labs last, their sha256 by host (hosts/conn.ts dockWait), kept over a
 // restart. Its own file: no settings to lose in it, and nothing watches it. Best effort: one not written is sent again.
 const HUB_TOOK = join(dirname(PREFS), 'hub-took.json')
 const hubTook = (): Record<string, unknown> => prefs(HUB_TOOK)
@@ -377,7 +386,7 @@ export function prefsNow(log?: (s: string) => void) {
     browserProfile,
     labs: readLabs(),
     off: readOff(),
-    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (transcript.ts collapse)
+    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (chat/transcript.ts collapse)
     steer: steersOn(readDock()), // a send mid-turn goes into the running turn: for the composer's hint
     dockCopy: dockCopied(),
   }

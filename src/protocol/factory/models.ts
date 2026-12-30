@@ -1,0 +1,124 @@
+// The factory's classes and the models it picks: builder and reviewers. Free of zod and node imports: the app bundles it.
+import { AGENT_TRAITS, traitsOf } from '../../agents.ts'
+import type { AgentConfig, FactorySettings, TaskRow } from '../../schema/settings.ts'
+import { AGENTS, type AgentId, type AgentKind } from '../base.ts'
+import type { EffectiveSettings } from '../settings.ts'
+import { taskPick, taskRows, type SpawnBounds } from '../spawn.ts'
+import { FACTORY_DEFAULTS } from './line.ts'
+import { because } from './why.ts'
+
+export const FACTORY_ROUTE = { minN: 5, days: 30 }
+// The built-in classes, in order (a raise goes up it): an item's budget (maxUsd, maxTurns; none: the project's) and
+// its reviewers, how many pass it in turn (0: none, a built commit goes straight to its PR; a document always gets one). The gate
+// sets an item's class once (FACTORY_CLASS); a branch touching a protected path raises
+// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: rows.build, the matrix row
+// its builder comes from (builderModels; none: code).
+export const FACTORY_CLASSES: Record<
+  string,
+  {
+    maxUsd?: number
+    maxTurns?: number
+    reviewers?: number
+    rows?: { build?: 'routine' }
+  }
+> = {
+  light: { maxUsd: 3, maxTurns: 10, reviewers: 1, rows: { build: 'routine' } },
+  standard: { reviewers: 2 },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
+}
+// A project's reviewers when neither its line nor the matrix names any.
+const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
+export type LineTask = keyof NonNullable<FactorySettings['tasks']>
+export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
+// The models the line runs a task on: its own (factory.tasks.code for code and routine), else the matrix row's (a review's: the one that
+// steps.review.row names), else
+// FACTORY_REVIEWERS for a review, code's for routine; code: [], any agent that is on (linePick).
+export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask | 'routine'): LineModel[] => {
+  const own = s.factory?.tasks?.[k === 'review' ? 'review' : 'code'],
+    row = taskRows(s.tasks)[(k === 'review' && s.factory?.steps?.review?.row) || k]?.models
+  if (own?.length) return own
+  if (row?.length) return row
+  return k === 'review' ? FACTORY_REVIEWERS : k === 'routine' ? lineModels(s, 'code') : []
+}
+// A factory with its tasks resolved (lineConfig): what the line reads.
+export type LineConfig = Pick<FactorySettings, 'tasks'> & {
+  tasks?: { routine?: LineModel[]; opinion?: TaskRow }
+}
+// A matrix row as the line reads it: its models and other.
+const rowOf = (r: TaskRow) => ({ models: r.models ?? [], ...(r.other && { other: true }) })
+// A project's factory with its tasks resolved so: what the line reads.
+export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
+  ...f,
+  tasks: {
+    code: lineModels({ factory: f, tasks }, 'code'),
+    review: lineModels({ factory: f, tasks }, 'review'),
+    routine: lineModels({ factory: f, tasks }, 'routine'),
+    opinion: rowOf(taskRows(tasks).opinion!), // another builder after a failed review (hostd/factory/stage/review.ts otherBuilder)
+  },
+})
+// The models a builder of an item of class cls comes from, not off: its class's rows.build (light: routine), else the code row's.
+// []: no list, any agent; null: every entry is off.
+export const builderModels = (c: LineConfig | null | undefined, cls: string | null): AgentConfig[] | null => {
+  const xs = (FACTORY_CLASSES[cls ?? '']?.rows?.build === 'routine' ? c?.tasks?.routine : c?.tasks?.code) ?? [],
+    on = xs.flatMap(({ off, ...e }) => (off ? [] : [e]))
+  return xs.length && !on.length ? null : on
+}
+// A pick (taskPick) with the agents out left out; every fit out: the first, which waits for its provider.
+export const pickOrWait = (
+  pick: (out: ReadonlySet<AgentKind>) => ReturnType<typeof taskPick>,
+  out: ReadonlySet<AgentKind> = new Set(),
+) => {
+  const p = pick(out)
+  return 'pick' in p || !out.size ? p : pick(new Set())
+}
+// A new builder of a resolved factory: taskPick over builderModels (none: any agent), in the human's spawn bounds; neither
+// row asks for another family, so the author is moot. Every one out: the first on in the bounds, the item waits for it
+// (no list: out is not read, the first on waits). None on: the first entry, off (start parks it). null: every entry off
+// (builderModels null), else none in the bounds.
+export const linePick = (
+  c: LineConfig | null | undefined,
+  cls: string | null,
+  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind> },
+): AgentConfig | null => {
+  const own = builderModels(c, cls)
+  if (!own) return null
+  const models = own.length ? own : AGENTS.map((agent) => ({ agent })),
+    on = AGENTS.filter(x.on),
+    pick = (out: ReadonlySet<AgentKind>) =>
+      taskPick({ models }, { bounds: x.bounds, on, out, author: { agent: 'claude' } })
+  const r = pickOrWait(pick, own.length ? x.out : undefined)
+  if ('pick' in r) return r.pick
+  return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
+}
+// Why linePick gave none: every entry off, else none in the human's bounds.
+export const noBuilder = (c: LineConfig | null | undefined, cls: string | null) =>
+  because(builderModels(c, cls) ? 'builderBounds' : 'builderOff', {})
+// The review entries of a resolved factory a reviewer may come from, in the order seats take them: not off, the builder's other family first
+// (each family in the list's order).
+export const reviewerOrder = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) => {
+  const on = lineModels({ factory: c ?? {} }, 'review').filter((e) => !e.off),
+    same = (e: LineModel) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
+  return [...on.filter((e) => !same(e)), ...on.filter(same)]
+}
+// An agent's config (a line's, a bound's) as words: "claude opus high fast".
+export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
+  [c.agent, c.model, c.effort, c.fast && 'fast'].filter(Boolean).join(' ')
+// The reviewers' pool as configs, in reviewerOrder's order (FactoryReady.line.reviewers).
+export const reviewerPool = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind): AgentConfig[] =>
+  reviewerOrder(c, builder).map(({ off: _, ...e }) => e)
+// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class: the project's.
+export const classLimits = (cls: string, c: Pick<FactorySettings, 'maxUsd' | 'maxTurns'> | null = null) => {
+  const k = FACTORY_CLASSES[cls] ?? {}
+  return {
+    maxUsd: k.maxUsd ?? c?.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
+    maxTurns: k.maxTurns ?? c?.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
+    reviewers: k.reviewers ?? 1,
+  }
+}
+// An item's reviewer seats from its class's reviewers: a document always has one (no review, no delivery).
+export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
+export const FACTORY_CLASS = 'standard',
+  FACTORY_PROTECTED_CLASS = 'deep'
+export type FactoryClassBy = 'default' | 'protected' | 'human'
+// The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
+export const otherAgent = (a: AgentId): AgentKind => (traitsOf(a).anthropic ? 'codex' : 'claude')

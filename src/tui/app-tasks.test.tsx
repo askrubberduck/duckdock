@@ -32,8 +32,8 @@ Object.assign(process.env, {
   FAKE_CLAUDE_TURN: 'claude-tasks.jsonl',
 })
 const [{ createClient }, { startServer }, { ownHome, stopHostd }] = await Promise.all([
-  import('../client/conn.ts'),
-  import('../hostd/server.ts'),
+  import('../client/hosts/conn.ts'),
+  import('../hostd/server/server.ts'),
   import('../test-hostd.ts'),
 ])
 const server = (await startServer(ownHome(dd)))!

@@ -1,0 +1,350 @@
+/* Agents page (agents/agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
+.scroll-box {
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.slot-row.def {
+  border-color: var(--fg);
+}
+.slot-num {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: var(--surface-2);
+  font: 600 var(--t-xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+}
+.slot-row.def .slot-num {
+  background: var(--fg);
+  color: var(--bg);
+}
+.tab.off {
+  opacity: 0.55;
+}
+.agent-host-list {
+  --agent-login-width: 76px;
+  container-type: inline-size;
+}
+@container (max-width: 472px) {
+  .agent-host-list > .ls-head {
+    display: none;
+  }
+  .agent-host-list > .ls-item > .ls-row {
+    grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) var(--agent-login-width);
+    grid-template-areas: "chevron host version action" ". status login action";
+    padding-block: var(--sp-1);
+  }
+  .agent-host-list > .ls-item > .ls-row > :first-child {
+    grid-area: chevron;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(2) {
+    grid-area: host;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(3) {
+    grid-area: status;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(4) {
+    grid-area: version;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(5) {
+    grid-area: login;
+  }
+  .agent-host-list > .ls-item > .ls-row > .ls-act {
+    grid-area: action;
+  }
+  .agent-host-list .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agent-login-method {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  margin-inline-end: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+}
+.agent-host-controls {
+  margin-top: 0;
+}
+.agent-host-effect {
+  margin: var(--sp-1) 0 var(--sp-2);
+  text-align: end;
+}
+.auth-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+.auth-card {
+  min-height: 72px;
+}
+.auth-card .tick {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  color: var(--fg);
+  display: inline-flex;
+}
+/* An agent's providers (agents/providers.tsx): a list in one frame, a row's menu on ⋯, its key form under it. */
+.prov-mark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  background: var(--hover);
+  color: var(--fg-muted);
+  font: 600 var(--t-sm)/var(--font-extent) var(--font-mono);
+}
+.prov-edit {
+  padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
+}
+.modal.prov-modal {
+  width: min(560px, 92vw);
+}
+.modal.prov-modal .pick-list {
+  height: 50vh;
+}
+.prov-modal button.row {
+  width: 100%;
+}
+.prov-modal .row-chev {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.prov-modal .row-chev.open {
+  transform: rotate(90deg);
+}
+.prov-tick {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+}
+.prov-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
+  border-bottom: 1px solid var(--border);
+}
+.level:is(.warn, .err) .lcd {
+  color: var(--c);
+}
+.level .lim-bar {
+  width: 72px;
+}
+.exe {
+  display: flex;
+  gap: var(--sp-2);
+}
+.exe > label {
+  flex: 1;
+}
+details.adv > summary {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  cursor: pointer;
+}
+details.adv[open] > summary {
+  margin-bottom: var(--sp-1);
+}
+/* Settings › Models: the tabs and the host select on one line (settings/settings.tsx); the loadout (agents/models.tsx Loadout): the
+   slots left, the models to add right */
+.models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.models-head > .tabs {
+  border-bottom: 0;
+}
+.builder {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+/* Model slots (fallback order) */
+.slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: grab;
+}
+.slot-row.off {
+  opacity: 0.55;
+}
+/* the slots stay in view while the catalog scrolls with the page, so a model drags in from any row */
+.builder > :first-child {
+  position: sticky;
+  top: 0;
+}
+/* a drag: the source fades; the slot it drops on gets the accent, the gap it drops into a line (layout/shell.css
+   .project.drop-t) */
+:is(.slot-row, .line-row).is-source {
+  opacity: 0.38;
+}
+.slot-row.is-over {
+  border-color: var(--accent);
+}
+.slot-row.drop-t {
+  position: relative;
+}
+.slot-row.drop-t::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--sp-1) - 1px);
+  height: 2px;
+  background: var(--accent);
+}
+.catalog .line-row[draggable] {
+  cursor: grab;
+}
+.catalog .line-row:not(:hover) .drag-handle {
+  visibility: hidden;
+}
+.att-peek .meta b {
+  color: var(--fg);
+}
+.agent-glyph {
+  fill: currentColor;
+  stroke: none;
+}
+.agent-glyph.a-claude {
+  color: var(--agent-claude);
+}
+.agent-glyph.a-codex {
+  color: var(--agent-codex);
+}
+.agent-glyph.a-opencode {
+  color: var(--agent-opencode);
+}
+.agent-glyph.a-antigravity {
+  color: var(--agent-antigravity);
+}
+.agent-glyph.a-grok {
+  color: var(--agent-grok);
+}
+/* the model menu (agents/models.tsx ModelMenu): the design's composer model picker */
+.btn.model-chip {
+  padding: 0 var(--sp-1);
+  max-width: 40ch;
+}
+.model-menu {
+  width: 360px;
+  font-size: var(--t-sm); /* it opens inside the dock's xs foot */
+  max-width: 92vw;
+}
+/* what a new model costs the chat: the effort row's rule below closes it */
+.model-menu .menu-note {
+  border-bottom: 0;
+  color: var(--fg-muted);
+}
+/* the effort row: the label and every level of the model on one line, as the design's */
+.model-menu .menu-row .seg button {
+  padding: 0 6px;
+}
+.model-list {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.settings .trust-file {
+  margin-top: var(--sp-2);
+}
+.settings .hash {
+  word-break: break-all;
+}
+@media (max-width: 960px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .builder > :first-child {
+    position: static;
+  }
+}
+.section > .seg {
+  align-self: flex-start;
+}
+
+.att-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+}
+.att-peek {
+  position: fixed;
+  z-index: var(--z-pop);
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.att-peek img,
+.att-peek .pic-wait {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  background: var(--surface-1);
+}
+.att-peek .pic-wait {
+  height: 120px;
+}
+.att-peek .meta {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-2);
+  color: var(--fg-muted);
+}
+.att-peek pre {
+  margin: 0 var(--sp-2) var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  overflow: hidden;
+  background: var(--surface-1);
+  color: var(--fg-muted);
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
+  white-space: pre;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-lightbox);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  cursor: zoom-out;
+}
+.lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  object-fit: contain;
+}
+.chat-col > .older {
+  align-self: center;
+  margin-bottom: var(--sp-2);
+}
+/* Task routing (settings/tasks.tsx): a row a task, its editor under it */
+/* a task's accordion head (the kit's acc-head): its columns */
+.task-head {
+  grid-template-columns: 130px minmax(0, 1fr) auto auto;
+  width: 100%;
+  text-align: left;
+}

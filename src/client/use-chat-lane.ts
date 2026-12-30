@@ -1,25 +1,26 @@
-// The chat's ticket lane as the app and the TUI show it (ticket-lane.ts chatLane): its project's factory.list, read
+// The chat's ticket lane as the app and the TUI show it (tickets/lane.ts chatLane): its project's factory.list, read
 // while the chat shows a ticket or runs on the line, its run's review rounds once it has a PR, and the tracker's view.
 import { useEffect, useState } from 'react'
 
-import { ttlCache } from '../cache.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { Duration } from '../lib/time.ts'
 import { type Session } from '../protocol.ts'
-import { sessionTicket, sessionTracker } from '../tickets-shared.ts'
-import { type Tickets, type TicketView } from '../tickets.ts'
-import { useFactoryList, useReviews } from './factory-reads.ts'
+import { sessionTicket, sessionTracker } from '../trackers/shared.ts'
+import { type Tickets, type TicketView } from '../trackers/tickets.ts'
+import { useFactoryList, useReviews } from './factory/reads.ts'
 import { peekTickets } from './scope.ts'
 import { loadTickets } from './store.ts'
-import { chatLane, prRun } from './ticket-lane.ts'
+import { chatLane, prRun } from './tickets/lane.ts'
 import { type Client } from './types.ts'
 
-const LISTED_MS = 5 * 60_000
+const LISTED_MS = 5 * Duration.Minute
 const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
 
 // s: the chat, undefined for none. origin: its project's tracker scope. tracker false: the view is not asked (the
 // ticket page has its own). connected: its host is up (the list is read only then). A chat with neither item nor view
 // takes its linked ticket's title from the tracker listing. chat: the chat's key. list: set to read the origin's
 // ticket listing as a chat opens, again once older than LISTED_MS or gone from the store (a failure is asked again
-// next time): the keys in its text link by it (ticket-links.ts).
+// next time): the keys in its text link by it (tickets/links.ts).
 export function useChatLane(
   client: Pick<Client, 'call' | 'on'>,
   view: Tickets['view'],

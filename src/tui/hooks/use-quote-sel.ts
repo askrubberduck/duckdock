@@ -3,7 +3,7 @@ import { useRenderer } from '@opentui/react'
 import { type RefObject, useEffect, useState } from 'react'
 
 // The text last selected with the mouse in the open chat's transcript (main.tsx copies it as ever): ^l adds it to the
-// composer, ^r replies to it (client/quotes.ts); esc, either, or a selection elsewhere drops it.
+// composer, ^r replies to it (client/chat/quotes.ts); esc, either, or a selection elsewhere drops it.
 export function useQuoteSel(mainRef: RefObject<Renderable | null>) {
   const r = useRenderer()
   const [sel, setSel] = useState<string | null>(null)

@@ -1,8 +1,8 @@
 // The bounds of a chat's subchats (SpawnSettings) as the app's and the TUI's settings show them, layer over layer.
 import { t } from '../i18n/index.ts'
 import { MAX_STARTS } from '../protocol.ts'
-import type { SpawnSettings } from '../settings-schema.ts'
-import { configName } from './models.ts'
+import type { SpawnSettings } from '../schema/settings.ts'
+import { configName } from './agents/models.ts'
 
 export const SPAWN_MODES = ['off', 'ask', 'on'] as const
 export const SPAWN_NATIVE: readonly NonNullable<SpawnSettings['native']>[] = ['as-is', 'agent', 'duckdock']

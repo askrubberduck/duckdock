@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { claudeAgentMeta } from '../external-transcript-schema.ts'
+import { claudeAgentMeta } from '../schema/external/transcript.ts'
 
 export type TaskCalls = ReturnType<typeof taskCalls>
 // saved: the first call of an agent this process did not start (hostd restarted since).

@@ -1,6 +1,6 @@
 import { type RefObject, useEffect } from 'react'
 
-import type { Handoff } from '../../client/handoff.ts'
+import type { Handoff } from '../../client/chat/handoff.ts'
 import {
   isSending,
   putComposer,
@@ -12,10 +12,10 @@ import {
 } from '../../client/scope.ts'
 import { rows, type Slice } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
-import { useAttachments } from '../attach.tsx'
-import type { TextBox } from '../chip-text.tsx'
+import { useAttachments } from '../chat/attach.tsx'
+import type { TextBox } from '../chat/chip-text.tsx'
+import { useQuotes } from '../chat/quote.tsx'
 import { draftOf, setDraft, useDraftValue } from '../drafts.ts'
-import { useQuotes } from '../quote.tsx'
 import { isRemote } from '../tauri.ts'
 import { useSlice } from './use-slice.ts'
 
@@ -32,7 +32,7 @@ export function ComposerSweep() {
 }
 
 // One composer: the attachments and quotes of draftFor's draft, whether it runs as a shell command, and its in-flight
-// send state (client/composer-domain.ts: each composer of one draft sees the same). Its text is the field's to read
+// send state (client/domains/composer.ts: each composer of one draft sees the same). Its text is the field's to read
 // (drafts.ts). attachTo: where dropped and pasted files go (undefined: nowhere). Called once per composer on screen.
 export function useComposer({
   client,

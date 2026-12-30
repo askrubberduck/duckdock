@@ -1,10 +1,8 @@
-// Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
+// Kits as hostd's (hostd/kits/library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
-import * as rules from '../../hostd/library-marks.ts'
-import type { Marks } from '../../hostd/library-marks.ts'
-import { asGroupId, asMachineId } from '../../ids.ts'
-import { SECRET_NAME, folderPatch, vaultFile } from '../../kit-schema.ts'
+import * as rules from '../../hostd/kits/library-marks.ts'
+import type { Marks } from '../../hostd/kits/library-marks.ts'
 import {
   editKit,
   encodeKit,
@@ -18,8 +16,10 @@ import {
   scanKit,
   scriptSteps,
   showKit,
-} from '../../kit.ts'
-import { knownMarkets, marketAgent } from '../../marketplaces.ts'
+} from '../../kits/kit.ts'
+import { knownMarkets, marketAgent } from '../../kits/marketplaces.ts'
+import { kitPlugins, setupItem, setupPlan } from '../../kits/setup-kit.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   agentOn,
   AGENTS,
@@ -51,8 +51,9 @@ import {
   groupsNeed,
   withoutFolders,
 } from '../../protocol.ts'
-import { parse } from '../../settings-schema.ts'
-import { kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
+import { asGroupId, asMachineId } from '../../protocol/ids.ts'
+import { SECRET_NAME, folderPatch, vaultFile } from '../../schema/kit.ts'
+import { parse } from '../../schema/settings.ts'
 import { seedAutomations } from './automations.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
@@ -81,7 +82,7 @@ const seedKit = (
     ]),
   )
 
-// The marketplaces a host reads (hostd/marketplaces.ts): their plugins by source ([name, what, skills]), the ones each
+// The marketplaces a host reads (hostd/kits/marketplaces.ts): their plugins by source ([name, what, skills]), the ones each
 // host's agent has connected (null source: it comes with the agent), and the plugins installed there.
 const SUPER = [
   'brainstorming',
@@ -288,7 +289,7 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
           if (!live()) return
           if (!answered) {
             x.state = 'failed'
-            x.why = `no answer in ${ASK_MS / 60_000} min; killed`
+            x.why = `no answer in ${ASK_MS / Duration.Minute} min; killed`
             x.ms = Date.now() - x.at
             say(x.why)
             changed(host, false)
@@ -527,7 +528,7 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
       changed(host, true)
       return {}
     },
-    // As hostd's kit-library.ts groups.
+    // As hostd's kits/library.ts groups.
     'group.list': (host) => {
       rules.notWiped(libOf(host).marks)
       return groupsOf(libOf(host))
@@ -705,14 +706,14 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
       const group = mods().hostOf(host)?.group
       return { kits: [...placedOf(host).values()], ...(group && { group }) }
     },
-    // The vault as hostd's (vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
+    // The vault as hostd's (settings/vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
     'vault.list': (host) => {
       rules.notWiped(libOf(host).marks)
       return { entries: [...vaultOf(host).values()].map((x) => x.e) }
     },
     'vault.set': (host, p) => {
       notPending(host)
-      // hostd's checks, in its order (vault.ts set)
+      // hostd's checks, in its order (settings/vault.ts set)
       if (p.kind === 'secret') {
         if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
         if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)

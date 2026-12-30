@@ -1,20 +1,20 @@
-import type { CheckStep, SshKey } from '../client/deploy.ts'
-import type { StateMsg } from '../client/journal.ts'
-import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
+import type { CheckStep, SshKey } from '../client/hosts/deploy.ts'
+import type { StateMsg } from '../client/journal.ts'
 import type { ClientUpdate, HostState, Passthrough, RowChange } from '../client/types.ts'
+import type { Resolved } from '../lib/sshconfig.ts'
 import type { Method } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
-import type { ToServe } from '../serve-schema.ts'
+import type { ToServe } from '../schema/serve.ts'
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
 export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>
-// ssh.host.get: the alias's block (sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
+// ssh.host.get: the alias's block (lib/sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
 export type SshHost = { raw: string; own: boolean; bin?: string }
 export type { SshKey }
 
-// `serve --remote` (remote.ts): a paired device's socket refuses REMOTE_DENIED_OPS, and a call of REMOTE_DENIED
+// `serve --remote` (remote/remote.ts): a paired device's socket refuses REMOTE_DENIED_OPS, and a call of REMOTE_DENIED
 // (protocol.ts): answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
@@ -38,7 +38,7 @@ export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: num
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // A PTY's output or a screen's stream (protocol/screen.ts) is a binary frame: its id (u32, big-endian; one count for
 // both), then the raw bytes. No base64, no JSON.
-// LOSSY, in its id: a delta of a screen, whole, which may get lost on the way (rtc-wire.ts SCREEN_CHANNEL).
+// LOSSY, in its id: a delta of a screen, whole, which may get lost on the way (protocol/rtc-wire.ts SCREEN_CHANNEL).
 const LOSSY = 0x80000000
 export const isLossy = (f: Uint8Array) => f[0]! >= 0x80
 export function ptyFrame(pty: number, b: Uint8Array, lossy = false) {
@@ -51,13 +51,13 @@ export const readPtyFrame = (f: Uint8Array) => ({
   pty: new DataView(f.buffer, f.byteOffset).getUint32(0) % LOSSY,
   data: f.subarray(4),
 })
-// devices.pair's answer: the code (shown once), when it expires, its way's origin (front.ts address) and link, what
+// devices.pair's answer: the code (shown once), when it expires, its way's origin (remote/front.ts address) and link, what
 // the QR carries (absent: not known yet).
 export type Issued = { code: string; expires: number; origin?: string; link?: string }
 
-// serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
+// serve ops a paired device may not send (remote/remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
 // its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
-// the dock's hub; a workspace's screen (but REMOTE_SCREEN); a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
+// the dock's hub; a workspace's screen (but REMOTE_SCREEN); a terminal (but REMOTE_TERM). Opening one more means a case in remote/remote.ts too.
 export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
   'devices.pair',
   'devices.list',
@@ -107,7 +107,7 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'screen.close',
 ])
 
-// Of the denied ops and methods, those a device gets while its terminals are on (devices.ts term).
+// Of the denied ops and methods, those a device gets while its terminals are on (remote/devices.ts term).
 export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>([
   'pty.open',
   'pty.input',
@@ -116,7 +116,7 @@ export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>(
   'term.kill',
 ])
 
-// The same while its screens are on (devices.ts screen).
+// The same while its screens are on (remote/devices.ts screen).
 export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op'] | Method>([
   'screen.open',
   'screen.input',
@@ -124,7 +124,7 @@ export const REMOTE_SCREEN: ReadonlySet<string> = new Set<ToServe['op'] | Method
   'screen.devices',
 ])
 
-// A page's frames: toServe (serve-schema.ts), parsed once where serve reads them.
+// A page's frames: toServe (schema/serve.ts), parsed once where serve reads them.
 export type { ToServe }
 
 export type FromServe =
@@ -140,8 +140,8 @@ export type FromServe =
   | Extract<ClientUpdate, { type: Passthrough }>
   // loadout (client/types.ts): on connect and on every change of the file; absent: never set. browsers: those installed on
   // serve's machine. version: serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock
-  // (self-update.ts), null: none. dock: dock.get's answer, on connect and on every change of dock.json. archive: each
-  // host's archive (archive-run.ts), on connect and change; root: its dir on serve's disk.
+  // (client/installs/self-update.ts), null: none. dock: dock.get's answer, on connect and on every change of dock.json. archive: each
+  // host's archive (client/archive/run.ts), on connect and change; root: its dir on serve's disk.
   | Extract<ClientUpdate, { type: 'loadout' | 'openAsk' | 'dock' | 'archive' }>
   | StateMsg
   | { type: 'log'; text: string }

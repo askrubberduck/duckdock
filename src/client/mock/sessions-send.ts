@@ -1,10 +1,9 @@
-// A message to a chat: its checks and attachments, whether it queues or starts a turn (hostd's sessions-turns.ts send).
+// A message to a chat: its checks and attachments, whether it queues or starts a turn (hostd's sessions/turns.ts send).
 
 import { steersNow } from '../../agents.ts'
-import { checkFiles } from '../../hostd/files.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/handoff.ts'
-import { checkImages } from '../../hostd/images.ts'
-import { sha256 } from '../../kit.ts'
+import { checkFiles } from '../../hostd/sessions/attachments.ts'
+import { sha256 } from '../../kits/kit.ts'
+import { checkImages } from '../../node/images.ts'
 import {
   agentSwitch,
   CODEX_PLAN,
@@ -16,6 +15,7 @@ import {
   titleOf,
 } from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../protocol/handoff.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
 import { type Core, type Handed, type Later, liveChat, notReleased } from './sessions-core.ts'
@@ -103,7 +103,7 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
     const fresh = evs.findLast(
       (e) => (e.type === 'forked' || e.type === 'rewound' || e.type === 'moved' || agentSwitch(e)) && e.seq > lastTurn,
     )
-    // hostd's native fork (sessions-turns.ts send): decided once, at a turn's end the agent marked, its agent the source's
+    // hostd's native fork (hostd/sessions/turns.ts send): decided once, at a turn's end the agent marked, its agent the source's
     const prior = fresh?.type === 'forked' ? evs.findLast((e) => e.type === 'user' && e.seq > fresh.seq) : undefined
     const forkNow = fresh?.type === 'forked' && !prior && fresh.agent === s.agent && !!nativeCut(evs)
     const native = forkNow || (prior?.type === 'user' && !!prior.native) ? s.agent : undefined
@@ -129,7 +129,9 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
           history: () => `.duckdock/attachments/${s.id}/history.md`, // hostd writes it there
         })
     reviewAgain(host, s)
-    const steps = turn(host, p.session, p.text, true, refs, docs)
+    const steps = s.talk
+      ? mods().talkTurn(host, s, p.text, refs, docs)
+      : turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...handed, ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
       host,

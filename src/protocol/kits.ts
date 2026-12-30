@@ -1,6 +1,7 @@
 // Kits, the vault, marketplaces and host kits. Free of zod and node imports: the app bundles it.
-import type { KitManifest } from '../kit-schema.ts'
-import type { GroupId } from '../settings-schema.ts'
+import { Duration } from '../lib/time.ts'
+import type { KitManifest } from '../schema/kit.ts'
+import type { GroupId } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
 
 export const KIT_LOG = 256 << 10
@@ -64,7 +65,7 @@ export type KitShow = {
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
 // at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
-// An item's name is its id (client/setup-kit.ts): its install and its setup are one state. A plugin's name is
+// An item's name is its id (kits/setup-kit.ts): its install and its setup are one state. A plugin's name is
 // plugin@marketplace, agent the agent whose CLI installs it. why: a failed install's cause, one line.
 export type KitTool = {
   kind: 'pkg' | 'npm' | 'bin' | 'plugin' | 'item'
@@ -77,15 +78,17 @@ export type KitTool = {
   ask?: KitAsk
   why?: string
 }
-// A run that waits for an answer (hostd/kit-run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
+// A skill's, agent's or command's name in a kit.
+export const KIT_PART = /^[A-Za-z0-9][\w.-]{0,63}$/
+// A run that waits for an answer (hostd/kits/run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
 // and its last line not ended. text: its last lines, redacted; at: since when it waits. kit.answer sends the answer;
 // past ASK_MS it fails.
 export type KitAsk = { text: string; at: number }
 export const ASK_IDLE = 3000
-export const ASK_MS = 30 * 60_000
+export const ASK_MS = 30 * Duration.Minute
 // Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. at: its start while
 // it runs, else its end. step: the setup item it runs now (install.sh's `@@duckdock step <id>` lines); n of of: how many
-// of its text's items it has begun (kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a
+// of its text's items it has begun (kits/kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a
 // failed one's cause, one line; a run that an earlier build kept has neither.
 export type KitScript = {
   state: 'running' | 'asks' | 'ok' | 'failed' | 'unknown'
@@ -101,11 +104,10 @@ export type KitScript = {
 // A kit's tool or install.sh that waits its turn, runs or asks: its run has not ended.
 export const KIT_BUSY: ReadonlySet<KitTool['state'] | KitScript['state']> = new Set(['queued', 'running', 'asks'])
 // A kit's parts by count (instructions: lines).
-// bots: none, or a hub before 0.16.0.
 export type KitParts = { skills: number; agents: number; commands: number; bots?: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command; items: setup items' ids).
 export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; items?: string[]; plugin?: string[] }
-// A plugin marketplace as a host reads it for the kit editor (hostd/marketplaces.ts). connected: the agent's CLI has
+// A plugin marketplace as a host reads it for the kit editor (hostd/kits/marketplaces.ts). connected: the agent's CLI has
 // it here; source: where it comes from (null: it comes with the agent). plugins: null till read (a marketplace not
 // connected, kit.marketplace reads it); a plugin's skills: the skill dirs of a plugin in the marketplace's own repo
 // ([] when it lives elsewhere: it goes by reference only). error: why it could not be read.
@@ -118,8 +120,8 @@ export type Marketplace = {
   error?: string
 }
 // A library's kit. groups: those whose hosts get it (protocol/groups.ts onGroup; [] none). missing: in kits.json, its
-// file gone from the folder (hosts keep theirs, a new host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
-// hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
+// file gone from the folder (hosts keep theirs, a new host gets none). exec: what its version may run (src/kits/kit.ts execOf); '' none. tools: the [tools] names of the version
+// hosts get (ready) by kind, a kind only when it lists some (src/kits/kit.ts kitTools); none with no ready version.
 // install.sh's own installs are not in it. script: the ready version has an install.sh.
 export type LibraryKit = {
   name: string

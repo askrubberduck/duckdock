@@ -1,12 +1,13 @@
-import { capDiff, content, unified } from '../diff.ts'
+// Codex's notifications as adapter events, its tokens and limits.
+import { capDiff, content, unified } from '../lib/diff.ts'
+import { type AdapterEvent, type AgentUsage, type FileDiff, type TokenCounts, type UsageWindow } from '../protocol.ts'
 import {
   type CodexItem,
   type CodexNotification,
   type CodexRateLimits,
   type CodexUsage,
   McpText,
-} from '../external-codex-schema.ts'
-import { type AdapterEvent, type AgentUsage, type FileDiff, type TokenCounts, type UsageWindow } from '../protocol.ts'
+} from '../schema/external/codex.ts'
 import { noteOf } from './codex-app-server.ts'
 import { todosOf } from './todos.ts'
 import { limitOrError } from './usage-limit.ts'
@@ -184,7 +185,7 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
     result: (it) => ({
       type: 'tool_result',
       id: it.id,
-      // The rows of duckdock's own tools read their text (client/steps.ts). A picture's bytes are the agent's alone: they
+      // The rows of duckdock's own tools read their text (client/chat/steps.ts). A picture's bytes are the agent's alone: they
       // do not go into the chat's history.
       output:
         (it.server === 'duckdock' && !it.error && McpText.safeParse(it.result).data)

@@ -3,16 +3,16 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { pagerCmd } from '../../client/steps.ts'
+import { pagerCmd } from '../../client/chat/steps.ts'
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId } from '../../ids.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
+import { asProjectId } from '../../protocol/ids.ts'
 import type { WsClient } from '../app-types.ts'
-import type { TabFile } from '../file-view.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { LeaveScreen, SetScreen } from '../overlay.ts'
-import type { ScreenAsk } from '../screen.tsx'
+import type { ScreenAsk } from '../screen/screen.tsx'
 
 // What tabActs reads from App.
 type TabDeps = Pick<WorkspaceState, 'cur'> & {
@@ -38,7 +38,7 @@ export function tabActs(deps: TabDeps) {
   }
   // The tab that is already open, else a new one.
   const showTab = (had: TermTab | undefined, t: NewTab) => void (had ? deps.setView(`t${had.id}`) : openTab(t))
-  // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
+  // A workspace's file or artifact (files/file-view.tsx) in its workspace's row; opened again: its tab, with what the
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
   // keeps a tab: a double click on its row), else opens one.
   function openFile(host: string, ws: WorkspaceId, file: TabFile, pin = false) {
@@ -56,7 +56,7 @@ export function tabActs(deps: TabDeps) {
     deps.setView(`t${had.id}`)
   }
   const pinTab = (id: number) => patchTab(id, { preview: false })
-  // A PR of the workspace's project (pr-page.tsx) in its workspace's one PR tab: another PR takes that tab.
+  // A PR of the workspace's project (pr/page.tsx) in its workspace's one PR tab: another PR takes that tab.
   function openPr(host: string, ws: WorkspaceId, project: ProjectId, number: number) {
     const k = key(host, ws),
       title: Msg = ['tab.pr', { n: number }]
@@ -73,7 +73,7 @@ export function tabActs(deps: TabDeps) {
       { k: null, ws: k, host, title: ['diff.allChanges'], changes: true },
     )
   }
-  // A workspace's one screen (screen.tsx); url: the page it goes to, else it shows the one it has.
+  // A workspace's one screen (screen/screen.tsx); url: the page it goes to, else it shows the one it has.
   function openScreen(host: string, ws: WorkspaceId, url?: string) {
     const k = key(host, ws),
       had = deps.tabsRef.current.find((x) => x.ws === k && x.screen)

@@ -1,7 +1,7 @@
 // The matrix (TaskRow) as the app's and the TUI's settings show it, layer over layer.
 import { t, type MsgKey } from '../i18n/index.ts'
 import { configText, TASK_PRESETS, taskRows } from '../protocol.ts'
-import type { TaskRow } from '../settings-schema.ts'
+import type { TaskRow } from '../schema/settings.ts'
 
 export type Tasks = Record<string, TaskRow>
 // The rows of the layers, the lowest first, each key over the lower ones'.

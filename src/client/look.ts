@@ -3,6 +3,9 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { isAgent } from '../agents.ts'
 import { type Lang, locale, t, tn, type MsgKey } from '../i18n/index.ts'
+import type { PrefLang, OpenLinks, BrowserProfile, WayId } from '../lib/client-choices.ts'
+import { bareHost } from '../lib/https-origin.ts'
+import { Duration, daysBetween } from '../lib/time.ts'
 import type {
   AgentEvent,
   AgentAuth,
@@ -46,20 +49,19 @@ import {
   type Place,
   placeOf,
 } from '../protocol.ts'
-import type { RelayTrouble, RemoteStatus } from '../serve-schema.ts'
-import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../settings-schema.ts'
-import { acpName } from './acp.ts'
-import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
-import type { AutoState } from './automations.ts'
+import type { RelayTrouble, RemoteStatus } from '../schema/serve.ts'
+import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../schema/settings.ts'
+import { acpName } from './agents/acp.ts'
+import { archiveEvery, archivedHost, archiveStale } from './archive/rule.ts'
+import type { AutoState } from './automations/automations.ts'
 import type { ChangedFile } from './changes.ts'
-import type { ChildRow, ChildState } from './child-list.ts'
-import { checkTitle, subchatAsks } from './children.ts'
-import type { GitOp } from './git-ops-domain.ts'
-import { bareHost } from './https-origin.ts'
-import type { WayId } from './prefs.ts'
-import type { Step, StepKind } from './steps.ts'
-import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
-import { capped } from './tools.ts'
+import type { ChildRow, ChildState } from './chat/child-list.ts'
+import { checkTitle, subchatAsks } from './chat/children.ts'
+import type { Step, StepKind } from './chat/steps.ts'
+import type { GitOp } from './domains/git-ops.ts'
+import { capped, tokens } from './format.ts'
+import { type Ask, type Mark } from './store.ts'
+import { ago, clock, dayText, fmtTime, timer } from './time.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -93,7 +95,7 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
 // none: the tab's own (a waiting tab shows its mark only, so no title reads as focus).
 export const tabRole = (t: { away: boolean; released: boolean; error: boolean; unread: boolean }) =>
   t.away || t.released ? 'muted' : t.error ? 'err' : t.unread ? 'text' : undefined
-// A finished background task's step (steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
+// A finished background task's step (chat/steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
 export const BG_DONE_GLYPH = '◑'
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
 export const markGlyph = (m: Mark, ask: Ask = 'approval') => (m === 'input' ? ASK_GLYPH[ask] : MARK_LOOK[m].glyph)
@@ -112,7 +114,7 @@ export const stepLook = (
   ...(!failed && s.glyph && { glyph: s.glyph }),
 })
 
-// A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.
+// A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (settings/project.tsx TrustIcon) in the same role.
 export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Role }> = {
   green: { glyph: '⛊', role: 'ok' },
   yellow: { glyph: '⛉', role: 'warn' },
@@ -184,7 +186,7 @@ export const WAIT_GLYPH = '⏸'
 export const BLOCKED_GLYPH = '⛔'
 // A released chat (session.release, till it is reclaimed): its mark in the TUI's lists.
 export const RELEASED_GLYPH = '◌'
-// A received message's source (board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
+// A received message's source (chat/note.ts): its glyph and its colour, a tokens.css name (the app's var(--x), the
 // TUI's C[x]); a failure's report is err. Never --mode-plan's blue: it is a plan's.
 export const FROM_LOOK = {
   factory: { glyph: '⚡', tone: 'accent' },
@@ -214,7 +216,7 @@ export const workState = (
   now = Date.now(),
 ) =>
   s.status === 'working'
-    ? t('selfUpdate.chatTurn', { time: ago(Math.max(60_000, now - (s.activeAt ?? s.createdAt))) })
+    ? t('selfUpdate.chatTurn', { time: ago(Math.max(Duration.Minute, now - (s.activeAt ?? s.createdAt))) })
     : s.restartCuts
       ? t('selfUpdate.chatTool')
       : tn('selfUpdate.chatBg', s.bg ?? 0)
@@ -321,7 +323,7 @@ export const REVIEW_ROLE = {
   required: 'warn',
   comment: 'warn',
 } as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
-// A path's rework ↺ (lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
+// A path's rework ↺ (factory/lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
 export const REWORK_GLYPH = '↺'
 export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
 export const REWORK_ROLE = {
@@ -557,51 +559,15 @@ export const scriptState = (s: ScriptState) =>
         ? t('script.stopped')
         : t('script.exit', { code: s.code })
 
-const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts)
-const DAY = 86_400_000
-// A day and time, as "Dec 20, 05:24 PM"; none: empty.
-export const when = (ms?: number) =>
-  ms
-    ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : ''
-// A time of day and a date in the interface language (en 2:32 PM, ru 09:32): the app, the TUI and the factory's. A 24 h
-// clock keeps two hour digits. clockWidth: its widest, for a column (the TUI board's).
-export const clock = (ts: number) => {
-  const h12 = new Intl.DateTimeFormat(locale(), { hour: 'numeric' }).resolvedOptions().hour12
-  return fmt({ hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' }, ts)
-}
-export const clockWidth = () => Math.max(...[23, 12].map((h) => clock(new Date(2026, 0, 1, h, 59).getTime()).length))
 export const kilobytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(
     n && Math.max(0.1, n / 1024),
   )
 export const countText = (n: number) => new Intl.NumberFormat(locale()).format(n)
-export const dateText = (ts: number) => fmt({}, ts)
-// A day in words: December 21, and the year when it is far.
-export const dayText = (ts: number) =>
-  fmt(
-    {
-      day: 'numeric',
-      month: 'long',
-      ...(Math.abs(ts - Date.now()) > 300 * DAY && { year: 'numeric' }),
-    },
-    ts,
-  )
-// Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
-export function fmtTime(ts: number, now = Date.now()) {
-  const time = clock(ts)
-  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0)
-  const days = Math.round((day(now) - day(ts)) / DAY)
-  if (days === 0) return time
-  if (days > 0 && days < 7) return `${fmt({ weekday: 'short' }, ts)} ${time}`
-  const year = new Date(ts).getFullYear() !== new Date(now).getFullYear()
-  return `${fmt({ day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }, ts)}, ${time}`
-}
 export function usageLimitText(limit: UsageLimit) {
   if (limit.resuming) return t('usageLimit.resuming')
   if (limit.resetAt === null) return t('usageLimit.unknown')
-  const date = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
-  const days = Math.round((date(limit.resetAt) - date(Date.now())) / DAY)
+  const days = daysBetween(Date.now(), limit.resetAt)
   const time = fmtTime(limit.resetAt)
   const at =
     days === 0
@@ -615,25 +581,16 @@ export function usageLimitText(limit: UsageLimit) {
 export const providerOut = (p: ProviderOut) => ({
   text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
 })
-export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
-// Settings › General's choices in prefs.json (prefs.ts reads them), and their words in the app and the TUI.
-// lang auto: the system's (the browser's, the TUI's locale env). openLinks: asked each time, the system browser, or
-// through the link's host. A browser profile through the host: one-time, per host, or one shared by every host.
-export type PrefLang = 'auto' | 'en' | 'ru'
-export const PREF_LANGS: PrefLang[] = ['auto', 'en', 'ru']
+// The words of Settings › General's choices (lib/client-choices.ts) in the app and the TUI.
 export const langLabel = (l: PrefLang) =>
   l === 'auto' ? t('settings.app.langAuto') : l === 'en' ? 'English' : 'Русский' // each in its own language
-export type OpenLinks = 'ask' | 'system' | 'host'
-export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
 const LINKS_KEY: Record<OpenLinks, MsgKey> = {
   ask: 'settings.app.linksAsk',
   system: 'settings.app.linksSystem',
   host: 'settings.app.linksHost',
 }
 export const linksLabel = (v: OpenLinks) => t(LINKS_KEY[v])
-export type BrowserProfile = 'once' | 'host' | 'shared'
-export const BROWSER_PROFILES: BrowserProfile[] = ['once', 'host', 'shared']
 const PROFILE_KEY: Record<BrowserProfile, MsgKey> = {
   once: 'settings.app.profileOnce',
   host: 'settings.app.profileHost',
@@ -722,8 +679,12 @@ export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local
 export const moveNote = (st: RemoteStatus) =>
   [
     st.at && st.at !== 'local' ? t('devices.where.stopsAt', { host: st.at }) : t('devices.where.stops'),
-    t(st.own.proxy ? 'devices.where.noteProxy' : 'devices.where.note'),
+    anywhere(st)?.on // the relay leads a device to the certificate, which moves too
+      ? t(st.own.proxy ? 'devices.where.noteFarProxy' : 'devices.where.noteFar')
+      : t(st.own.proxy ? 'devices.where.noteProxy' : 'devices.where.note'),
   ].join(' ')
+// What another port means for the devices.
+export const portNote = (st: RemoteStatus) => t(anywhere(st)?.on ? 'devices.port.hintFar' : 'devices.port.hint')
 type Way = RemoteStatus['ways'][number]
 // A device whose way is off, in words: it stays paired and can't connect. None: it is on, or not known:
 // before the status is.
@@ -741,7 +702,7 @@ export const panelDown = (st: RemoteStatus): Down | undefined =>
 export const servingWays = (st: RemoteStatus): Way[] =>
   st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !w.cause && !w.why) : []
 // What is wrong with a way that is on while the panel runs, beside the setting it is about (at). warn: a device pairs all
-// the same, but the domain was not seen to lead here (front.ts doubt).
+// the same, but the domain was not seen to lead here (serve/remote/front.ts doubt).
 export type Trouble = Down & { at: 'port' | 'proxy' | 'direct' | 'anywhere'; tone: 'err' | 'warn' }
 function relayTrouble(r: RelayTrouble) {
   if (r.kind === 'udp') return t('devices.anywhere.udp')
@@ -857,7 +818,7 @@ export const subMarks = (s: Session) =>
   ]
     .filter(Boolean)
     .join(' · ')
-// A child's row (child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
+// A child's row (chat/child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
 // marked), a checker (its name less the chat's (of) and its round, its agent and checkWord), a subagent (its text, status and step).
 const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,

@@ -1,12 +1,12 @@
-// The client machine's clipboard text, links in its browser, and file paths a terminal pasted (client/clip-files.ts
+// The client machine's clipboard text, links in its browser, and file paths a terminal pasted (client/chat/clip-files.ts
 // reads the files).
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 
-import { runFile } from '../hostd/proc.ts'
+import { words } from '../lib/shell-words.ts'
+import { runFile } from '../node/proc.ts'
 import { urlArgv } from '../serve/main.ts'
-import { words } from '../shell-words.ts'
 
 // Linux: Wayland's wl-paste, else X11's xclip.
 const LINUX_TEXT = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --no-newline; else xclip -selection clipboard -o; fi`

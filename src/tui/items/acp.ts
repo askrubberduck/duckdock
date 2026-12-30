@@ -1,15 +1,15 @@
 // The host popup's agents over ACP: a row for each one there, with its acts, and the two ways to add one:
 // the catalog's menu and the human's own command.
-import { acpHere, acpName, acpSettings, addOwn, argvOf, ownId } from '../../client/acp.ts'
-import { versionLook } from '../../client/installs.ts'
-import { agentGap } from '../../client/models.ts'
+import { acpHere, acpName, acpSettings, addOwn, argvOf, ownId } from '../../client/agents/acp.ts'
+import { agentGap } from '../../client/agents/models.ts'
+import { versionLook } from '../../client/installs/installs.ts'
 import { loadModels, loadStatus, peekModels, readHost, readModels, readSettings, scope } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type AcpId, defaultPermissionOf, type HostStatus, PERMISSIONS, toolOn } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { C } from '../views.tsx'
-import { installRow } from './host.ts'
+import { installRow } from './install-row.ts'
 import { type Item, note, type Run, type SetPop, sure } from './pop.ts'
 
 type Acts = { call: Client['call']; run: Run; setPop: SetPop } & Pick<Away, 'login' | 'install'>
@@ -84,8 +84,6 @@ export function acpItems(
       },
     }
   })
-  // hostd before 0.15.0 knows no such agent
-  if (st && !st.acp) return [note(t('acp.oldHost'))]
   return [
     ...rows,
     {

@@ -14,9 +14,9 @@ import {
   moveBanner,
   reviewText,
   stopAsk,
-} from '../../client/kit-look.ts'
-import type { Seen } from '../../client/kit-reads.ts'
-import type { Moves, Stuck } from '../../client/kit-sync.ts'
+} from '../../client/kits/look.ts'
+import type { Seen } from '../../client/kits/reads.ts'
+import type { Moves, Stuck } from '../../client/kits/sync.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -32,7 +32,7 @@ type KitsModel = {
   have: Record<string, HostKit[]>
   hosts: HostState[]
   groups: HostGroups | null
-  group: Record<string, GroupId> // each host's (kit-reads.ts useHostGroups)
+  group: Record<string, GroupId> // each host's (client/kits/reads.ts useHostGroups)
 }
 type KitsActions = {
   assign: (name: string, groups: GroupId[]) => Promise<unknown>

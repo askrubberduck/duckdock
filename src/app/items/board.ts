@@ -2,7 +2,7 @@
 // its ticket's link. A click on the chip opens the ticket.
 import type { ReactNode } from 'react'
 
-import type { FeedScope } from '../../client/board.ts'
+import type { FeedScope } from '../../client/board/board.ts'
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 

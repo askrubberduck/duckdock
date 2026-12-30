@@ -3,14 +3,14 @@
 // sites that were shut to it.
 import { type ReactNode, useState } from 'react'
 
-import { boxNet, boxProjects, openSite } from '../client/box.ts'
+import { boxNet, boxProjects, openSite } from '../client/box/box.ts'
 import { state } from '../client/store.ts'
 import { msg } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { BOX_NET, BOX_NETS, type BoxNet, isSite, PACKAGES } from '../protocol.ts'
-import { Err, Row, useLoad } from './settings-kit.tsx'
+import type { FileAt } from './files/viewer.tsx'
+import { Err, Row, useLoad } from './settings/kit.tsx'
 import { Seg } from './ui/menu.tsx'
-import type { FileAt } from './viewer.tsx'
 
 export function BoxNetRows({
   net,

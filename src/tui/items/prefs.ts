@@ -1,18 +1,16 @@
-import { isBeta, SHARED_LABS, toggled, type Lab } from '../../client/labs.ts'
+import { langLabel, linksLabel, profileLabel } from '../../client/look.ts'
+import { notify } from '../../client/notices.ts'
+import type { Links } from '../../client/prefs.ts'
+import { langOf, t } from '../../i18n/index.ts'
 import {
   BROWSER_PROFILES,
   type BrowserProfile,
-  langLabel,
-  linksLabel,
   OPEN_LINKS,
   type OpenLinks,
   PREF_LANGS,
   type PrefLang,
-  profileLabel,
-} from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
-import type { Links } from '../../client/prefs.ts'
-import { langOf, t } from '../../i18n/index.ts'
+} from '../../lib/client-choices.ts'
+import { isBeta, SHARED_LABS, toggled, type Lab } from '../../lib/labs.ts'
 import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, STYLE_DEFAULT, STYLES, steersOn } from '../../protocol.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'

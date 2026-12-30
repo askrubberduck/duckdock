@@ -185,7 +185,7 @@ The code is the source of truth. This file describes what the code does today.
   `tokens.css`.
 - `src/app/ui/ui.css`, `ui-overlay.css`, `ui-tabs.css`, `ui-content.css` and `ui-components.css` hold the kit: the
   base components.
-- `src/app/style.css` imports the kit, then one `style-*.css` file for each app area.
+- `src/app/style.css` imports the kit, then one stylesheet for each app area, beside its components.
 - `src/app/ui/icons.tsx` holds the icons and the agent marks. `assets/logo.svg` is the logo.
 - `src/client/look.ts` holds the status glyphs, roles and words that the app and the TUI share.
 - `src/app/ui/tokens.test.ts` checks the contrast of each text token.
@@ -303,7 +303,7 @@ gets no ↗.
 | `--syntax-keyword` | keywords | #822379 | #edafff |
 | `--syntax-op` | operators | #095864 | #68dff4 |
 
-Chat code uses Shiki's `pierre-light` and `pierre-dark` themes. `markdown.tsx` maps their colours onto the tokens
+Chat code uses Shiki's `pierre-light` and `pierre-dark` themes. `app/chat/markdown.tsx` maps their colours onto the tokens
 above, `--ok`, `--err`, `--warn`, `--accent-text` and `--fg-muted`. So every code colour passes the contrast test.
 
 ### 2.4 GitHub states
@@ -631,6 +631,8 @@ menu row, 0.4 for a switch, checkbox and segment, and 0.5 for a pick-list row.
 - `.ghost`: no edge, no shadow, `--fg-muted`, padding 0 `--sp-2`.
 - `.plan`: `--mode-plan` fill, `--bg` text, 600; hover opacity 0.9.
 - `.sm`: `--h-sm`, `--t-xs`. `.sm.icon-only`: a `--h-sm` square.
+- `.wrap`: a label that can be longer than its place takes more lines. Each answer of a decision
+  (`.decision-actions`) wraps without the class.
 - `.on`, `aria-pressed="true"`, an open menu button: `--selected`, no edge.
 - `.split-btn`: one framed control of mono `--t-xs` parts, with a ↗ part on a `--border` divider.
 
@@ -773,7 +775,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   has `+` to add a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
 - Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
-  600. Factory, Automations and Feed show only when they are on.
+  600. Factory and Feed show only when they are on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
@@ -807,7 +809,10 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - One-line fold (`.fold-line`): the chat's source and context, its ticket, a run's brief. The name in `--fg` shrinks.
   The facts stay muted. The body opens in `.group-body`.
 - Prose (`.prose`): `--t-sm`, line 1.5 on desktop. Headings `--t-md` 600; from the fourth level `--t-sm` muted.
-  Links `--accent-text`. Inline code on `--surface-2`. Code blocks and tables sit in frames on `--surface-1`.
+  Links `--accent-text`. Inline code on `--surface-2`. Code blocks and tables sit in frames on `--surface-1`. A
+  table's text starts at the left, whatever the markup says. A column that the markup aligns right stays right.
+- Alignment: text starts at the left. Only a short label is centred: a button, an empty chat, a marker line. What does
+  not fit wraps or ends in "…".
 - Tool step (`.tool-line`): one `--t-xs` `--fg-muted` line with a 16px state slot, the verb, the target in `--fg`,
   and meta up to 35% wide. It opens to its input and output, indented by `--indent`. A log is up to 300px. A
   running step pulses in muted grey, not green. A failed step is `--err`.
@@ -879,8 +884,12 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
 - PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
-- PR stack (`.stack-block`): under the PR head, up to 40% of the height, one row a layer. The current
-  layer is 500. A layer behind its base is `--warn`. Its acts rebase, sync and retarget each layer.
+- PR stack (`.stack-block`): under the PR head, up to 40% of the height. The layers stand on one line down to the
+  trunk, top first, each in its true place. A mark has the PR status colour. What holds a layer, and the workspace that
+  has it, stand under its title. The current layer has the selected fill at 500. Merged neighbours fold into one row.
+- A folded stack is a strip: a segment a layer, the current one outlined. Under it: what holds the stack, only if something
+  does. A stack merged whole is its title alone.
+- A layer's row is 28px, 32px on touch, 16px more with its second line. It is the exception to the 44px target.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and
@@ -903,19 +912,15 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 
 ### 7.6 Factory
 
-The factory has five views: Foreman, Floor, Board, Causes and Line.
+The factory has four views: Floor, Board, Causes and Line. The foreman has its own page (7.16).
 
-- **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
-  option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`factory-views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
+- **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Opinions** (`app/factory/views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
   they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
   `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
   names the bot and the option that it would take. An opinion that did not come says so. If they pick the same option
   and its words matter (an answer, a new criterion), the card shows each opinion under a muted line and claims no
   agreement.
-- **Talk about the line** (`.fac-talk`): under the feed, the human's words and the foreman's answer behind a 2px
-  `--border-strong` rule. Its steps are `.btn.sm`. An order to remember is a card with two options. The field
-  (`.fac-say`) sticks to the foot of the feed. With several projects it starts with their `Chip`.
 - **Trail** (`.trail`): the last tasks that a review judged, a 9×20 mark each. The card's cause: an `--err` fill. Another
   cause: a `--border-strong` fill. Passed: a `--border-strong` edge. After a change landed, a second row starts.
 - **Causes** (`.fac-causes`): the causes that two tasks or more failed for, a row each, in a 760px column. A row has the
@@ -942,7 +947,7 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - **Foot** (`.ff-foot`): 28px, with the factory's last message.
 - **Pips** (`.pips`): one 8px circle a station. Done: an `--ok` fill. Current: a fill with a 25% halo. Waiting for you:
   an `--accent` fill with a `--fg` outline. Failed: an `--err` fill. Held: a ring. Ahead: a `--border-strong` ring.
-  The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`lane.ts`).
+  The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`src/client/factory/lane.ts`).
 
 ### 7.7 Ticket steps
 
@@ -950,7 +955,8 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 - Steps (`.lane`): a 12px node a station with a 2px connector. Done and current are `--ok`; current has a 4px halo at
   25%. Held is an `--ok` ring. Waiting is `--accent` with a `--fg` outline. Failed is `--err`. Ahead is a dashed ring
   with `--fg-muted` text. In the side column the nodes are 8px.
-- Event card (`.ecard`): a 16px round icon, a bold title and a body that opens.
+- Event card (`.ecard`): a `.list-row` head with a 16px round icon and a bold title, and a body that opens. A long
+  title or link wraps.
 
 ### 7.8 Feed
 
@@ -1006,9 +1012,12 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   cores, 5 free".
 - A feature in testing has a tag (`.lab-tag`): a dashed outline for an experiment, solid for a beta. Its switch is on its
   own page. Labs has the Factory and the Bots.
-- Trackers: a list of the trackers that are set. A closed row shows the name and the state. The form opens under the
-  row. Add opens a tracker that is not set. With none set, the page shows Add and one hint. Agents stay one row with a
-  `Seg`. Repositories are a second list. A repository may list several trackers.
+- Trackers: a list of the trackers that are set, several of one kind too. A closed row shows the name, the kind with its
+  site, and the state. The page checks each tracker as it opens and after a save. The form opens under the row, and its
+  first field is the name. Add is a menu of the kinds. With none set, the page shows Add and one hint.
+- Repositories are the second list. A row shows the repository's trackers, or "Not chosen": it then lists no tickets.
+  The open row has a `.bind` line for each tracker: its team or project, whose tickets, remove. A menu adds one of the
+  trackers that are set. A change saves at once. Agents come last: one `Seg`.
 
 ### 7.13 Usage report
 
@@ -1037,16 +1046,18 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
   instructions and the decisions show, the facts and the removed notes are folded. A note is its text, then one muted
   line with who left it, when, and until when it holds. That line's menu has Edit, Open chat and Remove, with no question:
   a toast restores the note. The form (`.mem-form`) opens in the note's place. A paired device only reads the notes.
-- The foreman's notes are the same panel, folded under the feed. If the feed has several projects, each with notes has a fold.
-- Just kept (`JustKept`), under the questions for a day, three at most: a card with the task and how it stands, the
+- The foreman's notes are the same panel, in a dialog from its About.
+- Just kept (`JustKept`), over the foreman's questions for a day, three at most: a card with the task and how it stands, the
   human's words, and Forget.
-- Done without you (`.fac-did`), under Just kept, folded: a row for each act of the foreman in 7 days. A row says what it
+- Done without you (`.fac-did`), a folded row in the foreman's conversation at its time: each act of 7 days. A row says what it
   did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
 - What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
   time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
-- The foreman's levels (`settings-foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
+- The foreman's levels (`app/settings/foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
-- The foreman's proposal is a card of the feed (`factory-offer.tsx`): the question, one line why, two options, own words,
+- The merge rule is a section of the same tab, Merge: a `Seg` with what merges without the human, the lines of a small and
+  of a usual change with how their merges went (`.went`), the big change without a control, and the protected paths.
+- The foreman's proposal is a question on its page (`app/factory/offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
@@ -1076,50 +1087,83 @@ The factory has five views: Foreman, Floor, Board, Causes and Line.
 
 ### 7.15 Bots
 
-- Bots are a lab: Labs has their switch. Off, there is no page, no rail row and no chip in a chat. An automation in a
-  bot's name has a `.au-notice` with Open Labs, and no Run now. In the code a bot is a `helper`.
-- The page (`helpers.tsx`) has the panes, the head and the form of Automations (§7.14). Rail: one row after
-  Automations.
-- List: a row has the name in 600 and the first line of what the bot does. Its end says how many chats it has, or
-  "limit spent" in `--warn`. A host that does not answer has one muted line. With no bots, the page is the choices
-  of New bot as buttons.
-- Card: the name, Start a chat, then a menu with Edit and Delete. Under it one muted line has the projects, the host,
-  the model, how it asks and what it cost today. Then what it does, what it remembers (`NotesPanel`) and where it
-  works.
-- A `.au-notice.warn` holds the act that ends it: the limit of the day is spent, or all its projects are gone.
-- A second group of the list, From kits, has the bots that a kit offers and that are off. Such a card has the
-  instruction and one act, Enable, which opens the form filled in. If a kit changed the instruction of a bot that is on,
-  a `.au-notice.warn` has Compare (a line diff) and Take the new one.
-- Delete asks, and names the automations that stop. The toast after it brings the bot back with its memory.
-- A bot that advises the foreman has its count of kinds in place of that line, and what it cost today at the row's
-  end. Its card lists the kinds. The words and the form's row show only while Factory is on.
-- Form: Name, What it does with the model and permission chips under it, Where, what it advises the foreman on
-  (`Toggles`, for a bot on Claude alone), and dollars a day. A name that is
-  taken says so under its field. A paired device has no form.
-- A new chat's composer has the bot's chip after the model. A pick brings the bot's model and permission, and
-  you can change both for this chat. The chip is not there while no bot works in the project. In an open chat the
-  chip is a label, and a fold over the chat (`.helper-mem`) has what the bot remembers.
-- An automation's What to do has the select "In the name of" while a bot exists. With one picked, the model, the
-  permission and the memory switch go, and the host is the bot's.
-- Messengers (`bots.tsx`) are the last part of a bot's card, and optional. One that is connected has a `.bot-line`: its
-  name, its `.dot` with the word of its health, the account and Disconnect. Under it are the switches "Approvals from the
-  messenger" and, with the factory on, "The foreman's questions": both on at first, the second disabled without the first.
-  What it lacks is a `.au-notice.warn` with Continue or New token. A messenger that another bot has is a muted line that
-  says how to write to this bot there. Each free one has a `.btn.ghost.sm` that connects it. A paired device has none of
-  these controls.
+- Bots are a lab: Labs has their switch. Off, there is no group in the sidebar, no page and no bot after `@`. In the
+  code a bot is a `helper`.
+- A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
+  `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
+  group's `+` makes a new one: a host's empty bot, or one of a kit. A kit's bot begins by itself.
+- The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
+  does now or when it looks around next, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
+  A pick of the model or the permission changes the bot, whose next tasks take it too. It has no plan mode, sandbox or fork,
+  and on a paired device the model is absent and the permission is a label. A turn has the day (`.day-line`), the time
+  and what started it, "looked by itself", "by schedule" or "by event". Its steps fold as a chat's, and its end has the turn's line. A saved
+  note is the row "remembered …". A turn that needed no words does not show.
+- A task is one row in the conversation (`.task-row`): a `.dot`, its title, its project with how it went, its time. A
+  click opens it beside the conversation (`BOT_SIDE`), over it on a phone, with Open as a chat, which goes to its
+  workspace. A click on a file or the changes of the task goes there too. There a line over the chat leads back to the bot.
+- What waits for the human stays under the transcript as an `AskCard`: a task's question or approval with the task's
+  name and Open the task, and the change that the bot asks for. The answer goes to the task. While a task is open
+  beside, its question is there alone. A task's plan is read and
+  answered in the task.
+- A new bot has no job. Its page says what the last week shows and offers three jobs (`.bot-idea`), More examples has the
+  rest. A click says the job for the human, and the composer takes other words. The answer is one card with the bot's
+  name: its job, what it will do by itself (`check`), what it asks about (`messageSquare`), and a muted line with the
+  projects, the rights and the dollars a day. Begin starts it, Change opens the form, and words in the composer correct the card.
+  The human never picks events, tools or rights there.
+- Later the card "Allow the changes?" comes only for what the human alone gives: more rights, dollars or projects,
+  another goal, or less that it asks about. It has the lines that differ, with Allow, Change the rights and Keep as it
+  is. The card "May I merge small changes myself?" comes after eight small changes in a row that the human merged as
+  they were. It has one sentence and two answers. The card "Needs …" names a service that the bot's tasks lack and why: Connect opens the host's MCP Relay and
+  leaves the card, It is connected and Do without it tell the bot so.
+- About (`app/bots/about.tsx`) is a panel at the right, over the page on a phone. In a window from 1200px it is open at
+  first once the bot has a job. It has what the bot does now, what it does by itself, what it asks about, what it
+  remembers (three notes, then All), today's count of things done and dollars with the Journal, and the switch "Works by
+  itself". The human changes the rest by words. Then come the messenger and, with the factory on, the switch "Advise the
+  foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
+  instruction, the model, the permission, the projects and the dollars a day. If a kit changed the instruction, the
+  panel has Compare (a line diff) and Take the new one. On a paired device you
+  can answer the tasks, Stop, and Start the talk anew. It changes nothing else.
+- The Journal is a dialog: each thing that the bot did by itself, its time, and Not like that, which says so in the
+  conversation. A chat's question that a bot answered says "answered by the bot …".
+- Remove asks. The toast after it brings the bot back with its memory.
+- `@` in a chat lists the bots and the foreman first, then the chats and the files. A message with a bot's name goes to that bot. Its
+  answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.
+- An automation in a bot's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
+- Messengers (`app/bots/bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
+  the switch "Write to me in …" of this bot, and a fold (`.bot-mail`) with the health, the account, the switches
+  "Approvals from the messenger", and Disconnect. What it lacks is a
+  `.au-notice.warn` with Continue or New token, and opens the fold.
 - Connect opens a dialog up to 600px with three steps (`.bot-step`): the app, its tokens, your account. A step that is
   done has a check, and a later one is muted. The code is in `--t-lg` mono. The dialog that takes new tokens has only
   that step.
-- The end of a bot's row in the list names its messengers in place of its count of chats. The TUI shows both.
-- In the messenger, the words of a bot's card begin with its name: "Editor works", "Editor: done in 2 min". The
+- In the messenger, each message of a bot begins with its name in bold, and a task's question names the task too. The
   foreman's messages end with "Foreman · project" as a note. One message is one question. Once it is answered, its
   buttons go and the note says "You: …" with the time.
 - The foreman's card in the messenger is one question, the advice, at most two answers and "Why?". An answer that only
   duckdock takes is a line of the note. "Why?" sends the quotes and the opinions as their own message. A newer advice is
   a new card in the thread of the first one. The old one loses its buttons.
-- TUI (`/bots`): the list, two lines a row. Enter opens one. `c` starts a chat, `n` makes a bot, `e` changes
-  one, `d` deletes it after a question. The projects, the model and the messengers change only in the app. The new-chat form has the
-  same field.
+- TUI (`/bots`): the list, two lines a row. Enter opens the conversation, `n` makes a bot, `o` is About. In the
+  conversation (`talk.tsx`) the head has the name and what the bot does. A task is a line with its glyph. A
+  click or `/subs` opens it. The question or approval of the first task that waits takes the composer's place, under the task's
+  name. `^o` is About, with the card of a change at its top. The projects, the model and the messengers change only in
+  the app.
+
+### 7.16 Foreman
+
+- One foreman leads all the projects of all the hosts. Its row is the first in the group Bots (`BotRows`), with the count
+  of what waits for the human on every host. The row shows with the factory on, the bots off too.
+- The page (`app/factory/foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
+  that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
+- With several projects, each row and card names its project. Two of one name get their host too (`projectName`).
+- What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
+  another. Open the task shows the whole ticket card.
+- An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
+  A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
+- About (`app/factory/foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
+  dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
+- `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a bot.
+- TUI: the first row of `/bots`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
+  talk. The levels, the notes and the messenger change only in the app.
 
 ## 8. Status language
 

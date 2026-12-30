@@ -1,24 +1,37 @@
+// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
+// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { homedir, hostname, tmpdir } from 'node:os'
 import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
 
-import { archiveRunner } from '../client/archive-run.ts'
-import { hostBrowse } from '../client/browse.ts'
-import { clipAtts } from '../client/clip-files.ts'
-import { terminalArgv } from '../client/conn.ts'
-import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
-import { hostForward, hostUnforward } from '../client/forward.ts'
-import { endLogins, loginLog } from '../client/held.ts'
+import { archiveRunner } from '../client/archive/run.ts'
+import { poolSyncClient } from '../client/box/pool-sync.ts'
+import { clipAtts } from '../client/chat/clip-files.ts'
 import { tellHere } from '../client/here.ts'
-import { hostLogin, type Relay } from '../client/hostlogin.ts'
-import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { hostBrowse } from '../client/hosts/browse.ts'
+import {
+  check,
+  deploy,
+  keyLogin,
+  newKey,
+  setSshHost,
+  sshHost,
+  sshHosts,
+  sshKeys,
+  trustKey,
+} from '../client/hosts/deploy.ts'
+import { hostForward, hostUnforward } from '../client/hosts/forward.ts'
+import { endLogins, loginLog } from '../client/hosts/held.ts'
+import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts/hosts.ts'
+import { hostLogin, type Relay } from '../client/hosts/login.ts'
+import { terminalArgv } from '../client/hosts/route.ts'
 import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
-import { upgradeCmd } from '../client/install.ts'
+import { upgradeCmd } from '../client/installs/install.ts'
+import { pollSelfUpdate } from '../client/installs/self-update.ts'
 import { delta } from '../client/journal.ts'
-import { kitSyncClient } from '../client/kit-sync.ts'
+import { kitSyncClient } from '../client/kits/sync.ts'
 import { mockSsh } from '../client/mock.ts'
-import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   dockRead,
@@ -35,16 +48,13 @@ import {
   writeLoadout,
 } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
-import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Screen, SelfUpdate, Terminal } from '../client/types.ts'
-import { exitOf, killGroup } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
-import { lifetime } from '../lifetime.ts'
+import { lifetime } from '../lib/lifetime.ts'
+import { tmuxVerb } from '../lib/tmux.ts'
+import { exitOf, killGroup } from '../node/proc.ts'
 import { ALIVE } from '../protocol.ts'
-import { tmuxVerb } from '../tmux.ts'
-// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
-// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
 import {
   BACKPRESSURE,
@@ -62,8 +72,8 @@ import {
   sharedOp,
 } from './handlers.ts'
 import { createHtmlPages } from './html-page.ts'
-import { panel } from './panel.ts'
 import { prepArgv, setupKitToml, tailnetName } from './prep.ts'
+import { panel } from './remote/panel.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -391,7 +401,7 @@ export async function main() {
       case 'pty.open': {
         if (m.host !== 'local') known(client, m.host) // local runs here: no hostd needed (the self-update with local off)
         const id = ++ptyId
-        // hidden (duckdock's own update, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
+        // hidden (duckdock's own update, client/installs/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
         // it would run. Its page gone, it runs to its end: a brew or apt cut midway is worse than a retry's lock.
         if (m.hidden) {
           const data = (s: string) => sendFrame(by, ptyFrame(id, Buffer.from(s)))

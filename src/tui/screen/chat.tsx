@@ -2,37 +2,12 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
 import { steersNow } from '../../agents.ts'
-import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
-import { useElapsed, useTick } from '../../client/clock.ts'
-import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
-import { kindLine } from '../../client/kind-line.ts'
-import { needText } from '../../client/lane.ts'
-import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
-import { type StatusField } from '../../client/prefs.ts'
-import { prOf } from '../../client/prs.ts'
-import { chipTag } from '../../client/quotes.ts'
-import { reviewText } from '../../client/rules-edit.ts'
-import { summary } from '../../client/running.ts'
-import { peekPrs, prefsRead } from '../../client/scope.ts'
-import { omittedOf, openTodos } from '../../client/steps.ts'
-import {
-  canResume,
-  state,
-  outputOf,
-  turnSince,
-  imgExt,
-  kb,
-  asksHuman,
-  key,
-  liveBlocks,
-  setInView,
-  taskRuns,
-  pendingApproval,
-} from '../../client/store.ts'
-import { tag } from '../../client/tags.ts'
-import { hasChanges } from '../../client/task-folder.ts'
-import { TicketsSeen } from '../../client/ticket-links.ts'
-import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
+import { askTitle, botStatus, talkPlaceholder } from '../../client/bots/helpers.ts'
+import { boxDown, boxPickName, pickOf } from '../../client/box/box.ts'
+import { chipTag } from '../../client/chat/quotes.ts'
+import { omittedOf, openTodos } from '../../client/chat/steps.ts'
+import { tag } from '../../client/chat/tags.ts'
+import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/chat/tools.ts'
 import {
   callsInView,
   cardAt,
@@ -45,11 +20,36 @@ import {
   pendingMatched,
   type OpenKey,
   turnLine,
-} from '../../client/transcript.ts'
+} from '../../client/chat/transcript.ts'
+import { spinFrame, useElapsed, useTick } from '../../client/clock.ts'
+import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
+import { kindLine } from '../../client/factory/kind-line.ts'
+import { needText } from '../../client/factory/lane.ts'
+import { imgExt, kb } from '../../client/format.ts'
+import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
+import { type StatusField } from '../../client/prefs.ts'
+import { prOf } from '../../client/prs/prs.ts'
+import { summary } from '../../client/running.ts'
+import { peekPrs, prefsRead } from '../../client/scope.ts'
+import { reviewText } from '../../client/settings/rules-edit.ts'
+import {
+  canResume,
+  state,
+  outputOf,
+  turnSince,
+  asksHuman,
+  key,
+  liveBlocks,
+  setInView,
+  taskRuns,
+  pendingApproval,
+} from '../../client/store.ts'
+import { hasChanges } from '../../client/task-folder.ts'
+import { TicketsSeen } from '../../client/tickets/links.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
-import { midTurn, queueHolds, ranModel, type UsageWindow } from '../../protocol.ts'
-import { type ChatActs } from '../acts-chat.ts'
+import { midTurn, queueHolds, ranModel, SILENT, type UsageWindow } from '../../protocol.ts'
+import { type ChatActs } from '../acts/chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
 import { type Composer } from '../hooks/use-composer.ts'
@@ -62,10 +62,11 @@ import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
 import { kidsOf, subsOn } from '../items/subs.ts'
-import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
+import { ASK_WORD, cut, type Seg, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
-import { chatNear, LiveBlocks } from '../transcript-parts.tsx'
+import { Greeting, TaskLine, TurnTime } from '../talk.tsx'
+import { chatNear, LiveBlocks, namedNear } from '../transcript/parts.tsx'
 import {
   ArtifactsLab,
   LineItem,
@@ -78,7 +79,7 @@ import {
   type StepLive,
   StepsLive,
   TurnFoot,
-} from '../transcript.tsx'
+} from '../transcript/transcript.tsx'
 import { C, Click, TextLine } from '../views.tsx'
 import { Working } from '../working.tsx'
 import { asideLines, asideRows } from './aside.tsx'
@@ -173,6 +174,9 @@ const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
     Chat,
+    | 'asker'
+    | 'bot'
+    | 'offers'
     | 'briefSeq'
     | 'cleared'
     | 'evs'
@@ -196,6 +200,9 @@ export function transcriptView(m: TranscriptViewModel) {
     tabTo,
     at,
     artsLab,
+    asker,
+    bot,
+    offers,
     briefSeq,
     cleared,
     cur,
@@ -228,7 +235,7 @@ export function transcriptView(m: TranscriptViewModel) {
     model = id && shortModel(id)
   const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (a fork, a plan's hand-off)
     from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it
-  const src = from ? chatNear(cur!.session.id, from) : undefined
+  const src = from ? namedNear(cur!.session.id, from) : undefined
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
@@ -237,7 +244,9 @@ export function transcriptView(m: TranscriptViewModel) {
     liveFrom = turnRuns && started ? started.seq : Infinity // the live turn's entries: past its turn_start
   const liveRows = cur && turnRuns && (
     <LiveBlocks
-      blocks={liveBlocks(cur.key)}
+      blocks={liveBlocks(cur.key).filter(
+        (x) => !bot || x.kind === 'thinking' || !SILENT.startsWith(x.text.trim()), // a bot's: as talkEvents
+      )}
       width={mainW - 4}
     />
   )
@@ -305,7 +314,8 @@ export function transcriptView(m: TranscriptViewModel) {
     })
   body =
     !cur
-    || (!turns.length
+    || (!bot
+      && !turns.length
       && !cleared.hidden
       && cur.session.status !== 'working'
       && !from
@@ -342,6 +352,12 @@ export function transcriptView(m: TranscriptViewModel) {
             </text>
           </Click>
         )}
+        {bot && !turns.length && !showPending && (
+          <Greeting
+            row={bot}
+            offers={offers}
+          />
+        )}
         {cleared.rewound > 0 && (
           <Click
             flexShrink={0}
@@ -368,81 +384,105 @@ export function transcriptView(m: TranscriptViewModel) {
           <LineItem.Provider value={lane?.item}>
             <ArtifactsLab.Provider value={artsLab}>
               <StepsLive.Provider value={stepsLive}>
-                {turns.map(({ turn, shown, prev }, n) => (
-                  <Fragment key={turn.seq}>
-                    {n === 0 && cards(-1, 0)}
-                    {shown.map((i, j) => {
-                      const ev = i.k === 'tool' ? i.ask : i.k === 'thread' || i.k === 'group' ? undefined : i.e, // what may wait for the human
-                        id = i.k === 'tool' ? i.id : i.k === 'shell' ? i.e.id : undefined
-                      return (
-                        <Fragment key={openKey(i)}>
-                          {cards(n, j)}
-                          <box
-                            id={`ev-${seqAt(i)}`}
-                            flexShrink={0}
-                          >
-                            {i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
-                              <Click click={() => toggleStep(openKey(i))}>
-                                <text
-                                  height={1}
-                                  wrapMode="none"
-                                  fg={C.dim}
-                                >
-                                  ▸ {t('lane.brief')}
-                                </text>
-                              </Click>
-                            ) : (
-                              <Entry
-                                lang={locale()}
-                                i={i}
-                                pending={
-                                  !!ev
-                                  && (ev.seq === pending?.seq || ev.seq === quest?.seq || unsent.some((m) => m === ev))
-                                } // by seq: the row's copy is not the event's
-                                open={open || mine(i)}
-                                opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
-                                ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
-                                planOpen={i.k === 'user' && !!i.e.planFrom && (open || !!seqs.get(planKey(i)))}
-                                syntax={syntax}
-                                width={mainW - 5}
-                                toggle={toggleStep}
-                                live={cur && id ? outputOf(cur.key, id) : undefined}
-                                turn={(i.k === 'group' ? i.items.at(-1)!.seq : i.seq) > liveFrom} // a background end before turn_start may open a group
-                                bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
-                                sub={subLive(i)}
-                                ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
-                                go={(id) => cur && chatNear(cur.session.id, id) && tabTo(key(cur.host.name, id))}
+                {turns.map(({ turn, shown, prev }, n) => {
+                  // a bot's: news that needed no words has no row
+                  const seen = bot ? shown.filter((i) => i.k !== 'user' || !i.e.automation) : shown,
+                    was = bot && turns.slice(0, n).findLast((x) => x.shown.length)
+                  if (bot && !seen.length && !(turnRuns && n === turns.length - 1)) return null
+                  return (
+                    <Fragment key={turn.seq}>
+                      {n === 0 && cards(-1, 0)}
+                      {bot && (
+                        <TurnTime
+                          ts={turn.start}
+                          was={was?.turn.start}
+                          items={shown}
+                          row={bot}
+                        />
+                      )}
+                      {seen.map((i, j) => {
+                        const ev = i.k === 'tool' ? i.ask : i.k === 'thread' || i.k === 'group' ? undefined : i.e, // what may wait for the human
+                          id = i.k === 'tool' ? i.id : i.k === 'shell' ? i.e.id : undefined
+                        return (
+                          <Fragment key={openKey(i)}>
+                            {cards(n, j)}
+                            <box
+                              id={`ev-${seqAt(i)}`}
+                              flexShrink={0}
+                            >
+                              {bot && i.k === 'msg' && i.e.type === 'message_sent' ? (
+                                <TaskLine
+                                  e={i.e}
+                                  host={bot.host}
+                                  width={mainW - 5}
+                                  go={(id) => tabTo(key(bot.host, id))}
+                                />
+                              ) : i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
+                                <Click click={() => toggleStep(openKey(i))}>
+                                  <text
+                                    height={1}
+                                    wrapMode="none"
+                                    fg={C.dim}
+                                  >
+                                    ▸ {t('lane.brief')}
+                                  </text>
+                                </Click>
+                              ) : (
+                                <Entry
+                                  lang={locale()}
+                                  i={i}
+                                  pending={
+                                    !!ev
+                                    && ((asker === cur && (ev.seq === pending?.seq || ev.seq === quest?.seq))
+                                      || unsent.some((m) => m === ev))
+                                  } // by seq: the row's copy is not the event's
+                                  open={open || mine(i)}
+                                  opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
+                                  ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
+                                  planOpen={i.k === 'user' && !!i.e.planFrom && (open || !!seqs.get(planKey(i)))}
+                                  syntax={syntax}
+                                  width={mainW - 5}
+                                  toggle={toggleStep}
+                                  live={cur && id ? outputOf(cur.key, id) : undefined}
+                                  turn={(i.k === 'group' ? i.items.at(-1)!.seq : i.seq) > liveFrom} // a background end before turn_start may open a group
+                                  bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
+                                  sub={subLive(i)}
+                                  ask={
+                                    i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined
+                                  }
+                                  go={(id) => cur && chatNear(cur.session.id, id) && tabTo(key(cur.host.name, id))}
+                                />
+                              )}
+                              <Omitted
+                                evs={i.k === 'thread' || i.k === 'group' ? [] : omittedIn(i)}
+                                dump={dump}
                               />
-                            )}
-                            <Omitted
-                              evs={i.k === 'thread' || i.k === 'group' ? [] : omittedIn(i)}
-                              dump={dump}
-                            />
-                          </box>
-                        </Fragment>
-                      )
-                    })}
-                    {cards(n, shown.length)}
-                    {n === turns.length - 1 && liveRows}
-                    {turn.end && (
-                      <box
-                        id={`ev-${turn.end.seq}`}
-                        flexShrink={0}
-                      >
-                        <TurnFoot
-                          e={turn.end}
-                          ms={duration(turn)}
-                          prev={prev}
-                        />
-                        <Omitted
-                          evs={omittedOf(turn.end)}
-                          dump={dump}
-                        />
-                      </box>
-                    )}
-                    {cards(n, Infinity)}
-                  </Fragment>
-                ))}
+                            </box>
+                          </Fragment>
+                        )
+                      })}
+                      {cards(n, shown.length)}
+                      {n === turns.length - 1 && liveRows}
+                      {turn.end && (
+                        <box
+                          id={`ev-${turn.end.seq}`}
+                          flexShrink={0}
+                        >
+                          <TurnFoot
+                            e={turn.end}
+                            ms={duration(turn)}
+                            prev={prev}
+                          />
+                          <Omitted
+                            evs={omittedOf(turn.end)}
+                            dump={dump}
+                          />
+                        </box>
+                      )}
+                      {cards(n, Infinity)}
+                    </Fragment>
+                  )
+                })}
               </StepsLive.Provider>
             </ArtifactsLab.Provider>
           </LineItem.Provider>
@@ -504,20 +544,24 @@ export function transcriptView(m: TranscriptViewModel) {
 
 // A subchat's line over its composer: its parent, whether it writes, its commands, and its marks last (a narrow
 // terminal cuts them first).
-const subLine = (cur: NonNullable<Nav['cur']>) =>
-  [
+// A bot's task has its own words.
+const subLine = (cur: NonNullable<Nav['cur']>) => {
+  const of = cur.host.sessions.find((s) => s.id === cur.session.parent)
+  if (of?.talk) return t('helper.taskOf', { name: of.title })
+  return [
     t('tui.subLine', {
-      title: cur.host.sessions.find((s) => s.id === cur.session.parent)?.title.trim() || cur.session.parent!,
+      title: of?.title.trim() || cur.session.parent!,
       mode: t(cur.session.readOnly ? 'sub.readOnly' : 'sub.write'),
     }),
     subMarks(cur.session),
   ]
     .filter(Boolean)
     .join(' · ')
+}
 
 type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'setQ'>
-  & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
+  & Pick<Chat, 'asker' | 'bot' | 'pending' | 'quest' | 'thePlan'>
   & Pick<Running, 'openRun' | 'runLines'>
   & Pick<
     Composer,
@@ -585,9 +629,11 @@ const chipRow = (xs: [tag: string, label: string][], drop: (tag: string) => void
 export function composerView(m: ComposerViewModel) {
   const {
     asideTo,
+    asker,
     asking,
     atts,
     bang,
+    bot,
     cur,
     drafts,
     dropTag,
@@ -679,6 +725,7 @@ export function composerView(m: ComposerViewModel) {
         + (atts.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
+        + (bot?.state?.ask && !(asking || questing) ? 1 : 0)
         + card.length
         + (todos ? 1 : 0)
         + qRows
@@ -693,22 +740,27 @@ export function composerView(m: ComposerViewModel) {
     // shell mode: its note in their place// `└─… ─┘`, right-aligned
     if (bang) segs = [{ text: cut(t('shell.mode'), mainW - 6), level: 'shell' }]
     typed = typing
+    // in a bot's conversation: the task that asks
+    const from = asker && asker !== cur && (
+      <TextLine fg={C.warn}>{cut(`! ${asker.session.title.trim() || asker.session.id}`, aw)}</TextLine>
+    )
     // The approval prompt in its place: the question, then the answers (the draft waits).
     composer =
       asking && pending ? (
         <>
+          {from}
           <TextLine fg={C.accentText}>
             {cut(
               thePlan === undefined
-                ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input })
+                ? asks({ agent: asker!.session.agent, tool: pending.tool, input: pending.input })
                 : t('ap.plan'),
               mainW - 4,
             )}
           </TextLine>
-          {(cur.session.autoStop || pending.review) && (
-            <TextLine fg={cur.session.autoStop ? C.warn : C.dim}>
+          {(asker!.session.autoStop || pending.review) && (
+            <TextLine fg={asker!.session.autoStop ? C.warn : C.dim}>
               {cut(
-                cur.session.autoStop ? t(`perm.stopped.${cur.session.autoStop}`) : reviewText(pending.review!),
+                asker!.session.autoStop ? t(`perm.stopped.${asker!.session.autoStop}`) : reviewText(pending.review!),
                 mainW - 4,
               )}
             </TextLine>
@@ -731,6 +783,7 @@ export function composerView(m: ComposerViewModel) {
         </>
       ) : qq && q.other ? (
         <>
+          {from}
           {qHead}
           <box
             flexDirection="row"
@@ -755,6 +808,7 @@ export function composerView(m: ComposerViewModel) {
         </>
       ) : qq ? (
         <>
+          {from}
           {qHead}
           {[...qq.options, ...(qq.custom ? [{ label: t('q.other'), description: t('q.otherHint') }] : [])].map(
             (o, j) => {
@@ -789,6 +843,12 @@ export function composerView(m: ComposerViewModel) {
             </Click>
           )}
           {asideRows(card)}
+          {bot?.state?.ask && (
+            <TextLine fg={C.accentText}>
+              {cut(`! ${askTitle(bot.state.ask)}`, aw - 12)}
+              <span fg={C.dim}>{'  ^o'}</span>
+            </TextLine>
+          )}
           {cur.session.parent && <TextLine fg={C.dim}>{cut(subLine(cur), aw)}</TextLine>}
           {lostHere.length > 0 && (
             <TextLine fg={C.warn}>
@@ -912,19 +972,21 @@ export function composerView(m: ComposerViewModel) {
                   ? t('tui.shellPlaceholder')
                   : asksHuman(cur.session)
                     ? t('factory.answerPrompt')
-                    : typing
-                      ? queueHolds({ status: cur.session.status, queued: queued.length })
-                        ? t(
-                            steersNow(prefsRead().steer, cur.session, queued.filter((x) => !x.sending).length)
-                              ? 'queue.placeholderNow'
-                              : 'queue.placeholder',
-                          )
-                        : cur.session.suggestion
-                          ? t('chat.suggestion', { text: cur.session.suggestion })
-                          : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
-                              agent: agentName(cur.session.agent),
-                            })
-                      : t('tui.composeHint')
+                    : bot
+                      ? talkPlaceholder(bot)
+                      : typing
+                        ? queueHolds({ status: cur.session.status, queued: queued.length })
+                          ? t(
+                              steersNow(prefsRead().steer, cur.session, queued.filter((x) => !x.sending).length)
+                                ? 'queue.placeholderNow'
+                                : 'queue.placeholder',
+                            )
+                          : cur.session.suggestion
+                            ? t('chat.suggestion', { text: cur.session.suggestion })
+                            : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
+                                agent: agentName(cur.session.agent),
+                              })
+                        : t('tui.composeHint')
               }
               placeholderColor={C.dim}
               textColor={C.text}
@@ -980,7 +1042,9 @@ export function composerView(m: ComposerViewModel) {
 
 // The main view's head in the chats layout (the app's bar): no chat tabs, on a chat's row "project › title" in their
 // place; for a git project the branch, PR and diff of the chat's workspace at the right.
-export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
+// A bot's conversation: its name and what it does now.
+export function chatsHead({ at, bot, cur }: Pick<Nav, 'at' | 'cur'> & Pick<Chat, 'bot'>) {
+  if (bot) return { head: [bot.x.name, botStatus(bot)].filter(Boolean).join('  ') + ' ', info: '' }
   if (at?.p.layout !== 'chats') return
   const title = cur && (cur.session.title.replace(/\s+/g, ' ').trim() || cur.session.id)
   return {

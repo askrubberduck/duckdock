@@ -1,6 +1,7 @@
 // `duckdock usage`: the report of every host as a table (or JSON). Apart from usage.ts, which the app bundles:
 // its host connections are no browser code.
 import { setLang, t } from '../i18n/index.ts'
+import { startOfDay } from '../lib/time.ts'
 import { tuiLang } from './prefs.ts'
 import { fetchReport, notes, table, type By } from './usage.ts'
 
@@ -22,13 +23,12 @@ export async function main(argv: string[]) {
     group = a.group ?? 'project'
   if ((by !== 'day' && by !== 'week') || !['project', 'account', 'model', 'provider'].includes(group))
     (console.error(t('report.cli.by')), process.exit(2))
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
+  const start = new Date(startOfDay(Date.now()))
   const from = a.from ? day(a.from, '--from') : new Date(start).setDate(start.getDate() - 30)
   const to = a.to ? day(a.to, '--to', 1) : new Date(start).setDate(start.getDate() + 1) // the last day included, as in the app
 
   const names = (await import('./prefs.ts')).hostNames().filter((h) => !a.host || h === a.host)
-  const c = (await import('./conn.ts')).createClient(names)
+  const c = (await import('./hosts/conn.ts')).createClient(names)
   const until = Date.now() + 15_000
   while (Date.now() < until && !c.hosts().every((h) => h.connected)) await Bun.sleep(100)
 

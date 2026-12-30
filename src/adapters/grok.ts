@@ -1,14 +1,8 @@
+// Grok over ACP (acp.ts): its models, usage and own notifications.
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import {
-  acpPeek,
-  grokResult,
-  type AcpPromptResult,
-  type GrokBilling,
-  type GrokInitialize,
-} from '../external-acp-schema.ts'
-import { agentHome } from '../hostd/proc.ts'
+import { agentHome } from '../node/proc.ts'
 import type {
   AdapterFactory,
   AdapterStart,
@@ -20,7 +14,14 @@ import type {
   UsageWindow,
   AgentImport,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import {
+  acpPeek,
+  grokResult,
+  type AcpPromptResult,
+  type GrokBilling,
+  type GrokInitialize,
+} from '../schema/external/acp.ts'
+import { parse } from '../schema/settings.ts'
 import {
   acpAdapter,
   acpPrompt,

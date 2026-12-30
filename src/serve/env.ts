@@ -3,7 +3,7 @@
 // take PATH from the user's login shell once. Imported first by serve/main.ts. Bun resolves executables against
 // the PATH it started with, so Bun.which and Bun.spawn here get process.env passed explicitly. A read that failed
 // (in time for the desktop's start) is tried again in the background, with longer to answer.
-import { loginPath } from '../hostd/proc.ts'
+import { loginPath } from '../node/proc.ts'
 import { ALIVE } from '../protocol.ts'
 
 // A test's ALIVE ("pingMs,deadMs"): serve runs in its own process.

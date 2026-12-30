@@ -53,7 +53,7 @@
   --tag-4: #a66f00;
   --tag-5: #c4417a;
   --tag-6: #7a4fd0; /* sidebar group tags */
-  /* warm terminal ANSI colors 0-7, then bright 8-15 (term.tsx) */
+  /* warm terminal ANSI colors 0-7, then bright 8-15 (term/term.tsx) */
   --ansi-0: #242220;
   --ansi-1: #b82e3c;
   --ansi-2: #1b7d46;
@@ -101,7 +101,7 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
   /* SF Pro and SF Mono: OS/2 typo ascender 1980, descender −432, unitsPerEm 2048. */
   --font-extent: calc(2412 / 2048);
-  /* the phone sets its own sizes and line heights (style-phone.css) */
+  /* the phone sets its own sizes and line heights (phone/phone.css) */
   --t-xs: 11px;
   --lh-xs: 16px;
   --t-code: 12px;

@@ -1,8 +1,8 @@
 import { expect, jest, test } from 'bun:test'
 
 import type { BgTask } from '../protocol.ts'
+import { deniedBy } from './chat/steps.ts'
 import { pollTask } from './running.ts'
-import { deniedBy } from './steps.ts'
 
 const task = (
   id: string,

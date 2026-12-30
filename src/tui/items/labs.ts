@@ -1,5 +1,5 @@
-import { LABS_LISTED, toggled, type Lab } from '../../client/labs.ts'
 import { t } from '../../i18n/index.ts'
+import { LABS_LISTED, toggled, type Lab } from '../../lib/labs.ts'
 import { saveLinks } from '../prefs-feed.ts'
 import { C } from '../views.tsx'
 import { type SetPop, type Item } from './pop.ts'

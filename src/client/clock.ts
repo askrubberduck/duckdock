@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 
-import { timer } from './store.ts'
+import { timer } from './time.ts'
 
 export const TICK_MS = 150
 
 // The turn line's spinner (app chat.tsx, TUI working.tsx): a frame a tick, a 1.5 s cycle; a frame a second with
 // reduced motion (useTick's wholeSeconds).
-const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-export const spinFrame = (now: number, wholeSeconds = false) =>
+export const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+export const spinFrame = (now = Date.now(), wholeSeconds = false) =>
   SPIN[Math.floor(now / (wholeSeconds ? 1000 : TICK_MS)) % SPIN.length]!
 
 const ticking = new Set<() => void>()

@@ -1,10 +1,10 @@
 // A viewer of a workspace's screen (Client.screen): a hostd connection of its own, screen.attach on it, then the stream's
 // raw bytes (protocol/screen.ts screenFrames reads them) and a line for each input.
-import { afterAnswer, rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lib/lines.ts'
 import { HostError } from '../protocol.ts'
-import { remoteBin } from './hosts.ts'
-import { connectLocal } from './local.ts'
-import { routeOf } from './route.ts'
+import { remoteBin } from './hosts/hosts.ts'
+import { connectLocal } from './hosts/local.ts'
+import { routeOf } from './hosts/route.ts'
 import { spawnWire } from './terms.ts'
 import type { Screen, ScreenOpts } from './types.ts'
 

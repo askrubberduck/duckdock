@@ -3,11 +3,12 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { traitsOf } from '../../agents.ts'
-import { wsFeedOff } from '../../client/board.ts'
-import { reviewedOf } from '../../client/children.ts'
-import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
+import { wsFeedOff } from '../../client/board/board.ts'
+import { reviewedOf } from '../../client/chat/children.ts'
+import { placeOf as forkPlace, type Handoff } from '../../client/chat/handoff.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
+import { type Feedback, FEEDBACK } from '../../client/feedback.ts'
 import { placeOf } from '../../client/sidebar.ts'
-import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type AgentId, type ScriptState, type Project } from '../../protocol.ts'
@@ -16,11 +17,12 @@ import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
-import { scriptTitle, type useDock } from '../dock.tsx'
+import type { PlanPick } from '../chat/perm-plan.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
-import { lab, terminals } from '../models.tsx'
+import { scriptTitle } from '../layout/dock-tabs.tsx'
+import { type useDock } from '../layout/dock.tsx'
 import {
   isPage,
   type AddProject,
@@ -31,8 +33,8 @@ import {
   type SetScreen,
   type ShowChanges,
 } from '../overlay.ts'
-import type { PlanPick } from '../perm-plan.tsx'
 import { prefs, setPrefs, stepZoom } from '../prefs.ts'
+import { lab, terminals } from '../shared-prefs.ts'
 import { shelf } from '../shared.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
@@ -58,9 +60,13 @@ type CommandItemsModel = {
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device
+  foreman: boolean // there is one to talk to
+  botHosts: string[] // where a bot can be made, the current host first; none on a paired device
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
+  newBot: (host: string) => void
+  openForeman: () => void
   setScreen: SetScreen
   leaveScreen: LeaveScreen
   setDialog: SetDialog
@@ -96,6 +102,7 @@ type CommandItemsActions = {
   addHost: () => void
   hostItems: () => MenuItems
   checkUpdate: ToolActs['checkUpdate']
+  feedback: (kind: Feedback) => void
   hostCard: () => void
   putWs: WorkspaceActs['putWs']
   setFeed: SidebarMenuDeps['setFeed']
@@ -123,8 +130,12 @@ export const commandItems = (
     hereChats,
     screens,
     canSplit,
+    foreman,
+    botHosts,
   }: CommandItemsModel,
   {
+    newBot,
+    openForeman,
     setScreen,
     leaveScreen,
     setDialog,
@@ -160,6 +171,7 @@ export const commandItems = (
     addHost,
     hostItems,
     checkUpdate,
+    feedback,
     hostCard,
     putWs,
     setFeed,
@@ -328,6 +340,12 @@ export const commandItems = (
     { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
     { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
     { id: 'checkUpdate', label: t('cmd.checkUpdate'), run: checkUpdate, keywords: 'update upgrade version brew' },
+    ...FEEDBACK.map((kind) => ({
+      id: `feedback.${kind}`,
+      label: t(`feedback.${kind}`),
+      run: () => feedback(kind),
+      keywords: 'feedback issue github help',
+    })),
     {
       id: 'notices',
       label: t('cmd.notices'),
@@ -385,15 +403,21 @@ export const commandItems = (
     {
       id: 'automations',
       label: t('auto.title'),
-      off: !lab('automations'),
       run: () => setScreen({ k: 'automations' }),
       keywords: 'automations schedule cron автоматизации расписание',
     },
     {
-      id: 'helpers',
-      label: t('helper.title'),
-      off: !lab('bots'),
-      run: () => setScreen({ k: 'helpers' }),
+      id: 'foreman',
+      label: t('foreman.name'),
+      off: !foreman,
+      run: () => openForeman(),
+      keywords: 'foreman factory questions мастер фабрика вопросы',
+    },
+    {
+      id: 'newBot',
+      label: t('helper.new'),
+      off: !botHosts.length,
+      run: () => newBot(botHosts[0]!),
       keywords: 'bots helpers roles memory боты помощники роли память',
     },
     {

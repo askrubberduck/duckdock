@@ -2,17 +2,18 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
-import { download } from '../../client/attach.ts'
-import type { PendingSend } from '../../client/composer-domain.ts'
-import { doAct } from '../../client/factory-act.ts'
-import { foremanOf } from '../../client/foreman.ts'
-import { kindLine, type KindLine } from '../../client/kind-line.ts'
+import { botRows, helperAt } from '../../client/bots/helpers.ts'
+import { download } from '../../client/chat/attach.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
+import { doAct } from '../../client/factory/act.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
+import { kindLine, type KindLine } from '../../client/factory/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
-import { addHostRule } from '../../client/rules-edit.ts'
+import { addHostRule } from '../../client/settings/rules-edit.ts'
 import { canResume, openApprovals, wsLabel, tilde } from '../../client/store.ts'
-import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -25,32 +26,32 @@ import {
   type HostStatus,
   needOf,
 } from '../../protocol.ts'
+import { sessionLink } from '../../trackers/shared.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import type { useChanges } from '../changes.tsx'
-import { HostDown, SaveRule } from '../chat-cards.tsx'
-import { ApprovalStrip, QuestionCard } from '../chat-composer.tsx'
-import { ReviewAct } from '../chat-rows-review.tsx'
-import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../chat-rows.tsx'
-import { Chat } from '../chat.tsx'
-import type { Focus } from '../diff.tsx'
-import type { FileView, TabFile } from '../file-view.tsx'
-import { HelperMemory } from '../helpers.tsx'
+import { HostDown, SaveRule } from '../chat/cards.tsx'
+import { ApprovalStrip, QuestionCard } from '../chat/chat-composer.tsx'
+import { Chat } from '../chat/chat.tsx'
+import { LineItem } from '../chat/item.tsx'
+import { LinkHost, OpenFile, TicketScope } from '../chat/markdown.tsx'
+import { ReviewAct } from '../chat/rows-review.tsx'
+import { ChatFiles, Deliver, OpenEvent, PendingBubble, QuestionShown } from '../chat/rows.tsx'
+import type { QuoteActs } from '../chat/sel-pop.tsx'
+import { KindPin, laneFeed, LanePin, type Lane } from '../factory/lane.tsx'
+import type { useChanges } from '../files/changes.tsx'
+import type { Focus } from '../files/diff.tsx'
+import type { FileView, TabFile } from '../files/file-view.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import { LineItem } from '../item-body.tsx'
 import type { FileMenus } from '../items/files.tsx'
 import { kbd } from '../keys.ts'
-import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
-import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
-import type { AddProject, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
-import { isPhone } from '../phone.tsx'
-import type { PrActs } from '../pr-parts.tsx'
-import type { QuoteActs } from '../sel-pop.tsx'
+import type { AddProject, OpenBot, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
+import { isPhone } from '../phone/phone.tsx'
+import type { PrActs } from '../pr/parts.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -129,6 +130,7 @@ type ChatBannersModel = {
   lane: Lane | null
 }
 export type ChatBannersActions = {
+  openBot: OpenBot
   restoreWs: WorkspaceActs['restoreWs']
   restoreChat: ChatActs['restoreChat']
   showPanel: (x: PanelTab) => void
@@ -152,7 +154,7 @@ export type ChatBodyModel = {
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
-  place?: ReactNode // the New workspace screen's place (new-place.tsx): a project without a workspace
+  place?: ReactNode // the New workspace screen's place (chat/new-place.tsx): a project without a workspace
   pendingSend?: PendingSend | null
   beside?: boolean // a child's (panes/sub.tsx): its chat is on screen beside the open one
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
@@ -249,7 +251,7 @@ export const windowBanners = (
 // A chat's own: archived, its lost draft, its kind line and pins. Over the chat in its pane.
 export const chatBanners = (
   { client, view, wsRow, cur, composing, draftFor, lane }: Omit<ChatBannersModel, 'hostDown'>,
-  { restoreChat, showPanel, chatLink }: Omit<ChatBannersActions, 'restoreWs'>,
+  { restoreChat, showPanel, chatLink, openBot }: Omit<ChatBannersActions, 'restoreWs'>,
 ) => (
   <>
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
@@ -293,13 +295,11 @@ export const chatBanners = (
             </button>
           </div>
         ))}
-    {view === 'chat' && !composing && cur?.session.helper && (
-      <HelperMemory
-        key={cur.key}
-        call={client.call}
-        host={cur.host.name}
+    {view === 'chat' && !composing && cur?.session.helper && !cur.session.talk && (
+      <BotTask
         s={cur.session}
-        openChat={(_, s) => chatLink(s.id).open?.()}
+        host={cur.host.name}
+        open={openBot}
       />
     )}
     {view === 'chat'
@@ -314,6 +314,22 @@ export const chatBanners = (
       )}
   </>
 )
+// A bot's task names its bot, and goes back to the conversation.
+function BotTask({ s, host, open }: { s: Session; host: string; open: OpenBot }) {
+  const bot = helperAt(botRows(), host, s.helper)
+  return (
+    bot && (
+      <button
+        type="button"
+        className="btn ghost sm bot-of"
+        onClick={() => open(host, bot.x.id)}
+      >
+        <Icon name="arrowLeft" />
+        {t('helper.taskOf', { name: bot.x.name })}
+      </button>
+    )
+  )
+}
 // A line chat's kind line in its pin's place; a human chat's checkers above its ticket's pin. ticket: the Ticket tab.
 function pins(
   line: KindLine | null,
@@ -411,8 +427,6 @@ export const chatBody = (
     setText,
   }: ChatBodyActions,
 ) => {
-  // an agent installed and signed in on this computer
-  const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
   // the item of its open question, as the lane draws it: the foreman's draft goes with the advice it is from
   const q = cur?.session?.asking,
     asked = q && lane?.item && needOf(lane.item)?.id === q.id ? lane.item : undefined
@@ -466,6 +480,7 @@ export const chatBody = (
                   <TicketScope
                     items={lane?.items}
                     origin={cur.host.projects.find((p) => p.id === cur.session.workspace.projectId)?.approvedOrigin}
+                    of={sessionLink(cur.session)}
                   >
                     <LineItem.Provider value={lane?.item}>
                       <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
@@ -523,13 +538,12 @@ export const chatBody = (
                                   changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
                                   link={chatLink}
                                   from={cur.session.handoffFrom}
-                                  turnStat={session.turnStat}
                                   host={cur.host.name}
                                   session={session}
                                   pendingSend={pendingSend}
                                   asides={asides}
-                                  fork={forkAt(cur)}
-                                  retry={retry || undefined}
+                                  fork={cur.session.talk ? undefined : forkAt(cur)} // a bot has one conversation
+                                  retry={retry}
                                   image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
                                   file={(id) =>
                                     call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
@@ -566,8 +580,8 @@ export const chatBody = (
                     latest={pending}
                     approve={approve}
                     plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
-                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                    stopped={cur?.session.autoStop}
+                    waiting={waiting.length ? { n: waiting.length, jump: () => nextWaiting() } : undefined}
+                    stopped={cur.session.autoStop}
                   />
                 )}
                 {quest && (
@@ -593,108 +607,126 @@ export const chatBody = (
           )}
           {composerEl}
         </Boundary>
-      ) : noProjects && !noHosts && !connecting ? (
-        // first run (onboarding.html): the host, an agent signed in, a project
-        <div className="empty">
-          <div className="card first-run">
-            <div className="first-run-head">
-              <span className="mono">duckdock</span>
-              <div>
-                <h2 className="title">{t('first.title')}</h2>
-                <span className="xs muted">{t('first.lead')}</span>
-              </div>
-            </div>
-            <div>
-              <div className="step-row">
-                <span>
-                  <span className="ok">✓</span> <b>{t('first.host', { host: curHost })}</b>
-                </span>
-              </div>
-              {signedIn ? (
-                <div className="step-row">
-                  <span>
-                    <span className="ok">✓</span> <b>{t('first.agentDone')}</b>
-                  </span>
-                </div>
-              ) : (
-                <div className="step-row">
-                  <span>
-                    <span className="dot accent" /> <b>{t('first.agent')}</b>
-                  </span>
-                  <button
-                    className="btn solid sm"
-                    onClick={() => settings('agents', { host: 'local' })}
-                  >
-                    {t('first.signIn')}
-                  </button>
-                </div>
-              )}
-              <div className="step-row">
-                <span className={signedIn ? undefined : 'muted'}>
-                  <span className="dot hollow" /> {signedIn ? <b>{t('first.project')}</b> : t('first.project')}
-                </span>
-                <button
-                  className={signedIn ? 'btn solid sm' : 'btn sm'}
-                  autoFocus={signedIn}
-                  title={kbd('O')}
-                  onClick={() => addProject(curHost)}
-                >
-                  {t('first.add')}
-                </button>
-              </div>
-            </div>
-            <div className="spread">
-              {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
-              {!isRemote && (
-                <button
-                  className="btn ghost sm"
-                  onClick={addHost}
-                >
-                  {t('cmd.addHost')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
       ) : (
-        <div className="empty">
-          {noHosts ? (
-            <p>{t('empty.noHosts')}</p>
-          ) : connecting ? (
-            <p className="muted">{t('side.connectingTo', { host: curHost })}</p>
-          ) : (
-            <p className="muted">{t('chat.pick')}</p>
-          )}
-          <div className="actions">
-            {noHosts ? (
-              <button
-                className="btn solid"
-                autoFocus
-                onClick={() => settings()}
-              >
-                {t('empty.openHosts')}
-              </button>
-            ) : (
-              <button
-                className="btn solid"
-                onClick={() => addProject(curHost)}
-              >
-                {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
-              </button>
-            )}
-            {!isRemote && (
-              <button
-                className="btn"
-                onClick={addHost}
-              >
-                {t('cmd.addHost')}
-              </button>
-            )}
-          </div>
-          {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
-        </div>
+        noChat({ curHost, noProjects, noHosts, connecting, localSt }, { settings, addProject, addHost })
       )}
     </>
+  )
+}
+
+// The main area with no chat and no workspace: the first run, else what to open.
+const noChat = (
+  {
+    curHost,
+    noProjects,
+    noHosts,
+    connecting,
+    localSt,
+  }: Pick<ChatBodyModel, 'curHost' | 'noProjects' | 'noHosts' | 'connecting' | 'localSt'>,
+  { settings, addProject, addHost }: Pick<ChatBodyActions, 'settings' | 'addProject' | 'addHost'>,
+) => {
+  // an agent installed and signed in on this computer
+  const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
+  return noProjects && !noHosts && !connecting ? (
+    // first run (onboarding.html): the host, an agent signed in, a project
+    <div className="empty">
+      <div className="card first-run">
+        <div className="first-run-head">
+          <span className="mono">duckdock</span>
+          <div>
+            <h2 className="title">{t('first.title')}</h2>
+            <span className="xs muted">{t('first.lead')}</span>
+          </div>
+        </div>
+        <div>
+          <div className="step-row">
+            <span>
+              <span className="ok">✓</span> <b>{t('first.host', { host: curHost })}</b>
+            </span>
+          </div>
+          {signedIn ? (
+            <div className="step-row">
+              <span>
+                <span className="ok">✓</span> <b>{t('first.agentDone')}</b>
+              </span>
+            </div>
+          ) : (
+            <div className="step-row">
+              <span>
+                <span className="dot accent" /> <b>{t('first.agent')}</b>
+              </span>
+              <button
+                className="btn solid sm"
+                onClick={() => settings('agents', { host: 'local' })}
+              >
+                {t('first.signIn')}
+              </button>
+            </div>
+          )}
+          <div className="step-row">
+            <span className={signedIn ? undefined : 'muted'}>
+              <span className="dot hollow" /> {signedIn ? <b>{t('first.project')}</b> : t('first.project')}
+            </span>
+            <button
+              className={signedIn ? 'btn solid sm' : 'btn sm'}
+              autoFocus={signedIn}
+              title={kbd('O')}
+              onClick={() => addProject(curHost)}
+            >
+              {t('first.add')}
+            </button>
+          </div>
+        </div>
+        <div className="spread">
+          {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
+          {!isRemote && (
+            <button
+              className="btn ghost sm"
+              onClick={addHost}
+            >
+              {t('cmd.addHost')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="empty">
+      {noHosts ? (
+        <p>{t('empty.noHosts')}</p>
+      ) : connecting ? (
+        <p className="muted">{t('side.connectingTo', { host: curHost })}</p>
+      ) : (
+        <p className="muted">{t('chat.pick')}</p>
+      )}
+      <div className="actions">
+        {noHosts ? (
+          <button
+            className="btn solid"
+            autoFocus
+            onClick={() => settings()}
+          >
+            {t('empty.openHosts')}
+          </button>
+        ) : (
+          <button
+            className="btn solid"
+            onClick={() => addProject(curHost)}
+          >
+            {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
+          </button>
+        )}
+        {!isRemote && (
+          <button
+            className="btn"
+            onClick={addHost}
+          >
+            {t('cmd.addHost')}
+          </button>
+        )}
+      </div>
+      {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
+    </div>
   )
 }
 
@@ -746,8 +778,8 @@ function PendingApprovals({
   const { events } = useTranscript(chatKey)
   const list = openApprovals(events, latest)
   const [pick, setPick] = useState<string | null>(null)
-  const i = pick ? list.findIndex((a) => a.id === pick) : list.length - 1
-  const at = i >= 0 ? i : list.length - 1
+  const i = list.findIndex((a) => a.id === pick)
+  const at = i < 0 ? list.length - 1 : i
   const ask = list[at] ?? latest
   return (
     <ApprovalStrip

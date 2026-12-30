@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type CSSProperties } from 'react'
 
-import { byteParts } from '../client/archive-rule.ts'
-import { boxCount, boxKey, boxLook, boxName, endBox } from '../client/box.ts'
+import { boxCount, boxKey, boxLook, boxName, endBox } from '../client/box/box.ts'
+import { byteParts } from '../client/format.ts'
 import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
@@ -39,7 +39,7 @@ export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] })
   )
 }
 
-// host.procs every 2 s while on (client/host-domain.ts): its last answer, the last LOAD_HISTORY loads and the last error.
+// host.procs every 2 s while on (client/domains/host.ts): its last answer, the last LOAD_HISTORY loads and the last error.
 export function useHostProcs(host: string, on: boolean) {
   const e = useHostLoad(host, 'procs', on)
   return { p: e?.procs ?? null, hist: e?.load ?? [], err: e?.procsErr ?? '' }

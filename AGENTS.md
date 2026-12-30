@@ -16,7 +16,7 @@ Run the tests of the zone that you edited, not the full set:
 | `src/app/**`, `src/i18n/**` (design, styles, copy)                  | `bun run test:ui` and `bun run typecheck` |
 | `src/tui/**`                                                        | `bun run test:tui`                        |
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
-| `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
+| Any other file in `src/` (`client`, `serve`, `lib`, `node`…) | the test files that import a changed module: `bun test <files>`. CI runs all of `test:core` |
 | More than one zone                                                  | the run of each zone above, never `bun run test` |
 | `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness (`src/hostd/hostd-harness.ts` too), `package.json`   | `bun run test:all`                        |
 
@@ -54,6 +54,58 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   Draw only what changes rarely: no file names, limits, counts or full lists. `src/protocol/architecture.test.ts`
   compares the states, the line and the methods with the code. It cannot check the rest.
 
+## Find the code
+
+Open one level at a time, and stop when you have the answer:
+
+1. The map below names the zone and what to read first.
+2. A zone's folders are its domains. The file with the folder's name is the domain's main file. A comment at its top
+   says what the domain owns and where to go next. In a folder without such a file, start from the
+   file names: most files open with what they do.
+3. The rules of `.agents/rules` that match the path say what you must not break there.
+4. A folder inside a domain is its inside (`src/hostd/factory/{stage,store}`). Other domains do not import it, and the
+   linter refuses that.
+
+| Zone                | What it is                                                              | Read first |
+| ------------------- | ----------------------------------------------------------------------- | ---------- |
+| `src/protocol`      | the wire between hostd and its clients, and the rules both sides share  | `src/protocol.ts` |
+| `src/hostd`         | the daemon on each host: chats, workspaces, agents, the factory         | `server/server.ts`, then `sessions/sessions.ts` |
+| `src/hostd/factory` | the factory line                                                        | `factory.ts`, [docs/factory.md](docs/factory.md) |
+| `src/hostd/box`     | commands in a container and on another host                             | [docs/containers.md](docs/containers.md) |
+| `src/client`        | the client's state and what both frontends say, with no rendering       | `store.ts`, `scope.ts`, `look.ts` |
+| `src/client/hosts`  | the connections to the hosts                                            | `conn.ts`, [docs/hosts.md](docs/hosts.md) |
+| `src/client/mock`   | a hostd for tests and demos, by hostd's rules                           | `src/client/mock.ts` |
+| `src/app`           | the desktop app and the web UI                                          | `main.tsx`, [docs/DESIGN.md](docs/DESIGN.md) |
+| `src/tui`           | the terminal UI                                                         | `app.tsx`, `keys.ts` |
+| `src/serve`         | the app's local backend                                                 | `main.ts` |
+| `src/serve/remote`  | the panel for paired devices, and the ways to it                        | [docs/remote.md](docs/remote.md) |
+| `src/adapters`      | one module for each agent                                               | `index.ts`, `src/protocol/adapter.ts` |
+| `src/mcp`           | the tools that duckdock gives an agent                                  | `mcp.ts`, [docs/mcp.md](docs/mcp.md) |
+| `src/trackers`, `src/forges`, `src/messengers` | external systems, each behind its port       | `port.ts`; for forges `forges.ts` |
+| `src/kits`          | the kit format                                                          | `kit.ts` |
+| `src/schema`, `src/node`, `src/lib` | what the zones share                                    | "Folders" below |
+| `relay`             | the meeting service on Cloudflare, published by hand                    | `index.ts`, [docs/remote.md](docs/remote.md) |
+| `desktop`           | the app's native shell (Tauri) and its packages                         | [desktop/README.md](desktop/README.md) |
+
+Some names in the code differ from the screens. A bot is a `helper`. The project's feed is the `board`.
+
+To add a project setting, follow the list in `.agents/rules/settings.md`.
+
+## Folders
+
+- A file's place is its zone, its domain and its own name: `src/trackers/jira.ts`. A domain gets a folder from four
+  files on. With fewer, its files stay at the zone's root. Only `src/hostd/factory` has a third level.
+- The folder's name does not repeat in the file's name. The main file has the folder's name: `src/forges/forges.ts`.
+  Put a comment at its top, over the imports: what the domain owns, where to start, what lies in the other files.
+- A domain's tests, fixtures and styles lie beside its code.
+- Import the file itself by its relative path. Add no `index.ts` that re-exports and no path alias.
+- What two zones share lies outside both: `src/lib` (free of node and zod, the app bundles it), `src/node` (processes,
+  files, sockets), `src/schema` (zod), `src/protocol` (the wire).
+- A lower layer never imports a higher one. `no-restricted-imports` in `.oxlintrc.json` holds the rule and names each
+  exception. That list only shrinks. Move the shared code down instead of a new exception.
+- Two modules never import each other, directly or through others. `import/no-cycle` refuses it. Types and `import()`
+  are excepted. Move what both need to a module below them.
+
 ## Code rules
 
 - `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users.
@@ -69,9 +121,9 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - If data crosses a trust boundary, parse it one time, at that boundary, with one zod schema. This applies to
   settings, RPC params, MCP tool input, and tracker, gh and agent-adapter JSON. Its type is `z.infer` of the schema.
   Never write a type by hand beside it.
-- Schemas live in `src/*-schema.ts`. An MCP tool's own input lives in `src/mcp.ts`. `protocol.ts` re-exports the wire
+- Schemas live in `src/schema/`. An MCP tool's own input lives in `src/mcp/mcp.ts`. `protocol.ts` re-exports the wire
   types.
-- The app imports types only. zod must not go into `dist/app`. Parse with `parse` from `src/settings-schema.ts`. Its
+- The app imports types only. zod must not go into `dist/app`. Parse with `parse` from `src/schema/settings.ts`. Its
   errors read `<path> must be <what>`.
 - A module that the app bundles reads nothing untrusted itself. The read and its parse go to the side that does the
   I/O (serve, TUI, hostd). A value that only the app reads (its `localStorage`) keeps a zod-free guard.
@@ -80,11 +132,11 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   in handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
 - Brand ids (`SessionId`, `WorkspaceId`, `ProjectId`, `ChannelId`, `GroupId`, `MachineId`). The schemas brand them
-  where they parse them. A row type or a result type carries them. Only `src/ids.ts` applies a brand without a parse.
+  where they parse them. A row type or a result type carries them. Only `src/protocol/ids.ts` applies a brand without a parse.
   The cases are a fresh id (hostd's, the mock's), an id that this side stored or built itself, and a test's literal.
   Type an id field or parameter with its brand, never `string`. Never use `as` to put a brand in place.
 - Shared code branches on an error's `kind` (`isKind(e, 'busy')`), never on its text. A new branch needs a kind in
-  `ErrorKind` (`src/protocol/rpc.ts`). hostd throws a `HostError` with the kind. The wire and each transport
+  `ErrorKind` (`src/protocol/rpc/rpc.ts`). hostd throws a `HostError` with the kind. The wire and each transport
   carry it. The mock throws it too. Match only the text of an external tool (git, gh, ssh stderr).
 
 ## Documents about code
@@ -107,16 +159,26 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory line (`LINE`,
   `canMove`), what a place means (`hasPr`, `isOffLine`, `takesWip`…), `landed`, the session predicates `midTurn` and
   `settled`. Keep `src/protocol/**` free of zod and node imports, because the app bundles it.
-- The order of the factory steps and the goal of each outcome live in `LINE` (`src/protocol/factory-steps.ts`). `nextOf`
+- The order of the factory steps and the goal of each outcome live in `LINE` (`src/protocol/factory/steps.ts`). `nextOf`
   reads them. `canMove` holds only the fixed moves. hostd moves an item only through `advance` or `transition`, which
   checks `reaches`. The mock uses the same functions. Never write a list of places inline, in TypeScript or SQL. Use a
   predicate over the place (`inPlaces` builds the SQL `IN` from one).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`. Chat state
-  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `lane.ts`. What an item needs from the human
-  (`needOf`) is hostd's rule too, so it is in `src/protocol/factory-waits.ts`. The two frontends only render.
+  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `factory/lane.ts` there. What an item needs from the human
+  (`needOf`) is hostd's rule too, so it is in `src/protocol/factory/waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
-- If you keep a value for a time, use a `ttlCache` (`src/cache.ts`, zod- and node-free). Never use a `Map` of
+- Write minutes, hours and days with `Duration` (`src/lib/time.ts`): `5 * Duration.Minute`, `ms / Duration.Hour`, never
+  `300_000`. A wait of seconds stays a number (`15_000`). Work with calendar days through the functions there
+  (`startOfDay`, `daysBetween`, `isoDay`): a day is not always 24 hours.
+- A time that the app or the TUI shows comes from `src/client/time.ts` (`ago`, `span`, `clock`, `fmtTime`, `dayText`), never from
+  `toLocaleString` in a component. A new form goes there.
+- A constant's place follows from who reads it:
+  - One file: that file, beside its use. One domain: the module that owns the topic, below its readers.
+  - hostd and the clients: the topic's module in `src/protocol/`. The app and the TUI: `src/client`.
+  - Zones with no other shared topic: `src/lib`. A hostd interval that a test waits past: `src/node/limits.ts`.
+  - Add no common `constants.ts`. Two equal numbers with different reasons stay two constants.
+- If you keep a value for a time, use a `ttlCache` (`src/lib/cache.ts`, zod- and node-free). Never use a `Map` of
   `{ at, … }`. Use a finite `max` only when a cache miss reads the values again. A contract can count on a record (a
   dedupe, a limit's counter). Such a record sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by
   capacity.
@@ -133,7 +195,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - A module has one context. If it is above ~1.5k lines or has several unrelated state owners, split it by context. Do
   not make it larger. Put new code into the module that owns its context, not into the composition root.
 - An external system is behind a port: an interface with one implementation for each system.
-  - Trackers: `TrackerPort` in `src/tickets-port.ts`, implemented in `src/tickets-<tracker>.ts`.
+  - Trackers: `TrackerPort` in `src/trackers/port.ts`, implemented in `src/trackers/<tracker>.ts`.
   - Agents: `AdapterFactory` in `src/protocol/adapter.ts`, implemented in `src/adapters/`.
   - Shared code (requests, redaction, cache, errors) stays in the module that owns the port.
   - A new operation is a port method in each implementation, never a `tracker === '…'` or `agent === '…'` branch in
@@ -215,7 +277,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
     a branch. The details go to the row's hint. Check that the row has a hint.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
   - Never cut a warning about safety, data loss or a confirmation. Make it shorter, but keep its condition.
-- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings-layers.ts`).
+- Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/node/settings-layers.ts`).
 - Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24). They do not keep the
   20-word and one-idea limits.
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the

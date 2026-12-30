@@ -1,4 +1,4 @@
-import { configLabel } from '../../client/models.ts'
+import { configLabel } from '../../client/agents/models.ts'
 import {
   DECISIONS,
   draftOf,
@@ -12,13 +12,13 @@ import {
   newRuleKey,
   type HostRules,
   type RuleDraft,
-} from '../../client/rules-edit.ts'
+} from '../../client/settings/rules-edit.ts'
 import { spawnUnder } from '../../client/spawn.ts'
 import { tasksUnder } from '../../client/tasks.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { ruleText, type RuleDecision } from '../../lib/rules.ts'
 import type { GateConfig } from '../../protocol.ts'
-import { ruleText, type RuleDecision } from '../../rules.ts'
-import type { PermissionRule } from '../../settings-schema.ts'
+import type { PermissionRule } from '../../schema/settings.ts'
 import { C } from '../views.tsx'
 import { gatePick, type Cell, type Item, type Run, type SetPop } from './pop.ts'
 import { spawnItems } from './spawn.ts'

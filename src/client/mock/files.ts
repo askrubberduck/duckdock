@@ -1,4 +1,5 @@
 // A workspace's files: its diff, what it reads, and its documents with their threads.
+import { Duration } from '../../lib/time.ts'
 import {
   byteType,
   canThread,
@@ -45,8 +46,8 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
           ? PATCH_BRANCH
           : PATCH_TURN)
       const commits = [
-        { sha: 'c2'.padEnd(40, '0'), subject: 'wire the panel', at: Date.now() - 60_000 },
-        { sha: 'c1'.padEnd(40, '0'), subject: 'start', at: Date.now() - 3_600_000 },
+        { sha: 'c2'.padEnd(40, '0'), subject: 'wire the panel', at: Date.now() - Duration.Minute },
+        { sha: 'c1'.padEnd(40, '0'), subject: 'start', at: Date.now() - Duration.Hour },
       ]
       if (p.turn !== undefined || p.commit !== undefined || p.uncommitted || p.pr !== undefined)
         return { patch, stat: stat(patch), commits }
@@ -67,7 +68,7 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
       // The branch's changed documents, as hostd lists them; the mock's files have no mtime: its last commit's.
       const auto = api['workspace.diff'](host, { id: p.id })
         .stat.filter(({ path }) => isDoc(path))
-        .map(({ path }) => ({ path, kind: 'auto' as const, at: Date.now() - 60_000 }))
+        .map(({ path }) => ({ path, kind: 'auto' as const, at: Date.now() - Duration.Minute }))
       const published = chatsIn(host, p.id).flatMap((s) =>
         mods()
           .events(s.id)

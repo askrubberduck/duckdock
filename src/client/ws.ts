@@ -1,15 +1,17 @@
-import type { ClipboardFiles } from '../client-schema.ts'
-import { t } from '../i18n/index.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
-// Its socket is link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
+// Its socket is hosts/link.ts's: a dropped one rejects pending calls (never retried) and is opened again; what a chat missed
 // meanwhile its store reads again (store.ts).
+import { t } from '../i18n/index.ts'
+import type { SetupSelection } from '../kits/setup-kit.ts'
+import type { WayId } from '../lib/client-choices.ts'
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
-import type { PushKinds, RemoteAddr } from '../serve-schema.ts'
-import type { Device } from '../serve/devices.ts'
-import type { Moved } from '../serve/panel.ts'
+import type { ClipboardFiles } from '../schema/client.ts'
+import type { PushKinds, RemoteAddr } from '../schema/serve.ts'
 import type { Prep } from '../serve/prep.ts'
-import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { RemoteStatus } from '../serve/remote/cli.ts'
+import type { Device } from '../serve/remote/devices.ts'
+import type { Moved } from '../serve/remote/panel.ts'
 import {
   type FromServe,
   type Issued,
@@ -21,18 +23,26 @@ import {
   type SshKey,
   type ToServe,
 } from '../serve/wire.ts'
-import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
-import type { LocalAtt } from './clip-files.ts'
-import type { CheckStep } from './deploy.ts'
-import { applyRow } from './host-rows.ts'
+import type {
+  Created,
+  Status,
+  TicketList,
+  TicketParts,
+  TicketView,
+  Tracker,
+  TrackersPatch,
+  TrackersView,
+} from '../trackers/tickets.ts'
+import type { Slot } from './agents/models.ts'
+import type { LocalAtt } from './chat/clip-files.ts'
+import type { CheckStep } from './hosts/deploy.ts'
+import { createLink } from './hosts/link.ts'
+import { applyRow } from './hosts/rows.ts'
 import type { Batch } from './journal.ts'
-import { createLink } from './link.ts'
-import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
-import type { DockRead, Links, WayId } from './prefs.ts'
+import type { DockRead, Links } from './prefs.ts'
 import { RTC_OPEN_MS, type SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
-import type { SetupSelection } from './setup-kit.ts'
 import {
   type Client,
   type ClientUpdate,
@@ -45,12 +55,13 @@ import {
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
 export interface Pty {
+  id: number // serve's
   write(data: string): void
   resize(cols: number, rows: number): void
   close(): void
 }
 
-// serve is down (disconnected): changes.tsx skips these quietly; the store folds their notices into its standing one.
+// serve is down (disconnected): app/files/changes.tsx skips these quietly; the store folds their notices into its standing one.
 export const offline = () => new HostError('disconnected', t('bar.offline'))
 
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol, or socket: rtc-socket.ts's); revoked: its device was revoked,
@@ -274,6 +285,7 @@ export function createWsClient(
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })
       ptys.set(pty, { onData, onExit, onSize })
       return {
+        id: pty,
         write: (data) => send({ op: 'pty.input', pty, data }),
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),
         close: () => send({ op: 'pty.close', pty }),
@@ -343,11 +355,11 @@ export function createWsClient(
     stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> =>
       rpc({ op: 'state.apply', by: b.client, from: b.from, ops: b.ops }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: 'state.lost', lost }),
-    // serve's trackers.json and the tickets it reaches (tickets.ts).
+    // serve's trackers.json and the tickets it reaches (trackers/tickets.ts).
     tickets: {
       config: (): Promise<TrackersView> => rpc({ op: 'trackers.get' }),
       configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: 'trackers.set', patch }),
-      test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: 'trackers.test', tracker }),
+      test: (tracker: Tracker): Promise<{ user: string; parts?: TicketParts }> => rpc({ op: 'trackers.test', tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: 'tickets.list', origin, refresh }),
       view: (key: string, origin?: string, refresh?: boolean, tracker?: Tracker): Promise<TicketView> =>
         rpc({ op: 'ticket.view', key, origin, refresh, tracker }),
@@ -395,7 +407,7 @@ export function createWsClient(
         rpc({ op: 'remote.move', to })
       ),
     },
-    // serve --remote's Web Push for this device (push.ts).
+    // serve --remote's Web Push for this device (serve/remote/push.ts).
     push: {
       key: (): Promise<{ key: string }> => rpc({ op: 'push.key' }),
       subscribe: (s: {

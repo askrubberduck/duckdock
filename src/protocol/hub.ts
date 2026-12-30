@@ -1,5 +1,5 @@
 // Hubs and kit libraries: epochs, join and leave rules, library marks. Free of zod and node imports: the app bundles it.
-import type { MachineId } from '../settings-schema.ts'
+import type { MachineId } from '../schema/settings.ts'
 
 // A member's hub as it keeps it (HostSettings.hub): its name (none: no hub) and its epoch, the newest a join or a
 // leave brought. moveHub (client/hub.ts) gives each move the hosts' greatest epoch + 1.
@@ -24,7 +24,7 @@ export const AUTOMATIONS_FORMAT = 4
 export const FOLDERS_FORMAT = 2 // the one that group folders take: it stays as LIBRARY_FORMAT grows
 export const AUTO_UPDATE_FORMAT = 3 // the one that a group's update rule takes
 export const readsLibrary = (format: number, needs = 1) => needs <= format
-// A kit library's id and marks (hostd/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
+// A kit library's id and marks (hostd/kits/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
 // to; pendingId, that library's id (none: a source off line, or 'unknown'). move: the move's id; a library that waits
 // without one takes no copy. wiped: its vault is erased. wipe: the sources before it still to be erased, each with the
 // move it was frozen for. holds: kits, secrets, group folders or automations are kept here.

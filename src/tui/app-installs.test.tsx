@@ -6,7 +6,7 @@ import { appHarness } from './app-harness.tsx'
 const run0 = mockInstall.run
 afterEach(() => void (mockInstall.run = run0))
 
-// The host popup's install is an op of the host's queue (client/installs.ts), no suspend: its row spins; failed, ⏎ on its row opens the
+// The host popup's install is an op of the host's queue (client/installs/installs.ts), no suspend: its row spins; failed, ⏎ on its row opens the
 // log popup (no filter line), whose r runs it hidden again.
 test('host popup: install spins in its row; failed, its row opens the log, r retries', async () => {
   const runs: string[] = []

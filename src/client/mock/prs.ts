@@ -1,4 +1,5 @@
 // The demo project's pull requests, as GitHub keeps them, and the pr.* calls.
+import { Duration } from '../../lib/time.ts'
 import { checksSum, FORGES, forgeCan, HostError, isPrJob, NOT_PR_JOB, rerunPicks } from '../../protocol.ts'
 import type { Method, PrCheck, PrDetail, ProjectId } from '../../protocol.ts'
 import type { Deps, Handlers, Seed } from './index.ts'
@@ -8,7 +9,7 @@ type PrData = Pick<PrDetail, 'body' | 'notes' | 'threads'>
 const VIEWER = 'you'
 const demoPr = (n: number) => DEMO_PRS.find((x) => x.number === n)
 const noPr = (n: number) => `no pull requests found for ${n}`
-const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+const at = (min: number) => new Date(Date.now() - min * Duration.Minute).toISOString()
 
 export function createPrs(cx: Deps, { demo }: Seed) {
   const { proj } = cx

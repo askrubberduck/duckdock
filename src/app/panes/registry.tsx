@@ -1,32 +1,33 @@
 /** @jsxImportSource react */
 // What a pane shows, and for each kind its title, when it is there, and its body: the main area's tabs
-// (panes/chat.tsx), the right panel's (panel.tsx) and the dock's (dock.tsx).
+// (panes/chat.tsx), the right panel's (panel/panel.tsx) and the dock's (layout/dock-tabs.tsx).
 import { lazy, type ReactNode, Suspense } from 'react'
 
 import type { DockKind as DockTabKind } from '../../client/layout.ts'
 import { wsLabel } from '../../client/store.ts'
 import { type Client, split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { tmuxNew, termName } from '../../tmux.ts'
+import { tmuxNew, termName } from '../../lib/tmux.ts'
 import type { TermTab } from '../acts/tabs.ts'
 import type { WsClient } from '../app-types.ts'
-import { ChangesList, loadDiff } from '../changes.tsx'
-import { type Dock, type Docked, Ports, Scripts, TermState } from '../dock.tsx'
-import { FileView } from '../file-view.tsx'
+import { ChangesList, loadDiff } from '../files/changes.tsx'
+import { FileView } from '../files/file-view.tsx'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import { lab } from '../models.tsx'
-import { Artifacts, Files } from '../panel-files.tsx'
-import { Status } from '../panel-status.tsx'
-import { TaskRepos } from '../panel-task.tsx'
-import { TicketView } from '../panel-ticket.tsx'
-import type { PanelProps } from '../panel.tsx'
-import { Checks, ChecksMeta } from '../pr-checks.tsx'
-import { PrPage } from '../pr-page.tsx'
-import type { usePrView } from '../pr-parts.tsx'
-import { ScreenPane } from '../screen.tsx'
-import { Err } from '../settings-kit.tsx'
-import { Term } from '../term.tsx'
+import { Ports, Scripts, TermState } from '../layout/dock-tabs.tsx'
+import { type Dock, type Docked } from '../layout/dock.tsx'
+import { Artifacts, Files } from '../panel/files.tsx'
+import type { PanelProps } from '../panel/panel.tsx'
+import { Status } from '../panel/status.tsx'
+import { TaskRepos } from '../panel/task.tsx'
+import { TicketView } from '../panel/ticket.tsx'
+import { Checks, ChecksMeta } from '../pr/checks.tsx'
+import { PrPage } from '../pr/page.tsx'
+import type { usePrView } from '../pr/parts.tsx'
+import { ScreenPane } from '../screen/screen.tsx'
+import { Err } from '../settings/kit.tsx'
+import { lab } from '../shared-prefs.ts'
+import { Term } from '../term/term.tsx'
 import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
 import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
@@ -72,7 +73,7 @@ export function mainPane(
   const { comment, artComment, openEditor, patchTab, closeTab } = acts
   if (x.file) {
     const f = x.file
-    // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+    // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (files/file-view.tsx active);
     // another workspace's unmount
     return (
       here && (

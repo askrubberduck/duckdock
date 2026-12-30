@@ -1,8 +1,8 @@
-import { originKey, type PullRequest, type Result, type Session, type Workspace } from '../protocol.ts'
 // The Work board's model: one card per work item across every host and project, derived from what the client already
 // polls (workspaces and chats, pr.list per project, ticket listings per origin) plus usage.byBranch. A work item is a
 // ticket key: its ticket, the workspaces linked to it and their PRs. A workspace or PR naming no key is a card
 // of its own (unlinked). No manual status: the column follows the data.
+import { originKey, type PullRequest, type Result, type Session, type Workspace } from '../protocol.ts'
 import {
   keyOf,
   prefixOf,
@@ -10,12 +10,13 @@ import {
   ticketId,
   ticketIn,
   ticketPrefixes,
+  ticketsById,
   type RepoEntry,
   type Ticket,
   type TicketAt,
   type TicketList,
-} from '../tickets-shared.ts'
-import { prOf } from './prs.ts'
+} from '../trackers/shared.ts'
+import { prOf } from './prs/prs.ts'
 import { peekLists } from './scope.ts'
 import { groups, originOf, type Group } from './sidebar.ts'
 import { waits } from './store.ts'
@@ -35,7 +36,7 @@ export interface WorkWs {
   pr?: PullRequest
 }
 export interface Card extends TicketAt {
-  id: string // ticketId: two repos' GH-12 are two cards; unlinked: its key
+  id: string // ticketId: two repos' GH-12 are two cards, two trackers' ENG-1 too; unlinked: its key
   key: string // the ticket key; unlinked: "ws:host/id" or "pr:group#number"
   ticket?: Ticket
   rule: Rule
@@ -43,8 +44,8 @@ export interface Card extends TicketAt {
   workspaces: WorkWs[]
   prs: PullRequest[] // open first, then merged, newest first
   column: Column
-  // usage.byBranch over every branch naming the key, every host; undefined: none recorded, or an issue's (a row names
-  // no repo)
+  // usage.byBranch over every branch naming the key, every host; undefined: none recorded, or an issue's or a key of
+  // two cards (a row names neither repo nor tracker)
   costUsd?: number
   turns?: number
   estimated?: boolean // some turn priced from the table
@@ -65,7 +66,7 @@ function wsColumn(w: WorkWs): Column | undefined {
 }
 
 // prs: the lists domain's ("host/projectId"); tickets: its tickets (by origin); repos: Trackers.repos (by originKey, as
-// the lists domain's repos, as ticketOf and ticket-links.ts read it); usage:
+// the lists domain's repos, as ticketOf and tickets/links.ts read it); usage:
 // every host's usage.byBranch rows.
 export function workCards(
   hosts: HostState[],
@@ -92,15 +93,14 @@ export function workCards(
     )
   }
   const fix = (c: Card, g: Group) => ((c.rule = 'fixed'), c.projects.includes(g) || c.projects.push(g))
-  const all = new Map<string, Ticket>()
-  for (const l of Object.values(tickets)) for (const x of l.tickets) if (!all.has(ticketId(x))) all.set(ticketId(x), x)
+  const all = ticketsById(Object.values(tickets))
   // A key counts with a prefix the trackers use (ticketPrefixes), so a branch of a done ticket still links.
   const prefixes = ticketPrefixes(all.values(), repos)
   const listedIn = (g: Group) => g.on.flatMap(({ p }) => (p.approvedOrigin && tickets[p.approvedOrigin]?.tickets) || [])
   const keyIn = (branch: string | null, g: Group) => {
     const k = keyOf(branch),
       repo = originOf(g)
-    return k && prefixes.has(prefixOf(k)) ? ticketIn(k, repo, listedIn(g), repos[repo ?? '']) : undefined
+    return k && prefixes.has(prefixOf(k)) ? ticketIn(k, repo, repos, listedIn(g), all.values()) : undefined
   }
   const used = new Set<PullRequest>()
   for (const h of hosts)
@@ -131,7 +131,7 @@ export function workCards(
       fix(c, g)
       c.prs.push(pr)
     }
-  for (const x of all.values()) card({ key: x.key, ...(x.repo && { repo: x.repo }) }).ticket = x
+  for (const x of all.values()) card(ticketAt(x.key, x.tracker, x.repo)).ticket = x
   // The mapped projects listing each ticket.
   const listing = (g: Group) =>
     new Set(
@@ -152,6 +152,8 @@ export function workCards(
     x.estimated ||= r.estimated
     x.unpriced ||= r.unpriced
   }
+  const cardsOf = new Map<string, number>()
+  for (const c of cards.values()) cardsOf.set(c.key, (cardsOf.get(c.key) ?? 0) + 1)
   for (const c of cards.values()) {
     if (c.rule !== 'fixed' && c.repo) for (const g of gs) if (originOf(g) === c.repo) fix(c, g)
     if (c.rule !== 'fixed' && c.ticket) {
@@ -168,7 +170,7 @@ export function workCards(
       ...c.prs.map((p): Column => (p.state === 'merged' ? 'merged' : 'review')),
     ].filter((x) => x !== undefined)
     c.column = cols.reduce((a, b) => (rank(b) > rank(a) ? b : a), 'backlog')
-    if (!c.repo) Object.assign(c, cost.get(c.key))
+    if (!c.repo && cardsOf.get(c.key) === 1) Object.assign(c, cost.get(c.key))
   }
   // Only archived workspaces, no listed ticket, no PR: done, nothing to show.
   return [...cards.values()].filter((c) => c.ticket || c.prs.length || c.workspaces.some((w) => !w.ws.archivedAt))

@@ -2,8 +2,16 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { originKey } from '../../protocol.ts'
-import { ISSUE_PREFIX, ticketId, type Status, type Ticket, type TicketView } from '../../tickets-shared.ts'
-import type { Tickets } from '../../tickets.ts'
+import {
+  ISSUE_PREFIX,
+  kindOf,
+  ticketId,
+  TRACKER_SCOPE,
+  type Status,
+  type Ticket,
+  type TicketView,
+} from '../../trackers/shared.ts'
+import type { Tickets } from '../../trackers/tickets.ts'
 import { ago } from './seed.ts'
 
 // Tickets for the Ticket source, badge and tab, whatever trackers.json says.
@@ -163,7 +171,15 @@ export const mockTickets = (): Tickets => ({
     fetchedAt: Date.now(),
   }),
   view: async (key: string, origin?: string) => mockView(key, origin),
-  test: async () => ({ user: 'Me (mock)' }),
+  test: async (x) => ({
+    user: 'Me (mock)',
+    ...(TRACKER_SCOPE[kindOf(x)] && {
+      parts: [
+        { key: 'ENG', name: 'Engineering' },
+        { key: 'API', name: 'Public API' },
+      ],
+    }),
+  }),
   comment: async () => ({ id: 'mock' }),
   link: async (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string) => {
     const v = mockView(key, origin),

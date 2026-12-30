@@ -1,26 +1,20 @@
 ---
 paths:
   - 'src/protocol/screen.ts'
-  - 'src/protocol/rpc-screen.ts'
-  - 'src/params-screen-schema.ts'
-  - 'src/hostd/cdp.ts'
-  - 'src/hostd/screen*.ts'
-  - 'src/hostd/server-screen.ts'
-  - 'src/hostd/android-*.ts'
-  - 'src/hostd/device-*.ts'
-  - 'src/hostd/ios-tree.ts'
-  - 'src/hostd/sim-helper.ts'
-  - 'src/hostd/scrcpy.ts'
+  - 'src/protocol/rpc/screen.ts'
+  - 'src/schema/params/screen.ts'
+  - 'src/hostd/screens/**'
+  - 'src/hostd/server/screen.ts'
   - 'src/client/screens.ts'
-  - 'src/app/screen*'
+  - 'src/app/screen/**'
 ---
 
 # Screens
 
-- A workspace has a page, and a screen for each device that the human opens in it. `src/hostd/screens.ts` owns their
+- A workspace has a page, and a screen for each device that the human opens in it. `src/hostd/screens/screens.ts` owns their
   viewers, the frames on the way to each, and their end. What a screen is stays behind `ScreenPort`.
-  `src/hostd/screen-web.ts` is a page in Chrome, `src/hostd/screen-android.ts` a device that adb knows, `src/hostd/screen-ios.ts` an iOS simulator that runs on the Mac.
-- What is the same for each device is in `src/hostd/screen-device.ts`: viewers, frames, elements, pins, input. A kind of
+  `src/hostd/screens/web.ts` is a page in Chrome, `src/hostd/screens/android.ts` a device that adb knows, `src/hostd/screens/ios.ts` an iOS simulator that runs on the Mac.
+- What is the same for each device is in `src/hostd/screens/device.ts`: viewers, frames, elements, pins, input. A kind of
   device is a `DeviceDriver`.
 - An agent's call goes to the screen used last. An act fails with kind `stale` if that is not the one it looked at. It gets only the device that the human opened in this workspace, else
   kind `refused`. A paired device opens it with the same permission as a page.
@@ -31,12 +25,12 @@ paths:
   comments on a page.
 - `device_open` and `device_act` are `MCP_HOSTD_ASKS`: hostd asks the human before each, in every permission mode, and
   shows the element that the act would hit. After the answer that element must still be there, else kind `stale`. `screen_open` and `screen_act` never reach a device.
-- hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/scrcpy.ts`) and talks to it through a socket file, never
+- hostd downloads scrcpy's server by a pinned sha256 (`src/hostd/screens/scrcpy.ts`) and talks to it through a socket file, never
   a port. Take off each `adb forward`, `adb reverse` and file on the device at the end, but
   no `adb reverse` that was there before.
-- A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/device-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
+- A device's comment is on its app (`app://<package>`, `pageOf`). `src/hostd/screens/device-pins.ts` finds the element again by its words, else shows no pin: never on a doubt.
   A dump takes the device a second and one runs at a time: look only while a viewer follows pins or asks.
-- serve-sim's addon runs Apple's private code: only `duckdock hostd --sim` loads it (`src/hostd/sim-helper.ts`), never
+- serve-sim's addon runs Apple's private code: only `duckdock hostd --sim` loads it (`src/hostd/screens/sim-helper.ts`), never
   hostd. Never start serve-sim's own server: it opens a port and kills what holds it.
 - A simulator's picture stays upright when it is turned, and its elements' places do not. Read no elements then.
 - A finger that rests on a simulator must still move a hair, else iOS takes its last step for a flick.
@@ -48,8 +42,8 @@ paths:
   request. A host with no Chrome is kind `browser`. A host whose sandbox cannot start is kind `sandbox`.
 - There is one page, the host's. The human and the agent always see the same one. Never open a second browser for a
   viewer.
-- A viewer that says `dom` draws the page from its content: rrweb's events, not pictures. `src/hostd/screen-mirror-page.ts`
-  runs in the page, `src/hostd/screen-mirror.ts` has a queue for each viewer, `src/app/screen-dom.ts` draws. The protocol
+- A viewer that says `dom` draws the page from its content: rrweb's events, not pictures. `src/hostd/screens/mirror-page.ts`
+  runs in the page, `src/hostd/screens/mirror.ts` has a queue for each viewer, `src/app/screen/dom.ts` draws. The protocol
   of it names no CDP: another engine can speak it.
 - Never lose or reorder an event of the content. A queue that is too long is dropped whole, and a new snapshot follows.
 - Chrome draws pictures only while a viewer needs one (`pictures`): no content yet, islands, or a drawing that differs.
@@ -74,12 +68,12 @@ paths:
 - `Page.captureScreenshot` can fail or never answer while the page navigates. `Page.navigate` in a tab whose
   `about:blank` is not in place yet can crash it.
 - A paired device sees a screen only with its own permission (`devices.ts` `screen`, `REMOTE_SCREEN`).
-- Over WebRTC a page's delta frame goes on a channel that may lose it (`rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on
+- Over WebRTC a page's delta frame goes on a channel that may lose it (`protocol/rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on
   the first channel, a device's delta too: no still comes after its last one. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
 - A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
   scale, which is not 1 on a phone's page with no layout for it.
-- A phone scrolls the page by itself. `src/hostd/screen-ahead.ts` sends the content some screens around as tiles, and
-  `src/app/screen-scroll.ts` draws it. The host scrolls its page to the same place and answers `here`. Its pictures wait
+- A phone scrolls the page by itself. `src/hostd/screens/ahead.ts` sends the content some screens around as tiles, and
+  `src/app/screen/scroll.ts` draws it. The host scrolls its page to the same place and answers `here`. Its pictures wait
   for that word, else the page would jump back.
 - The page must not notice the content being read. Never take it with `captureBeyondViewport`: that resizes the page and
   scrolls it. A layer's snapshot (`LayerTree`) does neither, but it blocks the page's thread: keep it rare.
@@ -90,9 +84,9 @@ paths:
 - `Page.captureScreenshot` puts back the page's size from its start. Set a size that changed meanwhile again (`capture`).
 - Who has the screen is `screens.ts`'s rule, the same for each kind of screen. The human's input takes it, and an agent's
   act then fails with kind `busy`. An agent calls `go` right before each input: a human who came meanwhile wins.
-- An agent's element has a ref (`src/hostd/screen-agent.ts`). A ref is never another element's: one that went is kind
+- An agent's element has a ref (`src/hostd/screens/agent.ts`). A ref is never another element's: one that went is kind
   `stale`. A click that would hit something else is refused, not aimed anew.
-- A thread on the page (`src/hostd/screen-pins.ts`) keeps a `ScreenPin`, never a ref. A pin finds exactly one element or
+- A thread on the page (`src/hostd/screens/pins.ts`) keeps a `ScreenPin`, never a ref. A pin finds exactly one element or
   none: with two alike, or another test id in the place, it is gone. It never jumps to a neighbour.
 - Pins go over the viewer's own stream (`at`, `pins`). They are no control: they do not take the screen from the agent.
 - A thread's `path` is `pageOf(url)`: no query and no sign-in. Its quote names the page's data as untrusted.

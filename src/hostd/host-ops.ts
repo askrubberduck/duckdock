@@ -1,9 +1,13 @@
 // The host's one queue (protocol.ts tool.install): tool installs and updates, and the kits' applies, drops and runs
-// (hostd/kits.ts), one at a time in order, so two never fight over a package manager's lock. An op lives in memory with
+// (hostd/kits/kits.ts), one at a time in order, so two never fight over a package manager's lock. An op lives in memory with
 // its log (its last KIT_LOG bytes); each change goes to every client (hostOps). exec runs one command of an op.
 import { join } from 'node:path'
 
 import { installCmd, installResult, SUDO_EXIT, type Updatable, updateCmd } from '../install-cmd.ts'
+import { redactStream, secretLines } from '../lib/redact.ts'
+import { Duration } from '../lib/time.ts'
+import { limits } from '../node/limits.ts'
+import { killGroup, userHome } from '../node/proc.ts'
 import {
   type DistTag,
   type HostOp,
@@ -15,13 +19,10 @@ import {
   TERMINAL_MS,
   type ToolStatus,
 } from '../protocol.ts'
-import type { AcpInstall, createAcpRegistry } from './acp-registry.ts'
-import { limits } from './limits.ts'
-import { killGroup, userHome } from './proc.ts'
-import { redactStream, secretLines } from './redact.ts'
+import type { AcpInstall, createAcpRegistry } from './agents/acp-registry.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
-const INSTALL_MS = 30 * 60_000 // an install or update at most
+const INSTALL_MS = 30 * Duration.Minute // an install or update at most
 const KEPT = 50 // finished ops kept, the oldest dropped first
 
 export const binDir = () => join(userHome(), '.local', 'bin')
@@ -65,7 +66,7 @@ export async function exec(argv: string[], x: ExecOpts): Promise<number | null> 
     })
     x.group?.add(p.pid)
     timer = setTimeout(() => {
-      x.say(`killed after ${x.ms / 60_000} min\n`)
+      x.say(`killed after ${x.ms / Duration.Minute} min\n`)
       killGroup(p.pid, 'SIGKILL')
     }, x.ms)
     void p.exited.finally(() => x.group?.delete(p.pid))
@@ -115,7 +116,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
   const arm = () => {
     since = Date.now()
     timer = setTimeout(() => {
-      x.say(`killed after ${x.ms / 60_000} min\n`)
+      x.say(`killed after ${x.ms / Duration.Minute} min\n`)
       killGroup(pid, 'SIGKILL')
     }, left)
   }
@@ -182,7 +183,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
       })
       wait = setTimeout(() => {
         dead = true
-        x.say(`\nno answer in ${limits.askMs / 60_000} min; killed\n`)
+        x.say(`\nno answer in ${limits.askMs / Duration.Minute} min; killed\n`)
         killGroup(pid, 'SIGKILL')
       }, limits.askMs)
     }
@@ -210,7 +211,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
 type End = Pick<HostOp, 'state' | 'code'>
 // env: an install's env (floorplan's: the claude home its chats get); status: the tool as host.status finds it;
 // reload: hostd's login PATH read again; updated: the update check run again; tag: the npm dist-tag an npm update
-// installs (updates.ts readChannel); acp: the catalog's install or update of an agent over ACP. exec, termMs: tests' fake and bound.
+// installs (agents/updates.ts readChannel); acp: the catalog's install or update of an agent over ACP. exec, termMs: tests' fake and bound.
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]
@@ -241,7 +242,7 @@ export function createHostOps(o: {
       pending.splice(at < 0 ? pending.length : at, 0, x)
       void pump()
     })
-  // logOf: an op whose log another module keeps (a kit's, kit-run.ts).
+  // logOf: an op whose log another module keeps (a kit's, kits/run.ts).
   const ops = new Map<string, { op: HostOp; log: string; logOf?: () => string }>()
   const list = () => [...ops.values()].map((r) => ({ ...r.op }))
   const set = (op: HostOp, x: Partial<HostOp>) => (Object.assign(op, x, { at: Date.now() }), o.changed(list()))
@@ -331,7 +332,7 @@ export function createHostOps(o: {
           return new Promise<End>((end) => {
             const timer = setTimeout(() => {
               terms.delete(p.tool)
-              say(`no end of the terminal run in ${termMs / 60_000} min\n`)
+              say(`no end of the terminal run in ${termMs / Duration.Minute} min\n`)
               end({ state: 'failed', code: -1 })
               void settle?.(-1)
             }, termMs)

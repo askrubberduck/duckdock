@@ -2,7 +2,7 @@
 // terminal tab there (so sudo and installer prompts work). It finds the platform and package manager itself. Agents
 // and gh go into the user's home without sudo; git and tmux need the package manager, and without sudo the user is
 // told what to ask an admin for. Each script is one line with no "!": a csh login shell rejects newlines and expands
-// "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/install.ts). Zod- and
+// "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/installs/install.ts). Zod- and
 // node-free: the app bundles it.
 import { AGENT_TRAITS, isAgent } from './agents.ts'
 import type { Manager } from './install-argv.ts'
@@ -163,7 +163,7 @@ const GRAPHIFY = `${GRAPHIFY_PKG}; exec graphify install`
 const FLOORPLAN =
   'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
 
-// gVisor for the sandboxes (hostd/box-docker.ts): Google's release archive, checked against its sha512, into
+// gVisor for the sandboxes (hostd/box/docker.ts): Google's release archive, checked against its sha512, into
 // /usr/local/bin, and a Docker runtime of duckdock's own name. overlay2=none: with gVisor's default, what a sandbox
 // writes is lost at its stop and is not in `docker commit`. Docker reloads its settings: no container stops. A runsc
 // that is there already is used as it is. All of it but the download needs root.
@@ -182,7 +182,7 @@ const GVISOR = (hidden?: boolean) =>
     '"$r" --version',
   ].join('; ')
 
-// Apple's container (hostd/box-apple.ts): the program by Homebrew, then its service and the Linux kernel of its VMs. Its
+// Apple's container (hostd/box/apple.ts): the program by Homebrew, then its service and the Linux kernel of its VMs. Its
 // storage is in duckdock's folder, unless this Mac's human has one already.
 export const MIN_APPLE = '1.8.0' // an older one has no commit, or tells less
 const APPLE = [
@@ -204,10 +204,10 @@ const APPLE = [
 
 // Not a Tool: host.status does not look for them, their state is the containers' engine's (box.list).
 const ENGINES = ['gvisor', 'apple-container'] as const
-export type EngineTool = (typeof ENGINES)[number]
+type EngineTool = (typeof ENGINES)[number]
 export const isEngineTool = (t: string): t is EngineTool => (ENGINES as readonly string[]).includes(t)
 export type Installable = Tool | EngineTool
-// What the host's queue takes: an agent over ACP from the catalog too (hostd/acp-registry.ts).
+// What the host's queue takes: an agent over ACP from the catalog too (hostd/agents/acp-registry.ts).
 export type Updatable = Installable | AcpId
 // A program that only starts an agent (`npx pkg`, `docker run …`, a version manager's shim): its version and its package
 // are not the agent's.
@@ -332,7 +332,7 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays with
 // its installer (npm's goes to ~/.local where npm's own prefix is closed). tag: the npm dist-tag it follows
-// (hostd/updates.ts distTag).
+// (hostd/agents/updates.ts readChannel).
 export function updateCmd(
   t: Updatable,
   via?: ToolStatus['via'],
@@ -354,6 +354,6 @@ export function updateCmd(
 }
 
 // After an install or update and a fresh PATH: ok once the tool is there (an update needs exit 0 too), missing when it
-// exited 0 and still is not, else failed. hostd's op (hostd/host-ops.ts) and a terminal run's (client/install.ts).
+// exited 0 and still is not, else failed. hostd's op (hostd/host-ops.ts) and a terminal run's (client/installs/install.ts).
 export const installResult = (present: boolean, code: number, update: boolean): 'ok' | 'missing' | 'failed' =>
   present && (!update || code === 0) ? 'ok' : code === 0 ? 'missing' : 'failed'

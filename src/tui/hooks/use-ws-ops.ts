@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react'
 
-import { runningSubs } from '../../client/children.ts'
-import { type GitOp } from '../../client/git-ops-domain.ts'
+import { runningSubs } from '../../client/chat/children.ts'
+import { offLab } from '../../client/chat/slash.ts'
+import { type GitOp } from '../../client/domains/git-ops.ts'
+import { moveRow, movingName, movingOf } from '../../client/hosts/move-project.ts'
 import { gitRefusal, lacks, restartText } from '../../client/look.ts'
-import { moveRow, movingName, movingOf } from '../../client/move-project.ts'
 import { moveChat, moveWorkspace } from '../../client/move.ts'
 import { notify, run } from '../../client/notices.ts'
-import { layerRebase, switchPr } from '../../client/prs.ts'
+import { layerRebase, switchPr } from '../../client/prs/prs.ts'
+import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/prs/stack-sync.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
-import { offLab } from '../../client/slash.ts'
-import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { loadPrView, removeProjectText, removeWsText, msg, wsLabel, state, key, tilde } from '../../client/store.ts'
 import { moveTargets } from '../../client/task-folder.ts'
 import { type Client } from '../../client/types.ts'
@@ -18,7 +18,7 @@ import { isKind, type Result, type Session, type Workspace } from '../../protoco
 import { forced } from '../items/pop.ts'
 import { SLASH } from '../keys.ts'
 import { wsId } from '../nav.ts'
-import { wsStack } from '../panel-info.tsx'
+import { wsStack } from '../panel/info.tsx'
 import { type synced } from '../synced.ts'
 import { type Changes } from './use-changes.ts'
 import { type Nav } from './use-nav.ts'
@@ -232,7 +232,7 @@ export function useWsOps(m: WsOpsModel) {
       opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])),
     })
   }
-  // retarget: the PR (by number) that moves onto onto once a stack rebase ends clean (client/prs.ts layerRebase). Not
+  // retarget: the PR (by number) that moves onto onto once a stack rebase ends clean (client/prs/prs.ts layerRebase). Not
   // after Continue: it may end a rebase that duckdock did not start and so did not push; Rebase again retargets.
   function gitOp(op: GitOp, o: { onto?: string; from?: string; retarget?: number } = {}) {
     if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
@@ -263,7 +263,7 @@ export function useWsOps(m: WsOpsModel) {
       )
     void go(false)
   }
-  // S: this workspace's own stack layer onto the layer below (client/prs.ts layerRebase); during a rebase, continue it.
+  // S: this workspace's own stack layer onto the layer below (client/prs/prs.ts layerRebase); during a rebase, continue it.
   function stackRebase() {
     if (!at || !w || !onWs()) return false
     if (st?.op === 'rebase') return gitOp('stackContinue')
@@ -274,7 +274,7 @@ export function useWsOps(m: WsOpsModel) {
     if (!due) return void notify(t('pr.stackUpToDate'))
     return gitOp('stackRebase', { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
   }
-  // The palette's stack sync (client/stack-sync.ts): asked first, then the cascade; a toast tells how it ended.
+  // The palette's stack sync (client/prs/stack-sync.ts): asked first, then the cascade; a toast tells how it ended.
   function stackSync() {
     if (!at || !w || !onWs()) return false
     const { pr, stack } = wsStack(at.h, w, st)
@@ -300,7 +300,7 @@ export function useWsOps(m: WsOpsModel) {
       },
     })
   }
-  // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
+  // [ ]: the PR below or above in the stack, checked out here (client/prs/prs.ts switchPr).
   function stackStep(d: number) {
     if (!at || !w || !onWs()) return false
     const { pr, stack } = wsStack(at.h, w, st)

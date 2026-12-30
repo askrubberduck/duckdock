@@ -1,4 +1,5 @@
-// UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
+// What both frontends do with their state (ui-state.ts): connect a client to it, pick and see chats, find and start them,
+// and what a chat's row says.
 import { t, tn } from '../i18n/index.ts'
 import {
   isAcpId,
@@ -14,7 +15,6 @@ import {
   type Project,
   type Session,
   type AgentEvent,
-  type LiveKind,
   type SessionEvent,
   type SessionStatus,
   type SetupState,
@@ -27,148 +27,42 @@ import {
   liveEvents,
   type HelperId,
 } from '../protocol.ts'
-import { shownCommand } from '../shell-words.ts'
-import { type Ticket, type TicketList } from '../tickets-shared.ts'
+import type { Ticket, TicketList } from '../trackers/shared.ts'
+import { listedName } from './agents/models.ts'
 import { unread } from './attention.ts'
-import { tabbed, workProjects } from './children.ts'
-import {
-  append,
-  attachEvents,
-  current,
-  forget,
-  readEvents,
-  release,
-  resetEvents,
-  TAIL,
-  viewed,
-  type Target,
-} from './events.ts'
-import { bindHosts } from './host-domain.ts'
+import { tabbed, workProjects } from './chat/children.ts'
+import { bindHosts } from './domains/host.ts'
+import { append, attachEvents, current, forget, readEvents, release, resetEvents, TAIL, viewed } from './events.ts'
+import { ANSI } from './format.ts'
 import { shortModel, agentName } from './look.ts'
-import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { needSettings, peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
-import { ticketIdIn } from './ticket-links.ts'
+import { ticketIdIn } from './tickets/links.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
+import { dropFlush, state, bump, rows, selectedRow, sessionOf, taskRuns, beside } from './ui-state.ts'
 
 export { key, msg, wsLabel, type Key }
 export { allEvents, hasOlder, loadOlder, pinned, reach, release, turnSince } from './events.ts'
+export {
+  state,
+  outputOf,
+  liveBlocks,
+  type Slice,
+  subscribeTo,
+  versionOf,
+  bump,
+  changed,
+  rows,
+  selectedRow,
+  sessionOf,
+  taskRuns,
+  beside,
+} from './ui-state.ts'
 
-export const state = {
-  // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
-  // replaces, never changes. A test's assignment puts its hosts there as a client's update would.
-  get hosts(): HostState[] {
-    return shownHosts()
-  },
-  set hosts(hs: HostState[]) {
-    const at = Date.now()
-    scope.emit('hosts.order', { names: hs.map((h) => h.name), at }).catch(notify)
-    for (const host of hs)
-      scope.emit('hosts.snapshot', { host, at }).catch((e) => notify(e, 'error', { cause: `host:${host.name}` }))
-  },
-  events: new Map<Key, SessionEvent[]>(),
-  seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
-  selected: null as Key | null,
-  live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
-  outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
-  pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
-  target: null as Target | null, // a search hit being opened (reach)
-  inView: new Map<Key, ReadonlySet<string>>(), // the calls a chat's transcript shows in its running turn (callsInView)
-}
-// The projection: one array while the hosts' snapshots stay the same (a load tick moves the domain, not them), each with
-// its drop time (HostEntry.downSince) as one object for as long as both stay.
-let shownCut: { s: object | null; v: readonly HostState[] } = { s: null, v: [] }
-const withDown = new WeakMap<HostState, HostState>()
-function shownHosts(): HostState[] {
-  const s = scope.read('hosts')
-  if (shownCut.s === s) return shownCut.v as HostState[]
-  const v = s.order.flatMap((name) => {
-    const e = s.by[name],
-      h = e?.host
-    if (!h) return []
-    if (!e.downSince) return [h]
-    const x = withDown.get(h)
-    if (x?.downSince === e.downSince) return [x]
-    const y = Object.freeze({ ...h, downSince: e.downSince })
-    withDown.set(h, y)
-    return [y]
-  })
-  const same = v.length === shownCut.v.length && v.every((h, i) => h === shownCut.v[i])
-  shownCut = { s, v: same ? shownCut.v : Object.freeze(v) }
-  return shownCut.v as HostState[]
-}
-// A running ! shell's or tool call's output so far, until its end came.
-export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
-// The blocks a chat's agent is still writing (Notifications.live), oldest first: its text, and its thinking as its
-// latest line; the main thread's, or with parent a sub-agent's (its call's id). Callers show them while its turn runs
-// (midTurn). Their own slice (live:k): a tick redraws them alone.
-export const liveBlocks = (k: Key, parent?: string) =>
-  [...(state.live.get(k)?.values() ?? [])]
-    .filter((x) => x.parent === parent)
-    .map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
 const dropOutputs = (k: Key) => {
   state.live.delete(k)
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)
 }
-
-// What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen),
-// one chat's transcript (chat:k: events, pending, target), one session row's own fields (row:k), one chat's
-// streaming blocks and command tails (live:k), drafts (the app's composer drafts, app/shared.ts), app (anything
-// else: changed()).
-export type Slice = 'tree' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
-let version = 0
-// ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
-// would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
-const versions = new Map<Slice, number>(),
-  dirty = new Set<Slice>()
-const subs = new Set<{ want: (s: Slice) => boolean; fn: () => void }>()
-// A subscriber hears only a frame whose bumps include a slice it wants.
-export function subscribeTo(want: (s: Slice) => boolean, fn: () => void) {
-  const x = { want, fn }
-  subs.add(x)
-  return () => void subs.delete(x)
-}
-// The sum of the wanted slices' versions: it only rises, a useSyncExternalStore snapshot. One slice reads its own;
-// a predicate walks them once per bump (version), as a render asks for it again between bumps.
-const sums = new WeakMap<(s: Slice) => boolean, { version: number; n: number }>()
-export const versionOf = (want: Slice | ((s: Slice) => boolean)) => {
-  if (typeof want === 'string') return versions.get(want) ?? 0
-  const was = sums.get(want)
-  if (was?.version === version) return was.n
-  let n = 0
-  for (const [s, v] of versions) if (want(s)) n += v
-  sums.set(want, { version, n })
-  return n
-}
-// The versions move at once; subscribers hear once per frame, so a burst of events re-renders once.
-let flushing: ReturnType<typeof setTimeout> | undefined
-export function bump(...ss: Slice[]) {
-  version++
-  for (const s of ss) (versions.set(s, (versions.get(s) ?? 0) + 1), dirty.add(s))
-  flushing ??= setTimeout(() => {
-    flushing = undefined
-    const d = [...dirty]
-    dirty.clear()
-    for (const x of subs) if (d.some(x.want)) x.fn()
-  }, 16)
-}
-export const changed = () => bump('app')
-
-export function rows(): { host: HostState; session: Session; key: Key }[] {
-  return state.hosts.flatMap((host) =>
-    host.sessions.map((session) => ({ host, session, key: key(host.name, session.id) })),
-  )
-}
-export const selectedRow = () => rows().find((r) => r.key === state.selected)
-export const sessionOf = (k: Key) => {
-  const i = k.lastIndexOf('/')
-  return state.hosts.find((h) => h.name === k.slice(0, i))?.sessions.find((s) => s.id === k.slice(i + 1))
-}
-
-// A call a running background task of its chat carries on (BgTask.tool): a codex terminal, a codex sub-agent's spawn.
-// It runs past its turn (callRuns) and keeps its output tail.
-export const taskRuns = (k: Key, id: string) =>
-  !!sessionOf(k)?.tasks?.some((x) => x.status === 'running' && x.tool === id)
 
 // The transcript on screen says which calls it shows (callsInView); its strip (runningOf) leaves their commands out.
 // row:k: the strip's composer re-reads its row. A change only: the transcript sets it on each render.
@@ -193,9 +87,6 @@ export function select(k: Key | undefined) {
   opened?.(k)
   bump('tree')
 }
-// Chats on screen beside the selected one (the app's child panes: a chat's slot, a moved-out child), each as see() for
-// that one while on: it reads its events once, counts as seen, and keeps its loaded pages (evict).
-export const beside = new Set<Key>()
 export function seeBeside(k: Key, on: boolean) {
   if (!on) return void beside.delete(k)
   beside.add(k)
@@ -278,29 +169,6 @@ export const tilde = (host: string, p: string) => {
   return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
 }
 
-// A tool input's one line, cut at 60 characters with "…" as toolArg's.
-const cut60 = (s: string) => s.replace(/^(.{60}).+/s, '$1…')
-export function summary(input: unknown): string {
-  if (typeof input === 'string') return cut60(input)
-  if (input && typeof input === 'object') {
-    const o = input as Record<string, unknown>
-    const v =
-      o.command
-      ?? o.file_path
-      ?? o.path
-      ?? o.pattern
-      ?? o.url
-      ?? o.description
-      ?? Object.values(o).find((x) => typeof x === 'string')
-    if (typeof v === 'string') return cut60((v === o.command ? shownCommand(v) : v).split('\n')[0]!)
-  }
-  return ''
-}
-
-// Script output: the last 200 KB, cut at a line's start (a cut escape sequence would show as text).
-export const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g
-const CAP = 200_000
-export const tail = (s: string) => (s.length > CAP ? s.slice(s.indexOf('\n', s.length - CAP) + 1) : s)
 export const setupText = (s?: SetupState | null) =>
   !s
     ? t('script.notRun')
@@ -308,60 +176,16 @@ export const setupText = (s?: SetupState | null) =>
       ? t('script.failed', { why: s.code == null ? t('script.stopped') : t('script.exit', { code: s.code }) })
       : t(`script.${s.state}`)
 
-// An image chip's parts: "png", "340 KB".
-export const imgExt = (mime: string) => mime.slice(6).replace('jpeg', 'jpg')
-export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`
-
 // Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
 export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100))
 // The warn and err thresholds (percent) of a context: its level, and its gauge's heat.
 export const CTX_AT = [80, 95] as const
 export const ctxLevel = (pct: number) => (pct >= CTX_AT[1] ? 'err' : pct >= CTX_AT[0] ? 'warn' : '')
-// 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
-export const tokens = (n: number) =>
-  n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
-// A duration, two units at most: "37m", "3h46m", "2d4h".
-export function span(ms: number, separator = '') {
-  const m = Math.max(0, Math.round(ms / 60_000)),
-    h = Math.floor(m / 60)
-  const u = (k: 'dur.m' | 'dur.h' | 'dur.d', n: number) => (n ? t(k, { n }) : '')
-  return m < 60
-    ? t('dur.m', { n: m })
-    : m < 1440
-      ? [u('dur.h', h), u('dur.m', m % 60)].filter(Boolean).join(separator)
-      : [u('dur.d', Math.floor(h / 24)), u('dur.h', h % 24)].filter(Boolean).join(separator)
-}
-
-// A running or finished step's or turn's time, one format everywhere: "35.2s", "2m 35.2s", "1h 2m". tenths: off
-// with reduced motion (whole seconds). Rounds once, so 59.96 s reads "1m 0.0s", never "60.0s".
-export function timer(ms: number, tenths = true) {
-  const per = tenths ? 10 : 1,
-    x = Math.max(0, Math.round((ms / 1000) * per)),
-    min = 60 * per
-  const s = (k: number) => (tenths ? (k / 10).toFixed(1) : String(k))
-  if (x < min) return t('dur.s', { s: s(x) })
-  if (x < 60 * min) return t('dur.ms', { m: Math.floor(x / min), s: s(x % min) })
-  return t('dur.hm', { h: Math.floor(x / (60 * min)), m: Math.floor(x / min) % 60 })
-}
-// Since when, in one unit: "now", "3m", "2h", "5d".
-export function ago(ms: number) {
-  const m = Math.floor(ms / 60_000),
-    h = Math.floor(m / 60)
-  return m < 1
-    ? t('dur.now')
-    : m < 60
-      ? t('dur.m', { n: m })
-      : h < 24
-        ? t('dur.h', { n: h })
-        : t('dur.d', { n: Math.floor(h / 24) })
-}
 // Background tasks (Session.tasks): the list, running first, newest first (the count: Session.bg).
 export const taskList = (s: Session) =>
   [...(s.tasks ?? [])].sort(
     (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
   )
-// The last n lines of a task's output tail, as plain text.
-export const lastLines = (s: string, n = 20) => s.replace(ANSI, '').trimEnd().split('\n').slice(-n).join('\n')
 // A subagent launcher (claude's Agent, formerly Task; opencode's task, subagent since 2.3): its result may be a placeholder.
 export const isAgentTool = (name: string) => /^(agent|task|subagent)$/i.test(name)
 // claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
@@ -468,10 +292,10 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 
 // A session row's fields that only the row's own views read: a change of these alone bumps row:k, not the tree (sync).
 // Any other field counts toward the tree. Their readers, which must follow row:k:
-// - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
+// - said: the sidebar's hover card (app sidebar.tsx), the turn's notification (app main.tsx, at a status change);
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
 // - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
-// - context: the usage ring (app usage.tsx);
+// - context: the usage ring (app app/settings/usage.tsx);
 // - suggestion: the composer (app panes/composer.tsx);
 // - turnStat: the running turn's files (app panes/chat.tsx, through ChatLive's row).
 // A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,
@@ -587,16 +411,17 @@ export function find(q: string, hosts = state.hosts, pins: readonly string[] = [
       if (!project || w.parent) return [] // a task's worktree: the task's hit
       const where = [wsLabel(w), w.name, w.branch, project.name, h.name]
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+      const own = {
+        host: h,
+        project,
+        ws: w,
+        key: key(h.name, w.id),
+        ...marksOf([{ host: h.name, sessions: ss }], pins),
+        at: wsActive(h, w),
+        r: rank(where),
+      }
       return [
-        {
-          host: h,
-          project,
-          ws: w,
-          key: key(h.name, w.id),
-          ...marksOf([{ host: h.name, sessions: ss }], pins),
-          at: wsActive(h, w),
-          r: rank(where),
-        },
+        ...(project.auto ? [] : [own]), // duckdock's own folder for a bot or an automation: its chats alone
         ...ss.map((s) => ({
           host: h,
           project,
@@ -704,7 +529,7 @@ export function openApprovals(
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
-// Only the latest read of a listing lands (lists-domain.ts).
+// Only the latest read of a listing lands (domains/lists.ts).
 let listN = 0
 export async function loadPrs(client: Pick<Client, 'call'>, host: string, project: ProjectId, refresh = false) {
   const k = key(host, project),
@@ -732,7 +557,7 @@ export async function loadPrView(
   return v
 }
 
-// A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
+// A project's tickets (trackers/tickets.ts), asked as its PRs are; list: serve's (the app) or trackers/tickets.ts's own (the TUI).
 export async function loadTickets(
   list: (origin: string, refresh?: boolean) => Promise<TicketList>,
   origin: string,
@@ -744,7 +569,7 @@ export async function loadTickets(
   scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
   return peekTickets(origin) ?? r
 }
-const projectOrigin = (host: string, project: ProjectId) =>
+export const projectOrigin = (host: string, project: ProjectId) =>
   state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === project)?.approvedOrigin
 // The id of the ticket a factory item's or a post's key names, in its project (ticketIdIn).
 export const ticketIdOf = (host: string, project: ProjectId, key: string) =>
@@ -971,7 +796,7 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(lost)
     if (u.type === 'usage')
       return void scope.emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() }).catch(lost)
-    // A workspace's lasts while it is listed; conn.ts's failure (no workspace) while its host is down.
+    // A workspace's lasts while it is listed; hosts/conn.ts's failure (no workspace) while its host is down.
     if (u.type === 'notice')
       return void (u.host
         ? notify(u.text, undefined, {
@@ -1031,9 +856,9 @@ export function resetStore() {
   for (const m of [state.events, state.seen, state.outputs, state.pending, state.live]) m.clear()
   resetNotices()
   resetEvents()
-  clearTimeout(flushing)
+  dropFlush()
   clearTimeout(saving)
-  flushing = saving = undefined
+  saving = undefined
   seenStore = opened = undefined
   shown = null
   beside.clear()

@@ -1,5 +1,5 @@
 // Tokens, accounts, plans and usage reports. Free of zod and node imports: the app bundles it.
-import type { ProjectId } from '../params-schema.ts'
+import type { ProjectId } from '../schema/params/params.ts'
 import type { AgentId } from './base.ts'
 
 // chat: the conversation; mcp: MCP tools; system: the agent's prompt and own tools; memory: its memory files; skills:
@@ -23,7 +23,7 @@ export interface TokenCounts {
 export interface TurnUsage {
   model: string
   tokens: TokenCounts
-  long?: TokenCounts // the part of tokens from requests over the model's long-context threshold (prices.ts)
+  long?: TokenCounts // the part of tokens from requests over the model's long-context threshold (lib/prices.ts)
   cache1h?: number // the part of tokens.cacheWrite written with the 1-hour TTL (claude)
   long1h?: number // the part of cache1h in long's requests
   webSearches?: number // claude's server-side web searches

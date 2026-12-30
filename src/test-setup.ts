@@ -8,7 +8,7 @@ process.env.DUCKDOCK_BUILD ??= '1.test'
 // killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
 process.env.DUCKDOCK_TEST_PID = String(process.pid)
 
-// A bridge's start and a refresh (proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
+// A bridge's start and a refresh (node/proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
 // project's scripts run in `$SHELL -lc`: else the user's own zsh with its whole profile (nvm and the like) each time. A
 // test that cares passes its own SHELL.
 process.env.SHELL = '/bin/sh'
@@ -19,7 +19,7 @@ process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-n
 // Nor does hostd's usage scan read the user's own transcripts (it reads these agents' homes).
 process.env.GROK_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-grok-home`
 process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
-// Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (conn.ts open).
+// Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (client/hosts/conn.ts open).
 process.env.XDG_CONFIG_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-config`
 const tmp = (await import('node:os')).tmpdir()
 // Nor the user's git config (pull.rebase, filters, signing): every git a test or its hostd runs reads this file alone.
@@ -61,14 +61,14 @@ if ((await import('node:fs')).existsSync(appleGit)) {
   ;(await import('node:fs')).renameSync(`${bin}/git.${process.pid}`, `${bin}/git`)
 }
 process.env.PATH = `${bin}:${process.env.PATH}`
-// Nor opencode's DB or agy's conversations and login; a test points them at its own (usage-fixtures.ts).
-const { vendorData } = await import('./hostd/proc.ts')
+// Nor opencode's DB or agy's conversations and login; a test points them at its own (hostd/usage/fixtures.ts).
+const { vendorData } = await import('./node/proc.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 vendorData.agyLogins = () => []
 
 // No real Codex title calls from in-process hostds; a test stubs its own.
-const { titling } = await import('./hostd/sessions-titles.ts')
+const { titling } = await import('./hostd/sessions/titles.ts')
 titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }
@@ -76,7 +76,7 @@ titling.title = async () => {
 // The factory line ticks 8× as often, a hub joins 50×, the PR polls (the line's intake and PR facts, the hub's
 // placing) run every 200 ms: tests wait for a count of ticks or polls (hostd-harness.ts aTick, polls), never for a
 // time. hostd reads them at its start, so every hostd of a run gets the same.
-const { limits } = await import('./hostd/limits.ts')
+const { limits } = await import('./node/limits.ts')
 Object.assign(limits, {
   factoryTickMs: 250,
   automationTickMs: 100,
@@ -100,24 +100,24 @@ Object.assign(limits, {
   boxRoomMs: 500,
 })
 
-// Nor Mutagen's release: a test that installs it has its own (folder-host.test.ts).
-const { mutagenRelease } = await import('./hostd/mutagen-files.ts')
+// Nor Mutagen's release: a test that installs it has its own (hostd/folders/host.test.ts).
+const { mutagenRelease } = await import('./hostd/folders/mutagen-files.ts')
 mutagenRelease.url = 'http://127.0.0.1:1/'
-// Nor scrcpy's and serve-sim's, unless a real device is named for its test (screen-android.test.ts, screen-ios.test.ts).
-const { scrcpyRelease } = await import('./hostd/scrcpy.ts')
+// Nor scrcpy's and serve-sim's, unless a real device is named for its test (hostd/screens/android.test.ts, hostd/screens/ios.test.ts).
+const { scrcpyRelease } = await import('./hostd/screens/scrcpy.ts')
 if (!process.env.ANDROID) scrcpyRelease.url = 'http://127.0.0.1:1/'
-const { simRelease } = await import('./hostd/screen-ios.ts')
+const { simRelease } = await import('./hostd/screens/ios.ts')
 if (!process.env.IOS) simRelease.url = 'http://127.0.0.1:1/'
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
-const { accountProbe } = await import('./hostd/accounts.ts')
+const { accountProbe } = await import('./hostd/agents/accounts.ts')
 accountProbe.claudeStatus = async () => null
 accountProbe.claudeProfile = () => null
 accountProbe.grokEmail = async () => null
 
 // Nor this machine's agent CLIs for host.status (an in-process hostd finds them on PATH): their speed is the host's, up
 // to 20 s each. A hostd process a test spawns (bridge) runs its own stand-ins.
-const { authProbe } = await import('./hostd/auth-probe.ts')
+const { authProbe } = await import('./hostd/agents/auth-probe.ts')
 authProbe.fixed = { auth: 'unknown', detail: 'not asked in tests' }
 
 // Each test starts with the fake agent's records empty: under --no-isolate a worker keeps its modules across files,
@@ -131,9 +131,9 @@ beforeEach(() => void (fakeCalls.splice(0), fakeSends.splice(0), fakeForks.calls
 // its own homes.
 const { afterAll } = await import('bun:test')
 const { leakedHostds, runEnds } = await import('./test-hostd.ts')
-// No runFile group outlives its test process (proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
+// No runFile group outlives its test process (node/proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
 // waits are bounded for that.
-const { killRunning } = await import('./hostd/proc.ts')
+const { killRunning } = await import('./node/proc.ts')
 process.on('exit', killRunning)
 afterAll(async () => {
   await runEnds() // the harnesses' templates and rigs

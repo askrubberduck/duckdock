@@ -1,35 +1,31 @@
 ---
 paths:
-  - "src/protocol/kits.ts"
-  - "src/protocol/groups.ts"
-  - "src/protocol/hub*.ts"
-  - "src/protocol/folders.ts"
-  - "src/protocol/tracker.ts"
-  - "src/protocol/rpc-kits.ts"
-  - "src/protocol/rpc-hub.ts"
-  - "src/params-kits-schema.ts"
-  - "src/params-hub-schema.ts"
-  - "src/hostd/server-kits.ts"
-  - "src/hostd/server-hub.ts"
-  - "src/hostd/server-folders.ts"
-  - "src/kit*.ts"
-  - "src/hostd/kit*.ts"
-  - "src/hostd/library-marks.ts"
-  - "src/hostd/vault.ts"
-  - "src/hostd/secrets.ts"
-  - "src/hostd/hub*.ts"
-  - "src/hostd/folder-*.ts"
-  - "src/hostd/mutagen*.ts"
+  - "src/protocol/{kits,groups,hub*,folders,tracker}.ts"
+  - "src/protocol/rpc/kits.ts"
+  - "src/protocol/rpc/hub.ts"
+  - "src/schema/params/kits.ts"
+  - "src/schema/params/hub.ts"
+  - "src/hostd/server/kits.ts"
+  - "src/hostd/server/hub.ts"
+  - "src/hostd/server/folders.ts"
+  - "src/kits/**"
+  - "src/schema/kit.ts"
+  - "src/hostd/kits/**"
+  - "src/hostd/settings/vault.ts"
+  - "src/hostd/settings/secrets.ts"
+  - "src/hostd/hub/**"
+  - "src/hostd/folders/**"
   - "src/hostd/splice.ts"
-  - "src/mutagen-schema.ts"
-  - "src/params-folders-schema.ts"
-  - "src/protocol/rpc-folders.ts"
+  - "src/schema/mutagen.ts"
+  - "src/schema/params/folders.ts"
+  - "src/protocol/rpc/folders.ts"
   - "src/client/hub*.ts"
-  - "src/client/kit-*.ts"
-  - "src/client/vault.ts"
-  - "src/client/env-list.ts"
+  - "src/client/domains/hub.ts"
+  - "src/client/kits/**"
+  - "src/client/settings/vault.ts"
+  - "src/client/settings/env-list.ts"
   - "src/client/folders.ts"
-  - "src/app/settings-folders.tsx"
+  - "src/app/settings/folders.tsx"
 ---
 # Hub and kits
 
@@ -41,14 +37,14 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
   `board.relay`, `factory.release`, `factory.enqueue` with `hub`) only in its epoch, and only on the connection that
   sent the join it took. It refuses any other with kind `hub`.
 - A member puts a tracker key only with the hub's claim (`hub.ask`), from each path. So does the hub's own line: the
-  hub places tickets on it as on a member, and it asks in process (`ask`, `src/hostd/hub.ts`). The hub decides an
+  hub places tickets on it as on a member, and it asks in process (`ask`, `src/hostd/hub/hub.ts`). The hub decides an
   origin's claims only when the origin is active in its epoch. `claimFor` (`src/protocol/hub-policy.ts`) is the grant
   rule for hostd and the mock.
-- Kits, the vault and the host groups live on the kits' source: `kitSource` (`src/client/kit-look.ts`), the hub if
+- Kits, the vault and the host groups live on the kits' source: `kitSource` (`src/client/kits/look.ts`), the hub if
   there is one, else `local`.
 - Each host has one sender. The hub's hostd sends to itself and its members. The Mac sends to the hosts outside the
   hub, and the shared settings to the hub too. A member takes kits, vault files, shared secrets, shared settings and
-  open folders only from its hub (`fromHub`, `src/hostd/server.ts`). Add a new method of that sort there. The human's
+  open folders only from its hub (`fromHub`, `src/hostd/server/server.ts`). Add a new method of that sort there. The human's
   Replace of a member's file goes through its hub (`vault.take`).
 - Each path that removes a host uses `removeHost` (`src/client/hub.ts`). It refuses a hub that answers and has
   members.
@@ -84,7 +80,7 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 
 ## Kits
 
-- On a host, only `src/hostd/kits.ts` writes a kit's file, one owner for each path. When a kit goes, release a file
+- On a host, only `src/hostd/kits/kits.ts` writes a kit's file, one owner for each path. When a kit goes, release a file
   that the kit found and never wrote. Never remove it.
 - Only `kit.approve` approves what a version can run (`execOf`), never a pack, a capture, an import or an edit.
 - A version that an agent made (`kit.agent_save`) waits for `kit.approve` of that very version, even if it runs
@@ -104,11 +100,11 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 ## A move of the library
 
 - A library marked `pending` places, drops and takes nothing until its copy lands.
-- The library moves only through `moveLibrary` (`src/client/kit-sync.ts`): freeze the old source, copy, then wipe it.
+- The library moves only through `moveLibrary` (`src/client/kits/sync.ts`): freeze the old source, copy, then wipe it.
   hostd exports only a frozen library. It imports only into an empty or wiped one that waits for that very move. Never
   wipe one that is not frozen for that move. Only Start again and the wipe after a landed copy erase.
 - If both sides hold kits, secrets, group folders or automations, refuse with kind `choose`.
-- Name a library by its id (`src/hostd/library-marks.ts`): `local` is another computer for each client. Never freeze,
+- Name a library by its id (`src/hostd/kits/library-marks.ts`): `local` is another computer for each client. Never freeze,
   copy or wipe by the alias alone.
 - New content in the library's files raises `LIBRARY_FORMAT`, never adds a flag. A library without that content still
   moves to the previous release (`readsLibrary`, `src/protocol/hub.ts`).
@@ -131,7 +127,7 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
   at another path, and one whose link leads to another place. A new id is a new pair without a history. Never move an
   id to another directory: with the old history the engine deletes on the other machines each file that the new
   directory lacks.
-- Ask what is at a synced folder's path only through `src/hostd/folder-place.ts`. Never call a synchronous file
+- Ask what is at a synced folder's path only through `src/hostd/folders/place.ts`. Never call a synchronous file
   function on such a path in a timer, a status, a list or a pass: a dead disk holds all of hostd. A start and an allow
   `ask` for their own path last, then call `now` with no await between.
 - Another directory in a synced folder's place waits for the human.
@@ -142,7 +138,7 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
 - hostd does not catch a disk that was away unseen and came back with the same device number. This gap is accepted.
 - Store a new id in the step that gets the answer (`seen`), before anything trusts the answer.
 - Mutagen sees a vanished root late or never. So hostd checks each open folder itself and ends the stream.
-- Only the pass of `src/hostd/folder-sync.ts` ends a pair, and only if the groups and the openings do not want it.
+- Only the pass of `src/hostd/folders/folders.ts` ends a pair, and only if the groups and the openings do not want it.
   What the pass could not read stays as last known and ends no pair.
 - An await makes what a pass read before it old. Take the gate, the ends and the plan from one view with no await in
   it. After a later await, read the gate or the library again.
@@ -153,11 +149,11 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
   new opening syncs that folder again. Forget a halt only when its pair is neither wanted nor in the engine.
 - A lost copy of the center's own (`folder-copies`) is an error, never a new empty copy.
 - The folders move with the library, without a history (the human, 2026-12-19). `centerIs`
-  (`src/hostd/library-marks.ts`) is the one state of it for hostd and the mock. Never add a second one. A center that
+  (`src/hostd/kits/library-marks.ts`) is the one state of it for hostd and the mock. Never add a second one. A center that
   is `over` closes no opening: the next center takes it as it is.
 - `moveHub` refuses with kind `behind` while a machine is behind, till the human confirms.
-- `folderRoles` (`src/client/kit-sync.ts`) alone tells the center its hosts and this computer its hub. An opening on
+- `folderRoles` (`src/client/kits/sync.ts`) alone tells the center its hosts and this computer its hub. An opening on
   the human's computer starts only from an act of its human.
-- `mutagen.ts` knows no group, hub or machine, and `folder-sync.ts` knows no Mutagen (`FolderEngine`). Never read or
+- `mutagen.ts` knows no group, hub or machine, and `hostd/folders/folders.ts` knows no Mutagen (`FolderEngine`). Never read or
   touch the human's own Mutagen.
 - Every raw connection (a terminal, a folder) goes through `splice` (`src/hostd/splice.ts`).

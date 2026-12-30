@@ -26,13 +26,13 @@ import {
   useBoardMarks,
   useBoardOpen,
   useBoardPage,
-} from '../../client/board.ts'
-import { fmtTime } from '../../client/look.ts'
+} from '../../client/board/board.ts'
+import { useFeedAll } from '../../client/board/use-feed-all.ts'
 import { run } from '../../client/notices.ts'
 import { fileMarks } from '../../client/prefs.ts'
 import { state } from '../../client/store.ts'
+import { fmtTime } from '../../client/time.ts'
 import { type Client } from '../../client/types.ts'
-import { useFeedAll } from '../../client/use-feed-all.ts'
 import { t } from '../../i18n/index.ts'
 import { liveIn, type Post, type PostId, type ProjectId } from '../../protocol.ts'
 import {
@@ -42,6 +42,7 @@ import {
   boardOf,
   filterOf,
   projectFg,
+  goneOf,
   sessionsOf,
   shownKey,
   stepView,
@@ -76,7 +77,7 @@ export function useBoard(m: BoardModel) {
   // All projects': where a post goes, the one picked (to: the open one's on entry, ctrl+p's after); none while its
   // hosts are down, so the draft waits.
   const targetOf = (b: BoardPop): FeedScope | undefined => scopes?.find((s) => s.key === b.to)
-  // the project's page in the board domain (client/board.ts), as the terminal shows it; its last one shows at once
+  // the project's page in the board domain (client/board/board.ts), as the terminal shows it; its last one shows at once
   const page = useBoardPage(host, project)
   const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
   const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
@@ -145,7 +146,7 @@ export function useBoard(m: BoardModel) {
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
-        ((s, c) => s && c && { name: s.name, fg: projectFg(s), sessions: sessionsOf(c.host) })(
+        ((s, c) => s && c && { name: s.name, fg: projectFg(s), sessions: sessionsOf(c.host), gone: goneOf(c.host) })(
           every.where.get(p.id),
           every.home.get(p.id),
         )

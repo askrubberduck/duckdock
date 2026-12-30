@@ -1,11 +1,11 @@
-import { HostError, isKind, type HubClaim, type HubLines } from '../../protocol.ts'
-// A hub as hostd's (hub.ts, hub-line.ts): its members the mock's hosts its hub.set names, joined at once in its epoch;
+// A hub as hostd's (hub.ts, hostd/hub/line.ts): its members the mock's hosts its hub.set names, joined at once in its epoch;
 // each hub.enqueue, hub.move and a test's lines read their rooms then (factory.room), activates the origins every member
 // that may have joined (hub-policy holdsBack: claims built from the rooms) and places by hub-policy's rules. A member's
 // put asks its hub's claim (ask, claimFor). Its tick (every TICK_MS, as hostd's each intake poll): the members' intake
 // taken in as free claims, and every free one placed once it can be. A move runs at once (the mock's calls are sync).
+import { aliasOf } from '../../lib/sshconfig.ts'
+import { HostError, isKind, type HubClaim, type HubLines } from '../../protocol.ts'
 import { claimFor, fit, holders, holdsBack, online, place, unknownRoom, type Room } from '../../protocol/hub-policy.ts'
-import { aliasOf } from '../sshconfig.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 
 const TICK_MS = 1000
@@ -37,7 +37,7 @@ export function createHub(cx: Deps, mods: () => Ctx) {
     else claimsOf(hub).push(n)
     return was ?? n
   }
-  // As hub-line.ts and hub.ts: a member joined at its connection, and each read till it takes (a member in a greater
+  // As hostd/hub/line.ts and hub.ts: a member joined at its connection, and each read till it takes (a member in a greater
   // epoch refuses, kind hub); its last room kept while it is off line, one never reported unknown. A room per hub and
   // member; hub.set drops the rooms of members it removes, and a dropped member off line gets its hub.leave once it is
   // back (leaving).

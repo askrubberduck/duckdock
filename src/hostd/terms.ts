@@ -1,20 +1,11 @@
 // host.terms, term.kill: the terminals of the host, its workspaces and its chats. duckdock's own tmux server
-// (src/tmux.ts) is their record: a session is named after its workspace (none: the host's own) and number, or its chat,
+// (src/lib/tmux.ts) is their record: a session is named after its workspace (none: the host's own) and number, or its chat,
 // so the list outlives hostd and every client.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 
-import {
-  HostError,
-  type HostTerm,
-  type Params,
-  type Result,
-  type SessionId,
-  outlives,
-  statusOf,
-  type WorkspaceId,
-} from '../protocol.ts'
-import { quote } from '../shell-words.ts'
+import { quote } from '../lib/shell-words.ts'
+import { Duration } from '../lib/time.ts'
 import {
   nativeName,
   nativeOf,
@@ -28,10 +19,20 @@ import {
   tmuxList,
   tmuxNew,
   tmuxPipe,
-} from '../tmux.ts'
-import { self } from './bridge.ts'
-import { limits } from './limits.ts'
-import { killGroup, pipeWrite, runFile } from './proc.ts'
+} from '../lib/tmux.ts'
+import { self } from '../node/bridge.ts'
+import { limits } from '../node/limits.ts'
+import { killGroup, pipeWrite, runFile } from '../node/proc.ts'
+import {
+  HostError,
+  type HostTerm,
+  type Params,
+  type Result,
+  type SessionId,
+  outlives,
+  statusOf,
+  type WorkspaceId,
+} from '../protocol.ts'
 import type { End } from './splice.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
@@ -90,7 +91,7 @@ async function running() {
     const [, session = '', pid = '', dead, at, piped, status = '', name = ''] =
       /^(\S+) (\d+) (\d) (\d+) (\d) (\S*) (.*)$/.exec(l) ?? []
     return dead === '0'
-      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * 60_000, piped: piped === '1', status }]
+      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * Duration.Minute, piped: piped === '1', status }]
       : []
   })
 }
@@ -247,7 +248,7 @@ export const termEnd = (t: ReturnType<typeof termProcess>): End => ({
 async function* termOutput(t: ReturnType<typeof termProcess>) {
   const err = new Response(t.stderr).text()
   yield* t.stdout
-  // why it died: a line of no block, which term-control.ts keeps
+  // why it died: a line of no block, which lib/term-control.ts keeps
   const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
   if (why) yield new TextEncoder().encode(`\n${why.split('\n').at(-1)}\n`)
 }

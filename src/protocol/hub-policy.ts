@@ -1,8 +1,9 @@
-// Where a hub puts a ticket of an origin (hub-line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
-import { HANDLE, handleFor, heldHandles } from '../ducks.ts'
+// Where a hub puts a ticket of an origin (hostd/hub/line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
+import { HANDLE, handleFor, heldHandles } from '../lib/ducks.ts'
+import { Duration } from '../lib/time.ts'
 import type { FactoryRoom, HubClaim, Notifications, RoomProject, SessionId } from '../protocol.ts'
 
-const FRESH_MS = 60_000 // a room older than this is a member off line
+const FRESH_MS = Duration.Minute // a room older than this is a member off line
 
 // A member's room as the hub holds it: connected, at: when its report came; mine: it joined this hub in its epoch.
 export type Room = FactoryRoom & { host: string; connected: boolean; at: number; mine: boolean }
@@ -75,7 +76,7 @@ export function claimFor(c: Pick<HubClaim, 'state' | 'host' | 'hosts' | 'from' |
   return (c.state === 'held' || c.state === 'moving') && holder === host ? { grant: true as const } : { holder }
 }
 
-// A chat's handle in an origin as the hub keeps them (hub.ask handle, DD-237), by the hosts' rule (ducks.ts): held are
+// A chat's handle in an origin as the hub keeps them (hub.ask handle, DD-237), by the hosts' rule (lib/ducks.ts): held are
 // the other chats' handles and aliases, a week past their gone. Its key if free, else the next of its breed; a rename's
 // (fixed) refused instead.
 export type HandleRow = { chat: SessionId; handle: string; aliases: string[]; gone: number | null }

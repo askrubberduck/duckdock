@@ -1,3 +1,4 @@
+// The adapters by agent (AgentModule), each loaded at its first use.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { AdapterFactory, AgentId, AgentKind, AgentLogin, AgentModule } from '../protocol.ts'
 
@@ -14,7 +15,7 @@ export const moduleOf = async (a: AgentId): Promise<AgentModule> =>
   isAgent(a) ? modules[a]() : (await import('./acp-generic.ts')).module
 
 // An agent's chats as hostd starts them. Its fork loads the module first: one without a fork fails, and the chat
-// takes the transcript instead (sessions-agent.ts nativeFork).
+// takes the transcript instead (hostd/sessions/agent.ts nativeFork).
 export const adapterOf = (a: AgentId): AdapterFactory =>
   Object.assign(async (o: Parameters<AdapterFactory>[0]) => (await moduleOf(a)).start(o), {
     fork: async (...f: Parameters<NonNullable<AdapterFactory['fork']>>) => {

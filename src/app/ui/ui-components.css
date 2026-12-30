@@ -103,6 +103,10 @@
   gap: var(--sp-2);
   min-width: 0;
 }
+.nav-it > .meta {
+  margin-left: auto;
+  white-space: nowrap;
+}
 .nav-it.indent {
   padding-left: 24px;
 }
@@ -170,7 +174,7 @@
   border-bottom: 1px solid var(--border);
   flex: none;
 }
-/* on touch (phone.tsx: html.phone, html.tablet) a control is 44px high: the bar grows to hold it */
+/* on touch (phone/phone.tsx: html.phone, html.tablet) a control is 44px high: the bar grows to hold it */
 html:is(.phone, .tablet) .topbar {
   height: auto;
   min-height: var(--h-bar);

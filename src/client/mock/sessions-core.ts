@@ -1,6 +1,6 @@
 // The chats' shared state: events, timers and the lookups of a chat, as the modules of sessions.ts use them.
 
-import { handleFor, heldHandles, defaultNamed } from '../../ducks.ts'
+import { handleFor, heldHandles, defaultNamed } from '../../lib/ducks.ts'
 import { ACTIVITY, ASIDE_REPLY, CODEX_PLAN, planOf, REPLY, saidOf, waiting } from '../../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../../protocol.ts'
 import type { Deps } from './index.ts'
@@ -14,7 +14,7 @@ export type Later = {
   start(host: string, s: Session, q: Pick<MockQueued, 'text' | 'refs' | 'docs'>, handed?: Handed): void
 }
 
-// hostd's refusals of a released chat (sessions-turns.ts notReleased) and an archived one.
+// hostd's refusals of a released chat (hostd/sessions/turns.ts notReleased) and an archived one.
 export const notReleased = (s: Session) => {
   if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
 }
@@ -22,7 +22,7 @@ export const liveChat = (s: Session) => {
   if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
 }
 
-// hostd's derived fields (db.ts toSession, sessions-turns.ts withTasks), from the chat's log: an ask dies with its
+// hostd's derived fields (db.ts toSession, hostd/sessions/turns.ts withTasks), from the chat's log: an ask dies with its
 // turn, a question once the chat stopped waiting.
 export function derive(s: Session, evs: SessionEvent[]) {
   s.replySeq = evs.findLast((e) => REPLY.has(e.type))?.seq ?? 0
@@ -68,7 +68,7 @@ export function createCore(cx: Deps) {
   const { hosts, H, emit } = cx
   const log = new Map<string, SessionEvent[]>()
   const turns = new Map<string, number>()
-  // hostd's handles (sessions-handles.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
+  // hostd's handles (hostd/sessions/handles.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
   const heldIn = (host: string, project: string, but?: string) => {
     const others = H(host).sessions.filter((x) => x.id !== but && x.workspace.projectId === project)
     const held = heldHandles(others, Date.now())

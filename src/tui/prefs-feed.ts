@@ -1,4 +1,4 @@
-import { prefsOf } from '../client/prefs-domain.ts'
+import { prefsOf } from '../client/domains/prefs.ts'
 import {
   DOCK,
   type Links,

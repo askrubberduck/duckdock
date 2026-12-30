@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { asGroupId, asMachineId } from '../../ids.ts'
 import type { HostKit, LibraryKit } from '../../protocol.ts'
+import { asGroupId, asMachineId } from '../../protocol/ids.ts'
 import { kitsItems } from './kits.ts'
 import type { Pop } from './pop.ts'
 

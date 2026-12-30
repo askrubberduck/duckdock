@@ -1,52 +1,54 @@
 /** @jsxImportSource react */
 // The composer under the chat (or All changes): a new chat's with its agent, model and permission, or the chat's;
 // and the missing-agent banner over it.
-import { Fragment, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, type Dispatch, type SetStateAction, useContext } from 'react'
 
 import { canSteerQueued, permissionFixed, steersNow, traitsOf, isAgent } from '../../agents.ts'
-import type { BoxPick } from '../../client/box.ts'
-import type { PendingSend } from '../../client/composer-domain.ts'
-import { fromChat, type Handoff } from '../../client/handoff.ts'
-import { installing, installKey, installOf } from '../../client/installs.ts'
+import { otherAgent, rereadNote } from '../../client/agents/models.ts'
+import { callable, talkPlaceholder } from '../../client/bots/helpers.ts'
+import type { BoxPick } from '../../client/box/box.ts'
+import { fromChat, type Handoff } from '../../client/chat/handoff.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
+import { installing, installKey, installOf } from '../../client/installs/installs.ts'
 import { mcpName, mcpText, agentName } from '../../client/look.ts'
-import { otherAgent, rereadNote } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
+import { configure } from '../../client/pick.ts'
 import { canInterrupt, ctxLevel, ctxPct, wsLabel } from '../../client/store.ts'
-import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
 import {
+  callsBots,
   isAcpId,
   midTurn,
   type AgentId,
-  type Helper,
-  type HelperId,
   type PermissionMode,
   type Project,
   type ProjectId,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
-import { loginTip } from '../agents-hosts.tsx'
+import { loginTip } from '../agents/hosts.tsx'
+import { ModelMenu, type Slot } from '../agents/models.tsx'
 import type { WsClient, Row } from '../app-types.ts'
-import { BoxChip, useChatBox } from '../box-chip.tsx'
-import { QueueStrip } from '../chat-queue.tsx'
-import { PlanBlock } from '../chat-rows.tsx'
-import { ChildrenChip, type ChildActs } from '../children.tsx'
-import { DraftComposer } from '../composer.tsx'
-import { HelperLabel, HelperPick } from '../helpers.tsx'
+import { Talk } from '../bots/talk.tsx'
+import { BoxChip, useChatBox } from '../chat/box-chip.tsx'
+import { ChildrenChip, type ChildActs } from '../chat/children.tsx'
+import { DraftComposer } from '../chat/composer.tsx'
+import { hasReviewer, PermChip, PermLabel, planKey, type PlanPick, useHostSettingsValue } from '../chat/perm-plan.tsx'
+import { QueueStrip } from '../chat/queue.tsx'
+import { PlanBlock } from '../chat/rows.tsx'
+import { RunningStrip } from '../chat/running.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
-import { ModelMenu, steers, type Slot } from '../models.tsx'
 import type { OpenSettings, Overlay, SetDialog, SetScreen } from '../overlay.ts'
-import { hasReviewer, PermChip, PermLabel, planKey, type PlanPick, useHostSettingsValue } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
-import { RunningStrip } from '../running.tsx'
+import { ContextChip } from '../settings/usage.tsx'
+import { steers } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
-import { ContextChip } from '../usage.tsx'
 type AgentMissingModel = {
   host: HostState | undefined
   bang: boolean
@@ -65,7 +67,6 @@ export type ComposerPaneModel = {
   phone: boolean
   perm: '' | PermissionMode
   box: BoxPick // a new chat's
-  helper: HelperId | undefined // and its helper
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
@@ -104,7 +105,6 @@ export type ComposerPaneActions = {
   setDialog: SetDialog
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
   setBox: (p: BoxPick) => void
-  setHelper: (x?: Helper) => void
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
   call: WsClient['call']
@@ -113,7 +113,6 @@ export type ComposerPaneActions = {
   setText: (v: string) => void // the draft's
   chatSel: ChatActs['chatSel']
   switchModel: ChatActs['switchModel']
-  busy: ChatActs['busy']
   interrupt: ChatActs['interrupt']
   histKey: ChatActs['histKey']
   queueAct: ChatActs['queueAct']
@@ -221,17 +220,10 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       }
       chips={
         <>
-          <HelperPick
-            call={call}
-            host={at.host.name}
-            project={at.project.id}
-            value={m.helper}
-            set={a.setHelper}
-          />
           <PermChip
             value={perm}
             set={setPerm}
-            def={m.helper ? undefined : defPerm} // a helper's own is what hostd falls back to
+            def={defPerm}
             reviewer={reviewer}
           />
           <BoxChip
@@ -277,11 +269,13 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The open chat's permission, changed in place.
 function ChatPerm({ call, row: { host, session: s } }: { call: WsClient['call']; row: Row }) {
   const reviewer = hasReviewer(useHostSettingsValue(call, host.name, null))
-  if (permissionFixed({ ...s, resuming: !!s.limit?.resuming })) return <PermLabel mode={s.permission} />
+  // a paired device changes no bot (serve)
+  if (permissionFixed({ ...s, resuming: !!s.limit?.resuming }) || (s.talk && isRemote))
+    return <PermLabel mode={s.permission} />
   return (
     <PermChip
       value={s.permission}
-      set={(permission) => permission && void run(call(host.name, 'session.configure', { session: s.id, permission }))}
+      set={(permission) => permission && void run(configure(call, host.name, s, { permission }))}
       reviewer={reviewer}
       nextTurn={traitsOf(s.agent).narrowsNextTurn && s.permission === 'bypass' && midTurn(s.status)}
     />
@@ -299,7 +293,6 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
     chatPlan,
     chatSel,
     switchModel,
-    busy,
     interrupt,
     histKey,
     queueAct,
@@ -311,7 +304,9 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const box = useChatBox(call, cur.host.name, cur.session)
   const held = !pending ? lastHeld : undefined
-  const isBusy = midTurn(cur.session.status)
+  const isBusy = midTurn(cur.session.status),
+    bot = useContext(Talk)?.row,
+    talk = !!cur.session.talk // a bot's: a pick of a model or rights changes the bot
   // hostd's queue: Enter steers into the running turn, else it queues behind the turn (or the queue)
   const now = steersNow(steers(), cur.session, cur.session.queue?.filter((q) => !q.sending).length ?? 0)
   const ctx = cur.session.context,
@@ -324,18 +319,24 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       sendTip={composer.sendTip ?? (isBusy ? t(now ? 'queue.steer' : 'queue.sendTip') : undefined)}
       rows={phone ? 1 : 2}
       placeholder={
-        phone
-          ? t('chat.placeholderPhone')
-          : isBusy
-            ? t(now ? 'queue.placeholderNow' : 'queue.placeholder')
-            : cur.session.suggestion
-              ? t('chat.suggestion', { text: cur.session.suggestion })
-              : cur.session.plan
-                ? t('chat.planPlaceholder', { agent: agentName(cur.session.agent) })
-                : t('chat.placeholder')
+        talk
+          ? talkPlaceholder(bot)
+          : phone
+            ? t('chat.placeholderPhone')
+            : isBusy
+              ? t(now ? 'queue.placeholderNow' : 'queue.placeholder')
+              : cur.session.suggestion
+                ? t('chat.suggestion', { text: cur.session.suggestion })
+                : cur.session.plan
+                  ? t('chat.planPlaceholder', { agent: agentName(cur.session.agent) })
+                  : t(
+                      callsBots(cur.session) && callable(cur.host.name, cur.session.workspace.projectId).length
+                        ? 'helper.callHint'
+                        : 'chat.placeholder',
+                    )
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
-      plan={traitsOf(cur.session.agent).plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
+      plan={!talk && traitsOf(cur.session.agent).plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <>
           {cur.session.newSettings && <div className="strip-note trunc">{t('chat.newSettings')}</div>}
@@ -413,7 +414,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         const hint = cur.session.suggestion
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !e.currentTarget.value)
           return (e.preventDefault(), setText(hint), true)
-        if (traitsOf(cur.session.agent).plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
+        if (!talk && traitsOf(cur.session.agent).plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
       chips={
@@ -426,23 +427,17 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
           </span>
         ) : (
           <>
-            {cur.session.helper && (
-              <HelperLabel
-                call={call}
-                host={cur.host.name}
-                id={cur.session.helper}
-              />
-            )}
             <ChatPerm
               call={call}
               row={cur}
             />
-            {(!cur.session.readOnly || cur.session.box) && box.chip}
+            {!talk && (!cur.session.readOnly || cur.session.box) && box.chip}
           </>
         )
       }
       model={
-        !bang && (
+        !bang
+        && !(talk && isRemote) && (
           <ModelMenu
             call={call}
             host={cur.host.name}
@@ -470,7 +465,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
             keyHint={kbd('u')!}
             compact={
-              busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
+              isBusy ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
             }
             details={() =>
               settings('agents', {

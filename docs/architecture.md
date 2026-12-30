@@ -66,13 +66,13 @@ flowchart LR
   member -- "PRs" --> forge
   member -- "issues, with a token on the host" --> tracker
   client -- "issues, with no token on the host" --> tracker
-  member -- "a bot's chats" --> messenger
+  member -- "the bots' conversations" --> messenger
 ```
 
 - The hub gives each factory ticket to one member, so two hosts never build the same one.
 - The hub sends feed posts between the members of one project.
 - An agent on a host without the tracker's token asks through your client.
-- A host calls the messenger of its bot itself. The messenger never opens a connection to the host.
+- A host calls the messenger of its bots itself. The messenger never opens a connection to the host.
 
 ## What is copied where
 
@@ -135,7 +135,8 @@ flowchart LR
 - If two hosts of the pool cannot reach each other, the machine that gave the list joins their connections: the hub, or
   the client's computer.
 - In a chat of the pool, the agent uses its own shell. hostd times each test and check program. It runs the program on
-  another host if that is faster by the times of earlier runs or if this one is full, and here if not.
+  another host if that is faster by the times of earlier runs, and here if not. If this one is full, the program goes to
+  a host that is no slower. A slower one gets it only after a wait here.
 - The host that runs the commands counts its places: the free cores and memory against what a command took before. With no
   place anywhere, the command waits at each host that fits it and takes the first place.
 - A sandbox of the pool stays on one host. Its changed files come back to the chat's host after each command, so that it can
@@ -185,8 +186,8 @@ You can release a chat to go on with it in the agent's own CLI. duckdock sends n
 
 ## The factory line
 
-The factory takes a ticket from your tracker to a merged PR. Before the line, a ticket waits for your go and then for a
-free place. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
+The factory takes a ticket from your tracker to a merged PR. Before the line, a task waits for your go and then for a
+free place. A small or a usual task of a bot needs no go, if you gave the bot that right. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
 each step does.
 
 This is the line for code, with a project's check and automatic merge both on:

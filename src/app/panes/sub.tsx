@@ -4,21 +4,21 @@
 // kind, its mark and chip; then its body: a chat pane (chat-pane.tsx), or a subagent's steps.
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 
-import { checkOf, checkTitle, parentOf } from '../../client/children.ts'
+import { checkOf, checkTitle, parentOf } from '../../client/chat/children.ts'
+import { callRuns } from '../../client/chat/steps.ts'
+import { subagentOf } from '../../client/chat/subagents.ts'
+import type { OpenKey } from '../../client/chat/transcript.ts'
 import { subMarks, agentName } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
-import { callRuns } from '../../client/steps.ts'
 import { key, rows, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
-import { subagentOf } from '../../client/subagents.ts'
-import type { OpenKey } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import { ChatKey, LiveRows, Opens } from '../chat-rows.tsx'
+import { ItemView } from '../chat/item.tsx'
+import { ChatKey, LiveRows, Opens } from '../chat/rows.tsx'
 import type { Child } from '../hooks/panes-area.ts'
 import { SLOT } from '../hooks/use-children.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
-import { ItemView } from '../item-body.tsx'
 import type { SetDialog } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -26,6 +26,7 @@ import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
 import { ChatPane, type ChatStateDeps, type ChatViewActions, type ChatViewModel, type ChatPanes } from './chat-pane.tsx'
 import { ChatScope } from './chat.tsx'
 
+export const BOT_SIDE = 'bot-side' // the focus of a bot's task beside its conversation (bots/page.tsx)
 // What App lends each chat pane (chat-pane.tsx ChatPane, a child's here): its state's deps, the composer focus and keys,
 // and the acts on children.
 export type ChatPaneDeps = {
@@ -92,7 +93,8 @@ type HeadActions = Pick<ChatPaneDeps, 'call' | 'setDialog'> & {
 // ◇ a checker), kind and name, its chip, Move out and Pin (in the slot; Pin a chat's), close (the slot's; a pane's is its tab).
 export function childHead(m: HeadModel, a: HeadActions) {
   const { s } = m,
-    check = !m.call && !!checkOf(s)
+    check = !m.call && !!checkOf(s),
+    task = !m.call && !!m.parent?.talk // a bot's: its rights are the bot's
   const name = m.call
     ? m.what
     : check
@@ -127,21 +129,21 @@ export function childHead(m: HeadModel, a: HeadActions) {
         )}
         <span className="trunc sub-name">
           {check ? <span className="t-6 child-mark">◇</span> : '⑂'}{' '}
-          <b>{t(m.call ? 'sub.nativeTitle' : check ? 'review.action' : 'sub.title')}</b>
+          <b>{t(m.call ? 'sub.nativeTitle' : check ? 'review.action' : task ? 'helper.task' : 'sub.title')}</b>
           <span className="meta">{name.map((x) => ` · ${x}`)}</span>
         </span>
       </span>
       <span className="hrow flex-none">
-        {chip}
-        {m.slot && (
+        {!task && chip}
+        {m.slot && !(m.call && m.parent?.talk) && (
           <button
             className="btn sm"
             onClick={a.detach}
           >
-            {t('pane.detach')}
+            {t(task ? 'helper.asChat' : 'pane.detach')}
           </button>
         )}
-        {m.slot && !m.call && (
+        {m.slot && !m.call && !task && (
           <button
             className="btn sm"
             onClick={a.pin}
@@ -152,7 +154,7 @@ export function childHead(m: HeadModel, a: HeadActions) {
         {m.slot && (
           <IconButton
             icon="x"
-            label={t('sub.close')}
+            label={t(task ? 'settings.close' : 'sub.close')}
             onClick={a.close}
           />
         )}
@@ -244,7 +246,7 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChatPan
   if (!row) return null
   const s = row.session,
     host = row.host.name
-  const slot = place === SLOT
+  const slot = place === SLOT || place === BOT_SIDE
   const p = 'sub' in c ? parentOf(s) : undefined
   const parent = 'sub' in c ? (p ? sessionOf(key(host, p)) : undefined) : s
   const n = 'sub' in c ? undefined : subagentOf(s, events, c.call, host) // each render: it reads the model list and the language too

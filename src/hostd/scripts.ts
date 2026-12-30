@@ -4,6 +4,9 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { redactStream } from '../lib/redact.ts'
+import { Duration } from '../lib/time.ts'
+import { exitOf, killGroup, psRows, runFile } from '../node/proc.ts'
 import type {
   Notifications,
   Params,
@@ -17,15 +20,19 @@ import type {
 } from '../protocol.ts'
 import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { failedFiles } from './factory-policy-verdict.ts'
+import { failedFiles } from './factory/policy/verdict.ts'
 import { inside } from './path.ts'
-import { exitOf, killGroup, psRows, runFile } from './proc.ts'
-import { redactStream } from './redact.ts'
-import { type Broadcast, type Settings } from './settings.ts'
+import { type Broadcast, type Settings } from './settings/settings.ts'
 
 // Mutable for tests.
 // Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
-export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20, portFirst: 20000, portLast: 30000 }
+export const limits = {
+  teardownMs: 1 * Duration.Minute,
+  killMs: 5_000,
+  logChars: 1 << 20,
+  portFirst: 20000,
+  portLast: 30000,
+}
 // Output notifications are batched per script for NOTE_MS, or until NOTE_CHARS: a client gets a burst
 // in pieces it can take, not one message bigger than its send cap.
 const NOTE_MS = 50
@@ -71,7 +78,7 @@ function free(port: number) {
 
 type Step = { name: string; command?: string; cwd?: string; secrets: boolean }
 // What runNamed runs: its shell and each step's command and cwd; each step's env is resolved as it starts. A result
-// kept for a run keys on these and the env (factory-cut.ts tested).
+// kept for a run keys on these and the env (factory/cut.ts tested).
 export function namedRun(settings: Settings, project: ProjectId, names: readonly string[], fresh = false) {
   const sc = settings.effective(project).scripts
   const steps: Step[] = [
@@ -126,7 +133,7 @@ export async function runSteps(
   )
 }
 // The steps by run, which gives each one's output and exit code (null: timed out). The automations' sandbox has a run of
-// its own (automation-actions.ts).
+// its own (automation/actions.ts).
 export async function stepsBy(
   steps: Step[],
   dir: string,
@@ -339,7 +346,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       runsChanged(w.id)
     }
     for (const stream of [child.stdout!, child.stderr!]) {
-      // Whole lines, a line over 4 KB in pieces (redact.ts).
+      // Whole lines, a line over 4 KB in pieces (lib/redact.ts).
       const push = redactStream(
         () => settings.secretLines(secrets),
         (s) => append(w.id, name, s),
@@ -359,7 +366,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     let failed: string | undefined
     child.on('error', (e) => (failed = e.message))
     // close: exited and its output drained. A spawn error closes with a negative errno. Bun can lose
-    // close (#41024, see proc.ts): once the whole group is gone, the poll ends it with the exit code if
+    // close (#41024, see node/proc.ts): once the whole group is gone, the poll ends it with the exit code if
     // that event came, else null, and flushes output whose end never came.
     const closed = new Promise<number | null>((res) => child.on('close', res))
     const exited = (pid ? exitOf({ pid, exited: closed }, true) : closed).then((code) => {

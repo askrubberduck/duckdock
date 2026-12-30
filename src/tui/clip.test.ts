@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { fileAtt } from '../client/clip-files.ts'
+import { fileAtt } from '../client/chat/clip-files.ts'
 import { filePaths } from './clip.ts'
 
 const dirs: string[] = []

@@ -14,13 +14,14 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
+import { Duration } from '../lib/time.ts'
 import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from '../protocol.ts'
 
 const TOKEN = /^[0-9a-f]{32}$/
 const CHUNK = 1 << 20
 export const MAX_LIVE = 256 // blobs at once: each move holds two, a message one per attachment; read ones are gone
 // A blob untouched this long belongs to a move that died half way; the next create drops it.
-const BLOB_TTL_MS = 60 * 60_000
+const BLOB_TTL_MS = Duration.Hour
 
 // tmp: hostd's <home>/tmp, wiped at start.
 export function createBlobs(tmp: string) {

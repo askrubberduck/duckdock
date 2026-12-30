@@ -1,21 +1,12 @@
+// Codex through its app-server: a chat's process, models, usage and policy. codex-app-server.ts holds the connection,
+// codex-events.ts maps its notifications, codex-approvals.ts its requests.
 import os from 'node:os'
 import { join } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
-import {
-  codexResult as CX,
-  type CodexAccount,
-  type CodexItem,
-  type CodexModel,
-  type CodexNotification,
-  type CodexRateLimits,
-  type CodexRequest,
-  type CodexThread,
-  type CodexUsage,
-} from '../external-codex-schema.ts'
-import { codexConfigMcp } from '../external-plugin-schema.ts'
-import { longContext } from '../hostd/prices.ts'
-import { agentHome, quiet } from '../hostd/proc.ts'
+import { ttlCache } from '../lib/cache.ts'
+import { longContext } from '../lib/prices.ts'
+import { shownCommand } from '../lib/shell-words.ts'
+import { agentHome, quiet } from '../node/proc.ts'
 import {
   bareToolName,
   MCP_HOSTD_ASKS,
@@ -45,8 +36,19 @@ import {
   type Found,
   type Step,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
-import { shownCommand } from '../shell-words.ts'
+import {
+  codexResult as CX,
+  type CodexAccount,
+  type CodexItem,
+  type CodexModel,
+  type CodexNotification,
+  type CodexRateLimits,
+  type CodexRequest,
+  type CodexThread,
+  type CodexUsage,
+} from '../schema/external/codex.ts'
+import { codexConfigMcp } from '../schema/external/plugin.ts'
+import { parse } from '../schema/settings.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { appServer, connect, noteOf } from './codex-app-server.ts'
 import { approvalOfRequest, decisionReply, neverKey, requestOf } from './codex-approvals.ts'

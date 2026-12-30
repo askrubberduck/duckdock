@@ -1,9 +1,11 @@
+// hostd's database: projects, workspaces, chats, their events and queues, and the settings, with the migrations. The
+// board's rows are board-store.ts's, the factory's factory/store/'s.
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { ensureHome } from '../node/home.ts'
 import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TYPES, waiting } from '../protocol.ts'
 import type {
   AgentEvent,
@@ -19,6 +21,7 @@ import type {
   Params,
   DockSettings,
   FileRef,
+  GoneChats,
   HelperId,
   HostSettings,
   ImageRef,
@@ -41,14 +44,14 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
-import type { BoxChoice, PeerHost } from '../settings-schema.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
+import type { BoxChoice, PeerHost } from '../schema/settings.ts'
+import type { PoolList } from './box/pool.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
-import type { Kept } from './folder-sync.ts'
-import { heavyTables } from './heavy-log.ts'
-import { ensureHome } from './home.ts'
-import type { PoolList } from './pool.ts'
+import type { Kept } from './folders/folders.ts'
+import { heavyTables } from './heavy/log.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
-import { usageTables } from './usage.ts'
+import { usageTables } from './usage/usage.ts'
 
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
@@ -135,7 +138,7 @@ const COST =
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
 // Chat s was forked: few chats are, so the rest skip the sort of all their user events (sessionSql agent_open).
 const FORKED = "SELECT 1 FROM events e INDEXED BY events_type WHERE e.session_id = s.id AND e.type = 'forked'"
-// A user event that the human wrote: no relay and of no origin (approval-review.ts human).
+// A user event that the human wrote: no relay and of no origin (sessions/approval-review.ts human).
 const HUMAN = "type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL"
 
 export function openDb(home: string) {
@@ -260,6 +263,17 @@ export function openDb(home: string) {
     )
   `,
   )
+  // The removed chats (GoneChats).
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS gone_chats (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      agent TEXT NOT NULL
+    )
+  `,
+  )
   // Messages queued while a chat's turn runs: survive hostd restarts and open paused after one.
   table(
     db,
@@ -278,7 +292,7 @@ export function openDb(home: string) {
   )
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
-  // "hold": host.shutdown's hold ({on}), which the next start takes (server.ts).
+  // "hold": host.shutdown's hold ({on}), which the next start takes (server/server.ts).
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
@@ -345,7 +359,7 @@ export function openDb(home: string) {
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
       ...(r.board_muted && { muted: true }),
-      ...(r.feed_off && { feedOff: 'chat' as const }), // its own; sessions-board.ts feedOff judges the wider levels
+      ...(r.feed_off && { feedOff: 'chat' as const }), // its own; sessions/board.ts feedOff judges the wider levels
       ...(r.handle && { handle: r.handle }),
       ...(r.aliases !== '[]' && { aliases: JSON.parse(r.aliases) as string[] }),
       ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
@@ -367,6 +381,7 @@ export function openDb(home: string) {
       ...(o.keepWarm && { keepWarm: true }),
       ...(o.box && { box: o.box }),
       ...(o.helper && { helper: o.helper }),
+      ...(o.talk && { talk: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
@@ -472,7 +487,7 @@ export function openDb(home: string) {
   })
 
   return {
-    raw: db, // usage.ts takes the Database itself
+    raw: db, // usage/usage.ts takes the Database itself
     ranOf,
     close: () => db.close(),
     // Every chat's own env (live or archived).
@@ -564,7 +579,7 @@ export function openDb(home: string) {
       `).run(id, a)
       db.query('UPDATE sessions SET agent_session_id = ? WHERE id = ?').run(a, id)
     }),
-    // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
+    // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions/sessions.ts).
     renamed: (id: SessionId) =>
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
     setRenamed: (id: SessionId, on: boolean) =>
@@ -575,7 +590,7 @@ export function openDb(home: string) {
     // board.off: the chat out of the feed (Session.feedOff 'chat').
     setFeedOff: (id: SessionId, off: boolean) =>
       db.query('UPDATE sessions SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
-    // The chat's secret answers (sessions-live.ts Live.answers), redacted from its events across hostd restarts.
+    // The chat's secret answers (sessions/live.ts Live.answers), redacted from its events across hostd restarts.
     answers: (id: SessionId) => {
       const a = db
         .query<Pick<SessionRow, 'answers'>, Bind>('SELECT answers FROM sessions WHERE id = ?')
@@ -609,10 +624,21 @@ export function openDb(home: string) {
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
+        db.query(
+          'INSERT OR REPLACE INTO gone_chats (id, title, agent) SELECT id, title, agent FROM sessions WHERE id = ?',
+        ).run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
-    // The chats whose newest event is older than before: the prune's candidates (server.ts pruneChats).
+    goneChats: (): GoneChats =>
+      Object.fromEntries(
+        db
+          .query<{ id: SessionId } & GoneChats[SessionId], Bind>('SELECT id, title, agent FROM gone_chats')
+          .all()
+          .map(({ id, title, agent }) => [id, { title, agent }]),
+      ),
+    isGone: (id: SessionId) => db.query('SELECT 1 FROM gone_chats WHERE id = ?').get(id) !== null,
+    // The chats whose newest event is older than before: the prune's candidates (hostd/archive/prune.ts).
     idleChats: (before: number) =>
       db
         .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE} ORDER BY rowid`)
@@ -645,7 +671,7 @@ export function openDb(home: string) {
           .all(agent)
           .map((r) => [r.agent_session, r.kind]),
       ),
-    // Remote Control (remote.ts): the claude.ai session's id, to link again, and its page.
+    // Remote Control (remote-control.ts): the claude.ai session's id, to link again, and its page.
     remote: (id: SessionId): RemoteRow | null =>
       one(
         db.query<{ remote: string }, Bind>('SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL').get(id),
@@ -773,7 +799,7 @@ export function openDb(home: string) {
         .run(scope, JSON.stringify(v))
     ),
     // This connection's writes of what the settings' snapshot reads so far: setSettings, deleteSettings, removeProject,
-    // setProjectName and setProjectRanks are their only writers (settings.ts's snapshot gate; another connection's show
+    // setProjectName and setProjectRanks are their only writers (settings/settings.ts's snapshot gate; another connection's show
     // in PRAGMA data_version).
     settingsRev: () => settingsRev,
     // An aside's answer (Session.reply, as stored): its own last assistant text after its fork point, not its parent's
@@ -852,7 +878,7 @@ export function openDb(home: string) {
       db.query('UPDATE workspaces SET review = ? WHERE id = ?').run(r ? JSON.stringify(r) : null, id),
     setDiff: (id: WorkspaceId, d: Workspace['diff'] | null) =>
       db.query('UPDATE workspaces SET diff = ? WHERE id = ?').run(d ? JSON.stringify(d) : null, id),
-    // The task-list comments trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
+    // The task-list comments trackers/trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
     ticketTodos: (id: WorkspaceId): TodoNotes =>
       JSON.parse(
         db.query<Pick<WorkspaceRow, 'ticket_todos'>, Bind>('SELECT ticket_todos FROM workspaces WHERE id = ?').get(id)
@@ -1030,9 +1056,9 @@ interface RemoteRow {
   id: string
   url: string
 }
-// sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
+// sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions/sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
-// Whose notes the chat's agent has (notes-agent.ts). read: it changes none (someone else's event is in it, or it is a
+// Whose notes the chat's agent has (notes/agent.ts). read: it changes none (someone else's event is in it, or it is a
 // subchat).
 export type ChatMemory = { owner: NoteOwner; read?: true }
 type SessionOpts = {
@@ -1046,6 +1072,8 @@ type SessionOpts = {
   keepWarm?: boolean
   box?: Session['box']
   helper?: HelperId
+  talk?: boolean // the helper's conversation with the human (bots/chats.ts)
+  call?: { chat: SessionId; id: string } // a helper's task that answers in a chat (helper.call)
   handoffFrom?: SessionId
   factory?: boolean
   factoryKey?: string
@@ -1067,7 +1095,7 @@ type SessionOpts = {
 // A chat that only reads: a workspace review's, a read-only subchat. Its agent's own read-only mode holds it
 // (AGENT_TRAITS reviews).
 export const readsOnly = (o: SessionOpts) => !!(o.reviewOf || o.readOnly)
-// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom).
+// The project's factory switches (factory/factory.ts switches): halted (factory.halt: when and by whom).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
 // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff); rel: the
@@ -1087,23 +1115,23 @@ type Scopes = {
   dock: DockSettings
   trackers: SyncedTrackers
   hold: { on?: true }
-  trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
+  trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (archive/restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
-  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (boxes.ts)
-  boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (pool.ts)
-  boxGvisor: { tried?: true } // its install started by itself (boxes.ts)
-  boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions-box.ts)
-  folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
-  folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)
+  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/box.ts)
+  boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (box/pool.ts)
+  boxGvisor: { tried?: true } // its install started by itself (box/box.ts)
+  boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions/box.ts)
+  folderHub: { alias?: string } // the hub that this machine joins for its folders (folders/link.ts)
+  folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folders/host.ts)
   folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them
-  folderSync: Kept // what the center last knew of them (folder-sync.ts)
-  channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
+  folderSync: Kept // what the center last knew of them (folders/folders.ts)
+  channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server/server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`repo:${string}`, { on?: true }>
-  & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings.ts approvedOf)
+  & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings/settings.ts approvedOf)
   & Record<`remote:${string}`, { remote?: string }> // project.setRemote's; none: origin
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
@@ -1118,7 +1146,7 @@ const ASIDE_REPLY_SQL = `
 const hex = (bytes: number) => randomBytes(bytes).toString('hex')
 export const newProjectId = () => asProjectId(hex(4))
 export const newWorkspaceId = () => asWorkspaceId(hex(4))
-export const newSessionId = () => asSessionId(hex(2)) // short: sessions-starts.ts newId draws again on a clash
+export const newSessionId = () => asSessionId(hex(2)) // short: sessions/starts.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>

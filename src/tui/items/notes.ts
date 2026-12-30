@@ -10,7 +10,7 @@ import {
   termOf,
 } from '../../client/notes.ts'
 import { t } from '../../i18n/index.ts'
-import { type Note, NOTE_KINDS } from '../../protocol.ts'
+import { type Note, HUMAN_KINDS } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { type Cell, closeBoth, heading, type Item, type Run, type SetPop } from './pop.ts'
 
@@ -83,7 +83,7 @@ export const addNote = (notes: Notes, a: NoteActions) =>
     text: t('notes.kind'),
     note: t('notes.kindsNote'),
     at: a.clock(),
-    ...numbered(NOTE_KINDS.map((k) => ({ label: t(`notes.kind.${k}`), act: () => write(a, notes, k) }))),
+    ...numbered(HUMAN_KINDS.map((k) => ({ label: t(`notes.kind.${k}`), act: () => write(a, notes, k) }))),
     up: p ?? undefined,
   }))
 const write = (a: NoteActions, notes: Notes, kind: Note['kind'], was?: Note) => {

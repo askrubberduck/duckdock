@@ -1,11 +1,15 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { ttlCache } from '../../cache.ts'
+import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
+import { nativeOf, termOf, tmuxName } from '../../lib/tmux.ts'
 import type {
   AgentEvent,
   AgentId,
   DockSettings,
+  FileRef,
   HostSettings,
   HubLines,
+  ImageRef,
   Method,
   Params,
   Project,
@@ -28,13 +32,12 @@ import {
   ONCE,
   ONCE_MS,
 } from '../../protocol.ts'
-import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
-import { applyRow } from '../host-rows.ts'
+import { applyRow } from '../hosts/rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
 import { createBots, seedBots } from './bots.ts'
 import { createFactory } from './factory.ts'
-import { createHelpers, EDITOR, seedHelpers } from './helpers.ts'
+import { createHelpers, seedHelpers } from './helpers.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
@@ -93,7 +96,7 @@ export type Ctx = Deps & {
   letGo(host: string, to: string): void // factory.ts: a removed host's keys not started
   hubMembers(host: string): string[] // hub.ts: none, no hub
   joinedTo(hub: string): string[] // the connected members that took its join
-  // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
+  // hub.ts: a member's claim ask before its put (hostd/hub/line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
   kitsMoveDir(host: string): void // kits.ts: another kits.dir; throws while the library waits for a hub's move
@@ -104,11 +107,12 @@ export type Ctx = Deps & {
   }
   blobHold(buf: Buffer): string
   helperAt(host: string, id: HelperId, project: ProjectId): Helper // helpers.ts
+  talkTurn(host: string, s: Session, text: string, images?: ImageRef[], files?: FileRef[]): Step[]
   syncFolders(center: string): void // after its groups changed
 }
 export type Seed = ReturnType<typeof seedHosts>
 
-// dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
+// dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as hosts/conn.ts does.
 // db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them. hubLines: what a
 // hub sees, read as its next look.
 export function createMockClient(
@@ -117,14 +121,10 @@ export function createMockClient(
 ): Client & { db(): HostState[]; hubLines(hub: string): HubLines } {
   const seed = seedHosts(),
     { hosts } = seed
-  if (demo) {
-    const s = hosts[0]!.sessions.find((x) => x.id === 'e441')!
-    Object.assign(s, { helper: EDITOR, title: 'Notes 0.15' })
-  }
   const listeners = new Set<(u: ClientUpdate) => void>()
   const H = (host: string) => hosts.find((h) => h.name === host)!
   // The wire, as hostd's: its modules change their rows in place, as hostd's DB does, and the client gets copies. A
-  // row's update carries a copy of it, and hosts() folds those (applyRow) as conn.ts does. A whole host's update copies
+  // row's update carries a copy of it, and hosts() folds those (applyRow) as hosts/conn.ts does. A whole host's update copies
   // that host, and a bare one every host. A snapshot read before an update never changes after it.
   let shown: HostState[] = [] // copied whole once the modules are built (their handles set)
   const publish = (u: ClientUpdate): ClientUpdate => {
@@ -166,8 +166,8 @@ export function createMockClient(
       listeners.forEach((fn) => fn(v))
     },
     call: (host, m, p) => handlers[m](host, p),
-    // As server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
-    // name and epoch the member's, as hub-member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
+    // As hostd/server/server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
+    // name and epoch the member's, as hostd/hub/member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
     // skip it, as hostd's do: an epic's children are not its rid's.
     wire: (host, m, p) => {
       const q = p as { hub?: string; epoch?: number },
@@ -189,7 +189,8 @@ export function createMockClient(
   const once = <R>(key: string, m: Method, run: () => R): R => {
     const hit = done.get(key)
     if (hit !== undefined) return (JSON.parse(hit) as { r: R }).r
-    if (ran.has(key)) throw new HostError('done', `${m} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
+    if (ran.has(key))
+      throw new HostError('done', `${m} ran over ${ONCE_MS / Duration.Day} days ago: its result is gone`)
     const r = run()
     ran.add(key)
     done.set(key, JSON.stringify({ r }))
@@ -208,12 +209,17 @@ export function createMockClient(
       s1.connected = true
       deps.emit({ type: 'hosts', host: s1.name })
     }, 8000)
-  }, 60000)
+  }, Duration.Minute)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo, lines: hubLines } = createHub(deps, mods)
   const automations = createAutomations(deps, mods)
-  const { handlers: helperApi, helperAt } = createHelpers(deps, demo ? seedHelpers() : undefined)
+  const {
+    handlers: helperApi,
+    helperAt,
+    talkTurn,
+    seedTalk,
+  } = createHelpers(deps, mods, demo ? seedHelpers() : undefined)
   const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods, demo)
   const helpers: Omit<Ctx, keyof Deps> = {
     ...s,
@@ -226,6 +232,7 @@ export function createMockClient(
     joinedTo,
     kitsMoveDir,
     helperAt,
+    talkTurn,
   }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = {
@@ -242,7 +249,7 @@ export function createMockClient(
   }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
-  // As conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).
+  // As hosts/conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).
   const syncDock = async () => {
     const d = dock?.()
     if (!d) return []
@@ -265,6 +272,11 @@ export function createMockClient(
     })
   }
   void syncDock()
+  if (demo) seedTalk()
+  for (const x of hosts) {
+    x.machine = cx.call(x.name, 'library.state', {}).id
+    x.platform = cx.call(x.name, 'host.info', {}).platform
+  }
   shown = structuredClone(hosts)
   return {
     dockChanged: syncDock,
@@ -366,6 +378,7 @@ export function createMockClient(
           workspaces: [],
           sessions: [],
         })
+      H(name).machine = cx.call(name, 'library.state', {}).id
       cx.emit({ type: 'hosts' })
     },
     async removeHost(name) {

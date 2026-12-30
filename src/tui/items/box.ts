@@ -1,8 +1,8 @@
 // Containers that chats run commands in: /run's chooser and the host popup's section.
-import { bytes } from '../../client/archive-rule.ts'
 import {
   BOX_LIMITS,
   boxFoot,
+  boxHost,
   boxKey,
   boxLook,
   boxName,
@@ -10,13 +10,13 @@ import {
   endBox,
   engineDown,
   engineName,
-  isBoxAt,
   poolGiver,
   poolRuns,
   poolRunText,
   poolSize,
-} from '../../client/box.ts'
-import { installKey, installOf } from '../../client/installs.ts'
+} from '../../client/box/box.ts'
+import { bytes } from '../../client/format.ts'
+import { installKey, installOf } from '../../client/installs/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
@@ -43,10 +43,9 @@ export function boxItems(
   }: { source: string; all: HostState[] } & Pick<Box, 'now' | 'busy' | 'pick'> & Partial<Pick<Box, 'net'>>,
   { set }: Pick<Box, 'set'>,
 ): Item[] {
-  const others = all.filter((h) => h.name !== source)
-  const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, net })
+  const { pool, hosts, sandbox } = boxOptions({ source, all, now, pick, net })
   const flip = () => !sandbox.off && set(sandbox.pick)
-  const going = (h: string) => busy && !busy.pool && (busy.to ? isBoxAt(busy.to, h, now) : h === source)
+  const to = busy && !busy.pool ? (busy.to ? boxHost(busy.to, all, now)?.name : source) : undefined
   const head = t('box.m.head', { source })
   return [
     { left: head, right: '', head: true, lines: lines(head).map((x) => [[x, C.dim]]) },
@@ -67,7 +66,7 @@ export function boxItems(
     ...hosts.map((x): Item => ({
       id: `host/${x.host}`,
       left: `${x.on ? '✓' : ' '} ${x.host}${x.host === source ? ` (${t('box.m.this')})` : ''}`,
-      right: going(x.host) ? t('common.loading') : (x.note ?? ''),
+      right: x.host === to ? t('common.loading') : (x.note ?? ''),
       cur: x.on,
       keep: true,
       ...(x.off ? { fg: C.dim } : { run: () => set(x.pick, true) }),
@@ -151,8 +150,8 @@ export function hostBoxItems(
             putIn('apple-container', t('box.f.apple'), t('box.appleInstall'), t('box.f.appleHint')),
             ...wrapped('box/apple', t('box.f.appleHint'), '  '),
           ]),
-    ...(l.pool ? flag('give', true) : []),
-    ...(l.pool?.room
+    ...flag('give', true),
+    ...(l.pool.room
       ? [
           {
             id: 'box/pool',
@@ -204,7 +203,7 @@ export function hostBoxItems(
           call(host, 'box.revoke', { machine: x.machine }),
         ),
     })),
-    ...(l.pool?.by ?? []).map((x): Item => ({
+    ...(l.pool.by ?? []).map((x): Item => ({
       id: `box/by/${x.by}`,
       left: poolGiver(x),
       right: t('common.remove'),

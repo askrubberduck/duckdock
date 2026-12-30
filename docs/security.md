@@ -8,9 +8,10 @@ If a PR moves a boundary, change this page in the same PR.
 
 ## The model
 
-duckdock has no server of its own and no account. `hostd` runs on each host as your OS user. It owns the chats, the
-secrets and the agent processes. A client (the TUI, the app, a paired device) is a window to hostd. An agent is a
-process that hostd starts as your user.
+duckdock has no account. No service of duckdock carries your data, with one exception: the relay for access from
+anywhere. It is off by default, and it gets no readable chat and no token (see [Transport](#transport)). `hostd` runs
+on each host as your OS user. It owns the chats, the secrets and the agent processes. A client (the TUI, the app, a
+paired device) is a window to hostd. An agent is a process that hostd starts as your user.
 
 duckdock limits what an agent can tell hostd. It does not limit what a process of your user can do to your files. Only a
 separate OS user or a sandbox limits that.
@@ -33,15 +34,15 @@ separate OS user or a sandbox limits that.
 
 ## Transport
 
-- **Local.** A client opens `hostd.sock` in duckdock's home. `src/hostd/home.ts` sets the home to mode 0700 at each
+- **Local.** A client opens `hostd.sock` in duckdock's home. `src/node/home.ts` sets the home to mode 0700 at each
   start. It does this also when the mode was wider.
 - **Remote.** The client runs `duckdock hostd --bridge` through `ssh`. The bridge copies bytes between its stdio and
   the socket. SSH is the only authentication.
 - **A new host key.** The client shows the key's fingerprint. When you accept it, the client scans the host again.
-  It adds the key only if the host still offers the same one (`src/client/deploy.ts`).
+  It adds the key only if the host still offers the same one (`src/client/hosts/deploy.ts`).
 - **A hub.** The hub has its own SSH key. On a member, that key has `restrict` and a forced command: the bridge. A
   member's block in the hub's SSH config may hold only the host, host name, user and port. Another option could run a
-  command on the hub (`src/hostd/hub.ts`).
+  command on the hub (`src/hostd/hub/hub.ts`).
 - **The desktop app and the web UI.** `duckdock serve` listens on `127.0.0.1`, on a random port. A random token
   admits a request. A browser page must also be a page of this machine (`src/serve/main.ts`).
 - **A paired device.** [remote.md](remote.md) describes the two ways in, pairing, what a device may do and the
@@ -49,18 +50,18 @@ separate OS user or a sandbox limits that.
 - **The relay service.** It is off by default. A machine proves its room with the key of its certificate. A device
   proves its token with an HMAC of a random challenge. Both proofs name the service and the room, so another service
   cannot use them. The process that reads packets from the network asks the panel to check a proof. It never opens the
-  devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/relay.ts`).
+  devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/remote/relay.ts`).
 - **The static page.** Its CSP lets it open a WebSocket to any host, because the relay can be your own. A CSP does not
   limit WebRTC, so it is not the page's protection against data that leaves.
 
 ## What an agent may tell hostd
 
 hostd looks at the process on the other end of the socket. hostd starts agents, their shells and scripts. A process that
-hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc.ts`). All other methods speak for you:
+hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rpc.ts`). All other methods speak for you:
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
-- What an agent puts on the factory line waits for your go, or for a rule that you set.
+- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a bot.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
@@ -72,13 +73,21 @@ send, approve, deliver, trust, merge. hostd refuses them.
 - A bot that you let advise the foreman reads the same case as the foreman, with your instruction and its own notes.
   It has no tools there, and hostd takes from it only one open act and a short reason. The foreman reads them as data.
   An opinion is never the proof that an act without you needs.
-- A kit can offer a bot. It is off until you enable it. The kit gives its instruction alone: you pick the rights, the
-  model, the projects and the limit. If the kit changes the instruction, the former one works until you take the new one.
+- A kit can offer a bot. It is off until you enable it, and then begins by itself. The kit gives its instruction alone:
+  the rights, the model, the projects and the limit are yours to change. If the kit changes the instruction, the former one works until you take the new one.
 - Only your own settings pick the scripts that give the foreman facts, never the project's file. A script runs as you, on
   the host, with the project's secrets, as other project scripts do. duckdock hides those secrets in its output. The
   foreman reads the output as data, and it is never the proof that an act without you needs.
-- In the talk about the line the foreman's model has no tools either. Your words there can put a queued task first. A
+- In your talk with the foreman its model has no tools either. Your words there can put a queued task first. A
   button does the rest. An agent cannot write into that talk.
+- You have one foreman for all your hosts. The model of one project with a foreman on reads the tasks and the foreman's
+  notes of every such project. A project whose foreman is off stays out of it, and so do the answers made from it. A
+  host that is away cannot say so: until it is back, the model may read earlier answers about its projects.
+- Your question goes to one host, and your client brings the task titles, the money and the foreman's notes of the other
+  connected hosts with it, and your last talk there. So what one host knows of its tasks reaches the model of another.
+  Each host hides its secrets first. The hosts do not read each other. A task of another host moves only when you
+  press the button, and that host moves it.
+- When you call the foreman in a chat, it reads the end of that chat. Only the model of the chat's own project gets it.
 - A process that hostd cannot identify counts as an agent: it gets the agent's methods only.
 - Each chat has its own token for duckdock's MCP server. hostd gives it to that server, or puts it in a file that
   only you can read. It never goes on a command line. A stopped agent's token is void.
@@ -115,12 +124,12 @@ Such an agent names its tools in free text, so no permission comes from that tex
 Such an agent also names the command that signs in to it. duckdock runs it in a terminal of that host only after you
 click "Log in", and the button's tip shows it.
 
-Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
+Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny rule sees through `;`, `&&`, `|`, `sh -c`,
 `sudo` and `env`. It does not see through a script, an alias or `$(…)`.
 
 ## Secrets
 
-- Host secrets and the vault are plain text in files of mode 0600 (`src/hostd/secrets.ts`, `src/hostd/vault.ts`).
+- Host secrets and the vault are plain text in files of mode 0600 (`src/hostd/settings/secrets.ts`, `src/hostd/settings/vault.ts`).
   duckdock does not encrypt them and does not use the OS keychain. If the file of the secret values has a wider mode,
   hostd repairs the mode and warns.
 - Only hostd resolves `${secret:NAME}`. It does this for an agent that it starts, a run script, a project's MCP server
@@ -129,7 +138,7 @@ Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule 
 - The vault's values do travel, from the vault's source to its hosts. Without a hub, your client carries them.
 - An agent gets hostd's own environment, plus the env of its settings.
 - duckdock keeps no copy of an agent's login. Each agent CLI keeps its own.
-- `src/hostd/redact.ts` is the one redactor. It replaces each known secret with `${secret:NAME}` in what hostd stores
+- `src/lib/redact.ts` is the one redactor. It replaces each known secret with `${secret:NAME}` in what hostd stores
   or sends. This covers events, errors, script output, MCP results, and tracker and forge errors.
 
 **Known limits:**
@@ -142,8 +151,8 @@ Permission rules are a convenience, not a sandbox (`src/rules.ts`). A deny rule 
 ## A project's own settings
 
 `.duckdock/settings.toml` is repository content, so anyone with a commit can change it. duckdock treats Conductor's
-files in its place the same way. The file is a trust boundary (`src/hostd/settings-layers.ts`,
-`src/hostd/settings-file.ts`):
+files in its place the same way. The file is a trust boundary (`src/node/settings-layers.ts`,
+`src/hostd/settings/file.ts`):
 
 - Its scripts, env and prompt apply only after you approve the file or mark the project trusted. Before that, only a
   valid branch prefix applies.
@@ -152,7 +161,7 @@ files in its place the same way. The file is a trust boundary (`src/hostd/settin
 - It cannot allow a tool. duckdock drops its `allow` rules and shows them as ignored. Its `ask` and `deny` rules stay.
 - It cannot name a secret.
 - It cannot set an env name that runs code or moves network traffic. Examples are `PATH`, `NODE_OPTIONS`, `LD_*` and
-  `GIT_*`. `EXEC_ENV` in `src/settings-schema.ts` has the others.
+  `GIT_*`. `EXEC_ENV` in `src/schema/settings.ts` has the others.
 - It cannot set a provider's env.
 - It cannot say what the factory's foreman may do.
 - It cannot send commands to another host.
@@ -176,7 +185,7 @@ the host and the sandbox for each chat and each automation.
 See [Commands in a container](containers.md) for how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
-Each container (`src/hostd/box-docker.ts`, `src/hostd/box-apple.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
+Each container (`src/hostd/box/docker.ts`, `src/hostd/box/apple.ts`, `src/hostd/box/files.ts`, `src/hostd/box/net.ts`):
 
 - It has no root, no capability, no mount, no Docker socket and no variable of either host.
 - A command in it has no network of the executor's. A relay in a container beside it passes each connection and each name to the
@@ -212,7 +221,7 @@ A container outside a sandbox:
 - The `.env` files of the project go in. They lie on the executor's disk until the container goes.
 - `box_run` asks in an `ask` chat, as a command on the host does. A chat that only reads cannot run it.
 
-Apple's containers on a Mac (`src/hostd/box-apple.ts`):
+Apple's containers on a Mac (`src/hostd/box/apple.ts`):
 
 - Each container has its own VM and kernel, in a sandbox and outside one. The VM has no network device.
 - The relay runs in the same VM, as its root. The commands run as another user with no capability. The relay's files are
@@ -222,7 +231,7 @@ Apple's containers on a Mac (`src/hostd/box-apple.ts`):
 - Code that becomes root in its VM can take over the relay. It gains no address: the source still decides what the relay
   can reach.
 
-Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
+Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/box/mux.ts`):
 
 - An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, as
   they save an automation, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
@@ -231,20 +240,20 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
 - The two hosts talk over SSH, on a connection of its own. The host that reaches the other one opens it. Whoever opened
   it, only the source asks.
 - The source never gets the executor's Docker socket. It can ask only for the operations in `boxAsk`
-  (`src/params-box-schema.ts`).
+  (`src/schema/params/box.ts`).
 - To make an image, the executor uses its own internet for two things: base images from a fixed list of public
-  registries, and packages from a fixed list of public package registries (`src/hostd/image-pull.ts`,
-  `src/hostd/box-net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
+  registries, and packages from a fixed list of public package registries (`src/hostd/box/image-pull.ts`,
+  `src/hostd/box/net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
   through the source. So do the commands of a chat, always. An image that the executor cannot get comes from the source.
 - The name of each container and image has its owner's id in it. A source cannot reach another one's, nor the
   executor's own.
 - The executor's human sets the limits: memory, cores, commands at one time, work on battery, how long an idle container
-  stays, and the internet of sandboxes (`src/hostd/box-host.ts`). The source cannot. The human sees each container and can
+  stays, and the internet of sandboxes (`src/hostd/box/host.ts`). The source cannot. The human sees each container and can
   stop or delete it.
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
-The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-heavy.ts`):
+The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
 
 - While the beta is on, each host that you have in duckdock can run containers on each other one, with no more questions.
   Add only machines of your own.
@@ -253,9 +262,11 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 - Only your client and the hub give a host its list of the others. An agent, a paired device and another host cannot.
   The hub gives lists only while your client has turned the pool on there. The hub of a member can let any host of its
   own in.
-- **Give power to the pool** closes a host to the pool's commands at once. A paired device changes neither this switch nor the one of a project.
+- **Give power to the pool** closes a host to the pool's commands at once. A host that you let in for its own chats or
+  automations still runs those there. A command in a sandbox of such a host that runs there already goes on to its end. A paired device changes neither this switch nor the one of a project.
 - A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
-  disconnected then loses its own list when the hub finds it again.
+  disconnected then loses its own list when the hub finds it again. The removed host also loses the access that you gave
+  it for its own chats, on each host that is connected at that moment.
 - Each giver renews its list every day. A list that nobody renews for 30 days ends by itself, and with it the access of
   its hosts. Settings › Containers shows for each host who gave it a list and when. You can remove a list there at once.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.
@@ -312,8 +323,8 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 ## Screens
 
 A workspace's screen is a page in the host's own Chrome, an Android device that adb on the host knows, or an iOS
-simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`,
-`src/hostd/screen-android.ts`, `src/hostd/screen-ios.ts`):
+simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd/screens/screens.ts`, `src/hostd/screens/web.ts`,
+`src/hostd/screens/android.ts`, `src/hostd/screens/ios.ts`):
 
 - Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
@@ -323,7 +334,7 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   checks it at each call. No project sets it. It does not limit `adb` or a browser in the agent's own terminal.
 - A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
-- A viewer draws the page from its content (`src/hostd/screen-mirror.ts`, `src/app/screen-dom.ts`). The content is
+- A viewer draws the page from its content (`src/hostd/screens/mirror.ts`, `src/app/screen/dom.ts`). The content is
   untrusted. Its frame has `sandbox="allow-same-origin"` and runs no script. The viewer drops each address that hostd did
   not make. The frame also has a policy of its own that allows only `blob:` and `data:` files. hostd sends only files that the page itself loaded.
 - A password field's value leaves the page as asterisks in that content. A hidden field's value does not leave it.
@@ -351,21 +362,55 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
 
 ## Automations
 
-An automation starts a chat or a command by itself. It is a beta feature, off by default (`src/hostd/automation.ts`):
+An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):
 
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
   see all of it before you turn it on. A hub's member takes automations only from its hub.
 - A paired device can run an automation or turn it on or off. It cannot change what an automation does,
   or what an automation, a bot or the foreman remembers. One thing it can add: your words to the
   foreman or in an act on a task.
-- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
+- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the bots too.
-- Bots are off until you turn them on in Labs. Off, no bot starts a chat, runs an automation, advises the foreman or
+- Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
   adds to its memory. A chat that was open goes on without the bot's instruction. Their settings and memory stay.
-- A chat of yours or an automation can work in a bot's name. It then has the bot's instruction and memory. An
-  automation takes the bot's agent, model and permission too, not its own. An agent cannot start a chat in a bot's
-  name. A paired device can, as it can start any chat, and the agent of that chat can save notes.
+- A bot has one conversation with you, in a folder of its own. Its agent works in tasks there: each is a chat with the
+  bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
+- A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
+  project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
+  its agent writes a card: its name, goal, projects, rights and what it leaves to you. It starts nothing until you say
+  yes on that card. A paired device can write the first words, but not say yes.
+- After that, its agent sets by itself only when it starts, and what more it leaves to you. More rights, dollars or
+  projects, another name, another goal, or less left to you wait for your yes on a card. A paired device cannot give
+  it. A pick of the model or the permission in the conversation changes the bot, so a paired device cannot make it.
+- A bot answers a question of a chat of yours only with the right to answer, which you give on a card (`bot_answer`).
+  hostd takes only an option that the question has, or words where it has none. It lets no bot answer a question about a
+  secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
+  model's. The chat shows which bot answered. A bot never answers a plan or an approval.
+- A bot puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
+  The project must be yours, not one that you do not trust. A task that the bot calls big waits for you, and one works at a time. An
+  event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The bot reads titles that strangers
+  wrote, so a stranger's words can reach a task through its model. The factory's reviewers check the change, and the
+  merge has its own rule.
+- A change merges without you only if the project's rule lets its size through (`[factory.merge]` `alone`, none by
+  default). hostd counts the lines from git, and does not take the size from an agent. A bot's change also needs the
+  bot's own right to merge. A protected path always waits for you. A paired device cannot give a bot these rights.
+- hostd keeps a journal of what each bot did by itself, for 30 days. The bot's agent cannot write it.
+- A new bot's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
+  host's own login. Only counts come back, and no model reads them.
+- A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
+  something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
+  look at once, at most one a minute. Then it can start tasks, which change code in worktrees of their
+  own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
+  nothing by itself after $5 in a day.
+- A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
+  in its projects, and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
+  bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as
+  a record, not as instructions, but only its model holds to that.
+- A bot can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's
+  rules: you see it, the chat gets it framed as untrusted, and the feed's limits hold.
+- You can call a bot with `@` in a chat of yours. It then reads that chat, in a task that writes no files, and its answer
+  goes into the chat. Only you call one: an agent's `@` starts nothing. A paired device can call one and talk with one.
 - A bot starts no work in a project that you did not give it, or after its dollars of the day are spent. Work that
   goes on is not stopped. The chats that its agent starts count too. A chat that a forge's event started, or was sent to,
   only reads the bot's memory.
@@ -373,7 +418,8 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - An automation's chat has the permission mode that you set in it. In `auto`, an ask that the reviewer leaves waits for
   you, and the next scheduled run is skipped meanwhile.
 - An automation can have a memory: notes that its chats read and write. No other automation, chat or host reads them.
-  An agent saves decisions and facts, and only you write a standing order. A note gives no right.
+  An agent saves decisions and facts, and only you write a standing order. A bot's conversation also keeps what the bot
+  thinks and plans. A note gives no right.
 - A chat that an issue, a PR or a release started only reads the memory.
 - When a talk in a chat that writes to the memory is quiet for 30 minutes, a model without tools looks back at it. Your
   words and the agent's replies go to Claude, with the notes. It may save up to three notes, and never a standing order.
@@ -413,20 +459,18 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
   start a queue that you paused.
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
-- You can connect Slack, Discord or Telegram to a bot. Your message there starts a chat in its name or goes on with it
-  (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
+- You can connect Slack, Discord or Telegram to the bots of a host. Your message there goes into a bot's conversation
+  (`src/hostd/bots/mail.ts`, `src/hostd/bots/talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
-  - A message goes to the bot that the messenger is connected to. One that begins with another bot's name goes to that
-    bot. Each works with its own model, rights, projects and limit, as in duckdock, and has one lasting chat for the
-    messenger.
+  - A message goes to the bot that it names, else to the bot of that thread, else to the last one that you wrote to. It
+    is the same conversation as in duckdock. What you say in duckdock does not go to the messenger.
   - While the bots are off in Labs, the host listens to no messenger. What you write then starts nothing later. The
-    tokens stay. If you remove a bot, its messenger answers only that no bot is connected.
-    The host deletes the tokens within two hours.
+    tokens stay until you disconnect the messenger.
   - A message that begins with "Foreman" is a question about the factory line. Your order can put a queued task first or
     make the foreman remember a rule. Both need the approvals from the messenger. Without them the bot shows the step,
     and you take it in duckdock.
-  - With the switch "The foreman's questions", the bot sends you what the factory line waits for, to its own channel with
+  - With the switch "Write to me in …" in the foreman's About, the bot sends you what the factory line waits for, to its own channel with
     you alone. It needs the approvals from the messenger. A button is for that one question as
     you saw it. The message shows the foreman's words that the button sends to an agent. The review's findings go with
     them. To accept work over its review, to
@@ -438,14 +482,14 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
     a channel, everyone there reads them.
   - The messenger can carry your answer to an approval. A button is for that one request, and there is no "always". The
     message shows the whole act, with hidden characters as codes, or it has no Allow button. You can turn this
-    off on the bot's page: then you approve in duckdock alone.
+    off on the bot's panel: then you approve in duckdock alone.
 - After three failures in a row in one place, the automation stops there until you run it.
 - If you remove a host from duckdock, the host deletes its automations.
 
 **Known limits:**
 
 - A host without a connection goes on with the last automations that it got. A change reaches it when it connects again.
-- Whoever gets into your linked messenger account can start chats and approve commands on that host. To stop that,
+- Whoever gets into your linked messenger account can write to your bots and approve commands on that host. To stop that,
   turn off the approvals from the messenger, or disconnect the messenger.
 
 ## Input at the boundaries
@@ -455,12 +499,12 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 - A workspace write takes a relative path only. The path has no `..`, and no `.git` in any spelling
   (`src/hostd/path.ts`).
 - A workspace read resolves links first. It never returns duckdock's own files: the secrets and the database
-  (`src/hostd/sessions-files.ts`).
+  (`src/hostd/sessions/files.ts`).
 - In a conflict of a synced folder, hostd reads one file or moves it out of the folder. Only your own client can ask,
   never an agent, a paired device or the hub that a Mac joins. The path has no `..` and goes through no link. The file
-  must be the version that you saw (`src/hostd/folder-files.ts`).
+  must be the version that you saw (`src/hostd/folders/files.ts`).
 - duckdock runs `git` and `gh` with an argument list, never a shell string. It checks a branch name from a client
-  or from GitHub before git sees it (`src/hostd/git.ts`).
+  or from GitHub before git sees it (`src/node/git.ts`).
 - A project's scripts, a chat's shell and a sandbox's command are shell on purpose. You wrote or approved them.
 
 ## What the app renders
@@ -468,7 +512,7 @@ An automation starts a chat or a command by itself. It is a beta feature, off by
 An agent's output is untrusted.
 
 - Markdown never becomes an HTML string. Raw HTML shows as text. A link works for `http`, `https` and a file's
-  path. The file opens in duckdock. An image becomes a link, so nothing remote loads (`src/app/markdown.tsx`).
+  path. The file opens in duckdock. An image becomes a link, so nothing remote loads (`src/app/chat/markdown.tsx`).
 - The file viewer shows an HTML file in a frame with an empty `sandbox`. The frame runs no script and has an
   opaque origin. You can load the file in full: for one tab, for each file with a setting of the app, or in the
   browser. Its scripts then run, still with an opaque origin. `serve` gives the page at a loopback URL with a random
@@ -476,7 +520,7 @@ An agent's output is untrusted.
   The device reads the file and the files of its folder that the file names, and puts them into one page
   (`src/client/html-page.ts`). That page runs in a frame with a policy of its own (`src/serve/page.ts`). Its origin is
   opaque, so its scripts cannot reach the device's token.
-- An SVG goes through `<img>` (`src/app/viewer.tsx`).
+- An SVG goes through `<img>` (`src/app/files/viewer.tsx`).
 - **Known limit:** the scripts of an HTML file loaded in full can read its folder and the folders below it, and can
   send what they read to the network. They get no file or folder whose name starts with a dot, and no duckdock API.
 - The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its
@@ -525,7 +569,7 @@ An agent's output is untrusted.
 3. Give an external command an argument list. Check a name from outside before you use it as an argument.
 4. A new method is the human's by default. Add it to `AGENT_METHODS` only with the human's decision. The same rule
    applies to a method that a paired device may call.
-5. A new key of a project's settings file is untrusted. Say in `settings-layers.ts` what it may not do.
+5. A new key of a project's settings file is untrusted. Say in `node/settings-layers.ts` what it may not do.
 6. Create a file with a secret at mode 0600. Never create it wide and then narrow it.
 7. If text from an agent, a tracker or another chat goes to a model, mark it as data.
 8. A test pins each of these rules. Extend the test that holds the property before you add one.

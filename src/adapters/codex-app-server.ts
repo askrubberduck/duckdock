@@ -1,14 +1,15 @@
+// A `codex app-server` process and its JSON-RPC.
 import os from 'node:os'
 
+import { exitOf, killGroup } from '../node/proc.ts'
 import {
   CODEX_ITEMS,
   CODEX_NOTIFICATIONS,
   codexItemPeek,
   codexNotification,
   type CodexNotification,
-} from '../external-codex-schema.ts'
-import { exitOf, killGroup } from '../hostd/proc.ts'
-import { parse } from '../settings-schema.ts'
+} from '../schema/external/codex.ts'
+import { parse } from '../schema/settings.ts'
 import { rpcLines } from './rpc.ts'
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
