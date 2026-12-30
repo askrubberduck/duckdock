@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { inspectOf } from '../../client/factory/inspect.ts'
 import { factoryItem, logRow } from '../../client/factory/lane-fixture.ts'
-import { inspectOf } from '../../client/inspect.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import { inspectLines } from './factory-inspect.ts'
 import type { Cell } from './pop.ts'

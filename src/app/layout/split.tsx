@@ -241,7 +241,7 @@ export function PaneHosts({ bodies, parked }: { bodies: [string, ReactNode][]; p
 }
 
 // A tab that drags its pane onto a group (Drop); none without set (a phone). set after dragstart, as the sidebar's rows
-// (side.tsx dragWs): a render in it can end the drag at once; a drag that ends first never sets it. Esc ends it as the
+// (sidebar.tsx dragWs): a render in it can end the drag at once; a drag that ends first never sets it. Esc ends it as the
 // browser's own: dragend, no drop.
 let starting: ReturnType<typeof setTimeout> | undefined
 export const dragTab = (pane: string, set: ((p: string | null) => void) | undefined) =>

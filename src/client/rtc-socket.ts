@@ -1,8 +1,4 @@
-// The page's end of `serve --rtc` (serve/remote/rtc.ts, serve/remote/rtc-wire.ts): a machine it knows from its QR, asked and connected to over
-// WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
-import type { FromPhone, RelayNo, ToPhone } from '../schema/relay.ts'
-import type { RtcAsk } from '../schema/serve.ts'
-import { callMac, RELAY_HOST, relayUrl, roomOf, sha256 } from '../serve/remote/relay-wire.ts'
+import { callMac, RELAY_HOST, relayUrl, roomOf, sha256 } from '../protocol/relay-wire.ts'
 import {
   BIN,
   control,
@@ -14,7 +10,11 @@ import {
   SCREEN_CHANNEL,
   type Told,
   Z,
-} from '../serve/remote/rtc-wire.ts'
+} from '../protocol/rtc-wire.ts'
+// The page's end of `serve --rtc` (serve/remote/rtc.ts, protocol/rtc-wire.ts): a machine it knows from its QR, asked and connected to over
+// WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
+import type { FromPhone, RelayNo, ToPhone } from '../schema/relay.ts'
+import type { RtcAsk } from '../schema/serve.ts'
 
 // relay: the host of the meeting service it is on, as far as the page knows.
 export type Machine = { fingerprint: string; port: number; addrs: string[]; relay?: string }

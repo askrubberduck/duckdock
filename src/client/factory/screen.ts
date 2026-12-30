@@ -1,5 +1,5 @@
 // The Factory screen's model, the app's and the TUI's alike (the human, 2026-11-29): from each connected host's
-// factory.list, the projects shown (a picked one alone), their tickets with their words (fmt.ts), the YOU strip and its
+// factory.list, the projects shown (a picked one alone), their tickets with their words (codes.ts), the YOU strip and its
 // questions, the board's cells, the queue, the week's KEPT and FAILED, the projects whose settings do not read. The frontends only render it.
 import { t } from '../../i18n/index.ts'
 import {
@@ -18,7 +18,7 @@ import {
   placeOf,
   takesWip,
 } from '../../protocol.ts'
-import { board, fmt, type Fmt, type FmtCtx } from '../fmt.ts'
+import { board, fmt, type Fmt, type FmtCtx } from './codes.ts'
 import { lineProjects, owedOf, needText, oncePerBlocker, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
 import { offerText } from './offer.ts'
 

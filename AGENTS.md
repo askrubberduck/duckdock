@@ -155,7 +155,7 @@ Open one level at a time, and stop when you have the answer:
   checks `reaches`. The mock uses the same functions. Never write a list of places inline, in TypeScript or SQL. Use a
   predicate over the place (`inPlaces` builds the SQL `IN` from one).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`. Chat state
-  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `lane.ts`. What an item needs from the human
+  (`chatMark`, `waits`) goes to `store.ts`. The factory lane goes to `factory/lane.ts` there. What an item needs from the human
   (`needOf`) is hostd's rule too, so it is in `src/protocol/factory/waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.

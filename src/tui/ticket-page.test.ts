@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { item, log, view, stand } from '../client/factory/lane-fixture.ts'
 import { type FactoryWrite } from '../protocol.ts'
-import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './lane.ts'
+import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './ticket-page.ts'
 
 const text = (l: Line) => l.map(([s]) => s).join('')
 const data = (o: Partial<LaneData> = {}): LaneData => ({

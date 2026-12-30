@@ -1,4 +1,4 @@
-// The mock's helpers on each host, by hostd's rules (hostd/helpers.ts, hostd/bots/chats.ts).
+// The mock's helpers on each host, by hostd's rules (hostd/bots/helpers.ts, hostd/bots/chats.ts).
 import {
   type FileRef,
   fitHelper,

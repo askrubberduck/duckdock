@@ -14,7 +14,7 @@ import type { Project, Session, Workspace } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { workspaceActs, type WorkspaceDeps } from '../acts/workspace.ts'
 import { prefs, setPrefs } from '../prefs.ts'
-import { Sidebar, type SideActions } from './side.tsx'
+import { Sidebar, type SideActions } from './sidebar.tsx'
 
 afterEach(() => setPrefs({ projOpen: undefined, archOpen: undefined }))
 

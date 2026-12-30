@@ -38,7 +38,7 @@ export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: num
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // A PTY's output or a screen's stream (protocol/screen.ts) is a binary frame: its id (u32, big-endian; one count for
 // both), then the raw bytes. No base64, no JSON.
-// LOSSY, in its id: a delta of a screen, whole, which may get lost on the way (remote/rtc-wire.ts SCREEN_CHANNEL).
+// LOSSY, in its id: a delta of a screen, whole, which may get lost on the way (protocol/rtc-wire.ts SCREEN_CHANNEL).
 const LOSSY = 0x80000000
 export const isLossy = (f: Uint8Array) => f[0]! >= 0x80
 export function ptyFrame(pty: number, b: Uint8Array, lossy = false) {

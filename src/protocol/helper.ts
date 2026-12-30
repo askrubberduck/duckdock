@@ -1,4 +1,4 @@
-// The helpers of a host (hostd/helpers.ts). Free of zod and node imports: the app bundles it.
+// The helpers of a host (hostd/bots/helpers.ts). Free of zod and node imports: the app bundles it.
 import type { Helper, Wake } from '../schema/params/helper.ts'
 import type { ProjectId, SessionId } from '../schema/params/params.ts'
 import { HostError } from './rpc/rpc.ts'

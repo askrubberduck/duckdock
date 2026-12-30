@@ -566,7 +566,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     artifactsOn: () => db.settings('labs').artifacts === true,
     // The screen, the same way: off, no chat gets the screen's tools, and a call of one is refused.
     screenOn: () => db.settings('labs').browser === true,
-    // The Labs' bots (hostd/helpers.ts), the same way: off, none works here.
+    // The Labs' bots (hostd/bots/helpers.ts), the same way: off, none works here.
     botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
@@ -933,7 +933,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     mcp,
     mcpLayers,
     baseEnv,
-    // dock.env as it runs on this host, its secrets not resolved (hostd/remote.ts, host.status)
+    // dock.env as it runs on this host, its secrets not resolved (hostd/remote-control.ts, host.status)
     sharedEnv: () => shared().env,
     // A project MCP server's env (HostSettings.mcp) over the shared and host layers, secrets resolved (mcp/run.ts); secrets: the
     // values, for masking them in what it answers.

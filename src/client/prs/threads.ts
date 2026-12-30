@@ -1,8 +1,8 @@
-// A PR's review thread as a line thread (factory/line-threads.ts): a card in the PR tab's activity and on its line in All
+// A PR's review thread as a line thread (line-threads.ts): a card in the PR tab's activity and on its line in All
 // changes. An outdated thread has no line: the activity shows it, the diff does not (prLineThreads). A comment on a
 // removed line: its hunk (GitHub's, up to that line) ends with a "-" line, and line is the old file's.
 import { type ForgeInfo, forgeCan, type PrDetail, type PrThread } from '../../protocol.ts'
-import type { LineThread } from '../factory/line-threads.ts'
+import type { LineThread } from '../line-threads.ts'
 
 type PrThreadActs = {
   reply: (thread: string, body: string) => Promise<boolean> // true once the forge took it

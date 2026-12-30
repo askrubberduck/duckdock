@@ -70,7 +70,7 @@ function composeIn(m: Pick<MainAreaModel, 'l' | 'tops' | 'bar'>, tree: Layout) {
   return m.bar.composing && m.tops.has(f.active) ? f : undefined
 }
 
-// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/side.tsx
+// main: the main area's bar and groups; side: the right column's groups under the PR's head (panes/right-column.tsx
 // sidePane), or its strip, none without a column pane in it.
 export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNode; side: ReactNode } {
   const { client, phone, bar, dock } = m

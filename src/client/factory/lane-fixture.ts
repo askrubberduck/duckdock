@@ -24,8 +24,8 @@ import {
 } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import type { Category, Ticket, TicketView } from '../../trackers/tickets.ts'
-import { fmt, type FmtCtx } from '../fmt.ts'
 import type { HostState } from '../types.ts'
+import { fmt, type FmtCtx } from './codes.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
 export const tk = (key: string, title: string, state: string, category: Category): Ticket => ({

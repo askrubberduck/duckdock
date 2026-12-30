@@ -52,7 +52,7 @@ export function createHub(
   board: (p: Params<'board.relay'>) => void,
   // The shared settings a client sent here last, for the members (Settings.copy).
   copy: Settings['copy'],
-  // A member joined, or its group or kits changed (folders/sync.ts).
+  // A member joined, or its group or kits changed (folders/folders.ts).
   memberChanged: () => void,
 ) {
   const dir = join(home, 'hub'),

@@ -47,16 +47,16 @@ import {
   branchLine,
   BOX_TOOL,
 } from '../../protocol.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '../../protocol/handoff.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf } from '../factory/policy/policy.ts'
-import { checkFiles, createFiles, filesText } from '../files.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
 import { human } from './approval-review.ts'
 import { createAsks } from './asks.ts'
+import { checkFiles, createFiles, filesText } from './attachments.ts'
 import { createHandles } from './handles.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from './handoff.ts'
 import { createLifecycle } from './lifecycle.ts'
 import { createUsageLimits } from './limits.ts'
 import { bgCount, knownAccounts, ref, restartCuts, type Live, type Queued } from './live.ts'
@@ -1262,8 +1262,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
-    // For Remote Control (remote.ts): the chat's agent for its link, up and on the settings of now as for a send (a failed
-    // start: remote.ts says it); whether it lacks the chat's history till a send from here; a text redacted with today's
+    // For Remote Control (hostd/remote-control.ts): the chat's agent for its link, up and on the settings of now as for a send (a failed
+    // start: hostd/remote-control.ts says it); whether it lacks the chat's history till a send from here; a text redacted with today's
     // secrets and the chat's own; an error line in the chat, and its row sent out again.
     async linkAgent(id: SessionId) {
       await configuring.get(id)?.catch(() => {})

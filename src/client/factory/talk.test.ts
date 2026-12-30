@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../protocol/ids.ts'
-import { doAct } from './factory/act.ts'
-import { shownNeed } from './factory/lane.ts'
-import { createMockClient } from './mock.ts'
+import { asProjectId } from '../../protocol/ids.ts'
+import { createMockClient } from '../mock.ts'
+import { doAct } from './act.ts'
+import { shownNeed } from './lane.ts'
 import { dialogueOf } from './talk.ts'
 
 // The words come from the mock's factory.talk (hostd's shape). A dialogue that hides a word, shows an open matter twice

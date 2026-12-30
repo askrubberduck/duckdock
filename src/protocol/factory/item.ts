@@ -93,7 +93,7 @@ export const stepChatOf = (
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, causes and
-// projects cut to the fields that lane.ts needsYou and serve's needsOf read. A factory.list result
+// projects cut to the fields that client/factory/lane.ts needsYou and serve's needsOf read. A factory.list result
 // is one too.
 type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError' | 'foreman'>

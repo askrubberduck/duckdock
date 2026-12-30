@@ -26,8 +26,8 @@ import {
 } from '../../protocol.ts'
 import { HIDDEN } from '../../schema/settings.ts'
 import { termText } from '../board/board.ts'
-import { causeCount, causeNow } from '../board/feed.ts'
-import { decisionLine } from '../decisions.ts'
+import { decisionLine } from './decisions.ts'
+import { causeCount, causeNow } from './foreman-feed.ts'
 import { offerText } from './offer.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]

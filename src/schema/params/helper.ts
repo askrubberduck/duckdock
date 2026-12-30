@@ -1,4 +1,4 @@
-// A helper (hostd/helpers.ts): a lasting participant with an instruction, a memory and limits of its own. Also hostd's
+// A helper (hostd/bots/helpers.ts): a lasting participant with an instruction, a memory and limits of its own. Also hostd's
 // RPC params of the helper domain (schema/params/params.ts PARAMS).
 import { z } from 'zod'
 

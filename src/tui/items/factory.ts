@@ -1,5 +1,9 @@
+import { didLine } from '../../client/bots/talk.ts'
+import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
+import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/factory/codes.ts'
+import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
-// (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
+// (client/factory/codes.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
 // strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
 // list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
@@ -15,12 +19,10 @@ import {
   signoffQuestion,
   type FeedRow,
   type OffLine,
-} from '../../client/board/feed.ts'
-import { didLine } from '../../client/bots/talk.ts'
-import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
-import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
+} from '../../client/factory/foreman-feed.ts'
 import { adviceLine, foremanOf, type Told } from '../../client/factory/foreman.ts'
 import { heldBy, shortTitle } from '../../client/factory/held-by.ts'
+import { type InspectSection, inspectOf, inspectReads } from '../../client/factory/inspect.ts'
 import {
   actsFor,
   type CardAct,
@@ -53,8 +55,6 @@ import {
   signoffText,
   projectName,
 } from '../../client/factory/screen.ts'
-import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
-import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
@@ -75,7 +75,7 @@ import {
   foremanKind,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../lane.ts'
+import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../ticket-page.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
@@ -101,7 +101,7 @@ const KEY_W = 10
 
 // A ticket on the screen (client/factory/screen.ts).
 type Tok = ScreenTok
-// sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (lane.ts needsYou).
+// sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (client/factory/lane.ts needsYou).
 type Hosts = {
   connectedHosts: () => string[]
   findProject: (host: string, id: ProjectId) => Project | undefined
@@ -850,7 +850,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     return [k, label, needOpts(i, [[k, label, { do: v }]], cx)[k]!]
   }
   const isResolve = (k: CardAct): k is ResolveAct => k in RESOLVE_KEYS
-  // each other act (lane.ts actsFor), its key, label and call
+  // each other act (client/factory/lane.ts actsFor), its key, label and call
   const ACT: Record<Exclude<CardAct, 'choose' | ResolveAct>, () => [string, string, () => unknown]> = {
     answer: () => [
       'a',

@@ -59,7 +59,7 @@ export const cardUsd = (c: Card) =>
 
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
-// verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
+// verdict, subtasks, links) and the execution rail (client/factory/lane.ts), the rail first in a narrow window. The ticket is read
 // when the page opens (trackers/tickets.ts caches the view); every connected host's factory.list, read while it is open (client/factory/reads.ts).
 export function Item({
   client,

@@ -7,7 +7,7 @@ import type { Links } from '../../client/prefs.ts'
 import { t } from '../../i18n/index.ts'
 import { lab, syncLoadout } from '../agents/models.tsx'
 import { fakeDocument } from '../fake-dom.ts'
-import { Sidebar } from '../side/side.tsx'
+import { Sidebar } from '../sidebar/sidebar.tsx'
 import { Labs } from './labs.tsx'
 
 // As shared.test: the sidebar in OpenTUI's test renderer, its tree read without a DOM.

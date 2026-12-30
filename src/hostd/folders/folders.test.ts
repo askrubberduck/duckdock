@@ -1,4 +1,4 @@
-// The center of the folder sync (folders/sync.ts, folders/mutagen.ts) over real hostds, bridges and agents' sandboxes: a hub, its
+// The center of the folder sync (folders/folders.ts, folders/mutagen.ts) over real hostds, bridges and agents' sandboxes: a hub, its
 // member "box" and a Mac that joined. Mutagen is a stand-in in the release that the test serves. It keeps its sessions
 // in files, lists them as the real 0.18.1 does, and holds a stream to each agent through the ssh that hostd gives it. It
 // syncs nothing: the tests look at which pairs run, and between which folders.
@@ -27,9 +27,9 @@ import { setEnv, sh } from '../../test-hostd.ts'
 import { cleanup, client, realTemp, servers, sha256, temp, until } from '../hostd-harness.ts'
 import { startServer } from '../server/server.ts'
 import type { PairState } from './engine.ts'
+import { stateOf } from './folders.ts'
 import { mutagenRelease, VERSION } from './mutagen-files.ts'
 import { placeFs } from './place.ts'
-import { stateOf } from './sync.ts'
 
 const MAIN = join(import.meta.dir, '../../main.ts'),
   was = {

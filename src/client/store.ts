@@ -468,7 +468,7 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 
 // A session row's fields that only the row's own views read: a change of these alone bumps row:k, not the tree (sync).
 // Any other field counts toward the tree. Their readers, which must follow row:k:
-// - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
+// - said: the sidebar's hover card (app sidebar.tsx), the turn's notification (app main.tsx, at a status change);
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
 // - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
 // - context: the usage ring (app app/settings/usage.tsx);

@@ -3,9 +3,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { sha256 } from '../kits/kit.ts'
-import { bytesOf, type TakeBlob } from '../node/images.ts'
-import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
+import { sha256 } from '../../kits/kit.ts'
+import { bytesOf, type TakeBlob } from '../../node/images.ts'
+import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../../protocol.ts'
 
 const ATTACHMENTS = '.duckdock/attachments'
 const HISTORY = 'history.md' // no attachment's name: theirs start with a hash
@@ -77,7 +77,7 @@ export function createFiles(home: string) {
       }
       return { refs, paths }
     },
-    // The chat's whole history as text, for an agent that got a condensed transcript (sessions/handoff.ts): written anew each
+    // The chat's whole history as text, for an agent that got a condensed transcript (protocol/handoff.ts): written anew each
     // time, by store's rules. Its path relative to dir.
     history(dir: string, session: string, text: string): string {
       const path = join(workDir(dir, session), HISTORY)

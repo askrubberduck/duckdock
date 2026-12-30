@@ -320,7 +320,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const isThere = (host: string, t: Updatable) => !!toolOn(host, t)
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
-  // hostd's containers (hostd/box/boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
+  // hostd's containers (hostd/box/box.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
   const boxes = new Map<string, BoxRow[]>()
   const boxesOf = (host: string) => {
     const ago = (h: number) => Date.now() - h * 3_600_000

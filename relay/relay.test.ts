@@ -7,8 +7,8 @@ import { join } from 'node:path'
 
 import { CipherContext } from 'werift'
 
+import { callMac, proof, relayUrl, roomOf } from '../src/protocol/relay-wire.ts'
 import type { FromMachine, FromPhone, ToMachine, ToPhone } from '../src/schema/relay.ts'
-import { callMac, proof, relayUrl, roomOf } from '../src/serve/remote/relay-wire.ts'
 
 const GB = 1e9
 const traffic = { month: 0, day: {} as Record<string, number> },

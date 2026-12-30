@@ -8,10 +8,10 @@ import { dirname, join } from 'node:path'
 import { PREFS, readRemote } from '../../client/prefs.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { self } from '../../node/bridge.ts'
+import { RELAY_HOST } from '../../protocol/relay-wire.ts'
+import { writeInvite } from '../../protocol/rtc-wire.ts'
 import { rtcSays } from '../../schema/serve.ts'
 import type { Front } from './front.ts'
-import { RELAY_HOST } from './relay-wire.ts'
-import { writeInvite } from './rtc-wire.ts'
 import { stopped, tell, told, untell } from './way-state.ts'
 
 // The page is static, from here (a browser wants HTTPS); the panel's data never goes through it.

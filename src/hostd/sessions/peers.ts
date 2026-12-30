@@ -36,11 +36,11 @@ import {
   titleOf,
   worksIn,
 } from '../../protocol.ts'
+import { handoffText, transcript } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import type { BoxChoice } from '../../schema/settings.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../../trackers/tickets.ts'
 import { framed, type Why } from './frame.ts'
-import { handoffText, transcript } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 import { createSubagents } from './subagents.ts'
 

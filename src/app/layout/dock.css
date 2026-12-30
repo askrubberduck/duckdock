@@ -1,4 +1,4 @@
-/* the right column (panes/side.tsx sidePane): the panel over the dock */
+/* the right column (panes/right-column.tsx sidePane): the panel over the dock */
 .right {
   position: relative;
   width: clamp(280px, 34vw, 440px);
@@ -388,7 +388,7 @@
   flex-direction: column;
   overflow: auto;
 }
-/* a text file before its highlighter loads (screen/viewer.tsx) */
+/* a text file before its highlighter loads (files/viewer.tsx) */
 .viewer-plain {
   margin: 0;
   padding: var(--sp-2);

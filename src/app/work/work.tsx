@@ -612,7 +612,7 @@ export function Work({
                         onKeyDown={cardKey(c)}
                         {...menu.on(() => cardMenu(c))}
                         draggable={!pending.has(c.id)}
-                        // setDrag after dragstart, as side.tsx's: rendering the drop zones in it would end the drag at once
+                        // setDrag after dragstart, as sidebar.tsx's: rendering the drop zones in it would end the drag at once
                         onDragStart={(e) => (
                           e.dataTransfer.setData('text/x-dd-card', c.id),
                           (e.dataTransfer.effectAllowed = 'move'),

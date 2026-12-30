@@ -3,7 +3,7 @@
 // factory's decisions journal.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { decisionRow, journal } from '../../client/decisions.ts'
+import { decisionRow, journal } from '../../client/factory/decisions.ts'
 import { openHit, searchable, type MsgRow } from '../../client/search.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'

@@ -147,7 +147,7 @@ export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => f
     .sort((a, b) => b.at - a.at)
 
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
-// An unread reply is not a need: its workspace's row goes bold instead. A bot's asks show on its own row (helpers.ts).
+// An unread reply is not a need: its workspace's row goes bold instead. A bot's asks show on its own row (bots/helpers.ts).
 const NEEDS = MARKS.filter((m) => m === 'input' || m === 'error')
 export function chatsNeedYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
   const all = hosts

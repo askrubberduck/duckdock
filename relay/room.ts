@@ -2,6 +2,7 @@
 // tests, in Bun. A socket's state is in the socket (tag): the object sleeps between messages.
 import { createHash, randomBytes, X509Certificate } from 'node:crypto'
 
+import { proof, roomOf } from '../src/protocol/relay-wire.ts'
 import {
   type FromMachine,
   fromMachine,
@@ -12,7 +13,6 @@ import {
   type ToMachine,
   type ToPhone,
 } from '../src/schema/relay.ts'
-import { proof, roomOf } from '../src/serve/remote/relay-wire.ts'
 
 type Tag = {
   as: 'machine' | 'phone'

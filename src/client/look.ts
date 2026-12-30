@@ -112,7 +112,7 @@ export const stepLook = (
   ...(!failed && s.glyph && { glyph: s.glyph }),
 })
 
-// A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.
+// A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (settings/project.tsx TrustIcon) in the same role.
 export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Role }> = {
   green: { glyph: '⛊', role: 'ok' },
   yellow: { glyph: '⛉', role: 'warn' },

@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
-// The ticket's dialogue on its page (client/talk.ts): who said what, the need that waits for the human as its last
+// The ticket's dialogue on its page (client/factory/talk.ts): who said what, the need that waits for the human as its last
 // card (children), the rounds side by side, and a message to one of the ticket's chats.
 import { Fragment, useState, type ReactNode } from 'react'
 
 import type { shownNeed } from '../../client/factory/lane.ts'
 import { readTalk, useTalk } from '../../client/factory/reads.ts'
+import { dialogueOf, type Recipient, recipientsOf } from '../../client/factory/talk.ts'
 import { clock, when } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { dialogueOf, type Recipient, recipientsOf } from '../../client/talk.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Session, SessionId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

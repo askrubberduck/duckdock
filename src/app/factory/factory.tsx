@@ -1,19 +1,20 @@
 /** @jsxImportSource react */
 // The Factory screen (overlay "factory", design-factory-floor §2–§5): every connected host's line (factory.list, polled
-// while open, again when hostd says it changed) as one screen. On top the board's cells (fmt.ts board: LINE, WORK,
+// while open, again when hostd says it changed) as one screen. On top the board's cells (factory/codes.ts board: LINE, WORK,
 // YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory/metrics.tsx; M too). Then
 // the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
 // merge's accept M5/M6, a project's release to sign off, a repeated cause), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory/card.tsx) with its answer form on top: the
-// forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
+// forms are factory/needs.tsx's and factory/gate.tsx's. Each item's words are factory/codes.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
 // so in one toast at the bottom, 4 s.
 // boss: the same questions and forms as the foreman's page instead (factory/foreman-page.tsx), over every host.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/board/feed.ts'
 import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../../client/factory/act.ts'
+import { PHASES, CONDS } from '../../client/factory/codes.ts'
+import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/factory/foreman-feed.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import { heldBy } from '../../client/factory/held-by.ts'
 import {
@@ -45,7 +46,6 @@ import {
   signoffText,
   type ScreenTok,
 } from '../../client/factory/screen.ts'
-import { PHASES, CONDS } from '../../client/fmt.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
 import { peekTickets, readSettings } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
@@ -368,7 +368,7 @@ export function Factory({
     },
   }
 
-  // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
+  // An item's acts: its card's buttons and its chip's menu, client/factory/lane.ts actsFor's (a note's own: its card opens on its
   // form); then its ticket, chat and its project's halt.
   const call = (x: Tok, a: FactoryAct) => () => send(x.p.host, x.i, a)
   // own: the open card's own row, where a note's act has its form below it already

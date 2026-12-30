@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import type { Chip } from '../../client/chat/quotes.ts'
-import type { LineRange } from '../../client/factory/line-threads.ts'
+import type { LineRange } from '../../client/line-threads.ts'
 import { notify } from '../../client/notices.ts'
 import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
