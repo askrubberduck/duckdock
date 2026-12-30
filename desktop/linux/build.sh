@@ -14,11 +14,11 @@ docker run --rm --cpus 3 --memory 3g -v "$PWD:/src:ro" -v "$PWD/dist/linux:/out"
     cd /cache/src && bun install --frozen-lockfile --os="*" --cpu="*"
     triple=$(rustc -vV | sed -n "s/^host: //p")
     bun run app:pack
-    for t in linux-x64 linux-arm64 darwin-arm64; do bun build --compile --minify --target=bun-$t --define DUCKDOCK_BUILD=\"$BUILD\" src/hostd/entry.ts dist/app.pack --outfile dist/duckdock-host-$t; done
+    for t in linux-x64 linux-arm64 darwin-arm64; do bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --minify --target=bun-$t --define DUCKDOCK_BUILD=\"$BUILD\" src/hostd/entry.ts dist/app.pack --outfile dist/duckdock-host-$t; done
     zstd -19 -T0 -qfk dist/duckdock-host-linux-x64 dist/duckdock-host-linux-arm64 dist/duckdock-host-darwin-arm64
     bun scripts/notices.ts
     mkdir -p desktop/src-tauri/binaries
-    bun build --compile --minify --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
+    bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --minify --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
     bun run app:build
     cd desktop && bunx @tauri-apps/cli@2.13.1 build
     cp /cache/target/release/bundle/deb/*.deb /out/'
