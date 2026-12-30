@@ -103,7 +103,7 @@ host where they end first.
   Neither is what one command changes past 100 MB. The agent is told that the sandbox is a new one. A
   command that ran at that moment does not run again.
 - To keep the pool's commands off a host, turn off **Give power to the pool** in Settings › Containers. The chats of that
-  host still use the other hosts.
+  host still use the other hosts. A host that you chose in a chat or in an automation still runs its commands there.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
 - A host gets ready for the projects that ran tests, checks or builds in the last week, three at most: it makes an image

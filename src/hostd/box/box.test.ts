@@ -12,6 +12,7 @@ import { duplexPair } from 'node:stream'
 import { connect as secure } from 'node:tls'
 
 import { isPublic } from '../../node/public-ip.ts'
+import { isKind } from '../../protocol.ts'
 import { asMachineId } from '../../protocol/ids.ts'
 import type { BoxSettings } from '../../schema/settings.ts'
 import { cleanup, temp, until } from '../hostd-harness.ts'
@@ -48,8 +49,8 @@ async function setup(far: boolean, more: BoxSettings = {}) {
     meter: () => 0, // the tests' own machine can be full
   })
   const engine = boxes.engineOf(owner)
-  made.push(engine.clear)
-  const serve = createBoxServe({ home, redact: (x) => x, boxes, leave: () => {} })
+  if (ready) made.push(engine.clear)
+  const serve = createBoxServe({ home, redact: (x) => x, boxes, gives: () => conf.give !== false, leave: () => {} })
   const way = async () => {
     const l = createServer().listen(0, '127.0.0.1')
     await once(l, 'listening')
@@ -356,6 +357,16 @@ test.skipIf(!ready)(
   },
   60_000,
 )
+
+// The break: a host that is let in for its own chats brings the pool's commands too, though the human closed that.
+test('a host that gives nothing to the pool refuses its asks, and takes a chat’s own', async () => {
+  const { port } = await setup(true, { give: false }),
+    { signal } = new AbortController()
+  const shut = async (p: Promise<unknown>) => isKind(await p.catch((e: unknown) => e), 'refused')
+  const place = (more: object) => port.place({ name: 'e', project: 'app', sandbox: false, ...more }, signal)
+  const asks = [port.room(), place({ need: { cores: 1 } }), place({ cmd: 'x' }), place({ build: true }), place({})]
+  expect(await Promise.all(asks.map(shut))).toEqual([true, true, true, true, false])
+})
 
 // The break: the files came in part, and the agent reads that none did.
 test('a take that is cut names what it put in the workspace', async () => {

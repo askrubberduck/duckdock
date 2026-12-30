@@ -261,9 +261,11 @@ The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/ses
 - Only your client and the hub give a host its list of the others. An agent, a paired device and another host cannot.
   The hub gives lists only while your client has turned the pool on there. The hub of a member can let any host of its
   own in.
-- **Give power to the pool** closes a host to the pool's commands at once. A paired device changes neither this switch nor the one of a project.
+- **Give power to the pool** closes a host to the pool's commands at once. A host that you let in for its own chats or
+  automations still runs those there. A command in a sandbox of such a host that runs there already goes on to its end. A paired device changes neither this switch nor the one of a project.
 - A host that you remove from duckdock leaves the lists of the others, and what it runs there ends. A host that is
-  disconnected then loses its own list when the hub finds it again.
+  disconnected then loses its own list when the hub finds it again. The removed host also loses the access that you gave
+  it for its own chats, on each host that is connected at that moment.
 - Each giver renews its list every day. A list that nobody renews for 30 days ends by itself, and with it the access of
   its hosts. Settings › Containers shows for each host who gave it a list and when. You can remove a list there at once.
 - On Linux with root or a sudo without a password, duckdock installs gVisor one time when the host comes into the pool.

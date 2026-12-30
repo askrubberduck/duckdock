@@ -41,8 +41,9 @@ export function createBoxes<S>(o: {
     nameOf: (m) => get().find((x) => x.machine === m)?.name ?? pool.nameOf(m),
     complain: (e) => void (down || o.log(`containers: ${errorHead(e, o.redact)}`)),
   })
+  const gives = () => o.settings()?.give !== false
   const pool = createPool({
-    ...{ machine: o.machine, kept: o.pool, give: () => o.settings()?.give !== false, near: (m) => link.near(m) },
+    ...{ machine: o.machine, kept: o.pool, give: gives, near: (m) => link.near(m) },
     changed: () => (
       link.sync(),
       o.poolChanged(),
@@ -66,7 +67,7 @@ export function createBoxes<S>(o: {
     set(left)
     link.sync()
   }
-  const serve = createBoxServe({ ...o, boxes, leave: (w) => void (w !== OWN && revoke(w)) })
+  const serve = createBoxServe({ ...o, boxes, gives, leave: (w) => void (w !== OWN && revoke(w)) })
   const link = createBoxLink<S>({
     ...o,
     from: () => [...get(), ...pool.from()],
@@ -85,7 +86,7 @@ export function createBoxes<S>(o: {
   return {
     pool,
     places: { room: () => boxes.room(true), reserve: boxes.reserve, reserveNow: boxes.reserveNow } satisfies Places,
-    settingsChanged: () => link.sync(), // give
+    settingsChanged: () => (link.sync(), gives() || boxes.endPool()),
     // A new stream to a host's containers; none: this one's.
     open: async (to?: PeerHost) => {
       if (to) return link.open(to)
@@ -116,7 +117,7 @@ export function createBoxes<S>(o: {
         pool: {
           hosts: pool.hosts(),
           by: pool.givers(),
-          give: o.settings()?.give !== false,
+          give: gives(),
           ...(pool.on() && (await boxes.now())),
         },
         ...(await boxes.list(refresh)),

@@ -486,6 +486,12 @@ export function createBoxHost(o: {
     if (h) h.why ??= why
     await engineOf(w).down(name)
   }
+  // The human gives the pool nothing any more: what it runs here for other hosts ends.
+  function endPool() {
+    const why = new HostError('refused', 'the human of that host gives nothing to the pool any more')
+    for (const h of held.values())
+      if (h.owner !== OWN && (h.pool || h.cmd || (h.build && !h.sandbox))) end(h.owner, h.name, why).catch(o.complain)
+  }
   async function remove(w: Owner, name: string) {
     await engineOf(w).remove(name)
     rmSync(file(w, name), { force: true })
@@ -594,6 +600,7 @@ export function createBoxHost(o: {
     sizeOf,
     remove,
     state,
+    endPool,
     async list(refresh?: boolean): Promise<Pick<BoxList, 'engine' | 'limits' | 'boxes'>> {
       const { cpus, memory, ...engine } = await state(refresh)
       return {

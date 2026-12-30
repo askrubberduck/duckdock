@@ -20,7 +20,7 @@ const PULL_MS = 20_000 // for a registry's first word: a firewall may hold it
 
 // The answers of each op.
 export type Answers = {
-  state: BoxEngineState
+  state: BoxEngineState & { pool?: false } // false: it gives nothing to the pool
   place: { there: boolean }
   room: PoolRoom
   load: {}
@@ -49,6 +49,7 @@ export function createBoxServe(o: {
   home: string
   redact: (s: string) => string
   boxes: BoxHost
+  gives: () => boolean // to the pool
   leave: (w: Owner) => void
 }) {
   const { allow, check, diskRoom: room, sizeOf } = o.boxes
@@ -92,22 +93,36 @@ export function createBoxServe(o: {
     return e.need(image)
   }
   const ok = async (p: Promise<unknown>) => (await p, {})
+  // One that the human let in for its own chats is no reason to take the pool's commands: only those ask for a room, say
+  // what they need, or have an image made for no sandbox.
+  const forPool = (owner: Owner) => {
+    if (owner !== OWN && !o.gives())
+      throw new HostError('refused', 'the human of that host gives it no commands of the pool')
+  }
   const network = async (sandbox: boolean) => !sandbox || (await allow()).network
   const answers: { [O in Op]: (a: Ask<O>, x: Cx) => Answers[O] | Promise<Answers[O]> } = {
-    state: async ({ ping }, { e }) => {
-      if (ping) return { state: 'ready' }
+    state: async ({ ping }, { owner, e }) => {
+      if (ping) return { state: 'ready', ...(owner !== OWN && !o.gives() && { pool: false as const }) }
       const { state, version, error } = await e.state(true)
       return { state, ...(version && { version }), ...(error && { error: o.redact(error) }) }
     },
     async place({ op: _, ...a }, { owner, cut, raw }) {
+      const pool = a.need || a.cmd || (a.build && !a.sandbox)
+      if (pool) forPool(owner)
       const { there, release } = await o.boxes.place(owner, a, cut)
+      try {
+        if (pool) forPool(owner) // it may have waited long
+      } catch (e) {
+        release()
+        throw e
+      }
       raw(async () => {
         if (!cut.aborted) await new Promise((gone) => cut.addEventListener('abort', gone, { once: true }))
         release()
       })
       return { there }
     },
-    room: () => o.boxes.room(),
+    room: (_, { owner }) => (forPool(owner), o.boxes.room()),
     load: ({ image, parts }, { e, take }) => ok(e.load(image, parts, take)),
     async create({ name, image, dir, work }, { owner, e, cut }) {
       const { sandbox } = check(owner, name)
