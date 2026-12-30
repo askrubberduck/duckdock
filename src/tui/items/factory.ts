@@ -20,7 +20,7 @@ import {
   type FeedRow,
   type OffLine,
 } from '../../client/factory/foreman-feed.ts'
-import { adviceLine, foremanOf, type Told } from '../../client/factory/foreman.ts'
+import { adviceLine, foremanOf, mainAct, type Told } from '../../client/factory/foreman.ts'
 import { heldBy, shortTitle } from '../../client/factory/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/factory/inspect.ts'
 import {
@@ -913,9 +913,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         }),
     ],
   }
-  // the gate's advised act first: the TUI has no main button
+  // the gate's advised act or a parked item's main one first: the TUI has no main button
   const own = actsFor(i, { signoff: x.f.phase === 'RELEASE' && !!so }, now),
-    pick = need?.kind === 'go' ? f?.pick : undefined
+    pick = need?.kind === 'go' ? f?.pick : mainAct(i)
   for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
     if (isResolve(k)) act(RESOLVE_KEYS[k], resolveLabel(i, k), resolveOpts(i, [k], cx)[RESOLVE_KEYS[k]]!)
     else if (k !== 'choose') act(...ACT[k]())

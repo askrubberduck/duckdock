@@ -129,10 +129,19 @@ function plainOf(i: FactoryItem, a: Advice, builder: boolean): Plain | undefined
     ]
   return { question: say.question, answers }
 }
-// The acts of a parked item with the advised one first: a screen without a main button offers them so.
-export const advisedFirst = (i: FactoryItem) => {
-  const f = foremanOf(i)
-  return f?.act ? [f.act, ...f.rest] : resolveActs(i)
+// A parked item's main act, the same on each screen (the human, 2026-12-30): the advised one, else the first of these.
+// To PR is never the main one by itself: it may go over a failed review. None while another wait of it asks first (a
+// dispute, a question): the main button is that one's.
+const MAIN: readonly ResolveAct[] = ['already', 'rerun', 'rework', 'requeue']
+export const mainAct = (i: FactoryItem): ResolveAct | undefined => {
+  if (needOf(i)?.kind !== 'hold') return undefined
+  const acts = resolveActs(i)
+  return foremanOf(i)?.act ?? MAIN.find((a) => acts.includes(a))
+}
+// Its acts with the main one first: a screen without a main button offers them so.
+export const mainFirst = (i: FactoryItem) => {
+  const main = mainAct(i)
+  return main ? [main, ...resolveActs(i).filter((a) => a !== main)] : resolveActs(i)
 }
 const quoteBy = (q: Quote) =>
   q.from === 'script' ? t('foreman.from.script', { name: q.id ?? '' }) : t(`foreman.from.${q.from}`)

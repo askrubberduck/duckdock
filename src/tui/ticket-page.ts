@@ -2,7 +2,7 @@
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { currentTodo, todoCount } from '../client/chat/steps.ts'
 import { writeEditOf, writeText } from '../client/chat/tools.ts'
-import { advisedFirst, foremanOf } from '../client/factory/foreman.ts'
+import { mainFirst, foremanOf } from '../client/factory/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -234,7 +234,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                   : ''
     const keys =
       need.kind === 'hold'
-        ? [resolveKeys(i, advisedFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
+        ? [resolveKeys(i, mainFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
         : need.kind === 'step'
           ? keyWords(stepKeys(need))
           : hasActs(need)

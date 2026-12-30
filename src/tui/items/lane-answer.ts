@@ -1,12 +1,5 @@
 import { askForeman, doAct, sendTold } from '../../client/factory/act.ts'
-import {
-  adviceLine,
-  advisedFirst,
-  foremanOf,
-  type Foreman,
-  type Told,
-  type Views,
-} from '../../client/factory/foreman.ts'
+import { adviceLine, mainFirst, foremanOf, type Foreman, type Told, type Views } from '../../client/factory/foreman.ts'
 import {
   dropAsk,
   failedReview,
@@ -91,7 +84,7 @@ export function laneAnswer(
   if (n.kind === 'question') {
     type(n)
   } else if (n.kind === 'hold') {
-    const acts = advisedFirst(i),
+    const acts = mainFirst(i),
       f = foremanOf(i)
     open({
       k: 'choose',

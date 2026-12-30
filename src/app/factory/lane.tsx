@@ -7,7 +7,7 @@ import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
 import { rowKey, TASK_KEY } from '../../client/chat/transcript.ts'
 import { doAct } from '../../client/factory/act.ts'
-import { adviceLine, foremanOf } from '../../client/factory/foreman.ts'
+import { adviceLine, foremanOf, mainAct } from '../../client/factory/foreman.ts'
 import type { ChatRef, KindLine } from '../../client/factory/kind-line.ts'
 import {
   classTip,
@@ -531,6 +531,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     text = typed ?? f?.note ?? ''
   const note: { note?: string } = text.trim() ? { note: text } : {},
     acts = resolveActs(i),
+    main = mainAct(i),
     asking = asks.live()
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
   const fire: Act = (a) => (
@@ -562,19 +563,12 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
                 send={fire}
               />
             )
-          const primary = f?.act
-            ? x === f.act
-            : x === 'already'
-              || x === 'rerun'
-              || x === 'rework'
-              || (x === 'toPr' && !acts.includes('rework'))
-              || (x === 'requeue' && i.kind !== 'code' && !acts.includes('rework'))
           return (
             <Fragment key={x}>
               {x === 'rework' && field(t('factory.reworkNote'))}
               <button
                 disabled={busy}
-                className={x === 'drop' ? 'btn danger sm' : primary ? 'btn sm solid' : 'btn sm'}
+                className={x === 'drop' ? 'btn danger sm' : x === main ? 'btn sm solid' : 'btn sm'}
                 onClick={() => {
                   const go = () => fire({ do: x, ...(x === 'rework' && note) })
                   if (x === 'drop') asks.ask(dropAsk(i.key, go))
