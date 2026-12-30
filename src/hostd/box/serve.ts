@@ -140,9 +140,11 @@ export function createBoxServe(o: {
       return { network: on }
     },
     remove: ({ name }, { owner }) => ok(o.boxes.remove(owner, name)),
-    async image({ image }, { e }) {
+    async image({ image }, { owner, e }) {
       const tree = (await e.labels(image))?.['duckdock.tree']
-      return tree ? { tree } : {}
+      if (!tree) return {}
+      o.boxes.asked(owner)
+      return { tree }
     },
     async commit({ name, image, project, tree }, { owner, e }) {
       check(owner, name)
