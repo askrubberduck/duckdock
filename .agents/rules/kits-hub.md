@@ -1,10 +1,6 @@
 ---
 paths:
-  - "src/protocol/kits.ts"
-  - "src/protocol/groups.ts"
-  - "src/protocol/hub*.ts"
-  - "src/protocol/folders.ts"
-  - "src/protocol/tracker.ts"
+  - "src/protocol/{kits,groups,hub*,folders,tracker}.ts"
   - "src/protocol/rpc/kits.ts"
   - "src/protocol/rpc/hub.ts"
   - "src/schema/params/kits.ts"

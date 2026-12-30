@@ -1,7 +1,7 @@
-import { t } from '../../i18n/index.ts'
 // A chat as one Markdown file (the app's and the TUI's export): its turns as the transcript groups them, rewound
 // events left out, thinking left out. chatMarkdown is pure; exportChat reads the events, the caller writes the file.
 // hostd sends events redacted, so nothing here redacts.
+import { t } from '../../i18n/index.ts'
 import { liveEvents } from '../../protocol.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../../protocol.ts'
 import { artName } from '../artifacts.ts'

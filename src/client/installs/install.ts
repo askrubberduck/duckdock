@@ -1,6 +1,6 @@
-import { BREW_PATH, type Hidden, quiet } from '../../install-cmd.ts'
 // A client's side of installs (the commands are install-cmd.ts): duckdock's own update on the app's machine, a
 // login's, logout's or MCP login's argv on a host, and what a login or logout left.
+import { BREW_PATH, type Hidden, quiet } from '../../install-cmd.ts'
 import { type AcpId, isAcpId, isForgeCli, toolOn } from '../../protocol.ts'
 import type { AgentKind } from '../../protocol.ts'
 import { acpLoginArgv, loginArgv, loginAuth, type LoginKind, logoutArgv, mcpLoginArgv } from '../agents/native.ts'

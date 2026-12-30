@@ -1,7 +1,7 @@
+// Jira Cloud's side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API v3.
 import type { z } from 'zod'
 
 import { jira as JIRA, type Adf, type JiraIssue, type JiraLinks, type JiraType } from '../schema/external/tracker.ts'
-// Jira Cloud's side of the tickets' ops (trackers/port.ts TrackerPort), over its REST API v3.
 import type { Kind, Rel, Req, TrackerPort } from './port.ts'
 import type { Category, Ticket } from './shared.ts'
 

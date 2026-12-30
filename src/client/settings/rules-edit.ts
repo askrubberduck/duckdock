@@ -1,8 +1,8 @@
+// A permission rule as the app's and the TUI's editors hold it (settings › Permissions, an approval's
+// "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { envOver } from '../../lib/env-over.ts'
-// A permission rule as the app's and the TUI's editors hold it (settings › Permissions, an approval's
-// "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import {
   REPO_ALLOW,
   commandOf,

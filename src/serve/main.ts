@@ -1,3 +1,5 @@
+// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
+// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { homedir, hostname, tmpdir } from 'node:os'
 import { posix } from 'node:path'
 
@@ -53,8 +55,6 @@ import { lifetime } from '../lib/lifetime.ts'
 import { tmuxVerb } from '../lib/tmux.ts'
 import { exitOf, killGroup } from '../node/proc.ts'
 import { ALIVE } from '../protocol.ts'
-// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
-// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
 import {
   BACKPRESSURE,

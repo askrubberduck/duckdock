@@ -1,3 +1,5 @@
+// The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
+// ticket lane, and the changes.
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
 import { diffBases, prOf, stackOf } from '../../client/prs/prs.ts'
@@ -8,8 +10,6 @@ import type { WsClient, Row } from '../app-types.ts'
 import { useLane } from '../factory/lane.tsx'
 import { type Confirm, useChanges, loadDiff } from '../files/changes.tsx'
 import type { SetDialog } from '../overlay.ts'
-// The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
-// ticket lane, and the changes.
 import type { WsRow } from './use-workspace.ts'
 
 export function useWorkspaceGit({

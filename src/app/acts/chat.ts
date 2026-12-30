@@ -1,3 +1,5 @@
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
+// Remote.
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { traitsOf } from '../../agents.ts'
@@ -19,8 +21,6 @@ import { exportChat } from '../../client/chat/markdown.ts'
 import { withReply } from '../../client/chat/quotes.ts'
 import { routeSend } from '../../client/chat/send-route.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/chat/tools.ts'
-// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
-// Remote.
 import { recall, sentTexts } from '../../client/chat/transcript.ts'
 import { unlessBusy } from '../../client/force.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'

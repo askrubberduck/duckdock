@@ -1,7 +1,7 @@
+// A tracker op as an agent, the factory line or the app asks for it: its args parsed at their door, then run.
 import type { z } from 'zod'
 
 import type { TicketDraft, TrackerArgs, TrackerOp, TrackerReply } from '../protocol.ts'
-// A tracker op as an agent, the factory line or the app asks for it: its args parsed at their door, then run.
 import { KEY, OP_ARGS, ticketDrafts, type TicketAct } from '../schema/params/params.ts'
 import { parse } from '../schema/settings.ts'
 import type { Tickets } from './tickets.ts'

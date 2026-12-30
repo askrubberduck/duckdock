@@ -1,6 +1,6 @@
-import { t, tn } from '../../i18n/index.ts'
 // A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
 // the host and its kit.status. Free of node and zod: the app bundles it.
+import { t, tn } from '../../i18n/index.ts'
 import { setupLines } from '../../kits/setup-kit.ts'
 import {
   HostError,

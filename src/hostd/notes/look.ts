@@ -1,8 +1,8 @@
-import { errorHead } from '../../lib/redact.ts'
-import { limits } from '../../node/limits.ts'
 // The look back at a talk with a chat of an automation or a helper: once it is quiet, a model without tools reads what the human and
 // the agent said and names what a later chat needs. The usual result is nothing. It writes no order, and a note stays
 // only if the talk has its quote: a decision's in the human's own words.
+import { errorHead } from '../../lib/redact.ts'
+import { limits } from '../../node/limits.ts'
 import {
   isKind,
   liveEvents,

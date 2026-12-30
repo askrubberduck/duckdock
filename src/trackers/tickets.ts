@@ -1,7 +1,7 @@
-import { ttlCache } from '../lib/cache.ts'
 // Linear and Jira Cloud tickets, GitHub and GitLab issues, for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts, trackers/config.ts). No UI imports: hostd uses it too.
+import { ttlCache } from '../lib/cache.ts'
 import { originKey, type CreateReply, type TicketDraft } from '../protocol.ts'
 import { hasTracker } from './config.ts'
 import { githubTracker } from './github.ts'

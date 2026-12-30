@@ -1,6 +1,6 @@
+// The factory line's rows (factory/store/store.ts): their types and the decoders of their JSON columns.
 import type { Database } from 'bun:sqlite'
 
-// The factory line's rows (factory/store/store.ts): their types and the decoders of their JSON columns.
 import {
   type Advice,
   type RuledKind,

@@ -1,3 +1,5 @@
+// What the agents' turns cost: the table of tokens and dollars, one row a turn and model, and the reports over it.
+// scan.ts adds the turns that duckdock did not run, from the agents' own transcripts.
 import type { Database } from 'bun:sqlite'
 
 import { zeroTokens } from '../../adapters/turn-usage.ts'

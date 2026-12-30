@@ -1,4 +1,4 @@
-// A code forge behind one port; an implementation is src/forge-<kind>.ts. No UI imports: hostd uses it.
+// A code forge behind one port; an implementation is src/forges/<kind>.ts. No UI imports: hostd uses it.
 import {
   type FactoryReview,
   type ForgeCap,

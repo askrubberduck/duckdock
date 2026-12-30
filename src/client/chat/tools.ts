@@ -1,6 +1,6 @@
+// Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import { t, tn, type MsgKey } from '../../i18n/index.ts'
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../../lib/diff.ts'
-// Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   bareToolName,
   canAutoAnswerApproval,

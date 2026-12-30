@@ -54,11 +54,42 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   Draw only what changes rarely: no file names, limits, counts or full lists. `src/protocol/architecture.test.ts`
   compares the states, the line and the methods with the code. It cannot check the rest.
 
+## Find the code
+
+Open one level at a time, and stop when you have the answer:
+
+1. The map below names the zone and what to read first.
+2. A zone's folders are its domains. The file with the folder's name is the domain's main file. A comment at its top
+   says what the domain owns and where to go next. A folder without such a file holds equal parts.
+3. The rules of `.agents/rules` that match the path say what you must not break there.
+4. A folder inside a domain is its inside (`src/hostd/factory/{stage,store}`). Other domains do not import it, and the
+   linter refuses that.
+
+| Zone                | What it is                                                              | Read first |
+| ------------------- | ----------------------------------------------------------------------- | ---------- |
+| `src/protocol`      | the wire between hostd and its clients, and the rules both sides share  | `src/protocol.ts` |
+| `src/hostd`         | the daemon on each host: chats, workspaces, agents, the factory         | `server/server.ts`, then `sessions/sessions.ts` |
+| `src/hostd/factory` | the factory line                                                        | `factory.ts`, [docs/factory.md](docs/factory.md) |
+| `src/hostd/box`     | commands in a container and on another host                             | [docs/containers.md](docs/containers.md) |
+| `src/client`        | the client's state and what both frontends say, with no rendering       | `store.ts`, `scope.ts`, `look.ts` |
+| `src/client/hosts`  | the connections to the hosts                                            | `conn.ts`, [docs/hosts.md](docs/hosts.md) |
+| `src/client/mock`   | a hostd for tests and demos, by hostd's rules                           | `src/client/mock.ts` |
+| `src/app`           | the desktop app and the web UI                                          | `main.tsx`, [docs/DESIGN.md](docs/DESIGN.md) |
+| `src/tui`           | the terminal UI                                                         | `app.tsx`, `keys.ts` |
+| `src/serve`         | the app's local backend                                                 | `main.ts` |
+| `src/serve/remote`  | the panel for paired devices, and the ways to it                        | [docs/remote.md](docs/remote.md) |
+| `src/adapters`      | one module for each agent                                               | `index.ts`, `src/protocol/adapter.ts` |
+| `src/mcp`           | the tools that duckdock gives an agent                                  | `mcp.ts`, [docs/mcp.md](docs/mcp.md) |
+| `src/trackers`, `src/forges`, `src/messengers` | external systems, each behind its port       | `port.ts`; for forges `forges.ts` |
+| `src/kits`          | the kit format                                                          | `kit.ts` |
+| `src/schema`, `src/node`, `src/lib` | what the zones share                                    | "Folders" below |
+
 ## Folders
 
 - A file's place is its zone, its domain and its own name: `src/trackers/jira.ts`. A domain gets a folder from four
   files on. With fewer, its files stay at the zone's root. Only `src/hostd/factory` has a third level.
 - The folder's name does not repeat in the file's name. The main file has the folder's name: `src/forges/forges.ts`.
+  Put a comment at its top, over the imports: what the domain owns, where to start, what lies in the other files.
 - A domain's tests, fixtures and styles lie beside its code.
 - Import the file itself by its relative path. Add no `index.ts` that re-exports and no path alias.
 - What two zones share lies outside both: `src/lib` (free of node and zod, the app bundles it), `src/node` (processes,

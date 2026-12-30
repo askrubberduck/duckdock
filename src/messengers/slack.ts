@@ -1,3 +1,4 @@
+// Slack's side of a messenger bot: the Web API to write, Socket Mode to listen, so the host opens no port.
 import type { z } from 'zod'
 
 import {
@@ -12,7 +13,6 @@ import {
   slackSent,
   slackWho,
 } from '../schema/external/slack.ts'
-// Slack's side of a messenger bot: the Web API to write, Socket Mode to listen, so the host opens no port.
 import { ANSWER_MS, ask, BotError, type BotPort, type Inbound, type Outbound, type Place } from './port.ts'
 
 // mutable for tests

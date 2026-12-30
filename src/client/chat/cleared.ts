@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
-
 // A chat's transcript less what session.rewind rewound away, from the agent's last clear (claude's /clear) on: what
 // came before stays behind one line until shown, the rewound events behind another that shows and hides them (TUI and
 // web app). Both remembered by their clear or rewound event, so a newer one, or another chat's, folds again.
+import { useMemo, useState } from 'react'
+
 import { liveEvents } from '../../protocol.ts'
 import type { SessionEvent } from '../../protocol.ts'
 

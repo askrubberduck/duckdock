@@ -1,10 +1,10 @@
+// A chat's history moved on: a fork (native or by a handoff), /clear, a rewind, and what the next send carries.
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeForks, fakeSends } from '../../adapters/fake.ts'
 import { git } from '../../node/git.ts'
-// A chat's history moved on: a fork (native or by a handoff), /clear, a rewind, and what the next send carries.
 import { liveEvents } from '../../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../../protocol.ts'
 import {

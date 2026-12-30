@@ -1,7 +1,7 @@
-import { t, tn } from '../i18n/index.ts'
 // The group folders (protocol/folders.ts) as the app's Groups page and the TUI's /groups show and edit them.
 // This computer is special in two ways. Its human alone opens a folder here to a hub (folders.allow), so its row may
 // wait for a permission. And a hub never counts it into a group: it takes part only where the folder names it in own.
+import { t, tn } from '../i18n/index.ts'
 import {
   type ConflictFile,
   type FolderState,

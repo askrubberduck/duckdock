@@ -1,3 +1,8 @@
+// /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
+// (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
+// strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
+// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
+// the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
   causeCount,
   causeSince,
@@ -38,11 +43,6 @@ import {
 import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/factory/line-talk.ts'
 import { offerText } from '../../client/factory/offer.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory/reads.ts'
-// /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
-// (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
-// strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
-// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
-// the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
   factoryScreen,
   questionOf,

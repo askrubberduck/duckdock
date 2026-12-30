@@ -1,8 +1,8 @@
-import { kindName, t } from '../i18n/index.ts'
-import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
 // The readiness card's words (protocol.ts FactoryReady), the app's and the TUI's alike: a fact's label and its detail
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
+import { kindName, t } from '../i18n/index.ts'
+import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
 import { isTracker, stopsReady } from '../trackers/shared.ts'
 import { configName } from './agents/models.ts'
 import { AGENT_NAME, placeWord } from './look.ts'

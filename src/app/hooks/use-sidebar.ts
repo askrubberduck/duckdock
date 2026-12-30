@@ -1,3 +1,5 @@
+// The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
+// waiting chats, the workspaces (a chats-layout project's chats) in ⌘1…9 order, and a workspace row's hover card.
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
@@ -21,8 +23,6 @@ import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { Screen } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
-// The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
-// waiting chats, the workspaces (a chats-layout project's chats) in ⌘1…9 order, and a workspace row's hover card.
 import type { WsRow } from './use-workspace.ts'
 
 export function useSidebar({

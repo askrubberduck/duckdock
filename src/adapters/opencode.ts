@@ -1,7 +1,7 @@
+// One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import os from 'node:os'
 
 import { words } from '../lib/shell-words.ts'
-// One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
 import { exitOf, quiet, runFile } from '../node/proc.ts'
 import {
   isV1,
