@@ -515,6 +515,12 @@ export function createBoxHost(o: {
     for (const b of up) end(w, b.name, noRoom()).catch(o.complain)
   }
 
+  // A chat's host asks for its images again and again while their project is at work: they stay, with no container too.
+  function asked(w: Owner) {
+    const now = new Date()
+    mkdirSync(join(dir, w), { recursive: true, mode: 0o700 })
+    utimesSync(join(dir, w), now, now)
+  }
   // What is idle stops, then goes. What is for nothing goes: a workspace that is no more, a build that was cut.
   async function sweep(w: Owner) {
     const e = engineOf(w)
@@ -533,7 +539,7 @@ export function createBoxHost(o: {
     }
     for (const name of there.keys()) if (!held.has(key(w, name))) await remove(w, name)
     if (kept(w).length || [...held.values()].some((h) => h.owner === w)) return
-    // The images too, once the last container is gone as long: the next one starts from them.
+    // The images too, once the last container is gone as long and nobody asked for one: the next one starts from them.
     if (Date.now() - statSync(join(dir, w)).mtimeMs < keepDays * DAY_MS) return
     await e.clear()
     if (!kept(w).length && ![...held.values()].some((h) => h.owner === w))
@@ -592,6 +598,7 @@ export function createBoxHost(o: {
     reserveNow,
     diskRoom,
     sizeOf,
+    asked,
     remove,
     state,
     async list(refresh?: boolean): Promise<Pick<BoxList, 'engine' | 'limits' | 'boxes'>> {

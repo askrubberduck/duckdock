@@ -4,13 +4,24 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { duplexPair } from 'node:stream'
 import { connect as secure } from 'node:tls'
 
+import { lifetime } from '../../lib/lifetime.ts'
+import { limits } from '../../node/limits.ts'
 import { isPublic } from '../../node/public-ip.ts'
 import { asMachineId } from '../../protocol/ids.ts'
 import type { BoxSettings } from '../../schema/settings.ts'
@@ -67,7 +78,7 @@ async function setup(far: boolean, more: BoxSettings = {}) {
     return ask
   })
   return {
-    ...{ port, boxes, engine, owner, conf, tmp: join(home, 'tmp') },
+    ...{ port, boxes, engine, owner, conf, tmp: join(home, 'tmp'), files: join(home, 'boxes', owner) },
     list: async () => (await boxes.list()).boxes,
     cut: () => mux.kill(),
     again: async () => void (mux = await way()),
@@ -409,3 +420,25 @@ test.skipIf(!ready).each(['alpine:3.23', 'debian:stable-slim'])(
   },
   120_000,
 )
+
+// The break: a host of the pool with no container lately deletes its images each day, and makes them again.
+test('the images stay while a chat’s host asks for them, and go after that', async () => {
+  const { port, boxes, engine, files } = await setup(true)
+  made.pop() // nothing of it is Docker's
+  let cleared = 0
+  Object.assign(engine, {
+    ...{ labels: async () => ({ 'duckdock.tree': 't' }), boxes: async () => [], clear: async () => void cleared++ },
+  })
+  const old = () => utimesSync(files, 0, 0),
+    life = lifetime()
+  mkdirSync(files, { recursive: true })
+  old()
+  expect(await port.image('layer-x')).toEqual({ tree: 't' })
+  boxes.start(life)
+  await Bun.sleep(limits.boxTickMs * 3)
+  expect(cleared).toBe(0)
+  old()
+  await until(() => cleared, 10_000, 'the images gone')
+  life.stop()
+  expect(existsSync(files)).toBe(false)
+})

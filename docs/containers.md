@@ -107,7 +107,7 @@ host where they end first.
 - To keep a project's commands on the chat's host, turn off **Pool** in the project's settings. A file in the repository
   cannot change this.
 - A host gets ready for the projects that ran tests, checks or builds in the last week, three at most: it makes an image
-  with the project's packages. It starts as the host comes into the pool. Until a host is ready for a workspace, the
+  with the project's packages. The image stays while that is so, also with no container on the host. It starts as the host comes into the pool. Until a host is ready for a workspace, the
   commands of that workspace go to the other hosts, or wait if that still ends sooner.
 - A project can say what one command needs at least, and where it may run. The key is the command or its first words, in
   any folder of the project. `memory` is in GB. If duckdock measured more, that holds. `memory` counts only after a first
