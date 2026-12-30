@@ -458,6 +458,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'host.info': (host) => ({
       version: 'mock',
       home: HOME(host),
+      machine: cx.call(host, 'library.state', {}).id,
       pid: 0,
       busy: { sessions: cx.H(host).sessions.filter(atWork).length, scripts: 0 }, // the mock runs no scripts
       platform: process.platform,

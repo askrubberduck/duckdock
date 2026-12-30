@@ -128,11 +128,18 @@ export function hostHandlers(d: HostDeps) {
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   const observeLogin = watchLoginLoss()
   let loginCheck = 0
+  // Its library's file edited into something broken: the host still answers, unnamed.
+  const machine = () => {
+    try {
+      return { machine: library.id() }
+    } catch {}
+  }
   const info = async () => {
     const members = hub.members()
     const joined = db.settings('host').hub
     return {
       ...(await hostInfo(busy())),
+      ...machine(),
       ...(members.length && { hub: members, hubSince: hub.since() }),
       ...(joined && { member: joined }),
       ...(restored && { restored }),

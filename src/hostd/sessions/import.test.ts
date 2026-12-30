@@ -550,16 +550,18 @@ test('session.remove: send/reclaim/approve meanwhile are refused and leave no li
 })
 
 test('host.info: pid and busy; host.shutdown refuses while busy unless force', async () => {
-  const dir = await repo()
+  const dir = await repo(),
+    home = await temp()
   let shut = 0
   const server = (await startServer(
-    await temp(),
+    home,
     () => fake,
     () => void shut++,
   ))!
   servers.push(server)
   const c = await client(server.path)
   expect(await c.call('host.info')).toMatchObject({
+    machine: (await c.call<{ id: string }>('library.state')).id,
     version: VERSION,
     pid: process.pid,
     busy: { sessions: 0, scripts: 0 },
@@ -567,6 +569,7 @@ test('host.info: pid and busy; host.shutdown refuses while busy unless force', a
   const s = await chat(c, dir, 'folder', { permission: 'ask' })
   await c.call('session.send', { session: s.id, text: '?' }) // a secret question: a restart would not keep it
   await waitStatus(c, s.id, 'needs-approval')
+  writeFileSync(join(home, 'library.json'), '{') // broken by hand: the host still answers
   expect((await c.call('host.info')).busy).toEqual({ sessions: 1, scripts: 0 })
   await expect(c.call('host.shutdown')).rejects.toThrow(
     'hostd is busy: 1 chats working or with background tasks, 0 running scripts',
