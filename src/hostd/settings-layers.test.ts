@@ -128,9 +128,9 @@ test('an agent turned off on the host: host.status says so, session.create is re
   }
 })
 
-// Catches: an agent that a repository's file adds (its command would run on the host); a client before 0.15.0 that breaks on
-// a chat it cannot read; a chat whose agent is gone that hangs in place of its reason, or takes the chat's history away.
-test("an agent over ACP is the host's settings' alone: its chat runs, an older client hears nothing of it, and without it a send says why", async () => {
+// Catches: an agent that a repository's file adds (its command would run on the host); a chat whose agent is gone that hangs in place
+// of its reason, or takes the chat's history away.
+test("an agent over ACP is the host's settings' alone: its chat runs, and without it a send says why", async () => {
   const id = 'acp:own',
     fakeAcp = join(import.meta.dir, '../adapters/fixtures/fake-acp.ts')
   expect(() => checkProject({ agents: { [id]: { name: 'Own', command: ['x'] } } })).toThrow('project.agents')
@@ -143,12 +143,7 @@ test("an agent over ACP is the host's settings' alone: its chat runs, an older c
   ] as const)
     expect(() => checkHost({ agents })).toThrow(why)
 
-  const h = await hostd(adapterOf(id)),
-    old = await client(join(h.home, 'hostd.sock'))
-  const listed = async (c: Pick<typeof old, 'call'>, p: object) =>
-    (await c.call<{ sessions: Session[] }>('host.bootstrap', p)).sessions.length
-  await listed(old, {})
-  await listed(h, { acp: true })
+  const h = await hostd(adapterOf(id))
   await h.call('settings.setHost', {
     patch: { agents: { [id]: { name: 'Own', command: [process.execPath, fakeAcp] } } },
   })
@@ -163,9 +158,6 @@ test("an agent over ACP is the host's settings' alone: its chat runs, an older c
       e.type === 'assistant_text' ? [e.text] : e.type === 'error' ? [e.message] : [],
     )
   expect(await texts()).toEqual(['done'])
-  expect([await listed(old, {}), await listed(h, { acp: true })]).toEqual([0, 1])
-  expect(await old.call('session.list')).toEqual([])
-  expect(old.notes.filter((n) => n.method === 'session')).toEqual([])
   expect(h.notes.some((n) => n.method === 'session' && n.params.id === s.id)).toBe(true)
 
   // a running agent goes on, as with one turned off; one to start does not

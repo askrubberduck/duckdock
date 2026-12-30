@@ -150,7 +150,7 @@ const fromOf = ({ kit, file, sha }: KitHelper) => ({ kit, file, sha })
 export const takeNew = (x: Helper, k: KitHelper): Helper => ({ ...x, prompt: k.prompt, from: fromOf(k) })
 const kitName = (k: Pick<KitHelper, 'kit' | 'title'>) => k.title ?? k.kit
 export const offerNote = ({ k }: Offer) => t('helper.kit', { kit: kitName(k) })
-export const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
+const spent = ({ x, today }: HelperRow) => x.maxUsd !== undefined && today >= x.maxUsd
 export const projectsOf = ({ host, x }: { host: string; x: Pick<Helper, 'projects'> }) =>
   (state.hosts.find((h) => h.name === host)?.projects ?? []).filter((p) => !p.auto && worksIn(x, p.id))
 // One that the human has said nothing to: the lists leave it out.

@@ -108,7 +108,7 @@ export function helpersItems(m: HelperModel, a: HelperActions): Item[] {
     return text(t(hosts.length ? 'tui.helper.none' : 'tui.helper.noneYet'), C.dim).map((x) => ({ ...x, keys }))
   return [...bosses, ...bots, ...kits]
 }
-export const foremanPop = (): Pop => ({
+const foremanPop = (): Pop => ({
   ...{ k: 'menu', kind: 'factory', q: '', idx: 0 },
   ...{ boss: true, title: t('foreman.name') },
 })

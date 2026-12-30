@@ -26,7 +26,7 @@ import { Chev, Icon } from './ui/icons.tsx'
 
 // title: what it is, with its project; q: what it asks, in the foreman's words where it has them; open: its whole card,
 // where it has one; plain: it has no form, only its question.
-export type ForemanAsk = { k: string; key: string; title: string; q: string; open?: () => void }
+type ForemanAsk = { k: string; key: string; title: string; q: string; open?: () => void }
 
 export function ForemanPage({
   client,

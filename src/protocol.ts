@@ -59,7 +59,6 @@ export type {
   OthersFacts,
   ProjectId,
   RelayChat,
-  RelayPost,
   ScreenDo,
   ScreenAt,
   ScreenInput,

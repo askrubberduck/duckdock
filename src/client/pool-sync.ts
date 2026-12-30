@@ -4,14 +4,13 @@
 // A host that comes or goes starts a run, one at a time. Each list goes again every day, or its host drops it (hostd/pool.ts). One that failed goes again: a host left out must hear of it.
 import { hostname } from 'node:os'
 
-import { isKind, type MachineId, type PoolHost } from '../protocol.ts'
+import { type MachineId, type PoolHost } from '../protocol.ts'
 import type { Call } from './move.ts'
 import type { Client } from './types.ts'
 
 const RETRY_MS = 5000,
   RETRY_MAX = 5 * 60_000,
   AGAIN_MS = 24 * 3_600_000
-type Known = { machine: MachineId } | 'old'
 export function poolSync(o: {
   call: Call
   by: () => string // whose lists these are
@@ -23,16 +22,11 @@ export function poolSync(o: {
   on: () => boolean | Promise<boolean>
   log: (s: string) => void
 }) {
-  const known = new Map<string, Known>(),
+  const known = new Map<string, MachineId>(),
     sent = new Map<string, { text: string; at: number }>(),
     up = new Set<string>()
   const ask = async (host: string) => {
-    try {
-      known.set(host, { machine: (await o.call(host, 'box.pool', {})).machine })
-    } catch (e) {
-      if (isKind(e, 'unknown_method')) known.set(host, 'old') // before 0.16.0: it works without the pool
-      else throw e
-    }
+    known.set(host, (await o.call(host, 'box.pool', {})).machine)
   }
   const listFor = (to: string, on: boolean) => {
     if (!on) return { by: o.by() }
@@ -40,15 +34,15 @@ export function poolSync(o: {
     const mid = known.get(o.me)
     const others = o.hosts().filter((h) => h.name !== to)
     const hosts = others.flatMap(({ name }): PoolHost[] => {
-      const k = known.get(name)
-      if (!k || k === 'old') return []
+      const machine = known.get(name)
+      if (!machine) return []
       const calls = to === o.me
       return [
         {
-          ...{ machine: k.machine, name: o.title(name) },
+          ...{ machine, name: o.title(name) },
           ...(name !== o.me && (calls || o.aliases) && { host: name }),
           ...(calls && { calls }),
-          ...(!calls && name !== o.me && mid && mid !== 'old' && { via: mid.machine }),
+          ...(!calls && name !== o.me && mid && { via: mid }),
         },
       ]
     })
@@ -78,7 +72,6 @@ export function poolSync(o: {
     if (stopped) return
     await Promise.all(
       [...up].map(async (name) => {
-        if (known.get(name) === 'old') return
         const set = listFor(name, on),
           text = JSON.stringify(set)
         const was = sent.get(name)

@@ -11,7 +11,6 @@ import {
   type GroupId,
   groupOf,
   HostError,
-  isKind,
   type HostGroups,
   type MachineId,
   readsLibrary,
@@ -322,10 +321,6 @@ export function folderActs(call: Client['call']) {
         await reread()
       }
     })
-  // A host before 0.15.0 has neither method.
-  const old = (host: string) => (e: unknown) => {
-    throw isKind(e, 'unknown_method') ? new Error(t('folders.old', { host })) : e
-  }
   const save = (id: GroupId, name: string, e: FolderEdit) => put(id, name, (f) => edited(f!, e))
   return {
     // made: the folder is there, even if this computer then refuses to open it
@@ -346,14 +341,14 @@ export function folderActs(call: Client['call']) {
     versions: (group: GroupId, folder: string, { path: file, versions }: FolderConflict) =>
       Promise.all(
         versions.map(async ({ host, sha, up }) =>
-          up ? call(host, 'folders.file', { group, folder, file, sha: sha! }).catch(old(host)) : null,
+          up ? call(host, 'folders.file', { group, folder, file, sha: sha! }) : null,
         ),
       ),
     // The other versions go out of the folder on their hosts, and the sync does the rest.
     keep: async (group: GroupId, folder: string, file: string, { goes }: FolderVersion) => {
       try {
         for (const { host, sha } of goes) {
-          const { path } = await call(host, 'folders.aside', { group, folder, file, sha: sha! }).catch(old(host))
+          const { path } = await call(host, 'folders.aside', { group, folder, file, sha: sha! })
           notify(t('folders.aside', { host, path }))
         }
       } finally {

@@ -14,7 +14,7 @@ While it is on, your hosts are one [pool](#the-pool), and a new chat uses it.
 | Pool                  | tests and checks: the host where they end first; the rest: on the host | as on this host, or as on another host                                          |
 | Pool, sandbox         | a container on a host of the pool that has a place                     | the project's files and the package registries                                  |
 
-The menu offers another host by its name only if the chat uses it already, or if the hostd of the chat is before 0.16.0.
+The menu offers another host by its name only if the chat uses it already.
 An automation can still name one.
 
 The agent, its keys and git stay on the chat's host. Only the commands that the agent runs with its `box_run` tool go to
@@ -140,6 +140,5 @@ ran it.
 - If a Linux host lacks gVisor and needs no sudo password, duckdock installs gVisor when the host comes into the pool. If
   sudo needs a password, the host runs commands, but no sandboxes. **Install** in Settings › Containers then opens a
   terminal.
-- A host with a hostd before 0.16.0 is not in the pool. You can still choose it in a chat.
 
 See [docs/security.md](security.md#commands-in-containers) for the isolation boundaries.

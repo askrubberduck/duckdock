@@ -1,4 +1,3 @@
-import { isAgent } from '../agents.ts'
 import type { ttlCache } from '../cache.ts'
 import {
   AGENTS,
@@ -7,7 +6,6 @@ import {
   type HostSettings,
   type Params,
   type ProjectId,
-  type Session,
   providerOf,
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
@@ -82,9 +80,6 @@ type HostDeps = Pick<
   channelsChanged: () => void // the agents' channels into their configs (server.ts)
 }
 
-// The chats a client can read (Conn.noAcp).
-export const listed = (all: Session[], s: Sock) => (s.data.noAcp ? all.filter((x) => isAgent(x.agent)) : all)
-
 // The host's own methods: its info and stop, tools, terminals, agents, usage, blobs, archive, settings and secrets.
 export function hostHandlers(d: HostDeps) {
   const {
@@ -149,13 +144,12 @@ export function hostHandlers(d: HostDeps) {
     // The awaits first, then the lists read in one tick: a notification written after the reply is newer. The
     // workspaces' git read is async, as in workspace.list: one changed meanwhile can come in before the reply.
     'host.bootstrap': async (p, s) => {
-      if (!p.acp) s.data.noAcp = true
       const [i, workspaces] = await Promise.all([info(), p.chatsOnly ? [] : workspaceList()({}, s)])
       return {
         ...i,
         workspaces,
         projects: p.chatsOnly ? [] : sessions.projectList(),
-        sessions: listed(sessions.list(), s),
+        sessions: sessions.list(),
       }
     },
     'host.shutdown': (p) => {

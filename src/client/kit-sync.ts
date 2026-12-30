@@ -9,7 +9,6 @@
 // each run.
 import { t as tr } from '../i18n/index.ts'
 import {
-  type Automation,
   automationOn,
   type GroupId,
   groupOf,
@@ -74,34 +73,9 @@ export function kitSync(o: {
       .catch(refused(`group settings on ${host}`, host))
   }
   async function automations(host: string, src: string, group: GroupId) {
-    try {
-      const all = (await o.call(src, 'automation.list', {})).automations,
-        { id } = await o.call(host, 'library.state', {})
-      const mine = all.filter((a) => automationOn(a, id, group)),
-        old = mine.filter(({ action: x }) => !('host' in x) && !(x.kind === 'chat' && x.sandbox))
-      const send = (automations: Automation[]) => o.call(host, 'automation.sync', { automations })
-      // before 0.15.0 a host knows no other host for them, nor a chat's sandbox: it gets the rest, and the log says why
-      await send(mine).catch(async (e) => {
-        // before 0.16.0 a host knows no memory, and no pool: its chats start without one, its sandboxes are its own
-        const inPool = ({ action: x }: Automation) => (x.kind === 'chat' || x.kind === 'run') && !!x.pool
-        const bare = (xs: Automation[]) =>
-          xs.map(({ memory: _, ...a }) => {
-            const { action: x } = a
-            return x.kind === 'chat' || x.kind === 'run' ? { ...a, action: { ...x, pool: undefined } } : a
-          })
-        if (mine.some((a) => a.memory || inPool(a))) {
-          const sent = await send(bare(mine)).then(
-            () => true,
-            () => false,
-          )
-          if (sent) throw e
-        }
-        if (old.length < mine.length) await send(bare(old))
-        throw e
-      })
-    } catch (e) {
-      if (!isKind(e, 'unknown_method')) throw e
-    }
+    const all = (await o.call(src, 'automation.list', {})).automations,
+      { id } = await o.call(host, 'library.state', {})
+    await o.call(host, 'automation.sync', { automations: all.filter((a) => automationOn(a, id, group)) })
   }
   // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
   // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left

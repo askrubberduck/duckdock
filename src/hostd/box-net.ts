@@ -78,7 +78,7 @@ async function asked(s: End) {
   return { head: Buffer.concat([head, name]), port: head.readUInt16BE(0), host: name.toString(), rest }
 }
 // The name that a TLS client's first record asks for; null: none, or it hides it (ECH) from all but the server.
-export function helloName(b: Buffer, hidden = false): string | null {
+function helloName(b: Buffer, hidden = false): string | null {
   try {
     let at = 0
     const num = (n: number) => ((at += n), b.readUIntBE(at - n, n))

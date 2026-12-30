@@ -147,7 +147,7 @@ export function BoxesPage({ client, h, install }: Props) {
           )}
         </fieldset>
       </Sec>
-      {l && !!(l.boxes.length || l.from.length || l.pool?.by?.length) && (
+      {l && !!(l.boxes.length || l.from.length || l.pool.by?.length) && (
         <Sec
           id="boxes-now"
           title={t('box.now')}
@@ -210,7 +210,7 @@ export function BoxesPage({ client, h, install }: Props) {
               </Row>
             ))}
           {!isRemote
-            && l.pool?.by?.map((x) => (
+            && l.pool.by?.map((x) => (
               <Row
                 key={x.by}
                 id={`pool-by-${x.by}`}

@@ -130,7 +130,7 @@ export function RepoTrackers({
 }
 
 // A repo's trackers, a line each. One added that needs a team or project is a draft till it has one.
-export function RepoMaps({
+function RepoMaps({
   k,
   ms,
   uses,

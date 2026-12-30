@@ -46,7 +46,7 @@ export type FolderSync = {
   state: FolderState
   conflicts: number
   error?: string
-  conflictFiles?: ConflictFile[] // before 0.15.0 a center names no files
+  conflictFiles?: ConflictFile[]
   problemFiles?: ProblemFile[]
 }
 

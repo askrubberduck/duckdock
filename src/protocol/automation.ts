@@ -14,7 +14,6 @@ import { HostError } from './rpc.ts'
 
 export type {
   Automation,
-  AutomationAction,
   AutomationExec,
   AutomationId,
   AutomationPlace,
