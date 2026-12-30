@@ -214,7 +214,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       must(host, id)
       const { ask, ...was } = stateOf(id)
       if (!ask || ask.at !== at) throw new HostError('stale', 'the bot asks for something else now')
-      if (helper) put(host, helper)
+      if (helper && !ask.merged) put(host, helper)
       setState(host, id, helper ? { ...was, ...ask.rules } : was)
       cx.emit({ type: 'hosts', host })
       const s = helper && ask.first && talkOf(host, id)
