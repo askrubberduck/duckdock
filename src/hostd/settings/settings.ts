@@ -569,6 +569,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),
     termAgents: () => termAgents(host().terms),
+    commandRules: (project: ProjectId) => Object.values(gatedOf(project).permissions?.rules ?? {}),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {

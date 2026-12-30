@@ -16,7 +16,7 @@ import { fake } from '../adapters/fake.ts'
 import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
 import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew, tmuxOpen, tmuxSaid } from '../lib/tmux.ts'
-import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'
+import type { Project, Result, Session, SessionEvent, Workspace, HostTerm } from '../protocol.ts'
 import { agent, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { inAgentTerm } from './peer.ts'
 import { startServer } from './server/server.ts'
@@ -387,6 +387,38 @@ test.skipIf(!Bun.which('tmux'))(
     expect([seen.why, seen.term.mine]).toEqual(['text', true])
     const { text } = await as<Result<'term.agent_wait'>>('wait', { terminal })
     expect([text.includes('  # in'), text.includes('hunter2hunter2')]).toEqual([true, false])
+    // The human's command rules hold in bypass too, for a line typed in parts
+    const rules = {
+      no: { decision: 'deny', prefix: [['touch'], ['no']] },
+      may: { decision: 'ask', prefix: [['mkdir']] },
+    }
+    await c.call('settings.setHost', { patch: { permissions: { rules } } })
+    await as('send', { terminal, text: 'touch' })
+    await expect(as('send', { terminal, text: ' n', keys: ['o', 'Enter'] })).rejects.toThrow('rule "touch no"')
+    // what a program took before it, an open quote and zsh's # hide no command
+    await as('send', { terminal, keys: ['C-c'] })
+    await as('send', { terminal, text: "echo don't", keys: ['Enter', 'q'] })
+    for (const text of ['touch no', "cat <<E\ndon't\nE\ntouch no", 'echo a;# ; touch no', '\x15touch no'])
+      await expect(type(text)).rejects.toThrow('rule "touch no"')
+    await as('send', { terminal, text: 'touch no', keys: ['C-d'] })
+    await expect(as('send', { terminal, keys: ['Enter'] })).rejects.toThrow('rule "touch no"')
+    await as('send', { terminal, keys: ['C-c'] })
+    const asks = async () =>
+      (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter(
+        (e) => e.type === 'approval_request',
+      )
+    for (const [i, decision] of ['deny', 'allow'].entries()) {
+      const sent = type(`mkdir ${decision}\necho`).then(
+        () => 'allow',
+        () => 'deny',
+      )
+      const { id, input } = await until(async () => (await asks())[i])
+      expect(input).toMatchObject({ command: `mkdir ${decision}\necho` })
+      await c.call('session.approve', { session: s.id, id, decision })
+      expect(await sent).toBe(decision)
+    }
+    await until(() => existsSync(join(w.dir, 'allow')), 10_000, 'allowed')
+    expect(existsSync(join(w.dir, 'deny'))).toBe(false)
     await c.call('session.configure', { session: s.id, plan: true })
     await expect(type('touch no')).rejects.toThrow('plan mode')
     await c.call('session.configure', { session: s.id, plan: false })

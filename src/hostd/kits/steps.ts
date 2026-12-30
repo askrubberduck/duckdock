@@ -21,7 +21,7 @@ export const keyOf = (x: Pick<KitTool, 'kind' | 'name' | 'agent'>) =>
 //   3. on the host: ok, with the last run's install time if a run installed it.
 //   4. the last run wants an admin's password for it: that, till it is on the host (the human installs it in a terminal).
 //   5. else what is on the host: missing, conflict.
-export function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
+function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
   if (run && KIT_BUSY.has(run.state)) return run
   if (run?.state === 'failed') return run
   if (host.state === 'ok') return run?.state === 'ok' ? run : host
