@@ -6,10 +6,10 @@ import type { ReactNode } from 'react'
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, WorkspacePort } from '../../protocol.ts'
+import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { Dock, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import { terminals } from '../models.tsx'
 import { Boundary, IconButton, Resizer } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: WsClient

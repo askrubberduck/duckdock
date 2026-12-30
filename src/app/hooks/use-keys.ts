@@ -12,7 +12,7 @@ import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row, WsClient } from '../app-types.ts'
-import type { TextBox } from '../chip-text.tsx'
+import type { TextBox } from '../chat/chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import type { Screen, Dialog, SetDialog, SetScreen } from '../overlay.ts'
@@ -159,7 +159,7 @@ export function useKeys(
       )
         return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
       if ((ov && ov.k !== 'bot') || inTerm || modal) return // y in a dialog never answers the chat under it; a bot's page is one
-      // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat-composer.tsx)
+      // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat/chat-composer.tsx)
       const n = keyChar(e)
       if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {
         const at = ov ? '.bot-page ' : '', // the chat under it stays in the document

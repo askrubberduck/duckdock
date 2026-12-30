@@ -6,7 +6,7 @@ import { useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import type { Project, ProjectId, Workspace } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
-import { useLane } from '../lane.tsx'
+import { useLane } from '../factory/lane.tsx'
 import type { SetDialog } from '../overlay.ts'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.
@@ -44,7 +44,7 @@ export function useWorkspaceGit({
 }) {
   const tl = main.project?.approvedOrigin ? peekTickets(main.project.approvedOrigin) : undefined
   const linked = main.ws?.ticket
-  // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
+  // the chat's ticket lane (factory/lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
     origin: main.project?.approvedOrigin ?? undefined,
   })

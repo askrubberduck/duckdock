@@ -1,0 +1,896 @@
+/** @jsxImportSource react */
+// Prepare server (Add host after its check; Settings › host › Advanced): a wizard of three steps. The parts and the
+// chosen part's screen, with what will be done under them; then the run with its terminal. One terminal session does the system parts
+// (host-prep.sh: packages, a user, sudo, Tailscale; sudo asks its password once). Then the host is added and put in its
+// group, and the library kits picked go to that group. With Tailscale the HostName moves to the
+// tailnet name once this machine reaches the host by it.
+import { Fragment, useEffect, useRef, useState } from 'react'
+
+import { groupName, kitAsk, kitHostLook, kitToolLook, kitWord } from '../../client/kit-look.ts'
+import { kitActs, setHostGroup, useKitReads } from '../../client/kit-reads.ts'
+import type { Role } from '../../client/look.ts'
+import {
+  cutMarks,
+  cutRows,
+  feed,
+  kitDone,
+  markRow,
+  noLink,
+  plan,
+  retryRows,
+  type Row,
+  type Session,
+  session,
+  type St,
+  stOf,
+  tsName,
+} from '../../client/prep-run.ts'
+import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
+import { readKitLib } from '../../client/scope.ts'
+import { msg, state, timer } from '../../client/store.ts'
+import { t, tn } from '../../i18n/index.ts'
+import { type HostKit, onGroup } from '../../protocol.ts'
+import type { WsClient } from '../app-types.ts'
+import { links } from '../chat/markdown.tsx'
+import { KitAsk } from '../kits/ask.tsx'
+import { KitImport } from '../kits/new.tsx'
+import { useLoad } from '../settings/kit.tsx'
+import { Term } from '../term/term.tsx'
+import { Elapsed } from '../ui/elapsed.tsx'
+import { Dialog, DialogX } from '../ui/ui.tsx'
+import { CheckList, type Checks } from './hostform-check.tsx'
+import { formOf, put } from './hostform.tsx'
+import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
+
+const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo' | 'prep.mark.tailscale'> = {
+  pkg: 'prep.mark.pkg',
+  user: 'prep.mark.user',
+  sudo: 'prep.mark.sudo',
+  tailscale: 'prep.mark.tailscale',
+}
+// A kit row's look (kitToolLook's role) as a run step's glyph and class; the rest wait
+const ROLE_ST: Partial<Record<Role, St>> = { ok: 'ok', accent: 'run', err: 'fail', warn: 'skip' }
+// A run step's glyph; a running one shows a spinner
+const GLYPH: Record<St, string> = { q: '○', run: '', ok: '✓', fail: '✕', skip: '−' }
+// a kit tool's or a system mark's row under its step
+const SUB = { paddingLeft: 'var(--sp-6)' }
+// A step that ends skipped (its fn's answer), why: its reason
+class Skip {
+  constructor(readonly why: string) {}
+}
+// The kit a run step puts on the host: mine:<name>, a library kit
+const kitOf = (k: string) => (k.startsWith('mine:') ? k.slice(5) : null)
+
+// Settings › host › Advanced: the host is added already. A check first (its admin rights and login), then the window.
+export function PrepAdded({
+  client,
+  alias,
+  close,
+  toAgents,
+}: {
+  client: WsClient
+  alias: string
+  close: () => void
+  toAgents: () => void
+}) {
+  const [c, setC] = useState<Checks>({})
+  const [st, setSt] = useState<'run' | 'ok' | 'fail'>('run')
+  const [n, setN] = useState(0) // Check: a new run of the check
+  const [key] = useLoad(() => client.sshHost(alias).then((h) => formOf(h.raw).key || undefined), [])
+  useEffect(() => {
+    const ac = new AbortController()
+    setC({})
+    setSt('run')
+    client
+      .checkSsh({ alias }, (x) => setC((c) => ({ ...c, [x.step]: x })), ac.signal)
+      .then(
+        (ok) => setSt(ok ? 'ok' : 'fail'),
+        () => setSt('fail'),
+      )
+    return () => ac.abort()
+  }, [n])
+  if (st !== 'ok')
+    return (
+      <Dialog
+        style={{ width: 'min(600px, 92vw)' }}
+        onClose={close}
+      >
+        <CheckList
+          c={c}
+          alias={alias}
+          term={`ssh ${alias}`}
+          dialog
+        />
+        <div className="dialog-foot">
+          <button
+            className="btn"
+            onClick={close}
+          >
+            {t('settings.close')}
+          </button>
+          {st === 'fail' && (
+            <button
+              className="btn solid"
+              onClick={() => setN((x) => x + 1)}
+            >
+              {t('host.check')}
+            </button>
+          )}
+        </div>
+      </Dialog>
+    )
+  return (
+    <PrepHost
+      client={client}
+      alias={alias}
+      target={{ alias }}
+      base={async () => (await client.sshHost(alias)).raw}
+      check={c}
+      login={c.resolve?.user ?? ''}
+      identity={key ?? undefined}
+      close={close}
+      toHost={close} // its page is under the window
+      toAgents={() => (close(), toAgents())}
+    />
+  )
+}
+
+// what the run reads of the parts
+type RunParts = Pick<
+  Parts,
+  | 'P'
+  | 'sys'
+  | 'sysParts'
+  | 'sysPkg'
+  | 'pkgs'
+  | 'needSudo'
+  | 'rootStays'
+  | 'created'
+  | 'uname'
+  | 'wkey'
+  | 'keyFile'
+  | 'madeKey'
+  | 'workKey'
+  | 'sudo'
+  | 'server'
+  | 'authKey'
+  | 'claude'
+  | 'group'
+  | 'groups'
+  | 'mine'
+  | 'src'
+>
+
+// The run: the system parts in one terminal session, then the host added, the kits, and the HostName moved to the
+// tailnet name. The rows and the session's state change only through client/prep-run.ts.
+function usePrepRun(
+  client: WsClient,
+  o: {
+    alias: string
+    target: { alias?: string; raw?: string }
+    base: () => Promise<string>
+    identity?: string
+    add?: (o: { user?: string; key?: string; root?: RootFix }) => Promise<void>
+  },
+  p: RunParts,
+) {
+  const { alias, add, identity } = o
+  const [rows, setRows] = useState<Row[] | null>(null) // the run's; null: not started
+  const [term, setTerm] = useState<{ argv: string[]; n: number } | null>(null) // n: a new session on a retry
+  const [err, setErr] = useState('')
+  const [ended, setEnded] = useState(false)
+  const exited = useRef<(code: number) => void>(() => {})
+  // the terminal session's own state: its marks, prompt, link and open line. The ref takes each chunk at once; a render
+  // comes only when a field that the window shows changes (the open line alone changes on each progress chunk).
+  const live = useRef(session())
+  const [sess, setSess] = useState(live.current)
+  const keep = (s: Session) => {
+    const was = live.current
+    live.current = s
+    if (s.marks !== was.marks || s.ask !== was.ask || s.link !== was.link || s.linkAt !== was.linkAt) setSess(s)
+  }
+  const mark = (k: string, st: St, why?: string) => {
+    if (st === 'ok') done.current.add(k)
+    const now = Date.now()
+    setRows((rs) => markRow(rs, k, st, now, why))
+  }
+  const done = useRef(new Set<string>()) // the steps done: a retry goes past them
+  const call = client.call.bind(client)
+  // The host's kits and the library from the hosts domain while the run has a kit part. A kit step waits till the
+  // host has the version it wants installed (kitDone), asked again at each check (a library kit's: the library's
+  // ready one as it is now); none wanted any more skips the step. A stop rejects the wait.
+  const reads = useKitReads(client, !!rows && p.P('group'))
+  const kits = reads.have[alias]
+  const kitsNow = useRef(kits),
+    libNow = useRef(reads.lib)
+  kitsNow.current = kits
+  libNow.current = reads.lib
+  type Want = { version: string; script: boolean } | null
+  const kitWait = useRef<{
+    name: string
+    want: () => Want
+    res: (r?: Skip) => void
+    rej: (e: Error) => void
+  } | null>(null)
+  const kitCheck = () => {
+    const w = kitWait.current,
+      x = w?.want()
+    if (!w) return
+    if (!x) ((kitWait.current = null), w.res(new Skip(t('kits.state.approve'))))
+    else if (
+      kitDone(
+        kitsNow.current?.find((y) => y.name === w.name),
+        x.version,
+        x.script,
+      )
+    )
+      ((kitWait.current = null), w.res())
+  }
+  useEffect(kitCheck, [kits, reads.lib])
+  const untilKit = (name: string, want: () => Want) =>
+    new Promise<Skip | void>((res, rej) => {
+      halt()
+      kitWait.current = { name, want, res, rej }
+      kitCheck()
+    })
+  const [kitErr, setKitErr] = useState('')
+  const answer = (name: string, tool: string | undefined, at: number, text: string) =>
+    kitActs(call)
+      .answer(alias, name, tool, at, text)
+      .then(
+        () => (setKitErr(''), true),
+        (e: unknown) => (setKitErr(msg(e)), false),
+      )
+  const rerun = (name: string, script: boolean) =>
+    void kitActs(call)
+      .rerun(alias, name, script)
+      .then(
+        () => setKitErr(''),
+        (e: unknown) => setKitErr(msg(e)),
+      )
+
+  // the window closed or Stop: the run stops before its next step
+  const alive = useRef(true)
+  useEffect(() => () => void (alive.current = false), [])
+  const stopped = useRef(false),
+    skipTs = useRef(false) // Continue without Tailscale: its login is cut, the run goes on
+  const keys = useRef<((d: string) => void) | null>(null) // the terminal's input
+  const [routeErr, setRouteErr] = useState('')
+  const [written, setWritten] = useState<{ raw: string; own: boolean } | null>(null) // the Host block as the run left it
+  // the run goes on only while the window is open and not stopped: after each await of a step
+  const halt = () => {
+    if (!alive.current || stopped.current) throw new Error(t('prep.stopped'))
+  }
+  // fn's Skip: the step is skipped, its why shown
+  const step = async (k: string, fn: () => Promise<unknown>) => {
+    if (done.current.has(k)) return
+    halt()
+    mark(k, 'run')
+    try {
+      const r = await fn()
+      if (r instanceof Skip) mark(k, 'skip', r.why)
+      else mark(k, 'ok')
+    } catch (e) {
+      mark(k, 'fail', msg(e))
+      throw e
+    }
+  }
+  // The tailnet name, if this machine reaches the host by it: the HostName moves there. A miss keeps the address.
+  const route = async () => {
+    let to = ''
+    done.current.delete('route') // a retry of hn needs the name again
+    try {
+      await step('route', async () => {
+        const n = (await client.tailnetName(alias)).name
+        if (!n) throw new Error(t('prep.run.noTailnet'))
+        const raw = put(await o.base(), 'hostname', n)
+        if (!(await client.checkSsh({ raw }, () => {}))) throw new Error(t('prep.run.noRoute', { name: n }))
+        to = raw
+      })
+    } catch (e) {
+      if (stopped.current) throw e
+      setRouteErr(msg(e))
+      mark('hn', 'skip')
+    }
+    if (to) await step('hn', () => client.setSshHost(alias, to))
+  }
+  // again: a retry after a failed step, past the steps done
+  const run = async (again = false) => {
+    stopped.current = false
+    skipTs.current = false
+    newSession()
+    if (again) setRows((rs) => retryRows(rs, done.current))
+    else
+      ((done.current = new Set()),
+        setRows(
+          plan({
+            sys: p.sys,
+            ts: p.P('tailscale'),
+            add: !!add,
+            rootStays: p.rootStays,
+            group: p.P('group') && p.groups && p.group ? groupName(p.groups, p.group) : null,
+            mine: p.mine,
+          }),
+        ))
+    setErr('')
+    setEnded(false)
+    const { created, wkey, keyFile, madeKey, workKey, src } = p
+    try {
+      if (p.sys)
+        await step('sys', async () => {
+          // a new key for the work user, made on this machine once: a retry or a new run finds it made
+          if (created && wkey === 'new' && madeKey.current?.file !== keyFile)
+            madeKey.current = { file: keyFile, path: (await client.newSshKey(keyFile)).path }
+          const key = created && wkey === 'new' ? madeKey.current!.path : workKey
+          const { argv } = await client.prepArgv(o.target, {
+            steps: skipTs.current ? p.sysParts.filter((x) => x !== 'tailscale') : p.sysParts,
+            ...(created && { user: p.uname, key }),
+            ...(p.P('sudo') && { sudo: p.sudo }),
+            ...(p.P('tailscale') && {
+              tsHostname: tsName(alias),
+              ...(p.server.trim() && { loginServer: p.server.trim() }),
+            }),
+            ...(p.P('tailscale') && p.authKey.trim() && { authKey: p.authKey.trim() }),
+            ...(p.sysPkg && { kit: { items: [...p.pkgs], sudo: p.needSudo } }),
+          })
+          const code = await new Promise<number>((res) => ((exited.current = res), setTerm({ argv, n: Date.now() })))
+          keep(noLink(live.current))
+          // Tailscale runs last in the script: cut there, the steps before it are done
+          if (code !== 0 && skipTs.current && !stopped.current) return mark('ts', 'skip')
+          if (code !== 0) throw new Error(t('prep.run.sysFail', { code }))
+        })
+      if (add)
+        await step('add', () =>
+          add({
+            ...(created && { user: p.uname, ...(workKey !== identity && { key: workKey }) }),
+            ...(p.rootStays && { root: p.claude }),
+          }),
+        )
+      else if (p.rootStays) await step('root', () => fixRoot(call, alias, p.claude))
+      const group = p.P('group') ? p.group : null
+      if (group) await step('group', () => setHostGroup(call, alias, group))
+      for (const m of group ? p.mine : [])
+        await step(`mine:${m}`, async () => {
+          // the library read now (into the domain too); the domain's copy once a newer read lands there
+          const was = libNow.current,
+            fresh = await readKitLib(call, src)
+          halt()
+          const kitNow = () => {
+            const l = libNow.current
+            return (l && l !== was ? l : fresh).kits.find((x) => x.name === m)
+          }
+          const k = kitNow()
+          if (k && group && !onGroup(k.groups, group))
+            await call(src, 'kit.assign', { name: m, groups: [...k.groups, group] })
+          halt()
+          // no approved version (now or later): it stays assigned and installs once approved; the run goes on
+          return untilKit(m, () => {
+            const x = kitNow()
+            return x?.ready ? { version: x.ready.version, script: !!x.install } : null
+          })
+        })
+      if (p.P('tailscale') && skipTs.current) (mark('route', 'skip'), mark('hn', 'skip'))
+      else if (p.P('tailscale')) await route()
+      halt()
+    } catch (e) {
+      setErr(stopped.current ? t('prep.stopped') : msg(e))
+      setRows(cutRows)
+      keep(cutMarks(live.current))
+      setEnded(true)
+      return
+    }
+    await finish()
+    setEnded(true)
+  }
+  const finish = () => client.sshHost(alias).then(setWritten, () => setWritten(null))
+  const reroute = async () => {
+    stopped.current = false
+    setRouteErr('')
+    setEnded(false)
+    try {
+      await route()
+      await finish()
+    } catch (e) {
+      setErr(msg(e))
+    }
+    setEnded(true)
+  }
+  const stop = () => {
+    stopped.current = true
+    keys.current?.('\x03')
+    kitWait.current?.rej(new Error(t('prep.stopped')))
+    kitWait.current = null
+  }
+  const noTs = () => ((skipTs.current = true), keep(noLink(live.current)), keys.current?.('\x03'))
+
+  // Step marks, a login link and a password prompt from the terminal's output (client/prep-run.ts)
+  const onText = (s: string) => {
+    const r = feed(live.current, s, Date.now())
+    keep(r.s)
+    for (const st of r.ts) mark('ts', st)
+  }
+  const newSession = () => keep(session())
+  // After a failed run: back to the parts, the run's state gone (a step done stays done on the host).
+  const again = () => (newSession(), setRows(null), setRouteErr(''), setTerm(null), setErr(''), setEnded(false))
+  // A run step's kit on the host, its library kit and its look there (a password's hint)
+  const kitAt = (name: string): { have?: HostKit; need: string } => {
+    const have = kits?.find((x) => x.name === name),
+      k = reads.lib?.kits.find((x) => x.name === name),
+      h = state.hosts.find((x) => x.name === alias)
+    const l = k && h && kitHostLook(k, h, have, reads.group[alias])
+    return { have, need: l?.k === 'password' ? kitWord(l) : '' }
+  }
+  return {
+    rows,
+    term,
+    err,
+    ended,
+    sess,
+    routeErr,
+    written,
+    exited,
+    keys,
+    run,
+    reroute,
+    stop,
+    noTs,
+    again,
+    onText,
+    kitAt,
+    kitErr,
+    rerun,
+    answer,
+  }
+}
+
+// alias: the host's name; target: as the check's; base: the Host block that a HostName or User change rewrites. add:
+// Add host's add, with the new user if the run made one; none: the host is added already.
+export function PrepHost({
+  client,
+  alias,
+  target,
+  base,
+  check,
+  login,
+  identity,
+  add,
+  close,
+  back,
+  toHost,
+  toAgents,
+  claude: claude0 = 'auto',
+}: {
+  client: WsClient
+  alias: string
+  target: { alias?: string; raw?: string }
+  base: () => Promise<string>
+  check: Checks
+  login: string
+  identity?: string
+  // add: Add host's, with the work user the run made and its key (when not the login's), and a root login's pick
+  add?: (o: { user?: string; key?: string; root?: RootFix }) => Promise<void>
+  claude?: RootFix // a root login's pick so far (the check's)
+  close: () => void
+  back?: () => void
+  toHost: () => void // the host's page in Settings
+  toAgents: () => void // Settings › Agents, to sign in there
+}) {
+  const p = usePrepParts({ client, alias, check, login, identity, add: !!add, claude0 })
+  const {
+    rows,
+    term,
+    err,
+    ended,
+    sess,
+    routeErr,
+    written,
+    exited,
+    keys,
+    run,
+    reroute,
+    stop,
+    noTs,
+    again,
+    onText,
+    kitAt,
+    kitErr,
+    rerun,
+    answer,
+  } = usePrepRun(
+    client,
+    { alias, target, base, identity, add },
+    {
+      P: p.P,
+      sys: p.sys,
+      sysParts: p.sysParts,
+      sysPkg: p.sysPkg,
+      pkgs: p.pkgs,
+      needSudo: p.needSudo,
+      rootStays: p.rootStays,
+      created: p.created,
+      uname: p.uname,
+      wkey: p.wkey,
+      keyFile: p.keyFile,
+      madeKey: p.madeKey,
+      workKey: p.workKey,
+      sudo: p.sudo,
+      server: p.server,
+      authKey: p.authKey,
+      claude: p.claude,
+      group: p.group,
+      groups: p.groups,
+      mine: p.mine,
+      src: p.src,
+    },
+  )
+  const next = p.next
+  // the check's ssh -G target: user@hostname
+  const who = check.resolve?.hostname ? `${check.resolve.user ?? login}@${check.resolve.hostname}` : `${login}@${alias}`
+
+  const tone: Record<St, string> = { q: 'muted', run: 'accent', ok: 'ok', fail: 'err', skip: 'warn' }
+  const mark = (st: St) => <span className={tone[st]}>{st === 'run' ? <span className="spin" /> : GLYPH[st]}</span>
+  const running = !!rows && !ended
+  const stage = rows ? 2 : next ? 0 : 1 // the step indicator's: parts, then the last part (Run), then the run
+  // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
+  const kitList = (rows ?? []).flatMap((r) => {
+    const name = kitOf(r.k)
+    const at = name && kitAt(name)
+    return name && at ? [{ k: r.k, name, ...at, q: at.have && kitAsk(at.have) }] : []
+  })
+  const kitRows = (k: string) =>
+    kitList
+      .filter((x) => x.k === k)
+      .flatMap(({ have }) => [
+        ...(have?.tools ?? []).map((x) => ({ key: `${x.kind}:${x.name}`, name: x.name, x })),
+        ...(have?.script ? [{ key: 'install.sh', name: 'install.sh', x: { state: have.script.state } }] : []),
+      ])
+      .map(({ key, name, x }) => {
+        const l = kitToolLook(x),
+          st = ROLE_ST[l.role] ?? 'q'
+        return (
+          <div
+            key={key}
+            className="line-row dense"
+            style={SUB}
+            data-st={st}
+            data-sub
+          >
+            <span
+              className="hrow gap-2 muted trunc"
+              title={l.word}
+            >
+              {mark(st)}
+              <span className="trunc">{name}</span>
+            </span>
+            <span className="meta">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
+          </div>
+        )
+      })
+  return (
+    <Dialog
+      className="wizard"
+      aria-labelledby="prep-t"
+      aria-busy={running} // a close would cut the install: Stop does it
+      onClose={close}
+    >
+      <header className="topbar">
+        <span className="trunc">
+          <b id="prep-t">{rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}</b>{' '}
+          <span className="meta">
+            {t('prep.src', { src: [who, check.platform?.detail].filter(Boolean).join(' · ') })}
+          </span>
+        </span>
+        <DialogX />
+      </header>
+      <div className="steps">
+        {(['prep.parts', 'prep.what', 'prep.stepRun'] as const).map((k, i) => (
+          <div
+            key={k}
+            className={`step-btn${i === stage ? ' on' : ''}`}
+            aria-current={i === stage ? 'step' : undefined}
+          >
+            <span className="mono">0{i + 1}</span>
+            <span>{t(k)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="wiz-body">
+        {rows ? (
+          <>
+            <div>
+              {rows.map((r) => (
+                <Fragment key={r.k}>
+                  <div
+                    className="line-row"
+                    data-st={r.st}
+                  >
+                    <span className={`hrow gap-2 trunc${r.st === 'q' ? ' muted' : ''}`}>
+                      {mark(r.st)}
+                      <b
+                        className="trunc"
+                        title={r.why ?? r.label}
+                      >
+                        {r.label}
+                      </b>
+                    </span>
+                    <span className="meta">{r.ms !== undefined && timer(r.ms, false)}</span>
+                  </div>
+                  {kitRows(r.k)}
+                  {r.k === 'sys'
+                    && Object.entries(sess.marks).map(([k, st]) => (
+                      <div
+                        key={k}
+                        className="line-row dense"
+                        style={SUB}
+                        data-st={st}
+                        data-sub
+                      >
+                        <span className="hrow gap-2 muted trunc">
+                          {mark(st)}
+                          <span className="trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
+                        </span>
+                      </div>
+                    ))}
+                </Fragment>
+              ))}
+            </div>
+            {sess.ask && !ended && <div className="banner">{t('prep.passAsk', { prompt: sess.ask.trim() })}</div>}
+            {sess.link && stOf(rows, 'sys') === 'run' && (
+              <div className="banner warn">
+                <div className="vstack grow">
+                  <span>{t('prep.ts.linkHint')}</span>
+                  {sess.linkAt !== null && (
+                    <span className="xs">
+                      {t('prep.ts.waits')} <Elapsed from={sess.linkAt} />
+                    </span>
+                  )}
+                  <div className="hrow gap-2">
+                    <code className="trunc grow">{sess.link}</code>
+                    <button
+                      className="btn sm"
+                      onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
+                    >
+                      {t('prep.ts.open')}
+                    </button>
+                    <button
+                      className="btn sm ghost"
+                      onClick={noTs}
+                    >
+                      {t('prep.ts.skip')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {ended && !err && (
+              <div className="spread">
+                <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
+                <span className="xs ok">{t('prep.inList', { host: alias })}</span>
+              </div>
+            )}
+            {ended && !err && written && (
+              <div className="output">
+                <div className="output-head">
+                  {t('prep.written', { file: written.own ? '~/.config/duckdock/ssh_config' : '~/.ssh/config' })}
+                </div>
+                <pre>{written.raw}</pre>
+              </div>
+            )}
+            {routeErr && ended && (
+              <div className="banner warn">
+                <span className="grow">{routeErr}</span>
+                <button
+                  className="btn sm"
+                  onClick={() => void reroute()}
+                >
+                  {t('prep.recheck')}
+                </button>
+              </div>
+            )}
+            {kitList.map(({ k, name, have, need, q }) => (
+              <div key={k}>
+                {q ? (
+                  <KitAsk
+                    q={q}
+                    send={(text) => answer(name, q.tool, q.ask.at, text)}
+                  />
+                ) : (
+                  need && <div className="banner warn">{need}</div>
+                )}
+                {[
+                  ...(have?.tools ?? [])
+                    .filter((x) => x.state === 'failed')
+                    .map((x) => ({ tool: x.name, script: false })),
+                  ...(have?.script?.state === 'failed' || have?.script?.state === 'unknown'
+                    ? [{ tool: 'install.sh', script: true }]
+                    : []),
+                ].map((x) => (
+                  <div
+                    key={x.tool}
+                    className="banner warn"
+                  >
+                    <span className="grow">{t('kits.tool.failedRow', { tool: x.tool })}</span>
+                    <button
+                      className="btn sm"
+                      onClick={() => rerun(name, x.script)}
+                    >
+                      {t('prep.retry')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {kitErr && <div className="banner warn">{kitErr}</div>}
+            {err && <div className="banner warn">{err}</div>}
+            {term && (
+              <details
+                className="output"
+                open
+              >
+                <summary className="output-head">{t('prep.runHead')}</summary>
+                <div className="prep-term">
+                  <Term
+                    key={term.n}
+                    client={client}
+                    host="local"
+                    argv={term.argv}
+                    keys={keys}
+                    active
+                    onText={onText}
+                    onExit={(code) => exited.current(code)}
+                  />
+                </div>
+              </details>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="section">
+              <span className="section-label">{t('prep.partsNote')}</span>
+              {PARTS.map((x) => (
+                <div
+                  key={x}
+                  className="spread"
+                >
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      className="cb"
+                      checked={p.P(x)}
+                      aria-label={t(`prep.part.${x}`)}
+                      onChange={(e) => p.setPart(x, e.target.checked)}
+                    />
+                    <b className={p.P(x) ? undefined : 'muted'}>{t(`prep.part.${x}`)}</b>
+                  </label>
+                  {p.P(x) && (
+                    <button
+                      className={p.cur === x ? 'btn sm' : 'btn ghost sm'}
+                      aria-current={p.cur === x ? 'step' : undefined}
+                      aria-label={`${t('prep.details')}: ${t(`prep.part.${x}`)}`}
+                      onClick={() => p.setCur(x)}
+                    >
+                      {t('prep.details')} ›
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="section">{p.cur ? partScreen(p, p.cur) : <p className="muted">{t('prep.none')}</p>}</div>
+            {p.noAdmin && <div className="banner warn">{t('prep.noAdmin')}</div>}
+            <div className="output">
+              <div className="output-head">
+                <span>{t('prep.what')}</span>
+                <span className="meta">
+                  {tn('prep.foot.items', p.parts.size)}
+                  {' · '}
+                  {p.passwords ? tn('prep.foot.passwords', p.passwords) : t('prep.foot.noPasswords')}
+                </span>
+              </div>
+              <pre>{p.what.map(([w], i) => `${i + 1}. ${w}`).join('\n')}</pre>
+            </div>
+          </>
+        )}
+      </div>
+      <footer className="wiz-foot">
+        <span className="hrow gap-2">
+          {!rows && back && (
+            <button
+              className="btn ghost"
+              onClick={back}
+            >
+              {t('prep.back')}
+            </button>
+          )}
+          {running && <span className="xs muted">{t('prep.stopNote')}</span>}
+          {rows && (
+            <span className="meta">
+              {t('prep.foot.steps', { n: rows.filter((r) => r.st === 'ok').length, m: rows.length })}
+            </span>
+          )}
+        </span>
+        <span className="hrow gap-2">
+          {!rows && next && (
+            <button
+              className="btn"
+              onClick={() => p.setCur(next)}
+            >
+              {t('prep.next')}
+            </button>
+          )}
+          {running && (
+            <button
+              className="btn ghost"
+              onClick={stop}
+            >
+              {t('prep.stop')}
+            </button>
+          )}
+          {ended && err && (
+            <button
+              className="btn ghost"
+              onClick={again}
+            >
+              {t('prep.again')}
+            </button>
+          )}
+          {ended && err && (
+            <button
+              className="btn"
+              onClick={() => void run(true)}
+            >
+              {t('prep.retry')}
+            </button>
+          )}
+          {ended && !err && (
+            <button
+              className="btn"
+              onClick={toAgents}
+            >
+              {t('prep.toAgents')}
+            </button>
+          )}
+          {ended && !err ? (
+            <button
+              className="btn solid"
+              onClick={toHost}
+            >
+              {t('prep.toHost')}
+            </button>
+          ) : rows ? (
+            <button
+              className="btn solid"
+              disabled={running}
+              onClick={close}
+            >
+              {running ? (
+                <>
+                  <span className="spin" />
+                  {t('prep.running')}
+                </>
+              ) : (
+                t('settings.close')
+              )}
+            </button>
+          ) : (
+            <button
+              className="btn solid"
+              disabled={p.bad}
+              onClick={() => void run()}
+            >
+              {t(add ? 'prep.go' : 'prep.goAdded')}
+            </button>
+          )}
+        </span>
+      </footer>
+      {p.file && (
+        <KitImport
+          client={client}
+          src={p.src}
+          file={p.file}
+          close={() => p.setFile(null)}
+          done={(name) => (p.setMine((s) => new Set([...s, name])), p.reloadLib())}
+        />
+      )}
+    </Dialog>
+  )
+}

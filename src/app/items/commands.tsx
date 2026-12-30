@@ -15,12 +15,13 @@ import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import { lab, terminals } from '../agents/models.tsx'
 import type { Row } from '../app-types.ts'
+import type { PlanPick } from '../chat/perm-plan.tsx'
 import { scriptTitle, type useDock } from '../dock.tsx'
 import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
-import { lab, terminals } from '../models.tsx'
 import {
   isPage,
   type AddProject,
@@ -31,7 +32,6 @@ import {
   type SetScreen,
   type ShowChanges,
 } from '../overlay.ts'
-import type { PlanPick } from '../perm-plan.tsx'
 import { prefs, setPrefs, stepZoom } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { isRemote, tauri } from '../tauri.ts'

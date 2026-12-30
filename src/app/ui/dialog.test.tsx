@@ -5,8 +5,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ComponentProps, type ReactNode } from 'react'
 
-import { all, settle } from '../factory-harness.tsx'
-import { TextDialog } from '../kit-edit.tsx'
+import { all, settle } from '../factory/harness.tsx'
+import { TextDialog } from '../kits/edit.tsx'
 import { ConfirmDialog, Dialog } from './ui.tsx'
 
 const had = (globalThis as any).document

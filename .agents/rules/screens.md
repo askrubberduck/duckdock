@@ -6,7 +6,7 @@ paths:
   - 'src/hostd/screens/**'
   - 'src/hostd/server/screen.ts'
   - 'src/client/screens.ts'
-  - 'src/app/screen*'
+  - 'src/app/screen/**'
 ---
 
 # Screens
@@ -43,7 +43,7 @@ paths:
 - There is one page, the host's. The human and the agent always see the same one. Never open a second browser for a
   viewer.
 - A viewer that says `dom` draws the page from its content: rrweb's events, not pictures. `src/hostd/screens/mirror-page.ts`
-  runs in the page, `src/hostd/screens/mirror.ts` has a queue for each viewer, `src/app/screen-dom.ts` draws. The protocol
+  runs in the page, `src/hostd/screens/mirror.ts` has a queue for each viewer, `src/app/screen/dom.ts` draws. The protocol
   of it names no CDP: another engine can speak it.
 - Never lose or reorder an event of the content. A queue that is too long is dropped whole, and a new snapshot follows.
 - Chrome draws pictures only while a viewer needs one (`pictures`): no content yet, islands, or a drawing that differs.
@@ -73,7 +73,7 @@ paths:
 - A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
   scale, which is not 1 on a phone's page with no layout for it.
 - A phone scrolls the page by itself. `src/hostd/screens/ahead.ts` sends the content some screens around as tiles, and
-  `src/app/screen-scroll.ts` draws it. The host scrolls its page to the same place and answers `here`. Its pictures wait
+  `src/app/screen/scroll.ts` draws it. The host scrolls its page to the same place and answers `here`. Its pictures wait
   for that word, else the page would jump back.
 - The page must not notice the content being read. Never take it with `captureBeyondViewport`: that resizes the page and
   scrolls it. A layer's snapshot (`LayerTree`) does neither, but it blocks the page's thread: keep it rare.

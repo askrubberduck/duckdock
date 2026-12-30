@@ -4,7 +4,7 @@ import { installOf, toolName } from '../client/installs.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
-import { LogView } from './term.tsx'
+import { LogView } from './term/term.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 // Recent notices, newest first.

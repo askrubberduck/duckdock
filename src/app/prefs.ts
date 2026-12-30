@@ -1,5 +1,5 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
-// (models.tsx links), applied here. And last.ts's store.
+// (agents/models.tsx links), applied here. And last.ts's store.
 import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
 import type { WsLayout } from '../client/layout-domain.ts'
@@ -38,9 +38,9 @@ export interface Prefs {
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
-  prOldest?: boolean // the PR tab's activity, oldest first (pr-activity.tsx); absent: newest first
-  stackFolded?: boolean // the panel's stack block folded (pr-parts.tsx StackBlock)
-  hostExpert?: boolean // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
+  prOldest?: boolean // the PR tab's activity, oldest first (pr/activity.tsx); absent: newest first
+  stackFolded?: boolean // the panel's stack block folded (pr/parts.tsx StackBlock)
+  hostExpert?: boolean // the host form's Expert switch (hosts/hostform.tsx), Add host's and Settings › Connection's
   board?: Record<string, BoardMarks> // "host/projectId" -> what the human read of its board and the labels muted
 }
 
@@ -208,7 +208,7 @@ export function setPrefs(p: Partial<Prefs>) {
   changed()
 }
 
-// The language applied last: only the first paint's, until serve's prefs file comes again (models.tsx syncLoadout).
+// The language applied last: only the first paint's, until serve's prefs file comes again (agents/models.tsx syncLoadout).
 const LANG_KEY = 'duckdock.lang'
 // auto: the browser's language. The caller re-renders (changed).
 export function applyLang(lang: PrefLang) {

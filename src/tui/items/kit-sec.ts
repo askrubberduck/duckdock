@@ -1,5 +1,5 @@
 // The kit editor's Tools and Skills and plugins as menus (items/kit-edit.ts opens them): the app's sections
-// (kit-editor.tsx) as rows. Their draft and rules are src/client/kit-edit.ts.
+// (app/kits/editor.tsx) as rows. Their draft and rules are src/client/kit-edit.ts.
 import { AGENT_TRAITS, DUCK_MARKET, KIT_AGENTS } from '../../agents.ts'
 import {
   agentPicks,

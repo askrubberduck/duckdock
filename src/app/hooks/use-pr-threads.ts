@@ -7,7 +7,7 @@ import { notify } from '../../client/notices.ts'
 import { prLineThreads } from '../../client/pr-threads.ts'
 import type { Client } from '../../client/types.ts'
 import type { PrThread, ProjectId, PullRequest } from '../../protocol.ts'
-import { type PrActs, usePrView } from '../pr-parts.tsx'
+import { type PrActs, usePrView } from '../pr/parts.tsx'
 
 const NONE: LineThread[] = []
 

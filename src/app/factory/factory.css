@@ -1,0 +1,315 @@
+.sec {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+/* Every grid's implicit column is minmax(0, 1fr): an auto one grows to its content's min-content, and nowrap text counts
+   there even when it ellipsizes (DD-70). Zero specificity, so a grid's own grid-auto-columns wins. */
+:where(*) {
+  grid-auto-columns: minmax(0, 1fr);
+}
+.factory .sec {
+  max-width: 1080px;
+  margin-bottom: var(--sp-6);
+}
+.factory textarea {
+  width: 100%;
+  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
+}
+
+.fac-doc {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.fac-dor {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fac-dor li {
+  display: grid;
+  grid-template-columns: 16px minmax(180px, auto) 1fr;
+  gap: var(--sp-2);
+}
+.fac-dor li b {
+  color: var(--ok);
+}
+.fac-dor li[data-ok="false"] b,
+.fac-dor li[data-ok="false"] .muted {
+  color: var(--err);
+}
+.fac-dor li[data-wait] b,
+.fac-dor li[data-wait] .muted {
+  color: var(--warn);
+}
+
+.badge.accent {
+  --c: var(--accent-text);
+}
+
+.fac-kind {
+  display: inline-block;
+  padding: var(--sp-1) var(--sp-1);
+  border: 1px solid var(--border-strong);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+/* Settings: the layer a value comes from as a chip (settings/host-factory.tsx chip) */
+.src {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  height: var(--h-2xs);
+  padding: 0 var(--sp-2);
+  background: var(--surface-2);
+  font: var(--t-xs)/var(--font-extent) var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.src:is(.app, .host) {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--tag-2) 13%, transparent);
+}
+.src.repo {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--tag-1) 13%, transparent);
+}
+.src.file {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.src.local {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+/* a row's inspector (factory/inspect.tsx): a section a row, its label in a column; a fact scale on one line */
+/* a release's inspector: a panel at the top right */
+.fac-insp {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(var(--frame-h) - 112px);
+}
+.fac-verdict[data-pass="false"] summary {
+  color: var(--err);
+}
+/* the legend (? in the bar, legend.ts): a row's marks in their roles' colours, then what they mean */
+
+.fac-key {
+  width: 460px;
+  max-width: calc(100vw - 16px);
+  padding: var(--sp-3);
+}
+
+/* the Andon board: its label, a light per host (its slots by project, cpu and memory), a cell per provider out, the
+   sign; hot yellow, needs you orange; the whole line stopped: a red frame, the sign red */
+
+/* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
+.pips {
+  display: inline-flex;
+  gap: var(--sp-1);
+  align-items: center;
+}
+.pips i {
+  --c: var(--fg-muted);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: inline-block;
+}
+.pips i[data-role="ok"] {
+  --c: var(--ok);
+}
+.pips i[data-role="accent"] {
+  --c: var(--accent);
+}
+.pips i[data-role="err"] {
+  --c: var(--err);
+}
+.pips i[data-role="gh-done"] {
+  --c: var(--gh-done);
+}
+.pips i[data-role="text"] {
+  --c: var(--fg);
+}
+.pips i.d,
+.pips i.c,
+.pips i.w,
+.pips i.x {
+  background: var(--c);
+  border-color: var(--c);
+}
+.pips i.c {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
+}
+.pips i.w {
+  outline: 1px solid var(--fg);
+}
+.pips i.h {
+  background: transparent;
+  border-color: var(--c);
+}
+
+.fac-verdict {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.fac-verdict summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  color: var(--fg-muted);
+}
+.fac-verdict ul {
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-1);
+}
+.fac-verdict pre {
+  margin: var(--sp-1) 0 0 var(--sp-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+}
+
+.fac-untrusted {
+  display: block;
+  margin-bottom: var(--sp-2);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+  color: var(--warn);
+}
+
+[data-brief] {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  text-align: left;
+}
+.chat-row .name {
+  flex: 1;
+}
+/* the foreman's draft for the builder: whole, on lines of its own over the buttons */
+.fac-foreman .decision-actions > textarea.input,
+.q-opt > textarea.input,
+.lane-need .decision-actions > textarea.input,
+.needs .decision-actions > textarea.input,
+[data-gate] > textarea.input,
+.fac-amend > textarea.input {
+  flex: 1 0 100%;
+  height: auto;
+  font: inherit;
+  max-height: 200px;
+  resize: none;
+  field-sizing: content;
+}
+[data-gate] > textarea.input {
+  flex: none;
+}
+/* a criterion's new words: a block of its own among the buttons */
+.fac-amend {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.fac-amend > textarea.input {
+  width: 100%;
+}
+/* an answer that the foreman drafted: whole */
+.q-opt > textarea.input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fac-amend > .dd-sel {
+  max-width: 100%;
+}
+.fac-foreman blockquote {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* the human's word to the foreman, under its buttons */
+.fac-foreman .decision-actions > form {
+  flex: 1 0 100%;
+}
+.fac-said > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding-top: var(--sp-2);
+  border-top: 2px solid var(--border);
+}
+.stn.active {
+  border-top-color: var(--fg);
+}
+.stn.gate {
+  border-top-color: var(--accent);
+}
+.stn-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.stn-h .nm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.tok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+.tok:hover {
+  border-color: var(--border-strong);
+}
+.tok.on {
+  background: var(--selected);
+  border-color: var(--fg);
+}
+.tok-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.crit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-xs);
+}

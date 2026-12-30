@@ -12,11 +12,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { loadPrs, loadTickets, state } from '../client/store.ts'
 import { asProjectId } from '../protocol/ids.ts'
-import { all } from './factory-harness.tsx'
+import { all } from './factory/harness.tsx'
 import { fakeDocument } from './fake-dom.ts'
 import { WIDE } from './phone.tsx'
 import { frameOf, place, placePop, stretchW } from './ui/menu.tsx'
-import { Work } from './work.tsx'
+import { Work } from './work/work.tsx'
 
 fakeDocument()
 export const width = (w: number) => void ((globalThis as any).innerWidth = w)
@@ -234,7 +234,7 @@ const FULL_SCREEN = ['.app', '.settings-screen', '.pair-screen', '.modal-bg', '.
 // popover.
 const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.subpane', '.l-open > .side', '.pop'].join()
 // What the app renders into document.body (ui.tsx's InBody): a server render has it inline. A Popover stays where
-// it is rendered (slash.tsx's), as in the app; Menu's portal is no fixture's.
+// it is rendered (chat/slash.tsx's), as in the app; Menu's portal is no fixture's.
 const PORTALED = '.ff-drawer'
 
 export async function layout(

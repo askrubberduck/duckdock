@@ -12,7 +12,7 @@ import { key, state } from '../../client/store.ts'
 import { pendingMatched } from '../../client/transcript.ts'
 import { asProjectId, asSessionId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
-import { useQuotes } from '../quote.tsx'
+import { useQuotes } from '../chat/quote.tsx'
 import { chatActs, type ChatDeps } from './chat.ts'
 
 function sendHarness(initial = '', atts: Att[] = []) {

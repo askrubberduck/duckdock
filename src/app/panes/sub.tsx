@@ -14,11 +14,11 @@ import type { OpenKey } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import { ChatKey, LiveRows, Opens } from '../chat-rows.tsx'
+import { ChatKey, LiveRows, Opens } from '../chat/rows.tsx'
+import { ItemView } from '../factory/item-body.tsx'
 import type { Child } from '../hooks/panes-area.ts'
 import { SLOT } from '../hooks/use-children.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
-import { ItemView } from '../item-body.tsx'
 import type { SetDialog } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -26,7 +26,7 @@ import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
 import { ChatPane, type ChatStateDeps, type ChatViewActions, type ChatViewModel, type ChatPanes } from './chat-pane.tsx'
 import { ChatScope } from './chat.tsx'
 
-export const BOT_SIDE = 'bot-side' // the focus of a bot's task beside its conversation (bot-page.tsx)
+export const BOT_SIDE = 'bot-side' // the focus of a bot's task beside its conversation (bots/page.tsx)
 // What App lends each chat pane (chat-pane.tsx ChatPane, a child's here): its state's deps, the composer focus and keys,
 // and the acts on children.
 export type ChatPaneDeps = {

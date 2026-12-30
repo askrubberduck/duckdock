@@ -7,7 +7,7 @@ import { notify } from '../client/notices.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type PermissionMode, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
+import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './chat/perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
 import { Dialog, DialogX } from './ui/ui.tsx'
 

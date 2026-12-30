@@ -471,7 +471,7 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 // - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
 // - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
-// - context: the usage ring (app usage.tsx);
+// - context: the usage ring (app app/settings/usage.tsx);
 // - suggestion: the composer (app panes/composer.tsx);
 // - turnStat: the running turn's files (app panes/chat.tsx, through ChatLive's row).
 // A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,

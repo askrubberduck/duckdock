@@ -1,0 +1,339 @@
+/** @jsxImportSource react */
+// The kit editor's dialogs (kits/editor.tsx): a part's text, its parts added from a host (captured there, relayed:
+// kit.edit's merge), from another kit of the library (take) or written here (put), and the pick of names they share.
+import { useState } from 'react'
+
+import { KIT_AGENTS } from '../../agents.ts'
+import {
+  captureHosts,
+  kitPicks,
+  NO_PICKS,
+  PART_NAME,
+  pathFor,
+  PART_GROUP,
+  PICK_GROUPS,
+  WRITE_KINDS,
+  type Picks,
+  picksPaths,
+} from '../../client/kit-edit.ts'
+import { AGENT_NAME } from '../../client/look.ts'
+import { state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { AgentKind, KitShow, LibraryKit, Result } from '../../protocol.ts'
+import type { WsClient } from '../app-types.ts'
+import { Err, useLoad } from '../settings/kit.tsx'
+import { Seg, Select } from '../ui/menu.tsx'
+import { Checkbox, Dialog } from '../ui/ui.tsx'
+
+type Call = Pick<WsClient, 'call'>
+
+// A check per name, under a check per group (all or none): a capture's (kit.capturable) or another kit's parts.
+function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; set: (p: Picks) => void }) {
+  const groups = PICK_GROUPS.filter((g) => names[g]?.length)
+  if (!groups.length) return <p className="muted">{t('kits.nothingThere')}</p>
+  return (
+    <ul className="kit-tree">
+      {groups.map((g) => {
+        const all = names[g]!
+        const on = sel[g]
+        return (
+          <li key={g}>
+            <label className="check">
+              <Checkbox
+                checked={on.length === all.length}
+                mixed={!!on.length && on.length < all.length}
+                onChange={(e) => set({ ...sel, [g]: e.target.checked ? all : [] })}
+              />{' '}
+              {`${t(PART_GROUP[g])} · ${on.length}/${all.length}`}
+            </label>
+            <ul className="kit-tree sub">
+              {all.map((n) => (
+                <li key={n}>
+                  <label className="check">
+                    <input
+                      className="cb"
+                      type="checkbox"
+                      checked={on.includes(n)}
+                      onChange={(e) => set({ ...sel, [g]: e.target.checked ? [...on, n] : on.filter((x) => x !== n) })}
+                    />{' '}
+                    <span className="mono">{n}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// A part's text, edited here: Done keeps it in the draft.
+export function TextDialog({
+  path,
+  value,
+  close,
+  done,
+}: {
+  path: string
+  value: string
+  close: () => void
+  done: (v: string) => void
+}) {
+  const [v, setV] = useState(value)
+  return (
+    <Dialog
+      className="kit-edit wide"
+      dirty={v !== value}
+      onClose={close}
+    >
+      <div className="frame">
+        <div className="topbar chrome">
+          <span className="hstack gap-2">
+            <b className="mono trunc">{path}</b>
+            {v !== value && <span className="meta">{t('settings.unsaved')}</span>}
+          </span>
+          <span className="hstack">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={close}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn solid sm"
+              onClick={() => done(v)}
+            >
+              {t('kits.done')}
+            </button>
+          </span>
+        </div>
+        <textarea
+          className="textarea kit-text"
+          value={v}
+          aria-label={path}
+          spellCheck={false}
+          onChange={(e) => setV(e.target.value)}
+        />
+      </div>
+    </Dialog>
+  )
+}
+
+// A host's agent's parts, a check each (kit.capturable).
+export function useCapturable(client: Call, host: string, agent: AgentKind) {
+  const [what] = useLoad<Result<'kit.capturable'> | null>(
+    async () => (host ? client.call(host, 'kit.capturable', { agent }) : null),
+    [host, agent],
+  )
+  return what
+}
+
+export function FromHost({
+  client,
+  at,
+  close,
+  add,
+}: {
+  client: Call
+  at: { host: string; agent: AgentKind; picks: Picks } | null
+  close: () => void
+  add: (x: { host: string; agent: AgentKind; picks: Picks }) => void
+}) {
+  const hosts = captureHosts(state.hosts)
+  const [host, setHost] = useState(at?.host ?? (hosts.includes('local') ? 'local' : (hosts[0] ?? '')))
+  const [agent, setAgent] = useState<AgentKind>(at?.agent ?? 'claude')
+  const [picks, setPicks] = useState<Picks>(at?.picks ?? NO_PICKS)
+  const what = useCapturable(client, host, agent)
+  return (
+    <Dialog
+      className="kit-edit"
+      onClose={close}
+    >
+      <h3>{t('kits.addHostTitle')}</h3>
+      <div className="field">
+        <label>{t('kits.newHost')}</label>
+        <Seg
+          name="kit-add-host"
+          value={host}
+          onChange={(h) => (setHost(h), setPicks(NO_PICKS))}
+          options={hosts.map((h) => ({ value: h, label: h }))}
+        />
+      </div>
+      <div className="field">
+        <label>{t('kits.newAgent')}</label>
+        <Seg
+          name="kit-add-agent"
+          value={agent}
+          onChange={(a) => (setAgent(a), setPicks(NO_PICKS))}
+          options={KIT_AGENTS.map((a) => ({ value: a, label: AGENT_NAME[a] }))}
+        />
+      </div>
+      {what && <p className="muted mono">{what.dir}</p>}
+      {what && (
+        <PartPicker
+          names={{ skills: what.skills, agents: what.agents, commands: what.commands, mcp: what.mcp }}
+          sel={picks}
+          set={setPicks}
+        />
+      )}
+      <AddFoot
+        off={!Object.values(picks).some((l) => l.length)}
+        add={() => add({ host, agent, picks })}
+        close={close}
+      />
+    </Dialog>
+  )
+}
+
+export function FromKit({
+  client,
+  src,
+  kits,
+  close,
+  add,
+}: {
+  client: Call
+  src: string
+  kits: LibraryKit[]
+  close: () => void
+  add: (x: { kit: string; paths: string[]; mcp: string[] }) => void
+}) {
+  const [name, setName] = useState(kits[0]?.name ?? '')
+  const [picks, setPicks] = useState<Picks>(NO_PICKS)
+  const [show, err] = useLoad<KitShow | null>(
+    async () => (name ? client.call(src, 'kit.show', { name }) : null),
+    [name],
+  )
+  return (
+    <Dialog
+      className="kit-edit"
+      onClose={close}
+    >
+      <h3>{t('kits.addKitTitle')}</h3>
+      {!kits.length ? (
+        <p className="muted">{t('kits.noOther')}</p>
+      ) : (
+        <>
+          <div className="field">
+            <label>{t('kits.pickKit')}</label>
+            <Select
+              value={name}
+              label={t('kits.pickKit')}
+              onChange={(v) => (setName(v), setPicks(NO_PICKS))}
+              options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
+            />
+          </div>
+          {show && (
+            <PartPicker
+              names={kitPicks(show)}
+              sel={picks}
+              set={setPicks}
+            />
+          )}
+        </>
+      )}
+      <Err e={err} />
+      <AddFoot
+        off={!Object.values(picks).some((l) => l.length)}
+        add={() => add({ kit: name, paths: picksPaths(picks), mcp: picks.mcp })}
+        close={close}
+      />
+    </Dialog>
+  )
+}
+
+// A part written here, or read from a file on this computer: a skill's SKILL.md, an agent, a command, the instructions.
+export function WritePart({ close, add }: { close: () => void; add: (path: string, text: string) => void }) {
+  const [kind, setKind] = useState<(typeof WRITE_KINDS)[number]>('skills')
+  const [name, setName] = useState('')
+  const [text, setText] = useState('')
+  const okName = kind === 'instructions' || PART_NAME.test(name)
+  return (
+    <Dialog
+      className="kit-edit wide"
+      dirty={!!(name || text)}
+      onClose={close}
+    >
+      <h3>{t('kits.addWriteTitle')}</h3>
+      <div className="field">
+        <label>{t('kits.addKind')}</label>
+        <Seg
+          name="kit-write-kind"
+          value={kind}
+          onChange={setKind}
+          options={WRITE_KINDS.map((k) => ({
+            value: k,
+            label: t(`kits.part.${k}`),
+          }))}
+        />
+      </div>
+      {kind !== 'instructions' && (
+        <div className="field">
+          <label>{t('kits.newName')}</label>
+          <input
+            className="input mono"
+            value={name}
+            aria-label={t('kits.newName')}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+      )}
+      <div className="field">
+        <label>{t('kits.addFile')}</label>
+        <input
+          type="file"
+          accept=".md,text/markdown,text/plain"
+          aria-label={t('kits.addFile')}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (!f) return
+            if (!name && kind !== 'instructions') setName(f.name.replace(/\.md$/i, '').replace(/^SKILL$/, ''))
+            void f.text().then(setText)
+          }}
+        />
+      </div>
+      <textarea
+        className="textarea mono kit-text"
+        value={text}
+        placeholder={
+          kind === 'skills'
+            ? `---\nname: ${name || 'my-skill'}\ndescription: …\n---\n`
+            : kind === 'bots'
+              ? `---\nname: ${name || 'design'}\n---\n`
+              : ''
+        }
+        aria-label={t('kits.addText')}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <AddFoot
+        off={!okName || !text.trim()}
+        add={() => add(pathFor(kind, name), text)}
+        close={close}
+      />
+    </Dialog>
+  )
+}
+
+const AddFoot = ({ off, add, close }: { off: boolean; add: () => void; close: () => void }) => (
+  <div className="actions">
+    <button
+      className="btn"
+      type="button"
+      onClick={close}
+    >
+      {t('common.cancel')}
+    </button>
+    <span className="grow" />
+    <button
+      type="button"
+      className="btn solid"
+      disabled={off}
+      onClick={add}
+    >
+      {t('kits.add')}
+    </button>
+  </div>
+)

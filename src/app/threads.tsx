@@ -10,8 +10,8 @@ import type { LineThread } from '../client/line-threads.ts'
 import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ArtifactThread } from '../protocol.ts'
-import { Markdown } from './markdown.tsx'
-import type { Mark } from './screen-pins.tsx'
+import { Markdown } from './chat/markdown.tsx'
+import type { Mark } from './screen/pins.tsx'
 import { ReplyBox } from './sel-pop.tsx'
 
 type ThreadActs = {
@@ -131,7 +131,7 @@ export function LineThreadCard({
   )
 }
 
-// A page's thread has a pin on the screen (screen-pins.tsx): its mark on the card too, and the picture taken then. focus:
+// A page's thread has a pin on the screen (screen/pins.tsx): its mark on the card too, and the picture taken then. focus:
 // its pin was clicked (n: each click's own).
 type PageThreads = {
   marks: Map<string, Mark>

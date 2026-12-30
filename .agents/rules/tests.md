@@ -1,8 +1,8 @@
 ---
 paths:
   - "**/*.test.{ts,tsx}"
-  - "src/**/*-harness.{ts,tsx}"
-  - "src/**/*-fixture.ts"
+  - "src/**/*harness.{ts,tsx}"
+  - "src/**/*fixture.{ts,tsx}"
   - "src/test-setup.ts"
   - "src/test-hostd.ts"
   - "scripts/test.sh"

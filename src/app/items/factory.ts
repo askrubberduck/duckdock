@@ -3,7 +3,7 @@
 import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
 import { rankable, type FactoryItem } from '../../protocol.ts'
-import { type FactoryProject } from '../factory-parts.tsx'
+import { type FactoryProject } from '../factory/parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
 type LineMenuModel = {

@@ -9,7 +9,7 @@ import { width } from '../keys.ts'
 import type { Line } from '../lane.ts'
 import type { Pop, SetPop } from './pop.ts'
 
-// A ticket's dialogue (the app's ticket-talk.tsx) over its page: scrolled, w a message to one of its chats. The need
+// A ticket's dialogue (the app's app/work/ticket-talk.tsx) over its page: scrolled, w a message to one of its chats. The need
 // that waits stays in it as it was said: its keys are the page's.
 export function talkPop(
   { host, i, talk, up }: { host: string; i: FactoryItem; talk: Talk[]; up?: Pop },

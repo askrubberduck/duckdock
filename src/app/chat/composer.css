@@ -1,0 +1,628 @@
+/* Command Dock composer (composer.tsx; the design's section 10) and what sits above it: queue, @/# popup, modes, drop */
+.btn.perm-chip {
+  gap: var(--sp-1);
+}
+.btn.perm-chip.warn,
+.btn.perm-chip.warn .att-ic {
+  color: var(--warn);
+}
+/* Send: square accent sm button; Stop in its place is the plain outlined button with a small filled square */
+.btn.send-btn {
+  width: var(--h-xs);
+  height: var(--h-xs);
+  padding: 0;
+}
+.btn.send-btn.stop .icon {
+  fill: currentColor;
+}
+.composer {
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  flex-shrink: 0; /* only the transcript gives way */
+}
+.composer > * {
+  max-width: var(--composer-max);
+  margin-inline: auto;
+}
+.dock-comp {
+  --glyph-w: 24px; /* the mode glyph's box: its column and the note's inset follow it */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  /* Reserve the progress track so mode changes do not move the text. */
+  border-top: 2px solid transparent;
+  transition:
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+.dock-comp:has(.dock-ctx-line):not(.plan, .shell, .drop) {
+  border-top-color: var(--border);
+}
+.dock-comp:focus-within,
+.dock-comp.sending {
+  background: var(--surface-2);
+}
+.dock-comp:focus-within .prompt-glyph {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+.dock-comp.plan {
+  border-top-color: var(--mode-plan);
+  background: color-mix(in srgb, var(--mode-plan) 5%, var(--surface-1));
+}
+.dock-comp.plan:focus-within {
+  background: color-mix(in srgb, var(--mode-plan) 4%, var(--bg));
+}
+.dock-comp.shell {
+  border-top-color: var(--mode-shell);
+  background: color-mix(in srgb, var(--mode-shell) 5%, var(--surface-1));
+}
+.dock-comp.shell:focus-within {
+  background: color-mix(in srgb, var(--mode-shell) 4%, var(--bg));
+}
+.dock-comp.drop {
+  border-top-color: var(--fg);
+}
+.dock-comp.sent {
+  animation: dock-sent 200ms var(--ease);
+}
+@keyframes dock-sent {
+  0% {
+    border-top-color: var(--fg);
+  }
+}
+.dock-ctx-line {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  height: 2px;
+  background: var(--fg-muted);
+  pointer-events: none;
+  transition:
+    width var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.dock-ctx-line.warn {
+  background: var(--warn);
+}
+.dock-ctx-line.err {
+  background: var(--err);
+}
+.dock-comp.plan .dock-ctx-line {
+  width: 100%;
+  background: var(--mode-plan);
+}
+.dock-comp.shell .dock-ctx-line {
+  width: 100%;
+  background: var(--mode-shell);
+}
+.dock-main {
+  display: grid;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: start;
+  padding: var(--sp-3) var(--composer-text-x) var(--sp-2);
+}
+.prompt-glyph {
+  width: var(--glyph-w);
+  height: var(--glyph-w);
+  min-height: 0;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font: 600 var(--t-sm) / 1 var(--font-mono);
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.prompt-glyph:hover:not(:disabled) {
+  border-color: var(--fg);
+}
+/* no plan mode: muted, its title says why; a mode's tint below wins */
+.prompt-glyph:disabled {
+  opacity: 1;
+  color: var(--fg-muted);
+  cursor: default;
+}
+.dock-comp.plan .prompt-glyph {
+  color: var(--mode-plan);
+  border-color: var(--mode-plan);
+  background: transparent;
+}
+.dock-comp.shell .prompt-glyph {
+  color: var(--mode-shell);
+  border-color: var(--mode-shell);
+  background: transparent;
+}
+/* the text (chat/chip-text.tsx): its chips inline; it grows to 40% of the window */
+.dock-text {
+  position: relative;
+  min-height: calc(var(--rows, 1) * var(--lh-md) + 2 * var(--sp-1));
+  max-height: 40vh;
+  overflow-y: auto;
+  padding-top: 1px;
+  font: 400 var(--t-sm) / var(--lh-md) var(--font-sans);
+  color: var(--fg);
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dock-comp.shell .dock-text {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+}
+.dock-text[data-empty]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--fg-faint);
+  pointer-events: none;
+}
+.dock-text::highlight(tag) {
+  color: var(--fg-muted);
+  text-decoration: underline dotted var(--fg-muted);
+}
+/* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
+::highlight(reply-pending) {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+/* Inline attachments (attach.tsx AttChip, chat/quote.tsx ChipView): one height and frame for every kind, in the dock with
+   its ×, in a sent message without; a thumbnail or a 12px kind icon left. */
+.att-chip-at {
+  display: inline;
+}
+.inline-att {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 20px;
+  max-width: 260px;
+  margin: 1px 0;
+  padding: 0 var(--sp-1);
+  vertical-align: middle;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font: 400 var(--t-xs) / 1.3 var(--font-sans);
+  color: var(--fg);
+  white-space: nowrap;
+  user-select: none;
+}
+a.inline-att {
+  text-decoration: none;
+}
+.inline-att:hover {
+  border-color: var(--border-strong);
+}
+.inline-att.act {
+  cursor: pointer;
+}
+.inline-att.img {
+  padding-left: 0;
+  cursor: zoom-in;
+}
+.inline-att.on {
+  border-color: var(--fg);
+}
+/* the chip's open or save action: the whole chip acts (ui.css .hit), its look stays the chip's */
+.att-open {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  height: 100%;
+  cursor: inherit;
+}
+.att-thumb {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.att-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.att-ic {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--fg-muted);
+}
+.att-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fg-faint);
+  font: 400 var(--t-code) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.att-x:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+/* a press shows at once, on touch too */
+:is(.prompt-glyph, .att-x, .ctx-ring-btn, .inline-att.act):active:not(:disabled, [aria-disabled="true"], .off) {
+  background: var(--active);
+}
+/* Note under the text (what auto permissions mean), in --warn */
+.dock-note {
+  padding: 0 var(--composer-text-x) var(--sp-1) calc(var(--composer-text-x) + var(--glyph-w) + var(--sp-2)); /* under the text, past the glyph */
+  font-size: var(--t-xs);
+  color: var(--warn);
+}
+.dock-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) var(--sp-2) var(--composer-text-x);
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+/* The foot's parts never overlap: the model chip truncates; + and the send or stop square stay whole. */
+.dock-foot .grp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.dock-foot > .grp:last-child {
+  flex: 1 1 0;
+  min-width: auto; /* the ring and the send square: never under them */
+  justify-content: flex-end;
+}
+.dock-foot .grp > * {
+  flex: none;
+}
+.dock-foot .grp > :is(.model-chip, .box-chip, .trunc) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+/* its first word goes before the host's name does */
+.box-pre {
+  flex: 0 99 auto;
+}
+/* the permission in the foot (chat/perm-plan.tsx): a shield and the mode, a new chat's with its menu; bypass in --warn */
+.btn.perm-chip,
+.perm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
+}
+.perm-chip.warn {
+  color: var(--warn);
+}
+.send-btn {
+  min-height: 0;
+}
+.send-btn.sending:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.composer-why {
+  padding-top: var(--sp-1);
+}
+/* The quiet context ring and its popover (settings/usage.tsx ContextChip): the window's pacing or a key's spend */
+.ctx-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.ctx-ring-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--h-xs);
+  height: var(--h-xs);
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.ctx-ring-btn:hover,
+.ctx-ring-btn[aria-expanded="true"] {
+  background: var(--hover);
+}
+.ctx-ring-btn:focus-visible {
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
+}
+.ring {
+  width: 15px;
+  height: 15px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2;
+}
+.ring-track {
+  stroke: var(--border-strong);
+}
+.ring-fill {
+  stroke: var(--fg-muted);
+}
+.ctx-ring-btn.warn .ring-fill {
+  stroke: var(--warn);
+}
+.ctx-ring-btn.err .ring-fill {
+  stroke: var(--err);
+}
+.ctx-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 296px;
+  padding: var(--sp-3);
+  background: var(--bg);
+  border-radius: var(--r-float);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-xs);
+  color: var(--fg);
+}
+.ctx-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.ctx-sec:first-child,
+.ctx-sec.first {
+  padding-top: 0;
+  border-top: none;
+}
+.ctx-sec.go {
+  cursor: pointer;
+}
+.ctx-sec.go:is(:hover, :focus-visible) .ctx-row > b {
+  text-decoration: underline;
+}
+.ctx-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+/* Identity of a limits block: glyph, agent name, account, plan. Tooltip and the accounts page share it. */
+.limit-id {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.limit-id-name {
+  flex: none;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  line-height: var(--lh-sm);
+}
+.limit-id-who {
+  flex: 1;
+}
+.limit-id > .meta {
+  flex: none;
+  margin-left: auto;
+}
+/* Pacing bar: the fill is the use, the vertical tick the share of the window passed (or the auto-compact) */
+.pace-list {
+  display: grid;
+  grid-template-columns: max-content 3.5ch minmax(0, 1fr) auto;
+  column-gap: var(--sp-2);
+  row-gap: var(--sp-2);
+}
+.pace-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: var(--sp-1);
+}
+.pace-head,
+.pace-who {
+  display: contents;
+}
+.pace-pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--fg);
+}
+.pace-row > .lim-bar,
+.pace-list > .ctx-row {
+  grid-column: 1 / -1;
+}
+.limit-reset {
+  grid-column: 4;
+  text-align: right;
+}
+.pace-bar {
+  position: relative;
+  height: 5px;
+  background: var(--surface-2);
+}
+.pace-fill {
+  height: 100%;
+  background: var(--fg-muted);
+}
+.pace-fill.warn {
+  background: var(--warn);
+}
+.pace-fill.err {
+  background: var(--err);
+}
+.pace-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--fg);
+}
+.composer > .agent-missing {
+  margin-bottom: var(--sp-2);
+  white-space: normal;
+}
+/* queued messages above the dock (chat/queue.tsx QueueStrip; chat-elements.html) */
+.composer > .queue {
+  margin-bottom: var(--sp-2);
+}
+/* an opened long message: all its lines */
+.qm-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html.phone .qm-hint:not(.important) {
+  display: none;
+}
+.qm-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.menu.slash {
+  max-width: none;
+  max-height: 40vh;
+}
+/* the @ and # popup and the + menu: a row's name keeps 40% of the row before its detail gives way */
+:is(.slash, .add-menu) .mi > .hstack {
+  min-width: 40%;
+}
+.add-menu {
+  width: 300px;
+  font-size: var(--t-sm); /* it opens inside the dock's xs foot */
+}
+/* Files dragged over the window: the composer takes them. */
+.file-drop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--fg);
+  background: var(--surface-1);
+  pointer-events: none;
+}
+.compose {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+/* the New workspace screen: its places scroll, the composer stays at the bottom */
+.compose > .composer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+}
+/* as a chat: the places sit on the composer, at the bottom */
+.compose > .new-place {
+  margin-top: auto;
+}
+/* the work tray over the dock: as wide as the dock; with nothing in its head, not shown */
+.composer > .tray {
+  background: var(--surface-1);
+  width: 100%;
+  max-width: var(--composer-max);
+  margin: 0 auto;
+}
+.tray:not(:has(.tray-head > *)) {
+  display: none;
+}
+
+.composer:has(.dock-comp:is(:focus-within, .sending)) > .tray {
+  background: var(--surface-2);
+}
+.tray-head > .btn {
+  flex: none;
+}
+.tray-head > .run-strip,
+.tasks-pop .hrow > .task-row {
+  flex: 1;
+  min-width: 0;
+}
+.run-strip {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.run-total {
+  display: none;
+}
+.run-time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.run-chev {
+  flex: none;
+}
+.run-glyph {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+.run-glyph.err {
+  color: var(--err);
+}
+.tasks-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
+  max-height: 60vh;
+  padding-bottom: var(--sp-2);
+}
+.tasks-pop > :not(.panel-head) {
+  margin-inline: var(--sp-1);
+}
+/* a task's stop: on hover or focus; always on touch, where no hover shows it */
+@media (hover: hover) {
+  html:not(.phone, .tablet) .tasks-pop .hrow:not(:hover) > .task-stop:not(:focus-within) {
+    visibility: hidden;
+  }
+}
+.task-row[aria-pressed="true"] {
+  background: var(--surface-2);
+}
+.task-row.ended {
+  color: var(--fg-muted);
+}
+.task-detail {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-1) calc(12px + var(--sp-2)); /* the rule starts where the task text starts */
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--border);
+}
+.task-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  font: inherit;
+  white-space: normal;
+  text-align: left;
+  padding: var(--sp-1) var(--sp-2);
+}
+/* a child's own actions in the children list (items/children.tsx): shown on the highlighted row */
+@media (hover: hover) {
+  .mi:not(:hover, .is-hover) .mi-acts {
+    visibility: hidden;
+  }
+}
+.mi-acts {
+  display: inline-flex;
+}

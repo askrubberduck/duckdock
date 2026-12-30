@@ -334,7 +334,7 @@ export async function main() {
             : deny()
         }
         if (url.pathname === '/pair' && req.method === 'GET') {
-          // The pairing screen's question (pair.tsx): this machine, and whether the token it holds
+          // The pairing screen's question (app/hosts/pair.tsx): this machine, and whether the token it holds
           // (Authorization: Bearer) is still a device's by this way. Readable by this origin only (no CORS).
           const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1],
             d = token ? devices.byToken(token) : undefined

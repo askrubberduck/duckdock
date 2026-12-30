@@ -14,8 +14,8 @@ import type {
   PostId,
 } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
-import type { Enqueue, FactoryView } from './factory.tsx'
-import type { SettingsTab } from './settings.tsx'
+import type { Enqueue, FactoryView } from './factory/factory.tsx'
+import type { SettingsTab } from './settings/settings.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 
 // A place in Settings. project: "host/projectId"; sec: a section to scroll to; row: that host's row on Agents opens.
@@ -31,15 +31,15 @@ export type SettingsLink = {
 // A full screen, or a page in place of the chat.
 export type Screen =
   | ({ k: 'settings' } & SettingsLink)
-  | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that id (Card.id)
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
-  | { k: 'foreman'; at?: string } // the foreman's conversation (foreman-page.tsx); at: the question open, its host/project/key
-  | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
-  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
+  | { k: 'work'; item?: string } // the Work board (work/work.tsx), or the item with that id (Card.id)
+  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory/factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
+  | { k: 'foreman'; at?: string } // the foreman's conversation (factory/foreman-page.tsx); at: the question open, its host/project/key
+  | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board/board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board/all.tsx), host and project its post's default
+  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (hosts/host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
-  | { k: 'automations'; id?: AutomationId } // the Automations page (automations.tsx); id: the one shown
-  | { k: 'bot'; host: string; id: HelperId } // a bot's conversation (bot-page.tsx)
-  | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
+  | { k: 'automations'; id?: AutomationId } // the Automations page (automations/automations.tsx); id: the one shown
+  | { k: 'bot'; host: string; id: HelperId } // a bot's conversation (bots/page.tsx)
+  | { k: 'accounts' } // the Accounts page (agents/accounts.tsx): every host's agent accounts: plans, limits, billing
 
 // Over the screen or the chat, never instead of it: closed, what was under it is there again.
 export type Dialog =

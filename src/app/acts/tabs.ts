@@ -12,7 +12,7 @@ import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { LeaveScreen, SetScreen } from '../overlay.ts'
-import type { ScreenAsk } from '../screen.tsx'
+import type { ScreenAsk } from '../screen/screen.tsx'
 
 // What tabActs reads from App.
 type TabDeps = Pick<WorkspaceState, 'cur'> & {
@@ -56,7 +56,7 @@ export function tabActs(deps: TabDeps) {
     deps.setView(`t${had.id}`)
   }
   const pinTab = (id: number) => patchTab(id, { preview: false })
-  // A PR of the workspace's project (pr-page.tsx) in its workspace's one PR tab: another PR takes that tab.
+  // A PR of the workspace's project (pr/page.tsx) in its workspace's one PR tab: another PR takes that tab.
   function openPr(host: string, ws: WorkspaceId, project: ProjectId, number: number) {
     const k = key(host, ws),
       title: Msg = ['tab.pr', { n: number }]
@@ -73,7 +73,7 @@ export function tabActs(deps: TabDeps) {
       { k: null, ws: k, host, title: ['diff.allChanges'], changes: true },
     )
   }
-  // A workspace's one screen (screen.tsx); url: the page it goes to, else it shows the one it has.
+  // A workspace's one screen (screen/screen.tsx); url: the page it goes to, else it shows the one it has.
   function openScreen(host: string, ws: WorkspaceId, url?: string) {
     const k = key(host, ws),
       had = deps.tabsRef.current.find((x) => x.ws === k && x.screen)

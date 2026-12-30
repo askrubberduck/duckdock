@@ -1,5 +1,5 @@
 // The chips domain (eddy): the composers' chips by chat key, every composer's (a chat's, a subchat's). The app loads
-// them from its storage and saves after each write (app/quote.tsx).
+// them from its storage and saves after each write (app/chat/quote.tsx).
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 

@@ -1,0 +1,288 @@
+/** @jsxImportSource react */
+// The kits page's dialogs. Import: a .ddkit read first (kit.put dry), with what it would replace and what in it looks
+// like a key, then put (from import), or under another name. Edit and New kit: the kit editor (kits/editor.tsx), saved
+// by src/client/kit-edit.ts (a new kit: captured on the reading host, put from pack, then edited).
+import { useEffect, useState } from 'react'
+
+import { download, uploaded } from '../../client/attach.ts'
+import { captureHosts, draftOf, type KitDraft, newDraft, saveDraft, saveNew, setupCmds } from '../../client/kit-edit.ts'
+import { groupsWord, kitSlug } from '../../client/kit-look.ts'
+import { useGroups } from '../../client/kit-reads.ts'
+import { AGENT_NAME } from '../../client/look.ts'
+import { state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { KitShow, LibraryKit, Result } from '../../protocol.ts'
+import type { WsClient } from '../app-types.ts'
+import { Err, useSave } from '../settings/kit.tsx'
+import { Dialog, DialogX, dialogFoot } from '../ui/ui.tsx'
+import { KitEditor, KitSide, usePreview } from './editor.tsx'
+
+const short = (v: string) => v.slice(0, 4)
+type Call = Pick<WsClient, 'call'>
+
+export function KitImport({
+  client,
+  src,
+  file,
+  close,
+  done,
+}: {
+  client: Call
+  src: string
+  file: { name: string; data: string }
+  close: () => void
+  done: (name: string) => void
+}) {
+  const [token, setToken] = useState<string>()
+  const [peek, setPeek] = useState<Result<'kit.put'>>()
+  const [as, setAs] = useState<string | null>(null) // another name, while asked
+  const s = useSave()
+  const groups = useGroups(src)
+  useEffect(
+    () =>
+      void s.go(async () => {
+        const up = await uploaded((...x) => client.call(...x), src, { files: [{ name: file.name, data: file.data }] })
+        const tk = up.files![0]!.token
+        setToken(tk)
+        setPeek(await client.call(src, 'kit.put', { token: tk, from: 'import', dry: true }))
+      }),
+    [],
+  )
+  const go = (name?: string) =>
+    s.go(async () => {
+      const k = await client.call(src, 'kit.put', { token: token!, from: 'import', ...(name && { as: name }) })
+      done(k.name)
+      close()
+    })
+  const k = peek
+  return (
+    <Dialog onClose={close}>
+      <h2 className="title">{t('kits.importTitle', { file: file.name })}</h2>
+      <Err e={s.err} />
+      {k && (
+        <>
+          <div className="kit-parts">
+            {!!k.parts.skills && <span className="badge">{t('kits.skills', { n: k.parts.skills })}</span>}
+            {!!k.parts.agents && <span className="badge">{t('kits.agents', { n: k.parts.agents })}</span>}
+            {!!k.parts.commands && <span className="badge">{t('kits.commands', { n: k.parts.commands })}</span>}
+            {!!k.parts.bots && <span className="badge">{t('kits.bots', { n: k.parts.bots })}</span>}
+            {!!k.parts.instructions && (
+              <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
+            )}
+          </div>
+          <p className="muted">
+            {t('kits.importMeta', {
+              name: k.name,
+              v: short(k.version),
+              agents: k.agents.map((a) => AGENT_NAME[a]).join(', '),
+            })}
+          </p>
+          {!!k.exec && <p className="muted">{t('kits.execHint')}</p>}
+          {k.replaces && (
+            <div className="banner">
+              {t('kits.replaces', {
+                name: k.name,
+                v: k.replaces.version ? short(k.replaces.version) : '—',
+                groups: groupsWord(groups, k.replaces.groups),
+              })}
+            </div>
+          )}
+          {k.warnings?.map((w) => (
+            <div
+              key={w}
+              className="banner warn"
+            >
+              {t('kits.keyWarn', { at: w })}
+            </div>
+          ))}
+          <p className="muted">{t('kits.importHint')}</p>
+        </>
+      )}
+      {as !== null && (
+        <input
+          className="input mono"
+          value={as}
+          placeholder={t('kits.otherName')}
+          aria-label={t('kits.otherName')}
+          onChange={(e) => setAs(e.target.value)}
+        />
+      )}
+      {dialogFoot({
+        close,
+        label: t('kits.importGo'),
+        off: !k,
+        act: () => void go(),
+        children: k?.replaces && (
+          <button
+            type="button"
+            className="btn"
+            disabled={as !== null && !as.trim()}
+            onClick={() => (as === null ? setAs(`${k.name}-2`) : void go(as.trim()))}
+          >
+            {as === null ? t('kits.importAs') : t('kits.importAsGo', { name: as.trim() || '…' })}
+          </button>
+        ),
+      })}
+    </Dialog>
+  )
+}
+
+// Settings › Kits' Edit (kit: a library kit, kit.show first) and New kit (none): the kit editor in a dialog, its
+// preview beside it. A new kit's name is its title's slug; it takes no name in the library.
+export function KitEdit({
+  client,
+  src,
+  kit,
+  lib,
+  close,
+  done,
+}: {
+  client: Pick<WsClient, 'call' | 'setupKit'>
+  src: string
+  kit: LibraryKit | null
+  lib: LibraryKit[]
+  close: () => void
+  done: (name: string) => void
+}) {
+  const hosts = captureHosts(state.hosts)
+  const read = hosts.includes('local') ? 'local' : (hosts[0] ?? '')
+  const [show, setShow] = useState<KitShow>()
+  const [opened, setOpened] = useState<KitDraft | null>(() => (kit ? null : newDraft(read)))
+  const [d, setD] = useState(opened)
+  const s = useSave()
+  useEffect(() => {
+    if (kit)
+      void s.go(async () => {
+        const sh = await client.call(src, 'kit.show', { name: kit.name })
+        setShow(sh)
+        const was = draftOf(kit, sh, read)
+        setOpened(was)
+        setD(was)
+      })
+  }, [])
+  const call = client.call.bind(client)
+  const slug = kit ? kit.name : kitSlug(d?.title ?? '')
+  const title = d?.title.trim() ?? ''
+  const preview = usePreview(
+    client,
+    {
+      items: d?.items ?? [],
+      plugins: d?.plugins ?? [],
+      ...(d && { commands: setupCmds(d) }),
+      head: {
+        ...(title && title !== slug && { title }),
+        ...(d?.desc.trim() && { description: d.desc.trim() }),
+        agents: d?.agents ?? [],
+      },
+    },
+    slug || 'kit',
+    !!d,
+  )
+  const save = () =>
+    s.go(async () => {
+      if (!kit && lib.some((k) => k.name === slug)) throw new Error(t('kits.newTaken', { name: slug }))
+      const k = kit ? await saveDraft(call, src, kit, show!, d!) : await saveNew(call, src, slug, d!)
+      done(k?.name ?? slug)
+      close()
+    })
+  const head = d && (
+    <div className="vstack gap-1">
+      <label
+        className="xs muted"
+        htmlFor="ke-n"
+      >
+        {t('kits.newName')}
+      </label>
+      <input
+        className="input"
+        id="ke-n"
+        value={d.title}
+        placeholder={kit?.name ?? 'vk-base'}
+        aria-label={t('kits.newName')}
+        onChange={(e) => {
+          const v = e.target.value
+          setD((x) => x && { ...x, title: v })
+        }}
+      />
+      <span className="xs muted mono">
+        {kit
+          ? t('kits.editFile', { file: `${kit.name}.ddkit` })
+          : slug
+            ? t('kits.newFile', { file: `${slug}.ddkit` })
+            : t('kits.newNoFile')}
+      </span>
+    </div>
+  )
+  return (
+    <Dialog
+      className="wizard"
+      style={{ width: 'min(1112px, 96vw)' }}
+      aria-labelledby="ke-t"
+      dirty={d !== opened}
+      onClose={close}
+    >
+      <header className="topbar">
+        <span className="trunc">
+          <b id="ke-t">{kit ? t('kits.editTitle', { name: kit.title ?? kit.name }) : t('kits.newTitle')}</b>{' '}
+          <span className="meta">{kit ? t('kits.editFile', { file: `${kit.name}.ddkit` }) : t('ke.newSrc')}</span>
+        </span>
+        <DialogX />
+      </header>
+      <div className="prep-grid ke-grid">
+        <div className="prep-main">
+          {d && (
+            <KitEditor
+              client={client}
+              src={src}
+              d={d}
+              set={(f) => setD((x) => x && f(x))}
+              head={head}
+              kit={kit ?? undefined}
+              show={show}
+              others={lib.filter((k) => k.name !== kit?.name)}
+              hosts={hosts}
+            />
+          )}
+          <Err e={s.err} />
+        </div>
+        <aside className="prep-side">
+          <KitSide
+            preview={preview}
+            plugins={d?.plugins ?? []}
+          >
+            <span className="xs muted">{t('kits.editHint')}</span>
+          </KitSide>
+        </aside>
+      </div>
+      <footer className="wiz-foot kit-actions">
+        <button
+          className="btn ghost"
+          type="button"
+          onClick={close}
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          className="btn solid"
+          disabled={!d || !d.agents.length || !slug || s.busy}
+          onClick={() => void save()}
+        >
+          {t(kit ? 'kits.save' : 'kits.newGo')}
+        </button>
+      </footer>
+    </Dialog>
+  )
+}
+
+// A kit's .ddkit as a file download (kit.get export: refused when something in it looks like a key).
+export async function exportKit(client: Call, src: string, k: LibraryKit) {
+  const b = await client.call(src, 'kit.get', { name: k.name, export: true })
+  const parts = await download((...x) => client.call(...x), src, b.token)
+  const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: 'application/octet-stream' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${k.name}.ddkit`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}

@@ -331,7 +331,7 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   checks it at each call. No project sets it. It does not limit `adb` or a browser in the agent's own terminal.
 - A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
-- A viewer draws the page from its content (`src/hostd/screens/mirror.ts`, `src/app/screen-dom.ts`). The content is
+- A viewer draws the page from its content (`src/hostd/screens/mirror.ts`, `src/app/screen/dom.ts`). The content is
   untrusted. Its frame has `sandbox="allow-same-origin"` and runs no script. The viewer drops each address that hostd did
   not make. The frame also has a policy of its own that allows only `blob:` and `data:` files. hostd sends only files that the page itself loaded.
 - A password field's value leaves the page as asterisks in that content. A hidden field's value does not leave it.
@@ -492,7 +492,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
 An agent's output is untrusted.
 
 - Markdown never becomes an HTML string. Raw HTML shows as text. A link works for `http`, `https` and a file's
-  path. The file opens in duckdock. An image becomes a link, so nothing remote loads (`src/app/markdown.tsx`).
+  path. The file opens in duckdock. An image becomes a link, so nothing remote loads (`src/app/chat/markdown.tsx`).
 - The file viewer shows an HTML file in a frame with an empty `sandbox`. The frame runs no script and has an
   opaque origin. You can load the file in full: for one tab, for each file with a setting of the app, or in the
   browser. Its scripts then run, still with an opaque origin. `serve` gives the page at a loopback URL with a random
@@ -500,7 +500,7 @@ An agent's output is untrusted.
   The device reads the file and the files of its folder that the file names, and puts them into one page
   (`src/client/html-page.ts`). That page runs in a frame with a policy of its own (`src/serve/page.ts`). Its origin is
   opaque, so its scripts cannot reach the device's token.
-- An SVG goes through `<img>` (`src/app/viewer.tsx`).
+- An SVG goes through `<img>` (`src/app/screen/viewer.tsx`).
 - **Known limit:** the scripts of an HTML file loaded in full can read its folder and the folders below it, and can
   send what they read to the network. They get no file or folder whose name starts with a dot, and no duckdock API.
 - The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its

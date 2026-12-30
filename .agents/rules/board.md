@@ -16,7 +16,7 @@ paths:
   - 'src/client/board*.ts'
   - 'src/client/mock.ts'
   - 'src/client/mock/**'
-  - 'src/app/board*.tsx'
+  - 'src/app/board/**'
   - 'src/app/items/board.ts'
   - 'src/tui/hooks/use-board.ts'
   - 'src/tui/items/board.ts'

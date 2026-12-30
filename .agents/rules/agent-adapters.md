@@ -48,7 +48,7 @@ paths:
    `LISTS` and `PRESENT` (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/host-status.ts`), and
    the mock's hosts and seed (`src/client/mock/`).
 6. Add its look: `AGENT_NAME` and `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its
-   colour `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/ui/ui-components.css`, `src/app/style-*.css`,
+   colour `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/ui/ui-components.css`, `src/app/**/*.css`,
    `src/tui/views.tsx`), and its i18n keys in `en.ts` and `ru.ts`. Typecheck does not find the i18n
    keys: grep for an existing agent's.
 7. If the agent has transcripts, add its scanner to `src/hostd/usage-scan.ts`.

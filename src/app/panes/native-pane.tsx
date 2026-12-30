@@ -10,7 +10,7 @@ import { clear, notify } from '../../client/notices.ts'
 import { t } from '../../i18n/index.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import { kbd } from '../keys.ts'
-import { Term } from '../term.tsx'
+import { Term } from '../term/term.tsx'
 
 export function NativePane({
   row,

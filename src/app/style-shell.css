@@ -675,7 +675,7 @@ input.rename {
 .mi > .tag {
   margin-right: var(--sp-1);
 }
-/* a chats-layout project's history (chat-history.tsx), its last row: its icon starts on the names' column, as the chat titles */
+/* a chats-layout project's history (chat/history.tsx), its last row: its icon starts on the names' column, as the chat titles */
 .proj-hist {
   min-height: var(--h-xs);
   display: flex;
@@ -823,7 +823,7 @@ input.rename {
 .pane-host {
   display: contents;
 }
-/* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
+/* the history's rows (chat/history.tsx): a title in the UI font; its kind, agent and age at the end */
 .menu:has(.mi-aside) {
   min-width: 280px;
 }
@@ -927,7 +927,7 @@ input.rename {
   box-shadow: var(--shadow-pop);
   font-size: var(--t-xs);
 }
-/* style-agents.css's limit row is a grid: here the design's label | value row */
+/* agents/agents.css's limit row is a grid: here the design's label | value row */
 .ws-pop .ctx-row {
   display: flex;
   align-items: baseline;
@@ -976,7 +976,7 @@ input.rename {
   min-height: 34px;
   padding: 0 var(--sp-3); /* the rail head's and the bars' edge, not the kit's sp-2 */
 }
-/* the rail's host switcher (main.html .host-pop, side-hosts.tsx): a filter, the counts, a row per host */
+/* the rail's host switcher (main.html .host-pop, side/hosts.tsx): a filter, the counts, a row per host */
 .host-pop {
   width: 264px;
 }

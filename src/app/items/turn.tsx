@@ -3,7 +3,7 @@
 // and a turn's ⋯: its rewind and review. Forks work mid-turn; a rewind does not.
 import { PLACES, type HandoffAt } from '../../client/handoff.ts'
 import { t } from '../../i18n/index.ts'
-import type { ForkAt } from '../chat.tsx'
+import type { ForkAt } from '../chat/chat.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 

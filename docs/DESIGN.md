@@ -185,7 +185,7 @@ The code is the source of truth. This file describes what the code does today.
   `tokens.css`.
 - `src/app/ui/ui.css`, `ui-overlay.css`, `ui-tabs.css`, `ui-content.css` and `ui-components.css` hold the kit: the
   base components.
-- `src/app/style.css` imports the kit, then one `style-*.css` file for each app area.
+- `src/app/style.css` imports the kit, then one stylesheet for each app area, beside its components.
 - `src/app/ui/icons.tsx` holds the icons and the agent marks. `assets/logo.svg` is the logo.
 - `src/client/look.ts` holds the status glyphs, roles and words that the app and the TUI share.
 - `src/app/ui/tokens.test.ts` checks the contrast of each text token.
@@ -303,7 +303,7 @@ gets no ↗.
 | `--syntax-keyword` | keywords | #822379 | #edafff |
 | `--syntax-op` | operators | #095864 | #68dff4 |
 
-Chat code uses Shiki's `pierre-light` and `pierre-dark` themes. `markdown.tsx` maps their colours onto the tokens
+Chat code uses Shiki's `pierre-light` and `pierre-dark` themes. `app/chat/markdown.tsx` maps their colours onto the tokens
 above, `--ok`, `--err`, `--warn`, `--accent-text` and `--fg-muted`. So every code colour passes the contrast test.
 
 ### 2.4 GitHub states
@@ -906,7 +906,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 The factory has four views: Floor, Board, Causes and Line. The foreman has its own page (7.16).
 
 - **Question** (`.fac-q`): an option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
-- **Opinions** (`factory-views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
+- **Opinions** (`app/factory/views.tsx`): what the human's bots think, over the options. Of one mind with the foreman,
   they are one muted line, and their words are under Why. If they differ from each other or from it, the line is in
   `--warn`, and each opinion is a quote with a 2px left border: `--warn` where it is not the foreman's act. A quote
   names the bot and the option that it would take. An opinion that did not come says so. If they pick the same option
@@ -1043,9 +1043,9 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   did, the task, the rule and its way back. An answer's way back opens a field with the right answer. An undone act says so.
 - What the foreman learns: a row of `Toggles`, one for each run script of the project. A script that gave nothing the last
   time is named under the hint in `--warn`. In the card, its output is a quote named after the script.
-- The foreman's levels (`settings-foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
+- The foreman's levels (`app/settings/foreman.tsx`): a row for each kind with its level, then a muted line (`.went`) with how
   often the human agreed and how the acts went. Always yours: rows without a control.
-- The foreman's proposal is a question on its page (`factory-offer.tsx`): the question, one line why, two options, own words,
+- The foreman's proposal is a question on its page (`app/factory/offer.tsx`): the question, one line why, two options, own words,
   the folded quotes. A task's text is folded under them. After a yes to a rule, a card with the rule and Undo stays
   until the page closes.
 - Form (`.au-form`): a dialog up to 600px with three questions (`.au-part`) between hairlines: When, Where, What to do.
@@ -1080,7 +1080,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - A bot is its one conversation. The sidebar has the group Bots under the pages (`BotRows`): a row has the name, its
   `.dot` when it works or waits for the human, and at the end the day of its last word, "works" or "limit spent". The
   group's `+` makes a new one: a host's empty bot, or one of a kit. A kit's bot begins by itself.
-- The page (`bot-page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
+- The page (`app/bots/page.tsx`) is a chat pane without a chat's head. It has the name, a muted line of what the bot
   does now or when it looks around next, and About. The composer is a chat's: files, the model, the permission, the context ring and the tasks chip.
   A pick of the model or the permission changes the bot, whose next tasks take it too. It has no plan mode, sandbox or fork,
   and on a paired device the model is absent and the permission is a label. A turn has the day (`.day-line`), the time
@@ -1097,7 +1097,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
   projects and begins in the same turn: no card, no start button. The card "Allow the changes?" comes only for what the
   human alone gives: more rights, dollars or projects, or another goal. It has the lines that differ, with Allow,
   Change the rights and Keep as it is.
-- About (`bot-about.tsx`) is a panel at the right, open at first in a window from 1200px, over the page on a phone. It
+- About (`app/bots/about.tsx`) is a panel at the right, open at first in a window from 1200px, over the page on a phone. It
   has the goal, what the bot thinks, its plans, what it remembers (three notes, then All), the switch "Works by itself"
   with the rhythm of its looks and its exact times, what it may do, the messenger and, with the factory on, the switch
   "Advise the foreman". Stop, Start the talk anew and Remove are at the end. The form (`BotForm`) changes the name, the
@@ -1108,7 +1108,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - `@` in a chat lists the bots and the foreman first, then the chats and the files. A message with a bot's name goes to that bot. Its
   answer comes into the chat under its name with the muted word "bot". The chat's agent does not run.
 - An automation in a bot's name (made in 0.16) has a note in its form that says whose it is. A new one has no such choice.
-- Messengers (`bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
+- Messengers (`app/bots/bots.tsx`) are on the panel, and optional. One connection serves all the bots of its host. The panel has
   the switch "Write to me in …" of this bot, and a fold (`.bot-mail`) with the health, the account, the switches
   "Approvals from the messenger", and Disconnect. What it lacks is a
   `.au-notice.warn` with Continue or New token, and opens the fold.
@@ -1131,14 +1131,14 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 
 - One foreman leads all the projects of all the hosts. Its row is the first in the group Bots (`BotRows`), with the count
   of what waits for the human on every host. The row shows with the factory on, the bots off too.
-- The page (`foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
+- The page (`app/factory/foreman-page.tsx`) looks like a bot's. The conversation has the human's words and the answers, the tasks
   that go on or got done today (`.task-row`) and what the foreman did alone (`.fac-did`), each at its time.
 - With several projects, each row and card names its project. Two of one name get their host too (`projectName`).
 - What waits for the human is under the conversation, an `AskCard` each. One is open with its form, a click opens
   another. Open the task shows the whole ticket card.
 - An answer's steps are `.btn.sm`. An order to remember is an `AskCard` with Remember and Do not remember, and with its project.
   A phone has no Remember for an order that another host keeps too: its line sends the human to the computer.
-- About (`foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
+- About (`app/factory/foreman-about.tsx`): what it does by itself in each project, what it remembers of each, its projects, model and
   dollars today, and the switch "Write to me in …" of each connected messenger, with its host if there are several.
 - `@` with the foreman's name in a chat of a project with a foreman asks it there, as it asks a bot.
 - TUI: the first row of `/bots`. Enter opens the page: the questions, what it did, what goes on. Its last row is the
