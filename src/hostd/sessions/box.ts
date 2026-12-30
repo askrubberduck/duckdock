@@ -508,7 +508,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       streamTo(h)
         .then(boxThere)
         .then(
-          () => true,
+          (x) => (x.pool === false ? 'left' : true),
           (e: unknown) => !isKind(e, 'disconnected'),
         )
     const roomOf = (h?: PeerHost) =>
@@ -520,8 +520,9 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       if (!on) return undefined
       for (const end = Date.now() + limits.boxLostMs; ; await Bun.sleep(1000)) {
         signal.throwIfAborted()
-        if (await alive(on)) return on
-        if (Date.now() > end) break
+        const is = await alive(on)
+        if (is === true) return on
+        if (is || Date.now() > end) break
       }
     }
     const all = [undefined, ...hosts].filter((h) => !off.has(siteName(h)))
@@ -922,7 +923,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       && !warming.has(id)
       && ![...runs].some((x) => x.box === k)
     ) {
-      const warm = imageFirst(port, to, w)
+      const warm = streamTo(to)
+        .then(boxThere)
+        .then((x) => {
+          if (x.pool === false) throw new HostError('refused', `${to.name} gives nothing to the pool`)
+          return imageFirst(port, to, w)
+        })
         .then(() =>
           // No measure: a usual share, for it would else wait until that host is free, and then hold all of it.
           go(WARM_MS, undefined, its.need.memory === undefined ? {} : { need: its.need }, (run, there) =>
@@ -964,13 +970,13 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         const setup = sandbox?.setup ?? (await autoSetup(p.path))
         if (!setup) continue
         const w = { dir: p.path, projectId: id }
-        await layerOf(portOf(to), to.machine, w, sandbox?.image ?? BOX_IMAGE, setup, false).then(
-          (x) => void x.build?.(),
-          (e: unknown) => {
-            looked.delete(k)
-            if (!isKind(e, 'disconnected')) complain(e)
-          },
-        )
+        try {
+          if ((await boxThere(await streamTo(to))).pool === false) continue
+          void (await layerOf(portOf(to), to.machine, w, sandbox?.image ?? BOX_IMAGE, setup, false)).build?.()
+        } catch (e) {
+          looked.delete(k)
+          if (!isKind(e, 'disconnected')) complain(e)
+        }
       }
   }
   async function sweep() {
@@ -1024,12 +1030,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       const all = cx.pool()
       return all?.length ? all : (c?.auto ?? [])
     },
-    // What a host of the pool has for one more command; null: it does not answer. undefined: it cannot say, and
-    // its place counts by its own limit.
+    // What a host of the pool has for one more command; null: it does not answer, or gives nothing to the pool.
+    // undefined: it cannot say, and its place counts by its own limit.
     boxRoom: (to: PeerHost) =>
       portOf(to)
         .room()
-        .catch((e: unknown) => (isKind(e, 'disconnected') ? null : undefined)),
+        .catch((e: unknown) => (isKind(e, 'disconnected') || isKind(e, 'refused') ? null : undefined)),
     boxSweep: (life: Lifetime) => {
       life.every(limits.boxTickMs, () => void sweep().then(ready).catch(complain), { name: 'boxes of chats' })
       life.add(() => {
