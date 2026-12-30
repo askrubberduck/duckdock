@@ -2,7 +2,7 @@
 // which columns show.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
-import { phoneDoc, useDevice } from '../phone.tsx'
+import { phoneDoc, useDevice } from '../phone/phone.tsx'
 import { onResize, useDrawers } from './use-drawers.ts'
 
 const NARROW = 1024
@@ -14,7 +14,7 @@ export function useLayout(screen: unknown, dialog: unknown) {
   const [unfold, setUnfold] = useState(false)
   useEffect(() => setUnfold(false), [narrow])
   const folded = narrow && !unfold
-  // A phone (phone.tsx): the chat is primary, the sidebar slides over as a left drawer and the right column opens as a
+  // A phone (phone/phone.tsx): the chat is primary, the sidebar slides over as a left drawer and the right column opens as a
   // full-screen pane. A tablet: the columns, as drawers (useDrawers).
   const device = useDevice(),
     phone = device === 'phone',

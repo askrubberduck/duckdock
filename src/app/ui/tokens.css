@@ -101,7 +101,7 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
   /* SF Pro and SF Mono: OS/2 typo ascender 1980, descender −432, unitsPerEm 2048. */
   --font-extent: calc(2412 / 2048);
-  /* the phone sets its own sizes and line heights (style-phone.css) */
+  /* the phone sets its own sizes and line heights (phone/phone.css) */
   --t-xs: 11px;
   --lh-xs: 16px;
   --t-code: 12px;

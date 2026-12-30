@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
-import { host, text } from '../phone-harness.tsx'
+import { host, text } from '../phone/harness.tsx'
 import { Over } from './kit.tsx'
 import { PermissionsPage, RuleEditor } from './permissions.tsx'
 

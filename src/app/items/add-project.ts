@@ -1,4 +1,4 @@
-// Add project's lists (add-project.tsx): the Folder tab's rows, the Clone tab's sources and another host's projects.
+// Add project's lists (dialogs/add-project.tsx): the Folder tab's rows, the Clone tab's sources and another host's projects.
 // The dialog's PickList picks them; a row carries no act.
 import { originOf, type Group } from '../../client/sidebar.ts'
 import { ago } from '../../client/store.ts'

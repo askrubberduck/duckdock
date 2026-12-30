@@ -29,7 +29,7 @@ import { t } from '../../i18n/index.ts'
 import { type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
 import type { Ticket } from '../../trackers/shared.ts'
 import type { WsClient } from '../app-types.ts'
-import type { Confirm } from '../changes.tsx'
+import type { Confirm } from '../files/changes.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
 import { undoable } from '../notices.ts'
@@ -209,7 +209,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.resetComposer()
     deps.toChat()
   }
-  // New workspace: the project's screen (new-place.tsx), where its first chat runs and the message. ticket: Start
+  // New workspace: the project's screen (chat/new-place.tsx), where its first chat runs and the message. ticket: Start
   // work's, its list open on it.
   const newWsIn = (host: string, p: Project, ticket?: Ticket) => {
     pickProject(host, p.id)

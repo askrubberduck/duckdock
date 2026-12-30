@@ -21,7 +21,7 @@ import {
   wordsIn,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { useDevice } from '../phone.tsx'
+import { useDevice } from '../phone/phone.tsx'
 import { reduced } from '../prefs.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Icon, type IconName } from '../ui/icons.tsx'

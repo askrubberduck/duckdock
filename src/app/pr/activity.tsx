@@ -12,10 +12,10 @@ import { ago } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'
+import { LineThreadCard } from '../files/threads.tsx'
 import { activityItems, type ActivityFilter, prNoteItems } from '../items/pr.ts'
 import { imeKey, MOD } from '../keys.ts'
 import { prefs, setPrefs } from '../prefs.ts'
-import { LineThreadCard } from '../threads.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Seg } from '../ui/menu.tsx'
 import { unsent } from '../unsent.ts'
@@ -358,7 +358,7 @@ export function Activity({
 }
 const NOTE_ROLE = { ...REVIEW_ROLE, commented: 'muted' } as const
 
-// A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one
+// A review thread as a line thread's card (files/threads.tsx): path:line, outdated, its state; a button sends an open one
 // to the agent. Reply and Resolve go to the forge, when it has them.
 function Thread({
   x,

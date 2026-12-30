@@ -5,8 +5,8 @@ import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import type { Project, ProjectId, Workspace } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../factory/lane.tsx'
+import { type Confirm, useChanges, loadDiff } from '../files/changes.tsx'
 import type { SetDialog } from '../overlay.ts'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.
@@ -54,7 +54,7 @@ export function useWorkspaceGit({
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null
   // The panel's and All changes': workspace.status while either shows (the panel: its column, or a tab of it moved into
   // the main area); the PR by the live branch once loaded, else
-  // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
+  // Workspace.branch; one diff for the panel's list and the main view (files/changes.tsx).
   const shownWs = !!wsRow && (rightOpen || onChanges || onPanel)
   // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
   const { st: wst, err: wstErr } = useWsStatus(call, wsRow?.host.name, wsRow?.ws.id, {

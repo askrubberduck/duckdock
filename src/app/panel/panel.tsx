@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// Right panel for the selected workspace: the PR's head (panel/pr.tsx), then Changes (the list, changes.tsx; a file opens
-// in the main view, diff.tsx), Checks (the PR's, pr/checks.tsx), Ticket (the workspace's, trackers/tickets.ts), Artifacts, Files,
+// Right panel for the selected workspace: the PR's head (panel/pr.tsx), then Changes (the list, files/changes.tsx; a file opens
+// in the main view, files/diff.tsx), Checks (the PR's, pr/checks.tsx), Ticket (the workspace's, trackers/tickets.ts), Artifacts, Files,
 // Status; the scripts are in the dock (dock.tsx). Refetches when `tick` moves (Status' fetch, a turn_end or a script
 // exit in this workspace, or a script run).
 import { type ReactNode, useRef } from 'react'
@@ -10,9 +10,9 @@ import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type PullRequest, type Result, type Workspace, type WorkspaceStatus } from '../../protocol.ts'
 import { lab } from '../agents/models.tsx'
-import type { Changes, Confirm } from '../changes.tsx'
 import { LinkHost } from '../chat/markdown.tsx'
-import type { TabFile } from '../file-view.tsx'
+import type { Changes, Confirm } from '../files/changes.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import { panelItems } from '../items/panel.ts'
 import { PANEL_ORDER, panelPanes, type PanelTab } from '../panes/registry.tsx'
 import { type PrActs, usePrView } from '../pr/parts.tsx'
@@ -24,7 +24,7 @@ import { TaskBack, TaskHead, type TaskPanel } from './task.tsx'
 import type { TicketView } from './ticket.tsx'
 
 // st, stErr: use-workspace-git.ts's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
-// the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
+// the list's model (files/changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
 // in a main-area tab. shown: the side column is open, or a panel tab shows in the main area.
 export type PanelProps = {
   host: string

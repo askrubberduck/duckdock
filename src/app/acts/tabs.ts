@@ -9,7 +9,7 @@ import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import { asProjectId } from '../../protocol/ids.ts'
 import type { WsClient } from '../app-types.ts'
-import type { TabFile } from '../file-view.tsx'
+import type { TabFile } from '../files/file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { LeaveScreen, SetScreen } from '../overlay.ts'
 import type { ScreenAsk } from '../screen/screen.tsx'
@@ -38,7 +38,7 @@ export function tabActs(deps: TabDeps) {
   }
   // The tab that is already open, else a new one.
   const showTab = (had: TermTab | undefined, t: NewTab) => void (had ? deps.setView(`t${had.id}`) : openTab(t))
-  // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
+  // A workspace's file or artifact (files/file-view.tsx) in its workspace's row; opened again: its tab, with what the
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
   // keeps a tab: a double click on its row), else opens one.
   function openFile(host: string, ws: WorkspaceId, file: TabFile, pin = false) {

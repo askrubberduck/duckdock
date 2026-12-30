@@ -32,8 +32,8 @@ import {
   forgeCan,
   type WorkspaceStatus,
 } from '../../protocol.ts'
-import { type Confirm } from '../changes.tsx'
 import { links } from '../chat/markdown.tsx'
+import { type Confirm } from '../files/changes.tsx'
 import { stackRowItems } from '../items/pr.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { useLoad } from '../settings/kit.tsx'

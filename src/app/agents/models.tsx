@@ -53,7 +53,7 @@ import {
   type ProjectId,
 } from '../../protocol.ts'
 import { ALT, imeKey, MAC } from '../keys.ts'
-import { touch, usePhone } from '../phone.tsx'
+import { touch, usePhone } from '../phone/phone.tsx'
 import { applyLang } from '../prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'

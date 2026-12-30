@@ -31,8 +31,8 @@ import {
   type WorkspaceId,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { loadDiff, useChanges } from '../changes.tsx'
 import { links } from '../chat/markdown.tsx'
+import { loadDiff, useChanges } from '../files/changes.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Select } from '../ui/menu.tsx'
 import { IconButton, Tabs, Loading } from '../ui/ui.tsx'

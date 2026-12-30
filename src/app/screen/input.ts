@@ -1,7 +1,7 @@
 // The mouse, the wheel and the keyboard over a workspace's screen, as its page gets them (protocol ScreenInput).
 import type { ScreenInput, ScreenState } from '../../protocol.ts'
 import { imeKey, keyChar, MAC } from '../keys.ts'
-import { touch } from '../phone.tsx'
+import { touch } from '../phone/phone.tsx'
 import type { Player } from './player.ts'
 import type { ScreenScroll } from './scroll.ts'
 

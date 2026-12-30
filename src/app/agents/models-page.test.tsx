@@ -7,7 +7,7 @@ import { loadStatus } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { host, mockClient, text } from '../phone-harness.tsx'
+import { host, mockClient, text } from '../phone/harness.tsx'
 import { Loadout, syncLoadout } from './models.tsx'
 
 syncLoadout({ on: () => () => {}, setLoadout: async () => {} })

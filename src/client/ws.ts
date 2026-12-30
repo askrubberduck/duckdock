@@ -59,7 +59,7 @@ export interface Pty {
   close(): void
 }
 
-// serve is down (disconnected): changes.tsx skips these quietly; the store folds their notices into its standing one.
+// serve is down (disconnected): app/files/changes.tsx skips these quietly; the store folds their notices into its standing one.
 export const offline = () => new HostError('disconnected', t('bar.offline'))
 
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol, or socket: rtc-socket.ts's); revoked: its device was revoked,

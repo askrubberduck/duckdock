@@ -122,7 +122,7 @@ export function useSlash(
     e.stopPropagation()
     return true
   }
-  // The + menu's search (attach.tsx AddMenu): an @ word's candidates (files, chats) and a # word's (tickets) for q; a
+  // The + menu's search (chat/attach.tsx AddMenu): an @ word's candidates (files, chats) and a # word's (tickets) for q; a
   // pick goes in at the caret as a tag and a space.
   const find = (q: string) =>
     can

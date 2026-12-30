@@ -13,7 +13,7 @@ import type {
   ProjectId,
   PostId,
 } from '../protocol.ts'
-import type { AddMode } from './add-project.tsx'
+import type { AddMode } from './dialogs/add-project.tsx'
 import type { Enqueue, FactoryView } from './factory/factory.tsx'
 import type { SettingsTab } from './settings/settings.tsx'
 import type { MenuItems } from './ui/menu.tsx'
@@ -64,7 +64,7 @@ export type Dialog =
   | { k: 'usage' } // the chat's usage popover
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; what: Moving; to: string }
-  | { k: 'signIn'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (sign-in.tsx)
+  | { k: 'signIn'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (dialogs/sign-in.tsx)
 
 export type Overlay = Screen | Dialog
 export type SetScreen = (s: Screen | null) => void // goes there (null: back to the chat): an open dialog closes

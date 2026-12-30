@@ -531,7 +531,7 @@ button.link.omitted {
 }
 .jump {
   position: absolute;
-  z-index: var(--z-sticky); /* over the chat's links: a touch screen positions them (style-phone.css) */
+  z-index: var(--z-sticky); /* over the chat's links: a touch screen positions them (phone/phone.css) */
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--sp-3);

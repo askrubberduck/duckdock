@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
-import { type Device, WIDE } from '../phone.tsx'
+import { type Device, WIDE } from '../phone/phone.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
 
 export const onResize = (f: () => void) => (addEventListener('resize', f), () => removeEventListener('resize', f))
 
-// Touch drawers (phone.tsx): on a phone the sidebar is always a left drawer over a scrim and the right column is a
+// Touch drawers (phone/phone.tsx): on a phone the sidebar is always a left drawer over a scrim and the right column is a
 // full-screen pane. On a tablet at WIDE and over the sidebar stays, whatever ⌘B left; below, it is a left drawer over
 // a scrim; the right column is a right drawer at any width, under the main bar. One drawer open at a time; a pick (a
 // chat, a workspace: picked, the selected one too), a turn across WIDE or a device change closes it. Elsewhere: the

@@ -6,7 +6,7 @@ import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { resetStore, state } from '../../client/store.ts'
 import { asProjectId } from '../../protocol/ids.ts'
-import { host, html } from '../phone-harness.tsx'
+import { host, html } from '../phone/harness.tsx'
 import { ForemanPage } from './foreman-page.tsx'
 import { all } from './harness.tsx'
 

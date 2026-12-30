@@ -56,7 +56,7 @@ import {
 } from '../../protocol.ts'
 import { fastOf, loadout, nextEffort, type Slot } from '../agents/models.tsx'
 import type { Row, WsClient } from '../app-types.ts'
-import { sendable } from '../attach.tsx'
+import { sendable } from '../chat/attach.tsx'
 import type { ForkAt } from '../chat/chat.tsx'
 import type { TextBox } from '../chat/chip-text.tsx'
 import type { PlanPick } from '../chat/perm-plan.tsx'

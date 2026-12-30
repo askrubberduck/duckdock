@@ -62,7 +62,7 @@ import {
 } from '../../protocol.ts'
 import { lab, ModelMenu } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
-import { BoxChip } from '../box-chip.tsx'
+import { BoxChip } from '../chat/box-chip.tsx'
 import { Link } from '../chat/markdown.tsx'
 import {
   hasReviewer,

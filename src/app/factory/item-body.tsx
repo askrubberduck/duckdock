@@ -26,8 +26,8 @@ import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, t
 import { t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type SessionId } from '../../protocol.ts'
 import { lab, openLinks } from '../agents/models.tsx'
-import { type LoadFile, type LoadImage, MsgText, remember } from '../attach.tsx'
 import { BotAnswer, Talk, TaskRow } from '../bots/talk.tsx'
+import { type LoadFile, type LoadImage, MsgText, remember } from '../chat/attach.tsx'
 import { AskCard, Verdict, HostDown } from '../chat/cards.tsx'
 import { TodoList } from '../chat/chat-composer.tsx'
 import type { ForkAt } from '../chat/chat.tsx'
@@ -64,7 +64,7 @@ import {
   ToolRow,
   type Link,
 } from '../chat/rows.tsx'
-import { linkVia } from '../open-ask.tsx'
+import { linkVia } from '../dialogs/open-ask.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Chev, Icon } from '../ui/icons.tsx'
 
