@@ -546,7 +546,7 @@ test('before the first snapshot: an edit and a pin are shown and wait for it, th
 test("F8: the sidebar's pin button reads and toggles the shared shelf, not the prefs", async () => {
   const { createElement, isValidElement } = await import('react')
   const { testRender } = await import('@opentui/react/test-utils')
-  const { Sidebar } = await import('./side/side.tsx')
+  const { Sidebar } = await import('./sidebar/sidebar.tsx')
   const sh = await import('./shared.ts')
   const fns: ((u: any) => void)[] = []
   void sh.startShared(

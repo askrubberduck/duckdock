@@ -7,6 +7,7 @@ import { fake, fakeForks, fakeSends } from '../../adapters/fake.ts'
 import { git } from '../../node/git.ts'
 import { liveEvents } from '../../protocol.ts'
 import type { AgentEvent, Session, SessionEvent } from '../../protocol.ts'
+import { FORKED_EARLIER, handoffText } from '../../protocol/handoff.ts'
 import {
   chat,
   cleanup,
@@ -21,7 +22,6 @@ import {
   waitStatus,
 } from '../hostd-harness.ts'
 import { startServer } from '../server/server.ts'
-import { FORKED_EARLIER, handoffText } from './handoff.ts'
 
 afterEach(cleanup)
 

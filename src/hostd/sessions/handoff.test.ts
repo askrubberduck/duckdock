@@ -2,8 +2,8 @@
 import { expect, test } from 'bun:test'
 
 import type { AgentEvent } from '../../protocol.ts'
+import { handoffText, nativeCut, transcript } from '../../protocol/handoff.ts'
 import { asSessionId } from '../../protocol/ids.ts'
-import { handoffText, nativeCut, transcript } from './handoff.ts'
 
 test("a delivered message is labelled relayed, not the user's; the message events themselves are left out", () => {
   const t = transcript([

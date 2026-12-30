@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react'
 
 import { refusalText, whyLine } from '../../client/factory/lane.ts'
 import { readFactory, readReady, readReviews, useFactoryLists } from '../../client/factory/reads.ts'
+import { readyDoc } from '../../client/factory/ready.ts'
 import { ticketDraft, ticketParams } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
-import { readyDoc } from '../../client/ready.ts'
 import { type ChatPlace, state, wsLabel } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/tickets/edit.ts'
 import { type Client } from '../../client/types.ts'
@@ -14,8 +14,8 @@ import { type Project } from '../../protocol.ts'
 import { type Tickets, type TicketView, type Ticket } from '../../trackers/tickets.ts'
 import { cardOf, type Lists, type Line, lanePop } from '../items/lane-pop.ts'
 import { type Pop } from '../items/pop.ts'
-import { roundsFor } from '../lane.ts'
 import { connectedHosts, findProject, wsId } from '../nav.ts'
+import { roundsFor } from '../ticket-page.ts'
 import { type Away } from './use-away.ts'
 import { type ChatForm } from './use-form.tsx'
 import { type Links } from './use-links.ts'
@@ -43,7 +43,7 @@ export function useTickets(m: TicketsModel) {
     tabTo,
     tickets,
   } = m
-  // →/t: a ticket's page (lane.ts), a popup over the one it was opened from (esc back): its factory item read from
+  // →/t: a ticket's page (ticket-page.ts), a popup over the one it was opened from (esc back): its factory item read from
   // every connected host's line. o opens it in the browser, s (start: the T list's) as enter there, b the first open
   // blocker's page, c the item's chat, f (the factory's lab on; line: the project it is read in) its readiness card; the
   // needs-you bar's keys answer it in place, and the page is read again.

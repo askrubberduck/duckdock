@@ -18,9 +18,9 @@ import {
   hasPr,
   type BasePlace,
   baseOf,
-} from '../protocol.ts'
-import { heldWindow, openBlockers, queueIn } from './factory/lane.ts'
-import { clock, usageLimitText } from './look.ts'
+} from '../../protocol.ts'
+import { clock, usageLimitText } from '../look.ts'
+import { heldWindow, openBlockers, queueIn } from './lane.ts'
 
 export const PHASES = [
   'BACKLOG',

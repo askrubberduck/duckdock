@@ -1,9 +1,9 @@
 import { gateClaude, gateHead, type Slot } from '../../client/agents/models.ts'
 import type { BoardFilter } from '../../client/board/board.ts'
 import type { Handoff } from '../../client/chat/handoff.ts'
+import type { Dialogue } from '../../client/factory/talk.ts'
 import { unlessBusy } from '../../client/force.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
-import type { Dialogue } from '../../client/talk.ts'
 import {
   type AgentConfig,
   type AgentKind,
@@ -19,7 +19,7 @@ import {
   type WaitOf,
   type HelperId,
 } from '../../protocol.ts'
-import type { LaneData } from '../lane.ts'
+import type { LaneData } from '../ticket-page.ts'
 import { C } from '../views.tsx'
 import type { FactoryView } from './factory.ts'
 

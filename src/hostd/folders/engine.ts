@@ -1,4 +1,4 @@
-// The engine that keeps two folders equal, as the center of a folder sync (folders/sync.ts) uses it. It knows pairs, not
+// The engine that keeps two folders equal, as the center of a folder sync (folders/folders.ts) uses it. It knows pairs, not
 // groups, hubs or machines. One implementation: folders/mutagen.ts.
 import type { ConflictFile, ProblemFile } from '../../protocol.ts'
 

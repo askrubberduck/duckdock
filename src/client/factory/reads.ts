@@ -10,12 +10,12 @@ import { type FactoryItem, type ProjectId, type Result, placeOf, takesWip } from
 import { off } from '../domains/host.ts'
 import { groupList, kitSource } from '../kits/look.ts'
 import { useGroups, useHostGroups } from '../kits/reads.ts'
-import { noteMotion } from '../motion.ts'
 import { readGroups, readHost, readKey, readKits, readSettings, scope, useDomainValue } from '../scope.ts'
 import { state } from '../store.ts'
 import { FACTORY_FALLBACK_MS } from '../tickets/lane.ts'
 import type { Client } from '../types.ts'
 import { ownPolicy } from './keys.ts'
+import { noteMotion } from './motion.ts'
 
 // Each host's list that lands, set against the last one its readers saw (none: a key new to its readers, or its host
 // dropped since): the motion, and the app's ticket dropped outside.

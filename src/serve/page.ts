@@ -17,7 +17,7 @@ export function csp(origin: string | undefined, html = '') {
     + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
   )
 }
-// The frame of an HTML file shown whole on a paired device (app/screen/viewer.tsx): a page of its own, as srcdoc and blob: inherit
+// The frame of an HTML file shown whole on a paired device (app/files/viewer.tsx): a page of its own, as srcdoc and blob: inherit
 // the app's CSP, which runs no script of the file. It holds what the app sends it. Its origin is opaque by the CSP and
 // by the frame's sandbox; without either it takes nothing, since this origin holds the device's token.
 export const FRAME_CSP = "sandbox allow-scripts; frame-ancestors 'self'"

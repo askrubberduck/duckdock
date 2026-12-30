@@ -440,7 +440,7 @@ export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
   // chat's first message: the plan of chat planFrom (session.create handed), shown as its mirror block; planTitle: that chat's title, when
   // it is on another host; planComment: the human's words, text's end after the plan. context: the
-  // first send after a move, rewind, fork or change of agent: the condensed transcript (handoff.ts handoffText) the agent got before text.
+  // first send after a move, rewind, fork or change of agent: the condensed transcript (protocol/handoff.ts handoffText) the agent got before text.
   // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
   // got no context.
   | {
@@ -782,7 +782,7 @@ export interface Session {
   // hostd renews its prompt cache while it waits (AGENT_TRAITS keepWarm only): session.create from the agent's setting,
   // session.configure keepWarm.
   keepWarm?: true
-  // It works in this helper's name (hostd/helpers.ts); a helper that is not on the host any more has no part in it.
+  // It works in this helper's name (hostd/bots/helpers.ts); a helper that is not on the host any more has no part in it.
   helper?: HelperId
   // The helper's one conversation with the human (HelperState.talk); its subchats are the helper's tasks.
   talk?: true

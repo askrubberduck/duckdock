@@ -311,7 +311,7 @@ summary.tool-line:hover {
 :is(.tool-step, .decision) .diff .del {
   background: var(--err-soft);
 }
-/* an open read's file as its tab shows it (screen/viewer.tsx FilePreview) */
+/* an open read's file as its tab shows it (files/viewer.tsx FilePreview) */
 .tool-view {
   display: flex;
   flex-direction: column;

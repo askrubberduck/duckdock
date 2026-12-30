@@ -1,8 +1,7 @@
 // A message to a chat: its checks and attachments, whether it queues or starts a turn (hostd's sessions/turns.ts send).
 
 import { steersNow } from '../../agents.ts'
-import { checkFiles } from '../../hostd/files.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../hostd/sessions/handoff.ts'
+import { checkFiles } from '../../hostd/sessions/attachments.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { checkImages } from '../../node/images.ts'
 import {
@@ -16,6 +15,7 @@ import {
   titleOf,
 } from '../../protocol.ts'
 import type { ImageMime, Params, Session } from '../../protocol.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, nativeCut } from '../../protocol/handoff.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
 import { type Core, type Handed, type Later, liveChat, notReleased } from './sessions-core.ts'

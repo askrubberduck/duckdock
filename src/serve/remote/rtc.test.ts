@@ -17,17 +17,7 @@ import { askMachine, type Away, FAR, rtcSocket, type SocketLike } from '../../cl
 import { createWsClient } from '../../client/ws.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { ALIVE } from '../../protocol.ts'
-import type { FromPhone, ToPhone } from '../../schema/relay.ts'
-import type { RtcAsk } from '../../schema/serve.ts'
-import { until } from '../../test-hostd.ts'
-import { spawnServe } from '../serve-fixture.ts'
-import { REVOKED } from '../wire.ts'
-import { openDevices } from './devices.ts'
-import { doubtOf } from './front-proxy.ts'
-import { APP_ORIGIN } from './front-rtc.ts'
-import { panelSocket } from './panel-socket.ts'
-import { relayFixture } from './relay-fixture.ts'
-import { callMac, relayUrl, roomOf } from './relay-wire.ts'
+import { callMac, relayUrl, roomOf } from '../../protocol/relay-wire.ts'
 import {
   BIN,
   control,
@@ -42,7 +32,17 @@ import {
   type Told,
   writeInvite,
   Z,
-} from './rtc-wire.ts'
+} from '../../protocol/rtc-wire.ts'
+import type { FromPhone, ToPhone } from '../../schema/relay.ts'
+import type { RtcAsk } from '../../schema/serve.ts'
+import { until } from '../../test-hostd.ts'
+import { spawnServe } from '../serve-fixture.ts'
+import { REVOKED } from '../wire.ts'
+import { openDevices } from './devices.ts'
+import { doubtOf } from './front-proxy.ts'
+import { APP_ORIGIN } from './front-rtc.ts'
+import { panelSocket } from './panel-socket.ts'
+import { relayFixture } from './relay-fixture.ts'
 
 const home = await mkdtemp(join(tmpdir(), 'dd-rtc-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home

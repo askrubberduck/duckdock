@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { type FactoryReadyRow } from '../protocol.ts'
+import { type FactoryReadyRow } from '../../protocol.ts'
 import { fixesOf } from './ready.ts'
 
 const row = (

@@ -366,7 +366,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - A paired device can run an automation or turn it on or off. It cannot change what an automation does,
   or what an automation, a bot or the foreman remembers. One thing it can add: your words to the
   foreman or in an act on a task.
-- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/helpers.ts`). Only
+- A bot is a lasting participant with an instruction, a memory and limits of its own (`src/hostd/bots/helpers.ts`). Only
   you make, change or remove one. A paired device can only read it. duckdock sends it to no other host. A restore of
   the archive on another host brings the bots too.
 - Bots are off until you turn them on in Labs. Off, no bot starts a task, runs an automation, advises the foreman or
@@ -500,7 +500,7 @@ An agent's output is untrusted.
   The device reads the file and the files of its folder that the file names, and puts them into one page
   (`src/client/html-page.ts`). That page runs in a frame with a policy of its own (`src/serve/page.ts`). Its origin is
   opaque, so its scripts cannot reach the device's token.
-- An SVG goes through `<img>` (`src/app/screen/viewer.tsx`).
+- An SVG goes through `<img>` (`src/app/files/viewer.tsx`).
 - **Known limit:** the scripts of an HTML file loaded in full can read its folder and the folders below it, and can
   send what they read to the network. They get no file or folder whose name starts with a dot, and no duckdock API.
 - The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its

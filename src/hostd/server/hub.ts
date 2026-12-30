@@ -1,4 +1,4 @@
-import type { createBoxes } from '../box/boxes.ts'
+import type { createBoxes } from '../box/box.ts'
 import { hubGiver } from '../box/pool.ts'
 import type { Db } from '../db.ts'
 import type { createFactory } from '../factory/factory.ts'

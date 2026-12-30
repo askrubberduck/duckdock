@@ -45,7 +45,7 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import type { PoolList } from './box/pool.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
-import type { Kept } from './folders/sync.ts'
+import type { Kept } from './folders/folders.ts'
 import { heavyTables } from './heavy/log.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage/usage.ts'
@@ -646,7 +646,7 @@ export function openDb(home: string) {
           .all(agent)
           .map((r) => [r.agent_session, r.kind]),
       ),
-    // Remote Control (remote.ts): the claude.ai session's id, to link again, and its page.
+    // Remote Control (remote-control.ts): the claude.ai session's id, to link again, and its page.
     remote: (id: SessionId): RemoteRow | null =>
       one(
         db.query<{ remote: string }, Bind>('SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL').get(id),
@@ -1093,14 +1093,14 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (archive/restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
-  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/boxes.ts)
+  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/box.ts)
   boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (box/pool.ts)
-  boxGvisor: { tried?: true } // its install started by itself (box/boxes.ts)
+  boxGvisor: { tried?: true } // its install started by itself (box/box.ts)
   boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions/box.ts)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folders/link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folders/host.ts)
   folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them
-  folderSync: Kept // what the center last knew of them (folders/sync.ts)
+  folderSync: Kept // what the center last knew of them (folders/folders.ts)
   channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server/server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>

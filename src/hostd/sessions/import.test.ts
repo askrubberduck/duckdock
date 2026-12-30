@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fake } from '../../adapters/fake.ts'
 import { git } from '../../node/git.ts'
 import { type Project, type Session, type SessionEvent, VERSION, type Workspace } from '../../protocol.ts'
+import { handoffText } from '../../protocol/handoff.ts'
 import {
   answered,
   chat,
@@ -24,7 +25,6 @@ import {
   withClaudeDir,
 } from '../hostd-harness.ts'
 import { startServer } from '../server/server.ts'
-import { handoffText } from './handoff.ts'
 import { titling } from './titles.ts'
 
 afterEach(cleanup)

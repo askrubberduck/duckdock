@@ -2,8 +2,8 @@ import { statSync } from 'node:fs'
 
 import { capRedacted } from '../../lib/redact.ts'
 import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../../protocol.ts'
+import { unfence, unfenced } from '../../protocol/handoff.ts'
 import { attr } from './frame.ts'
-import { unfence, unfenced } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const SNAPSHOT_TEXT = 1_000

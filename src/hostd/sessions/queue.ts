@@ -19,7 +19,7 @@ import {
   type SessionStatus,
 } from '../../protocol.ts'
 import type { QueuedRow } from '../db.ts'
-import type { checkFiles, createFiles } from '../files.ts'
+import type { checkFiles, createFiles } from './attachments.ts'
 import type { Deps, Via } from './sessions.ts'
 
 type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {

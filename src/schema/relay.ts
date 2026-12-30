@@ -24,7 +24,7 @@ export const limit = z.discriminatedUnion('of', [
 export type RelayLimit = z.infer<typeof limit>
 
 // A phone's ICE side and addresses, for the machine to send its own requests to. mine: the machine's ufrag, as the
-// phone made it (serve/remote/rtc-wire.ts).
+// phone made it (protocol/rtc-wire.ts).
 const cands = z.object({
   op: z.literal('cands'),
   ufrag: z.string().regex(/^[A-Za-z0-9+/]{4,256}$/),

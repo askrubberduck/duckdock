@@ -23,7 +23,7 @@ import { t } from '../../i18n/index.ts'
 import { actsOf, type FactoryItem, foremanKind, needOf, type Result, waitOf, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
+import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../ticket-page.ts'
 import { closeBoth, sure, type Cur, type Pop, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/factory/lane.ts needOf), as /factory gives it; the builder's own question is the

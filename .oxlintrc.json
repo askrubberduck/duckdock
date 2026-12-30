@@ -190,9 +190,7 @@
                   "!**/serve/remote/devices.ts",
                   "!**/serve/remote/panel.ts",
                   "!**/serve/prep.ts",
-                  "!**/serve/remote/relay-wire.ts",
                   "!**/serve/remote/cli.ts",
-                  "!**/serve/remote/rtc-wire.ts",
                   "!**/serve/wire.ts"
                 ],
                 "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
@@ -221,8 +219,7 @@
                   "!**/hostd/factory/policy/policy.ts",
                   "!**/hostd/factory/policy/line.ts",
                   "!**/hostd/factory/policy/verdict.ts",
-                  "!**/hostd/files.ts",
-                  "!**/hostd/sessions/handoff.ts",
+                  "!**/hostd/sessions/attachments.ts",
                   "!**/hostd/kits/library-marks.ts",
                   "!**/serve/prep.ts"
                 ],

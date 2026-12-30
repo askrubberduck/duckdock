@@ -12,12 +12,12 @@ import {
   type ProjectId,
   type Result,
 } from '../../protocol.ts'
-import { doneToday, type FeedRow, goingOn } from '../board/feed.ts'
 import { foremanOwner } from '../notes.ts'
 import { msg, state } from '../store.ts'
 import type { Client } from '../types.ts'
 import { orStale } from './act.ts'
 import { didsOf } from './foreman-did.ts'
+import { doneToday, type FeedRow, goingOn } from './foreman-feed.ts'
 import type { ScreenProject, ScreenTok } from './screen.ts'
 
 // host: where the answer was made, and is kept.

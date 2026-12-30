@@ -12,7 +12,7 @@ import {
   type NativeAt,
   type SessionEvent,
   type UserOrigin,
-} from '../../protocol.ts'
+} from '../protocol.ts'
 
 // The human's words of a message: what a bare fence in it holds (an automation's event, an artifact's notes) is not
 // theirs, whoever sent the message.

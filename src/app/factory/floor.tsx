@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 // Factory's two views of the same tickets (design-factory-floor §2): the Floor, stations left to right, a chip per
-// ticket under its station with its COND and DETAIL (fmt.ts), the queue a stack, the release a box; the Board, the
+// ticket under its station with its COND and DETAIL (factory/codes.ts), the queue a stack, the release a box; the Board, the
 // phases as columns, a row per project in All. A chip or a card opens the ticket card; a queued card drags to a new
 // place in its project's queue (the act rank), a backlog ticket into a queue (factory.enqueue).
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 
+import { COLUMNS, columnOf, type Column, type Fmt } from '../../client/factory/codes.ts'
 import { candidateOf, queueIn, titleOf } from '../../client/factory/lane.ts'
-import { COLUMNS, columnOf, type Column, type Fmt } from '../../client/fmt.ts'
-import { ageOf, MOTION_MS } from '../../client/motion.ts'
+import { ageOf, MOTION_MS } from '../../client/factory/motion.ts'
 import { t } from '../../i18n/index.ts'
 import { rankable, type FactoryItem, placeOf } from '../../protocol.ts'
 import type { Ticket } from '../../trackers/shared.ts'

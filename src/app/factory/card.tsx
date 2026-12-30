@@ -7,6 +7,7 @@
 // closes it (the screen's keys). Render functions, as factory/floor.tsx's.
 import { lazy, Suspense, type ReactNode } from 'react'
 
+import type { Fmt } from '../../client/factory/codes.ts'
 import {
   isCurrent,
   itemWorkspace,
@@ -18,7 +19,6 @@ import {
   whoOf,
   type Station,
 } from '../../client/factory/lane.ts'
-import type { Fmt } from '../../client/fmt.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {

@@ -1,7 +1,7 @@
 // The ticket inspector (the app's popover, the TUI's side panel or popup): one item's why, kind, class, agent and
 // reviewer; its readiness (E1–E8 but the line's and the factory's own), blockers, criteria, review rounds, merge
 // (M1–M9) and release (R1–R5); its path with its matter's rungs. Sections without data are left out.
-import { kindName, t } from '../i18n/index.ts'
+import { kindName, t } from '../../i18n/index.ts'
 import {
   agentOf,
   reviewerOf,
@@ -15,8 +15,18 @@ import {
   waitOf,
   placeOf,
   isAfterMerge,
-} from '../protocol.ts'
-import { stopsReady } from '../trackers/shared.ts'
+} from '../../protocol.ts'
+import { stopsReady } from '../../trackers/shared.ts'
+import {
+  AGENT_NAME,
+  CRITERION_LOOK,
+  fmtTime,
+  REVIEW_ROLE,
+  REWORK_GLYPH,
+  type Role,
+  WAIT_GLYPH,
+  itemWord,
+} from '../look.ts'
 import {
   blockersOf,
   classTip,
@@ -37,17 +47,7 @@ import {
   reviewLine,
   standing,
   whyLine,
-} from './factory/lane.ts'
-import {
-  AGENT_NAME,
-  CRITERION_LOOK,
-  fmtTime,
-  REVIEW_ROLE,
-  REWORK_GLYPH,
-  type Role,
-  WAIT_GLYPH,
-  itemWord,
-} from './look.ts'
+} from './lane.ts'
 import { factMark, factText } from './ready.ts'
 
 const INSPECT = [

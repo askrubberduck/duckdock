@@ -35,7 +35,7 @@ export const notPending = ({ pending, frozen }: Marks) => {
 export const notWiped = (m: Marks) => {
   if (m.wiped) throw new Error(`the vault moved to ${m.pending?.host}`)
 }
-// What this machine is to its groups' folders (folders/sync.ts). elsewhere: it is a hub's member, or joined a hub.
+// What this machine is to its groups' folders (folders/folders.ts). elsewhere: it is a hub's member, or joined a hub.
 // center: it syncs them. held: a move has begun, from here or to here, and may still be undone. over: another is the
 // center now.
 export const centerIs = (

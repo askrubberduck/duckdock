@@ -5,16 +5,16 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { readFile } from '../../client/artifacts.ts'
-import type { LineRange, LineThread } from '../../client/factory/line-threads.ts'
 import { FRAME_PATH } from '../../client/html-page.ts'
+import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import type { Client } from '../../client/types.ts'
 import { byteType, type FileContent, isHtml, isMd, type WorkspaceId } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'
-import type { Focus } from '../files/diff.tsx'
 import type { HtmlPage } from '../hooks/use-html-page.ts'
+import type { Focus } from './diff.tsx'
 
 // the diff's chunk (@pierre/diffs + shiki); until it loads, the plain text
-const CodeFile = lazy(() => import('../files/code-file.tsx'))
+const CodeFile = lazy(() => import('./code-file.tsx'))
 // A line comment's sends (files/code-file.tsx): to the chat's draft, to a thread on the artifact; the cards on the lines and
 // the one to open (focus).
 export type LineComment = {

@@ -7,8 +7,6 @@ paths:
   - "src/hostd/factory/**"
   - "src/hostd/scripts.ts"
   - "src/client/factory/**"
-  - "src/client/board/feed.ts"
-  - "src/client/talk.ts"
   - "src/schema/external/foreman.ts"
 ---
 # Factory
@@ -33,7 +31,7 @@ and merge), `factory-foreman.md` (the foreman) and `factory-screens.md` (what th
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory/acts.ts`), a member of the `act`
   schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
   screen sends an act with `doAct` and the item that it drew.
-- Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`), the advice from `foremanOf`
+- Both frontends draw the thread from `dialogueOf` (`src/client/factory/talk.ts`), the advice from `foremanOf`
   (`src/client/factory/foreman.ts`) and the factory settings from `foremanTab` (`src/client/factory/foreman-settings.ts`). A key that
   the trusted project file sets is read-only in `foremanTab`.
 - `factory.line` shows the engine's own verdicts (`pathOf`, `readWhen`). Add a reason there, never in a second

@@ -36,7 +36,7 @@ export function createFolders(cx: Deps, mods: () => Ctx) {
     machine: cx.call(host, 'library.state', {}).id,
     group: mods().hostOf(host)?.group,
   })
-  // As hostd's folders/sync.ts: each folder on the center, on each of its hosts and on each machine that joined it, where
+  // As hostd's folders/folders.ts: each folder on the center, on each of its hosts and on each machine that joined it, where
   // it takes part.
   const isOf = (center: string) => {
     let member = folderHubs.has(center)

@@ -5,8 +5,8 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from '
 import { join } from 'node:path'
 
 import { REVIEW_MS, RISKS, type AgentEvent, type AskReview, type Risk, type SessionEvent } from '../../protocol.ts'
+import { unfenced } from '../../protocol/handoff.ts'
 import { ask, UNCLEAR, type Question } from '../decide.ts'
-import { unfenced } from './handoff.ts'
 
 type Asker = Parameters<typeof ask>[2]
 

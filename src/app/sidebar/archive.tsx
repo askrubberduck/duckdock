@@ -8,7 +8,7 @@ import { prefs, setPrefs } from '../prefs.ts'
 import { Chev } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { pressKeys } from './row.tsx'
-import { type SideActions } from './side.tsx'
+import { type SideActions } from './sidebar.tsx'
 
 export function SideArchive({
   side,

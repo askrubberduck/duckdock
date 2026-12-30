@@ -26,11 +26,11 @@ import {
   type Workspace,
   type SessionId,
 } from '../protocol.ts'
+import { unfenced } from '../protocol/handoff.ts'
 import { acceptanceOf } from '../trackers/tickets.ts'
 import { type Db } from './db.ts'
 import { data } from './factory/policy/policy.ts'
 import { cell, criteriaTable, checkCriteria, criteriaOf } from './factory/policy/verdict.ts'
-import { unfenced } from './sessions/handoff.ts'
 import type { Sessions, Via } from './sessions/sessions.ts'
 import type { Settings } from './settings/settings.ts'
 

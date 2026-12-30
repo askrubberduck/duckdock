@@ -1,6 +1,6 @@
 // The factory's decisions journal (factory.decisions): the CLI's lines, and the palettes' view of every connected host.
-import type { FactoryDecision } from '../protocol.ts'
-import type { Client } from './types.ts'
+import type { FactoryDecision } from '../../protocol.ts'
+import type { Client } from '../types.ts'
 
 // A journal line: id, when, the item, the verdict and who, why.
 export const decisionLine = (d: FactoryDecision) =>

@@ -1,12 +1,12 @@
 // A ticket's dialogue (factory.talk) as both clients show it: who says what in time order, the review rounds as its
 // separators, and a table of the rounds. The texts are the agents': untrusted, shown as text.
-import { steersNow } from '../agents.ts'
-import { t } from '../i18n/index.ts'
-import { type AgentKind, type FactoryItem, midTurn, type Session, type SessionId, type Talk } from '../protocol.ts'
-import { byText, type shownNeed } from './factory/lane.ts'
-import { logLine, type Seg } from './factory/log.ts'
-import { AGENT_NAME, CRITERION_LOOK } from './look.ts'
-import { prefsRead } from './scope.ts'
+import { steersNow } from '../../agents.ts'
+import { t } from '../../i18n/index.ts'
+import { type AgentKind, type FactoryItem, midTurn, type Session, type SessionId, type Talk } from '../../protocol.ts'
+import { AGENT_NAME, CRITERION_LOOK } from '../look.ts'
+import { prefsRead } from '../scope.ts'
+import { byText, type shownNeed } from './lane.ts'
+import { logLine, type Seg } from './log.ts'
 
 type Entry = {
   id: string

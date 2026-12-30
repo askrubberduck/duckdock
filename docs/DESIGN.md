@@ -942,7 +942,7 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - **Foot** (`.ff-foot`): 28px, with the factory's last message.
 - **Pips** (`.pips`): one 8px circle a station. Done: an `--ok` fill. Current: a fill with a 25% halo. Waiting for you:
   an `--accent` fill with a `--fg` outline. Failed: an `--err` fill. Held: a ring. Ahead: a `--border-strong` ring.
-  The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`lane.ts`).
+  The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`src/client/factory/lane.ts`).
 
 ### 7.7 Ticket steps
 

@@ -24,7 +24,7 @@ import {
   threadMessage,
   type Workspace,
 } from '../../protocol.ts'
-import { unfence } from './handoff.ts'
+import { unfence } from '../../protocol/handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createThreadStore } from './thread-store.ts'
 

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // A readiness fact list. Call it: the ticket test reads the rows on the parent, and does not enter a child component.
-import { factMark, factText } from '../client/ready.ts'
+import { factMark, factText } from '../client/factory/ready.ts'
 import type { FactoryFact } from '../protocol.ts'
 
 export const factRows = (facts: FactoryFact[]) => (

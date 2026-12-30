@@ -317,7 +317,7 @@ html:not(.phone, .tablet) .side.rail {
   align-items: center;
   height: 100%;
 }
-/* a workspace's or chat's row (side.tsx): offline and released muted, unread bold, asking in the accent */
+/* a workspace's or chat's row (sidebar.tsx): offline and released muted, unread bold, asking in the accent */
 .nav-it.off,
 .nav-it.ws.st-released {
   color: var(--fg-muted);
@@ -352,7 +352,7 @@ html:not(.phone, .tablet) .side.rail {
 .side .nav-it.indent:not(.ws) {
   padding-left: var(--ws-text);
 }
-/* side.tsx emptyRow: "No chats" in muted text; on hover or focus "+ New chat" in its place (no hover: the act only) */
+/* sidebar.tsx emptyRow: "No chats" in muted text; on hover or focus "+ New chat" in its place (no hover: the act only) */
 .nav-it.empty {
   color: var(--fg-muted);
 }
@@ -576,7 +576,7 @@ input.rename {
   align-items: center;
   justify-content: flex-end;
 }
-/* a workspace row's hover card (side.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
+/* a workspace row's hover card (sidebar.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
 .ws-peek {
   z-index: var(--z-pop);
   margin-left: var(--sp-3);
@@ -976,7 +976,7 @@ input.rename {
   min-height: 34px;
   padding: 0 var(--sp-3); /* the rail head's and the bars' edge, not the kit's sp-2 */
 }
-/* the rail's host switcher (main.html .host-pop, side/hosts.tsx): a filter, the counts, a row per host */
+/* the rail's host switcher (main.html .host-pop, sidebar/hosts.tsx): a filter, the counts, a row per host */
 .host-pop {
   width: 264px;
 }

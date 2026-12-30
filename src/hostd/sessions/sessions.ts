@@ -35,9 +35,9 @@ import type {
 } from '../../protocol.ts'
 import type { BoxChoice, PeerHost } from '../../schema/settings.ts'
 import type { Blobs } from '../blob.ts'
+import type { createHelpers } from '../bots/helpers.ts'
 import type { Places } from '../box/host.ts'
 import type { ChatMemory, Db, ProjectRow, QueuedRow } from '../db.ts'
-import type { createHelpers } from '../helpers.ts'
 import type { MemoryOf } from '../notes/agent.ts'
 import type { Scripts } from '../scripts.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
@@ -95,9 +95,9 @@ export type Deps = {
   usage: (agent: AgentId, e: Extract<AdapterEvent, { type: 'usage' }>) => void
   mcp?: Mcp
   done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
-  // Remote Control's owner (remote.ts): an agent started, a link lost.
+  // Remote Control's owner (hostd/remote-control.ts): an agent started, a link lost.
   remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
-  boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (box/boxes.ts)
+  boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (box/box.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
   places: Places // this host's own, for a command that runs here (box/host.ts)
   pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (box/pool.ts)

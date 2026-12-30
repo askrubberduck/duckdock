@@ -192,7 +192,7 @@ export function openDevices(dir = dirname(PREFS)) {
       const d = db.query<Parameters<typeof asDevice>[0], [string]>(`${DEVICE} WHERE token = ?`).get(sha(token))
       return d ? asDevice(d) : undefined
     },
-    // What a phone's call is checked by (remote/relay-wire.ts callMac): the hashes of a way's tokens; whether a code waits.
+    // What a phone's call is checked by (protocol/relay-wire.ts callMac): the hashes of a way's tokens; whether a code waits.
     hashes: (way: WayId) =>
       db
         .query<{ token: string }, [string]>('SELECT token FROM devices JOIN device_ways ON device = id WHERE way = ?')

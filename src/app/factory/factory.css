@@ -109,7 +109,7 @@
 /* the Andon board: its label, a light per host (its slots by project, cpu and memory), a cell per provider out, the
    sign; hot yellow, needs you orange; the whole line stopped: a red frame, the sign red */
 
-/* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
+/* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (client/factory/lane.ts) */
 .pips {
   display: inline-flex;
   gap: var(--sp-1);

@@ -27,6 +27,7 @@ import type { Screen, Terminal } from '../../client/types.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../../lib/tmux.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../../protocol.ts'
+import { callMac } from '../../protocol/relay-wire.ts'
 import { callAsk, pairAsk, requestOp } from '../../schema/serve.ts'
 import { deniedWrite } from '../denied-write.ts'
 import {
@@ -62,7 +63,6 @@ import { openDevices } from './devices.ts'
 import { fingerprint } from './front-rtc.ts'
 import { type Front, fronts } from './front.ts'
 import { chatPushes, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
-import { callMac } from './relay-wire.ts'
 
 const refused = (what: string) => new Refused(what)
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).

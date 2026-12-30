@@ -18,9 +18,9 @@ import {
   OWN_USD,
   SILENT,
   worksIn,
-} from '../protocol.ts'
-import { type Bind, table } from './schema.ts'
-import { byHand } from './sessions/approval-review.ts'
+} from '../../protocol.ts'
+import { type Bind, table } from '../schema.ts'
+import { byHand } from '../sessions/approval-review.ts'
 
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
 const TOOLS = [

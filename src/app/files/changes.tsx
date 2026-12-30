@@ -13,7 +13,7 @@ import {
   watchEdits,
   type ChangedFile,
 } from '../../client/changes.ts'
-import type { LineRange } from '../../client/factory/line-threads.ts'
+import type { LineRange } from '../../client/line-threads.ts'
 import { FILE_ROLE } from '../../client/look.ts'
 import { defaultPick, type DiffBase } from '../../client/prs/prs.ts'
 import { sessionOf, state, type Key } from '../../client/store.ts'

@@ -2,11 +2,9 @@
 paths:
   - "src/protocol/factory/{talk,waits}.ts"
   - "src/client/factory/**"
-  - "src/client/talk.ts"
-  - "src/client/board/feed.ts"
   - "src/hostd/factory/{shown,waits}.ts"
   - "src/app/factory/**"
-  - "src/tui/lane.*"
+  - "src/tui/{lane.tsx,ticket-page*.ts}"
   - "src/tui/items/{factory,factory-*,foreman,lane-*}.ts"
 ---
 # Factory: what the screens show
