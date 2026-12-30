@@ -128,6 +128,9 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   await say()
   const answered = await until(async () => (await events(asker)).find((e) => e.type === 'answered'))
   expect(answered).toMatchObject({ answers: [['yes']], bot: 'Watch' })
+  await c.call('helper.agent_watch', { token: mine, after: 5, text: 'still waits', chat }) // a look shows no chat that stands still
+  edit('UPDATE helper_watches SET at = ?', 0)
+  await until(async () => (await looks()).some((x) => /has not moved[^]*still waits/.test(x)) || null)
   const { deeds } = await c.call<Result<'helper.did'>>('helper.did', { id })
   expect(deeds.map((d) => d.kind)).toEqual(['answer', 'build', 'build', 'task'])
   // before 0.18.0 a client's card shows no rights: its yes gives none

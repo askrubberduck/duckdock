@@ -98,6 +98,7 @@ export const AGENT_METHODS = [
   'notes.agent_find',
   'helper.agent_ask',
   'helper.agent_look',
+  'helper.agent_watch',
   'helper.agent_say',
   'helper.agent_answer',
   'helper.agent_build',

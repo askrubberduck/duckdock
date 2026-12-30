@@ -63,6 +63,9 @@ export type HelperOffer = { kind: 'chats'; n: number } | { kind: 'checks' | 'iss
 // A bot answers a chat only when it is at least so sure.
 export const SURE = 0.7
 export const LOOK_MINUTES = { least: 15, usual: 60, most: 1440 }
+// A reminder that a bot sets for itself (bot_watch): after so many minutes, and so many of a bot at most.
+export const WATCH_MINUTES = { least: 5, most: 10080 }
+export const MAX_WATCHES = 20
 // The dollars a day of a new bot. Also the most that one without a limit may have spent when it starts by itself.
 export const OWN_USD = 5
 

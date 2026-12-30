@@ -428,7 +428,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
   host's own login. Only counts come back, and no model reads them.
 - A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
   something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
-  look at once, at most one a minute. Then it can start tasks, which change code in worktrees of their
+  look at once, at most one a minute. So can a reminder that the bot set for itself: at most 20, each 5 minutes to 7 days ahead. Then it can start tasks, which change code in worktrees of their
   own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
   nothing by itself after $5 in a day.
 - A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats

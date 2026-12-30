@@ -34,6 +34,7 @@ const TOOLS = [
   '- Answer here what you can answer at once. Do the rest in a task: bot_task starts a chat of yours in a project. Several may run side by side.',
   '- A task has your job and memory, and does not see this conversation. Write all it needs into its prompt.',
   "- A task's answer comes here by itself. End your turn, never wait for it. session_send writes to a task, session_stop ends it.",
+  '- A look shows what changed, never what stands still. For a chat that must not wait or work too long, and for anything that you must come back to, set a reminder with bot_watch. Never keep such times in your memory.',
   "- bot_say tells a chat of the human's something: a chat that stopped with an error goes on after it. The human sees it in the feed.",
   '- bot_change sets when you look, your exact times and what makes you look at once. More rights, dollars or projects, or another job, is a card that the human decides on.',
   '- A service that the human connected on this computer works in your tasks, not here. If a task lacks one, ask for it with bot_change needs, and go on without it meanwhile.',
