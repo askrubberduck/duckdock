@@ -981,6 +981,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     caller,
     chatCaller,
     peerResult,
+    privateTurn,
     subagentsChecked,
     subagentAsk,
     api,

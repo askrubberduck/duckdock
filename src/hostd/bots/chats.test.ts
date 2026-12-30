@@ -60,7 +60,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   expect(await state()).toMatchObject({ ...rules, may: ['answer'] })
   await until(async () => (await looks()).some((x) => x.includes('first look')) || null) // it begins by itself
   await c.call('session.send', { session: talk, text: 'go' })
-  await until(() => starts.at(-1)!.instructions.includes('pelican') || null)
+  await until(() => /pelican[^]*no messenger is connected/.test(starts.at(-1)!.instructions) || null)
   await waitStatus(c, talk, 'idle')
   const own = starts.at(-1)!.token
   const chatIn = async (p: Project, text: string) => {
@@ -113,7 +113,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
 
   // its look tells what changed in its projects alone; paused, it does not look
   edit("UPDATE helper_states SET body = json_set(body, '$.looked', ?)", Date.now() - 16 * 60_000)
-  const news = await until(async () => (await looks()).find((x) => x.includes('pay by card')))
+  const news = await until(async () => (await looks()).find((x) => /wrote there \d+ min ago[^]*pay by card/.test(x)))
   expect(news).not.toContain('secret plan')
 
   // a question in a chat makes it look at once; hostd holds its answers to what the human gave, and tells whose they are
