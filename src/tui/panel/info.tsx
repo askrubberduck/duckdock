@@ -1,7 +1,18 @@
 import { artName } from '../../client/artifacts.ts'
 import { gitOpWord, RELEASED_GLYPH, prWords, syncState, usd, agentName } from '../../client/look.ts'
 import { portWho } from '../../client/ports/ports.ts'
-import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, stackSum } from '../../client/prs/prs.ts'
+import {
+  holderOf,
+  holdWords,
+  prOf,
+  stackBase,
+  stackDone,
+  stackGate,
+  stackOf,
+  stackRows,
+  stackSum,
+  stackTitle,
+} from '../../client/prs/prs.ts'
 import { syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts'
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../../client/scope.ts'
 import { ago, askOf, chatMark, key, setupText } from '../../client/store.ts'
@@ -51,8 +62,8 @@ export function WsInfo({
   )
   const { list, pr, stack } = wsStack(h, w, st)
   const hold = pr && stackGate(stack, pr)?.hold
-  const top = stack?.toReversed() ?? [],
-    merged = top.filter((p) => p.state === 'merged' && p !== pr)
+  // a stack merged whole: its title and one row of all its layers
+  const rows = !pr || !stack ? [] : stackDone(stack) ? [stack.toReversed()] : stackRows(stack, pr)
   const holder = (p: PullRequest) => {
     const x = holderOf(p, w.projectId, h.workspaces, w.id)
     return x?.id === w.id ? undefined : x
@@ -188,47 +199,42 @@ export function WsInfo({
           marginTop={1}
           flexShrink={0}
         >
-          {t('pr.stackOf', stackPlace(stack, pr))} · {sync ? syncPlace(sync) : stackSum(stack)}
+          {[stackTitle(stack, pr), sync ? syncPlace(sync) : stackSum(stack)].filter(Boolean).join(' · ')}
           {pr.state === 'merged' ? '' : ' · [ ]'}
         </text>
       ) : null}
-      {top
-        .filter((p) => !merged.includes(p))
-        .map((p) => {
-          const other = p === pr ? undefined : holder(p)
+      {rows.map((p) => {
+        if (Array.isArray(p))
           return (
             <text
-              key={p.number}
-              fg={p === pr ? C.accentText : C.text}
+              key={p[0]!.number}
+              fg={C.dim}
               flexShrink={0}
               wrapMode="none"
             >
-              {p === pr ? '›' : ' '}
-              {prChip(p)}
-              {p.title}
-              {p.state === 'open' && p.behind ? <span fg={C.warn}> ⚠</span> : ''}{' '}
-              <span fg={C.dim}>
-                {moving(p)
-                  ? t('pr.syncMoving')
-                  : p === pr
-                    ? t('pr.here')
-                    : other
-                      ? t('pr.inWs', { name: other.name })
-                      : p.head}
-              </span>
+              {'  '}
+              {p.length === stack?.length ? '' : `${tn('pr.stackMerged', p.length)}: `}
+              {p.map((x) => `#${x.number}`).join(', ')}
             </text>
           )
-        })}
-      {merged.length ? (
-        <text
-          fg={C.dim}
-          flexShrink={0}
-          wrapMode="none"
-        >
-          {'  '}
-          {tn('pr.stackMerged', merged.length)}: {merged.map((p) => `#${p.number}`).join(', ')}
-        </text>
-      ) : null}
+        const other = p === pr ? undefined : holder(p)
+        return (
+          <text
+            key={p.number}
+            fg={p === pr ? C.accentText : C.text}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            {p === pr ? '›' : ' '}
+            {prChip(p)}
+            {p.title}
+            {p.state === 'open' && p.behind ? <span fg={C.warn}> ⚠</span> : ''}{' '}
+            <span fg={C.dim}>
+              {moving(p) ? t('pr.syncMoving') : other ? t('pr.inWs', { name: other.name }) : p.head}
+            </span>
+          </text>
+        )
+      })}
       {stack ? (
         <text
           fg={C.dim}

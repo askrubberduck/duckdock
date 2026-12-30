@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { HostError, type PullRequest, type Workspace } from '../../protocol.ts'
 import type { HostState } from '../types.ts'
-import { diffBases, layerRebase, prOf, stackGate, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import { diffBases, layerRebase, prOf, stackGate, stackOf, stackRows, switchPr, type PrSwitchDeps } from './prs.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
@@ -91,6 +91,16 @@ test("stackOf: GitHub's stack, by position, merged layers too; the Changes tab s
     '#1',
     'main',
   ])
+})
+
+// Catches: this PR's merged layer shown above the layers that lie on it.
+test('stackRows: each layer in its place, merged neighbours in one row, but not this PR', () => {
+  const stack = [1, 2, 3, 4].map((n) => pr(n, `b${n}`, `b${n - 1}`, { state: n < 4 ? 'merged' : 'open' }))
+  const rows = (s: PullRequest[], at: number) =>
+    stackRows(s, s[at]!).map((r) => (Array.isArray(r) ? nums(r) : r.number))
+  expect(rows(stack, 0)).toEqual([4, [3, 2], 1])
+  expect(rows(stack, 3)).toEqual([4, [3, 2, 1]])
+  expect(rows(stack.slice(0, 3), 0)).toEqual([3, 2, 1])
 })
 
 // Catches: a merge of the stack offered while a layer below fails, or held by a merged layer or by one above.

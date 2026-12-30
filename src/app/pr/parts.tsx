@@ -2,7 +2,7 @@
 // What the PR's views share: the panel's head and Checks (panel/pr.tsx, panel/panel.tsx) and the main area's PR tab
 // (pr/full.tsx). One rule picks the main action (prMain), one button does it (PrAction); the view's load, the verdict and
 // the badge serve both. StackMap is the PR tab's.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { prBlock, prRole, prState, prStatus, PR_STATUS_ROLE, prWords, type PrStatus } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
@@ -12,10 +12,13 @@ import {
   holdWords,
   prOf,
   forgeName,
+  layerLook,
   stackBase,
+  stackDone,
   stackGate,
-  stackPlace,
+  stackRows,
   stackSum,
+  stackTitle,
   type StackHold,
 } from '../../client/prs/prs.ts'
 import { stopSync, syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts'
@@ -171,8 +174,6 @@ export type PrActs = {
 }
 
 export const Spin = () => <span className="spin" />
-// The stack, top layer first and the trunk last. A row opens its PR in a tab; the workspace that has it: a button to
-// it; ⋯: stackRowItems.
 type StackProps = {
   host: string
   ws: Workspace
@@ -182,36 +183,114 @@ type StackProps = {
   acts: PrActs
 }
 export function StackMap(o: StackProps) {
-  const { pr, stack } = o
   return (
     <div className="section">
-      <span className="section-label">{t('pr.stackOf', stackPlace(stack, pr))}</span>
-      <div>
-        {stack.toReversed().map((p) => (
-          <StackRow
-            key={p.number}
-            {...o}
-            p={p}
-          />
-        ))}
-      </div>
-      <span className="meta">{stackBase(stack, pr)}</span>
+      <span className="section-label">{stackTitle(o.stack, o.pr)}</span>
+      <StackList {...o} />
     </div>
   )
 }
 
-// The panel's stack block (pr-stack.html), under the PR's head: StackMap's rows, ⚠ on a layer whose base moved on, the
-// merged layers folded into one row. The head folds it (the app's prefs: one choice a device) and then sums it up.
+// The stack as a line of layers, top first and the trunk last (stackRows). A row opens its PR in a tab. Under its title:
+// what holds it, and the workspace that has it, a button to it. ⋯: stackRowItems.
+function StackList(o: StackProps) {
+  const { pr, stack } = o
+  const [shown, setShown] = useState<number[]>([]) // the open rows of merged layers, by their top one
+  const row = (p: PullRequest) => (
+    <StackRow
+      key={p.number}
+      {...o}
+      p={p}
+    />
+  )
+  return (
+    <div className="stack-list">
+      {stackRows(stack, pr).map((r) => {
+        if (!Array.isArray(r)) return row(r)
+        const id = r[0]!.number,
+          open = shown.includes(id)
+        return [
+          <button
+            key={`m${id}`}
+            className="row stack-row"
+            aria-expanded={open}
+            onClick={() => setShown(open ? shown.filter((n) => n !== id) : [...shown, id])}
+          >
+            <span className="stack-mark">
+              <span className="lead">
+                <Chev />
+              </span>
+            </span>
+            <span className="grow trunc muted">
+              {tn('pr.stackMerged', r.length)}
+              {open ? null : <span className="stack-n"> {r.map((p) => `#${p.number}`).join(' ')}</span>}
+            </span>
+          </button>,
+          ...(open ? r.map(row) : []),
+        ]
+      })}
+      <div className="stack-row trunk">
+        <span className="stack-mark">
+          <span className="lead">
+            <Icon
+              name="gitBranch"
+              size={12}
+            />
+          </span>
+        </span>
+        <span className="stack-n trunc">{stackBase(stack, pr)}</span>
+      </div>
+    </div>
+  )
+}
+
+// The folded stack: a segment a layer, the bottom one at the left, in its colour. A segment opens its PR; on touch they
+// are too small for a finger, so a tap unfolds the stack.
+const StackStrip = ({
+  pr,
+  stack,
+  acts,
+  unfold,
+}: Pick<StackProps, 'pr' | 'stack' | 'acts'> & { unfold: () => void }) => (
+  <span
+    className="stack-strip grow"
+    onClick={unfold}
+  >
+    {stack.map((p) => {
+      const label = `#${p.number} ${p.title} · ${layerLook(p).words ?? prWords(p)}`
+      return (
+        <button
+          key={p.number}
+          className={`stack-seg ${layerLook(p).role}${prState(p) === 'draft' ? ' draft' : ''}`}
+          aria-current={p.number === pr.number || undefined}
+          aria-label={label}
+          title={label}
+          onClick={(e) => (e.stopPropagation(), acts.openPr(p.number))}
+        />
+      )
+    })}
+  </span>
+)
+
+// The panel's stack block, under the PR's head: StackList, or folded its StackStrip with what holds the stack, if the PR's
+// head does not say that already. The fold is the app's pref (one choice a device). A stack merged whole starts as its
+// title alone, and its fold is not kept.
 export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
   const { pr, stack, st, acts } = o
-  const [folded, setFolded] = useState(!!prefs().stackFolded),
-    [showMerged, setShowMerged] = useState(false),
-    [busy, setBusy] = useState(false)
+  const [kept, setKept] = useState(!!prefs().stackFolded),
+    [doneOpen, setDoneOpen] = useState(false),
+    [busy, setBusy] = useState(false),
+    box = useRef<HTMLDivElement>(null)
+  const done = stackDone(stack),
+    folded = done ? !doneOpen : kept
   // this workspace's own layer: Rebase onto the layer below (layerRebase), then the rebase's banner while it stops
   const lr = layerRebase(stack, pr),
     sync = useStackSync(syncKey(o.host, stack)), // a sync under way: its place and Stop in place of Rebase
     rebasing = st?.op === 'rebase',
-    files = st?.conflicts ?? []
+    files = st?.conflicts ?? [],
+    hold = stackGate(stack, pr)?.hold,
+    sum = stackSum(stack),
+    says = sync ? syncPlace(sync) : hold && holdWords(hold) === sum ? undefined : sum
   const git = (op: 'stackRebase' | 'stackContinue' | 'abort') => (
     setBusy(true),
     acts
@@ -223,31 +302,36 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
       )
       .finally(() => setBusy(false))
   )
-  const top = stack.toReversed(),
-    merged = top.filter((p) => p.state === 'merged' && p.number !== pr.number),
-    open = top.filter((p) => !merged.includes(p))
-  const fold = () => (setFolded(!folded), setPrefs({ stackFolded: !folded }))
-  const row = (p: PullRequest) => (
-    <StackRow
-      key={p.number}
-      {...o}
-      p={p}
-    />
-  )
+  const fold = () => (done ? setDoneOpen(folded) : (setKept(!folded), setPrefs({ stackFolded: !folded })))
+  // a stack taller than the block: this PR's layer in view
+  useEffect(() => {
+    const b = box.current,
+      row = b?.querySelector<HTMLElement>('.row.on')
+    if (b && row) b.scrollTop += row.getBoundingClientRect().top - b.getBoundingClientRect().top - b.clientHeight / 2
+  }, [folded, pr.number])
   return (
-    <div className="stack-block">
+    <div
+      className="stack-block"
+      ref={box}
+    >
       <div className="stack-head">
         <button
-          className="fold-row grow"
+          className={`fold-row${folded && !done ? '' : ' grow'}`}
           aria-expanded={!folded}
           onClick={fold}
         >
           <Chev />
           <span className="trunc">
-            {t('pr.stackOf', stackPlace(stack, pr))}
-            {sync ? ` · ${syncPlace(sync)}` : folded && ` · ${stackSum(stack)}`}
+            {stackTitle(stack, pr)}
+            {sync && !folded ? ` · ${syncPlace(sync)}` : null}
           </span>
         </button>
+        {folded && !done ? (
+          <StackStrip
+            {...o}
+            unfold={fold}
+          />
+        ) : null}
         {sync ? (
           <button
             className="btn sm flex-none"
@@ -271,6 +355,7 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
           </button>
         ) : null}
       </div>
+      {folded && says ? <div className="stack-says trunc">{says}</div> : null}
       {rebasing ? (
         <div className="banner warn vstack items-start">
           <div>{t(files.length ? 'git.opConflicts' : 'git.op', { op: 'rebase', n: files.length })}</div>
@@ -308,26 +393,7 @@ export function StackBlock(o: StackProps & { st?: WorkspaceStatus | null }) {
           </div>
         </div>
       ) : null}
-      {folded ? null : (
-        <>
-          {open.map(row)}
-          {merged.length ? (
-            <button
-              className="fold-row stack-merged"
-              aria-expanded={showMerged}
-              onClick={() => setShowMerged(!showMerged)}
-            >
-              <Chev />
-              <span className="grow trunc">
-                {tn('pr.stackMerged', merged.length)}
-                {showMerged ? '' : `: ${merged.map((p) => `#${p.number}`).join(', ')}`}
-              </span>
-            </button>
-          ) : null}
-          {showMerged ? merged.map(row) : null}
-          <span className="meta trunk">{stackBase(stack, pr)}</span>
-        </>
-      )}
+      {folded ? null : <StackList {...o} />}
     </div>
   )
 }
@@ -337,14 +403,16 @@ function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: Pu
     other = w && w.id !== ws.id ? w : undefined,
     m = prMain(p, ws, stack),
     moving = useGitBusy(host, w?.id ?? ws.id) === 'stackRebase' && !!w,
+    look = layerLook(p),
+    words = moving ? t('pr.syncMoving') : look.words,
     merge = m.merges && !m.why && !m.hold && forgeCan(acts.forge, 'pr.mergeStack') ? m.merges : undefined
   return (
     <div
       role="button"
       tabIndex={0}
       aria-current={p.number === pr.number || undefined}
-      className={`row${p.number === pr.number ? ' on' : ''}`}
-      title={t('pr.openPr')}
+      className={`row stack-row${p.number === pr.number ? ' on' : ''}`}
+      title={p.title}
       onClick={() => acts.openPr(p.number)}
       onKeyDown={(e) =>
         e.target === e.currentTarget
@@ -352,42 +420,57 @@ function StackRow({ host, ws, pr, stack, others, acts, p }: StackProps & { p: Pu
         && (e.preventDefault(), acts.openPr(p.number))
       }
     >
-      <PrBadge pr={p} />
-      <span className="grow trunc">{p.title}</span>
-      {moving ? (
-        <span
-          className="muted xs flex-none"
-          title={t('pr.syncMoving')}
-        >
-          <Spin />
+      <span
+        className={`stack-mark ${look.role}`}
+        role="img"
+        aria-label={prWords(p)}
+      >
+        <span className="lead">
+          {moving || prStatus(p) === 'pending' ? (
+            <Spin />
+          ) : (
+            <Icon
+              name={PR_ICON[prState(p)]}
+              size={12}
+            />
+          )}
         </span>
-      ) : null}
-      {p.state === 'open' && p.behind ? (
-        <span
-          className="stack-behind"
-          role="img"
-          aria-label={t('pr.behindHint')}
-          title={t('pr.behindHint')}
-        >
-          <Icon name="alert" />
+      </span>
+      <span className="grow">
+        <span className="hrow gap-1">
+          <span className="stack-n">#{p.number}</span>
+          <span className="trunc">{p.title}</span>
         </span>
-      ) : null}
-      {other ? (
-        <button
-          className="btn sm flex-none"
-          title={t('pr.toWs', { name: wsLabel(other) })}
-          onClick={(e) => (e.stopPropagation(), acts.jump(other))}
-        >
-          <span className="trunc">{wsLabel(other)}</span>
-          <Icon
-            name="chevronRight"
-            size={12}
-          />
-        </button>
-      ) : (
-        w && <span className="muted">{t('pr.here')}</span>
-      )}
-      <span onClick={(e) => e.stopPropagation()}>
+        {words || other ? (
+          <span className="stack-sub">
+            {words ? (
+              <span
+                className={`trunc ${look.role}`}
+                title={p.behind ? t('pr.behindHint') : undefined}
+              >
+                {words}
+              </span>
+            ) : null}
+            {other ? (
+              <button
+                className="stack-ws"
+                title={t('pr.toWs', { name: wsLabel(other) })}
+                onClick={(e) => (e.stopPropagation(), acts.jump(other))}
+              >
+                <span className="trunc">{wsLabel(other)}</span>
+                <Icon
+                  name="chevronRight"
+                  size={11}
+                />
+              </button>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
+      <span
+        className="stack-more"
+        onClick={(e) => e.stopPropagation()}
+      >
         <MenuButton
           className="icon-btn"
           label={t('menu.more')}

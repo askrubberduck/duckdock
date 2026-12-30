@@ -2850,7 +2850,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.stackRebaseFirst': 'Сначала сделайте rebase стека',
   'pr.stackWaits': 'Ждёт #{n}',
   'pr.stackMerged': '{n} смёржен|{n} смёржено|{n} смёржено',
-  'pr.stackGreen': 'всё зелёное',
+  'pr.behind': 'Нужен rebase',
   'pr.behindHint': 'Нужен rebase: база ушла вперёд',
   'pr.stackRebaseBtn': 'Rebase',
   'pr.stackRebaseHint':
@@ -2877,6 +2877,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.syncNone': 'Ни одному слою стека не нужен rebase',
   'pr.stackRebased': 'Слой перенесён на {onto}',
   'pr.stackOf': 'Стек · {i} из {n}',
+  'pr.stackAll': 'Стек · все {n} смёржены в {base}',
   'pr.toWs': 'Перейти в {name}',
   'pr.note.approved': 'одобрил',
   'pr.note.changes': 'просит правки',

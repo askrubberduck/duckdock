@@ -405,14 +405,28 @@ html:is(.phone, .tablet)
     [role="button"],
     [role="option"],
     [role="tab"]
-  ):not(:is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event) *, .screen-pin, .prompt-glyph),
+  ):not(
+    :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head, .stack-list) *,
+    .screen-pin,
+    .prompt-glyph
+  ),
 html:is(.phone, .tablet)
   :is(.menu, .pop)
   :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
 html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"]),
-html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
+html:is(.phone, .tablet) .app :is(.row:not(.stack-row), .nav-it, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
+}
+/* the stack's layers keep a list's height (the human, 2026-12-30): a row is a wide target, ⋯ a wide one in it */
+html:is(.phone, .tablet) .stack-list {
+  --pad: 6px;
+}
+html:is(.phone, .tablet) .stack-more > .icon-btn {
+  width: var(--touch);
+}
+html:is(.phone, .tablet) .stack-seg {
+  pointer-events: none;
 }
 /* send and interrupt: a thumb's size, the one control of the composer used at every turn */
 html.phone .composer .send-btn {
@@ -424,12 +438,12 @@ html:is(.phone, .tablet) :is(.split-btn, .combo) {
   height: auto;
 }
 :where(html.phone, html.tablet)
-  :where(.chat, .composer, .nav-it .lead, .ff-foot, .au-event)
+  :where(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head)
   :where(button:not(.hit-main), a[href], [role="button"]) {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins; a .hit-main's target is its whole frame */
 html:is(.phone, .tablet)
-  :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event)
+  :is(.chat, .composer, .nav-it .lead, .ff-foot, .au-event, .stack-head)
   :is(button, a[href], [role="button"])::after,
 html:is(.phone, .tablet) .chat summary.fold-row::before,
 html:is(.phone, .tablet) input.switch::before,

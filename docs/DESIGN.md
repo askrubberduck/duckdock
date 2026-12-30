@@ -879,8 +879,12 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
 - PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
-- PR stack (`.stack-block`): under the PR head, up to 40% of the height, one row a layer. The current
-  layer is 500. A layer behind its base is `--warn`. Its acts rebase, sync and retarget each layer.
+- PR stack (`.stack-block`): under the PR head, up to 40% of the height. The layers stand on one line down to the
+  trunk, top first, each in its true place. A mark has the PR status colour. What holds a layer, and the workspace that
+  has it, stand under its title. The current layer has the selected fill at 500. Merged neighbours fold into one row.
+- A folded stack is a strip: a segment a layer, the current one outlined. Under it: what holds the stack, only if something
+  does. A stack merged whole is its title alone.
+- A layer's row is 28px, 32px on touch, 16px more with its second line. It is the exception to the 44px target.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
 - The page itself (`.screen-dom`) is drawn from its content, sharp at each scale. The canvas over it takes the input and
