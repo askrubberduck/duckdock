@@ -4745,6 +4745,7 @@ export const en = {
   'factory.why.M5unlisted': 'M5: the changed paths could not be listed: your accept on {sha}',
   'factory.why.M6': 'M6: your accept on {sha}',
   'factory.why.M6big': 'M6: {lines} lines, more than {most}: your accept on {sha}',
+  'factory.why.M6binary': 'M6: a binary file is in it, so its size is unknown: your accept on {sha}',
   'factory.why.M6near': 'M6: a change next to it was undone lately: your accept on {sha}',
   'factory.why.M6deep': 'M6: a deep task: your accept on {sha}',
   'factory.why.M6rest': 'M6: the last merges of this size were undone. You merge until {till}: your accept on {sha}',
