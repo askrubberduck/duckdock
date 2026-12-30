@@ -13,7 +13,12 @@ export async function main(argv: string[]) {
   const c = (await import('../hosts/conn.ts')).createClient(['local'])
   const until = Date.now() + 15_000
   while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(50)
-  if (!c.hosts()[0]?.connected) (console.error(t('pool.cli.down')), process.exit(1))
+  const host = c.hosts()[0]
+  if (!host?.connected) {
+    // error: for one, hostd refuses an agent's process
+    console.error(host?.error ? t('pool.cli.failed', { why: termText(host.error) }) : t('pool.cli.down'))
+    process.exit(1)
+  }
   try {
     const { cmd, heavy, need, hosts } = await c.call('local', 'pool.explain', { cwd: process.cwd(), command })
     const lines = !heavy

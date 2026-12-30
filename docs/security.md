@@ -8,9 +8,10 @@ If a PR moves a boundary, change this page in the same PR.
 
 ## The model
 
-duckdock has no server of its own and no account. `hostd` runs on each host as your OS user. It owns the chats, the
-secrets and the agent processes. A client (the TUI, the app, a paired device) is a window to hostd. An agent is a
-process that hostd starts as your user.
+duckdock has no account. No service of duckdock carries your data, with one exception: the relay for access from
+anywhere. It is off by default, and it gets no readable chat and no token (see [Transport](#transport)). `hostd` runs
+on each host as your OS user. It owns the chats, the secrets and the agent processes. A client (the TUI, the app, a
+paired device) is a window to hostd. An agent is a process that hostd starts as your user.
 
 duckdock limits what an agent can tell hostd. It does not limit what a process of your user can do to your files. Only a
 separate OS user or a sandbox limits that.

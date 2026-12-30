@@ -5,6 +5,7 @@ import {
   deviceWhere,
   type Down,
   moveNote,
+  portNote,
   pairNote,
   panelDown,
   servingWays,
@@ -276,11 +277,8 @@ export function devicesItems(
             right: String(st.port),
             keep: true,
             run: () =>
-              prompt(
-                t('devices.port'),
-                t('devices.port.hint'),
-                st.own.port === undefined ? '' : String(st.own.port),
-                (v) => addr(typedPort(v)),
+              prompt(t('devices.port'), portNote(st), st.own.port === undefined ? '' : String(st.own.port), (v) =>
+                addr(typedPort(v)),
               ),
           },
           ...wrongAt('port'),
