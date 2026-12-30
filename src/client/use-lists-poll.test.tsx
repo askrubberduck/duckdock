@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act } from 'react'
 
 import { asProjectId } from '../protocol/ids.ts'
-import { project, session, workspace } from './lane-fixture.ts'
+import { project, session, workspace } from './factory/lane-fixture.ts'
 import { createMockClient } from './mock.ts'
 import { key, state } from './store.ts'
 import { useListsPoll } from './use-lists-poll.ts'

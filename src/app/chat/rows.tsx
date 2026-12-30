@@ -3,8 +3,8 @@
 // marker, and the contexts the feed's provider sets (delivery, open event).
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
-import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
-import { adviceLine, type Foreman } from '../../client/foreman.ts'
+import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
+import { adviceLine, type Foreman } from '../../client/factory/foreman.ts'
 import type { HandoffAt } from '../../client/handoff.ts'
 import { stepLook } from '../../client/look.ts'
 import { answeredBy } from '../../client/rules-edit.ts'

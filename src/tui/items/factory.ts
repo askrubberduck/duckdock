@@ -1,21 +1,3 @@
-import { didLine } from '../../client/bot-talk.ts'
-import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory-act.ts'
-import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
-// /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
-// (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
-// strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
-// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
-// the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
-import {
-  factoryScreen,
-  questionOf,
-  type ScreenChat,
-  type ScreenOther,
-  type ScreenProject,
-  type ScreenTok,
-  signoffText,
-  projectName,
-} from '../../client/factory-screen.ts'
 import {
   causeCount,
   causeSince,
@@ -28,12 +10,11 @@ import {
   signoffQuestion,
   type FeedRow,
   type OffLine,
-} from '../../client/feed.ts'
-import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
-import { didsOf, didText, undoDid } from '../../client/foreman-did.ts'
-import { adviceLine, foremanOf, type Told } from '../../client/foreman.ts'
-import { heldBy, shortTitle } from '../../client/held-by.ts'
-import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
+} from '../../client/board/feed.ts'
+import { didLine } from '../../client/bot-talk.ts'
+import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
+import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
+import { adviceLine, foremanOf, type Told } from '../../client/factory/foreman.ts'
 import {
   actsFor,
   type CardAct,
@@ -52,8 +33,27 @@ import {
   refine,
   resolveLabel,
   type ResolveAct,
-} from '../../client/lane.ts'
-import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/line-talk.ts'
+} from '../../client/factory/lane.ts'
+import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/factory/line-talk.ts'
+import { readFactory, readReady, readReviews } from '../../client/factory/reads.ts'
+// /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
+// (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
+// strip (its first YOU_N entries, +N: enter unfolds); then the view: the Floor (the stations as columns from FLOOR_WIDE, else a
+// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
+// the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
+import {
+  factoryScreen,
+  questionOf,
+  type ScreenChat,
+  type ScreenOther,
+  type ScreenProject,
+  type ScreenTok,
+  signoffText,
+  projectName,
+} from '../../client/factory/screen.ts'
+import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
+import { heldBy, shortTitle } from '../../client/held-by.ts'
+import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
 import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
@@ -99,7 +99,7 @@ export const nextView = (v: FactoryView = 'floor') => VIEWS[(VIEWS.indexOf(v) + 
 const FLOOR_WIDE = 140
 const KEY_W = 10
 
-// A ticket on the screen (client/factory-screen.ts).
+// A ticket on the screen (client/factory/screen.ts).
 type Tok = ScreenTok
 // sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (lane.ts needsYou).
 type Hosts = {
@@ -107,7 +107,7 @@ type Hosts = {
   findProject: (host: string, id: ProjectId) => Project | undefined
   sessionsOf: (host: string) => readonly ScreenChat[]
 }
-// The screen's model over every connected host's line (factory-screen.ts), the app's.
+// The screen's model over every connected host's line (client/factory/screen.ts), the app's.
 export const screenOf = (fac: Lists, { connectedHosts, sessionsOf }: Hosts, now: number) =>
   factoryScreen(
     fac,

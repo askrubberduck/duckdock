@@ -3,8 +3,8 @@
 // of the kit, the offline and future ones too. And a host's kit log (kit.log).
 import { useEffect, useState } from 'react'
 
-import { itemLines, kitSource, lineDiff, reviewFiles } from '../../client/kit-look.ts'
-import { useKitLog } from '../../client/kit-reads.ts'
+import { itemLines, kitSource, lineDiff, reviewFiles } from '../../client/kits/look.ts'
+import { useKitLog } from '../../client/kits/reads.ts'
 import { t } from '../../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

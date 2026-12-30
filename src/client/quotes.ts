@@ -1,7 +1,7 @@
 // A part of the chat quoted in a message is a markdown quote: its lines start with "> ". The app and the TUI add
 // one from a transcript selection and show a run of quoted lines in a sent message as one chip; the agent reads
 // plain markdown. A long paste goes the same way as a fenced block: a chip in the composer and in the transcript.
-import type { LineRange } from './line-threads.ts'
+import type { LineRange } from './factory/line-threads.ts'
 
 const quote = (s: string) =>
   s

@@ -1,7 +1,7 @@
 // The accounts page's model (app and TUI): every host's agent readings folded to one entry per account.
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage } from '../protocol.ts'
-import { goodUsage } from './host-domain.ts'
+import { goodUsage } from './domains/host.ts'
 import type { Client } from './types.ts'
 
 export interface Reading {

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 
-import { readFactory, readReady, readReviews, useFactoryLists } from '../../client/factory-reads.ts'
-import { refusalText, whyLine } from '../../client/lane.ts'
+import { refusalText, whyLine } from '../../client/factory/lane.ts'
+import { readFactory, readReady, readReviews, useFactoryLists } from '../../client/factory/reads.ts'
 import { ticketDraft, ticketParams } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readyDoc } from '../../client/ready.ts'
 import { type ChatPlace, state, wsLabel } from '../../client/store.ts'
-import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
+import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/tickets/edit.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { sameTicket, waitOf } from '../../protocol.ts'
@@ -108,7 +108,7 @@ export function useTickets(m: TicketsModel) {
       opts: ready.length ? { p: () => run(put()) } : {},
     })
   }
-  // e on a ticket (client/ticket-edit.ts): the ticket as one file in a blob on host, $VISUAL on it there (the changes
+  // e on a ticket (client/tickets/edit.ts): the ticket as one file in a blob on host, $VISUAL on it there (the changes
   // view's editor path), read back: the first line the title, the rest the description. Empty: canceled; changed in
   // the tracker since v was read: nothing written, what changed said.
   const editOps = { view: tickets.view, edit: tickets.edit, move: tickets.moveTo, link: tickets.link }
@@ -138,7 +138,7 @@ export function useTickets(m: TicketsModel) {
     if ('changed' in r) return saidChanged(v.ticket.key, r.changed)
     notify(r.wrote.length ? `✓ ${t('ticket.saved', { key: v.ticket.key })}` : t('ticket.unchanged'))
   }
-  // An open ticket page follows its line (factory-reads.ts): answered anywhere (here, the app, the CLI), its needs-you
+  // An open ticket page follows its line (client/factory/reads.ts): answered anywhere (here, the app, the CLI), its needs-you
   // goes; its review rounds follow the PR (hostd caches them a minute: the fallback read is often enough). A failed
   // read keeps the host's list till the domain drops it. The lists it was built on do not build it again: a page put in
   // its place drops a load started on it (later).

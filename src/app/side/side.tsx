@@ -2,7 +2,7 @@
 // The app's sidebar: the host switcher, Needs you, pins, groups and the current host's projects > workspaces.
 import { useState } from 'react'
 
-import type { AutoRow } from '../../client/automations.ts'
+import type { AutoRow } from '../../client/automations/automations.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { agentName } from '../../client/look.ts'
 import {

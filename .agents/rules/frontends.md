@@ -27,10 +27,10 @@ paths:
 - The TUI's `App` (`src/tui/app.tsx`) calls its hooks in the order that their effects run, composes and renders.
   `src/tui/hooks/` holds one concern for each hook (`useNav`, `useChat`, `useComposer`, `useKeys`…). A hook returns
   only what its callers read.
-- The key bindings' acts are factories by context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in
+- The key bindings' acts are factories by context (`tui/acts/nav.ts`, `tui/acts/ws.ts`, `tui/acts/chat.ts`, joined in
   `acts.ts`). The screen is plain render functions in `src/tui/screen/`. The shared components are `views.tsx`
-  (palette, marks, `Click`), `panel.tsx`, `transcript.tsx` (with `transcript-text.tsx`, `transcript-parts.tsx`,
-  `transcript-event.tsx`), `cards.tsx` and `popup.tsx`.
+  (palette, marks, `Click`), `panel.tsx`, `tui/transcript/transcript.tsx` (with `tui/transcript/text.tsx`, `tui/transcript/parts.tsx`,
+  `tui/transcript/event.tsx`), `cards.tsx` and `popup.tsx`.
 - A hook can call a thing composed further down (a cycle that the effects' order fixes). Such a hook takes it as a
   `late` arrow.
 - oxfmt collapses runs of spaces in JSX text, as HTML does, and the TUI prints them. Write padded text as a string:

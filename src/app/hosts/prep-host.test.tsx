@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
-import type { CheckStep } from '../../client/deploy.ts'
+import type { CheckStep } from '../../client/hosts/deploy.ts'
 import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

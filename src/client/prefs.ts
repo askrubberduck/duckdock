@@ -20,8 +20,8 @@ import {
   trackersFile,
   type Trackers,
 } from '../schema/settings.ts'
-import type { BoardMarks, MarksStore } from './board.ts'
-import { CONFIG, HOSTS, readHosts } from './hosts.ts'
+import type { BoardMarks, MarksStore } from './board/board.ts'
+import { CONFIG, HOSTS, readHosts } from './hosts/hosts.ts'
 import type { LastStore } from './last.ts'
 import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
 import { normalize, type Slot } from './models.ts'
@@ -98,7 +98,7 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
     profile: oneOf(BROWSER_PROFILES, p.browserProfile, 'host'),
   }
 }
-// undefined: never set here, or a file that does not read. The hosts then keep theirs (conn.ts).
+// undefined: never set here, or a file that does not read. The hosts then keep theirs (hosts/conn.ts).
 export const readLabs = (file = PREFS): Lab[] | undefined =>
   ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : undefined))(prefs(file).labs)
 // Whose pool list this machine's clients give (pool-sync.ts): one word for serve and the TUI, made once.
@@ -209,7 +209,7 @@ export const writeOff = (names: string[]) => writePrefs({ off: [...new Set(names
 // The hosts a client connects to: "local" and the added ones, less those off.
 export const hostNames = () => ((off) => ['local', ...readHosts()].filter((h) => !off.includes(h)))(readOff())
 // A host turned off or back on, and the client's connection with it. Off: a local hostd is stopped held (its chats wait
-// for the human's Deliver, its factory halted), after the off is written: from then no client starts one (conn.ts open);
+// for the human's Deliver, its factory halted), after the off is written: from then no client starts one (hosts/conn.ts open);
 // a remote one keeps running, headless. stop: the mock's own.
 export async function setHostOn(
   name: string,
@@ -227,7 +227,7 @@ export async function setHostOn(
   await (on ? client?.addHost(name) : client?.removeHost(name))
 }
 
-// What the human read of a board and the labels muted (client/board.ts), the TUI's, by "host/projectId".
+// What the human read of a board and the labels muted (client/board/board.ts), the TUI's, by "host/projectId".
 const boardMarksIn = (b: unknown, at: string): BoardMarks => {
   const m = (b as Record<string, Partial<BoardMarks>> | undefined)?.[at]
   return m && typeof m.read === 'object' && m.read !== null && Array.isArray(m.muted)
@@ -279,7 +279,7 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
     return {}
   }
 }
-// Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (conn.ts syncOnce).
+// Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (hosts/conn.ts syncOnce).
 export const trackersKnown = () => {
   try {
     return isObj(JSON.parse(readFileSync(TRACKERS, 'utf8')))
@@ -322,7 +322,7 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
 // take), void once the file is gone.
 export const dockCopyMark = (file = DOCK) => `${file}.copy`
 export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
-// What a client sends (conn.ts): null for a copy.
+// What a client sends (hosts/conn.ts): null for a copy.
 export const dockToSend = (log?: (s: string) => void) => (dockCopied() ? null : readDock(undefined, false, log))
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
@@ -349,7 +349,7 @@ export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void
   return c
 }
 
-// What each hub took of this client's dock.json and Labs last, their sha256 by host (conn.ts dockWait), kept over a
+// What each hub took of this client's dock.json and Labs last, their sha256 by host (hosts/conn.ts dockWait), kept over a
 // restart. Its own file: no settings to lose in it, and nothing watches it. Best effort: one not written is sent again.
 const HUB_TOOK = join(dirname(PREFS), 'hub-took.json')
 const hubTook = (): Record<string, unknown> => prefs(HUB_TOOK)

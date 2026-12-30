@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { factoryScreen } from '../../client/factory-screen.ts'
-import { factoryItem, lineProject } from '../../client/lane-fixture.ts'
+import { factoryItem, lineProject } from '../../client/factory/lane-fixture.ts'
+import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { chatRows, groups } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
@@ -21,7 +21,7 @@ const press = (items: MenuItems, label: string) => items.find((x) => x?.label ==
 
 const mock = createMockClient()
 const hosts = mock.hosts()
-// local's projects on the Factory screen (factory-screen.ts), their names its host's
+// local's projects on the Factory screen (client/factory/screen.ts), their names its host's
 const projectsIn = (r: Result<'factory.list'>) =>
   factoryScreen(
     { local: r },

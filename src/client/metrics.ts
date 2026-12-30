@@ -19,7 +19,7 @@ import {
   type FactoryRouteModel,
   type HostLoad,
 } from '../protocol.ts'
-import type { HostEntry } from './host-domain.ts'
+import type { HostEntry } from './domains/host.ts'
 import { trimDollars } from './look.ts'
 import { useHostsLoad } from './scope.ts'
 import { span } from './store.ts'

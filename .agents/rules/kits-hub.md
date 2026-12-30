@@ -5,8 +5,8 @@ paths:
   - "src/protocol/hub*.ts"
   - "src/protocol/folders.ts"
   - "src/protocol/tracker.ts"
-  - "src/protocol/rpc-kits.ts"
-  - "src/protocol/rpc-hub.ts"
+  - "src/protocol/rpc/kits.ts"
+  - "src/protocol/rpc/hub.ts"
   - "src/schema/params/kits.ts"
   - "src/schema/params/hub.ts"
   - "src/hostd/server/kits.ts"
@@ -22,9 +22,10 @@ paths:
   - "src/hostd/splice.ts"
   - "src/schema/mutagen.ts"
   - "src/schema/params/folders.ts"
-  - "src/protocol/rpc-folders.ts"
+  - "src/protocol/rpc/folders.ts"
   - "src/client/hub*.ts"
-  - "src/client/kit-*.ts"
+  - "src/client/domains/hub.ts"
+  - "src/client/kits/**"
   - "src/client/vault.ts"
   - "src/client/env-list.ts"
   - "src/client/folders.ts"
@@ -43,7 +44,7 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
   hub places tickets on it as on a member, and it asks in process (`ask`, `src/hostd/hub/hub.ts`). The hub decides an
   origin's claims only when the origin is active in its epoch. `claimFor` (`src/protocol/hub-policy.ts`) is the grant
   rule for hostd and the mock.
-- Kits, the vault and the host groups live on the kits' source: `kitSource` (`src/client/kit-look.ts`), the hub if
+- Kits, the vault and the host groups live on the kits' source: `kitSource` (`src/client/kits/look.ts`), the hub if
   there is one, else `local`.
 - Each host has one sender. The hub's hostd sends to itself and its members. The Mac sends to the hosts outside the
   hub, and the shared settings to the hub too. A member takes kits, vault files, shared secrets, shared settings and
@@ -103,7 +104,7 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 ## A move of the library
 
 - A library marked `pending` places, drops and takes nothing until its copy lands.
-- The library moves only through `moveLibrary` (`src/client/kit-sync.ts`): freeze the old source, copy, then wipe it.
+- The library moves only through `moveLibrary` (`src/client/kits/sync.ts`): freeze the old source, copy, then wipe it.
   hostd exports only a frozen library. It imports only into an empty or wiped one that waits for that very move. Never
   wipe one that is not frozen for that move. Only Start again and the wipe after a landed copy erase.
 - If both sides hold kits, secrets, group folders or automations, refuse with kind `choose`.
@@ -155,7 +156,7 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
   (`src/hostd/kits/library-marks.ts`) is the one state of it for hostd and the mock. Never add a second one. A center that
   is `over` closes no opening: the next center takes it as it is.
 - `moveHub` refuses with kind `behind` while a machine is behind, till the human confirms.
-- `folderRoles` (`src/client/kit-sync.ts`) alone tells the center its hosts and this computer its hub. An opening on
+- `folderRoles` (`src/client/kits/sync.ts`) alone tells the center its hosts and this computer its hub. An opening on
   the human's computer starts only from an act of its human.
 - `mutagen.ts` knows no group, hub or machine, and `hostd/folders/sync.ts` knows no Mutagen (`FolderEngine`). Never read or
   touch the human's own Mutagen.

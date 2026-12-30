@@ -8,7 +8,7 @@ import { hasChanges } from '../../client/task-folder.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, parentOf, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
-import { reveal, wsRows } from '../panel-ws.tsx'
+import { reveal, wsRows } from '../panel/ws.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
 export function useNav() {
@@ -54,7 +54,7 @@ export function useNav() {
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves), a reviewer's (review or factory) right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? ''
-  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel-ws.tsx reveal, wsRows' pick).
+  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel/ws.tsx reveal, wsRows' pick).
   const showPicked = () => {
     const pick = wsPickRef.current,
       sel = !pick && selectedRow()

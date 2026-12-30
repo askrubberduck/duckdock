@@ -1,13 +1,21 @@
 /** @jsxImportSource react */
 // The kits page's dialogs. Import: a .ddkit read first (kit.put dry), with what it would replace and what in it looks
 // like a key, then put (from import), or under another name. Edit and New kit: the kit editor (kits/editor.tsx), saved
-// by src/client/kit-edit.ts (a new kit: captured on the reading host, put from pack, then edited).
+// by src/client/kits/edit.ts (a new kit: captured on the reading host, put from pack, then edited).
 import { useEffect, useState } from 'react'
 
 import { download, uploaded } from '../../client/attach.ts'
-import { captureHosts, draftOf, type KitDraft, newDraft, saveDraft, saveNew, setupCmds } from '../../client/kit-edit.ts'
-import { groupsWord, kitSlug } from '../../client/kit-look.ts'
-import { useGroups } from '../../client/kit-reads.ts'
+import {
+  captureHosts,
+  draftOf,
+  type KitDraft,
+  newDraft,
+  saveDraft,
+  saveNew,
+  setupCmds,
+} from '../../client/kits/edit.ts'
+import { groupsWord, kitSlug } from '../../client/kits/look.ts'
+import { useGroups } from '../../client/kits/reads.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

@@ -12,21 +12,9 @@
 // boss: the same questions and forms as the foreman's page instead (factory/foreman-page.tsx), over every host.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../../client/factory-act.ts'
-import { onLanded, readFactory, useFactoryLists } from '../../client/factory-reads.ts'
-import {
-  failing,
-  factoryScreen,
-  haltLine,
-  projectName,
-  questionOf,
-  signoffText,
-  type ScreenTok,
-} from '../../client/factory-screen.ts'
-import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/feed.ts'
-import { PHASES, CONDS } from '../../client/fmt.ts'
-import { foremanOf } from '../../client/foreman.ts'
-import { heldBy } from '../../client/held-by.ts'
+import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/board/feed.ts'
+import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../../client/factory/act.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
 import {
   actsFor,
   backlogOf,
@@ -44,12 +32,24 @@ import {
   whyLine,
   outcomeText,
   titleOf,
-} from '../../client/lane.ts'
+} from '../../client/factory/lane.ts'
+import { onLanded, readFactory, useFactoryLists } from '../../client/factory/reads.ts'
+import {
+  failing,
+  factoryScreen,
+  haltLine,
+  projectName,
+  questionOf,
+  signoffText,
+  type ScreenTok,
+} from '../../client/factory/screen.ts'
+import { PHASES, CONDS } from '../../client/fmt.ts'
+import { heldBy } from '../../client/held-by.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
 import { useMetrics } from '../../client/metrics.ts'
 import { peekTickets, readSettings } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
-import { ticketIdIn } from '../../client/ticket-links.ts'
+import { ticketIdIn } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
 import {
   builderOf,
@@ -210,7 +210,7 @@ export function Factory({
     const x = setTimeout(() => setToast({ text: '', at: 0 }), TOAST_MS)
     return () => clearTimeout(x)
   }, [toast.at])
-  // each host's list that lands, set against the last one its readers saw (factory-reads.ts onLanded, as the motion)
+  // each host's list that lands, set against the last one its readers saw (client/factory/reads.ts onLanded, as the motion)
   useEffect(() => onLanded((_, was, r) => outside(was, r)), [])
   useEffect(() => up.forEach((h) => void readSettings(client.call, h).catch(() => {})), [up.join()])
   // after an act, its host's list again (null: an act on several hosts, each host's). Another host's list that the act
@@ -233,7 +233,7 @@ export function Factory({
     return a === 'drop' ? ask(k, dropAsk(i.key, go)) : go()
   }
 
-  // The screen (client/factory-screen.ts): the projects shown, each its colour; the one picked filters what follows.
+  // The screen (client/factory/screen.ts): the projects shown, each its colour; the one picked filters what follows.
   const s = factoryScreen(
     lists,
     {

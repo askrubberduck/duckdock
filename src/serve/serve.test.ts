@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { takeFrom } from '../client/dock-take.ts'
-import { linkLimits } from '../client/link.ts'
+import { linkLimits } from '../client/hosts/link.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
 import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'

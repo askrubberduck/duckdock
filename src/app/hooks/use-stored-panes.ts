@@ -2,7 +2,7 @@
 // saved by what its tabs show, and the stored tree kept in step with final's.
 import { useEffect } from 'react'
 
-import type { WsLayout } from '../../client/layout-domain.ts'
+import type { WsLayout } from '../../client/domains/layout.ts'
 import { chatOf, close, fit, groupOf, isSide, isTabPane, panesOf, prune, rename } from '../../client/layout.ts'
 import { report, scope } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'

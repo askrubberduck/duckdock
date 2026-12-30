@@ -1,11 +1,11 @@
 import { useState } from 'react'
 
-import { useArchiveOnHub } from '../../client/archive-hub.ts'
-import { restoreHost } from '../../client/archive-pick.ts'
+import { useArchiveOnHub } from '../../client/archive/hub.ts'
+import { restoreHost } from '../../client/archive/pick.ts'
 import { type Client } from '../../client/types.ts'
 
-// /archive with to "hub": the hub's runs while the view is open (client/archive-hub.ts). restore: a host's archive
-// onto another (archive-pick.ts), the host it restores shown restoring till it ends.
+// /archive with to "hub": the hub's runs while the view is open (client/archive/hub.ts). restore: a host's archive
+// onto another (client/archive/pick.ts), the host it restores shown restoring till it ends.
 export function useArchiveHub({
   call,
   hub,

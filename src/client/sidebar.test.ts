@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { subchatsOf, tabbed } from './children.ts'
-import { hostState, project, session, workspace } from './lane-fixture.ts'
+import { hostState, project, session, workspace } from './factory/lane-fixture.ts'
 import { createMockClient } from './mock.ts'
 import {
   addToHost,

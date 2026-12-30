@@ -5,7 +5,7 @@ import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { canSteerQueued, permissionFixed, steersNow, traitsOf, isAgent } from '../../agents.ts'
 import type { BoxPick } from '../../client/box.ts'
-import type { PendingSend } from '../../client/composer-domain.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
 import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { callable } from '../../client/helpers.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'

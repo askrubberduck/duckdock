@@ -1,10 +1,10 @@
 // Prepare server's work on this machine (serve's host.prep, kit.setup and host.tailnet): the terminal's ssh argv with
-// host-prep.sh, a setup kit's kit.toml, and the host's name in the tailnet.
+// client/hosts/prep.sh, a setup kit's kit.toml, and the host's name in the tailnet.
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 
-import { ssh, terminalSsh, withTarget } from '../client/deploy.ts'
-import { authKeyUpload, type PrepOpts, prepCommand } from '../client/host-prep.ts'
+import { ssh, terminalSsh, withTarget } from '../client/hosts/deploy.ts'
+import { authKeyUpload, type PrepOpts, prepCommand } from '../client/hosts/prep.ts'
 import { manifestToml } from '../kits/kit.ts'
 import { prepPkgs, type SetupId, type SetupSelection, setupKit } from '../kits/setup-kit.ts'
 import { runFile } from '../node/proc.ts'

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { act } from 'react'
 
-import { bindHosts } from '../../client/host-domain.ts'
+import { bindHosts } from '../../client/domains/host.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { resetStore, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

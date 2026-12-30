@@ -31,7 +31,7 @@ import {
   ONCE,
   ONCE_MS,
 } from '../../protocol.ts'
-import { applyRow } from '../host-rows.ts'
+import { applyRow } from '../hosts/rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createAutomations, seedNotes } from './automations.ts'
 import { createBots, seedBots } from './bots.ts'
@@ -111,7 +111,7 @@ export type Ctx = Deps & {
 }
 export type Seed = ReturnType<typeof seedHosts>
 
-// dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
+// dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as hosts/conn.ts does.
 // db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them. hubLines: what a
 // hub sees, read as its next look.
 export function createMockClient(
@@ -123,7 +123,7 @@ export function createMockClient(
   const listeners = new Set<(u: ClientUpdate) => void>()
   const H = (host: string) => hosts.find((h) => h.name === host)!
   // The wire, as hostd's: its modules change their rows in place, as hostd's DB does, and the client gets copies. A
-  // row's update carries a copy of it, and hosts() folds those (applyRow) as conn.ts does. A whole host's update copies
+  // row's update carries a copy of it, and hosts() folds those (applyRow) as hosts/conn.ts does. A whole host's update copies
   // that host, and a bare one every host. A snapshot read before an update never changes after it.
   let shown: HostState[] = [] // copied whole once the modules are built (their handles set)
   const publish = (u: ClientUpdate): ClientUpdate => {
@@ -247,7 +247,7 @@ export function createMockClient(
   }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
-  // As conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).
+  // As hosts/conn.ts: each host's refusal is its own, in failed; none to a hub's member; a hub off line waits (dockWait).
   const syncDock = async () => {
     const d = dock?.()
     if (!d) return []

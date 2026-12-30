@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The foreman's own proposal in its feed (FactoryOffer): what it rests on and the human's answer; and a rule taken a
 // moment ago, with its way back.
-import { answerOffer } from '../../client/factory-act.ts'
+import { answerOffer } from '../../client/factory/act.ts'
 import { offerText } from '../../client/offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryOffer, Result } from '../../protocol.ts'

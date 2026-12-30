@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { boardPost } from '../client/board-fixture.ts'
+import { boardPost } from '../client/board/fixture.ts'
 import type { Client } from '../client/types.ts'
 import { asChannelId, asSessionId } from '../protocol/ids.ts'
 import { appHarness, onPr42, PREFS_DIR } from './app-harness.tsx'

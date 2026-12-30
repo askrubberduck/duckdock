@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { project } from '../../client/lane-fixture.ts'
+import { project } from '../../client/factory/lane-fixture.ts'
 import type { TaskRepo } from '../../client/task-folder.ts'
 import { t } from '../../i18n/index.ts'
 import type { PullRequest } from '../../protocol.ts'

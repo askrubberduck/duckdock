@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { setHostGroup } from '../../client/kit-reads.ts'
-import { kitSync, moveLibrary } from '../../client/kit-sync.ts'
+import { setHostGroup } from '../../client/kits/reads.ts'
+import { kitSync, moveLibrary } from '../../client/kits/sync.ts'
 import type { Call } from '../../client/move.ts'
 import { AUTOMATIONS_FORMAT, type Automation, type AutomationId, type Result } from '../../protocol.ts'
 import { asAutomationId, asMachineId, asSessionId } from '../../protocol/ids.ts'

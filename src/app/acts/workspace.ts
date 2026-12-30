@@ -3,10 +3,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { tabbed } from '../../client/children.ts'
+import { lastChatOf } from '../../client/domains/layout.ts'
 import { unlessBusy } from '../../client/force.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
-import { lastChatOf } from '../../client/layout-domain.ts'
 import { notify, run } from '../../client/notices.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { labOn, scope } from '../../client/scope.ts'

@@ -14,7 +14,7 @@ import {
   type BoardFilter,
   type FeedScope,
   type sideOf,
-} from '../../client/board.ts'
+} from '../../client/board/board.ts'
 import { clock, clockWidth, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

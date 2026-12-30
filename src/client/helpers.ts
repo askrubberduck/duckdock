@@ -33,9 +33,9 @@ import {
   worksIn,
 } from '../protocol.ts'
 import { asHelperId } from '../protocol/ids.ts'
-import { scheduleText } from './automation-when.ts'
-import { foremanIn } from './foremen.ts'
-import { othersFacts } from './line-talk.ts'
+import { scheduleText } from './automations/when.ts'
+import { foremanIn } from './factory/foremen.ts'
+import { othersFacts } from './factory/line-talk.ts'
 import { agentName, clock, fmtTime } from './look.ts'
 import { modelLabel, type Slot, slotOf, unavailable } from './models.ts'
 import { labOn, peekModels, peekStatus, readHost, scope, useDomainValue } from './scope.ts'

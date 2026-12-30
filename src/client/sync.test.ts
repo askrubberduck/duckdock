@@ -1,8 +1,8 @@
-// Chat event delivery for the TUI's client (conn.ts): see sync-cases.ts.
+// Chat event delivery for the TUI's client (hosts/conn.ts): see sync-cases.ts.
 import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 import { until } from '../test-hostd.ts'
-import { createClient } from './conn.ts'
+import { createClient } from './hosts/conn.ts'
 import { MAIN, syncCases } from './sync-cases.ts'
 
 const was = process.env.DUCKDOCK_SSH

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
-import { useCapacity, useOwnPolicy } from '../../client/factory-reads.ts'
+import { useCapacity, useOwnPolicy } from '../../client/factory/reads.ts'
 import { notify, run } from '../../client/notices.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
 import { readHost, readSettings } from '../../client/scope.ts'

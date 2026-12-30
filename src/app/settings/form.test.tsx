@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
-import { keySet } from '../../client/foreman-settings.ts'
+import { keySet } from '../../client/factory/foreman-settings.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { scope } from '../../client/scope.ts'
 import { msg, state } from '../../client/store.ts'

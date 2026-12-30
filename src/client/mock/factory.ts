@@ -89,7 +89,7 @@ import type {
   TalkSaid,
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../trackers/shared.ts'
-import { factsIn, lineItem, type LineItem, shownItem, stand } from '../lane-fixture.ts'
+import { factsIn, lineItem, type LineItem, shownItem, stand } from '../factory/lane-fixture.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
 import { seedFactory } from './factory-seed.ts'

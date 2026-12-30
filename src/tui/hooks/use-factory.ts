@@ -1,5 +1,5 @@
-import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
-import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
+import { readFactory, useFactoryLists } from '../../client/factory/reads.ts'
+import { haltLine, type ScreenProject } from '../../client/factory/screen.ts'
 import { useMetrics } from '../../client/metrics.ts'
 import { run } from '../../client/notices.ts'
 import { type Client } from '../../client/types.ts'
@@ -15,7 +15,7 @@ type FactoryModel = Pick<Nav, 'pop'> & {
 export function useFactory(m: FactoryModel) {
   const { call, client, pop } = m
 
-  // /factory: every connected host's line (factory.list, read while open: factory-reads.ts), by project: its andon, then its
+  // /factory: every connected host's line (factory.list, read while open: client/factory/reads.ts), by project: its andon, then its
   // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
   // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
   // its chat, or the app); a queued one shows its ticket's text read only, with its link; any with a chat opens it. A
@@ -24,7 +24,7 @@ export function useFactory(m: FactoryModel) {
   // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
-  // a dropped host's list goes with its drop (host-domain.ts), so its reconnect is a first read (nothing moves)
+  // a dropped host's list goes with its drop (client/domains/host.ts), so its reconnect is a first read (nothing moves)
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   const fac = useFactoryLists(client, connectedHosts(), facOpen)
   // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
@@ -40,7 +40,7 @@ export function useFactory(m: FactoryModel) {
         }),
       ),
     )
-  // /factory's A: the whole line halted (factory-screen.ts haltLine), or resumed when it stopped; then each list again, a failed halt too.
+  // /factory's A: the whole line halted (client/factory/screen.ts haltLine), or resumed when it stopped; then each list again, a failed halt too.
   const toggleLine = (projects: ScreenProject[], on: boolean) =>
     run(
       haltLine((h, project, on) => call(h, 'factory.halt', { project, on }), projects, on).finally(() =>

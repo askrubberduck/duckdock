@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { HIT_OFF, HIT_ON, type MessageHit, type Params, type Session, type Workspace } from '../protocol.ts'
 import { asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
-import { hostState, project, session, workspace } from './lane-fixture.ts'
+import { hostState, project, session, workspace } from './factory/lane-fixture.ts'
 import { messageSearch, rowsOf, type Raw } from './search.ts'
 import { resetStore, state } from './store.ts'
 

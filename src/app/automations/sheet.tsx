@@ -2,7 +2,6 @@
 // One automation (automations/automations.tsx): when and where it runs, what needs the human, its task and its journal.
 import { type ReactNode, useState } from 'react'
 
-import { autoActs, type Automations, pickedOf, useAutoRuns, useForgeItems } from '../../client/automation-reads.ts'
 import {
   type AutoEvent,
   autoLine,
@@ -24,7 +23,8 @@ import {
   taskText,
   there,
   canRemember,
-} from '../../client/automations.ts'
+} from '../../client/automations/automations.ts'
+import { autoActs, type Automations, pickedOf, useAutoRuns, useForgeItems } from '../../client/automations/reads.ts'
 import { helperAt, useHelpers, asleep } from '../../client/helpers.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import { automationOwner, useNotes } from '../../client/notes.ts'

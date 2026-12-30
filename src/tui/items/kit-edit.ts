@@ -21,7 +21,7 @@ import {
   resetCmd,
   setCmd,
   textPath,
-} from '../../client/kit-edit.ts'
+} from '../../client/kits/edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { marketOfSource } from '../../kits/marketplaces.ts'

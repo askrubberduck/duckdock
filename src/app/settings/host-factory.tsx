@@ -4,8 +4,8 @@
 // slots are each host's own (the app layer has neither): capacity writes a host group's to each connected host of the
 // group. A project's own factory keys, merge and the rest of the pools are the repo settings
 // file's alone.
-import { type From, OWN_CLEAR, policyOf } from '../../client/factory-keys.ts'
-import { FAC_ON, type FacOn, putHosts, setOnHosts, useCapacity, useOwnPolicy } from '../../client/factory-reads.ts'
+import { type From, OWN_CLEAR, policyOf } from '../../client/factory/keys.ts'
+import { FAC_ON, type FacOn, putHosts, setOnHosts, useCapacity, useOwnPolicy } from '../../client/factory/reads.ts'
 import { configOf, slotOf } from '../../client/models.ts'
 import { usePageRead } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'

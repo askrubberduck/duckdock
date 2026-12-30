@@ -1,4 +1,4 @@
-// From source, stamp a build id like scripts/build-id.sh's so versions order by time (conn.ts verdict):
+// From source, stamp a build id like scripts/build-id.sh's so versions order by time (client/hosts/conn.ts verdict):
 // the later of HEAD's commit time and the newest mtime of an edited tracked file (stable across
 // launches, so a relaunch doesn't replace its own hostd). Set before protocol.ts loads; the hostd
 // this spawns inherits it, so the two match exactly. No git: unset, "+dev".
@@ -41,16 +41,16 @@ switch (cmd) {
     else await (await import('./hostd/main.ts')).main(rest)
     break
   case 'host':
-    await (await import('./client/hosts.ts')).main(rest)
+    await (await import('./client/hosts/hosts.ts')).main(rest)
     break
   case 'usage':
     await (await import('./client/usage-cli.ts')).main(rest)
     break
   case 'kit':
-    await (await import('./client/kit-cli.ts')).main(rest)
+    await (await import('./client/kits/cli.ts')).main(rest)
     break
   case 'factory':
-    await (await import('./client/factory-cli.ts')).main(rest)
+    await (await import('./client/factory/cli.ts')).main(rest)
     break
   case 'pool':
     await (await import('./client/pool-cli.ts')).main(rest)
@@ -78,8 +78,8 @@ switch (cmd) {
   case 'heavy': // hidden: a heavy program of a chat in the pool (src/mcp/heavy.ts)
     await (await import('./mcp/heavy.ts')).heavy(rest)
     break
-  case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/browse-keeper.ts)
-    await (await import('./client/browse-keeper.ts')).main(rest)
+  case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/hosts/browse-keeper.ts)
+    await (await import('./client/hosts/browse-keeper.ts')).main(rest)
     break
   case undefined:
     await import('./tui/main.tsx')

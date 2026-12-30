@@ -1,7 +1,7 @@
 import { RGBA, StyledText, TextRenderable, TextAttributes, type MarkdownOptions, type TextChunk } from '@opentui/core'
 import { Lexer, type Token, type Tokens } from 'marked'
 
-import { ticketSpans } from '../client/ticket-links.ts'
+import { ticketSpans } from '../client/tickets/links.ts'
 
 // MarkdownRenderable's own table rules every row and has no cell padding; ```diff has no grammar. Both are drawn
 // here as one text block: a table Claude Code style (padded cells, a rule under the bold header only), a diff
@@ -111,7 +111,7 @@ export function mdNode(c: MdColors): MarkdownOptions['renderBlock'] {
   }
 }
 
-// The agent's markdown with its ticket keys that link (ticket-links.ts) as [KEY](KEY): OpenTUI draws a link's label
+// The agent's markdown with its ticket keys that link (client/tickets/links.ts) as [KEY](KEY): OpenTUI draws a link's label
 // alone when it is its URL, and a click hands the key to openLink (use-links.ts), which opens its popup. #KEY keeps
 // its # outside the link. A URL alone in inline code becomes [URL](URL): OpenTUI links no code span, and a code label
 // gets "(URL)" after it.

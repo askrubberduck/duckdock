@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { type ReactElement, type ReactNode } from 'react'
 
-import { factoryScreen } from '../../client/factory-screen.ts'
+import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { resetStore, state } from '../../client/store.ts'
 import { asProjectId } from '../../protocol/ids.ts'

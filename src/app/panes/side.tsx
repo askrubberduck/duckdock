@@ -25,7 +25,7 @@ export type SidePaneModel = {
   behind: boolean
   column: ReactNode // its groups or their strip (layout/main-area.tsx side)
   strip: boolean
-  width: number | undefined // its own in px, dragged (layout-domain.ts); none: the stylesheet's
+  width: number | undefined // its own in px, dragged (client/domains/layout.ts); none: the stylesheet's
   phead?: ReactNode // a phone's head and tabs (bar.tsx phoneHead) over its pane; a terminal keeps its own bar
 }
 export type SidePaneActions = {

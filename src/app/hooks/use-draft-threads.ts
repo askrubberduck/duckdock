@@ -1,9 +1,9 @@
-// The composer's line comments as draft threads (client/line-threads.ts): their cards in the diff and in the file view.
+// The composer's line comments as draft threads (client/factory/line-threads.ts): their cards in the diff and in the file view.
 // A thread keeps its object while its chip stays, and a list keeps its array while its threads stay: a view draws a
 // file again only when its comments change.
 import { useRef } from 'react'
 
-import type { LineThread } from '../../client/line-threads.ts'
+import type { LineThread } from '../../client/factory/line-threads.ts'
 import type { Chip } from '../../client/quotes.ts'
 import type { useQuotes } from '../chat/quote.tsx'
 

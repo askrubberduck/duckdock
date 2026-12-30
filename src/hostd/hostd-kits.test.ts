@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
-import { kitSync, moveLibrary } from '../client/kit-sync.ts'
+import { kitSync, moveLibrary } from '../client/kits/sync.ts'
 import { createMockClient } from '../client/mock.ts'
 import type { Call } from '../client/move.ts'
 import { encodeKit, type KitFiles, packTar } from '../kits/kit.ts'

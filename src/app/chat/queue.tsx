@@ -2,7 +2,7 @@
 // Queued messages waiting above the composer (Session.queue, Variant 1: quiet card above .composer .box).
 import { useState } from 'react'
 
-import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
+import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
 import { t } from '../../i18n/index.ts'
 import type { QueueAction, QueuedMessage } from '../../protocol.ts'
 import { Icon } from '../ui/icons.tsx'

@@ -48,7 +48,7 @@ export const lineFacts = (r: Reads, c: FactoryConfig | null): LineFacts => ({
   merge: !!c?.merge,
   about: whenFacts(r),
 })
-// What a step's when reads of it (protocol/factory-when.ts).
+// What a step's when reads of it (protocol/factory/when.ts).
 const whenFacts = (r: Reads): WhenFacts => {
   const diff = diffOf(r.diff),
     went = wentOf(r.went)

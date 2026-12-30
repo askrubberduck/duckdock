@@ -153,7 +153,7 @@ test('chat marks: one rule for the frontends: input over working over error over
   }
 })
 
-// A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
+// A client whose chats have a backlog; emit() delivers a live event as hosts/conn.ts would, then the chat's row as hostd
 // derives it (Session.replySeq, activeAt). reads: the chats session.events was called for.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {
   const fns = new Set<(u: ClientUpdate) => void>(),

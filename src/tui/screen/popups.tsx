@@ -2,7 +2,7 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { canSteerQueued } from '../../agents.ts'
-import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
+import { humanIn, viewTag, who, withTag } from '../../client/board/board.ts'
 import { placeOf } from '../../client/handoff.ts'
 import { installOf, toolName, logText } from '../../client/installs.ts'
 import { clock, agentName } from '../../client/look.ts'

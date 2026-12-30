@@ -1,5 +1,5 @@
 // The portForwards domain (eddy): a forward this client opened to a workspace's port (loopback.ts localUrl: a port's
-// Open or Copy, a link to it), held while its host's ports load (host-domain.ts 'ports') lists the port. Once the
+// Open or Copy, a link to it), held while its host's ports load (domains/host.ts 'ports') lists the port. Once the
 // port is gone from two answers in a row, the forward is given back by the frontend's release (bindForwards): hostd
 // answers a failed or slow read with no ports, and one such answer must not close a server that still listens.
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'

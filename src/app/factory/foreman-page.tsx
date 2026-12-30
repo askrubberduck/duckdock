@@ -3,11 +3,11 @@
 // it, the field, and the panel about it (factory/foreman-about.tsx). The questions' forms are the Factory's (factory/factory.tsx).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { type OffLine, offLine, offText } from '../../client/board/feed.ts'
 import { didLine, sameDay, talkTime } from '../../client/bot-talk.ts'
-import { projectName, type ScreenProject } from '../../client/factory-screen.ts'
-import { type OffLine, offLine, offText } from '../../client/feed.ts'
-import { didText } from '../../client/foreman-did.ts'
-import { type HostTalk, keepers, type TalkRow, talkRows, useLineTalk } from '../../client/line-talk.ts'
+import { didText } from '../../client/factory/foreman-did.ts'
+import { type HostTalk, keepers, type TalkRow, talkRows, useLineTalk } from '../../client/factory/line-talk.ts'
+import { projectName, type ScreenProject } from '../../client/factory/screen.ts'
 import { dayText, trimDollars } from '../../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../../client/scope.ts'
 import { t, tn } from '../../i18n/index.ts'

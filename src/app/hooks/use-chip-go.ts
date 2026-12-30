@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import type { LineRange } from '../../client/line-threads.ts'
+import type { LineRange } from '../../client/factory/line-threads.ts'
 // The chat's chips and cards as App wires them: a line comment into the draft, a chip's click (its diff or file, its
 // reply to edit), and an artifact's comment.
 import { notify } from '../../client/notices.ts'

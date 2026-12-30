@@ -22,28 +22,28 @@ import {
   type WorkspaceStatus,
   type HostTerm,
 } from '../protocol.ts'
-import { answers, type AnswerDraft } from './answers-domain.ts'
-import { board } from './board-domain.ts'
-import { chips } from './chips-domain.ts'
-import { composers, type ComposerSlot, type PendingSend } from './composer-domain.ts'
-import { gitOps, type GitOp } from './git-ops-domain.ts'
-import { hidden } from './hidden-domain.ts'
-import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
-import { hub } from './hub-domain.ts'
-import { installs } from './installs-domain.ts'
-import { layouts } from './layout-domain.ts'
-import { lists } from './lists-domain.ts'
+import { answers, type AnswerDraft } from './domains/answers.ts'
+import { board } from './domains/board.ts'
+import { chips } from './domains/chips.ts'
+import { composers, type ComposerSlot, type PendingSend } from './domains/composer.ts'
+import { gitOps, type GitOp } from './domains/git-ops.ts'
+import { hidden } from './domains/hidden.ts'
+import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './domains/host.ts'
+import { hub } from './domains/hub.ts'
+import { installs } from './domains/installs.ts'
+import { layouts } from './domains/layout.ts'
+import { lists } from './domains/lists.ts'
+import { hostMoves } from './domains/moves.ts'
+import { notices } from './domains/notices.ts'
+import { prefs, type Prefs } from './domains/prefs.ts'
+import { stackSyncs } from './domains/stack-sync.ts'
+import { termEnds } from './domains/term-ends.ts'
 import { byEffort, offered } from './models.ts'
-import { hostMoves } from './moves-domain.ts'
-import { notices } from './notices-domain.ts'
 import { notify } from './notices.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
-import { prefs, type Prefs } from './prefs-domain.ts'
 import { scriptPorts } from './script-ports.ts'
-import { stackSyncs } from './stack-sync-domain.ts'
 import { kept } from './tags.ts'
-import { termEnds } from './term-ends-domain.ts'
 import { key, msg, type Client } from './types.ts'
 
 export const scope = createScope({
@@ -74,12 +74,12 @@ export const { useDomainValue } = createScopeHooks(scope)
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
 export const report = () => {}
 
-// The prefs (prefs-domain.ts): read now, a lab's switch, and a change of some fields.
+// The prefs (domains/prefs.ts): read now, a lab's switch, and a change of some fields.
 export const prefsRead = (): Prefs => scope.read('prefs')
 export const labOn = (id: Lab) => scope.read('prefs').labs.includes(id)
 export const setPrefs = (v: Partial<Prefs>) => void scope.emit('prefs.set', v).catch(report)
 
-// The terminals that ended (term-ends-domain.ts): gone, till when a list naming one is stale (Infinity: ending); dying,
+// The terminals that ended (domains/term-ends.ts): gone, till when a list naming one is stale (Infinity: ending); dying,
 // till when the number of one that ended by itself is not free.
 export const goneUntil = (k: string): number => scope.read('termEnds').gone[k] ?? 0
 const dyingUntil = (k: string): number => scope.read('termEnds').dying[k] ?? 0
@@ -87,7 +87,7 @@ export const setGone = (k: string, until: number | null) => void scope.emit('ter
 export const clearEnds = () => void scope.emit('termEnds.clear').catch(report)
 export const setDying = (k: string, until: number) => void scope.emit('termEnds.dying', { k, until }).catch(report)
 
-// A draft's composer state (composer-domain.ts), and its change by f; an empty slot goes. Read and written at once: a
+// A draft's composer state (domains/composer.ts), and its change by f; an empty slot goes. Read and written at once: a
 // second Enter sees the first send's guard.
 const EMPTY: ComposerSlot = {}
 export const composerOf = (k: string): ComposerSlot => scope.read('composers').by[k] ?? EMPTY
@@ -113,7 +113,7 @@ export const setPendingSend = (
     const next = typeof v === 'function' ? v(s.pending) : v
     return !next && !s.pending ? s : { ...s, pending: next ?? undefined }
   })
-// The subagents the human hid from a chat's children list (hidden-domain.ts), and hiding more or showing them again.
+// The subagents the human hid from a chat's children list (domains/hidden.ts), and hiding more or showing them again.
 // keepHidden: the app's storage, loaded now and saved on each change; the TUI has none: they last till it quits.
 const NONE: string[] = []
 let saveHidden: ((by: Record<string, string[]>) => void) | undefined
@@ -331,7 +331,7 @@ export const keepWsStatus = (host: string, ws: WorkspaceId, v: WorkspaceStatus) 
   void scope
     .emit('hosts.answer', { host, kind: readKey('wsStatus', { ws }), n: ++readN, v, at: Date.now() })
     .catch(report)
-// The workspace.git op that runs on a workspace (git-ops-domain.ts), and one run: its op kept till it settles.
+// The workspace.git op that runs on a workspace (domains/git-ops.ts), and one run: its op kept till it settles.
 export const gitBusyOf = (host: string, ws: WorkspaceId): GitOp | undefined => scope.read('gitOps').by[key(host, ws)]
 export const useGitBusy = (host: string, ws: WorkspaceId) => useDomainValue('gitOps', (s) => s.by[key(host, ws)])
 export function runGit(
@@ -362,7 +362,7 @@ export function askSettings(call: Client['call'], host: string) {
 }
 // kit.list of the kits' source and kit.status of a host
 export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
-// group.list of the kits' source: the frontends' groups (kit-reads.ts useGroups)
+// group.list of the kits' source: the frontends' groups (kits/reads.ts useGroups)
 export const readGroups = (call: Client['call'], src: string) => readHost(call, src, 'groups')
 export const readKits = (call: Client['call'], host: string) => readHost(call, host, 'kits')
 export const loadStatus = (call: Client['call'], host: string, refresh = false) =>

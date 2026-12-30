@@ -1,4 +1,4 @@
-// A restore of another host's archive here (protocol.ts archive.write, archive.restore; src/client/archive-restore.ts
+// A restore of another host's archive here (protocol.ts archive.write, archive.restore; src/client/archive/restore.ts
 // sends it), in two steps. write stages each file under <home>/restore/<stamp>/ and touches nothing live; restore marks
 // that stamp done and stops hostd. The next start (takeRestore), before the DB opens and with no agent running, puts
 // every staged file in place, each one it replaces (a DB with its -wal and -shm) moved to

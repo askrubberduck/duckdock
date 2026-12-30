@@ -3,9 +3,9 @@
 // and the human's verdict on it.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { foremanOf } from '../../client/foreman.ts'
-import { CLASS_NAMES, gateVerdicts, whyLine } from '../../client/lane.ts'
-import { kindsFor } from '../../client/ticket-edit.ts'
+import { foremanOf } from '../../client/factory/foreman.ts'
+import { CLASS_NAMES, gateVerdicts, whyLine } from '../../client/factory/lane.ts'
+import { kindsFor } from '../../client/tickets/edit.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import { waitIdOf, type FactoryItem, type FactoryKind, type GateVerdict } from '../../protocol.ts'
 import { Link } from '../chat/markdown.tsx'

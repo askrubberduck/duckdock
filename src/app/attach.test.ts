@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, useState } from 'react'
 
-import type { Att } from '../client/composer-domain.ts'
+import type { Att } from '../client/domains/composer.ts'
 import { kept, replaceAttachmentTags } from '../client/tags.ts'
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
 import { copiedRefs, pastedFiles, readAttachments, reread, sendable, shared, useAttachments } from './attach.tsx'

@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
-// Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (archive-run.ts), each
+// Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (client/archive/run.ts), each
 // host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
 // 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore to…: a host's archive onto
-// another connected host of its home (archive-pick.ts), confirmed first. Cleanup and checkpoints: every host's here,
+// another connected host of its home (client/archive/pick.ts), confirmed first. Cleanup and checkpoints: every host's here,
 // a host's own in its row (HostKeep), on the host's Overview where Archive can not edit it.
 import { useEffect, useState } from 'react'
 
-import { useArchiveOnHub } from '../../client/archive-hub.ts'
-import { restoreHost, restoreTargets, type RestoreTarget } from '../../client/archive-pick.ts'
-import { archiveEvery, archivedHost, bytes } from '../../client/archive-rule.ts'
+import { useArchiveOnHub } from '../../client/archive/hub.ts'
+import { restoreHost, restoreTargets, type RestoreTarget } from '../../client/archive/pick.ts'
+import { archiveEvery, archivedHost, bytes } from '../../client/archive/rule.ts'
 import { archiveLook } from '../../client/look.ts'
 import { dockHub, hubOf, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

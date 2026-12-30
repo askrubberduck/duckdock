@@ -26,7 +26,7 @@ import {
 import { uploaded } from './attach.ts'
 import type { Role } from './look.ts'
 import { rows, summary } from './store.ts'
-import { trackerLabel } from './ticket-links.ts'
+import { trackerLabel } from './tickets/links.ts'
 import type { Client } from './types.ts'
 
 // mcp__server__tool → "server - tool (MCP)".
@@ -92,7 +92,7 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
 }
 
 // duckdock's own tools (mcp/mcp.ts) by what a call does, in the app and the TUI alike (DD-171, DD-172). say: words to other
-// chats (#, the board: board.ts boardSayOf) or to the factory (⚡: factorySayOf), an outgoing bubble; effect: a write
+// chats (#, the board: board/board.ts boardSayOf) or to the factory (⚡: factorySayOf), an outgoing bubble; effect: a write
 // outside the chat, a verb row with its key that never folds; ticket: a write to tickets, a verb row that folds, its
 // keys in the fold's head (did); read: a verb row that folds. factory_ask and
 // factory_verdict are not here: they keep their cards. glyph: its row's mark, the app's and the TUI's.
@@ -131,7 +131,7 @@ export const duckGlyph = (name: string) => DUCK(name)?.glyph
 
 export const firstLine = (s: string) => (s.split('\n').find((l) => l.trim()) ?? '').trim()
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-// A duckdock call's verb row: its verb, what it names (its keys link, ticket-links.ts) and, a read's, what a fold says
+// A duckdock call's verb row: its verb, what it names (its keys link, tickets/links.ts) and, a read's, what a fold says
 // it read (saw). A create's keys are its result's (createdKeys). No output yet: a running call's (runs) verb in its live
 // form, an asking or cut one's (runs false) its tool's label; runs undefined (not known): the done verb.
 export function duckRow(

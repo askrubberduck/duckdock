@@ -1,4 +1,4 @@
-import { autoActs, useAutomations as useAutoList, useAutoRuns } from '../../client/automation-reads.ts'
+import { autoActs, useAutomations as useAutoList, useAutoRuns } from '../../client/automations/reads.ts'
 import { helperAt, type HelperRow } from '../../client/helpers.ts'
 import { automationOwner, useNotes } from '../../client/notes.ts'
 import type { Client } from '../../client/types.ts'

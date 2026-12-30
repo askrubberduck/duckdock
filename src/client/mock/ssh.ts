@@ -2,8 +2,8 @@ import { prepPkgs } from '../../kits/setup-kit.ts'
 import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../../lib/sshconfig.ts'
 import { VERSION } from '../../protocol.ts'
 import type { Prep } from '../../serve/prep.ts'
-import type { CheckStep } from '../deploy.ts'
-import { prepPrompts, prepSteps } from '../host-prep.ts'
+import type { CheckStep } from '../hosts/deploy.ts'
+import { prepPrompts, prepSteps } from '../hosts/prep.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
 // check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
 // passes otherwise.
@@ -155,7 +155,7 @@ export function mockSsh() {
       fresh.delete(key),
       ['sh', '-c', 'printf "password: "; read -r p; echo "[mock] $0.pub added to ~/.ssh/authorized_keys"', key]
     ),
-    // Prepare server: each step's markers, as host-prep.sh prints them, and the prompts that prepPrompts says it asks.
+    // Prepare server: each step's markers, as hosts/prep.sh prints them, and the prompts that prepPrompts says it asks.
     // The step pkg comes first when the kit has packages, as serve's prepArgv adds it.
     prep: async (target: { alias?: string; raw?: string }, p: Prep) => {
       const alias = target.raw ? aliasOf(target.raw) : target.alias!

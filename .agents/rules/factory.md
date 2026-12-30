@@ -1,15 +1,13 @@
 ---
 paths:
-  - "src/protocol/factory-*.ts"
-  - "src/protocol/rpc-factory.ts"
+  - "src/protocol/factory/**"
+  - "src/protocol/rpc/factory.ts"
   - "src/schema/params/factory.ts"
   - "src/hostd/server/factory.ts"
   - "src/hostd/factory/**"
   - "src/hostd/scripts.ts"
-  - "src/client/lane*.ts"
-  - "src/client/factory-*.ts"
-  - "src/client/foreman*.ts"
-  - "src/client/feed.ts"
+  - "src/client/factory/**"
+  - "src/client/board/feed.ts"
   - "src/client/talk.ts"
   - "src/schema/external/foreman.ts"
 ---
@@ -22,18 +20,18 @@ paths:
   `raw.transaction` boundaries. Only `hostd/factory/machine.ts` calls `moveItem`.
 - An item's chats are rows of `factory_chats`, one for each binding (run, role, seat). They are never columns of the
   item or of its run.
-- A factory decision that needs no I/O is a pure function in `src/hostd/factory/policy/policy.ts` or `factory-policy-*.ts`.
+- A factory decision that needs no I/O is a pure function in `src/hostd/factory/policy/`.
   It takes `now` as a parameter and never calls `Date.now()`. The caller does the effects. What an item does next at
   its stage is decided the same way in `src/hostd/factory/steps.ts`.
 - Test a policy in `hostd/factory/policy/policy.test.ts` and a stage's decision in `hostd/factory/steps.test.ts`, without a hostd. Write
   one table per decision, not one test per threshold.
-- A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus its entry in `BRANCH`
+- A new reason to wait is a kind in `WAITS` (`src/protocol/factory/waits.ts`) plus its entry in `BRANCH`
   (`src/hostd/factory/waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
-- A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act`
+- A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory/acts.ts`), a member of the `act`
   schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
   screen sends an act with `doAct` and the item that it drew.
 - Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`), the advice from `foremanOf`
-  (`src/client/foreman.ts`) and the factory settings from `foremanTab` (`src/client/foreman-settings.ts`). A key that
+  (`src/client/factory/foreman.ts`) and the factory settings from `foremanTab` (`src/client/factory/foreman-settings.ts`). A key that
   the trusted project file sets is read-only in `foremanTab`.
 - `factory.line` shows the engine's own verdicts (`pathOf`, `readWhen`). Add a reason there, never in a second
   evaluator.
@@ -57,7 +55,7 @@ paths:
 - A command that the factory runs is a list of the project's `[scripts.run]` names, run by `runNamed`
   (`src/hostd/scripts.ts`). Never write a shell string in `[factory]`.
 - The line takes its models from the task matrix, with the Labs `tasks` on or off (the human, 2026-12-04).
-  `lineConfig` (`src/protocol/factory-models.ts`) resolves them. `factory.tasks` goes over a matrix row.
+  `lineConfig` (`src/protocol/factory/models.ts`) resolves them. `factory.tasks` goes over a matrix row.
 - The builder comes from `taskPick` through `linePick`, in the human's spawn bounds (the human, 2026-12-16). The
   router's best counts only when it is one of the row's models.
 - Another builder after a failed review (`swap`) comes from the matrix row `opinion`, in the row's order (the human,
@@ -113,7 +111,7 @@ paths:
   `foremanCase` for a new fact.
 - A bot's opinion (`src/hostd/factory/roles.ts`; the human, 2026-12-28) acts on nothing and is never a proof. hostd
   asks at most `MAX_ADVISERS` before the foreman's call, once a wait, on the bot's own dollars. The human's word to the foreman
-  asks them no second time. It asks none on a stop that the foreman may settle itself: no card would show them. The screens show a disagreement (`viewsOf`, `src/client/foreman.ts`), never hide it.
+  asks them no second time. It asks none on a stop that the foreman may settle itself: no card would show them. The screens show a disagreement (`viewsOf`, `src/client/factory/foreman.ts`), never hide it.
 - What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory/policy/signals.ts`): code finds
   it, with no model. A new signal needs real cases that it is right on: words that two titles share do not find a
   duplicate.
@@ -140,7 +138,7 @@ paths:
 - The factory is one over all the hosts, and so is its foreman, with one conversation (the human, 2026-12-29). Only a
   project whose foreman is on enters it. A chat that calls the foreman is read by its own project's model alone.
 - A host does not know the others. The client merges the talks and asks one host (`readTalk`, `askLine`,
-  `src/client/line-talk.ts`), with the facts of the others and their last answers (`factory.chat_facts`). A step for
+  `src/client/factory/line-talk.ts`), with the facts of the others and their last answers (`factory.chat_facts`). A step for
   another host's project goes to that host (`lineAct`). A messenger's talk knows its own host alone.
 - That talk (`src/hostd/factory/talk-line.ts`) is one call without tools an answer. The model names tasks
   by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
@@ -155,13 +153,13 @@ paths:
 - A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
   whole task. A yes puts that task on the line. It becomes a check or a rule of the project, never a text in a prompt.
 - The Causes tab lists a cause from its second task on (`factory.causes`). A change is judged only by the tasks after it
-  landed, and by fewer than ten not at all (`causeNow`, `src/client/feed.ts`).
+  landed, and by fewer than ten not at all (`causeNow`, `src/client/board/feed.ts`).
 - A failure counts from the human's last no, or from the landing of the last change against its cause. While that
   change is on the line, hostd asks nothing.
 - An advice belongs to one wait (`factory_advice.wait`). An act carries the advice's id, and `refusalOf` refuses a
   stale one.
 - `factory.foreman_ask` and `factory.foreman_undo` are the human's alone, never an agent's.
-- An advice, and each text of the foreman's page (`src/client/feed.ts`), has no codes: no ticket key, criterion
+- An advice, and each text of the foreman's page (`src/client/board/feed.ts`), has no codes: no ticket key, criterion
   id, round or commit. hostd's own words (`doesOf`) say what an answer does, never the model's.
 - Read the human's level for a kind of decision through `advisesOn`. A new kind goes into `FOREMAN_KINDS` only with
   the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a criterion and the
@@ -203,7 +201,7 @@ paths:
 
 - What an item owes the human is `needOf`, its first wait held by the human (the human, 2026-12-19). Each text, form
   and button about the wait comes from that wait through a table by its kind (`perKind`), never from the item's step.
-- `owedOf` (`src/client/lane.ts`; the human, 2026-12-19) is the one list of what waits for the human. A new thing that
+- `owedOf` (`src/client/factory/lane.ts`; the human, 2026-12-19) is the one list of what waits for the human. A new thing that
   waits for the human goes into it, so that the count, the YOU strip and the cards agree.
 - The foreman's page shows one card for each entry of `owedOf` (the human, 2026-12-22). The YOU strip leads to it. One
   form of a wait shows at a time: the open card's or the ticket card's.
@@ -220,7 +218,7 @@ paths:
 - An item whose builder asked the human holds no wip place, and the answer sends it on over the limit (`holds`; the
   human, 2026-12-24). A parked item with a builder chat keeps its place: a cause that parks every item must not run
   through the whole queue.
-- Only `lineOf` (`src/protocol/factory-steps.ts`) orders and refuses a project's `[factory.steps]`. An error there
+- Only `lineOf` (`src/protocol/factory/steps.ts`) orders and refuses a project's `[factory.steps]`. An error there
   stops new starts only.
 - Read a project step's command from the trusted settings at each run, never from the item's line.
 - A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun`

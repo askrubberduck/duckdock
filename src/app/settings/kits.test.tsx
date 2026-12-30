@@ -14,7 +14,7 @@ import {
   toggleHostSkill,
   toggleMarketSkill,
   togglePlugin,
-} from '../../client/kit-edit.ts'
+} from '../../client/kits/edit.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostKit, LibraryKit } from '../../protocol.ts'

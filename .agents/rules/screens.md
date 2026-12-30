@@ -1,7 +1,7 @@
 ---
 paths:
   - 'src/protocol/screen.ts'
-  - 'src/protocol/rpc-screen.ts'
+  - 'src/protocol/rpc/screen.ts'
   - 'src/schema/params/screen.ts'
   - 'src/hostd/screens/**'
   - 'src/hostd/server/screen.ts'

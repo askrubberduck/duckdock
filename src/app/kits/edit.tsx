@@ -15,7 +15,7 @@ import {
   WRITE_KINDS,
   type Picks,
   picksPaths,
-} from '../../client/kit-edit.ts'
+} from '../../client/kits/edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

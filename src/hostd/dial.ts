@@ -6,7 +6,7 @@ import { exitOf, within } from '../node/proc.ts'
 import { HostError, isKind, type Method, type Params, type Result } from '../protocol.ts'
 import { type End, type Program, programEnd } from './splice.ts'
 
-// How this hostd reaches another one (client/route.ts): the argv of a connection to it, and Route.forget for it.
+// How this hostd reaches another one (client/hosts/route.ts): the argv of a connection to it, and Route.forget for it.
 export type Way = { argv: string[]; forget?: () => void }
 
 // tooOld: the words for a hostd there that does not know the call.

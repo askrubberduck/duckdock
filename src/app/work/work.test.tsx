@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactNode } from 'react'
 
-import { item, log, view } from '../../client/lane-fixture.ts'
+import { item, log, view } from '../../client/factory/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
 import { scope } from '../../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../../client/store.ts'

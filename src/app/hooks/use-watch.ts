@@ -2,10 +2,10 @@
 // opens its chat or the foreman that waits.
 import { useEffect, useRef, useState } from 'react'
 
-import { useAutoFails } from '../../client/automation-reads.ts'
-import { type AutoRow, failNote } from '../../client/automations.ts'
-import { onTagged } from '../../client/board.ts'
-import type { Foremen } from '../../client/foremen.ts'
+import { type AutoRow, failNote } from '../../client/automations/automations.ts'
+import { useAutoFails } from '../../client/automations/reads.ts'
+import { onTagged } from '../../client/board/board.ts'
+import type { Foremen } from '../../client/factory/foremen.ts'
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'

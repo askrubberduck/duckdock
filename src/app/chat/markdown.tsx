@@ -27,7 +27,7 @@ import {
   ticketSpans,
   trackerLabel,
   useTicketsSeen,
-} from '../../client/ticket-links.ts'
+} from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Standing } from '../../protocol.ts'
 import type { TicketAt } from '../../trackers/shared.ts'
@@ -81,7 +81,7 @@ export const TicketScope = ({
   )
 }
 
-// A ticket key that links (ticket-links.ts): mono in the accent, its tracker status's dot, a card on hover. A click
+// A ticket key that links (client/tickets/links.ts): mono in the accent, its tracker status's dot, a card on hover. A click
 // opens its panel, ⌘-click (Ctrl elsewhere) the tracker; neither toggles the row around it (a <summary>, a tab).
 function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
   const [at, setAt] = useState<DOMRect | null>(null)

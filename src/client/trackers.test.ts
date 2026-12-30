@@ -1,4 +1,4 @@
-// The client's side of agent ticket access (conn.ts): the agents mode applied to a host on connect and on change,
+// The client's side of agent ticket access (hosts/conn.ts): the agents mode applied to a host on connect and on change,
 // and tracker.ask answered; the app layer (dock.json) sent the same way. Against a fake hostd that records what it is told.
 import { afterAll, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
@@ -10,7 +10,7 @@ import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
 import { syncedOf } from '../trackers/config.ts'
 import type { Trackers } from '../trackers/tickets.ts'
-import { createClient } from './conn.ts'
+import { createClient } from './hosts/conn.ts'
 
 const home = await testHome('dd-ctrk-')
 const was = process.env.DUCKDOCK_HOME

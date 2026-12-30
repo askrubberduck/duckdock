@@ -5,7 +5,7 @@ paths:
   - "src/hostd/server/server.ts"
   - "src/client/mock.ts"
   - "src/client/mock/**"
-  - "src/client/conn.ts"
+  - "src/client/hosts/conn.ts"
   - "src/lib/lifetime.ts"
   - "src/serve/main.ts"
   - "src/serve/remote.ts"
@@ -32,7 +32,7 @@ The roots are hostd's `createFactory` (`src/hostd/factory/factory.ts`), `createS
   of `Ctx`.
 - A root that stops registers its timers and subscriptions in one `lifetime()` (`src/lib/lifetime.ts`), where it starts
   them. The roots that stop are hostd's `createFactory`, `createSessions` and `hostd/server/server.ts`, serve's `main.ts` and
-  `remote.ts`, and `conn.ts` for each host. A root's `stop()` is that lifetime's stop, which runs them newest first.
+  `remote.ts`, and `client/hosts/conn.ts` for each host. A root's `stop()` is that lifetime's stop, which runs them newest first.
   Never use a bare `setInterval` in such a root. A stop that must run in another order is one ordered `add`. An async
   teardown (sessions, scripts, remote `stopAll`) stays outside it.
 - The mock and the frontends have no stop and live as long as their process. They keep bare timers. React hooks keep

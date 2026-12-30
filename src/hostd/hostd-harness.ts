@@ -189,7 +189,7 @@ export async function client(path: string) {
   const notes: { method: string; params: any }[] = [],
     ons: ((m: { method: string; params: any }) => void)[] = []
   let out = Buffer.alloc(0) // unsent: a big line (a blob chunk) takes several writes
-  // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
+  // A closed connection fails what it still owes, as client/hosts/conn.ts does: under Bun 1.4.4 an expect().rejects on a call
   // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
   let closed = false
   const gone = { error: { message: 'hostd closed the connection', kind: 'disconnected' as const } }
@@ -228,7 +228,7 @@ export async function client(path: string) {
       out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + '\n')])
       flush()
       return new Promise(
-        (res, rej) => pending.set(n, (m) => (m.error ? rej(rpcError(m.error)) : res(m.result))), // as conn.ts
+        (res, rej) => pending.set(n, (m) => (m.error ? rej(rpcError(m.error)) : res(m.result))), // as client/hosts/conn.ts
       )
     },
     close: () => sock.end(),

@@ -14,7 +14,7 @@ import type {
   Talk,
 } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
-import { lineItem, type LineItem } from '../lane-fixture.ts'
+import { lineItem, type LineItem } from '../factory/lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
 import { PRODUCT, SECURITY } from './helpers.ts'
 

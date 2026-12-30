@@ -1,10 +1,10 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
 // (agents/models.tsx links), applied here. And last.ts's store.
-import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board.ts'
+import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board/board.ts'
+import type { WsLayout } from '../client/domains/layout.ts'
+import type { HostMoves } from '../client/domains/moves.ts'
 import type { LastStore } from '../client/last.ts'
-import type { WsLayout } from '../client/layout-domain.ts'
 import { isLayout } from '../client/layout.ts'
-import type { HostMoves } from '../client/moves-domain.ts'
 import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
@@ -60,7 +60,7 @@ export const lastPref: LastStore = {
   },
 }
 
-// The host moves that wait for their hosts (kit-reads.ts followMoves): host -> { to, from? }, a key of their own.
+// The host moves that wait for their hosts (client/kits/reads.ts followMoves): host -> { to, from? }, a key of their own.
 const MOVES_KEY = 'duckdock.moves'
 
 export const movesPref = {
@@ -251,7 +251,7 @@ prefs() // the theme is set before the first render
 
 // The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-// What the human read of a board and the labels muted (client/board.ts), the app's, in its prefs by "host/projectId".
+// What the human read of a board and the labels muted (client/board/board.ts), the app's, in its prefs by "host/projectId".
 export const prefsMarks: MarksStore = {
   load: (k) => prefs().board?.[k] ?? NO_MARKS,
   save: (k, m) => setPrefs({ board: { ...prefs().board, [k]: m } }),

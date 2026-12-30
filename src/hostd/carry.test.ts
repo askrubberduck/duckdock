@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path'
 
 import { fakeForks } from '../adapters/fake.ts'
 import { type HostCall, pullHost } from '../archive.ts'
-import { archiveRestore } from '../client/archive-restore.ts'
+import { archiveRestore } from '../client/archive/restore.ts'
 import { type Call, copyChat, moveChat, moveLimits, moveWorkspace } from '../client/move.ts'
 import { cleanOrigin, git, originKey, tryGit } from '../node/git.ts'
 import { limits } from '../node/limits.ts'
@@ -1053,7 +1053,7 @@ describe('the archive', () => {
   })
 })
 
-// A host's archive restored onto another (client/archive-restore.ts, hostd/restore.ts): A pulled, A gone, B takes it.
+// A host's archive restored onto another (client/archive/restore.ts, hostd/restore.ts): A pulled, A gone, B takes it.
 // The host's checkpoints (checkpoints.ts): a push that failed is tried again, the tree unchanged.
 describe('restore', () => {
   const asCall = (c: Awaited<ReturnType<typeof client>>) => ((m: string, p: unknown) => c.call(m, p)) as HostCall

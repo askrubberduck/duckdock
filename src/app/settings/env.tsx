@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 
 import { envList, type HostRow, hostRowId, hostRows } from '../../client/env-list.ts'
-import { groupName } from '../../client/kit-look.ts'
-import { useHostGroups } from '../../client/kit-reads.ts'
+import { groupName } from '../../client/kits/look.ts'
+import { useHostGroups } from '../../client/kits/reads.ts'
 import { readKits, usePageRead } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 
-import { boardPost } from '../../client/board-fixture.ts'
+import { boardPost } from '../../client/board/fixture.ts'
 import { t } from '../../i18n/index.ts'
 import type { Post } from '../../protocol.ts'
 import { boardItems } from './board.ts'
 
-// The board popup's rows (B). The list of views beside them: src/client/board.test.ts.
+// The board popup's rows (B). The list of views beside them: src/client/board/board.test.ts.
 const rows = (posts: Post[], k: 'all' | 'hidden') =>
   boardItems({ posts, filter: { k }, sessions: [], w: 60 }, { view() {} })
 

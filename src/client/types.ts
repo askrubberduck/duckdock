@@ -14,7 +14,7 @@ import type {
   WorkspaceId,
 } from '../protocol.ts'
 import type { ArchiveStatus } from '../protocol.ts'
-import type { Ask } from './hostlogin.ts'
+import type { Ask } from './hosts/login.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from './prefs.ts'
@@ -43,14 +43,14 @@ export interface HostState {
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
   member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection, or 'member' since
-  dockWait?: true // this hub has not taken this client's last dock.json or Labs (conn.ts)
+  dockWait?: true // this hub has not taken this client's last dock.json or Labs (hosts/conn.ts)
   downSince?: number // when this client saw it drop (the hosts domain's; store.ts adds it), while down; never if never up
   projects: Project[]
   workspaces: Workspace[]
   sessions: Session[] // last known rows; kept (read-only) while disconnected
 }
 
-// One row of a host, as hostd's notification of that name carries it (applyRow, host-rows.ts).
+// One row of a host, as hostd's notification of that name carries it (applyRow, hosts/rows.ts).
 export type RowChange =
   | { session: Session }
   | { removed: SessionId }
@@ -59,7 +59,7 @@ export type RowChange =
   | { workspace: Workspace }
   | { workspaceRemoved: WorkspaceId }
 
-// hostd's notifications that a client passes on as they are: conn.ts emits each as a ClientUpdate of its name, serve
+// hostd's notifications that a client passes on as they are: hosts/conn.ts emits each as a ClientUpdate of its name, serve
 // sends it on (wire.ts FromServe), ws.ts emits it again. A name missing here never reaches a frontend.
 const PASSTHROUGH = [
   'script',
@@ -119,9 +119,9 @@ export type ClientUpdate =
       screen?: boolean // and workspaces' screens
       update?: SelfUpdate | null
     }
-  | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string } // ws.ts only: serve's archive runs (archive-run.ts)
+  | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string } // ws.ts only: serve's archive runs (archive/run.ts)
   | ({ type: 'dock' } & DockRead) // ws.ts only: serve's dock.json, on connect and on every change (wire.ts dock.get)
-  // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
+  // ws.ts only: a login in serve's PTY pty wants url opened (hosts/login.ts); answered with openUrl(url, {pty}) for the host.
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)
   | { type: 'ptyExit'; pty: number } // ws.ts only: serve's PTY pty ended (its login's asks are moot)
@@ -158,14 +158,14 @@ export type Screen = {
   close(): void
 }
 
-// What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
+// What the TUI and web app consume. Implemented by hosts/conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
   hosts(): HostState[]
   on(fn: (u: ClientUpdate) => void): () => void
   // "session.events" also subscribes the caller to that session's live events (see protocol.ts).
   call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>
   // Runs argv on the host with the terminal attached (real client: ssh -t); resolves to its exit code.
-  // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
+  // Caller suspends the UI. relay: an agent login whose URLs go to it (hosts/login.ts), a remote one through the host;
   // argv is the bare command.
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>
   // Opens or attaches to a duckdock terminal for a window that draws it (terms.ts); none over serve (its openPty).
@@ -180,11 +180,11 @@ export interface Client {
   // down retries now instead of after its backoff.
   addHost(name: string): Promise<void>
   removeHost(name: string): Promise<void>
-  // A remote host's ssh config changed: its connection starts over, the host kept in place with its state (conn.ts).
+  // A remote host's ssh config changed: its connection starts over, the host kept in place with its state (hosts/conn.ts).
   restartHost?(name: string): Promise<void>
-  // The trackers config changed: the hosts' agents follow it (conn.ts; others have none).
+  // The trackers config changed: the hosts' agents follow it (hosts/conn.ts; others have none).
   trackersChanged?(): Promise<void> // resolves once the connected hosts are synced
-  // dock.json (the app layer) changed: every connected host gets it again (conn.ts, the mock). Resolves once they are
+  // dock.json (the app layer) changed: every connected host gets it again (hosts/conn.ts, the mock). Resolves once they are
   // synced, with the hosts whose push failed.
   dockChanged?(): Promise<{ host: string; error: string }[]>
 }

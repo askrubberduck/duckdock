@@ -3,9 +3,9 @@
 // The screens are render functions: the window calls them in its own render.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { prepPrompts, prepSteps } from '../../client/host-prep.ts'
-import { groupList, groupName, kitSource, kitToolsLine } from '../../client/kit-look.ts'
-import { useGroups, useKitLib } from '../../client/kit-reads.ts'
+import { prepPrompts, prepSteps } from '../../client/hosts/prep.ts'
+import { groupList, groupName, kitSource, kitToolsLine } from '../../client/kits/look.ts'
+import { useGroups, useKitLib } from '../../client/kits/reads.ts'
 import type { RootFix } from '../../client/rules-edit.ts'
 import { readGroups, readKitLib } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
@@ -18,7 +18,7 @@ import { ADMIN_TEXT, type Checks, rootLogin } from './hostform-check.tsx'
 
 type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
-// The system packages host-prep.sh installs (its pkg step: one name for each manager), by group; hostd is
+// The system packages client/hosts/prep.sh installs (its pkg step: one name for each manager), by group; hostd is
 // a row of its own: its deploy brings it.
 const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
   .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || isPrepPkg(i))] as const)

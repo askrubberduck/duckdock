@@ -58,7 +58,7 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { tasks: { review: [{ agent: 'x' }] } } })).toThrow(
     'host.factory.tasks.review[0].agent must be claude, codex, opencode, antigravity',
   )
-  // a step's keys alone: what makes no line is lineOf's to refuse (protocol/factory-steps.test.ts)
+  // a step's keys alone: what makes no line is lineOf's to refuse (protocol/factory/steps.test.ts)
   const step = (x: object) => strict({ factory: { steps: { docs: x } } })
   expect(step({ question: 'Ship \u202egnihton?' })).toThrow('docs.question must be one line of 1 to 500 characters')
   expect(step({ when: { path: 'src/**' } })).toThrow('unknown setting host.factory.steps.docs.when.path')

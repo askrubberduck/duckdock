@@ -1,4 +1,4 @@
-import type { CheckStep, SshKey } from '../client/deploy.ts'
+import type { CheckStep, SshKey } from '../client/hosts/deploy.ts'
 import type { StateMsg } from '../client/journal.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
@@ -141,7 +141,7 @@ export type FromServe =
   // loadout (client/types.ts): on connect and on every change of the file; absent: never set. browsers: those installed on
   // serve's machine. version: serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock
   // (self-update.ts), null: none. dock: dock.get's answer, on connect and on every change of dock.json. archive: each
-  // host's archive (archive-run.ts), on connect and change; root: its dir on serve's disk.
+  // host's archive (client/archive/run.ts), on connect and change; root: its dir on serve's disk.
   | Extract<ClientUpdate, { type: 'loadout' | 'openAsk' | 'dock' | 'archive' }>
   | StateMsg
   | { type: 'log'; text: string }

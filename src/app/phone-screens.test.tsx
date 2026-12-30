@@ -4,7 +4,7 @@ import { afterAll, expect, test } from 'bun:test'
 
 import { createElement } from 'react'
 
-import { boardPost } from '../client/board-fixture.ts'
+import { boardPost } from '../client/board/fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asAutomationId, asWorkspaceId } from '../protocol/ids.ts'

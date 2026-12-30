@@ -17,7 +17,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import { groupList, kitSource, vaultLook, type VaultLook } from './kit-look.ts'
+import { groupList, kitSource, vaultLook, type VaultLook } from './kits/look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Call } from './move.ts'
 import { lacking } from './rules-edit.ts'
@@ -67,7 +67,7 @@ function varLook(
   return { k: x.env && Object.hasOwn(x.env, name) ? 'own' : 'ok' }
 }
 
-// groups: group.list of the kits' source; null: not read yet (no variables then). group: each host's (kit-reads.ts
+// groups: group.list of the kits' source; null: not read yet (no variables then). group: each host's (kits/reads.ts
 // useHostGroups), none while not read. hosts: the hosts each row's looks cover, none by default.
 export function envList({
   group = {},
@@ -136,7 +136,7 @@ export function hostSum(rows: EnvRow[], host: string) {
 }
 
 // What a frontend may change of the shared list. copy: dock.json here is a moved panel's copy (all of it read-only,
-// conn.ts refuses the vault's and the groups' writes too); remote: a paired device, which replaces a secret's value
+// hosts/conn.ts refuses the vault's and the groups' writes too); remote: a paired device, which replaces a secret's value
 // and no more (serve denies it dock.json and the vault's values).
 export const envCan = (o: { copy: boolean; remote: boolean }) => ({
   vars: !o.copy && !o.remote, // a group's env: a variable, «Into all chats»

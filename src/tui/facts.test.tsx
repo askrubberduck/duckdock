@@ -9,7 +9,7 @@ import { act, useMemo, type ReactNode } from 'react'
 import { openKey } from '../client/transcript.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { asSessionId } from '../protocol/ids.ts'
-import { Entry, turnsOf } from './transcript.tsx'
+import { Entry, turnsOf } from './transcript/transcript.tsx'
 import { C } from './views.tsx'
 
 async function draw(el: ReactNode) {

@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 
 import { traitsOf } from '../../agents.ts'
+import { hostsText, placeText, type Repo, sameRepo } from '../../client/automations/automations.ts'
 import {
   asOf,
   type AutoForm,
@@ -20,8 +21,8 @@ import {
   SOURCES,
   sumText,
   tellsEvent,
-} from '../../client/automation-form.ts'
-import { autoActs, type Automations, useForgeItems } from '../../client/automation-reads.ts'
+} from '../../client/automations/form.ts'
+import { autoActs, type Automations, useForgeItems } from '../../client/automations/reads.ts'
 import {
   atText,
   cronOf,
@@ -31,11 +32,10 @@ import {
   PERIODS,
   weekday,
   type When,
-} from '../../client/automation-when.ts'
-import { hostsText, placeText, type Repo, sameRepo } from '../../client/automations.ts'
+} from '../../client/automations/when.ts'
 import { type BoxPick, boxPickName } from '../../client/box.ts'
 import { useHelpers } from '../../client/helpers.ts'
-import { flip, groupList } from '../../client/kit-look.ts'
+import { flip, groupList } from '../../client/kits/look.ts'
 import { agentName } from '../../client/look.ts'
 import { slotOf } from '../../client/models.ts'
 import { loginName } from '../../client/native.ts'

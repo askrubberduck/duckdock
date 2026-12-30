@@ -72,7 +72,7 @@ export function tuiHarness() {
 export async function onOwnHostd(prefix: string) {
   const [{ fake }, { createClient }, { startServer }, { stopHostd, testHome }] = await Promise.all([
     import('../adapters/fake.ts'),
-    import('../client/conn.ts'),
+    import('../client/hosts/conn.ts'),
     import('../hostd/server/server.ts'),
     import('../test-hostd.ts'),
   ])

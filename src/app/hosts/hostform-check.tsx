@@ -2,7 +2,7 @@
 // Check connection: its steps, their state, and the list that shows them.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import type { Admin, CheckStep, Step } from '../../client/deploy.ts'
+import type { Admin, CheckStep, Step } from '../../client/hosts/deploy.ts'
 import type { RootFix } from '../../client/rules-edit.ts'
 import { t } from '../../i18n/index.ts'
 import { copy } from '../tauri.ts'
@@ -42,7 +42,7 @@ export const ADMIN_TEXT: Record<Admin, Parameters<typeof t>[0]> = {
   none: 'host.admin.none',
 }
 const LINGER = 'loginctl enable-linger'
-// The check's admin rights (deploy.ts Admin); none: a warning, preparing the server needs them.
+// The check's admin rights (client/hosts/deploy.ts Admin); none: a warning, preparing the server needs them.
 const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.admin === 'none'
 // The check logged in as root (its connect step's uid 0): claude's bypass will not start there (rootBlocked).
 export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && !!c.connect.root

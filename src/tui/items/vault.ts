@@ -9,7 +9,7 @@ import {
   hostSum,
   rowCan,
 } from '../../client/env-list.ts'
-import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
+import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kits/look.ts'
 import { dateText } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -25,7 +25,7 @@ type VaultModel = {
   st: Record<string, VaultHostState>
   hosts: HostState[]
   groups: HostGroups | null // group.list of the kits' source: the shared variables are its groups' env
-  group: Record<string, GroupId> // each host's (kit-reads.ts useHostGroups)
+  group: Record<string, GroupId> // each host's (client/kits/reads.ts useHostGroups)
   copy: boolean // dock.json is a moved panel's copy (or does not parse): the shared list is read-only
   views: Record<string, HostEnv> // each connected host's own variables and the secrets it lacks
   secrets: Record<string, Result<'secret.list'>> // each connected host's

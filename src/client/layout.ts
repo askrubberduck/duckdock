@@ -2,7 +2,7 @@
 // of them shown, folded (fold) to its tab row; a node splits its room in a row or a column, each kid's share in at
 // (fractions that sum to 1). A folded group keeps its share. A dock group in a column of groups has a height of its own
 // instead (px, dragged; none: the stylesheet's). A pane is in one group at most. Pure: the app keeps a tree per
-// workspace (layout-domain.ts) and renders it (app/layout/split.tsx).
+// workspace (domains/layout.ts) and renders it (app/layout/split.tsx).
 export type Group = { panes: string[]; active: string; fold?: true; px?: number }
 export type Split = { dir: 'row' | 'col'; at: number[]; kids: Layout[] }
 export type Layout = Group | Split
@@ -75,7 +75,7 @@ function tidy(l: Layout): Layout {
 export const prune = (l: Layout, live: ReadonlySet<string>) => tidy(mapGroups(l, (g) => keep(g, (p) => live.has(p))))
 
 // The default look (panes-split.html 1), the template: the panel's tabs over the dock's in a column right of all, the
-// rest left of it; the column's width and the dock's height are the stylesheet's (layout-domain.ts width, Group px). A
+// rest left of it; the column's width and the dock's height are the stylesheet's (domains/layout.ts width, Group px). A
 // pane with no group to join: a column pane joins the last group that holds
 // one of its family (panel, dock), any other pane the first group not of column panes only. None there, it gets the
 // template's slot: a panel tab over the dock's group, a dock tab under the panel's, else a new group on its side of
@@ -167,7 +167,7 @@ export function resizeIn(l: Layout, from: number, upTo: number, path: number[], 
     n = norm(at)
   return { ...l, at: l.at.map((x, i) => (i >= from && i < to ? n[i - from]! * sum : x)) }
 }
-// The groups that fold, a chat's never: the column's (⌘D, layout-domain.ts strip), a dock group (⌘J, its chevron).
+// The groups that fold, a chat's never: the column's (⌘D, domains/layout.ts strip), a dock group (⌘J, its chevron).
 function chatless(g: Group) {
   return !g.panes.some((p) => chatOf(p) !== undefined)
 }

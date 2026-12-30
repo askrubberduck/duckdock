@@ -75,7 +75,7 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
 
 // The app's ticket acts (serve; serve --remote, a paired device's too), parsed where serve reads them (ticketActs in
 // schema/serve.ts's toServe): where a ticket can move, a comment on it, a move to one of those, a new ticket (title,
-// body, an existing parent), the owner's edit of its title and description and of its links (client/ticket-edit.ts, as
+// body, an existing parent), the owner's edit of its title and description and of its links (client/tickets/edit.ts, as
 // an agent's ticket_edit and ticket_link without the question). No other tracker write.
 export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
   switch (a.op) {

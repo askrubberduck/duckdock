@@ -2,10 +2,10 @@
 // same decision, so nobody answers it for each of them.
 import { locale, t, tn } from '../i18n/index.ts'
 import { atGate, deadBlockerOf, type FactoryItem, isDead, needOf, placeOf, waitingOn, waitOf } from '../protocol.ts'
-import { doAct, enqueueAll } from './factory-act.ts'
-import type { ScreenTok } from './factory-screen.ts'
-import { foremanOf, type Foreman, type Views } from './foreman.ts'
-import { titleOf, whyLine } from './lane.ts'
+import { doAct, enqueueAll } from './factory/act.ts'
+import { foremanOf, type Foreman, type Views } from './factory/foreman.ts'
+import { titleOf, whyLine } from './factory/lane.ts'
+import type { ScreenTok } from './factory/screen.ts'
 import type { Client } from './types.ts'
 
 export interface HeldAnswer {

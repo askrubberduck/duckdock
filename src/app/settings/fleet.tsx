@@ -3,8 +3,8 @@
 // settings-all and multihost). A row opens that project's or host's own page.
 import { useEffect, useState } from 'react'
 
-import { groupName, kitSource } from '../../client/kit-look.ts'
-import { useGroups, useHostGroups } from '../../client/kit-reads.ts'
+import { groupName, kitSource } from '../../client/kits/look.ts'
+import { useGroups, useHostGroups } from '../../client/kits/reads.ts'
 import { hostLook } from '../../client/look.ts'
 import { readGroups } from '../../client/scope.ts'
 import { originOf, type Group } from '../../client/sidebar.ts'

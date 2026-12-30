@@ -6,7 +6,7 @@
 // PaneHosts) and shown in its group.
 import type { ReactNode } from 'react'
 
-import type { WsLayout } from '../../client/layout-domain.ts'
+import type { WsLayout } from '../../client/domains/layout.ts'
 import {
   chatHome,
   chatOf,

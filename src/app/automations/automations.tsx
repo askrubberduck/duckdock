@@ -1,13 +1,20 @@
 /** @jsxImportSource react */
 // The Automations page: the list by what needs the human, and one automation with its facts and journal. The list and
-// the journals come from client/automation-reads.ts; the form is automations/form.tsx.
+// the journals come from client/automations/reads.ts; the form is automations/form.tsx.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { type AutoForm, blankForm, formOf, templateForm, TEMPLATES } from '../../client/automation-form.ts'
-import type { Automations } from '../../client/automation-reads.ts'
-import { autoGroups, autoLine, autoNeeds, type AutoState, reposOf, rowEnd } from '../../client/automations.ts'
+import {
+  autoGroups,
+  autoLine,
+  autoNeeds,
+  type AutoState,
+  reposOf,
+  rowEnd,
+} from '../../client/automations/automations.ts'
+import { type AutoForm, blankForm, formOf, templateForm, TEMPLATES } from '../../client/automations/form.ts'
+import type { Automations } from '../../client/automations/reads.ts'
 import { useSlowTick } from '../../client/clock.ts'
-import { kitSource } from '../../client/kit-look.ts'
+import { kitSource } from '../../client/kits/look.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

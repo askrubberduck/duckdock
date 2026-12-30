@@ -7,8 +7,8 @@ import { t } from '../i18n/index.ts'
 import { INSTALLABLE, type Updatable } from '../install-cmd.ts'
 import { type AcpId, type HostOp, isAcpId, isV1, OP_DONE, type Tool, toolOn, type ToolStatus } from '../protocol.ts'
 import { acpName, agentsOf } from './acp.ts'
+import type { OpAt } from './domains/installs.ts'
 import { upgradeCmd } from './install.ts'
-import type { OpAt } from './installs-domain.ts'
 import { clear, notify } from './notices.ts'
 import {
   peekStatus,
@@ -51,7 +51,7 @@ export type Install = {
 export const SELF = 'self'
 const LOG_MAX = 256 * 1024 // the log's tail kept
 const DONE_MS = 5000 // how long a run's success shows
-// hostd's ops are the installs domain's (installs-domain.ts); an emit folds at once, so a read after it sees it.
+// hostd's ops are the installs domain's (domains/installs.ts); an emit folds at once, so a read after it sees it.
 const S = () => scope.read('installs')
 // duckdock's own run, the one run here: a module value, not state, as it holds its steps and its log grows in place. A
 // run dropped or replaced meanwhile is still the one its own steps write to.

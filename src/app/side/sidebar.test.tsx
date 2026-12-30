@@ -5,8 +5,8 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { inText } from '../../client/automation-when.ts'
-import type { AutoRow } from '../../client/automations.ts'
+import type { AutoRow } from '../../client/automations/automations.ts'
+import { inText } from '../../client/automations/when.ts'
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../../client/sidebar.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

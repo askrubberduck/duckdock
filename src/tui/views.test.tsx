@@ -13,8 +13,8 @@ import { capDiff } from '../lib/diff.ts'
 import { type AdapterEvent, type AgentEvent, type Project, type SessionEvent, type Workspace } from '../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
-import { reveal, toggleRow, wsRows } from './panel-ws.tsx'
-import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript.tsx'
+import { reveal, toggleRow, wsRows } from './panel/ws.tsx'
+import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript/transcript.tsx'
 import { C } from './views.tsx'
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).

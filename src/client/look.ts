@@ -50,12 +50,12 @@ import {
 import type { RelayTrouble, RemoteStatus } from '../schema/serve.ts'
 import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../schema/settings.ts'
 import { acpName } from './acp.ts'
-import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
-import type { AutoState } from './automations.ts'
+import { archiveEvery, archivedHost, archiveStale } from './archive/rule.ts'
+import type { AutoState } from './automations/automations.ts'
 import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
-import type { GitOp } from './git-ops-domain.ts'
+import type { GitOp } from './domains/git-ops.ts'
 import type { WayId } from './prefs.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
@@ -184,7 +184,7 @@ export const WAIT_GLYPH = '⏸'
 export const BLOCKED_GLYPH = '⛔'
 // A released chat (session.release, till it is reclaimed): its mark in the TUI's lists.
 export const RELEASED_GLYPH = '◌'
-// A received message's source (board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
+// A received message's source (board/board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
 // TUI's C[x]); a failure's report is err. Never --mode-plan's blue: it is a plan's.
 export const FROM_LOOK = {
   factory: { glyph: '⚡', tone: 'accent' },
@@ -321,7 +321,7 @@ export const REVIEW_ROLE = {
   required: 'warn',
   comment: 'warn',
 } as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
-// A path's rework ↺ (lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
+// A path's rework ↺ (factory/lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
 export const REWORK_GLYPH = '↺'
 export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
 export const REWORK_ROLE = {

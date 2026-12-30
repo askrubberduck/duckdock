@@ -2,7 +2,7 @@
 paths:
   - 'src/protocol/board.ts'
   - 'src/protocol/hub-policy.ts'
-  - 'src/protocol/rpc-board.ts'
+  - 'src/protocol/rpc/board.ts'
   - 'src/schema/params/board.ts'
   - 'src/hostd/server/hub.ts'
   - 'src/hostd/hub/feed.ts'
@@ -13,7 +13,8 @@ paths:
   - 'src/client/spawn.ts'
   - 'src/hostd/board-store.ts'
   - 'src/lib/ducks.ts'
-  - 'src/client/board*.ts'
+  - 'src/client/board/**'
+  - 'src/client/domains/board*.ts'
   - 'src/client/mock.ts'
   - 'src/client/mock/**'
   - 'src/app/board/**'

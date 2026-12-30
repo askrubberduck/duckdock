@@ -15,7 +15,7 @@ import { foldPreview, openKey, type Group, type Thread } from '../../client/tran
 import { t } from '../../i18n/index.ts'
 import { midTurn } from '../../protocol.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
-import { seqAt } from '../transcript.tsx'
+import { seqAt } from '../transcript/transcript.tsx'
 import { C } from '../views.tsx'
 import { type Away } from './use-away.ts'
 import { type Chat } from './use-chat.ts'

@@ -29,8 +29,8 @@ import {
   viewOfPost,
   useBoardOpen,
   useBoardPage,
-} from '../../client/board.ts'
-import { titleOf } from '../../client/lane.ts'
+} from '../../client/board/board.ts'
+import { titleOf } from '../../client/factory/lane.ts'
 import { agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { state, ticketIdOf } from '../../client/store.ts'
@@ -85,7 +85,7 @@ export function Board({
   openFactory?: (key: string) => void // the factory on the ticket's card
   openChat?: (host: string, s: Session) => void
 }) {
-  // the project's page in the board domain (client/board.ts): its last one shows at once when it opens again
+  // the project's page in the board domain (client/board/board.ts): its last one shows at once when it opens again
   const page = useBoardPage(host, project)
   const posts = page?.posts ?? NO_POSTS,
     loaded = !!page?.loaded,

@@ -3,7 +3,7 @@ import type { Project, ProjectId, Result, Workspace } from '../protocol.ts'
 import { decomposeDraft, slugOf, type Ticket, type TicketView, type Tracker } from '../trackers/shared.ts'
 import { prOf } from './prs.ts'
 import { state, type ChatPlace } from './store.ts'
-import { linkOf } from './workspace-ticket.ts'
+import { linkOf } from './tickets/workspace-ticket.ts'
 
 // The new workspace's lists, the app's New workspace screen's and the TUI's n's: a project's live workspaces on host, its
 // branches (local, then origin's not local) and its open PRs, each with the workspace already on it (w), which a pick

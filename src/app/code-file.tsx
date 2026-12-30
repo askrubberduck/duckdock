@@ -5,7 +5,7 @@
 import { CodeView, type CodeViewFileItem, type CodeViewHandle } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { LineRange, LineThread } from '../client/line-threads.ts'
+import type { LineRange, LineThread } from '../client/factory/line-threads.ts'
 import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME, VIEW } from './diff.tsx'
 import { prefs } from './prefs.ts'
 

@@ -5,7 +5,7 @@ import { ttlCache } from '../lib/cache.ts'
 import type { FactoryItem, Result } from '../protocol.ts'
 import { waitOf, placeOf, takesWip } from '../protocol.ts'
 import { asProjectId } from '../protocol/ids.ts'
-import { candidateOf } from './lane.ts'
+import { candidateOf } from './factory/lane.ts'
 
 // step: its state or run changed; flash: a verdict, an acceptance, a question, a stop (it leaves running for the
 // human); join: joined the release candidate; tag: a release tagged.

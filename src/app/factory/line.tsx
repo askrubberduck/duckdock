@@ -4,10 +4,10 @@
 // ticket: each step with its state and its reason. hostd says all of it (factory.line); this only draws.
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react'
 
-import { useLineView } from '../../client/factory-reads.ts'
-import { questionOf } from '../../client/factory-screen.ts'
-import { outcomeText, titleOf } from '../../client/lane.ts'
-import { stepAbout, stepTitle, stepWhy, whenText } from '../../client/line-text.ts'
+import { outcomeText, titleOf } from '../../client/factory/lane.ts'
+import { stepAbout, stepTitle, stepWhy, whenText } from '../../client/factory/line-text.ts'
+import { useLineView } from '../../client/factory/reads.ts'
+import { questionOf } from '../../client/factory/screen.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
   baseOf,

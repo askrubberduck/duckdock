@@ -1,4 +1,4 @@
-// App's area right of the sidebar as groups of tabs (client/layout.ts), one tree for each workspace (layout-domain.ts):
+// App's area right of the sidebar as groups of tabs (client/layout.ts), one tree for each workspace (client/domains/layout.ts):
 // what shows where, the focused group, what is folded, and the acts that open, split, move, fold and close its panes.
 // Panes (layout.ts keys): each of the workspace's chats with a tab ("chat:<key>"), its panel tabs ("panel:<kind>") and
 // dock tabs ("dock:<kind>", "term:<n>"), all placed by layout.ts fit, "t<id>" (a tab of acts/tabs.ts), a chat's child
@@ -6,7 +6,7 @@
 // file, a PR and All changes come back with their workspace; a command's terminal does not.
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
-import { focusIn, sideIn, type WsLayout } from '../../client/layout-domain.ts'
+import { focusIn, sideIn, type WsLayout } from '../../client/domains/layout.ts'
 import {
   chatOf,
   chatPane,
@@ -108,12 +108,12 @@ export function usePanes({
     pend.current = null
     if (p && ids.includes(p)) commit({ ...cur.current, tree: open(cur.current.tree, p, nearOf(cur.current)), focus: p })
   })
-  // the chat the selection focused, kept for coming back (layout-domain.ts lastChatOf); a hidden column's mark dropped
+  // the chat the selection focused, kept for coming back (client/domains/layout.ts lastChatOf); a hidden column's mark dropped
   useEffect(() => {
     if ((early.chat && by[k]?.chat !== early.chat) || hid) commit(early)
   })
   useStoredPanes({ k, wsRow, by, tabs, restore: late.restore, cur, commit })
-  // Focuses p in next: a workspace's own chat focused is the selected one (layout-domain.ts focusIn), the new chat's
+  // Focuses p in next: a workspace's own chat focused is the selected one (client/domains/layout.ts focusIn), the new chat's
   // form left as a pick does (acts/workspace.ts pickChat). Another pane of the right column only marks its group (side):
   // the view, the chat's keys and the new chat's form stay with the main area.
   const focusOn = (next: WsLayout, p: string) => {

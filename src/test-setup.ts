@@ -19,7 +19,7 @@ process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-n
 // Nor does hostd's usage scan read the user's own transcripts (it reads these agents' homes).
 process.env.GROK_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-grok-home`
 process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
-// Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (conn.ts open).
+// Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (client/hosts/conn.ts open).
 process.env.XDG_CONFIG_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-config`
 const tmp = (await import('node:os')).tmpdir()
 // Nor the user's git config (pull.rebase, filters, signing): every git a test or its hostd runs reads this file alone.

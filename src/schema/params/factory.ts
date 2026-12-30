@@ -68,7 +68,7 @@ const othersFacts = foremanFacts.extend({ away: z.array(projectId).max(1000) })
 export type OthersFacts = z.infer<typeof othersFacts>
 export type ForemanFacts = z.infer<typeof foremanFacts>
 
-// The human's act on an item (factory.act), each with its own fields; what opens it: ACTS (protocol/factory-acts.ts).
+// The human's act on an item (factory.act), each with its own fields; what opens it: ACTS (protocol/factory/acts.ts).
 const note = str.optional(),
   kind = str.optional()
 const act = z.discriminatedUnion(

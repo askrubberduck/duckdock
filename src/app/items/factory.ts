@@ -1,6 +1,6 @@
 // The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume,
 // its settings).
-import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
+import { haltText, queueIn, rankBefore } from '../../client/factory/lane.ts'
 import { t } from '../../i18n/index.ts'
 import { rankable, type FactoryItem } from '../../protocol.ts'
 import { type FactoryProject } from '../factory/parts.tsx'
