@@ -55,6 +55,7 @@ import {
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
 export interface Pty {
+  id: number // serve's
   write(data: string): void
   resize(cols: number, rows: number): void
   close(): void
@@ -284,6 +285,7 @@ export function createWsClient(
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })
       ptys.set(pty, { onData, onExit, onSize })
       return {
+        id: pty,
         write: (data) => send({ op: 'pty.input', pty, data }),
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),
         close: () => send({ op: 'pty.close', pty }),

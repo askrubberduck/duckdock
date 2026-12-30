@@ -33,9 +33,9 @@ export function useLinkAsks({
     else if (m !== 'ask') sysOpen(client, url, via)
     else setAsks((a) => [...a, { url, host: via, pty }])
   }
-  links.go = (url, kind, host) => {
+  links.go = (url, kind, host, pty) => {
     const w = linkWay(kind, host, { openLinks: openLinks(), openGitLinks: openGitLinks() })
-    openLink(url, w.host, undefined, w.mode)
+    openLink(url, w.host, pty, w.mode)
   }
   const openRef = useRef(openLink)
   openRef.current = openLink
