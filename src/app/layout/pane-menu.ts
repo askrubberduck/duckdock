@@ -40,7 +40,7 @@ export const orderTab = (a: Pick<MainAreaActions, 'orderChat'>, pane: string, to
 // A tab's menu (items/panes.ts).
 export function paneMenuOf(
   m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops' | 'panel'>,
-  a: Pick<MainAreaActions, 'panes' | 'tabs' | 'bar' | 'orderChat'>,
+  a: Pick<MainAreaActions, 'panes' | 'tabs' | 'bar' | 'orderChat' | 'toTerms'>,
 ): (pane: string) => MenuItems {
   const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)
   const canClose = (p: string) => !m.tops.has(p) && !isSide(p)
@@ -67,11 +67,14 @@ export function paneMenuOf(
         closable: canClose(pane),
         canClose,
         preview: !!tab(pane)?.preview,
+        starts: !!d,
         row: (own) => tabsOf(own, m.dock.tabs, a.bar.pinnedChat),
         pinned,
       },
       {
         ...a.panes,
+        split: (p, dir) =>
+          d ? void m.dock.add({ to: p, side: dir === 'row' ? 'right' : 'bottom' }) : a.panes.split(p, dir),
         put: (p, to, after) => (orderTab(a, p, to, after), a.panes.putTab(p, to, after)),
         keep: (p) => {
           const x = tab(p)
@@ -87,6 +90,11 @@ export function paneMenuOf(
       ...(d.ended ? [{ label: t('term.restart'), act: () => m.dock.restart(d) }] : []),
       { label: t('term.rename'), act: () => a.bar.setRenaming(pane) },
     ]
-    return [...extra, null, ...base]
+    return [
+      ...extra,
+      null,
+      ...base,
+      ...(d.ended ? [] : [null, { label: t('space.toTerms'), act: () => a.toTerms(pane) }]),
+    ]
   }
 }

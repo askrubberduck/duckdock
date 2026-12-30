@@ -43,7 +43,7 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
   const [over, setOver] = useState<{ id: string; z: ReturnType<typeof zoneOf> } | null>(null)
   if (!terminals() || !m.host) return null
   const { drag, acts } = m
-  const at = drag.dragged && over
+  const at = drag.on && over
   const space = (r: SpaceRow, i: number) => {
     const panes = panesOf(r.tree),
       [one, more] = panes,
@@ -82,7 +82,7 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
         )}
         {...dragTab(k, drag.drag)}
         onDragOver={(e) => {
-          if (!drag.dragged) return
+          if (!drag.on) return
           const now = zoneOf(e)
           if (now !== 'on' || drag.canJoin(r)) e.preventDefault()
           if (over?.id !== r.id || over.z !== now) setOver({ id: r.id, z: now })
@@ -125,7 +125,11 @@ export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
   }
   return (
     <div className="rail-group">
-      <div className="spread">
+      <div
+        className="spread"
+        onDragOver={(e) => drag.on && e.preventDefault()}
+        onDrop={(e) => drag.on && (e.preventDefault(), drag.order(0))}
+      >
         <span className="rail-lbl">{t('dock.terms')}</span>
         <IconButton
           icon="plus"

@@ -48,6 +48,10 @@ export function usePaneDrag(cur: { current: WsLayout }, focusOn: (next: WsLayout
   return {
     dragged,
     drag,
+    putBeside(pane: string, to: string, side: Side) {
+      const tree = dropped(pane, to, side)
+      if (tree) focusOn(reveal(cur.current, tree, pane), pane)
+    },
     putTab, // a pane's tab before or after another's: a drop, or its menu's Move left and right
     canDrop: (to: string, at: Side | 'centre') => !!dragged && !!dropped(dragged, to, at),
     dropAt(to: string, at: Side | 'centre') {

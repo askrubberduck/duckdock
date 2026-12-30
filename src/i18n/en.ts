@@ -6200,6 +6200,8 @@ export const en = {
   'space.rename': 'Rename space',
   'space.count': '{n} terminal|{n} terminals',
   'space.apart': 'A row of its own',
+  'space.toWs': 'Move to workspace',
+  'space.toTerms': 'Move to Terminals',
   'space.endAll': 'End all',
   'space.endAllAsk': 'End {n} terminal? Its program stops.|End {n} terminals? Their programs stop.',
   'space.away': 'no connection',

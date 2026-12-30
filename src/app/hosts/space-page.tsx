@@ -127,20 +127,16 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         key={pane}
         close={() => acts.close(pane)}
       >
-        {termPane(
-          { tid: 0, host: shellHost(pane), n: x.n, dir: x.dir, opened: true, ended: m.ended(pane) },
-          !!row && seen.includes(pane),
-          {
-            client: m.client,
-            d: {
-              nameOf: () => m.nameOf(pane),
-              close: () => acts.exit(pane, 0),
-              end: () => acts.exit(pane, 1),
-              restart: () => void acts.restart(pane),
-              seen: m.seen,
-            },
+        {termPane({ host: shellHost(pane), n: x.n, dir: x.dir, ended: m.ended(pane) }, !!row && seen.includes(pane), {
+          client: m.client,
+          d: {
+            nameOf: () => m.nameOf(pane),
+            close: () => acts.exit(pane, 0),
+            end: () => acts.exit(pane, 1),
+            restart: () => void acts.restart(pane),
+            seen: m.seen,
           },
-        ).render()}
+        }).render()}
       </Boundary>,
     ]
   }

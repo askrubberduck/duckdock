@@ -4,7 +4,7 @@
 // a group under the panel's by default (layout/main-area.tsx); a phone's pane shows it here (Dock).
 import { Fragment, useEffect, useState } from 'react'
 
-import { DOCK_KINDS, dockPane } from '../../client/layout.ts'
+import { DOCK_KINDS, dockPane, type Side } from '../../client/layout.ts'
 import { notify } from '../../client/notices.ts'
 import { readScripts, useScriptList, useStarts } from '../../client/ports/scripts.ts'
 import { waitPort } from '../../client/scope.ts'
@@ -26,11 +26,14 @@ export interface DockWs {
   dir: string
 }
 
+type Beside = { to: string; side: Side }
+
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
 // seen: a terminal's command done (term/term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
 // goes back to Run, so a port listening again does not take the dock back to it.
-// list, ask: useTermList's. reveal: a tab shown (its pane; '': a phone's Terms), after the render that has it.
+// list, ask: useTermList's. reveal: a tab shown (its pane; '': a phone's Terms), after the render that has it; beside:
+// in a group of its own on that side of another tab's.
 export function useDock(
   client: WsClient,
   ws: DockWs | null,
@@ -39,27 +42,30 @@ export function useDock(
   ports: number,
   list: HostTerm[] | null,
   ask: (name: string, end: () => Promise<unknown>) => void,
-  reveal: (pane: string) => void,
+  reveal: (pane: string, beside?: Beside) => void,
   runs: Workspace | undefined, // whose scripts Run shows: the workspace, or a task's picked repository
 ) {
   const [tab, setTab] = useState<DockTab>('run')
-  const [asked, setAsked] = useState<{ x: DockTab } | null>(null)
+  const [asked, setAsked] = useState<{ x: DockTab; beside?: Beside } | null>(null)
   useEffect(() => void (!ports && setTab((v) => (v === 'ports' ? 'run' : v))), [ports])
   const terminalsOf = useTermList(client, ws, list, ask, (tid) =>
     setTab((v) => (v === tid ? (isPhone() ? 'terms' : 'run') : v)),
   )
   const { terms, mine, mount } = terminalsOf
   // asks: the dock itself is asked for, so its pane comes into view
-  const show = (x: DockTab, asks = true) => {
+  const show = (x: DockTab, asks = true, beside?: Beside) => {
     if (typeof x === 'number') mount(x)
     setTab(x)
-    if (asks) setAsked({ x })
+    if (asks) setAsked({ x, beside })
   }
   useEffect(() => {
     const x = asked?.x
     if (x === undefined) return
     const n = typeof x === 'number' ? terms.find((y) => y.tid === x)?.n : undefined
-    reveal(typeof x !== 'number' ? (x === 'terms' ? '' : dockPane(x)) : n === undefined ? '' : `term:${n}`)
+    reveal(
+      typeof x !== 'number' ? (x === 'terms' ? '' : dockPane(x)) : n === undefined ? '' : `term:${n}`,
+      asked?.beside,
+    )
   }, [asked])
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(e))
   const may = terminals()
@@ -88,10 +94,11 @@ export function useDock(
     show,
     mount,
     seen,
-    async add(at = ws) {
-      const tid = at && (await terminalsOf.add(at))
-      if (tid) show(tid)
+    async add(beside?: Beside) {
+      const tid = ws && (await terminalsOf.add(ws))
+      if (tid) show(tid, true, beside)
     },
+    take: (at: DockWs, n: number) => show(terminalsOf.take(at, n)),
     end: terminalsOf.end,
     restart: terminalsOf.restart,
     rename: terminalsOf.rename,

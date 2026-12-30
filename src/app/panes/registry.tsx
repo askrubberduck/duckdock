@@ -15,7 +15,7 @@ import { FileView } from '../files/file-view.tsx'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { Ports, Scripts, TermState } from '../layout/dock-tabs.tsx'
-import { type Dock, type Docked } from '../layout/dock.tsx'
+import { type Dock } from '../layout/dock.tsx'
 import { Artifacts, Files } from '../panel/files.tsx'
 import type { PanelProps } from '../panel/panel.tsx'
 import { Status } from '../panel/status.tsx'
@@ -473,10 +473,21 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
 }
 
 // A terminal: its tmux session, in the workspace's folder or (the host's own) the home folder. on: it shows.
-export const termPane = (
-  x: OpenTerm,
+type Shown = Pick<OpenTerm, 'host' | 'n' | 'ended' | 'run'> & Partial<Pick<OpenTerm, 'id' | 'dir'>>
+export const termPane = <T extends Shown>(
+  x: T,
   on: boolean,
-  { client, d }: { client: WsClient; d: Pick<Docked, 'nameOf' | 'close' | 'end' | 'restart' | 'seen'> },
+  {
+    client,
+    d,
+  }: {
+    client: WsClient
+    d: Record<'end' | 'restart', (x: T) => void> & {
+      nameOf: (x: T) => string
+      close: (x: T, exited?: boolean) => void
+      seen: () => void
+    }
+  },
 ): Pick<Pane, 'title' | 'render'> => ({
   title: d.nameOf(x),
   render: () => (

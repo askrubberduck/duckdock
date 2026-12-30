@@ -33,6 +33,9 @@ test("a terminal's page stays while its host is away, while a busy program is as
       seen: () => {},
       closeTab: () => {},
       patchTab: () => {},
+      guest: undefined,
+      endDrag: () => {},
+      arrived: () => {},
     })
     return <text>x</text>
   }
