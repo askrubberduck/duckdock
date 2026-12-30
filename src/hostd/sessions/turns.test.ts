@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, afterEach, expect, mock, test } from 'bun:test'
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -33,9 +33,13 @@ import {
   withClaudeDir,
   commit,
 } from '../hostd-harness.ts'
+import { diffLimits } from './diff.ts'
 import { idleLimits } from './turns.ts'
 
 afterEach(cleanup)
+const { delayMs } = diffLimits
+beforeAll(() => void (diffLimits.delayMs = 50))
+afterAll(() => void (diffLimits.delayMs = delayMs))
 
 const turnsOf = (es: SessionEvent[]) =>
   es.flatMap((e) =>
@@ -577,10 +581,7 @@ test("Session.turnStat: the running turn's files after an edit or a shell call, 
   expect((await c.call('workspace.diff', { id: s.workspace.id, sessionId: s.id, turn: 1 })).patch).toContain(
     '+live line',
   )
-  const q = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
-    (e) => e.type === 'question',
-  )!
-  await c.call('session.answer', { session: s.id, id: q.id, answers: [['yes']] })
+  await c.call('session.answer', { session: s.id, id: last().question!.id, answers: [['yes']] })
   await waitStatus(c, s.id, 'idle')
   expect(last().turnStat).toBeUndefined()
   expect((await c.call('workspace.diff', { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual([
@@ -592,10 +593,7 @@ test("Session.turnStat: the running turn's files after an edit or a shell call, 
   await until(() => last()?.turnStat?.turn === 2)
   expect(last().turnStat!.stat).toEqual([{ path: 'fake.txt', added: 1, removed: 0 }]) // against turn 2's start
   expect(c.notes.slice(from).some((n) => n.method === 'session' && n.params.turnStat?.turn === 1)).toBe(false)
-  const q2 = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
-    (e) => e.type === 'question',
-  )!
-  await c.call('session.answer', { session: s.id, id: q2.id, answers: [['yes']] })
+  await c.call('session.answer', { session: s.id, id: last().question!.id, answers: [['yes']] })
   await waitStatus(c, s.id, 'idle')
 
   // a shell's writes show too: the git diff sees them, whatever wrote them
