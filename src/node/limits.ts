@@ -21,6 +21,8 @@ export const limits = {
   autoUpdateMs: 5 * Duration.Minute, // how often hostd asks whether to update its tools now (auto-update.ts); read at start
   botCardsTickMs: 3000, // how often the bots look at the foreman's questions (hostd/bots/cards.ts); read at start
   botLookTickMs: 10_000, // how often hostd asks whether a bot's own look is due (hostd/bots/look.ts); read at start
+  botInHandMs: 30 * Duration.Minute, // the human wrote in a chat so lately: they work in it (hostd/bots/look.ts)
+  botMorning: 8, // the hour from which a bot takes stock of the day (hostd/bots/helpers.ts)
   botNudgeMs: 1 * Duration.Minute, // a bot that an event wakes looks at most once in so long (hostd/bots/look.ts)
   botOffersMs: 8000, // how long a new bot's offers wait for GitHub and GitLab (hostd/bots/offers.ts)
   automationTickMs: 10_000, // how often the schedules and the running chats are looked at (automation.ts); read at start

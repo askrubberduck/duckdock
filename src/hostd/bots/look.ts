@@ -45,7 +45,6 @@ const MOST = 30 // of the chats, and of the tasks of the line, in one look
 const SAID = 300 // of a chat's last words
 const ASKED = 600 // of a question, and of an option
 const LATELY = 3 * Duration.Day // what bot_look shows
-const IN_HAND = 30 * Duration.Minute // the human wrote in a chat so lately: they work in it
 
 const TAKE = `If the human needs nothing of it, answer with ${SILENT} alone.`
 const STOCK = [
@@ -53,6 +52,8 @@ const STOCK = [
   'Bring your memory to today: rewrite your view and your plan, drop what is done or wrong, put together what says the same.',
   'Then choose the one thing that moves your job most, and begin it now, within your rights.',
 ].join(' ')
+// Before a day's stock: what the bot must still know goes to its memory, then its conversation starts afresh.
+const CLOSE = `Your day ends here. After this turn you start afresh: you keep your memory and nothing else of this conversation. Bring your memory to today: rewrite your view and your plan, drop what is done or wrong, put together what says the same, save what you must still know. Then answer with ${SILENT} alone.`
 const ASKS = {
   first: `This is your first look. ${STOCK} Tell the human in a few lines what you see, what you think of it and what you began.`,
   day: `This is your first look today. ${STOCK} Tell the human in a few lines what you did since yesterday and what you do today. If you did nothing and see nothing, answer with ${SILENT} alone.`,
@@ -64,7 +65,16 @@ export function createBotLook(o: {
   settings: Pick<Settings, 'redact' | 'redactStored'>
   sessions: Pick<
     Sessions,
-    'answer' | 'asks' | 'pending' | 'privateTurn' | 'send' | 'free' | 'peerResult' | 'boardTell' | 'boardReplies'
+    | 'answer'
+    | 'asks'
+    | 'fresh'
+    | 'pending'
+    | 'privateTurn'
+    | 'send'
+    | 'free'
+    | 'peerResult'
+    | 'boardTell'
+    | 'boardReplies'
   >
   helpers: ReturnType<typeof createHelpers>
   chats: BotChats
@@ -121,12 +131,16 @@ export function createBotLook(o: {
           : `. It waits for the human's leave to use ${e.tool}: ${flat(JSON.stringify(e.input) ?? '', ASKED)}`,
       )
       .join('')
-  // The human's own last word there, if it is so new: a chat that they work in needs no word about it.
-  const theirsAt = (id: SessionId, now: number) => {
+  // When the human wrote there by hand, if it is so new: they work in that chat.
+  const inHand = (id: SessionId, now: number) => {
     let e = db.lastEvent(id, 'user')
-    while (e && !byHand(e) && now - e.ts <= IN_HAND) e = db.lastEvent(id, 'user', e.seq)
-    if (!e || !byHand(e) || now - e.ts > IN_HAND) return ''
-    return `, the human wrote there ${Math.round((now - e.ts) / Duration.Minute)} min ago`
+    while (e && !byHand(e) && now - e.ts <= limits.botInHandMs) e = db.lastEvent(id, 'user', e.seq)
+    return e && byHand(e) && now - e.ts <= limits.botInHandMs ? e.ts : undefined
+  }
+  // A chat that they work in needs no word about it.
+  const theirsAt = (id: SessionId, now: number) => {
+    const at = inHand(id, now)
+    return at === undefined ? '' : `, the human wrote there ${Math.round((now - at) / Duration.Minute)} min ago`
   }
   const asked = (id: SessionId) => {
     const q = questionOf(id)
@@ -187,6 +201,16 @@ export function createBotLook(o: {
       was = chats.talkOf(x.id)
     // it talks, its agent waits for the human or for its limit, or messages of a stopped one wait for the human
     if (was && !(settled(was.status) && sessions.free(was.id) && !db.queued(was.id).length)) return
+    if (helpers.state(x.id).stale) return // it closes its day: renew goes first
+    // the human talks with it at the hour of its stock: the day's close waits, and so does this look
+    if (
+      was
+      && looked !== undefined
+      && helpers.stockAt(day) <= now
+      && helpers.state(x.id).fresh !== today
+      && inHand(was.id, now)
+    )
+      return
     // first: a start or a send that fails loses this look, so none is tried each tick or paid for twice
     helpers.setState(x.id, { ...helpers.state(x.id), looked: now })
     const also = stirred.get(x.id)
@@ -200,6 +224,17 @@ export function createBotLook(o: {
       due = told.map((w) => watchLine(w, still(x, w))),
       why =
         looked === undefined ? 'first' : helpers.stockAt(day) <= now ? 'day' : seen.length || due.length ? 'news' : null
+    if (why === 'day' && was && helpers.state(x.id).fresh !== today) {
+      // the look itself comes after: what it would have told waits for it
+      helpers.setState(x.id, { ...helpers.state(x.id), stale: { talk: talk.id, seq: talk.lastSeq }, looked })
+      if (also) stirred.set(x.id, also)
+      for (const w of told) db.raw.query('UPDATE helper_watches SET at = ? WHERE id = ?').run(w.at, w.id)
+      await sessions.send(
+        { session: talk.id, text: CLOSE, rid: `automation:close-${x.id}-${now}` },
+        { queue: true, calm: true, unasked: true },
+      )
+      return o.changed()
+    }
     if (why === 'first' || why === 'day') helpers.setState(x.id, { ...helpers.state(x.id), day: today })
     if (why)
       await sessions.send(
@@ -262,6 +297,23 @@ export function createBotLook(o: {
       rules = { may: [...(s.may ?? []), 'merge-small' as const] }
     helpers.setState(x.id, { ...s, merges: now, ask: { at: now, helper: x, merged: MERGES_TO_ASK, rules } })
   }
+  // It closed its day, so its conversation goes on with no earlier context, and the day's stock is its first turn: else
+  // each look would cost more than the last, for words that the memory already keeps. Not while the human talks with it.
+  async function renew(x: Helper) {
+    const { stale, ...rest } = helpers.state(x.id),
+      s = chats.talkOf(x.id),
+      today = { ...rest, fresh: helpers.midnight() }
+    if (!stale) return
+    if (!s || s.id !== stale.talk) return helpers.setState(x.id, today) // the human began a new one meanwhile
+    if (!(settled(s.status) && sessions.free(s.id) && !db.queued(s.id).length)) return
+    const since = db.events(s.id, stale.seq),
+      said = since.some((e) => e.type === 'assistant_text'),
+      failed = s.status === 'error' || since.some((e) => e.type === 'error') || !said
+    // More was said since: it closes the day again, once the conversation is quiet.
+    if (since.filter((e) => e.type === 'user').length > 1) return helpers.setState(x.id, rest)
+    helpers.setState(x.id, today)
+    if (!failed) await sessions.fresh(s.id) // else its memory is not of today: it goes on as it is, till tomorrow
+  }
   const due = (x: Helper, now: number) => {
     const at = helpers.next(x)
     if (at === undefined) return false
@@ -295,9 +347,11 @@ export function createBotLook(o: {
       if (busy || !helpers.on()) return
       busy = true
       try {
-        for (const x of helpers.all())
-          if (due(x, Date.now()))
-            await look(x).catch((e: Error) => console.error(`duckdock hostd: bot ${x.name}: ${e.message}`))
+        for (const x of helpers.all()) {
+          const failed = (e: Error) => console.error(`duckdock hostd: bot ${x.name}: ${e.message}`)
+          await renew(x).catch(failed)
+          if (due(x, Date.now())) await look(x).catch(failed)
+        }
       } finally {
         busy = false
       }

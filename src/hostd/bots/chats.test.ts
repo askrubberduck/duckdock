@@ -8,8 +8,8 @@ import type { ErrorKind, Project, Result, Session, SessionEvent, Workspace } fro
 import { asHelperId } from '../../protocol/ids.ts'
 import { cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
-const { botLookTickMs, botNudgeMs } = limits
-afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs }), await cleanup()))
+const { botLookTickMs, botNudgeMs, botMorning, botInHandMs } = limits
+afterEach(async () => (Object.assign(limits, { botLookTickMs, botNudgeMs, botMorning, botInHandMs }), await cleanup()))
 
 // Else a bot changes its own rights, works where it may not, sleeps through its projects, or talks of nothing.
 test('a bot agrees on its job, looks around by itself, works in tasks, answers a chat and is called in one', async () => {
@@ -138,6 +138,10 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   const more = (await state()).ask!
   await c.call('helper.decide', { id, at: more.at, helper: more.helper })
   expect((await state()).may).toEqual(['answer', 'build'])
+  // a new day: it closes the old one, starts afresh, and only then takes stock; else each look costs more than the last
+  edit("UPDATE helper_states SET body = json_set(body, '$.day', ?)", (limits.botMorning = limits.botInHandMs = 0))
+  const fresh = /Your day ends[^]*"cleared"[^]*first look today/
+  await until(async () => fresh.test(JSON.stringify(await events(talk))) || null)
   await c.call('helper.set', { id, off: true })
   expect((await state()).next).toBeUndefined()
   // its model and rights are the bot's alone, which a paired device may not change
