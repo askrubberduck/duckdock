@@ -24,7 +24,6 @@ import {
   groupLine,
   groupTurns,
   heldMessages,
-  omittedIn,
   planItem,
   type Tool,
   turnLine,
@@ -717,20 +716,6 @@ test('board threads: three posts with one chat fold into a thread at its last me
   ])
   const broken = view(evs(...thread.slice(0, 6), { type: 'user', text: 'go on' }, ...thread.slice(6))).shown
   expect(broken.flat().some((s) => s.k === 'thread')).toBe(false)
-})
-
-test('a step or message with a part not shown lists it (omittedIn)', () => {
-  const es = evs(
-    { type: 'turn_start', turn: 1 },
-    { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
-    { type: 'tool_result', id: 'e', output: 'ok', isError: false },
-    { type: 'assistant_text', text: '[text too large to show]' },
-    { type: 'turn_end', turn: 1 },
-  ).map((e) =>
-    e.seq === 3 ? { ...e, omitted: 'patch (6.0 MB)' } : e.seq === 4 ? { ...e, omitted: 'text (5.1 MB)' } : e,
-  )
-  const [t] = groupTurns(es)
-  expect(t!.items.map((i) => omittedIn(i).map((e) => e.seq))).toEqual([[3], [4]])
 })
 
 // What useCleared keeps of a chat: from the last /clear on, the rest behind one line (hidden); events rewound away

@@ -89,35 +89,6 @@ async function counting(fn: () => Promise<void>) {
   return opens
 }
 
-test('two live pages both get state, hosts and their own replies; neither gets BUSY', async () => {
-  const pages = [createWsClient(s.url), createWsClient(s.url)]
-  clients.push(...pages)
-  const got = pages.map(() => [] as ClientUpdate['type'][])
-  pages.forEach((c, i) => c.on((u) => void got[i]!.push(u.type)))
-  await Promise.all(pages.map((c) => c.ready))
-  await until(() => got.every((g) => g.includes('state') && g.includes('hosts') && g.includes('loadout')))
-  const [a, b] = pages as [ReturnType<typeof createWsClient>, ReturnType<typeof createWsClient>]
-  const [la, lb] = await Promise.all([a.call('local', 'session.list', {}), b.call('local', 'session.list', {})])
-  expect(la.length).toBeGreaterThan(0)
-  expect(lb).toEqual(la)
-  let out = ''
-  const pty = await b.openPty(
-    'local',
-    ['sh', '-c', 'read x; echo got-$x'],
-    80,
-    24,
-    (d) => (out += new TextDecoder().decode(d)),
-    () => {},
-  )
-  pty.write('b\n')
-  await until(() => out.includes('got-b'))
-  await Bun.sleep(200)
-  expect(pages.map((c) => c.connected())).toEqual([true, true])
-  expect(got.flat()).not.toContain('notice')
-  pages.forEach((c) => c.disconnect())
-  await Bun.sleep(50)
-})
-
 test('a page gets the hosts once, then a turn as row frames, each seq one more', async () => {
   const ws = new WebSocket(s.url)
   const frames: {

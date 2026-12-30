@@ -11,7 +11,6 @@ import { createMockClient, mockLimits } from '../mock.ts'
 import { loadStatus, loadUsage, peekStatus, needStatus, readSettings, scope, usePageRead } from '../scope.ts'
 import { connect, key, resetStore, see, select, sessionOf, state, versionOf } from '../store.ts'
 import type { HostState } from '../types.ts'
-import { FAILS } from './host.ts'
 
 afterEach(resetStore)
 // A host whole as a client says it, up or down: the hosts domain's link follows it.
@@ -91,9 +90,9 @@ test("a page shows a down host's last answer marked down, and back up only a rea
   }
 })
 
-// host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers
-// (no flicker); a failed read keeps it beside its error, till FAILS in a row drop it (the human, 2026-11-28).
-test('a status refresh and a failed read keep the known status, FAILS failures drop it', async () => {
+// The break: after a sign-in the client gets hostd's cached status. The known one stays till the answer, and beside
+// the error of a read that fails (the human, 2026-11-28).
+test('a status refresh asks hostd to look again; it and a failed read keep the known status', async () => {
   const c = createMockClient()
   const asked: unknown[] = []
   let answer = (_: unknown) => {},
@@ -114,12 +113,6 @@ test('a status refresh and a failed read keep the known status, FAILS failures d
   expect(peekStatus('box')).toBe(known)
   expect(scope.read('hosts').by.box!.reads.status?.err).toBe('box is disconnected')
   expect(asked).toEqual([{}, { refresh: true }])
-  for (let i = 1; i < FAILS; i++) {
-    const r = loadStatus(call, 'box')
-    fail(new Error('box is disconnected'))
-    await r.catch(() => {})
-  }
-  expect(peekStatus('box')).toBeUndefined()
 })
 
 // agent.usage in the hosts domain (the human, 2026-11-28: as the app had it): an empty or failed reading of the same

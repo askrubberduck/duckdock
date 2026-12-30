@@ -1,4 +1,3 @@
-// DD-169: a turn's footer names the model only when it changes.
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
