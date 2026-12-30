@@ -2,6 +2,7 @@
 import {
   BOX_LIMITS,
   boxFoot,
+  boxHost,
   boxKey,
   boxLook,
   boxName,
@@ -9,7 +10,6 @@ import {
   endBox,
   engineDown,
   engineName,
-  isBoxAt,
   poolGiver,
   poolRuns,
   poolRunText,
@@ -46,7 +46,7 @@ export function boxItems(
   const others = all.filter((h) => h.name !== source)
   const { pool, hosts, sandbox } = boxOptions({ source, others, now, pick, net })
   const flip = () => !sandbox.off && set(sandbox.pick)
-  const to = busy && !busy.pool ? (busy.to ? all.find((h) => isBoxAt(busy.to!, h, now))?.name : source) : undefined
+  const to = busy && !busy.pool ? (busy.to ? boxHost(busy.to, all, now)?.name : source) : undefined
   const head = t('box.m.head', { source })
   return [
     { left: head, right: '', head: true, lines: lines(head).map((x) => [[x, C.dim]]) },
