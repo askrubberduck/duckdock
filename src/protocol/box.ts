@@ -31,6 +31,7 @@ export const PACKAGES = [
   ...['pypi.org', 'files.pythonhosted.org', 'rubygems.org', 'index.rubygems.org', 'repo.packagist.org'],
   ...['index.crates.io', 'static.crates.io', 'crates.io', 'static.rust-lang.org', 'proxy.golang.org', 'sum.golang.org'],
   ...['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'services.gradle.org', 'api.nuget.org'],
+  'plugins-artifacts.gradle.org', // where plugins.gradle.org sends for a plugin's files
   ...['deb.debian.org', 'security.debian.org', 'archive.ubuntu.com', 'security.ubuntu.com', 'ports.ubuntu.com'],
   'dl-cdn.alpinelinux.org',
 ]
