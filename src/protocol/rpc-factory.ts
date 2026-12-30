@@ -60,7 +60,7 @@ export interface FactoryMethods {
   // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
   // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. causes: those
   // proposed (the human's to answer). offers: the foreman's own proposals that wait for the human. providers: the host's out ones. A fact of one project goes into LineProject, one
-  // of the host into host: the factory notification (server.ts factorySeen) then sees it.
+  // of the host into host: the factory notification (hostd/server/server.ts factorySeen) then sees it.
   'factory.list': {
     items: FactoryItem[]
     projects: Record<ProjectId, LineProject>

@@ -8,10 +8,10 @@ import { lookNotes } from '../schema/external/notes.ts'
 import { human } from './approval-review.ts'
 import type { Db } from './db.ts'
 import { backendOf, gateEnv } from './decide.ts'
-import { parsed } from './factory-policy-causes.ts'
-import { data } from './factory-policy.ts'
+import { parsed } from './factory/policy/causes.ts'
+import { data } from './factory/policy/policy.ts'
 import type { MemoryPort } from './notes.ts'
-import type { Sessions } from './sessions.ts'
+import type { Sessions } from './sessions/sessions.ts'
 import type { Settings } from './settings.ts'
 
 const MODEL = { agent: 'claude', model: 'sonnet' } as const

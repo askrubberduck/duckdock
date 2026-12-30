@@ -1,4 +1,4 @@
-// hostd's RPC params, one schema per method, checked once at dispatch (hostd/server.ts handle). Objects are not
+// hostd's RPC params, one schema per method, checked once at dispatch (hostd/server/server.ts handle). Objects are not
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import type { z } from 'zod'
 

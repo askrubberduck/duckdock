@@ -33,7 +33,7 @@ import {
   withClaudeDir,
   commit,
 } from './hostd-harness.ts'
-import { idleLimits } from './sessions-turns.ts'
+import { idleLimits } from './sessions/turns.ts'
 
 afterEach(cleanup)
 

@@ -59,8 +59,8 @@ export const BOX_PARAMS = {
   'pool.explain': P({ cwd: dir, command: chars(1, 2000) }),
 } satisfies Partial<Record<Method, z.ZodType>>
 
-// The first line of a stream to the host that runs the commands (hostd/box-serve.ts): what the chat's host asks. The
-// names are its own: the other one gives each container and image a name that no other one has (hostd/box-docker.ts).
+// The first line of a stream to the host that runs the commands (hostd/box/serve.ts): what the chat's host asks. The
+// names are its own: the other one gives each container and image a name that no other one has (hostd/box/docker.ts).
 const op = <O extends string, S extends z.ZodRawShape>(o: O, s: S) => P({ op: z.literal(o), ...s })
 const image = chars(1, 300),
   size = z.number().int().min(0),
@@ -68,7 +68,7 @@ const image = chars(1, 300),
 const need = P({ cores: z.number().positive().max(4096), memory: size.optional() })
 const imageParts = P({ mediaType: chars(1, 200), manifest: part, config: part, layers: z.array(part).max(200) })
 export type ImageParts = z.infer<typeof imageParts> // what an image is made of
-// Before an ask, on a stream between hosts that cannot reach each other (hostd/box-link.ts). relay: join it to that
+// Before an ask, on a stream between hosts that cannot reach each other (hostd/box/link.ts). relay: join it to that
 // machine. from: whose it is, as the one that joins says.
 export const boxHop = z.discriminatedUnion('op', [op('relay', { to: machineId }), op('from', { machine: machineId })])
 export type BoxHop = z.infer<typeof boxHop>
@@ -109,7 +109,7 @@ export const boxAsk = z.discriminatedUnion(
     }),
     // then stdin's bytes; after the answer, what argv writes
     op('out', { name, dir, argv: z.array(z.string()).min(1).max(1000), stdin: size }),
-    // then the bytes of the network (hostd/box-net.ts): of a container, or of the making of its image
+    // then the bytes of the network (hostd/box/net.ts): of a container, or of the making of its image
     op('net', { name }),
     op('netImage', {}),
   ],

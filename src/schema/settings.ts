@@ -253,8 +253,8 @@ export type GateConfig = z.infer<typeof gateConfig>
 // archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
 // native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent): as-is (the default), they run
 // unchecked; agent, they run in the agent and the bounds above hold for them too
-// (sessions-peers.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
-// task matrix (sessions-peers.ts subagentAsk). tasks: the task matrix picks a start that names a task (default off; a
+// (hostd/sessions/peers.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
+// task matrix (hostd/sessions/peers.ts subagentAsk). tasks: the task matrix picks a start that names a task (default off; a
 // repo's file only turns it off).
 const spawn = table({
   mode: oneOf(['off', 'ask', 'on']),
@@ -360,11 +360,11 @@ const factoryWriteRule = z.strictObject(
 // weekUsd: the spent of the items that the foreman's rule sent back in the last 7 days, plus the candidate's maxUsd, stays
 // within it, else it waits; false: no cap. The human's acts are never capped.
 // goal: the project's, in each builder's task.
-// foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
+// foreman: a model without tools that advises the human on an item stopped by a failed review (hostd/factory/foreman.ts);
 // model: unset, claude's default (it names the causes of failed reviews too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
 // levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
 // (checkProject).
-// facts: [scripts.run] names; each runs in the project's checkout before an advice, and its output is a fact (factory-scripts.ts).
+// facts: [scripts.run] names; each runs in the project's checkout before an advice, and its output is a fact (hostd/factory/scripts.ts).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
@@ -496,7 +496,7 @@ export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
 export type FactorySettings = z.infer<typeof factorySettings>
 // The app's and a host's [factory]. decide.model: the classifier that names the task of a native subagent start
-// (hostd/sessions-subagents.ts); false: rules only.
+// (hostd/sessions/subagents.ts); false: rules only.
 const hostFactory = factorySettings.extend({ decide: table({ model: gateModel }).optional() })
 export type HostFactorySettings = z.infer<typeof hostFactory>
 
@@ -506,7 +506,7 @@ export const MCP_NAME = 'letters, digits, _ and - (up to 40), not starting with 
 export const mcpName = rule<string>(MCP_NAME, (v) => isStr(v) && /^(?!duckdock)[A-Za-z0-9][\w-]{0,39}$/i.test(v))
 const strs = z.array(str, { error: 'a list of strings' })
 // A stdio MCP server this host runs for the chats of repos (git origins): its own, and as a hub its members' (hub.ts,
-// mcp-relay.ts). env as an agent's, ${secret:…} included.
+// hostd/mcp/relay.ts). env as an agent's, ${secret:…} included.
 export const mcpServer = z.strictObject(
   { command: str, args: strs.optional(), env: env.optional(), repos: strs },
   TABLE,
@@ -515,7 +515,7 @@ export const mcpServer = z.strictObject(
 // Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
 // refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
 const checkpoints = table({ on: bool, every: minutes })
-// How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server.ts);
+// How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server/server.ts);
 // default RETENTION_DAYS. off: for good.
 const retentionDays = rule<number | 'off'>(
   'a whole number of days, 30 or more, or "off"',
@@ -580,7 +580,7 @@ export type PeerHost = z.infer<typeof peerHost>
 export const poolHost = peerHost.extend({ calls: z.literal(true).optional(), via: machineId.optional() })
 export type PoolHost = z.infer<typeof poolHost>
 const autoHosts = z.array(peerHost).min(1).max(30)
-// The limits of the containers that this host runs commands in (hostd/box-host.ts), the human's alone: no repo's file sets
+// The limits of the containers that this host runs commands in (hostd/box/host.ts), the human's alone: no repo's file sets
 // one. memory (GB) and cpus: of one container; max: how many run at one time. battery: other hosts' commands on battery
 // power too. keepDays: one without a command so long goes. network: the public internet for sandboxes. auto:
 // before 0.16.0, what a new chat got (boxChoice); now the pool decides. apple: false: Docker, where Apple's container is
@@ -598,8 +598,8 @@ const box = table({
 })
 export type BoxSettings = z.infer<typeof box>
 // Where a chat runs its commands (Session.box). host: another one, none: the chat's own. sandbox: for code that nobody
-// trusts, on either. pool: its heavy commands may go to any host of the pool (hostd/sessions-heavy.ts); with sandbox, that
-// is on any of them (hostd/sessions-box.ts). auto: the first, before 0.16.0: the hosts were named in the chat.
+// trusts, on either. pool: its heavy commands may go to any host of the pool (hostd/sessions/heavy.ts); with sandbox, that
+// is on any of them (hostd/sessions/box.ts). auto: the first, before 0.16.0: the hosts were named in the chat.
 export const boxChoice = z
   .strictObject(
     {
@@ -649,7 +649,7 @@ export const hostSettings = table({
     z.strictObject({ kind: z.enum(FORGE_KINDS) }, TABLE),
     TABLE,
   ),
-  // the kit library's folder on this host, when it is the kits' source (hostd/kit-library.ts); default <home>/kits
+  // the kit library's folder on this host, when it is the kits' source (hostd/kits/library.ts); default <home>/kits
   kits: table({ dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)) }),
   // the hub this host joined and its epoch (protocol.ts HubEpoch; hub.join, hub.leave a new epoch with no name): it
   // places this host's factory tickets

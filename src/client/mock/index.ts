@@ -95,7 +95,7 @@ export type Ctx = Deps & {
   letGo(host: string, to: string): void // factory.ts: a removed host's keys not started
   hubMembers(host: string): string[] // hub.ts: none, no hub
   joinedTo(hub: string): string[] // the connected members that took its join
-  // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
+  // hub.ts: a member's claim ask before its put (hostd/hub/line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
   kitsMoveDir(host: string): void // kits.ts: another kits.dir; throws while the library waits for a hub's move
@@ -165,8 +165,8 @@ export function createMockClient(
       listeners.forEach((fn) => fn(v))
     },
     call: (host, m, p) => handlers[m](host, p),
-    // As server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
-    // name and epoch the member's, as hub-member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
+    // As hostd/server/server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
+    // name and epoch the member's, as hostd/hub/member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
     // skip it, as hostd's do: an epic's children are not its rid's.
     wire: (host, m, p) => {
       const q = p as { hub?: string; epoch?: number },

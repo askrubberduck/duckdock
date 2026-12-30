@@ -1,4 +1,4 @@
-// hostd's queue (sessions-queue.ts) for the mock's chats: messages held while a turn runs, and their steer.
+// hostd's queue (hostd/sessions/queue.ts) for the mock's chats: messages held while a turn runs, and their steer.
 
 import { traitsOf } from '../../agents.ts'
 import { HostError, midTurn, canDrain, QUEUE_PREVIEW, sendStatusOf, shelved } from '../../protocol.ts'
@@ -14,7 +14,7 @@ export function createQueue(cx: Deps, c: Core, t: Turns, later: Later) {
   const { emit } = cx
   const { find, row, timers, turns } = c
   const { push, play, start } = later
-  // hostd's queue (sessions-queue.ts): the same rules (queueHolds, canDrain), in the same order.
+  // hostd's queue (hostd/sessions/queue.ts): the same rules (queueHolds, canDrain), in the same order.
   const queues = new Map<SessionId, MockQueued[]>()
   const pausedQueues = new Set<SessionId>()
   const delivering = new Map<SessionId, string>() // a steer on its way into a running turn

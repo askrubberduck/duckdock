@@ -60,7 +60,7 @@ export function archiveRoots(home: string, roots: TranscriptRoots) {
 export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
-  roots: () => TranscriptRoots // the transcripts' dirs (server.ts agentHomes)
+  roots: () => TranscriptRoots // the transcripts' dirs (server/server.ts agentHomes)
   // never in the set: the secrets, the vault and its files (vault.ts), by device and inode, built once per walk
   hidden?: () => (st: { dev: number | bigint; ino: number | bigint }) => boolean
 }) {

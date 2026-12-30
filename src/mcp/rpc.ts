@@ -77,6 +77,6 @@ export function hostd(path: string) {
   }
 }
 
-// hostd's own file (sessions-agent.ts): the chat's token and duckdock's home; ms, the hook's alone.
+// hostd's own file (hostd/sessions/agent.ts): the chat's token and duckdock's home; ms, the hook's alone.
 export const readAskFile = (file: string): { token: string; home: string; ms: number } =>
   JSON.parse(readFileSync(file, 'utf8'))

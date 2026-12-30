@@ -1,11 +1,12 @@
 ---
 paths:
   - "src/hostd/schema.ts"
-  - "src/hostd/*-store.ts"
-  - "src/hostd/*-store-*.ts"
+  - "src/hostd/**/*store.ts"
+  - "src/hostd/factory/store/**"
   - "src/hostd/db.ts"
-  - "src/hostd/{once,review,usage,vault,kits,hub-feed,hub-line}.ts"
-  - "src/hostd/kit-{bins,plugins,script,tools}.ts"
+  - "src/hostd/{once,review,usage,vault}.ts"
+  - "src/hostd/hub/{feed,line}.ts"
+  - "src/hostd/kits/{kits,bins,plugins,script,tools}.ts"
 ---
 # SQL and schema
 

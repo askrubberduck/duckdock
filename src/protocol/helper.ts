@@ -57,7 +57,7 @@ export const kindsFor = ({ agent, kinds }: Pick<Helper, 'agent' | 'kinds'>) =>
 // The instruction of a bot that has no job yet: a row has some. Its agent writes the first one by the human's words.
 export const NO_JOB = '-'
 export const hasJob = (x: Pick<Helper, 'prompt'>) => x.prompt !== NO_JOB
-// How the message of its own look begins (hostd/bot-look.ts).
+// How the message of its own look begins (hostd/bots/look.ts).
 export const LOOKED = 'You looked around by yourself.'
 // A bot's answer to news that needs no words: the clients and the messengers show nothing.
 export const SILENT = 'NOTHING_TO_SAY'

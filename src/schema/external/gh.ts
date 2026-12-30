@@ -201,7 +201,7 @@ export const gh = {
     statusCheckRollup: rollup,
     isCrossRepository: b.nullish(),
   }),
-  // gh pr list --head <branch> --state merged: the factory's landed check (factory-release.ts landedOf).
+  // gh pr list --head <branch> --state merged: the factory's landed check (hostd/factory/release.ts landedOf).
   landed: list(
     obj({
       number: n,

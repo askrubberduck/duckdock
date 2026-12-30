@@ -49,7 +49,7 @@ export const loginCmd = (
   ...(target ? [target] : []),
 ]
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
-// (hostd server.ts): the login lands where they look. Never a ${secret:…} one.
+// (hostd hostd/server/server.ts): the login lands where they look. Never a ${secret:…} one.
 export function loginArgv(
   a: LoginKind,
   s: HostSettings | null | undefined,

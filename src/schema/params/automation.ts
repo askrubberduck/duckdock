@@ -1,4 +1,4 @@
-// An automation (hostd/automation.ts): what starts it, where it runs and what it does. Also hostd's RPC params of the
+// An automation (hostd/automation/automation.ts): what starts it, where it runs and what it does. Also hostd's RPC params of the
 // automation domain (schema/params/params.ts PARAMS). A new source or action is one more member of its union.
 import { z } from 'zod'
 
@@ -185,7 +185,7 @@ const itemOf = {
 }
 
 const automations = z.array(automation).max(MAX_AUTOMATIONS)
-// The library's automations.json (hostd/kit-library.ts), beside kits.json.
+// The library's automations.json (hostd/kits/library.ts), beside kits.json.
 export const automationsJson = z.strictObject({ automations }, TABLE)
 
 const drafted = z.discriminatedUnion(

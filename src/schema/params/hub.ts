@@ -46,7 +46,7 @@ export const HUB_PARAMS = {
   'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
   'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),
   'hub.resolve': P({ origin: chars(1, 500), key: ticketKey, host: hubName }),
-  // Project MCP servers relayed to this host's chats (mcp-relay.ts): offered by a connection (a hub's), called by
+  // Project MCP servers relayed to this host's chats (hostd/mcp/relay.ts): offered by a connection (a hub's), called by
   // `duckdock mcp --relay`, answered by the offerer.
   'mcp.offer': P({
     servers: z.array(z.object({ name: mcpName, repos: z.array(str) }), { error: 'a list of servers' }).max(64),
@@ -83,7 +83,7 @@ export const HUB_PARAMS = {
     // its mcp.ask notification must fit hostd's output cap (limits.outBytes), else the call is lost unsent
     params: rule<unknown>('JSON of up to 4 MB', (v) => (JSON.stringify(v) ?? '').length <= 4 << 20),
   }),
-  // kind unknown: the call was sent to the server and not answered (mcp-run.ts)
+  // kind unknown: the call was sent to the server and not answered (hostd/mcp/run.ts)
   'mcp.answer': P({
     id: str,
     result: z.unknown().optional(),

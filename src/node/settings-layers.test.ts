@@ -11,7 +11,7 @@ import { adapterOf } from '../adapters/index.ts'
 import { copyIgnored } from '../hostd/copy-ignored.ts'
 import { openDb } from '../hostd/db.ts'
 import { cleanup, client, commit, repo, settingsEnv, start, temp, waitStatus } from '../hostd/hostd-harness.ts'
-import { BOARD_RULES } from '../hostd/sessions-board.ts'
+import { BOARD_RULES } from '../hostd/sessions/board.ts'
 import { createSettings, readProjectFile } from '../hostd/settings.ts'
 import {
   type AdapterFactory,
@@ -46,7 +46,7 @@ afterEach(cleanup)
 
 const WRITING = STYLE_TEXT.askrubberduck
 
-// A chat's instructions: the settings' part, then the board's rules (sessions-turns.ts).
+// A chat's instructions: the settings' part, then the board's rules (hostd/sessions/turns.ts).
 const ins = (x: string) => `${x}\n\n${BOARD_RULES}`
 
 // hostd with an adapter that records what it was started with.

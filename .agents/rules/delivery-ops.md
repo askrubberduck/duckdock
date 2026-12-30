@@ -2,7 +2,7 @@
 paths:
   - "src/hostd/once.ts"
   - "src/hostd/host-ops.ts"
-  - "src/hostd/sessions-turns.ts"
+  - "src/hostd/sessions/turns.ts"
   - "src/hostd/trackers.ts"
   - "src/client/installs.ts"
   - "src/protocol/rpc.ts"

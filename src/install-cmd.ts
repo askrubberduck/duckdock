@@ -163,7 +163,7 @@ const GRAPHIFY = `${GRAPHIFY_PKG}; exec graphify install`
 const FLOORPLAN =
   'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
 
-// gVisor for the sandboxes (hostd/box-docker.ts): Google's release archive, checked against its sha512, into
+// gVisor for the sandboxes (hostd/box/docker.ts): Google's release archive, checked against its sha512, into
 // /usr/local/bin, and a Docker runtime of duckdock's own name. overlay2=none: with gVisor's default, what a sandbox
 // writes is lost at its stop and is not in `docker commit`. Docker reloads its settings: no container stops. A runsc
 // that is there already is used as it is. All of it but the download needs root.
@@ -182,7 +182,7 @@ const GVISOR = (hidden?: boolean) =>
     '"$r" --version',
   ].join('; ')
 
-// Apple's container (hostd/box-apple.ts): the program by Homebrew, then its service and the Linux kernel of its VMs. Its
+// Apple's container (hostd/box/apple.ts): the program by Homebrew, then its service and the Linux kernel of its VMs. Its
 // storage is in duckdock's folder, unless this Mac's human has one already.
 export const MIN_APPLE = '1.8.0' // an older one has no commit, or tells less
 const APPLE = [

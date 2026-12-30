@@ -92,7 +92,7 @@ export const KIT_PARAMS = {
       .max(200)
       .optional(),
   }),
-  // The MCP server's kit tools (hostd/kit-agent.ts).
+  // The MCP server's kit tools (hostd/kits/agent.ts).
   'kit.agent_list': P(token),
   'kit.agent_read': P({
     ...token,
@@ -130,7 +130,7 @@ export const KIT_PARAMS = {
       .optional(),
   }),
   'kit.assign': P({ name: kitName, groups }),
-  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; env, mcp, folders: patches by name
+  // Host groups on the kits' source (hostd/kits/library.ts). put: no id makes one; env, mcp, folders: patches by name
   // (null takes one out), so two writers lose none of each other's; delete: never main.
   'group.list': P({}),
   'group.put': P({

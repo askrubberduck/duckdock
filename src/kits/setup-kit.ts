@@ -1,5 +1,5 @@
 // The setup items: the tools a kit installs by id (kit.toml's [tools] items), each with the way it is installed, its
-// names by manager, what it needs and its default command lines. hostd installs them (hostd/kit-tools.ts); the editors
+// names by manager, what it needs and its default command lines. hostd installs them (hostd/kits/tools.ts); the editors
 // and Prepare server's packages show the same catalog. Ids only: the app maps them to its copy. Zod- and node-free: the
 // app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'

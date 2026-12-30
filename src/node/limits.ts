@@ -18,21 +18,21 @@ export const limits = {
   acpStartMs: 60_000, // how long an agent over ACP may say nothing at its start (adapters/acp.ts); a cold one took 10 s
   usageTtl: 60_000,
   autoUpdateMs: 5 * 60_000, // how often hostd asks whether to update its tools now (auto-update.ts); read at start
-  botCardsTickMs: 3000, // how often the bots look at the foreman's questions (bot-cards.ts); read at start
-  botLookTickMs: 10_000, // how often hostd asks whether a bot's own look is due (bot-look.ts); read at start
+  botCardsTickMs: 3000, // how often the bots look at the foreman's questions (hostd/bots/cards.ts); read at start
+  botLookTickMs: 10_000, // how often hostd asks whether a bot's own look is due (hostd/bots/look.ts); read at start
   automationTickMs: 10_000, // how often the schedules and the running chats are looked at (automation.ts); read at start
-  automationForgeMs: 60_000, // how often a repository of GitHub or GitLab is asked for news (automation-forge.ts)
+  automationForgeMs: 60_000, // how often a repository of GitHub or GitLab is asked for news (hostd/automation/forge.ts)
   automationCheckMs: 10 * 60_000, // an automation's check's cap
   automationRunMs: 60 * 60_000, // and its command's
   notesQuietMs: 30 * 60_000, // how long a talk is quiet before its look back (notes-look.ts)
-  offersTickMs: 10 * 60_000, // how often the foreman looks whether a proposal of its own is due (factory-offers.ts); read at start
+  offersTickMs: 10 * 60_000, // how often the foreman looks whether a proposal of its own is due (hostd/factory/offers.ts); read at start
   notesTickMs: 60_000, // how often the quiet ones are looked for; read at start
   usagePollMs: 15 * 60_000, // how often a logged-in agent's usage is read again; read at start
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,
   remoteTickMs: 60_000, // how often remote.ts makes lost Remote Control links again; read at start
   hubLeaveMs: 5000, // how often a hub joins new connections and tries a dropped member's hub.leave
-  hubHandleMs: 3000, // how long a chat's start waits for its hub's handle (hub-member.ts handle)
+  hubHandleMs: 3000, // how long a chat's start waits for its hub's handle (hostd/hub/member.ts handle)
   checkpointTickMs: 60_000, // how often checkpoints.ts looks whether a round is due; read at start
   diffFileBytes: 256 << 10,
   diffBytes: 4 << 20,
@@ -40,27 +40,27 @@ export const limits = {
   factoryReleaseMs: 60 * 60_000,
   askIdleMs: ASK_IDLE, // a kit run's output still this long, its last line not ended: a question (host-ops.ts execPty)
   askMs: ASK_MS, // how long it waits for the answer
-  folderDialMs: 20_000, // how long a machine has to open a folder's stream once asked (folder-link.ts)
+  folderDialMs: 20_000, // how long a machine has to open a folder's stream once asked (hostd/folders/link.ts)
   folderRetryMs: 1000, // a machine's first wait to join its hub again; it doubles up to 30 s
-  folderPassMs: 60_000, // how often the center of a folder sync looks at its machines again (folder-sync.ts); read at start
+  folderPassMs: 60_000, // how often the center of a folder sync looks at its machines again (hostd/folders/sync.ts); read at start
   folderCheckMs: 2000, // how often a folder with an open stream is checked to be still there; read at start
-  folderProbeMs: 5000, // how long a synced folder's disk has to answer (folder-place.ts)
-  mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
-  boxLinkMs: 10 * 60_000, // a connection to the host that runs commands, without a stream so long, ends (box-link.ts)
+  folderProbeMs: 5000, // how long a synced folder's disk has to answer (hostd/folders/place.ts)
+  mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (hostd/folders/mutagen-files.ts); read at start
+  boxLinkMs: 10 * 60_000, // a connection to the host that runs commands, without a stream so long, ends (hostd/box/link.ts)
   boxLostMs: 15_000, // a sandbox's host in the pool that does not answer, before the sandbox goes to another one
   boxStraightMs: 5000, // a host that has another way too, to answer straight
-  boxDirectMs: 5 * 60_000, // a host that did not answer straight: for so long no stream waits for that way if there is another (box-link.ts)
-  boxRetryMs: 1000, // a host's first wait to call again one that it runs commands for (box-link.ts); it doubles up to 30 s
+  boxDirectMs: 5 * 60_000, // a host that did not answer straight: for so long no stream waits for that way if there is another (hostd/box/link.ts)
+  boxRetryMs: 1000, // a host's first wait to call again one that it runs commands for (hostd/box/link.ts); it doubles up to 30 s
   boxAnswerMs: 40_000, // box_run answers by then to an agent whose MCP client waits no longer
-  boxTickMs: 60_000, // how often the containers are looked at (box-host.ts); read at start
+  boxTickMs: 60_000, // how often the containers are looked at (hostd/box/host.ts); read at start
   boxIdleMs: 15 * 60_000, // one without a command so long stops
-  boxIdleVmMs: 60_000, // the same for one that is a VM: it holds its memory until then (box-apple.ts)
-  poolLoadMs: 3000, // how long what a host does now holds for its places (box-host.ts), and how often one that waits looks
+  boxIdleVmMs: 60_000, // the same for one that is a VM: it holds its memory until then (hostd/box/apple.ts)
+  poolLoadMs: 3000, // how long what a host does now holds for its places (hostd/box/host.ts), and how often one that waits looks
   poolRoomMs: 5000, // another host's word on its places; docker's own stats take two seconds
   poolHomeMs: 2 * 60_000, // a command waits no longer for a place at home: its agent's shell has a limit
   poolExpireMs: 3_600_000, // between two looks for lists of the pool that nobody gives any more
   poolPatienceMs: 60_000, // the longest wait for another host that gets ready, while the command could run here
-  poolReadyMs: 5000, // a host just in the pool, before it gets what the pool needs (boxes.ts)
+  poolReadyMs: 5000, // a host just in the pool, before it gets what the pool needs (hostd/box/boxes.ts)
   boxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
   boxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)

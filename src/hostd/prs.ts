@@ -20,7 +20,7 @@ import {
   forgeInfo,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import type { Sessions } from './sessions.ts'
+import type { Sessions } from './sessions/sessions.ts'
 import type { Settings } from './settings.ts'
 
 export function createPrs(o: {

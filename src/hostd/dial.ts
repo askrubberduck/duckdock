@@ -1,5 +1,5 @@
 // A raw connection to another hostd: its bridge over ssh, one call, and from the answer on the bytes alone. Who dials
-// whom and what the bytes are is the caller's (folder-link.ts).
+// whom and what the bytes are is the caller's (folders/link.ts).
 import { afterAnswer, rpcLine } from '../lib/lines.ts'
 import { limits } from '../node/limits.ts'
 import { exitOf, within } from '../node/proc.ts'

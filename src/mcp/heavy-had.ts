@@ -1,4 +1,4 @@
-// The variables that a chat's shell has before its command line (hostd/heavy-shim.ts writes them, mcp/heavy.ts reads): each
+// The variables that a chat's shell has before its command line (hostd/heavy/shim.ts writes them, mcp/heavy.ts reads): each
 // name with a digest of its value, never the value.
 import { createHash } from 'node:crypto'
 

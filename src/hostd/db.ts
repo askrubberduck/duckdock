@@ -44,8 +44,8 @@ import type {
 import { asProjectId, asSessionId, asWorkspaceId } from '../protocol/ids.ts'
 import type { BoxChoice, PeerHost } from '../schema/settings.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
-import type { Kept } from './folder-sync.ts'
-import { heavyTables } from './heavy-log.ts'
+import type { Kept } from './folders/sync.ts'
+import { heavyTables } from './heavy/log.ts'
 import type { PoolList } from './pool.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
@@ -278,7 +278,7 @@ export function openDb(home: string) {
   )
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
-  // "hold": host.shutdown's hold ({on}), which the next start takes (server.ts).
+  // "hold": host.shutdown's hold ({on}), which the next start takes (server/server.ts).
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
@@ -345,7 +345,7 @@ export function openDb(home: string) {
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
       ...(r.board_muted && { muted: true }),
-      ...(r.feed_off && { feedOff: 'chat' as const }), // its own; sessions-board.ts feedOff judges the wider levels
+      ...(r.feed_off && { feedOff: 'chat' as const }), // its own; sessions/board.ts feedOff judges the wider levels
       ...(r.handle && { handle: r.handle }),
       ...(r.aliases !== '[]' && { aliases: JSON.parse(r.aliases) as string[] }),
       ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
@@ -565,7 +565,7 @@ export function openDb(home: string) {
       `).run(id, a)
       db.query('UPDATE sessions SET agent_session_id = ? WHERE id = ?').run(a, id)
     }),
-    // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
+    // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions/sessions.ts).
     renamed: (id: SessionId) =>
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
     setRenamed: (id: SessionId, on: boolean) =>
@@ -576,7 +576,7 @@ export function openDb(home: string) {
     // board.off: the chat out of the feed (Session.feedOff 'chat').
     setFeedOff: (id: SessionId, off: boolean) =>
       db.query('UPDATE sessions SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
-    // The chat's secret answers (sessions-live.ts Live.answers), redacted from its events across hostd restarts.
+    // The chat's secret answers (sessions/live.ts Live.answers), redacted from its events across hostd restarts.
     answers: (id: SessionId) => {
       const a = db
         .query<Pick<SessionRow, 'answers'>, Bind>('SELECT answers FROM sessions WHERE id = ?')
@@ -613,7 +613,7 @@ export function openDb(home: string) {
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
-    // The chats whose newest event is older than before: the prune's candidates (server.ts pruneChats).
+    // The chats whose newest event is older than before: the prune's candidates (server/server.ts pruneChats).
     idleChats: (before: number) =>
       db
         .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE} ORDER BY rowid`)
@@ -1031,7 +1031,7 @@ interface RemoteRow {
   id: string
   url: string
 }
-// sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
+// sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions/sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
 // Whose notes the chat's agent has (notes-agent.ts). read: it changes none (someone else's event is in it, or it is a
 // subchat).
@@ -1047,7 +1047,7 @@ type SessionOpts = {
   keepWarm?: boolean
   box?: Session['box']
   helper?: HelperId
-  talk?: boolean // the helper's conversation with the human (bot-chats.ts)
+  talk?: boolean // the helper's conversation with the human (bots/chats.ts)
   call?: { chat: SessionId; id: string } // a helper's task that answers in a chat (helper.call)
   handoffFrom?: SessionId
   factory?: boolean
@@ -1070,7 +1070,7 @@ type SessionOpts = {
 // A chat that only reads: a workspace review's, a read-only subchat. Its agent's own read-only mode holds it
 // (AGENT_TRAITS reviews).
 export const readsOnly = (o: SessionOpts) => !!(o.reviewOf || o.readOnly)
-// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom).
+// The project's factory switches (factory/factory.ts switches): halted (factory.halt: when and by whom).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
 // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff); rel: the
@@ -1093,15 +1093,15 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean; browser?: boolean; automations?: boolean; bots?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp' | 'autoUpdate'> // the host group's (settings.group)
-  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (boxes.ts)
+  boxGrants: { from?: PeerHost[] } // the hosts whose chats may run commands here (box/boxes.ts)
   boxPool: Record<string, PoolList> // the pool's other hosts, by who gave the list (pool.ts)
-  boxGvisor: { tried?: true } // its install started by itself (boxes.ts)
-  boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions-box.ts)
-  folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
-  folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)
+  boxGvisor: { tried?: true } // its install started by itself (box/boxes.ts)
+  boxHosts: { used?: PeerHost[] } // the hosts that chats here ran commands on (sessions/box.ts)
+  folderHub: { alias?: string } // the hub that this machine joins for its folders (folders/link.ts)
+  folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folders/host.ts)
   folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them
-  folderSync: Kept // what the center last knew of them (folder-sync.ts)
-  channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
+  folderSync: Kept // what the center last knew of them (folders/sync.ts)
+  channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server/server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
@@ -1121,7 +1121,7 @@ const ASIDE_REPLY_SQL = `
 const hex = (bytes: number) => randomBytes(bytes).toString('hex')
 export const newProjectId = () => asProjectId(hex(4))
 export const newWorkspaceId = () => asWorkspaceId(hex(4))
-export const newSessionId = () => asSessionId(hex(2)) // short: sessions-starts.ts newId draws again on a clash
+export const newSessionId = () => asSessionId(hex(2)) // short: sessions/starts.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>

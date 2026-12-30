@@ -24,7 +24,7 @@ type Browser = { id: string; name: string; exe: string }
 // A Linux client with no display has none that can show: a login through the host is refused, with its URL.
 export const findBrowsers = (platform = process.platform, home = homedir(), env = process.env): Browser[] =>
   platform !== 'darwin' && !env.DISPLAY && !env.WAYLAND_DISPLAY ? [] : installedBrowsers(platform, home, env)
-// With a display or without: a screen's Chrome (hostd/screen-web.ts) shows no window.
+// With a display or without: a screen's Chrome (hostd/screens/web.ts) shows no window.
 export function installedBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
   return BROWSERS.flatMap(([id, cmds]) => {
     const name = BROWSER_NAMES[id]

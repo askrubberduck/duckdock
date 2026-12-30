@@ -1,5 +1,5 @@
 // The @ and # completion of the feed's and the chats' composers: the word at the caret as tagsIn (and hostd's file tag,
-// sessions-refs.ts) reads it, and what it may name. A pick is plain text: the word becomes its insert and a space.
+// hostd/sessions/refs.ts) reads it, and what it may name. A pick is plain text: the word becomes its insert and a space.
 import { useEffect } from 'react'
 
 import { t } from '../i18n/index.ts'

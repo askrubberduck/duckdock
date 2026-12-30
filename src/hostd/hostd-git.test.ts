@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { git } from '../node/git.ts'
 import type { WorkspaceStatus } from '../protocol.ts'
 import { chat, cleanup, client, commit, moveRig, start, temp, until } from './hostd-harness.ts'
-import { diffLimits } from './sessions-diff.ts'
+import { diffLimits } from './sessions/diff.ts'
 
 afterEach(cleanup)
 

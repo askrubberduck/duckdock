@@ -1,5 +1,5 @@
 // A kit made with an agent (Settings › Kits, the TUI's kits): an ordinary chat in a project's folder on the kits' source,
-// where its agent has the kit tools (hostd/kit-agent.ts). What it saves waits for the human's kit.approve, on no host.
+// where its agent has the kit tools (hostd/kits/agent.ts). What it saves waits for the human's kit.approve, on no host.
 import { t } from '../i18n/index.ts'
 import type { Params, Project, ProjectId, Session } from '../protocol.ts'
 import { hostProjects } from './sidebar.ts'

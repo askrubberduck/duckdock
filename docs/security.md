@@ -41,7 +41,7 @@ separate OS user or a sandbox limits that.
   It adds the key only if the host still offers the same one (`src/client/deploy.ts`).
 - **A hub.** The hub has its own SSH key. On a member, that key has `restrict` and a forced command: the bridge. A
   member's block in the hub's SSH config may hold only the host, host name, user and port. Another option could run a
-  command on the hub (`src/hostd/hub.ts`).
+  command on the hub (`src/hostd/hub/hub.ts`).
 - **The desktop app and the web UI.** `duckdock serve` listens on `127.0.0.1`, on a random port. A random token
   admits a request. A browser page must also be a page of this machine (`src/serve/main.ts`).
 - **A paired device.** [remote.md](remote.md) describes the two ways in, pairing, what a device may do and the
@@ -184,7 +184,7 @@ the host and the sandbox for each chat and each automation.
 See [Commands in a container](containers.md) for how to use it. The **source** is the chat's host. The **executor** is
 the host that runs the container.
 
-Each container (`src/hostd/box-docker.ts`, `src/hostd/box-apple.ts`, `src/hostd/box-files.ts`, `src/hostd/box-net.ts`):
+Each container (`src/hostd/box/docker.ts`, `src/hostd/box/apple.ts`, `src/hostd/box/files.ts`, `src/hostd/box/net.ts`):
 
 - It has no root, no capability, no mount, no Docker socket and no variable of either host.
 - A command in it has no network of the executor's. A relay in a container beside it passes each connection and each name to the
@@ -220,7 +220,7 @@ A container outside a sandbox:
 - The `.env` files of the project go in. They lie on the executor's disk until the container goes.
 - `box_run` asks in an `ask` chat, as a command on the host does. A chat that only reads cannot run it.
 
-Apple's containers on a Mac (`src/hostd/box-apple.ts`):
+Apple's containers on a Mac (`src/hostd/box/apple.ts`):
 
 - Each container has its own VM and kernel, in a sandbox and outside one. The VM has no network device.
 - The relay runs in the same VM, as its root. The commands run as another user with no capability. The relay's files are
@@ -230,7 +230,7 @@ Apple's containers on a Mac (`src/hostd/box-apple.ts`):
 - Code that becomes root in its VM can take over the relay. It gains no address: the source still decides what the relay
   can reach.
 
-Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.ts`):
+Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/mux.ts`):
 
 - An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, as
   they save an automation, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
@@ -242,17 +242,17 @@ Another host (`src/hostd/box-link.ts`, `src/hostd/box-serve.ts`, `src/hostd/mux.
   (`src/schema/params/box.ts`).
 - To make an image, the executor uses its own internet for two things: base images from a fixed list of public
   registries, and packages from a fixed list of public package registries (`src/hostd/image-pull.ts`,
-  `src/hostd/box-net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
+  `src/hostd/box/net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
   through the source. So do the commands of a chat, always. An image that the executor cannot get comes from the source.
 - The name of each container and image has its owner's id in it. A source cannot reach another one's, nor the
   executor's own.
 - The executor's human sets the limits: memory, cores, commands at one time, work on battery, how long an idle container
-  stays, and the internet of sandboxes (`src/hostd/box-host.ts`). The source cannot. The human sees each container and can
+  stays, and the internet of sandboxes (`src/hostd/box/host.ts`). The source cannot. The human sees each container and can
   stop or delete it.
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
-The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-heavy.ts`):
+The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
 
 - While the beta is on, each host that you have in duckdock can run containers on each other one, with no more questions.
   Add only machines of your own.
@@ -320,8 +320,8 @@ The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions-he
 ## Screens
 
 A workspace's screen is a page in the host's own Chrome, an Android device that adb on the host knows, or an iOS
-simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd/screens.ts`, `src/hostd/screen-web.ts`,
-`src/hostd/screen-android.ts`, `src/hostd/screen-ios.ts`):
+simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd/screens/screens.ts`, `src/hostd/screens/web.ts`,
+`src/hostd/screens/android.ts`, `src/hostd/screens/ios.ts`):
 
 - Each project has a Chrome profile of its own, in duckdock's home. duckdock never opens your own profile.
 - Chrome keeps its sandbox. If the sandbox cannot start, duckdock opens no screen.
@@ -331,7 +331,7 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   checks it at each call. No project sets it. It does not limit `adb` or a browser in the agent's own terminal.
 - A chat in plan mode looks at the screen, but hostd refuses its acts there. The Plan agent of opencode counts too.
 - Your input takes the screen from the agent.
-- A viewer draws the page from its content (`src/hostd/screen-mirror.ts`, `src/app/screen-dom.ts`). The content is
+- A viewer draws the page from its content (`src/hostd/screens/mirror.ts`, `src/app/screen-dom.ts`). The content is
   untrusted. Its frame has `sandbox="allow-same-origin"` and runs no script. The viewer drops each address that hostd did
   not make. The frame also has a policy of its own that allows only `blob:` and `data:` files. hostd sends only files that the page itself loaded.
 - A password field's value leaves the page as asterisks in that content. A hidden field's value does not leave it.
@@ -359,7 +359,7 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
 
 ## Automations
 
-An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation.ts`):
+An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):
 
 - Only you turn on, change or run one. An agent can leave a draft of one in the library: no host gets a draft, and you
   see all of it before you turn it on. A hub's member takes automations only from its hub.
@@ -379,7 +379,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - After that, its agent sets by itself only when it starts. More rights, dollars or projects, another name or another
   goal wait for your yes on a card. A paired device cannot give it. A pick of the model or the permission in the
   conversation changes the bot, so a paired device cannot make it.
-- A bot works without a word from you (`src/hostd/bot-look.ts`). By default it looks at its projects each hour when
+- A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
   something changed there, and takes stock once a day. Then it can start tasks, which change code in worktrees of their
   own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
   nothing by itself after $5 in a day.
@@ -440,7 +440,7 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - An automation can make a ticket in a trusted project and put it on the factory line. The text is yours, so it needs no
   second approval.
 - You can connect Slack, Discord or Telegram to the bots of a host. Your message there goes into a bot's conversation
-  (`src/hostd/bot-mail.ts`, `src/hostd/bot-talk.ts`). The host opens the connection to the messenger: it opens no port.
+  (`src/hostd/bots/mail.ts`, `src/hostd/bots/talk.ts`). The host opens the connection to the messenger: it opens no port.
   - The bot hears one account, by its id. You link it with a code of six digits from duckdock, in a direct message. The
     code works for 10 minutes and for five tries. The bot stores and answers nothing of anybody else.
   - A message goes to the bot that it names, else to the bot of that thread, else to the last one that you wrote to. It
@@ -479,10 +479,10 @@ An automation starts a chat or a command by itself. None starts until you turn i
 - A workspace write takes a relative path only. The path has no `..`, and no `.git` in any spelling
   (`src/hostd/path.ts`).
 - A workspace read resolves links first. It never returns duckdock's own files: the secrets and the database
-  (`src/hostd/sessions-files.ts`).
+  (`src/hostd/sessions/files.ts`).
 - In a conflict of a synced folder, hostd reads one file or moves it out of the folder. Only your own client can ask,
   never an agent, a paired device or the hub that a Mac joins. The path has no `..` and goes through no link. The file
-  must be the version that you saw (`src/hostd/folder-files.ts`).
+  must be the version that you saw (`src/hostd/folders/files.ts`).
 - duckdock runs `git` and `gh` with an argument list, never a shell string. It checks a branch name from a client
   or from GitHub before git sees it (`src/node/git.ts`).
 - A project's scripts, a chat's shell and a sandbox's command are shell on purpose. You wrote or approved them.

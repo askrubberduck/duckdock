@@ -1,5 +1,5 @@
 // A stopped item in words, and what the human's answer to it sends: for the app, the TUI and the messenger's cards
-// (hostd/bot-cards.ts). No store and no call.
+// (hostd/bots/cards.ts). No store and no call.
 import { t } from '../i18n/index.ts'
 import {
   type ActId,

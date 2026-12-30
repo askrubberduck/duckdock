@@ -3,8 +3,8 @@ paths:
   - "src/protocol/factory-*.ts"
   - "src/protocol/rpc-factory.ts"
   - "src/schema/params/factory.ts"
-  - "src/hostd/server-factory.ts"
-  - "src/hostd/factory*.ts"
+  - "src/hostd/server/factory.ts"
+  - "src/hostd/factory/**"
   - "src/hostd/scripts.ts"
   - "src/client/lane*.ts"
   - "src/client/factory-*.ts"
@@ -17,18 +17,18 @@ paths:
 
 ## Where code goes
 
-- Factory SQL and table names live only in `src/hostd/factory-store.ts` and `src/hostd/factory-store-*.ts`. Name a
+- Factory SQL and table names live only in `src/hostd/factory/store/`. Name a
   query for what it means (`itemsIn`, `keepRun`). The other factory modules keep the decisions and the
-  `raw.transaction` boundaries. Only `factory-machine.ts` calls `moveItem`.
+  `raw.transaction` boundaries. Only `hostd/factory/machine.ts` calls `moveItem`.
 - An item's chats are rows of `factory_chats`, one for each binding (run, role, seat). They are never columns of the
   item or of its run.
-- A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts` or `factory-policy-*.ts`.
+- A factory decision that needs no I/O is a pure function in `src/hostd/factory/policy/policy.ts` or `factory-policy-*.ts`.
   It takes `now` as a parameter and never calls `Date.now()`. The caller does the effects. What an item does next at
-  its stage is decided the same way in `src/hostd/factory-steps.ts`.
-- Test a policy in `factory-policy.test.ts` and a stage's decision in `factory-steps.test.ts`, without a hostd. Write
+  its stage is decided the same way in `src/hostd/factory/steps.ts`.
+- Test a policy in `hostd/factory/policy/policy.test.ts` and a stage's decision in `hostd/factory/steps.test.ts`, without a hostd. Write
   one table per decision, not one test per threshold.
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus its entry in `BRANCH`
-  (`src/hostd/factory-waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
+  (`src/hostd/factory/waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act`
   schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
   screen sends an act with `doAct` and the item that it drew.
@@ -41,7 +41,7 @@ paths:
 ## Messages and judgments
 
 - Store a message to a builder with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
-  `deliver` (`factory-stage-build.ts`) sends it. Never move an item and then send. One exception: the note on a write
+  `deliver` (`hostd/factory/stage/build.ts`) sends it. Never move an item and then send. One exception: the note on a write
   batch's result, which no move of the builder's item causes.
 - A park and the human's stop keep what is due. A later message goes after it, never over it. A requeue drops what is
   due, unless the item's builder is gone: then the next builder gets it. A swap, an end and a leave of the build drop
@@ -109,12 +109,12 @@ paths:
   rule's act, and each screen asks before it.
 - A document's criterion may change, as a code task's may (the human, 2026-12-28). A document that a review failed stays
   while its task is parked. Work that goes on drops it (`refusedDoc`).
-- What the foreman's model reads is a row of `SOURCES` (`src/hostd/factory-policy-foreman.ts`). Never add text to
+- What the foreman's model reads is a row of `SOURCES` (`src/hostd/factory/policy/foreman.ts`). Never add text to
   `foremanCase` for a new fact.
-- A bot's opinion (`src/hostd/factory-roles.ts`; the human, 2026-12-28) acts on nothing and is never a proof. hostd
+- A bot's opinion (`src/hostd/factory/roles.ts`; the human, 2026-12-28) acts on nothing and is never a proof. hostd
   asks at most `MAX_ADVISERS` before the foreman's call, once a wait, on the bot's own dollars. The human's word to the foreman
   asks them no second time. It asks none on a stop that the foreman may settle itself: no card would show them. The screens show a disagreement (`viewsOf`, `src/client/foreman.ts`), never hide it.
-- What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory-policy-signals.ts`): code finds
+- What the line around a task tells the foreman is a row of `SIGNALS` (`src/hostd/factory/policy/signals.ts`): code finds
   it, with no model. A new signal needs real cases that it is right on: words that two titles share do not find a
   duplicate.
 - Tasks that one task off the line holds up ask the human one question, not one each (`heldBy`, `src/client/held-by.ts`).
@@ -130,9 +130,9 @@ paths:
 - A kept answer starts with the question in quotes (`keptText`): a builder may have asked it, so its words are no proof.
 - The human's words in an act or to the foreman become a `decision` too, when the model says that they hold for other
   tasks (`keepWords`). hostd stores them as they were said, never the model's words. The foreman's own draft is not one.
-- The foreman proposes by itself (`src/hostd/factory-offers.ts`): a rule, a task, a task to put first. Three a day and
+- The foreman proposes by itself (`src/hostd/factory/offers.ts`): a rule, a task, a task to put first. Three a day and
   three open at most (`roomFor`). It acts only on the human's yes, and never proposes a declined one again.
-- A proposal stands on records that hostd checks (`src/hostd/factory-policy-offers.ts`): a rule on three messages of the
+- A proposal stands on records that hostd checks (`src/hostd/factory/policy/offers.ts`): a rule on three messages of the
   human from two days, a task on two tasks. The model names them, and hostd quotes them. Those of an
   earlier proposal serve no new one (`fresh`), so a no holds in other words too.
 - A rule that the human took is a line of `agentRules`, not of `prompt`: a local `prompt` hides the lower layers' one.
@@ -142,7 +142,7 @@ paths:
 - A host does not know the others. The client merges the talks and asks one host (`readTalk`, `askLine`,
   `src/client/line-talk.ts`), with the facts of the others and their last answers (`factory.chat_facts`). A step for
   another host's project goes to that host (`lineAct`). A messenger's talk knows its own host alone.
-- That talk (`src/hostd/factory-talk-line.ts`) is one call without tools an answer. The model names tasks
+- That talk (`src/hostd/factory/talk-line.ts`) is one call without tools an answer. The model names tasks
   by number, and hostd allows only `open` and `first` (`talkSays`). Of the human's words, only an order to put a task first
   acts at once: the queue's order can always go back. Any other act stays on the task's own card.
 - The model never says that something was done: hostd's own line says it (`did`). An order goes into the memory
@@ -150,7 +150,7 @@ paths:
 - `split` makes a proposal of the part that an agent can do. The ticket goes to deferred, and stays the human's.
 - Past half of its dollars a day the foreman asks nothing new at the gate, so that proposals leave the rest to the
   work under way.
-- The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory-causes.ts`). Only
+- The foreman's model names the cause of each failed review and of each escape (`src/hostd/factory/causes.ts`). Only
   `foreman.model = false` stops it. No level does. Its dollars are the foreman's: past half of a day's limit it waits.
 - A cause goes to the human after two tasks failed for it (the human, 2026-12-27). The card shows each failure and the
   whole task. A yes puts that task on the line. It becomes a check or a rule of the project, never a text in a prompt.
@@ -173,13 +173,13 @@ paths:
   the human turned that on (the human, 2026-12-28). The builder gets the record's text with the answer.
 - An act on a question or a twin needs its `proof` (`proves`): one fact that settles it alone. A builder's, a ticket's or
   the model's words are never a proof. Without one, the question is the human's.
-- A twin is put off once a run, and only while the other task is on the line. `nearest` (`src/hostd/factory-similar.ts`)
+- A twin is put off once a run, and only while the other task is on the line. `nearest` (`src/hostd/factory/similar.ts`)
   only picks whose text the model reads: it never decides that two tasks are the same.
 - A fault (`isFault`) is a step that broke for a reason outside the work. hostd picks its act (`faultAct`), no model
   does, once a run: the step that broke, never another. Past a review that passed, and at a project's own step, it has
   none. A new cause goes there only if a repeat can help and loses nothing.
 - A twin and a fault without a level of their own follow the gate's and the hold's: a human who took those takes both.
-- Each act without the human is a row of `did` (`src/hostd/factory-did.ts`) with its rule and its way back. A new act
+- Each act without the human is a row of `did` (`src/hostd/factory/did.ts`) with its rule and its way back. A new act
   brings its own undo there (`didUndo`), or says that there is none. An undone act counts as one that did not help. So
   does a twin that the human brings back while the other task is on the line.
 - After `sameWork` a rule takes only `swap`. No round is counted there, so more words to the builder never end.
@@ -194,7 +194,7 @@ paths:
 
 - A ticket whose `Kind:` line names no kind of the project (`Kind: owner`) stays off the line (the human, 2026-12-27).
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket`
-  (`src/hostd/factory-foreman.ts`) is the one way the line reads a ticket.
+  (`src/hostd/factory/foreman.ts`) is the one way the line reads a ticket.
 - Criteria that the foreman wrote (`isDrafted`) wait at the gate for the human: no rule confirms them. A go covers
   only the criteria that the item showed. Later ones (`unseen`) bring the item back to the gate.
 - An `FP-<n>` blocker off the line has no ticket: its dependent goes to the human at once (`blockerNoTicket`).

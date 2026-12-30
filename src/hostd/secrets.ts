@@ -210,7 +210,7 @@ export function secretStore(home: string, file = 'secrets.json') {
 
 // The shared secrets' file, beside the host's own secrets.json.
 export const SHARED_SECRETS = 'secrets-shared.json'
-// The messenger bots' tokens (bot-mail.ts). Apart from the host's secrets: no setting, kit or agent's env names one.
+// The messenger bots' tokens (bots/mail.ts). Apart from the host's secrets: no setting, kit or agent's env names one.
 export const BOT_SECRETS = 'bots.json'
 // A host's secrets: its own over the shared ones its vault's source sends (vault.secrets). The own value of a name
 // wins; redaction takes both. A file of either that does not read fails every resolve.

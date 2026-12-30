@@ -1,6 +1,6 @@
 // The mock's automations on each host, as hostd's: the last list it was sent, its journal, and the human's own runs. No
 // clock starts one: a schedule only says its next time.
-import { nextDue, nextTimes, standsStill } from '../../hostd/automation-policy.ts'
+import { nextDue, nextTimes, standsStill } from '../../hostd/automation/policy.ts'
 import {
   type Automation,
   type AutomationHere,

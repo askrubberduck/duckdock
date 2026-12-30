@@ -198,7 +198,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     shared = new Map<string, Map<string, { at: number; sha: string }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
   const sharedOf = (host: string) => shared.get(host) ?? shared.set(host, new Map()).get(host)!
-  // As hostd's server.ts fromHub: the mock's client is no hub.
+  // As hostd's server/server.ts fromHub: the mock's client is no hub.
   const fromHub = (host: string) => {
     if (hostSettings.get(host)?.hub?.name && !mods().hubMembers(host).length)
       throw new HostError('hub', "this host's kits, secrets, folders and shared settings come from its hub; refused")
@@ -320,7 +320,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const isThere = (host: string, t: Updatable) => !!toolOn(host, t)
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
-  // hostd's containers (boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
+  // hostd's containers (hostd/box/boxes.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
   const boxes = new Map<string, BoxRow[]>()
   const boxesOf = (host: string) => {
     const ago = (h: number) => Date.now() - h * 3_600_000
@@ -478,7 +478,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         grok: '1.0.97',
       },
     }),
-    // hold: hostd's next start halts every factory line (server.ts); the mock keeps its state over a stop, so at once.
+    // hold: hostd's next start halts every factory line (hostd/server/server.ts); the mock keeps its state over a stop, so at once.
     'host.shutdown': (host, p) => {
       if (p.hold)
         for (const x of cx.H(host).projects)
@@ -962,7 +962,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return {}
     },
     'settings.dock': (host, p) => {
-      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // server.ts dispatch's parse, then hostd's setDock
+      const d = knownDock(parse(dockInput, p.dock, 'dock')).dock // hostd/server/server.ts dispatch's parse, then hostd's setDock
       fromHub(host)
       setDock(host, d)
       mods()
@@ -1106,7 +1106,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'mcp.relay': () => {
       throw new Error('mcp.relay: invalid token')
     },
-    // No agent holds a token here: hostd's first refusal (mcp-agent.ts)
+    // No agent holds a token here: hostd's first refusal (hostd/mcp/agent.ts)
     'mcp.agent_list': () => {
       throw new Error('mcp: invalid token')
     },

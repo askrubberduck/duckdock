@@ -6,7 +6,7 @@ import { claude } from '../adapters/claude.ts'
 import { limits } from '../node/limits.ts'
 import { type AdapterFactory, HostError, type Session, type SessionEvent } from '../protocol.ts'
 import { chat, cleanup, client, manual, PNG, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { idleLimits } from './sessions-turns.ts'
+import { idleLimits } from './sessions/turns.ts'
 
 const saved = { ...limits },
   idle = { ...idleLimits }

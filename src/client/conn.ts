@@ -64,15 +64,15 @@ interface Transport {
   close(): void
 }
 
-// A connection made from another ssh_config than duckdock's own (the hub's, hostd/hub.ts): its blocks name the hosts
+// A connection made from another ssh_config than duckdock's own (the hub's, hostd/hub/hub.ts): its blocks name the hosts
 // and their binaries, and nothing is deployed or replaced over them.
-// mcp: the MCP servers it runs (hostd/mcp-run.ts), offered to each host and run for their chats' mcp.ask. ask: the
-// hub's answer to a member's hub.ask (hostd/hub-line.ts), sent back as hub.answer. post: a member's hub.post.
+// mcp: the MCP servers it runs (hostd/mcp/run.ts), offered to each host and run for their chats' mcp.ask. ask: the
+// hub's answer to a member's hub.ask (hostd/hub/line.ts), sent back as hub.answer. post: a member's hub.post.
 type Via = {
   config: string
   ask?: (host: string, p: Notifications['hub.ask']) => Params<'hub.answer'>
   out?: (host: string) => boolean // let go: nothing is answered, offered or taken there
-  post?: (host: string, p: Notifications['hub.post']) => void // a member's feed post to relay (hostd/hub-feed.ts)
+  post?: (host: string, p: Notifications['hub.post']) => void // a member's feed post to relay (hostd/hub/feed.ts)
   mcp?: {
     servers(): { name: string; repos: string[] }[]
     call(server: string, method: string, params: unknown, origin: string): Promise<unknown>

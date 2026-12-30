@@ -60,9 +60,9 @@ import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../tes
 import type { Ticket, TicketComment, TicketView } from '../trackers/tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
-import { createFactoryStore, type Out } from './factory-store.ts'
-import { pulses } from './factory.ts'
-import { startServer } from './server.ts'
+import { pulses } from './factory/factory.ts'
+import { createFactoryStore, type Out } from './factory/store/store.ts'
+import { startServer } from './server/server.ts'
 // Every built-in class's reviewers: n (0: no review, a built commit goes straight to pr).
 export const seats = (n: number) => ({
   classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
@@ -249,7 +249,7 @@ export const waitStatus = (c: Pick<Client, 'call'>, id: string, status: string, 
 // The criterion ids (c1, c2…) a reviewer's prompt lists.
 export const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
-// At least ms, and n more runs started of each live line's ticks or PR polls (factory.ts pulses): the time gives the
+// At least ms, and n more runs started of each live line's ticks or PR polls (factory/factory.ts pulses): the time gives the
 // I/O of the runs before it, the count holds on a loaded machine. A line that stops meanwhile counts as done. No live
 // line: a failure, not a wait that passes at once and so checks nothing.
 const pulsed = (k: 'ticks' | 'polls', n: number, ms: number) => {
@@ -268,7 +268,7 @@ export const aTick = () => pulsed('ticks', 2, limits.factoryTickMs * 2 + 100)
 export const polls = (n: number) => pulsed('polls', n, n * limits.prPollMs)
 
 export const types = (es: SessionEvent[]) => es.map((e) => e.type)
-// An agent start's env as the settings made it: without the BROWSER hostd adds to each chat's (sessions-agent.ts).
+// An agent start's env as the settings made it: without the BROWSER hostd adds to each chat's (sessions/agent.ts).
 export const settingsEnv = (o: AdapterStart) => {
   const { BROWSER: _, ...env } = o.env ?? {}
   return env
@@ -585,7 +585,7 @@ const repoCmds = (b: string) =>
     '',
   ].join('\n')
 
-// The factory line's rig (factory-*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
+// The factory line's rig (factory/*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
 // and prints a PR URL; pr view prints the file view (the PR's state), else open; pr list the file list (the merged PRs
 // of landedIs; given a head, for that --head alone), else none; pr close or pr list fails while ghFails; api prints the file
 // api (apiIs), else a PR with no reviews and no threads. gh repo and gh api user(/orgs) read ghFile's files: repos (the

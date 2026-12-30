@@ -2,7 +2,7 @@
 import type { BoardChat, Channel, Post } from './board.ts'
 
 export interface BoardMethods {
-  // The hub's relay of a post another member of origin wrote (hub-feed.ts), from its joined connection in its epoch:
+  // The hub's relay of a post another member of origin wrote (hostd/hub/feed.ts), from its joined connection in its epoch:
   // stored in this host's project of origin under its id (again: its hidden alone), its tags read here, its wakes by
   // the board's rules. host: the writer, as the hub names it. chat: a hatch's or gone's chat (feed_read's list).
   'board.relay': {}

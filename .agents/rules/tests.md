@@ -29,7 +29,7 @@ paths:
   - A scenario walks one real flow through hostd, serve, the app harness or the mock. Its steps carry the state
     over. The mock counts as real because it follows hostd's rules.
   - A structural test is one table over the whole case set of a shared rule. Such a rule is a `protocol.ts` table, a
-    `src/client` rule, a schema at its boundary, a `factory-policy.ts` decision or an item builder.
+    `src/client` rule, a schema at its boundary, a `hostd/factory/policy/policy.ts` decision or an item builder.
 - Each test catches an important break (the human, 2026-12-21). It is one of these:
   - Data, work or git state is lost or corrupted.
   - A secret leaks, or a trust or permission check is passed by.
@@ -68,7 +68,7 @@ paths:
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix
   it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy, DD-231),
-  `src/hostd/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
+  `src/hostd/hub/hub.test.ts` (two members of one origin: ENG-1 working times out; a dropped member gets no `hub.leave`).
 - If you think that your change causes a flake, run the file alone on your branch and `main` in turns. Do it five
   times each. Compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such

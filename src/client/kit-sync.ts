@@ -1,7 +1,7 @@
 // The kits on each host as the library wants them (protocol.ts kit.*): what kit.list assigns the host's group
 // (protocol/groups.ts groupOf of kit.status's) against its kit.status, a kit sent (kit.get, relayed blob, kit.apply) where its version differs or wants placing again, dropped
 // where the library no longer assigns it. One owner a route: the source's hostd places on itself and its hub's members
-// (hostd/hub.ts), a client on the Mac on the rest (kitSyncClient). No timer: a host's connect, its kits notification
+// (hostd/hub/hub.ts), a client on the Mac on the rest (kitSyncClient). No timer: a host's connect, its kits notification
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. First, the
@@ -156,7 +156,7 @@ export async function takeFile(call: Call, src: string, h: HostState, e: VaultEn
 }
 
 // Before a library moves from lib to host's: refused where host does not read what it holds (the source's hostd refuses
-// the freeze too, library-marks.ts). It moves once host has this build.
+// the freeze too, hostd/kits/library-marks.ts). It moves once host has this build.
 export function canTake(lib: LibraryState, there: LibraryState, host: string) {
   if (!readsLibrary(there.format, lib.needs)) throw new HostError('refused', tr('kits.upgrade', { host }))
 }
@@ -167,7 +167,7 @@ const scan = (call: Call, hosts: string[]) =>
 
 // The library from its old source to the new one (a hub's move, run again till it holds): the old one frozen, its
 // snapshot relayed in place of the new one's, then its vault erased. Two clients may run it at once, and from may be
-// another computer for each ("local"): the libraries' ids and the move's decide, here and in hostd (library-marks.ts).
+// another computer for each ("local"): the libraries' ids and the move's decide, here and in hostd (hostd/kits/library-marks.ts).
 // One that waits for a source it names by id, frozen for this move no more: the move was stopped, and stays stopped.
 export async function moveLibrary(call: Call, from: string, to: string) {
   const t = await stateAt(call, to),

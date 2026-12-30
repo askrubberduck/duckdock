@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { startServer } from '../hostd/server.ts'
+import { startServer } from '../hostd/server/server.ts'
 import { limits } from '../node/limits.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'

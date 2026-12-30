@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { duckdockHome } from '../node/home.ts'
 import { PATH_STALE, reloadPath } from '../node/proc.ts'
 import { watchdog } from '../node/watchdog.ts'
-import { startServer } from './server.ts'
+import { startServer } from './server/server.ts'
 
 export async function main(args: string[]) {
   if (args.includes('--bridge')) {

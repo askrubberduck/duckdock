@@ -1,4 +1,4 @@
-// Makes a host the dock's hub (hostd/hub.ts): each member's Host block as this client's ssh resolves it, with the host
+// Makes a host the dock's hub (hostd/hub/hub.ts): each member's Host block as this client's ssh resolves it, with the host
 // keys this client already trusts for it, then the hub's key in each member's authorized_keys, restricted to the bridge.
 import { resolved } from '../lib/sshconfig.ts'
 import { runFile } from '../node/proc.ts'

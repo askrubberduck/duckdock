@@ -33,7 +33,7 @@ Object.assign(process.env, {
 })
 const [{ createClient }, { startServer }, { ownHome, stopHostd }] = await Promise.all([
   import('../client/conn.ts'),
-  import('../hostd/server.ts'),
+  import('../hostd/server/server.ts'),
   import('../test-hostd.ts'),
 ])
 const server = (await startServer(ownHome(dd)))!

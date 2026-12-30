@@ -8,12 +8,12 @@ declare module '*.sh' {
   const text: string
   export default text
 }
-// The same for a program that runs in a container (hostd/box-relay.py).
+// The same for a program that runs in a container (hostd/box/relay.py).
 declare module '*.py' {
   const text: string
   export default text
 }
-// rrweb's recorder, which hostd gives to a page (hostd/screen-mirror.ts).
+// rrweb's recorder, which hostd gives to a page (hostd/screens/mirror.ts).
 declare module '*/record.min.js' {
   const text: string
   export default text

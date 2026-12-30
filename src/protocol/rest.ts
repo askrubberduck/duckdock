@@ -1,5 +1,5 @@
 // When a chat of the human's comes to rest: the one rule for the notifications (client/attention.ts) and an automation
-// that a chat's end starts (hostd/automation-watch.ts). Free of zod and node imports: the app bundles it.
+// that a chat's end starts (hostd/automation/watch.ts). Free of zod and node imports: the app bundles it.
 import { CODEX_PLAN, type Session } from './session.ts'
 import { midTurn, settled } from './turn.ts'
 

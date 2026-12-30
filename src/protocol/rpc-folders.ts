@@ -1,5 +1,5 @@
 import type { GroupId } from '../schema/settings.ts'
-// JSON-RPC methods of a synced folder's stream (hostd/folder-link.ts): name -> result (rpc.ts Methods).
+// JSON-RPC methods of a synced folder's stream (hostd/folders/link.ts): name -> result (rpc.ts Methods).
 // The center of the sync (the hub, else the Mac) gets a raw stream to the sync program of one folder on another
 // machine. A call names the group and the folder, never a program, a command or a path: the machine chooses these
 // itself. The center calls a machine that it reaches (pipe). A machine that it does not reach, a Mac under a hub, joins

@@ -65,7 +65,7 @@ const bin = z.strictObject(
   },
   TABLE,
 )
-// A plugin the kit installs by reference, through its agent's CLI (hostd/kit-plugins.ts): plugin@marketplace, the
+// A plugin the kit installs by reference, through its agent's CLI (hostd/kits/plugins.ts): plugin@marketplace, the
 // marketplace added from source first when the host lacks it (none: one that comes with the agent).
 const marketName = rule<string>('a marketplace or plugin name', (v) => isStr(v) && MARKET_NAME.test(v))
 export const marketSource = rule<string>(
@@ -137,7 +137,7 @@ const host = rule<string>('a host name', isStr)
 const id = rule<string>('a library id', isStr)
 const move = rule<string>('a move id', isStr)
 const wipes = z.array(z.strictObject({ host, id, move }, TABLE), { error: 'a list of libraries' })
-// <home>/library.json: the library's own id, made once, and its marks (hostd/library-marks.ts).
+// <home>/library.json: the library's own id, made once, and its marks (hostd/kits/library-marks.ts).
 export const libraryJson = z.strictObject(
   {
     id: machineId,
@@ -206,7 +206,7 @@ const groupFolder = z.strictObject(
 export type GroupFolder = z.infer<typeof groupFolder>
 // group.put's folders: by name, null takes one out (hostd's params and the mock parse it).
 export const folderPatch = z.record(folderName, groupFolder.nullable(), TABLE)
-// The library's groups.json (hostd/kit-library.ts, protocol/groups.ts HostGroups), beside kits.json.
+// The library's groups.json (hostd/kits/library.ts, protocol/groups.ts HostGroups), beside kits.json.
 export const groupsJson = z
   .strictObject(
     {
@@ -253,6 +253,6 @@ const marks = {
   // each kit's versions that an agent made (kit.agent_save): one goes to the hosts only once kit.approve names it
   held: hashes.optional(),
 }
-// The library's kits.json (hostd/kit-library.ts): each kit's groups (protocol/groups.ts).
+// The library's kits.json (hostd/kits/library.ts): each kit's groups (protocol/groups.ts).
 export const kitsJson = z.strictObject({ groups: z.record(kitName, groupIds, TABLE), kept, ...marks }, TABLE)
 export type KitsJson = z.infer<typeof kitsJson>

@@ -1,4 +1,4 @@
-// Many byte streams over one connection between two hostds (box-link.ts). Each has a window of its own, so one that
+// Many byte streams over one connection between two hostds (box/link.ts). Each has a window of its own, so one that
 // nobody reads holds no other up, and they send in turns, so a small one does not wait behind a big one. Either side
 // opens a stream. The other side may be hostile: what it can make this one hold is bounded, and a frame that breaks the
 // rules ends the connection.

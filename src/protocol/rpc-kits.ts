@@ -6,7 +6,7 @@ import type { LibraryState } from './hub.ts'
 import type { HostKit, KitReview, KitShow, LibraryKit, Marketplace, VaultEntry, VaultHostState } from './kits.ts'
 
 export interface KitMethods {
-  // The kit library (hostd/kit-library.ts), on the kits' source: local, or the hub. list: its folder's kits and
+  // The kit library (hostd/kits/library.ts), on the kits' source: local, or the hub. list: its folder's kits and
   // kits.json's groups; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
   // name replaced, its groups kept; groups: set them too); assign: its groups ([] none), kept taken off; remove: its
   // file and groups.
@@ -39,7 +39,7 @@ export interface KitMethods {
   'kit.file': { data: string }
   // edit: one new version, all its merges (each capture's token) in it.
   'kit.edit': LibraryKit
-  // The MCP server's kit tools (hostd/kit-agent.ts), token as session.peers': refused to a line's or a reviewer's chat,
+  // The MCP server's kit tools (hostd/kits/agent.ts), token as session.peers': refused to a line's or a reviewer's chat,
   // and off the library's host. They never approve, assign or remove. agent_save: a new kit from a folder of the
   // caller's workspace, or (base) a version over the one read; it waits for kit.approve, whatever it runs.
   // groups: each group's name, by id
@@ -61,7 +61,7 @@ export interface KitMethods {
   'group.put': { id: GroupId }
   'group.delete': {}
   // A hub's move (client/hub.ts moveHub, kit-sync.ts moveLibrary), so that the vault is always whole in one place. The
-  // rules: hostd/library-marks.ts. pending: this library waits for from's copy of that move (null: the human's fresh start,
+  // rules: hostd/kits/library-marks.ts. pending: this library waits for from's copy of that move (null: the human's fresh start,
   // its kits and vault erased; refused on a frozen one, and kind stale when its marks are not the ones seen). Ops: freeze, on the old source: it moves to from (refused if from's format does not take what it holds); unfreeze: it
   // serves again; cancel: it waits no more, yet stays no source; lift: its wait undone. state: its id and marks. export:
   // the whole library of a frozen one as a blob (its kits, their ready versions, kits.json, the vault). import: into
@@ -74,7 +74,7 @@ export interface KitMethods {
   'library.import': {}
   'library.wipe': {}
   'library.wiped': {}
-  // A host's kits (hostd/kits.ts), one call at a time. apply: the kit in a blob, checked against version and exec, put in
+  // A host's kits (hostd/kits/kits.ts), one call at a time. apply: the kit in a blob, checked against version and exec, put in
   // place: a file of the kit's is written, one that left it removed if unchanged; a file not the kit's, edited, or
   // another kit's is left as it is (a conflict). A retry of the same version does nothing new. drop: its files
   // removed as apply would, its instructions gone. resolve: a conflict's path, take (the kit's file) or keep (the disk's),

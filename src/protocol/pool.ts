@@ -1,6 +1,6 @@
-// Where a heavy command of a chat runs (hostd/sessions-heavy.ts): what one more command needs, what a host has for it, and
+// Where a heavy command of a chat runs (hostd/sessions/heavy.ts): what one more command needs, what a host has for it, and
 // the choice between this host and the others of the pool, with the reason for each. The host that runs the command counts
-// its places itself (hostd/box-host.ts) by the same rule. Free of zod and node imports.
+// its places itself (hostd/box/host.ts) by the same rule. Free of zod and node imports.
 
 // Of one command, by its runs before: cores on average, memory (bytes) with a margin. No memory: no container has
 // measured it yet.

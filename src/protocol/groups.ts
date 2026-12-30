@@ -1,4 +1,4 @@
-// Host groups on the kits' source (groups.json beside kits.json, hostd/kit-library.ts). Kits, vault entries, and the
+// Host groups on the kits' source (groups.json beside kits.json, hostd/kits/library.ts). Kits, vault entries, and the
 // shared env and MCP servers go to a group; a host takes its group's (HostSettings.group). Free of zod and node
 // imports: the app bundles it.
 import type { AutoUpdate, DockSettings, GroupId, HostSettings } from '../schema/settings.ts'

@@ -153,7 +153,7 @@ export function loadOlder(k: Key): Promise<void> {
 export async function allEvents(host: string, session: SessionId): Promise<SessionEvent[]> {
   const pages: SessionEvent[][] = []
   const client = current
-  // before from the first page: a read without it subscribes the connection to the chat (server.ts)
+  // before from the first page: a read without it subscribes the connection to the chat (hostd/server/server.ts)
   for (let before = Number.MAX_SAFE_INTEGER; ;) {
     if (!client) throw new Error(t('bar.offline'))
     const page = await readEvents(client, host, { session, since: 0, limit: PAGE, before })

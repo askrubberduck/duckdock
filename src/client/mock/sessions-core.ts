@@ -68,7 +68,7 @@ export function createCore(cx: Deps) {
   const { hosts, H, emit } = cx
   const log = new Map<string, SessionEvent[]>()
   const turns = new Map<string, number>()
-  // hostd's handles (sessions-handles.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
+  // hostd's handles (hostd/sessions/handles.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
   const heldIn = (host: string, project: string, but?: string) => {
     const others = H(host).sessions.filter((x) => x.id !== but && x.workspace.projectId === project)
     const held = heldHandles(others, Date.now())

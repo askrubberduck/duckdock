@@ -607,7 +607,7 @@ const TOOLS = [
     text: (r) =>
       `${r.replaced ? 'Replaced the draft of that name.' : 'Saved as a draft.'} It does not run yet. Tell the human to look at it and turn it on in Automations.`,
   }),
-  // Only in a bot's chats (DUCKDOCK_MCP_BOT): hostd/bot-chats.ts.
+  // Only in a bot's chats (DUCKDOCK_MCP_BOT): hostd/bots/chats.ts.
   tool({
     name: 'bot_look',
     for: 'chat',

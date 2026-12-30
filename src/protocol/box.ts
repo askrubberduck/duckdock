@@ -1,4 +1,4 @@
-// The containers that chats run commands in (hostd/sessions-box.ts), on the chat's own host or on another one. The agent
+// The containers that chats run commands in (hostd/sessions/box.ts), on the chat's own host or on another one. The agent
 // itself stays on the chat's host. A command on another host has its processor, memory and disk alone: the network,
 // names and logins stay the chat's host's. A sandbox is for code that nobody trusts: the project's files and what the
 // project opens of the internet (BoxNet), nothing else. Free of zod and node imports.

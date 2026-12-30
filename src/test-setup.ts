@@ -68,7 +68,7 @@ vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 vendorData.agyLogins = () => []
 
 // No real Codex title calls from in-process hostds; a test stubs its own.
-const { titling } = await import('./hostd/sessions-titles.ts')
+const { titling } = await import('./hostd/sessions/titles.ts')
 titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }
@@ -100,13 +100,13 @@ Object.assign(limits, {
   boxRoomMs: 500,
 })
 
-// Nor Mutagen's release: a test that installs it has its own (folder-host.test.ts).
-const { mutagenRelease } = await import('./hostd/mutagen-files.ts')
+// Nor Mutagen's release: a test that installs it has its own (hostd/folders/host.test.ts).
+const { mutagenRelease } = await import('./hostd/folders/mutagen-files.ts')
 mutagenRelease.url = 'http://127.0.0.1:1/'
-// Nor scrcpy's and serve-sim's, unless a real device is named for its test (screen-android.test.ts, screen-ios.test.ts).
-const { scrcpyRelease } = await import('./hostd/scrcpy.ts')
+// Nor scrcpy's and serve-sim's, unless a real device is named for its test (hostd/screens/android.test.ts, hostd/screens/ios.test.ts).
+const { scrcpyRelease } = await import('./hostd/screens/scrcpy.ts')
 if (!process.env.ANDROID) scrcpyRelease.url = 'http://127.0.0.1:1/'
-const { simRelease } = await import('./hostd/screen-ios.ts')
+const { simRelease } = await import('./hostd/screens/ios.ts')
 if (!process.env.IOS) simRelease.url = 'http://127.0.0.1:1/'
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.

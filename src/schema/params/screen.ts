@@ -44,7 +44,7 @@ const GO = ['back', 'forward', 'reload', 'home', 'apps'] as const
 const device = bool.optional()
 const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
 
-// An element of a page, by all that tells it apart (hostd/screen-pins.ts). only: the keys that no other element had when
+// An element of a page, by all that tells it apart (hostd/screens/pins.ts). only: the keys that no other element had when
 // it was picked. kin: how many of its kind stand beside each step of css. part: the marked part of it.
 const PIN_KEYS = ['testid', 'id', 'name', 'text'] as const
 const key = chars(1, 200).optional(),

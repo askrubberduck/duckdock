@@ -39,7 +39,7 @@ export type Draft = {
   repos: string[]
   at: At
 }
-const ALL = '*' // mcp-run.ts lists: every origin
+const ALL = '*' // hostd/mcp/run.ts lists: every origin
 
 // Arguments as typed: split on spaces, a "quoted one" kept whole.
 const argsOf = (s: string) => [...s.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!)

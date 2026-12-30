@@ -7,7 +7,7 @@ import { ASK_CAP, askNote, type AdapterStart, type SessionEvent } from '../proto
 import { asProjectId, asWorkspaceId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import { openDb } from './db.ts'
-import { createSessions } from './sessions.ts'
+import { createSessions } from './sessions/sessions.ts'
 import { createSettings } from './settings.ts'
 
 // What an agent's events become in hostd: a chat whose adapter is the test, its emit at hand.

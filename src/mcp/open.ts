@@ -2,7 +2,7 @@ import { join } from 'node:path'
 
 import { hostd, readAskFile } from './rpc.ts'
 
-// `duckdock open --ask <file> <url>...`: a chat's BROWSER (hostd/sessions-agent.ts browserCmd; file: hostd's, 0600,
+// `duckdock open --ask <file> <url>...`: a chat's BROWSER (hostd/sessions/agent.ts browserCmd; file: hostd's, 0600,
 // with the chat's token and duckdock's home). Each link goes on the chat as a card (url.ask) for the human to open;
 // nothing opens here. As BROWSER it exits 0 even when hostd refuses a link: a caller that tries the next browser on a
 // failure (Python's webbrowser) would open it with no click. The link goes on stderr either way. Out of a duckdock

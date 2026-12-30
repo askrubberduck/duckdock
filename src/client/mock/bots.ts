@@ -1,4 +1,4 @@
-// The mock's messenger bots, by hostd's rules (hostd/bot-mail.ts). The human's code comes by itself after a moment.
+// The mock's messenger bots, by hostd's rules (hostd/bots/mail.ts). The human's code comes by itself after a moment.
 import { type Bot, BOTS, HostError } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 

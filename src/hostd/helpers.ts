@@ -92,7 +92,7 @@ export function createHelpers(o: {
   // What a bot has beside its row (HelperState), less its talk, which is a chat's own mark. Apart from the row: a client
   // before 0.17.0 puts the row whole and knows none of this.
   table(db, 'CREATE TABLE IF NOT EXISTS helper_states (helper TEXT PRIMARY KEY, body TEXT NOT NULL)')
-  // looked: when it looked last (bot-look.ts); day: the midnight of the day that it took stock of last.
+  // looked: when it looked last (bots/look.ts); day: the midnight of the day that it took stock of last.
   type Kept = Omit<HelperState, 'talk' | 'next'> & { looked?: number; day?: number }
   const state = (id: HelperId): Kept => {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helper_states WHERE helper = ?').get(id)

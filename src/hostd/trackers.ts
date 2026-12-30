@@ -58,7 +58,7 @@ export function createTrackers<S>(o: {
   session: (id: SessionId) => Session | null | undefined
   origin: (projectId: ProjectId) => string | null | undefined
   factory?: (session: SessionId) => boolean // a factory line's chat: bypass, no human approves its tool calls
-  write?: (session: SessionId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown> // a line chat's write: the line's (factory.ts write)
+  write?: (session: SessionId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown> // a line chat's write: the line's (factory/factory.ts write)
   verdict?: (session: SessionId) => boolean // a factory line's reviewer chat: its MCP server lists factory_verdict
   reviewer?: (session: SessionId) => boolean // a read-only reviewer chat (workspace.review): no ticket writes
   builder?: (session: SessionId) => boolean // a factory line's builder chat: its MCP server lists factory_propose
@@ -350,7 +350,7 @@ export function createTrackers<S>(o: {
       open.delete(k) // its call: the question is done, whatever the tracker says
       return run(p.op, q.was ? { ...args, was: q.was } : args, trusted)
     },
-    // A chat's ticket_edit asking the user (sessions.ts): its ticket read now, kept for the edit's check and shown in the
+    // A chat's ticket_edit asking the user (sessions/sessions.ts): its ticket read now, kept for the edit's check and shown in the
     // question. null: no tracker, no key, or the read failed (the question shows the edit alone). busy: another question
     // on that ticket is open in this chat, so this one is refused unasked.
     async before(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null> {
@@ -378,7 +378,7 @@ export function createTrackers<S>(o: {
       q.was = { title: v.ticket.title, body: v.body }
       return { key, title: v.ticket.title, body: v.body, tracker: v.ticket.tracker }
     },
-    // The user answered a chat's approval (sessions.ts): an allowed ticket_edit question waits for its call, a denied one
+    // The user answered a chat's approval (sessions/sessions.ts): an allowed ticket_edit question waits for its call, a denied one
     // is closed.
     decided(session: SessionId, ask: string, allow: boolean) {
       for (const [k, q] of open)
@@ -388,7 +388,7 @@ export function createTrackers<S>(o: {
         }
     },
     settled, // the chat's turn ended
-    // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
+    // The factory line's own move (factory/factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
     // Only the repo's mapped tracker (mapped); not trusted, or no tracker known here (none synced, no client offering): null.
     // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.
     move: (project: ProjectId, key: string, state: 'started' | 'done') => onMapped(project, 'move', { key, state }),
@@ -398,15 +398,15 @@ export function createTrackers<S>(o: {
       onMapped<{ id: string }>(project, 'comment', { key, text, ...(comment && { comment }) }),
     // The factory line's release version on its item's ticket, as move: in the mapped tracker only.
     release: (project: ProjectId, key: string, version: string) => onMapped(project, 'release', { key, version }),
-    // The factory line's read of a blocker's ticket (factory.ts blocks), as move: in the mapped tracker only; a read, so
+    // The factory line's read of a blocker's ticket (factory/factory.ts blocks), as move: in the mapped tracker only; a read, so
     // any project's. null: no tracker known here, or the key is not the mapped tracker's.
     get: (project: ProjectId, key: string) => onMapped<TicketView>(project, 'get', { key }, false),
-    // The factory line's intake listing (factory.ts intake), as get: the repo's mapped tracker's open tickets only.
+    // The factory line's intake listing (factory/factory.ts intake), as get: the repo's mapped tracker's open tickets only.
     list: (project: ProjectId) => onMapped<TicketList>(project, 'search', { query: '' }, false),
     // The factory gate's ticket for a proposal the human let go, as move: in the mapped tracker only.
     create: (project: ProjectId, items: TicketDraft[]) =>
       onMapped<{ created: { key: string }[]; error?: string }>(project, 'create', { items }),
-    // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.
+    // A line chat's write the line let go (factory/factory.ts write), as move: in the mapped tracker only.
     write: (project: ProjectId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => onMapped(project, op, args),
     // At a chat's turn_end: its task list as one comment in the linked ticket, edited in place, sent
     // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents

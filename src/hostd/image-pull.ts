@@ -1,4 +1,4 @@
-// An image out of its registry without a Docker, and into one: for another host's containers (box-serve.ts). With no
+// An image out of its registry without a Docker, and into one: for another host's containers (box/serve.ts). With no
 // login: a private image is refused by its registry, and the error says so.
 import { z } from 'zod'
 
