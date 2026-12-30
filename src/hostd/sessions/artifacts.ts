@@ -24,9 +24,9 @@ import {
   threadMessage,
   type Workspace,
 } from '../../protocol.ts'
-import { unfence } from '../handoff.ts'
-import { createThreadStore } from '../thread-store.ts'
+import { unfence } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
+import { createThreadStore } from './thread-store.ts'
 
 const MAX_NOTES = 200, // a thread's notes: an agent in a loop stops here
   BEFORE_MAX = 8000 // characters of the notes that a chat called in gets

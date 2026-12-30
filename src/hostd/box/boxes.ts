@@ -10,11 +10,11 @@ import { runFile } from '../../node/proc.ts'
 import { HostError, type MachineId, type Params, type Result, type WorkspaceId } from '../../protocol.ts'
 import type { BoxSettings, PeerHost } from '../../schema/settings.ts'
 import type { Way } from '../dial.ts'
-import { createPool, type PoolList } from '../pool.ts'
 import { type End, endPair } from '../splice.ts'
 import { boxState } from './ask.ts'
 import { createBoxHost, OWN, type Places } from './host.ts'
 import { createBoxLink } from './link.ts'
+import { createPool, type PoolList } from './pool.ts'
 import { createBoxServe } from './serve.ts'
 
 export function createBoxes<S>(o: {

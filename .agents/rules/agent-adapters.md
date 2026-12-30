@@ -5,11 +5,11 @@ paths:
   - "src/adapters/**"
   - "src/agents.ts"
   - "src/install-cmd.ts"
-  - "src/hostd/accounts.ts"
-  - "src/hostd/host-status.ts"
-  - "src/hostd/marketplaces.ts"
-  - "src/hostd/updates.ts"
-  - "src/hostd/usage-scan.ts"
+  - "src/hostd/agents/accounts.ts"
+  - "src/hostd/agents/host-status.ts"
+  - "src/hostd/kits/marketplaces.ts"
+  - "src/hostd/agents/updates.ts"
+  - "src/hostd/usage/scan.ts"
   - "src/client/native.ts"
   - "src/native-cmd.ts"
 ---
@@ -28,10 +28,10 @@ paths:
 
 - An agent over ACP needs no code: the host's settings name its command, and `src/adapters/acp-generic.ts` reads its
   modes, models and way to resume from its own answers. Never add a fact of one such agent there.
-- `findAcp` (`src/hostd/host-status.ts`) finds its version and its installer by the command. A command that only launches
+- `findAcp` (`src/hostd/agents/host-status.ts`) finds its version and its installer by the command. A command that only launches
   the agent (`npx`, `docker`) has neither: an update would replace the launcher.
 
-- The catalog (`src/hostd/acp-registry.ts`) reads the public ACP registry and installs an agent into the host's settings,
+- The catalog (`src/hostd/agents/acp-registry.ts`) reads the public ACP registry and installs an agent into the host's settings,
   as an entry like the human's own. Nothing else may ask whether an agent came from the catalog: `ToolStatus.via` says how
   it updates. If you add a built-in agent, add the registry's wrapper of it to `BUILT_IN` there.
 
@@ -44,11 +44,11 @@ paths:
 4. Add a fake CLI (`src/adapters/fixtures/fake-<agent>.ts`), a recorded fixture, and its row in `RIGS`
    (`src/adapters/conformance.test.ts`). It passes the conformance suite.
 5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` and `LOGOUT_ARGS`
-   (`src/client/native.ts`), `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/accounts.ts`), `MARKETS`,
-   `LISTS` and `PRESENT` (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/host-status.ts`), and
+   (`src/client/native.ts`), `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/agents/accounts.ts`), `MARKETS`,
+   `LISTS` and `PRESENT` (`src/hostd/kits/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/agents/host-status.ts`), and
    the mock's hosts and seed (`src/client/mock/`).
 6. Add its look: `AGENT_NAME` and `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its
    colour `agent-<agent>` (`src/app/ui/tokens.css`, `src/app/ui/ui-components.css`, `src/app/**/*.css`,
    `src/tui/views.tsx`), and its i18n keys in `en.ts` and `ru.ts`. Typecheck does not find the i18n
    keys: grep for an existing agent's.
-7. If the agent has transcripts, add its scanner to `src/hostd/usage-scan.ts`.
+7. If the agent has transcripts, add its scanner to `src/hostd/usage/scan.ts`.

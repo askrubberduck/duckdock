@@ -102,7 +102,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
 
   const api = {
     // check: as configure's. link: a plan's hand-off's and fork's; factory: the line's, kept in the chat's own row (its
-    // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
+    // tracker writes are refused, trackers/trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(
       p: Params<'session.create'>,
       check: Check = () => {},

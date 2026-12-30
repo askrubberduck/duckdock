@@ -207,7 +207,7 @@ const ENGINES = ['gvisor', 'apple-container'] as const
 type EngineTool = (typeof ENGINES)[number]
 export const isEngineTool = (t: string): t is EngineTool => (ENGINES as readonly string[]).includes(t)
 export type Installable = Tool | EngineTool
-// What the host's queue takes: an agent over ACP from the catalog too (hostd/acp-registry.ts).
+// What the host's queue takes: an agent over ACP from the catalog too (hostd/agents/acp-registry.ts).
 export type Updatable = Installable | AcpId
 // A program that only starts an agent (`npx pkg`, `docker run …`, a version manager's shim): its version and its package
 // are not the agent's.
@@ -332,7 +332,7 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays with
 // its installer (npm's goes to ~/.local where npm's own prefix is closed). tag: the npm dist-tag it follows
-// (hostd/updates.ts distTag).
+// (hostd/agents/updates.ts distTag).
 export function updateCmd(
   t: Updatable,
   via?: ToolStatus['via'],

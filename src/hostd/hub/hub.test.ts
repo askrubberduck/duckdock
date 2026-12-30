@@ -28,7 +28,7 @@ import {
   type Workspace,
 } from '../../protocol.ts'
 import { setEnv, stopHostd, testHome } from '../../test-hostd.ts'
-import { accountProbe, resetAccounts } from '../accounts.ts'
+import { accountProbe, resetAccounts } from '../agents/accounts.ts'
 import { openDb } from '../db.ts'
 import {
   act,

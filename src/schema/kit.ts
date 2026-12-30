@@ -174,7 +174,7 @@ const vaultEntry = {
 // A mark that vault.json and kits.json of a duckdock before 0.14.0 may hold. Nothing reads it; without its key here
 // such a library would not read at all.
 const kept = z.unknown().optional()
-// The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import.
+// The vault's vault.json and secrets.json (hostd/settings/vault.ts), parsed where they are read and at a library import.
 export const vaultJson = z.strictObject(
   { entries: z.array(z.strictObject({ ...vaultEntry, groups: groupIds, kept }, TABLE)) },
   TABLE,
@@ -230,7 +230,7 @@ export const groupsJson = z
     TABLE,
   )
   .refine((g) => Object.hasOwn(g.groups, g.main), { error: 'main must be one of its groups' })
-// A host's secrets.json is of its form too (hostd/secrets.ts secretStore).
+// A host's secrets.json is of its form too (hostd/settings/secrets.ts secretStore).
 export const vaultSecrets = z.record(
   rule<string>('a secret name', (k) => isStr(k) && SECRET_NAME.test(k)),
   z.object({
@@ -239,7 +239,7 @@ export const vaultSecrets = z.record(
   }),
   TABLE,
 )
-// kits.json, groups.json, automations.json, a kit, its ready version, and the vault's files (hostd/vault.ts): secrets.json, vault.json, files/<id>.
+// kits.json, groups.json, automations.json, a kit, its ready version, and the vault's files (hostd/settings/vault.ts): secrets.json, vault.json, files/<id>.
 const LIBRARY_FILE =
   /^((kits|groups|automations)\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
 const hashes = z.record(

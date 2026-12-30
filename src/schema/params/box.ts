@@ -89,7 +89,7 @@ export const boxAsk = z.discriminatedUnion(
       cmd: chars(1, 300).optional(), // what its human sees of it
     }),
     op('room', {}), // what the host has for one more
-    // then the image's bytes (hostd/image-pull.ts)
+    // then the image's bytes (hostd/box/image-pull.ts)
     op('load', { image, parts: imageParts }),
     op('create', { name, image, dir, work: dir.optional() }),
     op('up', { name }),

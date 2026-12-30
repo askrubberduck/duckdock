@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import type { Inbound } from '../../messengers/port.ts'
-import type { secretStore } from '../secrets.ts'
+import type { secretStore } from '../settings/secrets.ts'
 import { createBotMail } from './mail.ts'
 
 // A bot's mail whose messages go to take in turn. false: nobody deals with it, as if hostd died there.

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { bool as b, str as s } from '../settings.ts'
 import { n, obj } from './external.ts'
 
-// Agent transcripts on disk (hostd/usage-scan.ts): a line (a row's data) each, one not of its shape skipped as one
+// Agent transcripts on disk (hostd/usage/scan.ts): a line (a row's data) each, one not of its shape skipped as one
 // not JSON. codex's by its type, an event_msg by its payload's: another one is never read.
 const claudeUsage = obj({
   input_tokens: n.nullish(),

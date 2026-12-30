@@ -513,7 +513,7 @@ export const mcpServer = z.strictObject(
 )
 
 // Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
-// refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
+// refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/sessions/checkpoints.ts); off by default.
 const checkpoints = table({ on: bool, every: minutes })
 // How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server/server.ts);
 // default RETENTION_DAYS. off: for good.
@@ -657,7 +657,7 @@ export const hostSettings = table({
   // Over every host's (dockSettings), whole: a host's checkpoints replace the app's, key by key merging none.
   checkpoints,
   retentionDays,
-  autoUpdate, // over its group's, over every host's (hostd/settings.ts autoUpdate)
+  autoUpdate, // over its group's, over every host's (hostd/settings/settings.ts autoUpdate)
   box,
   // A workspace's screen here (protocol/screen.ts screenSettings)
   screen: table({ agents: oneOf(SCREEN_AGENTS), browser: oneOf(BROWSER_IDS), idle: intRange(1, 1440) }),
@@ -923,10 +923,10 @@ export const dockSettings = table({
   steer: bool, // steer mid-turn on every host; default true (protocol/turn.ts steersOn)
   groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts prefsNow)
   style, // the answer style on every host; default "askrubberduck"
-  checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
-  retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
+  checkpoints, // every host's, under each host's own whole (hostd/settings/settings.ts checkpoints)
+  retentionDays, // every host's, under each host's own (hostd/settings/settings.ts retentionDays)
   autoUpdate, // every host's, under its group's (HostGroup) and its own
-  archivedDays: days, // an archived workspace is removed this long after its archive (hostd/prune.ts); absent: never
+  archivedDays: days, // an archived workspace is removed this long after its archive (hostd/archive/prune.ts); absent: never
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   spawn, // every host's, under each host's own
   tasks,
@@ -935,7 +935,7 @@ export const dockSettings = table({
   autoArchiveOnMerge: bool,
   deleteBranchOnArchive: bool,
   pushUpstream: bool,
-  // Every host's MCP servers, under each host's own of the name (hostd/settings.ts mcp). Its env names secrets
+  // Every host's MCP servers, under each host's own of the name (hostd/settings/settings.ts mcp). Its env names secrets
   // (${secret:…}) that each host resolves from its own; a value itself is never written here.
   mcp: z.record(mcpName, mcpServer, TABLE),
   // The repo layer: by repository (originKey of a project's origin), its settings on every host that has it, between
@@ -944,7 +944,7 @@ export const dockSettings = table({
   // its host trusts only. on included: a line turns on per repository, by on alone. Its env: repoEnvSchema's names.
   repos: z.record(z.string(), repoSettings, TABLE),
   archive: archiveSettings,
-  // Every host's variables, under each host's own (hostd/settings.ts envOver). A value may name a secret
+  // Every host's variables, under each host's own (hostd/settings/settings.ts envOver). A value may name a secret
   // (${secret:…}), which each host resolves from its own; one that a host lacks leaves the variable out there.
   env: sharedEnvSchema,
 })

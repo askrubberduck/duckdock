@@ -11,7 +11,7 @@ import {
   planPicks,
   traitsOf,
 } from '../../agents.ts'
-import { writerAt } from '../../hostd/handoff.ts'
+import { writerAt } from '../../hostd/sessions/handoff.ts'
 import { renamed } from '../../lib/ducks.ts'
 import { nativeCmd } from '../../native-cmd.ts'
 import {

@@ -9,10 +9,10 @@ import { rpcLine } from '../../lib/lines.ts'
 import { type BoxEngineState, HostError, type PoolRoom } from '../../protocol.ts'
 import { type BoxAsk, boxAsk } from '../../schema/params/box.ts'
 import { parse } from '../../schema/settings.ts'
-import { imageBytes, inPublic, pullImage } from '../image-pull.ts'
 import { type End, taker, toFile } from '../splice.ts'
 import type { BoxExec, BoxNeed } from './engine.ts'
 import { type BoxHost, OWN, type Owner } from './host.ts'
+import { imageBytes, inPublic, pullImage } from './image-pull.ts'
 import { NET_BASE, buildNet } from './net.ts'
 
 const text = new TextEncoder()

@@ -312,7 +312,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
-      // A line chat's tracker write (trackers.ts call): only its item's chat in a live place (isLive). The first
+      // A line chat's tracker write (trackers/trackers.ts call): only its item's chat in a live place (isLive). The first
       // [[factory.writes]] rule that covers it (never a move) applies it now, journaled (subject write); none: a row of the
       // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
       // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.

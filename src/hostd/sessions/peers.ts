@@ -39,8 +39,8 @@ import {
 import { asSessionId } from '../../protocol/ids.ts'
 import type { BoxChoice } from '../../schema/settings.ts'
 import { slugOf as ticketSlug, type Ticket, type TicketView } from '../../trackers/tickets.ts'
-import { handoffText, transcript } from '../handoff.ts'
 import { framed, type Why } from './frame.ts'
+import { handoffText, transcript } from './handoff.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
 import { createSubagents } from './subagents.ts'
 
@@ -696,7 +696,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           status: s.status,
         }))
     },
-    // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers.ts call).
+    // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers/trackers.ts call).
     async start(
       p: Params<'session.start'>,
       view: (key: string) => Promise<TicketView | null>,

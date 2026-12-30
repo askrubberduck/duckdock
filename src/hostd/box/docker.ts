@@ -11,8 +11,6 @@ import { SANDBOX_RUNTIME } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { exitOf, pipeWrite } from '../../node/proc.ts'
 import { HostError } from '../../protocol.ts'
-import { imageTar } from '../image-pull.ts'
-import { turns } from '../in-turn.ts'
 import { available } from '../system.ts'
 import {
   type BoxEngine,
@@ -28,6 +26,8 @@ import {
   USER,
   words,
 } from './engine.ts'
+import { imageTar } from './image-pull.ts'
+import { turns } from './in-turn.ts'
 import { NET_ADD, NET_BASE } from './net.ts'
 
 const MIN_DOCKER = 28 // the first with gateway_mode isolated

@@ -104,7 +104,7 @@ export const KIT_BUSY: ReadonlySet<KitTool['state'] | KitScript['state']> = new 
 export type KitParts = { skills: number; agents: number; commands: number; bots?: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command; items: setup items' ids).
 export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; items?: string[]; plugin?: string[] }
-// A plugin marketplace as a host reads it for the kit editor (hostd/marketplaces.ts). connected: the agent's CLI has
+// A plugin marketplace as a host reads it for the kit editor (hostd/kits/marketplaces.ts). connected: the agent's CLI has
 // it here; source: where it comes from (null: it comes with the agent). plugins: null till read (a marketplace not
 // connected, kit.marketplace reads it); a plugin's skills: the skill dirs of a plugin in the marketplace's own repo
 // ([] when it lives elsewhere: it goes by reference only). error: why it could not be read.

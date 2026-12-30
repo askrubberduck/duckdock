@@ -91,7 +91,7 @@ export interface KitMethods {
   // answer: text and a newline to the kit's run that asks (a tool's, by kind:name, else its install.sh); refused
   // (stale) when nothing of the kit asks now, or it asks a question other than the one at names (KitAsk.at).
   'kit.answer': {}
-  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the groups it names, never archived
+  // The vault on the kits' source (hostd/settings/vault.ts): secrets and files, each for the groups it names, never archived
   // (a hub's move carries it, with the library).
   // list: no value in it; set: a new entry, or one's value, data or groups, no secret by a reservedSecret name; get: one's
   // value or data (base64), for its route only (kit-sync): the one call that returns a secret's value. take: a file put

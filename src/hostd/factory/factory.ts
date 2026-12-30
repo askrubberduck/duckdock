@@ -64,9 +64,9 @@ import type { Db, FactorySwitches } from '../db.ts'
 import type { gateEnv } from '../decide.ts'
 import type { createHelpers } from '../helpers.ts'
 import type { HubMember } from '../hub/member.ts'
-import type { MemoryPort } from '../notes.ts'
+import type { MemoryPort } from '../notes/notes.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import { createActs } from './acts.ts'
 import { createAnswers } from './answers.ts'
 import { createBindings, type Bindings } from './bindings.ts'
@@ -340,11 +340,11 @@ export type Ctx = Deps & {
   routeOf(project: ProjectId): FactoryRoute
 }
 
-// track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
-// (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track;
-// comment: the one to edit, the result's id the one made or edited. ticketOf: a blocker's ticket off the line (trackers.ts
-// get), null when no mapped tracker has it here. released: sets its release version (trackers.ts release), as track.
-// writeOf: a line chat's tracker write (trackers.ts write), as track. probe: whether an out provider's agent (with the
+// track: moves the ticket, through the trackers (trackers/trackers.ts move); null when nothing was sent. fileTicket: creates one
+// (trackers/trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers/trackers.ts comment), as track;
+// comment: the one to edit, the result's id the one made or edited. ticketOf: a blocker's ticket off the line (trackers/trackers.ts
+// get), null when no mapped tracker has it here. released: sets its release version (trackers/trackers.ts release), as track.
+// writeOf: a line chat's tracker write (trackers/trackers.ts write), as track. probe: whether an out provider's agent (with the
 // project's env) is back, else till when its usage says; no model call (server/server.ts).
 type FactoryArgs = Pick<
   Deps,

@@ -10,7 +10,7 @@ import {
   placeOf,
   standsFast,
 } from '../../protocol.ts'
-import { resolveAccount } from '../accounts.ts'
+import { resolveAccount } from '../agents/accounts.ts'
 import type { Ctx, Deps } from './factory.ts'
 import {
   buildersIn,

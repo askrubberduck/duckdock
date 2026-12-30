@@ -10,8 +10,8 @@ import { ALIVE, HostError, isKind, type MachineId, type Params } from '../../pro
 import { type BoxHop, boxHop } from '../../schema/params/box.ts'
 import { parse, type PeerHost } from '../../schema/settings.ts'
 import { createDialer, type Way } from '../dial.ts'
-import { createMux, type Mux } from '../mux.ts'
 import { type End, taker, through } from '../splice.ts'
+import { createMux, type Mux } from './mux.ts'
 
 const MAX_WAIT_MS = 30_000 // between two tries to reach a source
 const REFUSED =

@@ -1,4 +1,4 @@
-// A kit's [[plugins]] on this host, through their agents' CLIs (hostd/marketplaces.ts says which are there): the
+// A kit's [[plugins]] on this host, through their agents' CLIs (hostd/kits/marketplaces.ts says which are there): the
 // marketplace added first when the CLI lacks it and the kit names a source, then plugin@marketplace (agy: the plugin's
 // folder, from the marketplace's copy) installed. One that a kit installed (kit_plugins) is uninstalled once no kit here
 // names it; one that was there before is the human's, and stays.
@@ -10,8 +10,8 @@ import { type KitPlugin, kitPlugins } from '../../kits/setup-kit.ts'
 import { userHome } from '../../node/proc.ts'
 import type { AgentKind, KitTool } from '../../protocol.ts'
 import { exec } from '../host-ops.ts'
-import type { Marketplaces } from '../marketplaces.ts'
 import { table } from '../schema.ts'
+import type { Marketplaces } from './marketplaces.ts'
 import { type KitEnv, type KitSteps, PKG_MS } from './steps.ts'
 
 const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({

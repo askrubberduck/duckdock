@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { cleanup, temp, until } from '../hostd-harness.ts'
-import { secretStore } from '../secrets.ts'
+import { secretStore } from '../settings/secrets.ts'
 import { mailTo } from './mail-fixture.ts'
 import { mailPace } from './mail.ts'
 import { fakeSlack } from './slack-fixture.ts'

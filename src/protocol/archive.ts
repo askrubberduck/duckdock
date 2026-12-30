@@ -30,7 +30,7 @@ export type ArchiveFile = {
 export const ARCHIVE_BLOCK = 1 << 20
 // archive.clean's most files a call: a client sends more in several.
 export const ARCHIVE_CLEAN_MAX = 5000
-// Host settings checkpoints' every when unset (hostd/checkpoints.ts), in minutes.
+// Host settings checkpoints' every when unset (hostd/sessions/checkpoints.ts), in minutes.
 export const CHECKPOINT_EVERY = 15
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20

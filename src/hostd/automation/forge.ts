@@ -27,7 +27,7 @@ import {
 import { ISSUE_PREFIX } from '../../trackers/shared.ts'
 import type { Db } from '../db.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import type { AutomationStore } from './store.ts'
 import { TEXT } from './watch.ts'
 

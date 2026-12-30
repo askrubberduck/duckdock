@@ -1,11 +1,11 @@
 import { HostError, type Params, type ProjectId } from '../../protocol.ts'
-import type { createAgentCatalog } from '../agent-catalog.ts'
+import type { createAgentCatalog } from '../agents/catalog.ts'
 import type { createFactory } from '../factory/factory.ts'
-import type { createPrs } from '../prs.ts'
+import type { createPrs } from '../prs/prs.ts'
 import type { createReview } from '../review.ts'
 import type { Scripts } from '../scripts.ts'
 import type { Sessions } from '../sessions/sessions.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 import type { Handlers } from './server.ts'
 
 type WorkspaceDeps = Pick<ReturnType<typeof createAgentCatalog>, 'checkModel'> & {

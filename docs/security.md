@@ -128,7 +128,7 @@ Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny r
 
 ## Secrets
 
-- Host secrets and the vault are plain text in files of mode 0600 (`src/hostd/secrets.ts`, `src/hostd/vault.ts`).
+- Host secrets and the vault are plain text in files of mode 0600 (`src/hostd/settings/secrets.ts`, `src/hostd/settings/vault.ts`).
   duckdock does not encrypt them and does not use the OS keychain. If the file of the secret values has a wider mode,
   hostd repairs the mode and warns.
 - Only hostd resolves `${secret:NAME}`. It does this for an agent that it starts, a run script, a project's MCP server
@@ -151,7 +151,7 @@ Permission rules are a convenience, not a sandbox (`src/lib/rules.ts`). A deny r
 
 `.duckdock/settings.toml` is repository content, so anyone with a commit can change it. duckdock treats Conductor's
 files in its place the same way. The file is a trust boundary (`src/node/settings-layers.ts`,
-`src/hostd/settings-file.ts`):
+`src/hostd/settings/file.ts`):
 
 - Its scripts, env and prompt apply only after you approve the file or mark the project trusted. Before that, only a
   valid branch prefix applies.
@@ -230,7 +230,7 @@ Apple's containers on a Mac (`src/hostd/box/apple.ts`):
 - Code that becomes root in its VM can take over the relay. It gains no address: the source still decides what the relay
   can reach.
 
-Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/mux.ts`):
+Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/box/mux.ts`):
 
 - An executor serves only the hosts that its human let in. The human does that with the choice of the host in a chat, as
   they save an automation, or as they add a host while the pool is on. An agent, a paired device and the source cannot do it. An agent's draft names no host. The list is in the executor's database, not in its settings.
@@ -241,7 +241,7 @@ Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/mux.
 - The source never gets the executor's Docker socket. It can ask only for the operations in `boxAsk`
   (`src/schema/params/box.ts`).
 - To make an image, the executor uses its own internet for two things: base images from a fixed list of public
-  registries, and packages from a fixed list of public package registries (`src/hostd/image-pull.ts`,
+  registries, and packages from a fixed list of public package registries (`src/hostd/box/image-pull.ts`,
   `src/hostd/box/net.ts`). It uses no login of its own for them. The setup of an image reaches all other addresses
   through the source. So do the commands of a chat, always. An image that the executor cannot get comes from the source.
 - The name of each container and image has its owner's id in it. A source cannot reach another one's, nor the
@@ -252,7 +252,7 @@ Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/mux.
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
-The pool (`src/hostd/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
+The pool (`src/hostd/box/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
 
 - While the beta is on, each host that you have in duckdock can run containers on each other one, with no more questions.
   Add only machines of your own.

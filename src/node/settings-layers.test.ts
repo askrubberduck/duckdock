@@ -8,11 +8,11 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { adapterOf } from '../adapters/index.ts'
-import { copyIgnored } from '../hostd/copy-ignored.ts'
 import { openDb } from '../hostd/db.ts'
 import { cleanup, client, commit, repo, settingsEnv, start, temp, waitStatus } from '../hostd/hostd-harness.ts'
 import { BOARD_RULES } from '../hostd/sessions/board.ts'
-import { createSettings, readProjectFile } from '../hostd/settings.ts'
+import { copyIgnored } from '../hostd/sessions/copy-ignored.ts'
+import { createSettings, readProjectFile } from '../hostd/settings/settings.ts'
 import {
   type AdapterFactory,
   type AdapterStart,

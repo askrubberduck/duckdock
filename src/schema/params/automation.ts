@@ -133,7 +133,7 @@ export const automation = z
       places: z.array(place).min(1).max(50),
       check: exec.optional(), // before the action: exit 0 goes on, 75 (EX_TEMPFAIL) says there is no work
       action,
-      memory: bool.optional(), // its chats keep notes between runs (hostd/notes-agent.ts)
+      memory: bool.optional(), // its chats keep notes between runs (hostd/notes/agent.ts)
       draft: sessionId.optional(), // the chat whose agent proposes it: no host gets it till the human puts it without
     },
     TABLE,

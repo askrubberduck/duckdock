@@ -1,4 +1,4 @@
-// hostd's own updates of the host's tools and agents, by the human's rule (settings.ts autoUpdate): what tool.updates
+// hostd's own updates of the host's tools and agents, by the human's rule (settings/settings.ts autoUpdate): what tool.updates
 // offers, one at a time through the host's queue, as the human's own update runs.
 import { installable } from '../install-cmd.ts'
 import { type AcpId, type AutoUpdate, isAcpId, type Result, type Tool } from '../protocol.ts'

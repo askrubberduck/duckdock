@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { builtIn } from '../../agents.ts'
-import { writerAt } from '../../hostd/handoff.ts'
+import { writerAt } from '../../hostd/sessions/handoff.ts'
 import { AGENTS, agentOn, HostError, landRepos, liveEvents, midTurn, originKey, secretNames } from '../../protocol.ts'
 import type { AgentId, BlobInfo, MovedChat, Session, TaskMeta, Workspace } from '../../protocol.ts'
 import { asSessionId, asWorkspaceId } from '../../protocol/ids.ts'

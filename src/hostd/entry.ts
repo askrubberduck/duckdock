@@ -12,7 +12,7 @@ switch (cmd) {
     else if (rest[0] === '--sim') await (await import('./screens/sim-helper.ts')).main(rest.slice(1))
     else await (await import('./main.ts')).main(rest)
     break
-  case 'mcp': // started by hostd (trackers.ts)
+  case 'mcp': // started by hostd (trackers/trackers.ts)
     await (await import('../mcp/stdio.ts')).main()
     break
   case 'hook': // an agent's hook for its own subagent start, set by hostd (sessions/agent.ts)

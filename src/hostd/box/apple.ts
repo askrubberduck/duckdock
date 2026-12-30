@@ -15,11 +15,9 @@ import { MIN_APPLE } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { limits } from '../../node/limits.ts'
 import { HostError } from '../../protocol.ts'
-import { imageTar } from '../image-pull.ts'
-import { turns } from '../in-turn.ts'
+import { newer } from '../agents/updates.ts'
 import { toFile } from '../splice.ts'
 import { available } from '../system.ts'
-import { newer } from '../updates.ts'
 import {
   type BoxEngine,
   engineCli,
@@ -34,6 +32,8 @@ import {
   USER,
   words,
 } from './engine.ts'
+import { imageTar } from './image-pull.ts'
+import { turns } from './in-turn.ts'
 import { NET_ADD, NET_BASE } from './net.ts'
 
 const CAPS = ['NET_ADMIN', 'NET_BIND_SERVICE', 'SYS_CHROOT', 'DAC_READ_SEARCH', 'FOWNER']

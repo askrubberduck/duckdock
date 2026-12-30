@@ -61,7 +61,7 @@ if ((await import('node:fs')).existsSync(appleGit)) {
   ;(await import('node:fs')).renameSync(`${bin}/git.${process.pid}`, `${bin}/git`)
 }
 process.env.PATH = `${bin}:${process.env.PATH}`
-// Nor opencode's DB or agy's conversations and login; a test points them at its own (usage-fixtures.ts).
+// Nor opencode's DB or agy's conversations and login; a test points them at its own (hostd/usage/fixtures.ts).
 const { vendorData } = await import('./node/proc.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
@@ -110,14 +110,14 @@ const { simRelease } = await import('./hostd/screens/ios.ts')
 if (!process.env.IOS) simRelease.url = 'http://127.0.0.1:1/'
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
-const { accountProbe } = await import('./hostd/accounts.ts')
+const { accountProbe } = await import('./hostd/agents/accounts.ts')
 accountProbe.claudeStatus = async () => null
 accountProbe.claudeProfile = () => null
 accountProbe.grokEmail = async () => null
 
 // Nor this machine's agent CLIs for host.status (an in-process hostd finds them on PATH): their speed is the host's, up
 // to 20 s each. A hostd process a test spawns (bridge) runs its own stand-ins.
-const { authProbe } = await import('./hostd/auth-probe.ts')
+const { authProbe } = await import('./hostd/agents/auth-probe.ts')
 authProbe.fixed = { auth: 'unknown', detail: 'not asked in tests' }
 
 // Each test starts with the fake agent's records empty: under --no-isolate a worker keeps its modules across files,

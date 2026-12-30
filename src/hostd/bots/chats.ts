@@ -34,7 +34,7 @@ import { nextTimes } from '../automation/policy.ts'
 import type { Db } from '../db.ts'
 import type { createHelpers } from '../helpers.ts'
 import type { Check, Sessions } from '../sessions/sessions.ts'
-import type { Settings } from '../settings.ts'
+import type { Settings } from '../settings/settings.ts'
 
 // An automation that hostd makes of a bot's time or event: it is on no list of the human's.
 export type Woken = Automation & { bot?: HelperId }

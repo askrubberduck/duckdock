@@ -35,12 +35,12 @@ import type { Blobs } from '../blob.ts'
 import type { Places } from '../box/host.ts'
 import type { ChatMemory, Db, ProjectRow, QueuedRow } from '../db.ts'
 import type { createHelpers } from '../helpers.ts'
-import type { MemoryOf } from '../notes-agent.ts'
+import type { MemoryOf } from '../notes/agent.ts'
 import type { Scripts } from '../scripts.ts'
-import type { Broadcast, Settings } from '../settings.ts'
+import type { Broadcast, Settings } from '../settings/settings.ts'
 import type { End } from '../splice.ts'
 import type { openTerms } from '../terms.ts'
-import type { createTrackers } from '../trackers.ts'
+import type { createTrackers } from '../trackers/trackers.ts'
 import { createArtifacts } from './artifacts.ts'
 import { createBoard } from './board.ts'
 import { createSessionBox, type QuickEnd, type QuickRun } from './box.ts'
@@ -97,7 +97,7 @@ export type Deps = {
   boxes?: (to?: PeerHost) => Promise<End> // a stream to a host's containers; none: this one's (box/boxes.ts)
   boxPicks: () => PeerHost[] // the hosts that this one's automations run commands on
   places: Places // this host's own, for a command that runs here (box/host.ts)
-  pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (pool.ts)
+  pool: () => PeerHost[] | undefined // the pool's other hosts, none: it is off (box/pool.ts)
   memory: MemoryOf // the notes that a chat's agent has
   helpers: Pick<ReturnType<typeof createHelpers>, 'get' | 'has' | 'free' | 'spent' | 'stopped' | 'brief' | 'paid'>
   must: (id: SessionId) => Session

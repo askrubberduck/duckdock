@@ -1,4 +1,4 @@
-// The mock's memory of automations and foremen on each host, by hostd's rules (hostd/notes.ts).
+// The mock's memory of automations and foremen on each host, by hostd's rules (hostd/notes/notes.ts).
 import { fitNote, HostError, type Note, noteHolds, noteKindsOf, type NoteOwner } from '../../protocol.ts'
 import type { Handlers } from './index.ts'
 

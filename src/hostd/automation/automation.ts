@@ -24,7 +24,7 @@ import {
   type Session,
 } from '../../protocol.ts'
 import type { Woken } from '../bots/chats.ts'
-import type { Broadcast } from '../settings.ts'
+import type { Broadcast } from '../settings/settings.ts'
 import { type ActionDeps, boxOf, createActions, Skip } from './actions.ts'
 import { createRunChats } from './chats.ts'
 import { createForge, forgeOf } from './forge.ts'

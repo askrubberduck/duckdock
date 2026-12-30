@@ -114,7 +114,7 @@ test('a rotated secret (its env resolving to another value) starts the server ag
     () => ({
       echo: { command: process.execPath, args: [ECHO], env: { ECHO_TAG: '${secret:TAG}' }, repos: ['acme/app'] },
     }),
-    () => ({ env: { ECHO_TAG: tag }, secrets: {} }), // settings.ts mcpEnv, its secret as now stored
+    () => ({ env: { ECHO_TAG: tag }, secrets: {} }), // settings/settings.ts mcpEnv, its secret as now stored
     home,
     (v) => v,
   )

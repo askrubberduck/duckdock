@@ -16,11 +16,11 @@ import {
   type SessionEvent,
   type SessionId,
 } from '../../protocol.ts'
-import { human } from '../approval-review.ts'
 import { BOT_RID } from '../automation/chats.ts'
 import type { Db } from '../db.ts'
 import type { createHelpers } from '../helpers.ts'
 import { type Bind, table } from '../schema.ts'
+import { human } from '../sessions/approval-review.ts'
 import type { Sessions } from '../sessions/sessions.ts'
 import { type AskEnd, type AskEvent, askDone, askOut, plainQuestion } from './asks.ts'
 import { createBotCards, type LineCards } from './cards.ts'

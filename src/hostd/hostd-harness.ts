@@ -58,7 +58,7 @@ import {
 } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../trackers/tickets.ts'
-import { accountProbe, resetAccounts } from './accounts.ts'
+import { accountProbe, resetAccounts } from './agents/accounts.ts'
 import { openDb } from './db.ts'
 import { pulses } from './factory/factory.ts'
 import { createFactoryStore, type Out } from './factory/store/store.ts'
@@ -950,7 +950,7 @@ export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =
   })
 export const allBack = (home: string) => openDb(home).raw.run('DELETE FROM factory_providers')
 
-// claude logged in on this host (accounts.ts resolves it at the next adapter start), o: more of its status.
+// claude logged in on this host (agents/accounts.ts resolves it at the next adapter start), o: more of its status.
 export function claudeAs(email: string, o: object = {}) {
   accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email, ...o })
   resetAccounts()
@@ -989,7 +989,7 @@ export const linearMove = ({ body }: Req, states: object[] = [PROGRESS], id = `u
     : { issue: { id, team: { states: { nodes: states } } } },
 })
 
-// The PR rig (pr.test.ts, workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
+// The PR rig (prs/prs.test.ts, sessions/workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
 // branch main. ghFixture, called at a test file's top level (it registers an afterEach; inside a test it would not): gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
 // test gives and returns gh's argv log. PATH and the FAKE_GH_* vars come back after each test.
 export const realTemp = async () => realpathSync(await temp())
