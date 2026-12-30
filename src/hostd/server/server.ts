@@ -1366,6 +1366,8 @@ export async function startServer(
       caller: (t) => db.get(sessions.chatCaller(t))!,
       chat: (id) => (db.sessionOpts(id).factory ? undefined : db.get(id)),
       reads: (s) => readsOnly(db.sessionOpts(s.id)),
+      rules: (s) => settings.commandRules(s.workspace.projectId),
+      ask: (s, input) => sessions.hostAsk(s.id, 'mcp__duckdock__term_send', input),
       boxed: sessions.boxed,
       dir: (s) => sessions.workspaceTerm(s.workspace.id).dir,
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),

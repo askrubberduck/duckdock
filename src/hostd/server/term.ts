@@ -1,6 +1,7 @@
 // hostd's handlers of the terminals that a chat's agent uses (server/server.ts): the human gives one (term.give), and the
 // MCP tools term_*. The terminals themselves are hostd/terms.ts'.
 import { planning } from '../../agents.ts'
+import { denial } from '../../lib/rules.ts'
 import {
   type AgentTerm,
   HostError,
@@ -11,6 +12,8 @@ import {
   TERM_READ_MAX,
   TERM_WAIT_MAX,
 } from '../../protocol.ts'
+import type { PermissionRule } from '../../schema/settings.ts'
+import { termForget, termTyped, termVerdict } from '../term-rules.ts'
 import { hostTerms, termGive, termOpen, termRename, termText, termType } from '../terms.ts'
 import type { Handlers } from './server.ts'
 
@@ -23,6 +26,8 @@ export const termHandlers = (o: {
   caller: (token: string) => Session
   chat: (id: SessionId) => Session | null | undefined
   reads: (s: Session) => boolean // a chat that changes nothing
+  rules: (s: Session) => PermissionRule[] // its project's command rules
+  ask: (s: Session, input: unknown) => Promise<string | undefined> // the human's answer to a term_send (sessions hostAsk)
   boxed: (s: Session) => boolean // its commands run in a container
   dir: (s: Session) => string // its workspace's folder, for a new terminal
   clean: <T>(s: Session, v: T) => T // the secrets go out
@@ -89,6 +94,8 @@ export const termHandlers = (o: {
         if (!s || s.workspace.id !== p.workspace) throw new HostError('refused', 'no such chat in this workspace')
         refuse(mayAct(s))
       }
+      const x = (await hostTerms(new Set([p.workspace]))).terms.find((y) => y.workspace === p.workspace && y.n === p.n)
+      if (x?.id) termForget(x.id) // what the human left on its line is not the agent's
       const r = await termGive(p)
       o.changed()
       return r
@@ -109,12 +116,28 @@ export const termHandlers = (o: {
       o.changed()
       return shown(s, await find(s, id))
     },
-    'term.agent_send': async ({ token, terminal, text = '', keys = [] }) => {
-      const s = actor(token),
-        x = await find(s, terminal)
+    'term.agent_send': async ({ token, description, terminal, text = '', keys = [] }) => {
+      const typed = { terminal, text, keys }
       if (!text && !keys.length) throw new Error('nothing to type: give text, keys or both')
-      if (!(await termType(x, s.id, text, keys)))
-        refuse('the human has this terminal: they give it to you in the menu of its tab. term_open starts your own')
+      const taken = 'the human has this terminal: they give it to you in the menu of its tab. term_open starts your own'
+      const look = async () => {
+        const s = actor(token),
+          x = await find(s, terminal),
+          v = termVerdict(o.rules(s), typed)
+        if (x.agent !== s.id) refuse(taken)
+        if (v?.decision === 'deny') refuse(denial(v.rule))
+        return { s, x, asks: v?.decision === 'ask' && v }
+      }
+      let { s, x, asks } = await look()
+      if (asks) {
+        const { command } = asks // the line's start too: this call may type its end alone
+        refuse(await o.ask(s, o.clean(s, { description, ...typed, ...(command && { command }) })))
+        ;({ s, x } = await look()) // the human's answer may have taken long
+      }
+      termTyped(typed)
+      if (await termType(x, s.id, text, keys)) return {}
+      termForget(terminal)
+      refuse(taken)
       return {}
     },
     'term.agent_read': async ({ token, terminal, lines }) => {

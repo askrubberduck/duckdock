@@ -212,7 +212,8 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       if (kindOf(name) === 'agent') (st.agentIn ??= new Map()).set(d.id, d.input)
       const kind = kindOf(name),
         path = d.input?.filePath ?? d.input?.path // filePath before 2.2
-      if (kind === 'edit' || name === 'duckdock_ticket_edit') (st.inputs ??= new Map()).set(d.id, d.input)
+      if (kind === 'edit' || /^duckdock_(ticket_edit|term_send)$/.test(name))
+        (st.inputs ??= new Map()).set(d.id, d.input)
       return [
         {
           type: 'tool_call',

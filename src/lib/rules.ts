@@ -16,8 +16,9 @@ const pick = (vs: (RuleVerdict | undefined)[]) =>
     (a, v) => (v && (!a || STRICT[v.decision] > STRICT[a.decision]) ? v : a),
     undefined,
   )
-// claude's mcp__server__tool and codex's server.tool name one tool.
-const canon = (tool: string) => /^mcp__(.+?)__(.+)$/.exec(tool)?.slice(1).join('.') ?? tool
+// claude's mcp__server__tool, codex's server.tool and opencode's duckdock_tool name one tool.
+const canon = (tool: string) =>
+  /^(?:mcp__(.+?)__|(duckdock)_)(.+)$/.exec(tool)?.slice(1).filter(Boolean).join('.') ?? tool
 // Wrappers that run the rest of the line, with their flags that take a value (sudo -u root, nice -n 5).
 const WRAP: Record<string, string[]> = {
   sudo: ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U'],
@@ -113,6 +114,8 @@ export function decide(rules: readonly PermissionRule[], tool: string, input: un
 // A rule as one line: its tool, or its prefix with alternatives joined by | ("git push|push-all").
 export const ruleText = (r: Pick<PermissionRule, 'tool' | 'prefix'>) =>
   r.tool ?? (r.prefix ?? []).map((alts) => alts.join('|')).join(' ')
+// What the agent reads when a rule denies its command.
+export const denial = (r: PermissionRule) => `denied by the human's rule "${ruleText(r)}"${r.why ? `: ${r.why}` : ''}`
 // A typed prefix line back: each word's alternatives split at |. null: no word, or an unclosed quote.
 export function prefixOf(line: string): string[][] | null {
   const ws = words(line)

@@ -7,7 +7,7 @@ import { canSteerQueued, compactCheck, compactText, traitsOf } from '../../agent
 import { flights } from '../../lib/cache.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import { capHead, capRedacted } from '../../lib/redact.ts'
-import { decide, ruleText } from '../../lib/rules.ts'
+import { decide, denial, ruleText } from '../../lib/rules.ts'
 import { Duration } from '../../lib/time.ts'
 import { git } from '../../node/git.ts'
 import { checkImages, createImages } from '../../node/images.ts'
@@ -53,6 +53,7 @@ import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '.
 import { MAX_SEND } from '../../schema/params/params.ts'
 import { BOT_RID, isRunRid } from '../automation/chats.ts'
 import { chargeOf } from '../factory/policy/policy.ts'
+import { termVerdict } from '../term-rules.ts'
 import { recordUsage, settleAccount } from '../usage/usage.ts'
 import { createAgent } from './agent.ts'
 import { human } from './approval-review.ts'
@@ -487,13 +488,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
       const ours = canAutoAnswerApproval(e)
-      const v = ours
-        ? decide(
-            Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),
-            e.tool,
-            e.input,
-          )
-        : undefined
+      const typing = bareToolName(e.tool) === 'term_send',
+        rules = ours ? settings.commandRules(must(id).workspace.projectId) : []
+      const v = typing ? termVerdict(rules, e.input) : decide(rules, e.tool, e.input)
+      // hostd itself refuses this send or asks the human, in every permission mode (server/term.ts)
+      if (typing && v && v.decision !== 'allow') return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       if (v && v.decision !== 'ask') {
         const rule = ruleText(v.rule),
           d = v.decision
@@ -506,8 +505,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           rule,
           ...(v.rule.why && { message: v.rule.why }),
         })
-        const why = `denied by the human's rule "${rule}"${v.rule.why ? `: ${v.rule.why}` : ''}`
-        return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? why : undefined))
+        return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? denial(v.rule) : undefined))
       }
       // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts).
       if (ours && !v && BOX_TOOL.test(e.tool) && mods().boxFor(must(id))?.sandbox)

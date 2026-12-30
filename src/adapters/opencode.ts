@@ -549,8 +549,8 @@ async function start(from: AdapterStart): Promise<Adapter> {
       pending.set(q.id, q)
       const save = q.save?.length ? q.save : (q.resources ?? [])
       const always = save.length ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
-      // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
-      const args = q.action === 'duckdock_ticket_edit' ? st.inputs?.get(q.source?.id ?? '') : undefined
+      // duckdock's ticket_edit and term_send: the call's own arguments (the permission carries none), for hostd's read
+      const args = /^duckdock_(ticket_edit|term_send)$/.test(q.action) ? st.inputs?.get(q.source?.id ?? '') : undefined
       const prefix = q.action === 'shell' ? shellPrefix(q.save) : undefined
       return opts.emit({
         type: 'approval_request',
