@@ -15,7 +15,12 @@ import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
 type TitleModel = Pick<Away, 'away'>
-  & Pick<Nav, 'at' | 'cur' | 'pop' | 'view'> & { client: Client; covered: boolean; r: ReturnType<typeof useRenderer> }
+  & Pick<Nav, 'at' | 'cur' | 'pop' | 'view'> & {
+    client: Client
+    covered: boolean
+    term?: string
+    r: ReturnType<typeof useRenderer>
+  }
 // The terminal tab's title, and the call to the human (a desktop notification or the bell).
 export function useTitle(m: TitleModel) {
   const { at, away, client, covered, cur, pop, r, view } = m
@@ -38,6 +43,7 @@ export function useTitle(m: TitleModel) {
   // client/attention.ts's rule, a script's end by client/ports/scripts.ts's.
   const onScreen = {
     away,
+    term: m.term, // the terminal pane's
     shown: view === 'chats' && !covered ? cur?.key : undefined,
     scripts: view === 'scripts' && !covered && at?.w ? key(at.h.name, at.w.id) : undefined,
   }
@@ -57,7 +63,7 @@ export function useTitle(m: TitleModel) {
       (host) => readTerms(client.call, host),
       (pane, x) => {
         const { title, body } = noteOfCall(pane, x)
-        if (!now.current.away) ring(`${title}: ${body}`)
+        if (!now.current.away && now.current.term !== pane) ring(`${title}: ${body}`)
       },
     )
     return () => void off()

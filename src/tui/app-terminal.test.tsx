@@ -81,6 +81,28 @@ test("the host popup opens a terminal of the host itself; left, it runs on and t
   await h.until('its row picked', (s) => /│›   sh/.test(s))
   await h.keys('Enter')
   await h.until('the same one', (s) => s.includes('[mock local] ddhost-1'))
+  // its space, in the store that the app shares: /terminals
+  await h.keys('C-]')
+  await h.type('/terminals')
+  await h.until('/terminals', (s) => /\/terminals\s+\S/.test(s))
+  await h.keys('Enter')
+  await h.until('the list', (s) => /│› New terminal/.test(s) && / {3}sh /.test(s))
+  await h.keys('Down')
+  await h.type('a') // one more in its space
+  await h.until('both in the strip', (s) => /sh.* │ /.test(s) && s.includes('[mock local] ddhost-2'))
+  await h.keys('C-]') // to the list, on the next one
+  await h.until('the next one picked', (s) => /│› +sh 1 /.test(s))
+  await h.type('s')
+  await h.until('the prompt', (s) => s.includes('Rename space'))
+  await h.type('build')
+  await h.keys('Enter')
+  await h.until('the space', (s) => s.includes('── build ──'))
+  await h.type('m')
+  await h.until('its places', (s) => s.includes('A row of its own'))
+  await h.keys('Enter')
+  await h.until('no space', (s) => !s.includes('── build ──') && /── Terminals ──/.test(s))
+  await h.type('x')
+  await h.until('one ended', (s) => !/sh 1/.test(s))
 })
 
 // Real tmux, in a socket dir of its own. A first screen drawn before the emulator had its size wrapped.

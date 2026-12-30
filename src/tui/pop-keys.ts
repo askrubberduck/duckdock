@@ -41,6 +41,7 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
 // Letter menus: a row's own keys by keyId, and no filter typed.
 const LETTERS = new Set([
   'archive',
+  'terms',
   'automations',
   'helpers',
   'groups',

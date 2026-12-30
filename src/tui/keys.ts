@@ -171,6 +171,7 @@ export const KEYS: Binding[] = [
   { id: 'subchats', ctx: G, keys: [], label: 'settings.page.subchats', desc: 'tui.d.subchats' }, // the bounds of the hosts' subchats
   { id: 'prefs', ctx: G, keys: [], label: 'settings.title', desc: 'prefs.cmd' }, // prefs.json: Settings › General's
   { id: 'statusline', ctx: G, keys: [], label: 'statusline.title', desc: 'statusline.cmd' }, // the chat's status line fields
+  { id: 'terminals', ctx: G, keys: [], label: 'dock.terms', desc: 'tui.d.terminals' }, // the hosts' own, in their spaces
   { id: 'archive', ctx: G, keys: [], label: 'settings.page.archive', desc: 'tui.d.archive' }, // the hosts' archive on this machine
   { id: 'fold', ctx: ['changes'], keys: ['return', 'space'], label: 'tui.k.fold', footer: true },
   { id: 'tree', ctx: ['changes'], keys: ['t'], label: 'tui.k.tree', footer: true },
@@ -275,6 +276,7 @@ export const SLASH: Record<string, string> = {
   accounts: 'accounts',
   devices: 'devices',
   archive: 'archive',
+  terminals: 'terminals',
   groups: 'groups',
   kits: 'kits',
   env: 'env',

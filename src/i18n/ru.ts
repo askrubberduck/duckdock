@@ -5622,6 +5622,11 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.kits.exported': '{name} в {to}',
   'tui.kits.loading': 'читаю библиотеку…',
   'tui.kits.resolveKeys': 't файл кита  k файл хоста  esc назад',
+  'tui.terms.keys':
+    'enter открыть  n новый  a ещё один в пространство  r имя  s имя пространства  m перенести  x завершить  esc назад',
+  'tui.terms.move': 'Перенести «{name}»',
+  'tui.spaceHint': 'ctrl+] к списку · enter там: следующий терминал',
+  'tui.d.terminals': 'Терминалы хостов по пространствам',
   'tui.archive.title': 'Архив · {where}',
   'tui.archive.off': 'Архив выключен · enter включает',
   'tui.archive.keys':

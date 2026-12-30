@@ -48,6 +48,7 @@ import { queueItems } from '../items/queue.ts'
 import { messageRows, searchItems } from '../items/search.ts'
 import { statusLineItems } from '../items/statusline.ts'
 import { stepsItems } from '../items/subs.ts'
+import { termsItems } from '../items/terms.ts'
 import { ticketItems } from '../items/tickets.ts'
 import { trustItems } from '../items/trust.ts'
 import { usageItems } from '../items/usage.ts'
@@ -78,6 +79,7 @@ import { type useNav } from './use-nav.ts'
 import { type useNewWs } from './use-new-ws.ts'
 import { type usePermissions } from './use-permissions.ts'
 import { type useSlash } from './use-slash.ts'
+import { type useTerminals } from './use-terminals.ts'
 import { type useTickets } from './use-tickets.ts'
 import { type useTrust } from './use-trust.ts'
 import { type useVault } from './use-vault.ts'
@@ -116,6 +118,7 @@ export function useMenus(d: {
   openMsg: (x: MsgRow) => void
   actsChat: ReturnType<typeof chatActs>
   act: ReturnType<typeof acts>
+  terms: ReturnType<typeof useTerminals>
   archive: AppDeps['archive']
   call: Client['call']
   cols: number
@@ -156,6 +159,7 @@ export function useMenus(d: {
     openMsg,
     actsChat,
     act,
+    terms,
     archive,
     call,
     cols,
@@ -689,6 +693,8 @@ export function useMenus(d: {
     kitPick: given,
     usageLimit: given,
     devicesPick: given,
+    terms: () => termsItems(terms.model, terms.acts),
+    termsPick: given,
   }
   // Filtered by the menu's query; add, the board and the palette take it themselves.
   const menuItems = (m: Menu): Item[] => {

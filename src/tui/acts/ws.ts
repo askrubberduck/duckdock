@@ -23,6 +23,7 @@ import { type Scripts } from '../hooks/use-scripts.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { about } from '../items/helpers.ts'
+import { termsMenu } from '../items/terms.ts'
 import { connectedHosts } from '../nav.ts'
 
 type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
@@ -165,6 +166,7 @@ export function wsActs(m: WsActsModel) {
     statusline: () => setPop({ k: 'menu', kind: 'statusline', q: '', idx: 0, title: t('statusline.title') }),
     permissions: () => setPop({ k: 'menu', kind: 'permissions', q: '', idx: 0, title: t('settings.page.permissions') }),
     subchats: () => setPop({ k: 'menu', kind: 'subchats', q: '', idx: 0, title: t('settings.page.subchats') }),
+    terminals: () => setPop(termsMenu()),
     archive: () =>
       setPop({
         k: 'menu',

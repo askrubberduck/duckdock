@@ -1280,6 +1280,11 @@ it also has `selBg`. The PR chip is ` #N ` on its GitHub fill. While checks run,
 cannot spin. The last line shows the keys as `dim` text, the key before its act: `enter open  n new chat  ? keys`. The
 TUI asks before a destructive act.
 
+`/terminals` lists the hosts' own terminals by space, as the app's sidebar has them, then the open workspace's. A space of
+several terminals has its name as a heading. A row ends with the program's own word. The letters open a new terminal, add
+one to the space, name the terminal or its space, move it, or end it. The TUI shows one terminal at a time: `ctrl+]` goes
+back to the list, on the next terminal of the space.
+
 `/run` (lab `boxes`) is the app's box chip as a menu: a host a row with ✓ on the chosen one, the sandbox as `[x]`, then
 what the choice means. While the choice is not the chat's own host without a sandbox, it leads the status line in
 `accent`, or in `warn` while that host is down. The host popup has the group "Containers": the limits, the containers

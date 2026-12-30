@@ -7,7 +7,8 @@ import { nativeArgv, nativeEnded } from '../../client/agents/native.ts'
 import { notify, clear, run } from '../../client/notices.ts'
 import { reattach } from '../../client/reattach.ts'
 import { pickTerm, useTerms } from '../../client/scope.ts'
-import { msg } from '../../client/store.ts'
+import { shellPane } from '../../client/spaces.ts'
+import { msg, seeCall } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { typed } from '../../lib/term-control.ts'
@@ -22,12 +23,15 @@ const ME = `${hostname().replace(/\..*/, '')} (TUI)`
 const SLOW_MS = 300 // a host that has not answered yet: said, with the way out
 type Place = { host: string; ws?: WorkspaceId; dir?: string } // no ws: the host itself, in the home folder
 // fresh: started if it is not there
-type Shell = Place & { n: number; fresh: boolean; native?: undefined }
+// space: it was opened from its space (/terminals): the names of the terminals there, its place, and LEAVE's way back
+type Mates = { names: string[]; at: number; back: () => void }
+type Shell = Place & { n: number; fresh: boolean; space?: Mates; native?: undefined }
 // a chat's agent in its own TUI; ended: its exit, -1 as it is left or cannot open
 type Native = {
   host: string
   ws?: undefined
   n?: undefined
+  space?: undefined
   native: { id: SessionId; argv: string[]; ended: (code: number) => void }
 }
 export type PaneAt = Shell | Native
@@ -49,9 +53,9 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     cur ? { host: cur.host.name, ws: cur.session.workspace.id, dir: cur.session.workspace.dir } : null
   const read = async (p: Place) =>
     (await client.call(p.host, 'host.terms', {})).terms.filter((x) => x.workspace === p.ws).map((x) => x.n)
-  const show = (p: Place, n: number, fresh: boolean) => {
+  const show = (p: Place, n: number, fresh: boolean, space?: Mates) => {
     last.current.set(`${p.host}/${p.ws}`, n)
-    go({ ...p, n, fresh })
+    go({ ...p, n, fresh, space })
   }
   // Asked for, its list not read yet: what is typed meanwhile is the terminal's, not the composer's. LEAVE drops it.
   const opening = useRef<object | null>(null)
@@ -208,8 +212,16 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     }
   }, [id])
 
+  // its program's call (client/attention.ts) is seen as it shows
+  const row = at && !at.native ? list?.find((x) => x.n === at.n) : undefined,
+    shown = row && shellPane(at!.host, row),
+    called = row?.call?.at
+  useEffect(() => void (shown && called && seeCall(shown, called)), [shown, called])
+
   return {
     at,
+    soon,
+    shown,
     over,
     native,
     list,
@@ -219,6 +231,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     open,
     // a host's own terminal: n, or a new one
     openHost: (host: string, n?: number) => (n === undefined ? openAt({ host }, 'new') : show({ host }, n, false)),
+    openIn: (p: Place, n: number, space: Mates) => show(p, n, false, space),
     // asked for or left, not rendered yet
     stale: () => atRef.current !== at,
     // A key while the pane shows or opens: LEAVE leaves it, any other goes on to the emulator (focused), or waits for it.
@@ -231,6 +244,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
         opening.current = null
         early.current = []
         go(null)
+        if (was && !nat) was.space?.back()
         if (was && nat) void run(inLine(() => call(was.host, 'session.reclaim', { session: nat.id })))
         return true
       }

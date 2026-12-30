@@ -1,7 +1,7 @@
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
 // keeps its text against snapshots. The journal is this process's own (fresh id), in memory until it exits.
-import { mergeSeen, newSeen, sync, tooLong } from '../client/journal.ts'
+import { applyShelf, mergeSeen, newSeen, type Op, sync, tooLong } from '../client/journal.ts'
 import { notify } from '../client/notices.ts'
 import type { Snapshot, State } from '../client/state.ts'
 import { bump, changed, state, type Key, type SeenStore } from '../client/store.ts'
@@ -13,7 +13,11 @@ export function synced(store: State, log: (s: string) => void) {
   const later = () => void (timer ??= setTimeout(flush, 300))
   const sj = sync({
       ready: () => !store.readonly, // kept until exit, then in a pending file
-      apply: (b) => ({ hi: store.apply(b) }),
+      apply(b) {
+        const hi = store.apply(b)
+        shelf = b.ops.reduce(applyShelf, shelf) // out of the journal from now on, and the snapshot comes later
+        return { hi }
+      },
       pushed: later,
       failed: (e) => (log(`state ✕ ${(e as Error)?.message ?? e}`), later()),
       tooLong: () => notify(t('shared.tooLong'), 'error'), // kept shown here, as remote() skips it
@@ -41,7 +45,8 @@ export function synced(store: State, log: (s: string) => void) {
   const s0 = store.snapshot()
   for (const [k, d] of Object.entries(s0.drafts)) (drafts.take(k, d.text), rev.set(k, d.rev))
   for (const [k, n] of Object.entries(s0.seen)) known.set(k, n)
-  let lost = s0.lost
+  let lost = s0.lost,
+    shelf = s0.shelf
   const seen: SeenStore = {
     load: () => (known.size ? s0.seen : undefined),
     save(all) {
@@ -57,6 +62,11 @@ export function synced(store: State, log: (s: string) => void) {
     get lost() {
       return sj.undismissed(lost)
     },
+    // The app's groups, pins and spaces: as stored, with this process's own changes over it.
+    get shelf() {
+      return jr.j.ops.reduce(applyShelf, shelf)
+    },
+    shelfOp: (...ops: Op[]) => (push(...ops), changed()),
     dismiss: (id: number) => (push({ t: 'lost.dismiss', id }), changed()),
     lostText: (id: number) => store.lostText(id),
     // A clean draft that changed: the composer showing it takes it (main.tsx sets this).
@@ -66,7 +76,9 @@ export function synced(store: State, log: (s: string) => void) {
     remote(s: Snapshot) {
       let more = JSON.stringify(s.lost) !== JSON.stringify(lost)
       const seen = mergeSeen(known, state.seen, s.seen) // the unread marks: the tree's
+      more ||= JSON.stringify(s.shelf.spaces) !== JSON.stringify(shelf.spaces)
       lost = s.lost
+      shelf = s.shelf
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
         if (jr.pending(k) || tooLong(drafts.get(k) ?? '')) continue
         const d = s.drafts[k]

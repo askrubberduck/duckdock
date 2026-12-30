@@ -8,14 +8,14 @@ import { membersOf } from '../../client/hub.ts'
 import { newerOf, updateAll } from '../../client/installs/installs.ts'
 import { byHand, offer, unwait, wait } from '../../client/installs/update-offer.ts'
 import { groupList, groupName } from '../../client/kits/look.ts'
-import { AGENT_NAME, autoUpdateWord, daysWord, programWord, termLabel } from '../../client/look.ts'
+import { AGENT_NAME, autoUpdateWord, daysWord, termLabel } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { peekUpdates } from '../../client/scope.ts'
 import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
-import { ago, fmtTime } from '../../client/time.ts'
+import { fmtTime } from '../../client/time.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -43,6 +43,7 @@ import { hostBoxItems } from './box.ts'
 import { hostLoadLines } from './host-load.ts'
 import { installRow } from './install-row.ts'
 import { grouped, type Item, type Run, type SetPop } from './pop.ts'
+import { termEnd } from './terms.ts'
 
 const KEEP = [90, 180, 365]
 // The help and host popups' first rows: this client's and the host's hostd's full versions.
@@ -169,12 +170,12 @@ function mcpItems(
 }
 
 // The host popup's own terminals, in the home folder: a new one, then each with its state.
-const termItems = (terms: HostTerm[], openTerm: (n?: number) => unknown): Item[] => [
+const termItems = (host: string, terms: HostTerm[], openTerm: (n?: number) => unknown): Item[] => [
   { id: 'term/new', left: t('dock.newTerm'), right: '⏎', run: () => openTerm() },
   ...terms.map((x) => ({
     id: `term/${x.n}`,
     left: `  ${termLabel(terms, x)}`,
-    right: programWord(x.status) || (x.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - x.at) })),
+    right: termEnd(host, x),
     run: () => openTerm(x.n),
   })),
 ]
@@ -530,7 +531,7 @@ export function hostItems(
         ...rootItems({ host, blocked }, { call, run, reread }),
       ],
     ],
-    [t('dock.terms'), openTerm ? termItems(terms ?? [], openTerm) : []],
+    [t('dock.terms'), openTerm ? termItems(host, terms ?? [], openTerm) : []],
     [
       t('settings.page.agents'),
       [
