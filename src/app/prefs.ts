@@ -1,5 +1,5 @@
 // The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
-// (agents/models.tsx links), applied here. And last.ts's store.
+// (shared-prefs.ts), applied here. And last.ts's store.
 import { NO_MARKS, type BoardMarks, type MarksStore } from '../client/board/board.ts'
 import type { WsLayout } from '../client/domains/layout.ts'
 import type { HostMoves } from '../client/domains/moves.ts'
@@ -208,7 +208,7 @@ export function setPrefs(p: Partial<Prefs>) {
   changed()
 }
 
-// The language applied last: only the first paint's, until serve's prefs file comes again (agents/models.tsx syncLoadout).
+// The language applied last: only the first paint's, until serve's prefs file comes again (shared-prefs.ts syncLoadout).
 const LANG_KEY = 'duckdock.lang'
 // auto: the browser's language. The caller re-renders (changed).
 export function applyLang(lang: PrefLang) {

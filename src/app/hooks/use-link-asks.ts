@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { linkWay } from '../../client/links.ts'
 import { run } from '../../client/notices.ts'
-import { openGitLinks, openLinks } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import type { TextBox } from '../chat/chip-text.tsx'
 import { links } from '../chat/markdown.tsx'
@@ -10,6 +9,7 @@ import { linkVia } from '../dialogs/open-ask.tsx'
 import { sysOpen } from '../layout/overlays.tsx'
 import type { Overlay } from '../overlay.ts'
 import { focusComposer } from '../phone/phone.tsx'
+import { openGitLinks, openLinks } from '../shared-prefs.ts'
 // Links App opens: by Settings › Links, else asked; the asks wait in turn, a login's close with its pty.
 
 export function useLinkAsks({

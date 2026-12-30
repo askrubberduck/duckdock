@@ -7,7 +7,7 @@
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
-// except the loadout (agents/models.tsx); groups and pins are serve's state.db's (shared.ts).
+// except the loadout (shared-prefs.ts); groups and pins are serve's state.db's (shared.ts).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { acpAll, acpName } from '../../client/agents/acp.ts'
@@ -22,13 +22,14 @@ import type { Updatable } from '../../install-cmd.ts'
 import { MAX_SLOTS } from '../../lib/client-choices.ts'
 import { type AcpId, AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '../../protocol.ts'
 import { AgentsPage, type AgentTab } from '../agents/agents.tsx'
-import { lab, Loadout, loadout, offHosts } from '../agents/models.tsx'
+import { Loadout } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { DevicesPage } from '../hosts/devices.tsx'
 import { kbd, keyChar } from '../keys.ts'
 import type { SettingsLink } from '../overlay.ts'
 import { usePhone } from '../phone/phone.tsx'
 import { prefs } from '../prefs.ts'
+import { lab, loadout, offHosts } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon, type IconName } from '../ui/icons.tsx'
 import { Seg, Select, type MenuItems } from '../ui/menu.tsx'

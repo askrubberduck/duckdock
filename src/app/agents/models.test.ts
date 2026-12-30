@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test'
 import { otherAgent, unavailable } from '../../client/agents/models.ts'
 import type { ClientUpdate } from '../../client/types.ts'
 import type { HostStatus } from '../../protocol.ts'
-import { loadout, setLoadout, syncLoadout, type Slot } from './models.tsx'
+import { loadout, setLoadout, syncLoadout } from '../shared-prefs.ts'
+import { type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>

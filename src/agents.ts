@@ -559,3 +559,12 @@ export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>
 // steer) does not hold it: hostd sends it at that steer's commit. hostd's queue, the mock and the composer's hint.
 export const steersNow = (steer: boolean, s: Pick<Session, 'agent' | 'status'>, waiting: number) =>
   steer && waiting === 0 && midTurn(s.status) && canSteerQueued(s)
+
+// Effort levels from the lowest up: every model menu lists a model's levels in this order. A level not named here goes
+// last, in the agent's own order.
+const EFFORT_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+const rank = (e: string) => {
+  const i = EFFORT_RANK.indexOf(e)
+  return i < 0 ? EFFORT_RANK.length : i
+}
+export const byEffort = (efforts: string[]) => efforts.toSorted((a, b) => rank(a) - rank(b))

@@ -2,7 +2,7 @@
 // The Labs dialog: features in testing.
 import { t } from '../../i18n/index.ts'
 import { LABS_LISTED, toggled } from '../../lib/labs.ts'
-import { hostBrowsing, setLinks } from '../agents/models.tsx'
+import { hostBrowsing, setLinks } from '../shared-prefs.ts'
 import { Dialog, Switch } from '../ui/ui.tsx'
 
 // Each switch saves at once, into the prefs file the TUI shares.

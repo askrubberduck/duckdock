@@ -7,12 +7,12 @@ import { act } from 'react'
 import { mockTickets } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { offHosts, syncLoadout } from '../agents/models.tsx'
 import { all } from '../factory/harness.tsx'
 import { chatBody } from '../panes/chat.tsx'
 import { host, html, noDock, text } from '../phone/harness.tsx'
 import { HostsPage } from '../settings/fleet.tsx'
 import { Settings } from '../settings/settings.tsx'
+import { offHosts, syncLoadout } from '../shared-prefs.ts'
 
 let emit = (_: any) => {}
 syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async () => {} })

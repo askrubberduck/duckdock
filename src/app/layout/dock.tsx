@@ -24,7 +24,6 @@ import type {
   WorkspacePort,
   HostTerm,
 } from '../../protocol.ts'
-import { terminals } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { linkVia } from '../dialogs/open-ask.tsx'
@@ -32,6 +31,7 @@ import { useTermList } from '../hooks/use-term-list.ts'
 import { kbd } from '../keys.ts'
 import { dockPanes, type DockKind, termPane } from '../panes/registry.tsx'
 import { isPhone } from '../phone/phone.tsx'
+import { terminals } from '../shared-prefs.ts'
 import { copy } from '../tauri.ts'
 import { LogView } from '../term/term.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'

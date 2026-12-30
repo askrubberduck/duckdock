@@ -1,8 +1,8 @@
 // The factory line as data: its steps in order, where an item stands, and what each place means. Free of zod and node
 // imports: the app bundles it.
 import type { FactorySettings } from '../../schema/settings.ts'
-import { taskRows } from '../board.ts'
 import type { EffectiveSettings } from '../settings.ts'
+import { taskRows } from '../spawn.ts'
 import { readsDiff, readWhen, type Holds, type When, type WhenFacts } from './when.ts'
 
 // An item is in one phase. proposed (a line agent's factory.propose, a chat's, the tracker's) waits at the gate: the

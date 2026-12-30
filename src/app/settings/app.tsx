@@ -8,11 +8,11 @@ import { msg } from '../../client/store.ts'
 import { locale, t } from '../../i18n/index.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from '../../lib/client-choices.ts'
 import { isBeta, SHARED_LABS, toggled } from '../../lib/labs.ts'
-import { hostBrowsing, setLinks } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { links } from '../chat/markdown.tsx'
 import { MOD } from '../keys.ts'
 import { prefs, setPrefs, ZOOMS } from '../prefs.ts'
+import { hostBrowsing, setLinks } from '../shared-prefs.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Seg, Select } from '../ui/menu.tsx'
@@ -20,7 +20,7 @@ import { Switch } from '../ui/ui.tsx'
 import { Row, Sec, Err } from './kit.tsx'
 
 // APP pages, for every host: this browser's prefs; General's language and links: serve's prefs file, shared with
-// the TUI (agents/models.tsx links).
+// the TUI (shared-prefs.ts).
 const REPO = 'https://github.com/askrubberduck/duckdock'
 
 // openFile: a file on serve's machine, in the user's editor.

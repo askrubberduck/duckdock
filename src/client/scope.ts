@@ -4,7 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
-import { isAgent } from '../agents.ts'
+import { byEffort, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import { flights, ttlCache } from '../lib/cache.ts'
 import { type Lab } from '../lib/labs.ts'
@@ -22,7 +22,7 @@ import {
   type WorkspaceStatus,
   type HostTerm,
 } from '../protocol.ts'
-import { byEffort, offered } from './agents/models.ts'
+import { offered } from './agents/models.ts'
 import { kept } from './chat/tags.ts'
 import { answers, type AnswerDraft } from './domains/answers.ts'
 import { board } from './domains/board.ts'

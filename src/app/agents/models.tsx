@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Models: the loadout (app-wide slots, Settings › Default models), the one model menu of the composer and
+// Models: the loadout's rows (its slots are shared-prefs.ts's), the one model menu of the composer and
 // the chat header, and the full picker. Listings (agent.models) and host.status are fetched on first need
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
@@ -22,26 +22,10 @@ import {
   unavailable,
   type Slot,
 } from '../../client/agents/models.ts'
-import { prefsOf } from '../../client/domains/prefs.ts'
 import { agentName } from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
-import type { Links } from '../../client/prefs.ts'
-import {
-  labOn,
-  loadModels,
-  needSettings,
-  needStatus,
-  peekModels,
-  peekStatus,
-  prefsRead,
-  report,
-  scope,
-  setPrefs,
-  useUp,
-} from '../../client/scope.ts'
-import { changed, msg } from '../../client/store.ts'
+import { loadModels, needSettings, needStatus, peekModels, peekStatus, useUp } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
-import { locale, t } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { MAX_SLOTS } from '../../lib/client-choices.ts'
 import {
   AGENTS,
@@ -54,8 +38,7 @@ import {
 } from '../../protocol.ts'
 import { ALT, imeKey, MAC } from '../keys.ts'
 import { touch, usePhone } from '../phone/phone.tsx'
-import { applyLang } from '../prefs.ts'
-import { isRemote } from '../tauri.ts'
+import { loadout, setLoadout } from '../shared-prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { type Anchor, Menu, Popover, Seg, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, Switch } from '../ui/ui.tsx'
@@ -63,58 +46,6 @@ import { IconButton, Switch } from '../ui/ui.tsx'
 type Call = Client['call']
 export { nextEffort, type Slot } from '../../client/agents/models.ts'
 
-// The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
-// on every change (the prefs domain); none set: empty.
-let save = (_: Slot[]) => {}
-export const loadout = (): Slot[] => prefsRead().loadout ?? []
-export function setLoadout(l: Slot[]) {
-  const next = l.slice(0, MAX_SLOTS)
-  setPrefs({ loadout: next })
-  changed()
-  save(next)
-}
-// Settings › General's language, links and browser through the host, in the same file (serve sends them with the
-// loadout, and the browsers installed on its machine).
-let saveLinks = (_: Links) => {}
-export const openLinks = () => prefsRead().openLinks
-export const openGitLinks = () => prefsRead().openGitLinks
-export const hostBrowsing = prefsRead
-export const lab = labOn
-// Terminals are offered: always but on a paired device, there with its permission (serve refuses it anyway).
-export const terminals = () => !isRemote || !!prefsRead().term
-// So with a workspace's screen, behind its lab.
-export const screens = () => lab('browser') && (!isRemote || !!prefsRead().screen)
-// Settings › Agents: a chat folds back-to-back steps (dock.json's).
-export const groupSteps = () => prefsRead().groupSteps
-// Settings › Agents: a send mid-turn goes into the running turn (dock.json's).
-export const steers = () => prefsRead().steer
-export const offHosts = () => prefsRead().off
-export function setLinks(v: Links) {
-  setPrefs(v)
-  applyLang(prefsRead().lang)
-  changed()
-  saveLinks(v)
-}
-// langSet: the language that the file's lang resolves to changed (serve --remote's push phrase follows it, pushAgain).
-export function syncLoadout(
-  client: Pick<Client, 'on'> & {
-    setLoadout(l: Slot[]): Promise<unknown>
-    setLinks?(v: Links): Promise<unknown>
-  },
-  langSet?: () => unknown,
-) {
-  save = (l) => void client.setLoadout(l).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
-  saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(e))
-  return client.on((u) => {
-    if (u.type !== 'loadout') return
-    const { type: _, ...sent } = u
-    void scope.emit('prefs.put', prefsOf(sent)).catch(report)
-    const was = locale()
-    applyLang(prefsRead().lang)
-    if (locale() !== was) langSet?.()
-    changed()
-  })
-}
 // A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
 const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom

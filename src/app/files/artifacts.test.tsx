@@ -11,11 +11,11 @@ import type { SessionEvent, SessionId } from '../../protocol.ts'
 import { asSessionId } from '../../protocol/ids.ts'
 import { until } from '../../test-hostd.ts'
 import type { TermTab } from '../acts/tabs.ts'
-import { setLinks } from '../agents/models.tsx'
 import { Markdown, OpenFile } from '../chat/markdown.tsx'
 import { ItemView } from '../factory/item-body.tsx'
 import { Panel } from '../panel/fixture.tsx'
 import { tabBodies } from '../panes/chat.tsx'
+import { setLinks } from '../shared-prefs.ts'
 import { FileView } from './file-view.tsx'
 
 afterEach(resetStore)

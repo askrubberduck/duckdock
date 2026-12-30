@@ -12,6 +12,7 @@ import { launches } from '../../install-cmd.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { ttlCache } from '../../lib/cache.ts'
 import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from '../../node/proc.ts'
+import { viaOf } from '../../node/versions.ts'
 import {
   type AcpId,
   AGENTS,
@@ -42,7 +43,6 @@ import { toolPath } from '../tool-path.ts'
 import { claudeAuthCheck } from './accounts.ts'
 import { npmVersion, unpacked, uvTool } from './acp-registry.ts'
 import { authProbe } from './auth-probe.ts'
-import { viaOf } from './updates.ts'
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
 async function run(
