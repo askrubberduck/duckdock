@@ -19,11 +19,12 @@ import { lateAsks, needsYou } from '../../client/factory/lane.ts'
 import { type Client, type Key, key } from '../../client/types.ts'
 import { secretStore } from '../../hostd/settings/secrets.ts'
 import { langOf, tn } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import { duckdockHome } from '../../node/home.ts'
 import type { Session } from '../../protocol.ts'
 import type { PushSub } from './devices.ts'
 
-export const PUSH_MS = 60_000 // at most one push a minute per device
+export const PUSH_MS = Duration.Minute // at most one push a minute per device
 // The browsers' push services; a subscription elsewhere is refused (the panel posts to it).
 export const PUSH_HOSTS =
   /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/

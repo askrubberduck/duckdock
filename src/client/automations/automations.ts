@@ -1,6 +1,7 @@
 // The automations as the app and the TUI show them: the library's list joined with each host's journal, and the words
 // of both. Pure: automations/reads.ts reads the hosts.
 import { type MsgKey, t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -253,7 +254,7 @@ export const nextText = ({ state, next, looked }: Pick<AutoRow, 'state' | 'next'
     : next
       ? t('auto.next', { at: atText(next) })
       : looked
-        ? t('auto.looked', { ago: ago(Math.max(60_000, Date.now() - looked)) })
+        ? t('auto.looked', { ago: ago(Math.max(Duration.Minute, Date.now() - looked)) })
         : ''
 export const blindText = ({ blind }: Pick<AutoRow, 'blind'>) => (blind ? t('auto.blind', { why: blind }) : '')
 // Under its task: what does it, and the check before.

@@ -1,6 +1,7 @@
 // What the foreman proposes by itself, OFFERS_A_DAY a project at most: once a day its model reads what the human keeps
 // asking the agents of the chats, and what stopped tasks on the line; a queued task that others wait for needs no
 // model. The human's yes acts, and hostd does it. A declined one never comes again.
+import { Duration } from '../../lib/time.ts'
 import {
   HostError,
   type FactoryOffer,
@@ -37,7 +38,6 @@ import {
   taskAsk,
   taskSaid,
 } from './policy/offers.ts'
-import { DAY } from './policy/policy.ts'
 import { keysOf, type OfferRow } from './store/store.ts'
 
 const bodyOf = (x: OfferRow) => JSON.parse(x.body) as OfferBody // this file's own
@@ -153,9 +153,9 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
         if (!on()) continue
         first(id)
         const now = Date.now()
-        if (now - store.offersLooked(id) < DAY || !roomFor(store.offersOf(id), now)) continue
+        if (now - store.offersLooked(id) < Duration.Day || !roomFor(store.offersOf(id), now)) continue
         store.lookedOffers(id, now)
-        for (const look of [rule, task]) if (on()) await look(id, now - OFFER_DAYS * DAY).catch(() => {}) // no answer: tomorrow
+        for (const look of [rule, task]) if (on()) await look(id, now - OFFER_DAYS * Duration.Day).catch(() => {}) // no answer: tomorrow
       }
     } finally {
       busy = false

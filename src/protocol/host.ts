@@ -1,4 +1,5 @@
 // A host: its info, tools, agents' sign-in, load, processes, ports, terminals and its op queue. Free of zod and node imports: the app bundles it.
+import { Duration } from '../lib/time.ts'
 import type { HostGpu } from '../schema/external/external.ts'
 import type { SessionId, WorkspaceId } from '../schema/params/params.ts'
 import type { HostSettings, MachineId } from '../schema/settings.ts'
@@ -199,7 +200,7 @@ export interface GitSigning {
   key: string | null
 }
 
-export const TERMINAL_MS = 30 * 60_000 // a terminal run's hold on its host's queue at most (tool.terminal)
+export const TERMINAL_MS = 30 * Duration.Minute // a terminal run's hold on its host's queue at most (tool.terminal)
 // One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT); the human's terminal run
 // is a new op (tool.terminal). terminal: that run, holding the queue till the human's terminal ends it. missing: it
 // exited 0, and the tool is still not found. code: its exit, -1 when it could not start or was killed. at: its last

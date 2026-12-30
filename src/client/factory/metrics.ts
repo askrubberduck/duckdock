@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
 import { wilson } from '../../lib/stats.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   FACTORY_DEFAULTS,
   FACTORY_ROUTE,
@@ -136,8 +137,8 @@ const count = (k: string, name: string, n: number, w: number, bad = false): MetF
   w,
 })
 const spreadOf = (x: FactorySpread) => ({
-  value: span(x.median * 60_000, ' '),
-  x: `· p90 ${span(x.p90 * 60_000, ' ')}`,
+  value: span(x.median * Duration.Minute, ' '),
+  x: `· p90 ${span(x.p90 * Duration.Minute, ' ')}`,
 })
 const modelName = (m: Pick<FactoryRouteModel, 'agent' | 'model'>) => `${m.agent} ${m.model ?? t('common.default')}`
 

@@ -1,4 +1,5 @@
 // The decisions of the automations, without I/O: when a schedule is due, and when a place stands still.
+import { Duration } from '../../lib/time.ts'
 import { byHuman, RUN_FAILS, type AutomationRun, type Schedule } from '../../protocol.ts'
 
 // The next time after t, or null. Bun's rule for a clock change: a skipped time comes an hour later, a repeated one once.
@@ -18,7 +19,7 @@ export function lastDue(s: Pick<Schedule, 'cron' | 'tz'>, since: number, now: nu
   const next = (t: number) => nextDue(s, t) ?? Infinity
   if (next(since) > now) return null
   let from = now
-  for (let back = 60_000; next(from) > now; back *= 2) from = Math.max(since, now - back)
+  for (let back = Duration.Minute; next(from) > now; back *= 2) from = Math.max(since, now - back)
   let due = next(from)
   for (let n = next(due); n <= now; n = next(n)) due = n
   return due

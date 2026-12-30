@@ -1,4 +1,5 @@
 // What the foreman did by its rules, how each kind went, and the human's way back.
+import { Duration } from '../../lib/time.ts'
 import {
   type AlonePast,
   because,
@@ -19,7 +20,6 @@ import {
 import type { Ctx, Deps } from './factory.ts'
 import { restsTill } from './policy/foreman.ts'
 import { aloneRests } from './policy/merge.ts'
-import { DAY } from './policy/policy.ts'
 import type { RuledRow } from './store/store.ts'
 
 const DAYS = 7, // how long an act shows
@@ -65,12 +65,12 @@ export function createDid(cx: Deps, mods: () => Ctx) {
       settings.redactStored(
         (project === undefined ? db.projects().map((p) => p.id) : [project])
           .filter((id) => config(id))
-          .flatMap((id) => store.ruledSince(id, Date.now() - DAYS * DAY).map(viewOf)),
+          .flatMap((id) => store.ruledSince(id, Date.now() - DAYS * Duration.Day).map(viewOf)),
       ),
     api: {
       foreman_past(p: Params<'factory.foreman_past'>): Result<'factory.foreman_past'> {
         const now = Date.now(),
-          since = now - FOREMAN_PAST_DAYS * DAY,
+          since = now - FOREMAN_PAST_DAYS * Duration.Day,
           advised = store.advicePast(p.project, since),
           ruled = store.ruledPast(p.project, since)
         const kinds = Object.fromEntries(

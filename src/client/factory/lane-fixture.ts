@@ -2,6 +2,7 @@
 // building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import { prOfWhy } from '../../hostd/factory/store/rows.ts'
 import { asksOf, waitsOf, type WaitFacts } from '../../hostd/factory/waits.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   type AgentKind,
   type FactoryItem,
@@ -79,7 +80,7 @@ export const logRow = (
   project: asProjectId('p1'),
   key,
   run,
-  ts: T0 + m * 60_000,
+  ts: T0 + m * Duration.Minute,
   from,
   to,
   reason,
@@ -274,7 +275,7 @@ export const item = (o: Partial<LineItem> = {}): FactoryItem =>
       round: 1,
       sha: 'a1b2c3d',
       pass: false,
-      ts: T0 + 90 * 60_000,
+      ts: T0 + 90 * Duration.Minute,
       notes: '',
       criteria: [
         { id: 'c1', text: '[ ] Two consecutive full runs green', pass: true, evidence: 'two logs' },
@@ -293,9 +294,9 @@ export const item = (o: Partial<LineItem> = {}): FactoryItem =>
         },
       ],
     },
-    asking: { question: 'Fork the harness or patch bun?', ts: T0 + 91 * 60_000 },
+    asking: { question: 'Fork the harness or patch bun?', ts: T0 + 91 * Duration.Minute },
     blockedBy: ['DD-27', 'DD-28'],
-    updatedAt: T0 + 91 * 60_000,
+    updatedAt: T0 + 91 * Duration.Minute,
     ...o,
   })
 

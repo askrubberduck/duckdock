@@ -13,6 +13,7 @@ import { join } from 'node:path'
 
 import { MIN_APPLE } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import { newer } from '../../node/versions.ts'
 import { HostError } from '../../protocol.ts'
@@ -56,7 +57,7 @@ const rootOf = (home: string) => {
     theirs = join(homedir(), 'Library/Application Support/com.apple.container')
   return !kernelIn(own) && existsSync(theirs) ? theirs : own
 }
-const versions = ttlCache<boolean>(60_000, 1)
+const versions = ttlCache<boolean>(Duration.Minute, 1)
 const fresh = (bin: string) =>
   versions.once(bin, false, () => {
     const said = Bun.spawnSync([bin, '--version'], { timeout: 5000 }).stdout.toString()
@@ -99,7 +100,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
   }
 
   type Facts = Awaited<ReturnType<BoxEngine['state']>> & { root: string }
-  const facts = ttlCache<Promise<Facts>>(60_000, 1)
+  const facts = ttlCache<Promise<Facts>>(Duration.Minute, 1)
   async function read(): Promise<Facts> {
     const none = (error: string): Facts => ({ state: 'docker', kind: 'apple', error, cpus: 0, memory: 0, root: '' })
     if (!appleThere(home)) return none(`Apple's container ${MIN_APPLE} or newer is not installed`)
@@ -179,7 +180,7 @@ export function boxApple({ id, pulls, home }: { id: string; pulls: boolean; home
       LONG_MS, // the first one of an image writes its disk
     )
   const asRoot = async (name: string, argv: string[], what: string, stdin?: Blob) => {
-    const r = await exec(root(name), argv, { ms: 60_000, dir: '/', ...(stdin && { stdin }) })
+    const r = await exec(root(name), argv, { ms: Duration.Minute, dir: '/', ...(stdin && { stdin }) })
     if (r.code !== 0) throw new Error(`the container's ${what}: ${words(r.output)}`)
   }
 

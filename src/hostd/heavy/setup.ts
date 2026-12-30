@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { runFile, which } from '../../node/proc.ts'
 
 const TOOLS = '$HOME/.duckdock-tools'
@@ -16,7 +17,7 @@ const MANAGERS = [
   ['yarn.lock', 'yarn', 'install --frozen-lockfile'],
 ] as const
 
-const versions = ttlCache<Promise<string | null>>(60 * 60_000, 20)
+const versions = ttlCache<Promise<string | null>>(Duration.Hour, 20)
 const versionOf = (name: string) =>
   versions.once(name, false, async () => {
     const exe = which(name)

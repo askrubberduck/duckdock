@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { connect, flushSeen, msg } from '../client/store.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
+import { Duration } from '../lib/time.ts'
 import type { WsClient } from './app-types.ts'
 import { directBoot } from './direct.tsx'
 import { remoteBoot, stillPairs } from './hosts/pair.tsx'
@@ -41,7 +42,10 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
       addEventListener('focus', here)
       addEventListener('blur', here)
       for (const e of ['keydown', 'pointermove', 'wheel'])
-        addEventListener(e, () => void (Date.now() - told > 60_000 && here()), { capture: true, passive: true })
+        addEventListener(e, () => void (Date.now() - told > Duration.Minute && here()), {
+          capture: true,
+          passive: true,
+        })
     }
     // The desktop's WKWebView hands an Esc the page left alone to the window, whose cancelOperation leaves native full
     // screen. So the page takes every Esc, after its own handlers: a bubble listener added while the event is in its

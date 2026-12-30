@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { errorHead } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   actsAs,
   type Automation,
@@ -187,7 +188,7 @@ export function createAutomations(
       wake()
       for (const { spec: a, since } of store.all()) {
         if (asleep(a)) {
-          if (since < now - 60_000) store.passed(a.id, now) // not each tick: it is a write
+          if (since < now - Duration.Minute) store.passed(a.id, now) // not each tick: it is a write
           store.unlook(a.id)
           continue
         }

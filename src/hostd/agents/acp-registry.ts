@@ -8,6 +8,7 @@ import { join, sep } from 'node:path'
 
 import { archiveCmd, npmAgentCmd, uvAgentCmd } from '../../install-cmd.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { which } from '../../node/proc.ts'
 import { UA } from '../../node/versions.ts'
 import type { AcpId, CatalogAgent, HostSettings, Params, Result, ToolStatus } from '../../protocol.ts'
@@ -84,7 +85,7 @@ export function createAcpRegistry(o: {
   host: () => HostSettings
   setHost: (patch: HostSettings) => unknown
 }) {
-  const cache = ttlCache<Promise<{ agents: RegistryAgent[]; at: number }>>(3600_000, 1)
+  const cache = ttlCache<Promise<{ agents: RegistryAgent[]; at: number }>>(Duration.Hour, 1)
   async function read() {
     const r = await fetch(registryAt.url, { headers: UA, signal: AbortSignal.timeout(10_000) })
     if (!r.ok) throw new Error(`ACP registry: HTTP ${r.status}`)

@@ -2,6 +2,7 @@
 // (factory/bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
 // chat's status and its removal, the watchdog's notes, and a limit's resume.
 import { outage as failedAtProvider } from '../../adapters/usage-limit.ts'
+import { Duration } from '../../lib/time.ts'
 import { limits } from '../../node/limits.ts'
 import {
   because,
@@ -119,7 +120,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       if (r?.ask)
         logHere(r, {
           code: 'questionOver',
-          text: `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
+          text: `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / Duration.Minute)}m`,
         })
       a.asked.delete(e.id)
     }

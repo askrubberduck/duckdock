@@ -8,11 +8,12 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { join, relative } from 'node:path'
 
 import { archiveOwn, type HostCall } from '../../archive.ts'
+import { Duration } from '../../lib/time.ts'
 import { withLock } from '../../node/flock.ts'
 import { type ArchiveMeta, isKind } from '../../protocol.ts'
 
 const CHUNK = 1 << 20
-const CONFIRM_MS = 180_000 // the target's restart: its hostd stops, the client's connect starts it again
+const CONFIRM_MS = 3 * Duration.Minute // the target's restart: its hostd stops, the client's connect starts it again
 
 function files(dir: string, root = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -37,7 +38,9 @@ export async function archiveRestore(
   confirmMs = CONFIRM_MS,
 ): Promise<{ skipped: string[] }> {
   const { roots } = await archiveCheck(dir, call)
-  return withLock(join(dir, '.lock'), 60_000, `${dir}: a pull holds it`, () => stage(dir, call, confirmMs, roots))
+  return withLock(join(dir, '.lock'), Duration.Minute, `${dir}: a pull holds it`, () =>
+    stage(dir, call, confirmMs, roots),
+  )
 }
 
 async function stage(dir: string, call: HostCall, confirmMs: number, roots?: string[]) {

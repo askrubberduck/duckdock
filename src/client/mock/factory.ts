@@ -4,6 +4,7 @@ import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory/p
 import { retryLeft } from '../../hostd/factory/policy/line.ts'
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory/policy/policy.ts'
 import { wentSo } from '../../hostd/factory/policy/verdict.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   didUndo,
   FOREMAN_KINDS,
@@ -128,7 +129,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const weekOf = (p: ProjectId) =>
     fItems
       .filter((i) => i.project === p && i.source !== 'human' && !atGate(placeOf(i)))
-      .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
+      .filter((i) => Date.now() - i.updatedAt < Duration.Week)
       .reduce((n, i) => n + i.costUsd, 0)
   const release = createRelease(cx, fItems, fEvents)
   const originAt = (host: string, id: string) => H(host).projects.find((x) => x.id === id)?.origin ?? undefined
@@ -305,7 +306,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     answer: (host, i, { text }) => {
       said(i, {
         code: 'humanAnswered',
-        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`,
+        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / Duration.Minute)}m: ${gist(text)}`,
       })
       talk(i, 'answer', { by: 'the human', text: text.trim() })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
@@ -951,7 +952,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         usual: {
           n: mine.length && 9,
           undone: mine.length && 2,
-          ...(mine.length && { rests: Date.now() + 6 * 86_400_000 }),
+          ...(mine.length && { rests: Date.now() + 6 * Duration.Day }),
         },
       }
       return { kinds, alone, week: weekOf(p.project), fails: [] }
@@ -987,7 +988,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               reviewer: 'codex-reviewer',
               sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
               verdict: 'changes',
-              ts: Date.now() - 30 * 60_000,
+              ts: Date.now() - 30 * Duration.Minute,
               changed: null,
               url: 'https://github.com/me/demo/pull/48#pullrequestreview-1',
               findings: [
@@ -1006,7 +1007,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               reviewer: 'codex-reviewer',
               sha: '9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90',
               verdict: 'approve',
-              ts: Date.now() - 10 * 60_000,
+              ts: Date.now() - 10 * Duration.Minute,
               changed: ['src/export.ts', 'src/export.test.ts'],
               url: 'https://github.com/me/demo/pull/48#pullrequestreview-2',
               findings: [],

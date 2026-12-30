@@ -2,6 +2,7 @@
 // page and code while it waits, then how it ended.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { t } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage, LoginWays } from '../../protocol.ts'
 import { AGENT_NAME } from '../look.ts'
 import { refreshStatus } from '../scope.ts'
@@ -20,7 +21,7 @@ export type SignIn =
 export const loginHow = (host: string, device?: boolean, here = true): AgentLoginHow =>
   host === 'local' && here && !device ? 'browser' : 'device'
 // A sign-in hostd gives up on (its LOGIN_MS) a client gives up on too, a minute later: a host gone mid-way says no end.
-export const SIGN_IN_MS = 16 * 60_000
+export const SIGN_IN_MS = 16 * Duration.Minute
 // A done sign-in's account as both frontends show it: its plan and email.
 export const accountLine = (a: NonNullable<Extract<SignIn, { state: 'done' }>['account']>) =>
   [a.plan, a.email].filter(Boolean).join(' · ')

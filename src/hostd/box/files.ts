@@ -6,13 +6,14 @@ import { lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { chmod, copyFile, mkdir, mkdtemp, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
+import { Duration } from '../../lib/time.ts'
 import { git, gitDirs, gitLimits, snapshot, tryGit } from '../../node/git.ts'
 import { runFile } from '../../node/proc.ts'
 import { treePath } from '../path.ts'
 import type { BoxAt } from './ask.ts'
 import { sha } from './engine.ts'
 
-const SEND_MS = 10 * 60_000
+const SEND_MS = 10 * Duration.Minute
 const MAX_FILE = 200 << 20 // bytes of one file taken out
 const MAX_TAKE = 2 * 2 ** 30 // and of all
 const MAX_NAMES = 4 << 20 // bytes of their names
@@ -137,7 +138,7 @@ export async function sendEnv(b: Pick<BoxAt, 'exec'>, parts: Part[], tmp: string
       if (r.code !== 0) throw new Error(`tar: ${r.stderr}`)
       stdin = Bun.file(file)
     }
-    const r = await b.exec(['sh', '-c', ENVS, 'sh', ...names], { stdin, ms: 60_000, signal })
+    const r = await b.exec(['sh', '-c', ENVS, 'sh', ...names], { stdin, ms: Duration.Minute, signal })
     if (r.code !== 0) throw new Error(`the .env files did not get into the container: ${r.output}`)
     return names
   } finally {
@@ -251,7 +252,7 @@ const deepOf = async (parts: Part[]) => {
 // From here on what changes is new. False: its image lacks what this takes.
 export async function mark(b: Pick<BoxAt, 'exec'>, parts: Part[], signal: AbortSignal) {
   const argv = ['sh', '-c', `${LOOK}; mv "$s.new" "$s"`, 'sh', ...(await deepOf(parts))]
-  return (await b.exec(argv, { ms: 120_000, signal })).code === 0
+  return (await b.exec(argv, { ms: 2 * Duration.Minute, signal })).code === 0
 }
 // Each part's files as a tree: was's, by its folder, with what the workspace changed since was's base and what is new in the
 // container since the last look. Its secrets stay there. The trees lie in each part's env, never in the repository.
@@ -388,7 +389,7 @@ export async function keep(
       )
     else await write()
     save({ trees, missed, put: new Set(got.keys()) })
-    await b.exec(['sh', '-c', last], { ms: 60_000, signal })
+    await b.exec(['sh', '-c', last], { ms: Duration.Minute, signal })
     for (const p of parts) await thin(p, trees[p.at]!)
   } finally {
     await rm(t, { recursive: true, force: true })

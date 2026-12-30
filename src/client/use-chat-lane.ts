@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { ttlCache } from '../lib/cache.ts'
+import { Duration } from '../lib/time.ts'
 import { type Session } from '../protocol.ts'
 import { sessionTicket, sessionTracker } from '../trackers/shared.ts'
 import { type Tickets, type TicketView } from '../trackers/tickets.ts'
@@ -12,7 +13,7 @@ import { loadTickets } from './store.ts'
 import { chatLane, prRun } from './tickets/lane.ts'
 import { type Client } from './types.ts'
 
-const LISTED_MS = 5 * 60_000
+const LISTED_MS = 5 * Duration.Minute
 const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
 
 // s: the chat, undefined for none. origin: its project's tracker scope. tracker false: the view is not asked (the

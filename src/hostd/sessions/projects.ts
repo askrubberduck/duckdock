@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import { FORGE_PORTS } from '../../forges/forges.ts'
 import { flights, ttlCache } from '../../lib/cache.ts'
 import { errorHead } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from '../../node/git.ts'
 import { runFile, userHome } from '../../node/proc.ts'
 import {
@@ -133,7 +134,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
     }
   }
   // forge.repos by forge and owner ('': the login's), 60 s; a create clears its owner's.
-  const repoLists = ttlCache<Promise<Result<'forge.repos'>>>(60_000, 50)
+  const repoLists = ttlCache<Promise<Result<'forge.repos'>>>(Duration.Minute, 50)
 
   const api = {
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),

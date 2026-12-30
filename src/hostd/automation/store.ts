@@ -1,6 +1,7 @@
 // The automations of this host and their journal, in hostd's database.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../../lib/time.ts'
 import {
   type Automation,
   type AutomationEvent,
@@ -144,7 +145,8 @@ export function createAutomationStore(db: Database) {
         .run(spec.id, JSON.stringify(spec), since),
     passed: (id: AutomationId, now: number) => db.query('UPDATE automations SET since = ? WHERE id = ?').run(now, id),
     // No time before now is due any more; one passed within the last minute stays, to spare a write each tick.
-    passAll: (now: number) => db.query('UPDATE automations SET since = ? WHERE since < ?').run(now, now - 60_000),
+    passAll: (now: number) =>
+      db.query('UPDATE automations SET since = ? WHERE since < ?').run(now, now - Duration.Minute),
     // The looks of one that is new, changed or off, or of all: the next look starts nothing.
     unlook: (id?: AutomationId) =>
       id === undefined

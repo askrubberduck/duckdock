@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { type Kit, scriptSteps, sha256 } from '../../kits/kit.ts'
+import { Duration } from '../../lib/time.ts'
 import type { KitScript } from '../../protocol.ts'
 import { table } from '../schema.ts'
 import type { KitEnv, KitSteps } from './steps.ts'
@@ -20,7 +21,7 @@ type Run = {
   ms: number | null // null: it runs, was cut, or an earlier build ran it
   why: string | null
 }
-const SCRIPT_MS = 30 * 60_000 // install.sh at most
+const SCRIPT_MS = 30 * Duration.Minute // install.sh at most
 // install.sh's step and failed lines (the module's head), at a line's start in its output.
 const MARK = /^@@duckdock (step|failed) ([a-z0-9-]+)\r?(?:\n|$)/gm
 

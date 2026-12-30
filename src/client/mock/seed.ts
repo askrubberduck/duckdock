@@ -1,5 +1,6 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { isAgent } from '../../agents.ts'
+import { Duration } from '../../lib/time.ts'
 import { type ForgeInfo, forgeInfo, forgeKind, layoutOf, repoKey, VERSION, periodOf } from '../../protocol.ts'
 import type {
   AgentProvider,
@@ -184,7 +185,6 @@ const OPTIONS: Record<AgentKind, AgentOption[] | null> = {
 }
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
-export const HOUR = 3600_000
 // opencode's catalog, a few of its 332: via is the first env name the agent's env sets (a key from duckdock or the
 // host), saved a login of opencode's own (GitHub Copilot on local).
 const CATALOG: Omit<AgentProvider, 'via' | 'saved'>[] = [
@@ -206,7 +206,7 @@ export const providersOf = (host: string, env: Record<string, string> = {}): Age
     return { ...p, ...(via && { via }), ...(host === 'local' && p.id === 'github-copilot' && { saved: true }) }
   })
 export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
-  const at = (h: number) => Math.round((Date.now() + h * HOUR) / 60_000) * 60_000
+  const at = (h: number) => Math.round((Date.now() + h * Duration.Hour) / Duration.Minute) * Duration.Minute
   if (host !== 'local')
     return {
       windows: [],
@@ -229,7 +229,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
         { label: 'week:Fable', usedPercent: 18, resetsAt: at(90) },
       ],
       credits: { used: 12.4, limit: 50, currency: 'USD', source: 'claude extra usage' },
-      fetchedAt: Date.now() - 120_000,
+      fetchedAt: Date.now() - 2 * Duration.Minute,
     }
   if (agent === 'codex')
     return {
@@ -270,7 +270,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
 // demo's PRs: GitHub's stack main <- #41 <- #42 (workspace a3f9's branch) <- #43, a lone PR, a fork PR and a merged one.
 // A host other than local has no gh login.
 export const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
-export const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
+export const ago = (h: number) => new Date(Date.now() - h * Duration.Hour).toISOString()
 const pr = (number: number, head: string, base: string, title: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
   forge: 'github',
@@ -444,7 +444,7 @@ export function usageReportOf(
 ): UsageReport {
   const rows = new Map<string, UsageRow>()
   const projects = host === 'local' ? ['demo', 'notes', 'legacy'] : ['app', 'demo']
-  for (let ts = p.from, i = 0; ts < p.to; ts += 86_400_000, i++) {
+  for (let ts = p.from, i = 0; ts < p.to; ts += Duration.Day, i++) {
     const day = (i * 7 + host.length) % 11 // a quiet day now and then
     if (day === 3) continue
     for (const [j, name] of projects.entries()) {
@@ -533,7 +533,7 @@ export function seedHosts() {
       sessions: [
         {
           ...session('a3f9', 'claude', 'working', 'add request logging', wa),
-          createdAt: Date.now() - 37 * 60_000,
+          createdAt: Date.now() - 37 * Duration.Minute,
           context: {
             used: 693_000,
             window: 1_000_000,
@@ -553,7 +553,7 @@ export function seedHosts() {
               kind: 'bash',
               description: 'bun run dev --watch',
               status: 'running',
-              startedAt: Date.now() - 12 * 60_000,
+              startedAt: Date.now() - 12 * Duration.Minute,
             },
             {
               id: 'bt2',
@@ -561,35 +561,35 @@ export function seedHosts() {
               description: 'Run the slow suite',
               tool: 'ag2',
               status: 'running',
-              startedAt: Date.now() - 3 * 60_000,
+              startedAt: Date.now() - 3 * Duration.Minute,
             },
             {
               id: 'bt3',
               kind: 'bash',
               description: 'bun test',
               status: 'completed',
-              startedAt: Date.now() - 20 * 60_000,
-              endedAt: Date.now() - 19 * 60_000,
+              startedAt: Date.now() - 20 * Duration.Minute,
+              endedAt: Date.now() - 19 * Duration.Minute,
             },
           ],
         },
         { ...session('b004', 'codex', 'idle', 'explain build', wb), context: { used: 172_000, window: 200_000 } }, // warn
-        { ...session('e441', 'claude', 'idle', 'e441', we), createdAt: Date.now() - 2 * HOUR },
+        { ...session('e441', 'claude', 'idle', 'e441', we), createdAt: Date.now() - 2 * Duration.Hour },
         {
           ...session('f00d', 'codex', 'idle', 'Fix the login redirect loop', wf),
-          createdAt: Date.now() - 5 * 24 * HOUR,
+          createdAt: Date.now() - 5 * Duration.Day,
         },
         {
           ...session('f00e', 'claude', 'idle', 'Review the session cookie flags', wf),
           kind: 'builder',
           factoryKey: 'ENG-166',
-          createdAt: Date.now() - 4 * 24 * HOUR,
+          createdAt: Date.now() - 4 * Duration.Day,
         },
         {
           ...session('f00f', 'claude', 'idle', 'CSV speed', wf),
           kind: 'builder',
           factoryKey: 'ENG-167',
-          createdAt: Date.now() - 4 * 24 * HOUR - 1000,
+          createdAt: Date.now() - 4 * Duration.Day - 1000,
         },
         {
           ...session('n001', 'claude', 'idle', 'summarise meeting notes', wn), // stays working
@@ -612,14 +612,17 @@ export function seedHosts() {
       projects: [app, demo2],
       workspaces: [wc, wh, wd],
       sessions: [
-        { ...session('d201', 'codex', 'idle', 'Benchmark on the big box', wd), createdAt: Date.now() - 40 * 60_000 },
+        {
+          ...session('d201', 'codex', 'idle', 'Benchmark on the big box', wd),
+          createdAt: Date.now() - 40 * Duration.Minute,
+        },
         {
           ...session('7c21', 'claude', 'working', 'clean build dir', wc),
           context: { used: 192_000, window: 200_000, compactAt: 167_000 },
         }, // err
         {
           ...session('h1st', 'claude', 'idle', 'Long refactor, many turns', wh),
-          createdAt: Date.now() - 3 * 24 * HOUR,
+          createdAt: Date.now() - 3 * Duration.Day,
         },
       ],
     },
@@ -633,7 +636,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
   const add = (e: AgentEvent, ts: number) =>
     evs.push({ ...e, session: 'h1st', seq: evs.length + 1, ts } as SessionEvent)
   for (let n = 1; n <= 140; n++) {
-    const ts = t0 + n * 60_000
+    const ts = t0 + n * Duration.Minute
     add({ type: 'user', text: `step ${n}: move module ${n} to the new layout` }, ts)
     add({ type: 'tool_call', id: `h${n}`, name: 'Edit', input: { file_path: `src/mod${n}.ts` } }, ts + 1000)
     add({ type: 'tool_result', id: `h${n}`, output: 'ok', isError: false }, ts + 2000)
@@ -641,7 +644,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
     add({ type: 'turn_end', turn: n, costUsd: 0.01 }, ts + 4000)
   }
   // the factory's message (not the human's words), the chat's own message to another chat, then one waiting for the human
-  const tf = t0 + 140 * 60_000 + 30_000
+  const tf = t0 + 140 * Duration.Minute + 30_000
   add(
     {
       type: 'user',
@@ -676,7 +679,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
       workspace: 'app',
       text: 'build/ is gone; rebase on main before the next push.',
     },
-    t0 + 141 * 60_000,
+    t0 + 141 * Duration.Minute,
   )
   return evs
 }

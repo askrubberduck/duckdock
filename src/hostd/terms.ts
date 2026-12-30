@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename } from 'node:path'
 
 import { quote } from '../lib/shell-words.ts'
+import { Duration } from '../lib/time.ts'
 import {
   nativeName,
   nativeOf,
@@ -90,7 +91,7 @@ async function running() {
     const [, session = '', pid = '', dead, at, piped, status = '', name = ''] =
       /^(\S+) (\d+) (\d) (\d+) (\d) (\S*) (.*)$/.exec(l) ?? []
     return dead === '0'
-      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * 60_000, piped: piped === '1', status }]
+      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * Duration.Minute, piped: piped === '1', status }]
       : []
   })
 }

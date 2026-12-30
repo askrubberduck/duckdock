@@ -3,11 +3,12 @@
 // A member off line gets what it missed at its next join: the log keeps a week, each target's cursor its last sent seq.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../../lib/time.ts'
 import { CHAT_NOTES, isKind, type Notifications, type Params } from '../../protocol.ts'
 import { table } from '../schema.ts'
 import type { HubCall } from './line.ts'
 
-const KEEP_MS = 7 * 86_400_000
+const KEEP_MS = Duration.Week
 type Row = { seq: number; host: string; at: number; json: string }
 type HubPost = Notifications['hub.post']
 

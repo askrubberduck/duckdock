@@ -1,4 +1,5 @@
 // The line's facts and limits, without I/O: an item's class, seats, risk and bounds, and what a step's when reads of it.
+import { Duration } from '../../../lib/time.ts'
 import {
   seatsFor,
   type Standing,
@@ -71,7 +72,7 @@ const whenFacts = (r: Reads): WhenFacts => {
   }
 }
 // How long an escape is a risk signal.
-export const RISK = { escapeMs: 30 * 86_400_000 }
+export const RISK = { escapeMs: 30 * Duration.Day }
 // A path's area: its directory; a file at the root is its own.
 const areaOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : path)
 // A change touches a directory that an escape changed.

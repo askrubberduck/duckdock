@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { locale, t, tn } from '../../i18n/index.ts'
+import { Duration, startOfDay } from '../../lib/time.ts'
 import type {
   Automation,
   Bot,
@@ -94,7 +95,7 @@ export function useHelpers(client: Pick<Client, 'call' | 'on'>, active = true) {
   const [day, setDay] = useState(() => new Date().toDateString())
   useEffect(() => {
     if (!active) return
-    const i = setInterval(() => setDay(new Date().toDateString()), 60_000)
+    const i = setInterval(() => setDay(new Date().toDateString()), Duration.Minute)
     return () => clearInterval(i)
   }, [active])
   useEffect(() => {
@@ -378,7 +379,7 @@ export function useJournal(call: Client['call'], row: HelperRow | undefined) {
 }
 export const deedText = (d: HelperDeed) => t(`helper.did.${d.kind}`, { title: d.title })
 export const doneToday = (deeds: readonly HelperDeed[], now = Date.now()) =>
-  deeds.filter((d) => d.ts >= new Date(now).setHours(0, 0, 0, 0))
+  deeds.filter((d) => d.ts >= startOfDay(now))
 export const notSo = (d: HelperDeed) => t('helper.notSoSay', { what: deedText(d) })
 // The words under the composer of a bot's conversation.
 export const talkPlaceholder = (r: HelperRow | undefined) =>

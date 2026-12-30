@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { installCmd, installResult, SUDO_EXIT, type Updatable, updateCmd } from '../install-cmd.ts'
 import { redactStream, secretLines } from '../lib/redact.ts'
+import { Duration } from '../lib/time.ts'
 import { limits } from '../node/limits.ts'
 import { killGroup, userHome } from '../node/proc.ts'
 import {
@@ -21,7 +22,7 @@ import {
 import type { AcpInstall, createAcpRegistry } from './agents/acp-registry.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
-const INSTALL_MS = 30 * 60_000 // an install or update at most
+const INSTALL_MS = 30 * Duration.Minute // an install or update at most
 const KEPT = 50 // finished ops kept, the oldest dropped first
 
 export const binDir = () => join(userHome(), '.local', 'bin')
@@ -65,7 +66,7 @@ export async function exec(argv: string[], x: ExecOpts): Promise<number | null> 
     })
     x.group?.add(p.pid)
     timer = setTimeout(() => {
-      x.say(`killed after ${x.ms / 60_000} min\n`)
+      x.say(`killed after ${x.ms / Duration.Minute} min\n`)
       killGroup(p.pid, 'SIGKILL')
     }, x.ms)
     void p.exited.finally(() => x.group?.delete(p.pid))
@@ -115,7 +116,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
   const arm = () => {
     since = Date.now()
     timer = setTimeout(() => {
-      x.say(`killed after ${x.ms / 60_000} min\n`)
+      x.say(`killed after ${x.ms / Duration.Minute} min\n`)
       killGroup(pid, 'SIGKILL')
     }, left)
   }
@@ -182,7 +183,7 @@ async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['p
       })
       wait = setTimeout(() => {
         dead = true
-        x.say(`\nno answer in ${limits.askMs / 60_000} min; killed\n`)
+        x.say(`\nno answer in ${limits.askMs / Duration.Minute} min; killed\n`)
         killGroup(pid, 'SIGKILL')
       }, limits.askMs)
     }
@@ -331,7 +332,7 @@ export function createHostOps(o: {
           return new Promise<End>((end) => {
             const timer = setTimeout(() => {
               terms.delete(p.tool)
-              say(`no end of the terminal run in ${termMs / 60_000} min\n`)
+              say(`no end of the terminal run in ${termMs / Duration.Minute} min\n`)
               end({ state: 'failed', code: -1 })
               void settle?.(-1)
             }, termMs)

@@ -1,6 +1,7 @@
 // Values as the text that both frontends show: a duration, an age, a size, a cut line. It reads no state.
 import { t } from '../i18n/index.ts'
 import { shownCommand } from '../lib/shell-words.ts'
+import { Duration } from '../lib/time.ts'
 
 // A tool input's one line, cut at 60 characters with "…" as toolArg's.
 const cut60 = (s: string) => s.replace(/^(.{60}).+/s, '$1…')
@@ -36,7 +37,7 @@ export const tokens = (n: number) =>
   n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 // A duration, two units at most: "37m", "3h46m", "2d4h".
 export function span(ms: number, separator = '') {
-  const m = Math.max(0, Math.round(ms / 60_000)),
+  const m = Math.max(0, Math.round(ms / Duration.Minute)),
     h = Math.floor(m / 60)
   const u = (k: 'dur.m' | 'dur.h' | 'dur.d', n: number) => (n ? t(k, { n }) : '')
   return m < 60
@@ -59,7 +60,7 @@ export function timer(ms: number, tenths = true) {
 }
 // Since when, in one unit: "now", "3m", "2h", "5d".
 export function ago(ms: number) {
-  const m = Math.floor(ms / 60_000),
+  const m = Math.floor(ms / Duration.Minute),
     h = Math.floor(m / 60)
   return m < 1
     ? t('dur.now')

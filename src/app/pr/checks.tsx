@@ -10,6 +10,7 @@ import { msg } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { forgeCan, type PrCheck, type ProjectId } from '../../protocol.ts'
 import { Link, links } from '../chat/markdown.tsx'
 import { pressKeys } from '../sidebar/row.tsx'
@@ -76,7 +77,7 @@ const ORDER: Record<PrCheck['state'], number> = { fail: 0, pending: 1, pass: 2, 
 const STAMP = /^((?:[^\t\n]*\t){0,2})\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm
 
 // The finished checks' logs, by attempt: the panel's Checks tab opens again without a gh run for each failed one.
-const LOGS = ttlCache<Promise<{ tail: string }>>(10 * 60_000, 50)
+const LOGS = ttlCache<Promise<{ tail: string }>>(10 * Duration.Minute, 50)
 
 // Every check by state, failed first. A click opens its log tail under it (an Actions check; a failed one opens by
 // itself), else a link to its page.

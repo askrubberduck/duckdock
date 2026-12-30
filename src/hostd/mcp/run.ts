@@ -6,12 +6,19 @@
 import { rpcLines } from '../../adapters/rpc.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { capRedacted } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { HostError, isKind, originKey, type HostSettings } from '../../protocol.ts'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type Proc = { req(method: string, params: unknown): Promise<unknown>; kill(): void }
 
-export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000, errRaw: 64 << 10, errChars: 2000 } // backMs: a relayed answer's way back
+export const mcpLimits = {
+  callMs: 1 * Duration.Minute,
+  startMs: 15_000,
+  backMs: 5000, // a relayed answer's way back
+  errRaw: 64 << 10,
+  errChars: 2000,
+}
 // "*": every origin (a 0.N-1 hostd matches it to none: that server does not run there)
 export const lists = (repos: string[], origin: string) =>
   repos.some((r) => r === '*' || originKey(r) === originKey(origin))

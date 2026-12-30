@@ -2,6 +2,7 @@
 // no access and no approval. Each text is redacted before it is stored.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../../lib/time.ts'
 import {
   fitNote,
   HostError,
@@ -50,7 +51,7 @@ const toNote = (r: Row): Note => ({
   ...(r.ends && { ends: r.ends }),
   ...(r.gone && { gone: r.gone }),
 })
-const BACK_MS = NOTE_BACK_DAYS * 86_400_000
+const BACK_MS = NOTE_BACK_DAYS * Duration.Day
 
 // What the rest of hostd needs of a memory: another store takes its place behind this.
 export interface MemoryPort {

@@ -12,9 +12,10 @@ import { dirname, join } from 'node:path'
 import { PREFS } from '../../client/prefs.ts'
 import { table } from '../../hostd/schema.ts'
 import type { WayId } from '../../lib/client-choices.ts'
+import { Duration } from '../../lib/time.ts'
 
-export const CODE_MS = 5 * 60_000
-export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }
+export const CODE_MS = 5 * Duration.Minute
+export const JOURNAL = { ms: 90 * Duration.Day, rows: 10_000 }
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
 // way: the one it paired by, the only one it gets in by (remote/front.ts). push: it has a Web Push subscription (remote/push.ts). term, screen: it may open terminals, workspaces' screens (off until set on the Mac).
 export interface Device {

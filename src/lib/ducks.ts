@@ -1,6 +1,7 @@
 // Duck names (zod- and node-free: hostd, the mock and the clients read them): a worktree's default name, and a chat's
 // handle, its name on the board.
 import { HostError, type Session, type Workspace } from '../protocol.ts'
+import { Duration } from './time.ts'
 
 // Default worktree names (hostd/sessions/workspaces.ts duckName): an epithet and a duck, brave-mallard.
 export const EPITHETS = [
@@ -95,7 +96,7 @@ export const defaultNamed = (w: Pick<Workspace, 'id' | 'name'>) => w.name === w.
 // The breed a duck name carries: chipper-cinnamon and cinnamon-2 are cinnamon's; none for any other name.
 export const breedOf = (name: string) => DUCKS.find((d) => new RegExp(`(^|-)${d}(-\\d+)?$`).test(name))
 // A handle stays its chat's while the chat lives and a week after its archive: old posts never mix two ducks up.
-export const HANDLE_HELD_MS = 7 * 24 * 60 * 60_000
+export const HANDLE_HELD_MS = Duration.Week
 // The handles a project's chats hold now: every name and former name of a chat not archived, or archived lately.
 export function heldHandles(
   chats: readonly (Pick<Session, 'handle' | 'aliases' | 'archivedAt'> & { workspace: { archivedAt?: number } })[],

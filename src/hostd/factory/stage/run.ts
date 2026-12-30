@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { sha256 } from '../../../kits/kit.ts'
+import { Duration } from '../../../lib/time.ts'
 import { detached, GIT_SHA } from '../../../node/git.ts'
 import { limits } from '../../../node/limits.ts'
 import {
@@ -119,8 +120,8 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     if (r.hold || r.poll_at! > now) return
     if (!r.step_at) store.setStepAt(r, now)
     const name = nameOf(at.id),
-      minutes = at.minutes ?? limits.factoryCheckMs / 60_000,
-      end = (r.step_at ?? now) + minutes * 60_000,
+      minutes = at.minutes ?? limits.factoryCheckMs / Duration.Minute,
+      end = (r.step_at ?? now) + minutes * Duration.Minute,
       late = () => hold(r, because('late', { step: name, n: minutes }))
     if (now >= end) return late()
     const scripts = settings.effective(r.project).scripts?.run
@@ -134,7 +135,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       file = join(tmp, 'out')
     try {
       const run = (dir: string, base: string | null | undefined) =>
-        runNamed(settings, r.project, at.run!, dir, end - Date.now(), after, minutes * 60_000, {
+        runNamed(settings, r.project, at.run!, dir, end - Date.now(), after, minutes * Duration.Minute, {
           DUCKDOCK_KEY: r.key,
           DUCKDOCK_STEP: name,
           DUCKDOCK_SHA: sha ?? '',

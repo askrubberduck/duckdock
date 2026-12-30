@@ -97,8 +97,3 @@ const setAccount = (client: Pick<Client, 'hosts' | 'call'>, key: string, patch: 
 // The charge day; "" drops it (the estimate again).
 export const setCharge = (client: Pick<Client, 'hosts' | 'call'>, key: string, charge: string) =>
   setAccount(client, key, { charge: charge || null })
-// A local date as YYYY-MM-DD (a date input's value).
-export const ymd = (ts: number) => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}

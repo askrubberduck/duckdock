@@ -1,4 +1,5 @@
 // Kits, the vault, marketplaces and host kits. Free of zod and node imports: the app bundles it.
+import { Duration } from '../lib/time.ts'
 import type { KitManifest } from '../schema/kit.ts'
 import type { GroupId } from '../schema/settings.ts'
 import type { AgentKind } from './base.ts'
@@ -82,7 +83,7 @@ export type KitTool = {
 // past ASK_MS it fails.
 export type KitAsk = { text: string; at: number }
 export const ASK_IDLE = 3000
-export const ASK_MS = 30 * 60_000
+export const ASK_MS = 30 * Duration.Minute
 // Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. at: its start while
 // it runs, else its end. step: the setup item it runs now (install.sh's `@@duckdock step <id>` lines); n of of: how many
 // of its text's items it has begun (kits/kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a

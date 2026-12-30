@@ -168,6 +168,14 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
   (`needOf`) is hostd's rule too, so it is in `src/protocol/factory/waits.ts`. The two frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
+- Write minutes, hours and days with `Duration` (`src/lib/time.ts`): `5 * Duration.Minute`, `ms / Duration.Hour`, never
+  `300_000`. A wait of seconds stays a number (`15_000`). Work with calendar days through the functions there
+  (`startOfDay`, `daysBetween`, `isoDay`): a day is not always 24 hours.
+- A constant's place follows from who reads it:
+  - One file: that file, beside its use. One domain: the module that owns the topic, below its readers.
+  - hostd and the clients: the topic's module in `src/protocol/`. The app and the TUI: `src/client`.
+  - Zones with no other shared topic: `src/lib`. A hostd interval that a test waits past: `src/node/limits.ts`.
+  - Add no common `constants.ts`. Two equal numbers with different reasons stay two constants.
 - If you keep a value for a time, use a `ttlCache` (`src/lib/cache.ts`, zod- and node-free). Never use a `Map` of
   `{ at, … }`. Use a finite `max` only when a cache miss reads the values again. A contract can count on a record (a
   dedupe, a limit's counter). Such a record sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by

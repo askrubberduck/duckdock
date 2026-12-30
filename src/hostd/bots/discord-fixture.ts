@@ -1,5 +1,6 @@
 // Discord as a bot meets it: the REST API and the Gateway, in this process. A session that goes on gets its later events
 // again; a thread exists once it is opened.
+import { Duration } from '../../lib/time.ts'
 import { discord } from '../../messengers/discord.ts'
 import { until } from '../hostd-harness.ts'
 
@@ -47,7 +48,7 @@ export function fakeDiscord() {
     websocket: {
       open(x) {
         ws = x
-        x.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 60_000 } }))
+        x.send(JSON.stringify({ op: 10, d: { heartbeat_interval: Duration.Minute } }))
       },
       message(x, data) {
         const { op, d } = JSON.parse(String(data))

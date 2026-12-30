@@ -6,6 +6,7 @@ import type { Database } from 'bun:sqlite'
 
 import { zeroTokens } from '../../adapters/turn-usage.ts'
 import { priceOf } from '../../lib/prices.ts'
+import { Duration } from '../../lib/time.ts'
 import type {
   Account,
   AgentUsage,
@@ -384,7 +385,6 @@ export function usageByBranch(db: Database, p: { from?: number; to?: number }): 
     .map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }))
 }
 
-const DAY_MS = 86_400_000
 // An account's USD over the last 24 h and 30 days, rolling (AgentUsage.spent); unpriced: a row of the 30 days has
 // no cost.
 export function spentOf(
@@ -401,6 +401,6 @@ export function spentOf(
       FROM usage
       WHERE agent = ? AND account = ? AND ts >= ? AND ts <= ?
     `)
-    .get(now - DAY_MS, agent, account, now - 30 * DAY_MS, now)!
+    .get(now - Duration.Day, agent, account, now - 30 * Duration.Day, now)!
   return { day: r.day, month: r.month, unpriced: !!r.unpriced }
 }

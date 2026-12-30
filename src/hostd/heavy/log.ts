@@ -2,13 +2,13 @@
 // another host does what this one does, and which ends first.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../../lib/time.ts'
 import type { MachineId, PoolNeed, PoolSpot, ProjectId, SessionId } from '../../protocol.ts'
 import { table } from '../schema.ts'
 import type { HeavyClass } from './class.ts'
 
-const DAY = 24 * 3_600_000
-const KEEP = 30 * DAY
-const HOME_ONLY = 7 * DAY // how long a program that fails there alone stays here
+const KEEP = 30 * Duration.Day
+const HOME_ONLY = 7 * Duration.Day // how long a program that fails there alone stays here
 const LAST = 5 // runs that a forecast reads
 const SLOWER = 2 // what another host's first run is taken to need, against a free one here
 const START_MS = 5000

@@ -1,5 +1,6 @@
 // The memory of an automation or a helper as its chats' agents have it: the notes in their instructions, and the MCP server's
 // memory_save, memory_forget and chat_find (mcp/mcp.ts).
+import { Duration } from '../../lib/time.ts'
 import {
   HIT_OFF,
   HIT_ON,
@@ -20,7 +21,6 @@ import type { MemoryPort } from './notes.ts'
 
 const FOUND = 10
 const FOUND_CHARS = 400 // of each message found
-const DAY = 86_400_000
 
 // may: what its tools do; brief: its part of the agent's instructions.
 export type MemoryOf = (id: SessionId) => { may: 'read' | 'write'; brief: () => string } | null
@@ -105,7 +105,7 @@ export function createNotesAgent(o: {
             kind: p.kind,
             text: clean(p.text),
             ...(p.here && { project: s.workspace.projectId }),
-            ...(p.days && { until: Date.now() + p.days * DAY }),
+            ...(p.days && { until: Date.now() + p.days * Duration.Day }),
             ...(p.ends && { ends: clean(p.ends) }),
             ...(p.replaces && { was: p.replaces }),
           },

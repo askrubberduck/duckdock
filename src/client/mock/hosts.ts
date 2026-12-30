@@ -11,6 +11,7 @@ import {
   updateCmd,
 } from '../../install-cmd.ts'
 import { envOver } from '../../lib/env-over.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   checkHost,
   checkProject,
@@ -313,7 +314,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // hostd's containers (hostd/box/box.ts): on this Mac Docker Desktop isolates a sandbox, a Linux host needs gVisor first.
   const boxes = new Map<string, BoxRow[]>()
   const boxesOf = (host: string) => {
-    const ago = (h: number) => Date.now() - h * 3_600_000
+    const ago = (h: number) => Date.now() - h * Duration.Hour
     const seeded = (): BoxRow[] => [
       ...(cx.hosts.find((h) => h.name === host)?.workspaces ?? []).slice(0, 2).map((w, i) => ({
         ...{ name: w.id, from: '', project: demo.name, workspace: w.id, sandbox: true, disk: 840 * 2 ** 20 },
@@ -487,7 +488,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       arch: 'arm64',
       uptimeS: 86400,
       ips: [{ iface: 'en0', address: '192.168.1.42' }],
-      hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
+      hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - Duration.Hour },
     }),
     // hostd, each chat's agent with its MCP server, a script under the first workspace
     'host.procs': (host) => {

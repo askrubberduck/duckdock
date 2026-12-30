@@ -1,4 +1,5 @@
 // What the human answers: the builder's questions and disputes, and whether a delivered document is accepted.
+import { Duration } from '../../lib/time.ts'
 import {
   answerParts,
   because,
@@ -129,7 +130,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
         r,
         {
           code: 'humanAnswered',
-          text: `answered by ${proof === undefined ? 'human' : 'the foreman'} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
+          text: `answered by ${proof === undefined ? 'human' : 'the foreman'} after ${Math.round((Date.now() - q.ts) / Duration.Minute)}m: ${gist(text)}`,
         },
         by,
       )

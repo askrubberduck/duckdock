@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import { fake, listModels } from '../adapters/fake.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Call } from '../client/move.ts'
+import { Duration } from '../lib/time.ts'
 import { git } from '../node/git.ts'
 import { limits } from '../node/limits.ts'
 import type {
@@ -941,7 +942,7 @@ export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =
     key: 'claude:unknown',
     agent: 'claude',
     account: 'unknown',
-    until: Date.now() + 3_600_000,
+    until: Date.now() + Duration.Hour,
     reason: 'x',
     waits: 1,
     project,

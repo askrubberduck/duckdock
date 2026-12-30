@@ -108,7 +108,7 @@ export async function review(
   state: () => string | null,
   asker: (stopped: () => boolean, signal: AbortSignal) => Asker,
   redact: (s: string) => string,
-  ms = REVIEW_MS,
+  ms: number = REVIEW_MS,
 ): Promise<Reviewed | Extract<AskReview, { failed: string }>> {
   let timer: ReturnType<typeof setTimeout> | undefined,
     late = false

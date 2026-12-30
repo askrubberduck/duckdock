@@ -28,6 +28,7 @@ import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../../clien
 import { t } from '../../i18n/index.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
+import { Duration } from '../../lib/time.ts'
 import { RELAY_HOST } from '../../protocol/relay-wire.ts'
 import type { RemoteAddr } from '../../schema/serve.ts'
 import type { RemoteStatus } from '../../serve/remote/cli.ts'
@@ -58,7 +59,8 @@ type DevicesApi = {
   move: (to: string, onLog?: (s: string) => void) => Promise<Moved>
 }
 
-const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+const mmss = (ms: number) =>
+  `${Math.floor(ms / Duration.Minute)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
 export function Qr({ text }: { text: string }) {
   const m = qr(text)

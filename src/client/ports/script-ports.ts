@@ -4,9 +4,10 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
+import { Duration } from '../../lib/time.ts'
 import type { WorkspaceId, WorkspacePort } from '../../protocol.ts'
 
-const WAIT_MS = 60_000
+const WAIT_MS = Duration.Minute
 type Wait = { host: string; ws: WorkspaceId; name: string; until: number; skip: number[] } // skip: the old run's pids
 type Heard = { host: string; name: string; port: WorkspacePort }
 type ScriptPortsState = { waits: Record<string, Wait>; heard: Heard[] } // waits by "host/ws/name"

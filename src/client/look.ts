@@ -5,6 +5,7 @@ import { isAgent } from '../agents.ts'
 import { type Lang, locale, t, tn, type MsgKey } from '../i18n/index.ts'
 import type { PrefLang, OpenLinks, BrowserProfile, WayId } from '../lib/client-choices.ts'
 import { bareHost } from '../lib/https-origin.ts'
+import { Duration, daysBetween } from '../lib/time.ts'
 import type {
   AgentEvent,
   AgentAuth,
@@ -214,7 +215,7 @@ export const workState = (
   now = Date.now(),
 ) =>
   s.status === 'working'
-    ? t('selfUpdate.chatTurn', { time: ago(Math.max(60_000, now - (s.activeAt ?? s.createdAt))) })
+    ? t('selfUpdate.chatTurn', { time: ago(Math.max(Duration.Minute, now - (s.activeAt ?? s.createdAt))) })
     : s.restartCuts
       ? t('selfUpdate.chatTool')
       : tn('selfUpdate.chatBg', s.bg ?? 0)
@@ -558,7 +559,6 @@ export const scriptState = (s: ScriptState) =>
         : t('script.exit', { code: s.code })
 
 const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts)
-const DAY = 86_400_000
 // A day and time, as "Dec 20, 05:24 PM"; none: empty.
 export const when = (ms?: number) =>
   ms
@@ -583,15 +583,14 @@ export const dayText = (ts: number) =>
     {
       day: 'numeric',
       month: 'long',
-      ...(Math.abs(ts - Date.now()) > 300 * DAY && { year: 'numeric' }),
+      ...(Math.abs(ts - Date.now()) > 300 * Duration.Day && { year: 'numeric' }),
     },
     ts,
   )
 // Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
 export function fmtTime(ts: number, now = Date.now()) {
   const time = clock(ts)
-  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0)
-  const days = Math.round((day(now) - day(ts)) / DAY)
+  const days = daysBetween(ts, now)
   if (days === 0) return time
   if (days > 0 && days < 7) return `${fmt({ weekday: 'short' }, ts)} ${time}`
   const year = new Date(ts).getFullYear() !== new Date(now).getFullYear()
@@ -600,8 +599,7 @@ export function fmtTime(ts: number, now = Date.now()) {
 export function usageLimitText(limit: UsageLimit) {
   if (limit.resuming) return t('usageLimit.resuming')
   if (limit.resetAt === null) return t('usageLimit.unknown')
-  const date = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
-  const days = Math.round((date(limit.resetAt) - date(Date.now())) / DAY)
+  const days = daysBetween(Date.now(), limit.resetAt)
   const time = fmtTime(limit.resetAt)
   const at =
     days === 0

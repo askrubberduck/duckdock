@@ -1,6 +1,7 @@
 // hostd's RPC params of the commands' containers (schema/params/params.ts PARAMS), and what crosses a stream of theirs.
 import { z } from 'zod'
 
+import { Duration } from '../../lib/time.ts'
 import type { Method } from '../../protocol.ts'
 import { bool, isStr, machineId, peerHost, poolHost, rule } from '../settings.ts'
 import { chars, P, refresh, timeoutSec, token } from './base.ts'
@@ -104,7 +105,7 @@ export const boxAsk = z.discriminatedUnion(
       dir,
       argv: z.array(z.string()).min(1).max(1000),
       env: z.record(z.string().regex(/^[A-Za-z_]\w*$/), z.string()),
-      ms: size.max(24 * 3_600_000),
+      ms: size.max(Duration.Day),
       stdin: size.optional(),
     }),
     // then stdin's bytes; after the answer, what argv writes

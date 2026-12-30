@@ -1,6 +1,7 @@
 // Loadout and usage display shared by the web app (app/agents/models.tsx, app/agents/agents.tsx) and the TUI.
 import { agentHeld, type AgentHeld, AGENT_TRAITS, isAgent, builtIn } from '../../agents.ts'
 import { locale, type MsgKey, t, tn } from '../../i18n/index.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   type ProjectId,
   configText,
@@ -160,8 +161,8 @@ export function railWindows(ws: UsageWindow[]): (UsageWindow | null)[] {
 }
 // A window's length by its label, in its units: the hours of "5h", the days of a week; null: not known.
 const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
-  '5h': { n: 5, ms: 5 * 3_600_000, unit: 'h' },
-  week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
+  '5h': { n: 5, ms: 5 * Duration.Hour, unit: 'h' },
+  week: { n: 7, ms: Duration.Week, unit: 'd' },
 }
 const windowSpan = (l: string) => SPANS[l.startsWith('5h') ? '5h' : l.startsWith('week') ? 'week' : l] ?? null
 // A gauge's tick count (the TUI's limit rows): a window's hours, 3 ticks each, or days, 2 each;
@@ -237,13 +238,13 @@ export const usageNote = (u: AgentUsage) =>
 export function resetText(at: number, now = Date.now()) {
   const d = at - now
   if (d < 0) return t('usage.resetsPast')
-  if (d < 86_400_000) {
+  if (d < Duration.Day) {
     const rtf = new Intl.RelativeTimeFormat(locale(), { style: 'short' })
     return t('usage.resets', {
       when:
-        d < 3_600_000
-          ? rtf.format(Math.max(1, Math.round(d / 60_000)), 'minute')
-          : rtf.format(Math.round(d / 3_600_000), 'hour'),
+        d < Duration.Hour
+          ? rtf.format(Math.max(1, Math.round(d / Duration.Minute)), 'minute')
+          : rtf.format(Math.round(d / Duration.Hour), 'hour'),
     })
   }
   return t('usage.resets', {

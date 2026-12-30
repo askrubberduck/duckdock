@@ -8,6 +8,7 @@ import { isIPv4 } from 'node:net'
 
 import { classes, Message, methods, parseMessage } from 'werift'
 
+import { Duration } from '../../lib/time.ts'
 import { isPublic } from '../../node/public-ip.ts'
 import { proof, relayUrl, roomOf } from '../../protocol/relay-wire.ts'
 import { type FromMachine, toMachine, type ToMachine } from '../../schema/relay.ts'
@@ -16,7 +17,7 @@ import { APP_ORIGIN } from './front-rtc.ts'
 
 const limits = {
   againMs: 2000, // doubled up to againMaxMs
-  againMaxMs: 60_000,
+  againMaxMs: 1 * Duration.Minute,
   silentMs: 8000, // without the room, before it is said
   aliveMs: 30_000,
   outerMs: 25_000, // NATs forget a mapping in 30 s
@@ -108,7 +109,7 @@ export function relay(o: {
     strangers = 0
   const inCall = new Map<string, number>() // addresses it may still name
   async function known(m: Extract<ToMachine, { op: 'call' }>) {
-    const now = Math.floor(Date.now() / 60_000)
+    const now = Math.floor(Date.now() / Duration.Minute)
     if (now !== minute) ((minute = now), (calls = strangers = 0))
     if (++calls > limits.calls || (m.fresh && ++strangers > limits.strangers)) return
     const r = await fetch(`http://127.0.0.1:${o.panel}/call`, {

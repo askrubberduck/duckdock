@@ -8,10 +8,11 @@
 // runs again.
 import type { Database } from 'bun:sqlite'
 
+import { Duration } from '../lib/time.ts'
 import { HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { table } from './schema.ts'
 
-export const PRUNE_MS = 3_600_000
+export const PRUNE_MS = Duration.Hour
 export type Once = ReturnType<typeof createOnce>
 export function createOnce(db: Database, now = Date.now, keep = () => Infinity) {
   table(
@@ -67,7 +68,7 @@ export function createOnce(db: Database, now = Date.now, keep = () => Infinity) 
           `${method} ${rid} was cut before its end: it may have run, so it is not run again`,
         )
       if (row.result === null)
-        throw new HostError('done', `${method} ${rid} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
+        throw new HostError('done', `${method} ${rid} ran over ${ONCE_MS / Duration.Day} days ago: its result is gone`)
       return (JSON.parse(row.result) as { r: unknown }).r
     }
     // The run's sync part and its row in one transaction: a sync run's writes and its done, or an async one's running.

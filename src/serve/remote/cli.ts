@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../../client/prefs.ts'
 import { type WayId, WAYS } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
+import { Duration } from '../../lib/time.ts'
 import { self } from '../../node/bridge.ts'
 import { configHome } from '../../node/proc.ts'
 import { VERSION } from '../../protocol.ts'
@@ -371,7 +372,7 @@ export async function main(argv: string[]) {
       if (i >= 0 && !way) break
       const r = issue(rest.join(' '), way)
       return out(r, () => {
-        console.log(`code ${r.code}: one device, for ${CODE_MS / 60_000} minutes`)
+        console.log(`code ${r.code}: one device, for ${CODE_MS / Duration.Minute} minutes`)
         console.log(
           r.link
             ? `open ${r.link} on the device`

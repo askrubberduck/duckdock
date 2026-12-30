@@ -6,6 +6,7 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
+import { Duration } from '../../lib/time.ts'
 import type {
   AgentKind,
   Artifact,
@@ -216,9 +217,9 @@ const NO_ANSWERS: Partial<HostEntry> = {
 }
 // A known answer goes after FAILS failed reads in a row, or at a failed read when it is older than STALE_MS.
 export const FAILS = 3,
-  STALE_MS = 5 * 60_000
+  STALE_MS = 5 * Duration.Minute
 // agent.models is asked again LIST_TTL after an answer (hostd caches 10 min too) and LIST_RETRY after a failure.
-export const LIST_TTL = 10 * 60_000,
+export const LIST_TTL = 10 * Duration.Minute,
   LIST_RETRY = 30_000
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: null, systemErr: '' },

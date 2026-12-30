@@ -1,4 +1,5 @@
 // The mock's helpers on each host, by hostd's rules (hostd/bots/helpers.ts, hostd/bots/chats.ts).
+import { Duration } from '../../lib/time.ts'
 import {
   type FileRef,
   fitHelper,
@@ -180,7 +181,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
         of(host).map((x) => {
           const at = talkOf(host, x.id)?.id,
             s = stateOf(x.id)
-          const next = !s.off && hasJob(x) && { next: born + s.every * 60_000 }
+          const next = !s.off && hasJob(x) && { next: born + s.every * Duration.Minute }
           return [x.id, { ...s, ...(at && { talk: at }), ...next }]
         }),
       ),
@@ -250,7 +251,7 @@ export function createHelpers(cx: Deps, mods: () => Ctx, seed: readonly HelperSe
       must(host, id)
       const [a, b] = cx.H(host).sessions.filter((s) => s.kind === 'chat' && !s.helper && !s.parent)
       if (id !== EDITOR || !a || !b) return { deeds: [] }
-      const at = (n: number, minutes: number) => ({ id: n, ts: born - minutes * 60_000 })
+      const at = (n: number, minutes: number) => ({ id: n, ts: born - minutes * Duration.Minute })
       return {
         deeds: [
           { ...at(4, 6), kind: 'merge', title: 'ENG-171 A dead link in the footer', text: '' },

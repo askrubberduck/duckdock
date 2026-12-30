@@ -1,5 +1,6 @@
 // The foreman's advice on an item that stopped (hostd's factory/foreman.ts): a model without tools names one act and
 // why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
+import { Duration } from '../../lib/time.ts'
 import type { ProjectId } from '../../schema/params/params.ts'
 import type { FactorySettings } from '../../schema/settings.ts'
 import type { HelperId } from '../helper.ts'
@@ -120,7 +121,7 @@ export const askedBy = (a: Advice | undefined) => (a?.state === 'ready' && !a.ac
 export const actOfAnswer = (question: string, x: { label: string; act: AnswerAct }): FactoryAct =>
   x.act === 'rework' || x.act === 'swap' ? { do: x.act, note: `${question} ${x.label}` } : { do: x.act }
 // A question with no answer is pushed once more after this.
-export const REMIND_MS = 24 * 3_600_000
+export const REMIND_MS = Duration.Day
 // The kinds of decision that it may advise on, in the order that the settings show, each with the human's level for it
 // (factory.foreman.levels): human, no advice is asked; advise; rule, hostd takes RULED's act by itself where its facts
 // allow it, and the rest is advised. The other decisions of the line have no level: they are never the foreman's.

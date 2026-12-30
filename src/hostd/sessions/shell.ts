@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
 import { capRedacted, redactStream } from '../../lib/redact.ts'
+import { Duration } from '../../lib/time.ts'
 import { exitOf, killGroup } from '../../node/proc.ts'
 import type { AgentEvent, AgentId, Params, ProjectId, Result, Session, SessionId } from '../../protocol.ts'
 import type { Live } from './live.ts'
@@ -10,7 +11,7 @@ import type { createOutput } from './output.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
-export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 }
+export const shellLimits = { timeoutMs: 10 * Duration.Minute, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 }
 
 // What a chat's shell runs need of createTurns' own closure: its live chats, events and checks.
 type Port = Pick<ReturnType<typeof createOutput>, 'liveOut' | 'outEnd'> & {
@@ -70,7 +71,7 @@ export function createShells(cx: Deps, mods: () => Ctx, t: Port) {
       setTimeout(() => kill('SIGKILL'), shellLimits.killMs).unref()
     }
     const timer = setTimeout(
-      () => (take(`\n[stopped after ${shellLimits.timeoutMs / 60_000} min]\n`), stop()),
+      () => (take(`\n[stopped after ${shellLimits.timeoutMs / Duration.Minute} min]\n`), stop()),
       shellLimits.timeoutMs,
     )
     ;(l.shells ??= new Map()).set(id, stop)

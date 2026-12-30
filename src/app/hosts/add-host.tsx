@@ -7,6 +7,7 @@ import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { aliasOf } from '../../lib/sshconfig.ts'
+import { Duration } from '../../lib/time.ts'
 import type { WsClient } from '../app-types.ts'
 import { useExpert } from '../settings/host.tsx'
 import { useLoad } from '../settings/kit.tsx'
@@ -22,7 +23,7 @@ export const sshReason = (e: string) =>
   (e.startsWith('ssh ') && e.includes(': ') ? e.slice(e.indexOf(': ') + 2) : e).replace(/^ssh: /, '')
 
 // Resolves once the host is connected: an add returns before its first connect (client/hosts/conn.ts addHost).
-const UP_MS = 120_000
+const UP_MS = 2 * Duration.Minute
 const whenUp = (client: WsClient, name: string) =>
   new Promise<void>((res, rej) => {
     const up = () => !!client.hosts().find((h) => h.name === name)?.connected

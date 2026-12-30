@@ -1,4 +1,5 @@
 // The mock's messenger bots, by hostd's rules (hostd/bots/mail.ts). The human's code comes by itself after a moment.
+import { Duration } from '../../lib/time.ts'
 import { type Bot, BOTS, HostError } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 
@@ -50,7 +51,7 @@ export function createBots({ emit }: Deps, seed: Record<string, Bot[]> = {}) {
         bot.account = 'U024BE7LH'
         changed(host)
       }, 4000)
-      return { code: '482913', until: Date.now() + 10 * 60_000 }
+      return { code: '482913', until: Date.now() + 10 * Duration.Minute }
     },
     'bot.remove': (host, { kind }) => {
       of(host).delete(kind)

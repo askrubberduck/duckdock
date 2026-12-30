@@ -1,4 +1,5 @@
 // The router's decision, without I/O: which builder lands a kind of work.
+import { Duration } from '../../../lib/time.ts'
 import {
   FACTORY_KINDS,
   type ProjectId,
@@ -11,7 +12,6 @@ import {
   rankRoute,
 } from '../../../protocol.ts'
 import { type LogRow, type RunRow } from '../store/store.ts'
-import { DAY } from './policy.ts'
 
 // Built-in kinds first, in their order, then the owner's by name.
 const rank = (k: string) => (FACTORY_KINDS as readonly string[]).indexOf(k) + 1 || 99
@@ -30,7 +30,8 @@ export const routeFrom = (
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
     ends = new Map<string, Place>()
   for (const l of moves) last.set(`${l.key}\n${l.run}`, l)
-  for (const [id, l] of last) if (isEnd(l.to_state) && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, l.to_state)
+  for (const [id, l] of last)
+    if (isEnd(l.to_state) && l.ts >= now - FACTORY_ROUTE.days * Duration.Day) ends.set(id, l.to_state)
   const byId = new Map(rows.map((r) => [`${r.key}\n${r.run}`, r]))
   const by = new Map<
     string,

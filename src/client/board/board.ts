@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   CHAT_NOTES,
   humanIn,
@@ -180,7 +181,7 @@ export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'titl
 }
 
 // Within this of the one before, by the same author, a post goes on without its head.
-const GROUP_MS = 5 * 60_000
+const GROUP_MS = 5 * Duration.Minute
 const authorKey = (a: PostAuthor) =>
   a.kind === 'chat' ? a.id : a.kind === 'remote' ? `${a.host}\n${a.who}\n${a.handle ?? a.title ?? ''}` : a.kind
 export const groupHead = (prev: Post | undefined, p: Post) =>
@@ -574,7 +575,7 @@ export function feedAllView(
 
 // The posts this client loaded (a board's pages, merged) or heard live (onPost), for HELD_MS: what a chat's reply to
 // one names. Each hold drops the stale ones.
-const HELD_MS = 60 * 60_000
+const HELD_MS = Duration.Hour
 const held = ttlCache<Post>(HELD_MS, 1000)
 function hold(ps: readonly Post[]) {
   held.clear((k) => held.age(k) === undefined)

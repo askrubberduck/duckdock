@@ -2,6 +2,7 @@
 // turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
 // tools (factory_result, factory_already).
 import { builtIn } from '../../../agents.ts'
+import { Duration } from '../../../lib/time.ts'
 import { gitRun } from '../../../node/git.ts'
 import {
   because,
@@ -369,7 +370,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const o = await mods().outFor(s.agent, was.project, s.id),
         r = current(was)
       if (!r) return
-      if (o) return void patch(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
+      if (o) return void patch(r, { wait_until: Math.max(o.until, Date.now() + Duration.Minute) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
       const why = whyOf(r.why),
         out = why?.code === 'outage' ? why.args.err : undefined

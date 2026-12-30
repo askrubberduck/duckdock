@@ -9,6 +9,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   HostError,
   HUB_ASK_MS,
@@ -65,7 +66,7 @@ type ClaimRow = {
 type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow, 'origin' | 'key' | 'state' | 'at'>>
 
 // A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
-const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
+const hubLimits = { busyMs: 5000, busyForMs: 5 * Duration.Minute }
 
 export function createHubLine({ raw, self, key, call, members, me, log, joined: took }: HubDeps) {
   // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.

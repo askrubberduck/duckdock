@@ -19,6 +19,7 @@ import {
 } from '../../kits/kit.ts'
 import { knownMarkets, marketAgent } from '../../kits/marketplaces.ts'
 import { kitPlugins, setupItem, setupPlan } from '../../kits/setup-kit.ts'
+import { Duration } from '../../lib/time.ts'
 import {
   agentOn,
   AGENTS,
@@ -288,7 +289,7 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
           if (!live()) return
           if (!answered) {
             x.state = 'failed'
-            x.why = `no answer in ${ASK_MS / 60_000} min; killed`
+            x.why = `no answer in ${ASK_MS / Duration.Minute} min; killed`
             x.ms = Date.now() - x.at
             say(x.why)
             changed(host, false)

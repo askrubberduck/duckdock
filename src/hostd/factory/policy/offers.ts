@@ -1,7 +1,8 @@
+import { Duration, isoDay } from '../../../lib/time.ts'
 import { type FactoryOffer, type Place, waitingOn } from '../../../protocol.ts'
 import { offerAnswer, ruleOffer, taskOffer } from '../../../schema/external/foreman.ts'
 import { line, parsed, wholeTask, words } from './causes.ts'
-import { DAY, data, gist } from './policy.ts'
+import { data, gist } from './policy.ts'
 
 // What the foreman proposes by itself: the questions to its model, the answers checked, and the task that others wait
 // for. No I/O.
@@ -31,7 +32,6 @@ export const OFFER_SYSTEM =
 const LANGUAGE =
   'Write in the language of the human. Short sentences, active voice, plain words, no hedging: no ticket keys, ids, commit hashes or file names.'
 
-const dated = (ts: number) => new Date(ts).toLocaleDateString('sv')
 const told = (what: string, xs: readonly string[]) =>
   xs.length ? [`${what}:\n${data(xs.map((x) => `- ${x}`).join('\n'))}`] : []
 // What the human answered before: none comes again, in other words either.
@@ -45,7 +45,7 @@ export const ruleAsk = (o: {
 }) =>
   [
     `Short messages that the human wrote to agents in the chats of one project in the last ${OFFER_DAYS} days:\n${data(
-      o.said.map((x, n) => `M${n + 1} (${dated(x.ts)}) ${x.text.replace(/\s+/g, ' ')}`).join('\n'),
+      o.said.map((x, n) => `M${n + 1} (${isoDay(x.ts)}) ${x.text.replace(/\s+/g, ' ')}`).join('\n'),
     )}`,
     ...(o.rules ? [`The agents of the project are told already:\n${data(o.rules)}`] : []),
     ...told(
@@ -82,7 +82,7 @@ export function ruleSaid(
     rule = line(x.rule, RULE),
     quotes = [...new Set(x.messages)].sort((a, b) => a - b).flatMap((n) => said[n - 1] ?? [])
   if (!question || !rule || known.some((y) => same(y, rule))) return null
-  if (quotes.length < OFFER_TIMES || new Set(quotes.map((q) => dated(q.ts))).size < 2) return null
+  if (quotes.length < OFFER_TIMES || new Set(quotes.map((q) => isoDay(q.ts))).size < 2) return null
   return { kind: 'rule', question, rule, quotes: quotes.map((q) => ({ from: 'human', text: q.text, ts: q.ts })) }
 }
 
@@ -97,7 +97,7 @@ export const taskAsk = (o: {
 }) =>
   [
     `What stopped tasks on the line in the last ${OFFER_DAYS} days, oldest first:\n${data(
-      o.stopped.map((x, n) => `F${n + 1} (${dated(x.ts)}) "${gist(x.title)}": ${gist(x.text)}`).join('\n'),
+      o.stopped.map((x, n) => `F${n + 1} (${isoDay(x.ts)}) "${gist(x.title)}": ${gist(x.text)}`).join('\n'),
     )}`,
     ...told('Tasks on the line now', o.open.slice(0, FACTS)),
     ...told('Repeated causes of failed reviews, that another card asks about', o.causes.slice(0, FACTS)),
@@ -199,4 +199,4 @@ export function firstOf(queue: readonly string[], tasks: readonly Task[], but: r
 // Whether a project may get one more proposal now.
 export const roomFor = (offers: readonly { state: string; ts: number }[], now: number) =>
   offers.filter((x) => x.state === 'open').length < OFFERS_A_DAY
-  && offers.filter((x) => now - x.ts < DAY).length < OFFERS_A_DAY
+  && offers.filter((x) => now - x.ts < Duration.Day).length < OFFERS_A_DAY

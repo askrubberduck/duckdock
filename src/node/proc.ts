@@ -11,11 +11,12 @@ import { isAbsolute, join } from 'node:path'
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { envOver } from '../lib/env-over.ts'
 import { lineBuffer } from '../lib/lines.ts'
+import { Duration } from '../lib/time.ts'
 import { type AgentKind, type HostSettings, usesSecret } from '../protocol.ts'
 import { mark } from './watchdog.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
-export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
+export const procLimits = { pollMs: 1000, capMs: 10 * Duration.Minute, watchMs: 3000 }
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
 // onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
 export const procStats = {

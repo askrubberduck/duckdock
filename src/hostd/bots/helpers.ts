@@ -2,6 +2,7 @@
 // mail.ts its messengers, foreman.ts the foreman's. Only the human makes or changes one.
 import type { Database } from 'bun:sqlite'
 
+import { Duration, startOfDay } from '../../lib/time.ts'
 import {
   fitHelper,
   type ForemanKind,
@@ -155,7 +156,7 @@ export function createHelpers(o: {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helpers WHERE id = ?').get(id)
     return r && read(r)
   }
-  const midnight = () => new Date().setHours(0, 0, 0, 0)
+  const midnight = () => startOfDay(Date.now())
   const today = (id: HelperId) =>
     db.query<{ usd: number }, Bind>('SELECT usd FROM helper_spent WHERE helper = ? AND day = ?').get(id, midnight())
       ?.usd ?? 0
@@ -182,7 +183,7 @@ export function createHelpers(o: {
       ? new Date().setHours(24, 0, 0, 0)
       : looked === undefined
         ? Date.now()
-        : Math.min(looked + every * 60_000, stockAt(day))
+        : Math.min(looked + every * Duration.Minute, stockAt(day))
   }
   // The helper that may start work in the project now, with the rights that it has there; else why not.
   function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' | 'bots' {

@@ -1,8 +1,9 @@
 // Where a hub puts a ticket of an origin (hostd/hub/line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
 import { HANDLE, handleFor, heldHandles } from '../lib/ducks.ts'
+import { Duration } from '../lib/time.ts'
 import type { FactoryRoom, HubClaim, Notifications, RoomProject, SessionId } from '../protocol.ts'
 
-const FRESH_MS = 60_000 // a room older than this is a member off line
+const FRESH_MS = Duration.Minute // a room older than this is a member off line
 
 // A member's room as the hub holds it: connected, at: when its report came; mine: it joined this hub in its epoch.
 export type Room = FactoryRoom & { host: string; connected: boolean; at: number; mine: boolean }

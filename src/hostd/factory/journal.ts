@@ -1,4 +1,5 @@
 // The journal of decisions and the week cap's count.
+import { Duration } from '../../lib/time.ts'
 import type { FactoryDecision, Params, ProjectId } from '../../protocol.ts'
 import { gateEnv } from '../decide.ts'
 import type { Deps } from './factory.ts'
@@ -9,7 +10,7 @@ export function createJournal(cx: Deps) {
   // The spent of the runs that went on without the human in the last 7 days.
   const weekSpent = (project: ProjectId) =>
     store
-      .goesSince(project, Date.now() - 7 * 86_400_000)
+      .goesSince(project, Date.now() - Duration.Week)
       .reduce((t, l) => t + (store.spentOf(project, l.key, l.run) ?? 0), 0)
   // As shown: agents' text redacted again with today's secrets.
   const decisionOf = (d: DecisionRow): FactoryDecision => ({

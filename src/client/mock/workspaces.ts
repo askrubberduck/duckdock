@@ -1,6 +1,7 @@
 // The hosts' workspaces: made, archived, switched, reviewed and synced with git. Composed with the modules of their
 // projects, folders, files, PRs, scripts and moves.
 import { DUCKS } from '../../lib/ducks.ts'
+import { Duration } from '../../lib/time.ts'
 import { chatKind, cleanName, HostError, midTurn, otherAgent, sameTicket, taskRepos } from '../../protocol.ts'
 import type { Params, Review, Workspace } from '../../protocol.ts'
 import { createFiles } from './files.ts'
@@ -212,11 +213,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
         origin: proj(host, w.projectId).origin ?? null,
         upstream: w.branch && `origin/${w.branch}`,
         sync: w.branch ? syncOf(host, w) : null,
-        fetchedAt: Date.now() - 5 * 60_000,
+        fetchedAt: Date.now() - 5 * Duration.Minute,
         head: {
           sha: '4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2',
           subject: 'mock: the last commit',
-          at: Date.now() - 3600_000,
+          at: Date.now() - Duration.Hour,
         },
         op: null,
         conflicts: [],

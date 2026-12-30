@@ -2,6 +2,7 @@
 import type { ForgeCx, ForgePort, ForgePr } from '../../forges/forges.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { detached, gitRun } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
 import {
@@ -30,7 +31,7 @@ import {
   shownWait,
   waitCode,
 } from './policy/merge.ts'
-import { DAY, specNow, FP } from './policy/policy.ts'
+import { specNow, FP } from './policy/policy.ts'
 import { lastSeat } from './policy/verdict.ts'
 import type { Fetched } from './release.ts'
 import { keysOf, whyOf, type ItemRow } from './store/store.ts'
@@ -71,7 +72,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       rests:
         size === 'big'
           ? undefined
-          : aloneRests(store.aloneSince(r.project, MERGED[size], now - FOREMAN_PAST_DAYS * DAY), now),
+          : aloneRests(store.aloneSince(r.project, MERGED[size], now - FOREMAN_PAST_DAYS * Duration.Day), now),
     })
     return { size, wait }
   }
@@ -191,7 +192,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   // undefined: no checkout, so not tested: tried again at its next turn. Kept by the sha, the project and all the run executes (namedRun:
   // shell, commands, cwds; each step's env as it resolves now, a failure to resolve as its text), hashed: the env holds
   // secrets. runNamed still resolves each step's env as it starts.
-  const tested = ttlCache<Promise<{ how: string; tail: string } | null | undefined>>(86_400_000, 500)
+  const tested = ttlCache<Promise<{ how: string; tail: string } | null | undefined>>(Duration.Day, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)

@@ -1,4 +1,5 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions and causes as it starts.
+import { Duration } from '../../lib/time.ts'
 import { because, loggedAs, atGate, hasPr, placeOf, titleOf } from '../../protocol.ts'
 import type {
   FactoryDecision,
@@ -30,7 +31,7 @@ export function seedFactory(
   fDid: ForemanDid[],
 ) {
   const titleIn = (key: string) => titleOf(fItems.find((x) => x.key === key)!.prompt)
-  const at = Date.now() - 40 * 60_000,
+  const at = Date.now() - 40 * Duration.Minute,
     item = (key: string, state: Place, o: Partial<LineItem> = {}): LineItem =>
       lineItem(asProjectId('p1'), key, state, at, {
         url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
@@ -133,7 +134,7 @@ export function seedFactory(
       costUsd: 2.4,
       run: 2,
       why: because('landed', { sha: '3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6' }),
-      heldUntil: at + 7 * 86_400_000,
+      heldUntil: at + Duration.Week,
       releaseWhy: because('R5', { sha: CANDIDATE.slice(0, 12) }),
     }),
     item('ENG-163', 'build', {
@@ -211,11 +212,11 @@ export function seedFactory(
       session: asSessionId('f00e'),
       asking: {
         question: 'Should the export keep the v1 CSV columns, or may it drop `legacy_id`?',
-        ts: at + 30 * 60_000,
+        ts: at + 30 * Duration.Minute,
       },
       advice: {
         id: 3,
-        wait: String(at + 30 * 60_000),
+        wait: String(at + 30 * Duration.Minute),
         state: 'ready',
         act: 'answer',
         reason: 'The ticket says that old importers must read the file.',
@@ -231,7 +232,7 @@ export function seedFactory(
       costUsd: 1.1,
       attempts: 1,
       session: asSessionId('f00f'),
-      waitUntil: at + 60 * 60_000, // its last turn failed at the provider
+      waitUntil: at + Duration.Hour, // its last turn failed at the provider
       dispute: {
         criterion: 'c2',
         text: 'the export runs under 1 s for 10k rows',
@@ -241,11 +242,11 @@ export function seedFactory(
           ...Array.from({ length: 40 }, (_, i) => `run ${i + 1}: ${(1.7 + (i % 3) / 10).toFixed(1)} s`),
           'median 1.8 s over 40 runs',
         ].join('\n'),
-        ts: at + 35 * 60_000,
+        ts: at + 35 * Duration.Minute,
       },
       advice: {
         id: 2,
-        wait: String(at + 35 * 60_000),
+        wait: String(at + 35 * Duration.Minute),
         state: 'ready',
         act: 'dropCriterion',
         reason: 'The task asks for the CSV columns alone. ENG-150 covers the speed of the export.',
@@ -358,17 +359,16 @@ export function seedFactory(
         matter: 'c3: the export streams rows',
         verdict: 'keep',
       }),
-    ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000 })),
+    ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * Duration.Minute })),
   )
   // two repeated causes of failed reviews for the human: a new one, and one that came back after its rule
-  const DAY = 86_400_000
   const trail = (s: string) => [...s].map((x): CauseMark => (x === 'C' ? 'cause' : x === 'x' ? 'other' : 'pass'))
   const fail = (key: string, days: number, title: string, what: string, quote: string) => ({
     key,
     title,
     what,
     quote,
-    ts: at - days * DAY,
+    ts: at - days * Duration.Day,
   })
   const cause = (
     c: Pick<FactoryCause, 'id' | 'name' | 'question' | 'change' | 'was' | 'landed' | 'fails' | 'trail'>,
@@ -426,7 +426,7 @@ export function seedFactory(
         question: 'Old addresses still stop working after a move. Replace the rule with a check?',
         change: 'The tests ask for each old address and fail if it does not lead to the new one.',
         was: 'rule',
-        landed: at - 5 * DAY,
+        landed: at - 5 * Duration.Day,
         fails: [
           fail(
             'ENG-158',
@@ -466,7 +466,7 @@ export function seedFactory(
       title: titleIn('ENG-163'),
       kind: 'question',
       act: 'answer',
-      ts: at + 28 * 60_000,
+      ts: at + 28 * Duration.Minute,
       result: null,
       words: 'CSV only.',
       proof: { from: 'memory', note: 'decision', text: 'We export to CSV alone. Nobody asked for PDF.' },
@@ -479,7 +479,7 @@ export function seedFactory(
       title: titleIn('ENG-170'),
       kind: 'twin',
       act: 'defer',
-      ts: at - 2 * 3_600_000,
+      ts: at - 2 * Duration.Hour,
       result: 'good',
       proof: { from: 'line', id: 'ENG-165', text: `open task: ${titleIn('ENG-165')}` },
       of: titleIn('ENG-165'),
@@ -492,7 +492,7 @@ export function seedFactory(
       title: titleIn('ENG-160'),
       kind: 'fault',
       act: 'reviewAgain',
-      ts: at - 5 * 3_600_000,
+      ts: at - 5 * Duration.Hour,
       result: 'good',
       stop: because('noVerdict', {}),
     },
@@ -506,9 +506,9 @@ export function seedFactory(
       question: 'Merge a PR on a green CI without asking you?',
       rule: 'Agents in the chats of the project merge their own PRs when all checks pass.',
       quotes: [
-        { from: 'human', text: 'merge on green', ts: at - 9 * DAY },
-        { from: 'human', text: 'PR, merge on green', ts: at - 6 * DAY },
-        { from: 'human', text: 'merge it when the CI is green', ts: at - 2 * DAY },
+        { from: 'human', text: 'merge on green', ts: at - 9 * Duration.Day },
+        { from: 'human', text: 'PR, merge on green', ts: at - 6 * Duration.Day },
+        { from: 'human', text: 'merge it when the CI is green', ts: at - 2 * Duration.Day },
       ],
       usd: 0.01,
       ts: at,
@@ -531,9 +531,9 @@ export function seedFactory(
           from: 'line',
           title: 'Invoices of the month',
           text: 'The second run of the step sent the invoice again.',
-          ts: at - 4 * DAY,
+          ts: at - 4 * Duration.Day,
         },
-        { from: 'line', title: 'Reminders', text: 'A letter went out twice after a crash.', ts: at - 2 * DAY },
+        { from: 'line', title: 'Reminders', text: 'A letter went out twice after a crash.', ts: at - 2 * Duration.Day },
       ],
       usd: 0.03,
       ts: at,
@@ -550,7 +550,7 @@ export function seedFactory(
       name: 'A stale answer shown after the filter changed',
       state: 'landed',
       form: 'check',
-      landed: at - 12 * DAY,
+      landed: at - 12 * Duration.Day,
       fails: [
         fail(
           'ENG-140',
@@ -574,7 +574,7 @@ export function seedFactory(
       name: 'A test that passes without the fix',
       state: 'landed',
       form: 'rule',
-      landed: at - 2 * DAY,
+      landed: at - 2 * Duration.Day,
       fails: [
         fail(
           'ENG-148',
@@ -626,7 +626,7 @@ export function seedFactory(
       project: asProjectId('p1'),
       key: 'ENG-163',
       run: 1,
-      ts: at + (n + 1) * 3 * 60_000,
+      ts: at + (n + 1) * 3 * Duration.Minute,
       from: 'build' as const,
       to: 'build' as const,
       reason,
@@ -636,7 +636,7 @@ export function seedFactory(
       project: asProjectId('p1'),
       key: 'ENG-166',
       run: 1,
-      ts: at + 30 * 60_000,
+      ts: at + 30 * Duration.Minute,
       from: 'build',
       to: 'build',
       reason: 'asked human: Should the export keep the v1 CSV columns?',
@@ -645,7 +645,7 @@ export function seedFactory(
     },
   )
   // ENG-167's thread: a plan, a question that the human answered, three rounds of two reviewers, the open dispute last
-  const m = (n: number) => at + (n - 60) * 60_000
+  const m = (n: number) => at + (n - 60) * Duration.Minute
   const round = (n: number, seat: number, ts: number, fails: Record<string, string>, notes = ''): Talk => ({
     kind: 'verdict',
     run: 1,
@@ -689,7 +689,7 @@ export function seedFactory(
     {
       kind: 'dispute',
       run: 1,
-      ts: at + 35 * 60_000,
+      ts: at + 35 * Duration.Minute,
       criterion: 'c2',
       text: 'the export runs under 1 s for 10k rows',
       why: 'The task fixes the CSV columns; speed is another ticket (ENG-150).',

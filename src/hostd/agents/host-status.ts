@@ -11,6 +11,7 @@ import { FORGE_PORTS } from '../../forges/forges.ts'
 import { launches } from '../../install-cmd.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { ttlCache } from '../../lib/cache.ts'
+import { Duration } from '../../lib/time.ts'
 import { agentHome, configHome, dataHome, envOf, runFile, userHome, which } from '../../node/proc.ts'
 import { viaOf } from '../../node/versions.ts'
 import {
@@ -63,7 +64,7 @@ const firstLine = (s: string) => s.split('\n')[0] ?? ''
 // fails or passes VERSION_MS, or a tool not on PATH, is kept MISS_MS (host.info polls each 5 s): an install or a PATH
 // change moves its key. refresh asks again whole.
 const VERSION_MS = 3000
-const MISS_MS = 60_000
+const MISS_MS = Duration.Minute
 const versions = ttlCache<Promise<string | null>>(Infinity, 100)
 const misses = ttlCache<true>(MISS_MS, 100)
 export async function toolVersion(
@@ -169,7 +170,7 @@ async function grokAuth(path: string | null, keySet: boolean, home: Record<strin
 }
 
 // One answer per forge per 60 s: the login poll and every settings load would each wait on the forge otherwise.
-const forgeLast = ttlCache<Promise<ForgeAuth>>(60_000, Infinity)
+const forgeLast = ttlCache<Promise<ForgeAuth>>(Duration.Minute, Infinity)
 
 // opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
 // version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a
@@ -177,7 +178,7 @@ const forgeLast = ttlCache<Promise<ForgeAuth>>(60_000, Infinity)
 // the Refresh button) runs it again and waits for it whole; only the newest run's answer is kept (one started before a
 // login may end after the check's).
 type AuthReading = { auth: AgentAuth; sample: number }
-const ocDone = ttlCache<AuthReading>(60_000, 100)
+const ocDone = ttlCache<AuthReading>(Duration.Minute, 100)
 const ocRuns = new Map<string, Promise<AuthReading>>()
 let ocSample = 0
 const OC_WAIT_MS = 3000
@@ -301,7 +302,7 @@ export const findAllAcp = async (
 
 // An agent's LoginPolicy (its module's loginPolicy), kept a minute per binary and env, as its chats get them; a failed
 // read (a missing secret, an old CLI) is none, asked again next time. Not asked in tests (authProbe).
-const policies = ttlCache<Promise<LoginPolicy | null>>(60_000, 100)
+const policies = ttlCache<Promise<LoginPolicy | null>>(Duration.Minute, 100)
 const POLICY_MS = 10_000
 function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<string, string>, refresh: boolean) {
   if (!AGENT_TRAITS[a].loginPolicy || !binary || authProbe.fixed) return Promise.resolve(null)

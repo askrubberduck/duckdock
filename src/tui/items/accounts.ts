@@ -5,7 +5,6 @@ import {
   billingText,
   setCharge,
   tierText,
-  ymd,
   type AccountEntry,
 } from '../../client/agents/accounts.ts'
 import { spentText } from '../../client/agents/models.ts'
@@ -13,6 +12,7 @@ import { AGENT_NAME, COMPACT_PICKS, compactAtLabel } from '../../client/look.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { isoDay } from '../../lib/time.ts'
 import {
   AGENTS,
   CHANNEL_PICKS,
@@ -78,7 +78,7 @@ export function accountsItems(
                   setPop({
                     k: 'rename',
                     text: t('accounts.chargeAsk', { who }),
-                    q: a.billing?.next && !a.billing.estimated ? ymd(a.billing.next) : '',
+                    q: a.billing?.next && !a.billing.estimated ? isoDay(a.billing.next) : '',
                     save: (v) =>
                       /^(\d{4}-\d{2}-\d{2})?$/.test(v.trim())
                         ? setCharge({ hosts: () => hosts, call }, key, v.trim()).then(() =>

@@ -4,6 +4,7 @@ import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
+import { Duration } from '../lib/time.ts'
 import type { DiffCommit, DiffStat, GitSigning } from '../protocol.ts'
 export { originKey } from '../protocol.ts'
 import { limits } from './limits.ts'
@@ -21,7 +22,7 @@ export const netEnv = (env: Record<string, string> = {}) => ({
 })
 // A git call's cap: short (30 s) for most quick calls, call (60 s) for the longer ones, long (10 min) for a clone, a
 // worktree add or a restore's fetch. Each site keeps the cap it had.
-export const gitLimits = { shortMs: 30_000, callMs: 60_000, longMs: 10 * 60_000 }
+export const gitLimits = { shortMs: 30_000, callMs: 1 * Duration.Minute, longMs: 10 * Duration.Minute }
 export async function git(
   dir: string,
   args: string[],
@@ -167,7 +168,7 @@ export const worktreeRemove = (repo: string, dir: string) => git(repo, ['worktre
 
 // A worktree of ref with no branch (the repo's own checkout untouched), outside worktreeAdd's queue; false: git refused.
 const worktreeDetach = async (repo: string, dir: string, ref: string, env: Record<string, string> = {}) =>
-  (await tryGit(repo, ['worktree', 'add', '-q', '--detach', dir, ref], env, 120_000)) !== null
+  (await tryGit(repo, ['worktree', 'add', '-q', '--detach', dir, ref], env, 2 * Duration.Minute)) !== null
 
 // sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.
 export async function detached<T>(

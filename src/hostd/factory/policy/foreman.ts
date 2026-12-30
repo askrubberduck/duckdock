@@ -1,3 +1,4 @@
+import { Duration } from '../../../lib/time.ts'
 import {
   hasPr,
   isAnswerAct,
@@ -36,7 +37,7 @@ import {
 import { acceptanceOf, kindOfBody } from '../../../trackers/shared.ts'
 import { whyOf, type ItemRow, type RuledRow, type SpecRow } from '../store/store.ts'
 import { endOfDay, line, parsed } from './causes.ts'
-import { cut, DAY, data, DRAFTED, type Kinds } from './policy.ts'
+import { cut, data, DRAFTED, type Kinds } from './policy.ts'
 
 // The foreman's case and its answer checked (factory/foreman.ts). No I/O.
 
@@ -112,7 +113,7 @@ export const ruledWent = (
 // meanwhile; undefined: it does not.
 export function restsTill(last: readonly Pick<RuledRow, 'result' | 'done'>[], now: number): number | undefined {
   const bad = last.length === RULE_REST.bad && last.every((x) => x.result === 'bad'),
-    till = bad ? last[0]!.done! + RULE_REST.days * DAY : 0
+    till = bad ? last[0]!.done! + RULE_REST.days * Duration.Day : 0
   return till > now ? till : undefined
 }
 

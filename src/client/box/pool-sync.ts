@@ -4,13 +4,14 @@
 // A host that comes or goes starts a run, one at a time. Each list goes again every day, or its host drops it (hostd/box/pool.ts). One that failed goes again: a host left out must hear of it.
 import { hostname } from 'node:os'
 
+import { Duration } from '../../lib/time.ts'
 import { type MachineId, type PoolHost } from '../../protocol.ts'
 import type { Call } from '../move.ts'
 import type { Client } from '../types.ts'
 
 const RETRY_MS = 5000,
-  RETRY_MAX = 5 * 60_000,
-  AGAIN_MS = 24 * 3_600_000
+  RETRY_MAX = 5 * Duration.Minute,
+  AGAIN_MS = Duration.Day
 export function poolSync(o: {
   call: Call
   by: () => string // whose lists these are
