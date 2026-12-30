@@ -4550,6 +4550,7 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.conn': 'Подключение',
   'devices.port': 'Порт',
   'devices.port.hint': 'После смены прямым устройствам нужна новая ссылка.',
+  'devices.port.hintFar': 'После смены прямые устройства сами найдут новый порт.',
   'devices.port.bad': 'Порт: от 1024 до 65535.',
   'devices.proxy': 'Свой домен',
   'devices.proxy.hint':
@@ -4565,6 +4566,9 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.where.stopsAt': 'На {host} доступ остановится.',
   'devices.where.note': 'Привязки сохранятся. Прямым устройствам нужна новая ссылка.',
   'devices.where.noteProxy': 'Привязки сохранятся. Прямым устройствам нужна новая ссылка, прокси — новый адрес.',
+  'devices.where.noteFar': 'Привязки сохранятся. Устройства сами найдут новое место.',
+  'devices.where.noteFarProxy':
+    'Привязки сохранятся. Прямые устройства сами найдут новое место, прокси нужен новый адрес.',
   'devices.where.move': 'Перенести',
   'tui.pairKeys': 'c скопировать ссылку · esc закрыть',
   'devices.where': 'Где работает',
