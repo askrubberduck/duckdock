@@ -24,9 +24,9 @@ import {
 import { runNamed } from '../../scripts.ts'
 import { still, type Effects } from '../acts.ts'
 import type { Ctx, Deps } from '../factory.ts'
-import { isDoc } from '../policy/policy.ts'
 import type { Fetched } from '../release.ts'
 import { OUT_MAX, outOf } from '../steps.ts'
+import { isDoc } from '../store/rows.ts'
 import { wentOf, whyOf, type By, type ItemRow } from '../store/store.ts'
 
 const NOT_YET = 75 // a command's exit code: ask again later (EX_TEMPFAIL)

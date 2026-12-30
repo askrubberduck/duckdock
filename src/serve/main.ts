@@ -8,7 +8,6 @@ import { poolSyncClient } from '../client/box/pool-sync.ts'
 import { clipAtts } from '../client/chat/clip-files.ts'
 import { tellHere } from '../client/here.ts'
 import { hostBrowse } from '../client/hosts/browse.ts'
-import { terminalArgv } from '../client/hosts/conn.ts'
 import {
   check,
   deploy,
@@ -24,6 +23,7 @@ import { hostForward, hostUnforward } from '../client/hosts/forward.ts'
 import { endLogins, loginLog } from '../client/hosts/held.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts/hosts.ts'
 import { hostLogin, type Relay } from '../client/hosts/login.ts'
+import { terminalArgv } from '../client/hosts/route.ts'
 import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
 import { upgradeCmd } from '../client/installs/install.ts'
 import { pollSelfUpdate } from '../client/installs/self-update.ts'

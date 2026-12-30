@@ -10,7 +10,6 @@ import { sharedLabs } from '../../lib/labs.ts'
 import { lifetime } from '../../lib/lifetime.ts'
 import { lineBuffer, rpcLine } from '../../lib/lines.ts'
 import { redact } from '../../lib/redact.ts'
-import { quote } from '../../lib/shell-words.ts'
 import { exitOf, runFile } from '../../node/proc.ts'
 import {
   ALIVE,
@@ -53,7 +52,7 @@ import { loginLog } from './held.ts'
 import { remoteBin } from './hosts.ts'
 import { connectLocal } from './local.ts'
 import { interactiveLogin } from './login.ts'
-import { ALIVE_OPTS, memberBridge, mux, routeOf } from './route.ts'
+import { memberBridge, routeOf, terminalArgv } from './route.ts'
 import { applyRow } from './rows.ts'
 
 // A hostd notification, typed by its method.
@@ -133,11 +132,6 @@ async function open(
     close: () => p.kill(),
   }
 }
-
-// argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
-// hidden run, duckdock's own update).
-export const terminalArgv = (host: string, argv: string[], tty = true) =>
-  host === 'local' ? argv : [...ssh(), ...mux(), ...ALIVE_OPTS, ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
 
 const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,

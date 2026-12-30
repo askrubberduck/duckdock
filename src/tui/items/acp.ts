@@ -9,7 +9,7 @@ import { t } from '../../i18n/index.ts'
 import { type AcpId, defaultPermissionOf, type HostStatus, PERMISSIONS, toolOn } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { C } from '../views.tsx'
-import { installRow } from './host.ts'
+import { installRow } from './install-row.ts'
 import { type Item, note, type Run, type SetPop, sure } from './pop.ts'
 
 type Acts = { call: Client['call']; run: Run; setPop: SetPop } & Pick<Away, 'login' | 'install'>

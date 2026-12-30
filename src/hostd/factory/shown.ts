@@ -12,10 +12,11 @@ import {
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { lineFacts, limitsOf } from './policy/line.ts'
-import { inRound, askShown, isDoc } from './policy/policy.ts'
+import { inRound, askShown } from './policy/policy.ts'
 import { windowEnd } from './policy/release.ts'
 import { amendsOf, ownAsked } from './policy/verdict.ts'
 import { authorOf } from './steps.ts'
+import { isDoc } from './store/rows.ts'
 import {
   adviceOf,
   askingOf,

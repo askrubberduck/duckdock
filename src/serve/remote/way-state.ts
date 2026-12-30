@@ -3,7 +3,8 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { PREFS, type WayId } from '../../client/prefs.ts'
+import { PREFS } from '../../client/prefs.ts'
+import type { WayId } from '../../lib/client-choices.ts'
 import { type RemoteCause, type WayState, wayState } from '../../schema/serve.ts'
 
 const file = (way: WayId) => join(dirname(PREFS), `${way}.state`)

@@ -5,6 +5,18 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { langOf, t } from '../i18n/index.ts'
+import {
+  BROWSER_PROFILES,
+  type BrowserProfile,
+  OPEN_LINKS,
+  type OpenLinks,
+  PREF_LANGS,
+  type PrefLang,
+  type WayId,
+  remotePortOk,
+  remoteHostOk,
+  WAYS,
+} from '../lib/client-choices.ts'
 import { LABS, sharedLabs, type Lab } from '../lib/labs.ts'
 import { withLockSync } from '../node/flock.ts'
 import { merge } from '../node/settings-layers.ts'
@@ -24,7 +36,6 @@ import { normalize, type Slot } from './agents/models.ts'
 import type { BoardMarks, MarksStore } from './board/board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts/hosts.ts'
 import type { LastStore } from './last.ts'
-import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
 import type { Client } from './types.ts'
 
 export { type Lab }
@@ -153,20 +164,11 @@ export const writeLinks = (v: Links, file = PREFS) => {
 // serve --remote (serve/remote/remote.ts). port ("remotePort"): UDP for a direct connection (serve/remote/front-rtc.ts), TCP on
 // 127.0.0.1 for the human's own proxy (serve/remote/front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
 // the host alias the panel runs on (serve/remote/panel.ts), absent: this machine.
-// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (lib/https-origin.ts).
-export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
-// host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
-export const remoteHostOk = (v: string) =>
-  /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
-    ? v.split('.').every((n) => Number(n) <= 255)
-    : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
 // proxy ("remoteProxy"): the origin of the human's own domain, an HTTPS proxy that leads to the port.
 // ways: how phones reach the panel (serve/remote/front.ts), the first a code's by default. The domain once it is set; directly
 // unless turned off ("remoteDirect": false), which takes a domain: never none.
 // anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/remote/relay.ts); relay
 // ("remoteRelay"): the origin of the human's own, absent: duckdock's.
-export const WAYS = ['proxy', 'rtc'] as const
-export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
   ownPort?: number

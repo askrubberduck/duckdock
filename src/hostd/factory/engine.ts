@@ -20,8 +20,9 @@ import {
 import type { Ctx, Deps } from './factory.ts'
 import { overOf, seatsOf } from './policy/line.ts'
 import { serialHolds } from './policy/merge.ts'
-import { buildersIn, holds, isDoc, nextStart, picks, type FactoryConfig } from './policy/policy.ts'
+import { buildersIn, holds, nextStart, picks, type FactoryConfig } from './policy/policy.ts'
 import { tickOf } from './steps.ts'
+import { isDoc } from './store/rows.ts'
 import { whyOf, type ItemRow } from './store/store.ts'
 
 // The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands

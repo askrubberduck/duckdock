@@ -2,7 +2,8 @@
 // address, why it serves no phone, and what moves with the panel. The panel listens for each on a port of
 // its own, so a request's way is the door it came in by, never what it says; a device pairs by one way and gets in by it alone.
 // The panel, its devices and its service know no way by name.
-import { readRemote, WAYS, type WayId } from '../../client/prefs.ts'
+import { readRemote } from '../../client/prefs.ts'
+import { WAYS, type WayId } from '../../lib/client-choices.ts'
 import type { Lifetime } from '../../lib/lifetime.ts'
 import type { RelayTrouble, RemoteDoubt } from '../../schema/serve.ts'
 import { proxy } from './front-proxy.ts'

@@ -20,7 +20,6 @@ import {
   because,
   FACTORY_KINDS,
   FACTORY_CLASSES,
-  type FactoryItem,
   type AgentId,
   type AgentKind,
   whyText,
@@ -39,7 +38,7 @@ import {
   draftOf,
   STATUS_HEAD,
 } from '../../../trackers/tickets.ts'
-import { type Asking, type ItemRow, type RunRow, whyTextOf, type Out, type ProviderWas } from '../store/store.ts'
+import { type Asking, type ItemRow, type RunRow, whyTextOf, type Out, type ProviderWas } from '../store/rows.ts'
 
 export const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings & LineConfig
@@ -307,13 +306,9 @@ export const cycleIn = (key: string, ks: string[], blockersOf: (k: string) => st
   }
 }
 
-export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 // A fact of its ticket failed: regate (factory/gate.ts) set its why so, in any state.
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
-// The PR its why names (FactoryItem.pr).
-export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
-  w?.code === 'pr' ? { url: String(w.args.url), ...(Number(w.args.n) && { n: Number(w.args.n) }) } : undefined
 
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 // w: its why, decoded.

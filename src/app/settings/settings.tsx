@@ -11,7 +11,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { acpAll, acpName } from '../../client/agents/acp.ts'
-import { MAX_SLOTS } from '../../client/agents/models.ts'
 import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import { AGENT_NAME, fmtTime } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
@@ -20,6 +19,7 @@ import { currentHost, groups, originOf, type Group } from '../../client/sidebar.
 import { dockWaits, key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Updatable } from '../../install-cmd.ts'
+import { MAX_SLOTS } from '../../lib/client-choices.ts'
 import { type AcpId, AGENTS, FORGE_CLIS, type Project, type ToolStatus } from '../../protocol.ts'
 import { AgentsPage, type AgentTab } from '../agents/agents.tsx'
 import { lab, Loadout, loadout, offHosts } from '../agents/models.tsx'

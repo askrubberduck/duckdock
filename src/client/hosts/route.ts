@@ -39,6 +39,11 @@ export const mux = () =>
     ? []
     : ['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600', '-C']
 
+// argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
+// hidden run, duckdock's own update).
+export const terminalArgv = (host: string, argv: string[], tty = true) =>
+  host === 'local' ? argv : [...ssh(), ...mux(), ...ALIVE_OPTS, ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
+
 // ssh with the stdin's ssh_config (written to a temporary file), or the machine's own.
 const sshCmd = (config: boolean, alias: string, cmd: string) =>
   config

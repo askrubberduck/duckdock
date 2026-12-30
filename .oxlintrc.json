@@ -137,10 +137,7 @@
                   "**/serve/**",
                   "**/app/**",
                   "**/tui/**",
-                  "!**/client/hosts/prep.ts",
                   "!**/client/journal.ts",
-                  "!**/client/look.ts",
-                  "!**/client/agents/models.ts",
                   "!**/client/move.ts",
                   "!**/client/prefs.ts",
                   "!**/serve/prep.ts"

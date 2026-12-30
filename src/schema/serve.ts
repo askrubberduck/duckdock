@@ -3,13 +3,20 @@
 import { z } from 'zod'
 
 import { KIT_AGENTS, PLUGIN_AGENTS } from '../agents.ts'
-import { PREP_STEPS } from '../client/hosts/prep.ts'
 import type { Op } from '../client/journal.ts'
 import { validOp } from '../client/journal.ts'
-import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from '../client/look.ts'
 import type { CopyOpts, MoveChatOpts, MoveOpts } from '../client/move.ts'
-import { type Links, remoteHostOk, remotePortOk, WAYS } from '../client/prefs.ts'
+import { type Links } from '../client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from '../kits/setup-kit.ts'
+import {
+  PREP_STEPS,
+  BROWSER_PROFILES,
+  OPEN_LINKS,
+  PREF_LANGS,
+  remoteHostOk,
+  remotePortOk,
+  WAYS,
+} from '../lib/client-choices.ts'
 import { isHttpsOrigin, isRelayOrigin, panelPortOk } from '../lib/https-origin.ts'
 import { LABS } from '../lib/labs.ts'
 import { BROWSER_IDS, type Method } from '../protocol.ts'

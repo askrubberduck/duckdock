@@ -28,10 +28,11 @@ import {
 } from '../../../protocol.ts'
 import type { Ctx, Deps } from '../factory.ts'
 import { lineFacts, overOf, retryLeft } from '../policy/line.ts'
-import { isDoc, type FactoryConfig, FP } from '../policy/policy.ts'
+import { type FactoryConfig, FP } from '../policy/policy.ts'
 import { defectOf, failedSame, goneOf } from '../policy/verdict.ts'
 import { amendNote, createPrompt } from '../prompt.ts'
 import { authorOf, judgeOf } from '../steps.ts'
+import { isDoc } from '../store/rows.ts'
 import {
   alreadyOf,
   chainOf,

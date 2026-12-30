@@ -22,10 +22,10 @@ import {
   troubles,
   wayOff,
 } from '../../client/look.ts'
-import type { WayId } from '../../client/prefs.ts'
 import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../../client/remote-access.ts'
 import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'
 import type { RemoteAddr } from '../../schema/serve.ts'
 import type { RemoteStatus } from '../../serve/remote/cli.ts'

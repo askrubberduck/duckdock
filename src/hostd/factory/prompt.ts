@@ -1,7 +1,8 @@
 import { type FactoryVerdict } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { isDoc, agentText, gist } from './policy/policy.ts'
+import { agentText, gist } from './policy/policy.ts'
 import { amendsOf, sinceOwn } from './policy/verdict.ts'
+import { isDoc } from './store/rows.ts'
 import { alreadyOf, askedAt, type ItemRow } from './store/store.ts'
 
 // Before the task: the first message's start is the same for every task of a project (P10).

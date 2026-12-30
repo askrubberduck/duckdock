@@ -5,7 +5,7 @@ import { bytes } from '../../client/archive/rule.ts'
 import { hostBrowse } from '../../client/hosts/browse.ts'
 import { loginLog } from '../../client/hosts/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { newerOf, toolName, updateAll, versionLook } from '../../client/installs/installs.ts'
+import { newerOf, updateAll } from '../../client/installs/installs.ts'
 import { byHand, offer, unwait, wait } from '../../client/installs/update-offer.ts'
 import { groupList, groupName } from '../../client/kits/look.ts'
 import { AGENT_NAME, autoUpdateWord, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
@@ -40,6 +40,7 @@ import { C } from '../views.tsx'
 import { acpItems } from './acp.ts'
 import { hostBoxItems } from './box.ts'
 import { hostLoadLines } from './host-load.ts'
+import { installRow } from './install-row.ts'
 import { grouped, type Item, type Run, type SetPop } from './pop.ts'
 
 const KEEP = [90, 180, 365]
@@ -403,77 +404,6 @@ function signinItems(
         : []),
     ]
   })
-}
-export function installRow(
-  host: string,
-  tool: Tool | AcpId,
-  x: { version?: string | null } | null | undefined,
-  go: () => unknown,
-): Item {
-  // The app's Version (client/installs/installs.ts versionLook): ↓ a newer one or missing, a spinner and the target while it
-  // runs, a red ! with the error once it failed (enter: its log).
-  const v = versionLook(host, tool, x)
-  const cur = v.current ?? '—',
-    name = toolName(tool)
-  if (v.state === 'run')
-    return {
-      id: `install/${tool}`,
-      left: name,
-      right: '',
-      keep: true,
-      lines: [
-        [
-          [`${name}  `, C.text],
-          'spin',
-          v.run!.queued
-            ? [` ${t('tui.queued', { tool: name })}`, C.dim]
-            : v.run!.terminal
-              ? [` ${t('tui.terminal', { tool: name })}`, C.dim]
-              : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool: name })}`, C.ok],
-        ],
-      ],
-    }
-  if (v.state === 'fail')
-    return {
-      id: `install/${tool}`,
-      left: name,
-      right: t('install.showLog'),
-      run: v.run!.show,
-      lines: [
-        [
-          [`${name}  ${cur} `, C.text],
-          ['!', C.err],
-          [`  ${v.error ?? ''}`, C.err],
-        ],
-      ],
-    }
-  if (v.state === 'done')
-    return {
-      id: `install/${tool}`,
-      left: name,
-      right: '',
-      keep: true,
-      lines: [
-        [
-          [`${name}  ${cur} `, C.text],
-          ['✓', C.ok],
-        ],
-      ],
-    }
-  return {
-    id: `install/${tool}`,
-    left: name,
-    right: '',
-    keep: true,
-    run: go,
-    lines: [
-      [
-        [`${name}  ${cur} `, C.text],
-        ['↓', C.ok],
-        [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}${v.channel ? ` · ${t(`channel.${v.channel}`)}` : ''}`, C.dim],
-      ],
-    ],
-  }
 }
 // Update all, while there is a newer tool or agent, and the host's rule for updates by hostd itself: what the human
 // types is the setting's own text, hostd's schema refuses another.

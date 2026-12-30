@@ -12,9 +12,10 @@ import { parseMessage, RTCPeerConnection } from 'werift'
 
 import { directBoot } from '../../app/direct.tsx'
 import { qr } from '../../app/qr.ts'
-import { type WayId, writePrefs } from '../../client/prefs.ts'
+import { writePrefs } from '../../client/prefs.ts'
 import { askMachine, type Away, FAR, rtcSocket, type SocketLike } from '../../client/rtc-socket.ts'
 import { createWsClient } from '../../client/ws.ts'
+import type { WayId } from '../../lib/client-choices.ts'
 import { ALIVE } from '../../protocol.ts'
 import type { FromPhone, ToPhone } from '../../schema/relay.ts'
 import type { RtcAsk } from '../../schema/serve.ts'
@@ -134,7 +135,6 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
     p.send({ id: 7, op: 'nope', pad: 'x'.repeat(1 << 20) })
     expect(await until(() => p.frames.find((f) => f.id === 7), 5000, 'the answer')).toMatchObject({ kind: 'refused' })
   }
-
   devices.revoke(device)
   for (const p of [a, b])
     expect(await until(() => p.told.find((m) => m.op === 'close'), 5000, 'the close')).toMatchObject(REVOKED)

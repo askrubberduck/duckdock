@@ -22,7 +22,6 @@ import { acpAuth } from './acp.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export type { Slot }
-export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
 // Why an agent runs no new chat on a host, as its status says; null: it does, or no status yet. keep: as unavailable's.
 export function agentGap(agent: AgentId, host: string, st: HostStatus | null | undefined, keep?: AgentId) {

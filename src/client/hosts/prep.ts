@@ -1,10 +1,10 @@
 // "Prepare server": the remote command that runs hosts/prep.sh through `ssh -tt <host> <command>`, so sudo and passwd
 // ask in the terminal. The login shell may be csh: it rejects newlines and expands "!". So the script goes as one
 // base64 word, and each arg in ''. The text import embeds the script in a compiled binary.
+import { PREP_STEPS } from '../../lib/client-choices.ts'
 import { quote } from '../../lib/shell-words.ts'
 import script from './prep.sh' with { type: 'text' }
 
-export const PREP_STEPS = ['pkg', 'user', 'sudo', 'tailscale'] as const
 type PrepStep = (typeof PREP_STEPS)[number]
 export type PrepOpts = {
   steps: PrepStep[]
