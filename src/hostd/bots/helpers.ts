@@ -3,6 +3,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { Duration, startOfDay } from '../../lib/time.ts'
+import { limits } from '../../node/limits.ts'
 import {
   fitHelper,
   type ForemanKind,
@@ -13,6 +14,7 @@ import {
   type KitHelper,
   HostError,
   type SessionEvent,
+  type SessionId,
   type Params,
   type ProjectId,
   type Result,
@@ -27,7 +29,6 @@ import {
 import { type Bind, table } from '../schema.ts'
 import { byHand } from '../sessions/approval-review.ts'
 
-const MORNING = 8 // the hour from which a bot takes stock of the day
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
 const TOOLS = [
   '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
@@ -137,8 +138,15 @@ export function createHelpers(o: {
   // before 0.17.0 puts the row whole and knows none of this.
   table(db, 'CREATE TABLE IF NOT EXISTS helper_states (helper TEXT PRIMARY KEY, body TEXT NOT NULL)')
   // looked: when it looked last (bots/look.ts); day: the midnight of the day that it took stock of last.
-  // merges: when it asked last for the right to merge.
-  type Kept = Omit<HelperState, 'talk' | 'next'> & { looked?: number; day?: number; merges?: number }
+  // merges: when it asked last for the right to merge. stale: it closes its day, and its conversation starts afresh
+  // once that turn is over; fresh: the midnight of the day that it did so for (bots/look.ts).
+  type Kept = Omit<HelperState, 'talk' | 'next'> & {
+    looked?: number
+    day?: number
+    merges?: number
+    stale?: { talk: SessionId; seq: number } // seq: the last event before the words that close the day
+    fresh?: number
+  }
   const state = (id: HelperId): Kept => {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helper_states WHERE helper = ?').get(id)
     const x = { every: LOOK_MINUTES.usual, wakes: [], ...(r && o.redactStored(JSON.parse(r.body) as Partial<Kept>)) }
@@ -183,7 +191,8 @@ export function createHelpers(o: {
     return !!x && (spent(id) || (broke(x) && !byHand(last)))
   }
   // When it takes stock next, day being the one of the last time.
-  const stockAt = (day?: number) => new Date().setHours(day === midnight() ? 24 + MORNING : MORNING, 0, 0, 0)
+  const stockAt = (day?: number) =>
+    new Date().setHours(day === midnight() ? 24 + limits.botMorning : limits.botMorning, 0, 0, 0)
   // When it looks by itself next; none: it is paused, or has no job.
   const next = (x: Helper) => {
     const { off, every, looked, day } = state(x.id)
@@ -266,7 +275,7 @@ export function createHelpers(o: {
           kits: o.redactStored(o.kits()),
           state: Object.fromEntries(
             helpers.map((x) => {
-              const { looked: _, day: _d, merges: _m, ...s } = state(x.id),
+              const { looked: _, day: _d, merges: _m, stale: _s, fresh: _f, ...s } = state(x.id),
                 at = next(x)
               return [x.id, { ...s, ...(at !== undefined && { next: at }) }]
             }),

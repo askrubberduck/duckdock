@@ -81,6 +81,19 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
   }
   const reclaiming = new Set<SessionId>() // native() starts no TUI while its chat is taken back
   const api = {
+    // A settled chat's next turn starts an agent with no earlier context, as after the agent's own clear. Its events
+    // stay, and the clients fold them (a bot's conversation each day, bots/look.ts). Background work of the agent ends
+    // with it: a wait for it could hold the bot's looks for good.
+    async fresh(id: SessionId) {
+      const s = liveSession(id)
+      notMidTurn(s)
+      const stopped = stopAdapter(s.id, 'idle')
+      resetAgent(s.id)
+      append(s.id, { type: 'cleared' })
+      syncTodos(s.id)
+      await stopped
+      return changed(s.id)
+    },
     // session.rewind, see protocol.ts.
     async rewind(p: Params<'session.rewind'>) {
       await lives.get(p.session)?.ending
