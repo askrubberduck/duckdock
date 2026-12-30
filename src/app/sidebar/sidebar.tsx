@@ -48,7 +48,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { WsClient } from '../app-types.ts'
 import { ChatHistory } from '../chat/history.tsx'
 import type { FactoryView } from '../factory/factory.tsx'
-import type { HostTerms } from '../hooks/use-host-terms.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
 import { SideTerms } from '../hosts/host-terms.tsx'
 import type { ChatRow } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
@@ -120,7 +120,7 @@ export interface SideActions {
   showRun: () => void
   peekSoon: (k: string, el: HTMLElement) => void
   unpeek: () => void
-  terms: HostTerms // the host's own terminals and the hosts' commands (hosts/host-terms.tsx)
+  terms: Spaces // the host's own terminals and the hosts' commands (hosts/host-terms.tsx)
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
@@ -812,7 +812,10 @@ export function Sidebar({
             )}
           </div>
         )}
-        <SideTerms m={terms} />
+        <SideTerms
+          m={terms}
+          menuOn={menuOn}
+        />
         <div className="rail-group">
           <div className="spread">
             <span className="rail-lbl">{t('side.workspaces')}</span>

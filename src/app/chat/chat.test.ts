@@ -13,7 +13,7 @@ import { asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
 import { ItemView } from './item.tsx'
-import { OpenEvent, Deliver, Omitted } from './rows.tsx'
+import { OpenEvent, Omitted } from './rows.tsx'
 
 // Events one second apart from ts 1000.
 const evs = (...es: AgentEvent[]) =>
@@ -287,36 +287,6 @@ test('a step or message with a part not shown has a line to open it, which opens
   const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[]
   b!.props.onClick()
   expect(opened).toEqual([3])
-})
-
-test('held messages: only the one y / n answer shows the keys', () => {
-  const msg = (id: string): AgentEvent => ({
-    type: 'message',
-    id,
-    from: asSessionId('o'),
-    fromTitle: 'Other',
-    workspace: 'w',
-    text: id,
-  })
-  const html = renderToString(
-    createElement(
-      Deliver.Provider,
-      { value: { keyed: 'm2', act: async () => {} } },
-      createElement(Chat, {
-        k: 'h/s',
-        agent: 'claude',
-        status: 'idle',
-        ws: 'w',
-        dir: '/w',
-        changes: () => {},
-        link: () => ({ title: '' }),
-        image: () => new Promise<never>(() => {}),
-        events: evs(msg('m1'), msg('m2')),
-      }),
-    ),
-  )
-  expect(html.match(/<kbd>y<\/kbd>/g)?.length).toBe(1)
-  expect(html.indexOf('<kbd>y</kbd>')).toBeGreaterThan(html.indexOf('>m2<'))
 })
 
 test('a running command shows its live lines; ended, none of them, and its exit code', () => {

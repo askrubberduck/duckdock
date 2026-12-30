@@ -56,7 +56,6 @@ import { ComposerSweep } from './hooks/use-composer.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
 import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
-import { useHostTerms } from './hooks/use-host-terms.ts'
 import { useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
@@ -67,6 +66,7 @@ import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useReady } from './hooks/use-ready.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
+import { useSpaces } from './hooks/use-spaces.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace, type WsRow } from './hooks/use-workspace.ts'
@@ -437,8 +437,9 @@ function App({ client }: { client: WsClient }) {
     closeTab,
     patchTab,
   })
-  const hostTerms = useHostTerms({
+  const hostTerms = useSpaces({
     client,
+    hosts: state.hosts,
     curHost,
     curH,
     tabs,
@@ -1221,6 +1222,7 @@ function App({ client }: { client: WsClient }) {
       navBack,
       navForward,
       cmd,
+      onSpace: hostTerms.key,
     },
     () => (focused() || chat).keys,
   )
@@ -1287,6 +1289,8 @@ function App({ client }: { client: WsClient }) {
         <HostTermPages
           m={hostTerms}
           nav={boardsModel.nav}
+          phone={phone}
+          menuOn={menuOn}
         />
 
         {openHost && (

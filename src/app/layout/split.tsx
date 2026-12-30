@@ -225,9 +225,14 @@ export function Slot({
 
 // Every body, each in its host; the ones no group shows kept mounted out of sight (another workspace's terminals).
 export function PaneHosts({ bodies, parked }: { bodies: [string, ReactNode][]; parked: string[] }) {
+  const mine = useRef(new Set<string>()) // another area's (the terminals' page) are not this one's to drop
   useLayoutEffect(() => {
     const live = new Set(bodies.map(([k]) => k))
-    for (const [k, h] of hosts) if (!live.has(k)) (h.remove(), hosts.delete(k), kept.delete(h))
+    for (const k of mine.current) {
+      const h = !live.has(k) && hosts.get(k)
+      if (h) (h.remove(), hosts.delete(k), kept.delete(h))
+    }
+    mine.current = live
   })
   return (
     <Fragment key="hosts">
@@ -254,6 +259,27 @@ export const dragTab = (pane: string, set: ((p: string | null) => void) | undefi
     ),
     onDragEnd: () => (clearTimeout(starting), set(null)),
   }
+
+// The same tab as a place to drop a dragged pane before or after: the half of the tab under the pointer. mark: where it
+// would go.
+export const dropBeside = (
+  pane: string,
+  over: { to: string; after: boolean } | null | undefined,
+  overTab: (to: string, after: boolean) => void,
+  drop: (to: string, after: boolean) => void,
+) => {
+  const after = (e: DragEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.clientX > r.left + r.width / 2
+  }
+  return {
+    mark: over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined,
+    on: {
+      onDragOver: (e: DragEvent) => (e.preventDefault(), overTab(pane, after(e))),
+      onDrop: (e: DragEvent) => (e.preventDefault(), drop(pane, after(e))),
+    },
+  }
+}
 
 // Over a group's body for the time a tab drags (panes-split.html 3): an edge (a quarter of its side) puts the pane in a
 // new group there, the centre into this group; the zone under the pointer is drawn where the pane would go, as the

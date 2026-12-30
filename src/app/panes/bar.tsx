@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
-import { useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
 import { checkOf, checkTitle } from '../../client/chat/children.ts'
@@ -24,7 +24,7 @@ import type { TabFile } from '../files/file-view.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
-import { dragTab } from '../layout/split.tsx'
+import { dragTab, dropBeside } from '../layout/split.tsx'
 import { DraftMark, hostSt, MarkGlyph } from '../marks.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { PhoneChatSheet } from '../phone/chats.tsx'
@@ -383,25 +383,16 @@ export const tabRow = (
 ) => {
   const files = wsTabs.filter((x) => x.file),
     all = wsTabs.find((x) => x.changes)
-  // a dragged pane goes before or after a tab: the half of the tab under the pointer
-  const after = (e: DragEvent) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return e.clientX > r.left + r.width / 2
-  }
-  const dropOn = (pane: string) =>
-    overTab
-    && dropTab && {
-      onDragOver: (e: DragEvent) => (e.preventDefault(), overTab(pane, after(e))),
-      onDrop: (e: DragEvent) => (e.preventDefault(), dropTab(pane, after(e))),
-    }
-  const mark = (pane: string) => (over?.to === pane ? (over.after ? 'drop-r' : 'drop-l') : undefined)
   // run: its program runs (the tab's green sweep)
-  const more = (pane: string, run = false) => ({
-    ...(paneMenu && menuOn(() => paneMenu(pane))),
-    ...dragTab(pane, dragPane),
-    ...dropOn(pane),
-    className: [mark(pane), run && 'run'].filter(Boolean).join(' '),
-  })
+  const more = (pane: string, run = false) => {
+    const drop = overTab && dropTab && dropBeside(pane, over, overTab, dropTab)
+    return {
+      ...(paneMenu && menuOn(() => paneMenu(pane))),
+      ...dragTab(pane, dragPane),
+      ...drop?.on,
+      className: [drop?.mark, run && 'run'].filter(Boolean).join(' '),
+    }
+  }
   const chatItems = (c: Row) => {
     const split = paneMenu?.(chatPane(c.key)) ?? []
     return split.length ? [...chatMenu(c), null, ...split] : chatMenu(c)

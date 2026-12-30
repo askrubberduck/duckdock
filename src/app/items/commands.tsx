@@ -18,7 +18,7 @@ import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import type { PlanPick } from '../chat/perm-plan.tsx'
-import type { HostTerms } from '../hooks/use-host-terms.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
 import { scriptTitle } from '../layout/dock-tabs.tsx'
@@ -56,7 +56,7 @@ type CommandItemsModel = {
   handoff: Handoff | undefined // the form's plan: its chat starts out of plan mode
   dock: ReturnType<typeof useDock>
   defScript: ScriptState | undefined
-  hostTerms: Pick<HostTerms, 'host' | 'up' | 'add'>
+  hostTerms: Pick<Spaces, 'host' | 'up' | 'add'>
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   screens: boolean // the workspace's screen: its lab is on, and this is no paired device

@@ -4,6 +4,7 @@ import { factoryItem, lineProject } from '../../client/factory/lane-fixture.ts'
 import { factoryScreen } from '../../client/factory/screen.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { chatRows, groups } from '../../client/sidebar.ts'
+import type { SpaceRow } from '../../client/spaces.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -15,6 +16,7 @@ import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, rankMenu, type LineMenuActions } from './factory.ts'
 import { hostMenu, type HostActions } from './host.tsx'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
+import { termMenu } from './spaces.ts'
 
 const labels = (items: MenuItems) => items.map((x) => x?.label ?? null)
 const press = (items: MenuItems, label: string) => items.find((x) => x?.label === label)!.act!()
@@ -107,18 +109,6 @@ function sidebarDeps(did: unknown[][]): SidebarMenuDeps {
     prFor: () => undefined,
   }
 }
-
-test("a project's menu: New workspace opens its dialog, Rename renames this row's project", () => {
-  const did: unknown[][] = []
-  const deps = sidebarDeps(did)
-  const g = groups(hosts, h.name)[0]!
-  const items = sidebarMenus(deps).groupMenu(g)
-  press(items, t('menu.newWs')) // the one way in: its dialog (acts/workspace.ts newWsIn)
-  expect(did).toEqual([['newWsIn', g.on[0]!.h.name, g.on[0]!.p]])
-  did.length = 0
-  press(items, t('menu.rename'))
-  expect(did).toEqual([['setRenaming', `p${g.key}`]])
-})
 
 test('Move up and Move down put a project and a workspace past the next row; an end disables its own', () => {
   const p = { ...h.projects[0]!, layout: 'workspaces' as const },
@@ -411,4 +401,29 @@ test("a workspace's menu: open in, rename, pin, move, archive, remove; by its mo
   } finally {
     setLinks({ labs: [] })
   }
+})
+
+test("a terminal's menu names where it can go: the other groups and spaces, or a row of its own; a phone has one group", () => {
+  const one = (p: string) => ({ panes: [p], active: p })
+  const rows: SpaceRow[] = [
+    { id: 's1', name: 'Site', tree: { dir: 'row', at: [0.5, 0.5], kids: [one('a'), one('b')] } },
+    { id: 'c', name: '', tree: one('c'), loose: true },
+  ]
+  const calls: string[] = []
+  const did = (k: string) => (pane: string, to?: unknown) => void calls.push([k, pane, to].filter(Boolean).join(' '))
+  const a = { split: did('split'), join: did('join'), move: did('move'), place: did('place'), apart: did('apart') }
+  const menu = (pane: string, phone = false) =>
+    termMenu(
+      { rows, phone, nameOf: (p) => p, rowName: (r) => r.name || r.id, hostsOf: () => ['box'], ended: () => false },
+      { ...a, restart: async () => {}, close: did('close'), setRenaming: did('rename') },
+      pane,
+    )
+  const to = (pane: string, phone?: boolean) => menu(pane, phone).find((x) => x?.label === t('pane.moveTo'))!.sub!
+  expect([labels(to('a')), labels(to('a', true)), labels(to('c'))]).toEqual([
+    ['b', 'c', null, t('space.apart')],
+    ['c', null, t('space.apart')],
+    ['Site'],
+  ])
+  for (const l of ['b', 'c', t('space.apart')]) press(to('a'), l)
+  expect(calls).toEqual(['move a b', 'join a c', 'apart a'])
 })

@@ -7,7 +7,7 @@ import type { Session } from '../../protocol.ts'
 import { asWorkspaceId } from '../../protocol/ids.ts'
 import { isHostTab, tabActs, type TermTab } from '../acts/tabs.ts'
 import { toolActs } from '../acts/tools.ts'
-import type { HostTerms } from '../hooks/use-host-terms.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
 import type { Screen } from '../overlay.ts'
 import { HostTermPages } from './host-terms.tsx'
 
@@ -54,11 +54,27 @@ test("a host's login has a page of its own and leaves with it; an MCP server's i
 // Unmounted, a login's terminal is killed.
 test('a page left hides, its terminal stays mounted', () => {
   const cmd = { id: 7, k: null, host: 'box', title: ['tab.login', { agent: 'Codex' }], argv: ['codex', 'login'] }
-  const m = { on: null, host: 'box', up: true, cmds: [cmd], list: { terms: [], mine: [] }, client: {} }
+  const m = {
+    on: null,
+    host: 'box',
+    up: true,
+    cmds: [cmd],
+    rows: [],
+    shown: [],
+    opened: new Set(),
+    acts: {},
+    drag: {},
+    client: {},
+  }
   const html = (on: string | null) =>
-    renderToStaticMarkup(<HostTermPages m={{ ...m, on } as unknown as HostTerms} />).match(
-      /<section[^>]*>|class="term"/g,
-    )
-  expect(html('t7')).toEqual(['<section class="work">', 'class="term"'])
-  expect(html(null)).toEqual(['<section class="work" hidden="">', 'class="term"'])
+    renderToStaticMarkup(
+      <HostTermPages
+        m={{ ...m, on } as unknown as Spaces}
+        phone={false}
+        menuOn={() => ({}) as never}
+      />,
+    ).match(/<section[^>]*>|class="term"/g)
+  const spaces = '<section class="work" hidden="">' // the spaces' page, no terminal picked
+  expect(html('t7')).toEqual([spaces, '<section class="work">', 'class="term"'])
+  expect(html(null)).toEqual([spaces, '<section class="work" hidden="">', 'class="term"'])
 })

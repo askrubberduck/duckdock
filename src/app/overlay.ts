@@ -35,7 +35,7 @@ export type Screen =
   | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory/factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
   | { k: 'foreman'; at?: string } // the foreman's conversation (factory/foreman-page.tsx); at: the question open, its host/project/key
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board/board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board/all.tsx), host and project its post's default
-  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (hosts/host-terms.tsx)
+  | { k: 'term'; pane: string } // a terminal in its space (client/spaces.ts shellPane) or a host's command (t<id>) in place of the chat (hosts/host-terms.tsx)
   | { k: 'report' } // the Spend page (report.tsx): every host's spend
   | { k: 'automations'; id?: AutomationId } // the Automations page (automations/automations.tsx); id: the one shown
   | { k: 'bot'; host: string; id: HelperId } // a bot's conversation (bots/page.tsx)

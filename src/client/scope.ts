@@ -201,15 +201,28 @@ export const moveAsk = (e: unknown, to: string | null): { text: string; label: s
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
+  const hs = useWatches(names, kind, on)
+  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
+}
+function useWatches(names: string[], kind: LoadKind, on: boolean) {
   const key = on ? names.join('\n') : '' // the effect's dependency: names by value
   const hs = key ? key.split('\n') : []
+  // only what changed: an unwatched host's load is dropped, so the others' would blink as one comes or goes
+  const held = useRef(new Set<string>()).current
   useEffect(() => {
-    for (const host of hs) scope.emit('hosts.watch', { host, kind }).catch(report)
-    return () => {
-      for (const host of hs) scope.emit('hosts.unwatch', { host, kind }).catch(report)
-    }
+    for (const host of hs) if (!held.has(host)) scope.emit('hosts.watch', { host, kind }).catch(report)
+    for (const host of held) if (!hs.includes(host)) scope.emit('hosts.unwatch', { host, kind }).catch(report)
+    held.clear()
+    hs.forEach((h) => held.add(h))
   }, [key, kind])
-  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
+  useEffect(
+    () => () => {
+      for (const host of held) scope.emit('hosts.unwatch', { host, kind }).catch(report)
+      held.clear()
+    },
+    [kind],
+  )
+  return hs
 }
 // One host's load watched while its reader renders ('': none).
 const useWatch = (h: string, kind: LoadKind) =>
@@ -236,6 +249,16 @@ export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, 
   useWatch(h, 'terms')
   const all = useDomainValue('hosts', (s) => (h ? s.by[h]?.terms : null))
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
+}
+
+// The hosts' own terminals, by host, watched while on; null: its list is not read.
+export function useHostsTerms(names: string[], on: boolean): Record<string, HostTerm[] | null> {
+  const hs = useWatches(names, 'terms', on)
+  const all = useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]?.terms ?? null])))
+  return useMemo(
+    () => Object.fromEntries(Object.entries(all).map(([h, xs]) => [h, xs?.filter((x) => !x.workspace) ?? null])),
+    [all],
+  )
 }
 
 // The human's name for a terminal, on its host; the list is read anew, so the name shows at once.

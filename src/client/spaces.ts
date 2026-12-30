@@ -1,7 +1,7 @@
 // The sidebar's terminals as spaces: a row is a space, a tree of groups (layout.ts) over the hosts' own terminals, of any
 // host. A terminal in no space is a row of its own, kept nowhere till it is split, joined or ordered. Pure: the rows, and
 // what a change of them writes (journal.ts space.put, space.delete; the store is state.ts).
-import type { HostTerm } from '../protocol.ts'
+import type { HostTerm, ProgramStatus } from '../protocol.ts'
 import type { Op } from './journal.ts'
 import { close, moveAt, open, panesOf, place, prune, type Layout, type Side } from './layout.ts'
 
@@ -12,7 +12,13 @@ export type SpaceRow = Space & { loose?: true }
 
 // A terminal's pane: by its id, which no other terminal gets (a hostd before 0.18.0 gives none: by its number).
 export const shellPane = (host: string, x: Pick<HostTerm, 'id' | 'n'>) => `shell:${host}/${x.id ?? `n${x.n}`}`
+export const isShell = (pane: string) => pane.startsWith('shell:')
 export const shellHost = (pane: string) => pane.slice('shell:'.length, pane.lastIndexOf('/'))
+
+// What a row says of its terminals: the state that asks for the human first.
+const URGENT = ['blocked', 'error', 'done', 'working']
+export const urgent = (said: (ProgramStatus | undefined)[]) =>
+  URGENT.flatMap((s) => said.find((x) => x?.state === s) ?? [])[0]
 
 const single = (pane: string): Layout => ({ panes: [pane], active: pane })
 
@@ -52,6 +58,10 @@ const without = (r: SpaceRow | undefined, pane: string, newId: () => string): Op
   const tree = close(r.tree, pane)
   return [panesOf(tree).length ? put(r, newId, tree) : { t: 'space.delete', id: r.id }]
 }
+
+// pane out of its space, for none.
+export const left = (rows: SpaceRow[], pane: string, newId: () => string): Op[] =>
+  without(rowOf(rows, pane), pane, newId)
 
 export const retree = (r: SpaceRow, tree: Layout, newId: () => string): Op[] =>
   tree === r.tree ? [] : [put(r, newId, tree)]

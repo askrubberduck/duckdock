@@ -1,5 +1,5 @@
-// The terminals of a place (a workspace, or the host itself) as its tabs: the dock's (dock.tsx) and the sidebar's
-// (use-host-terms.ts). Those of every place shown stay open (and mounted) while another is shown.
+// A workspace's terminals as the dock's tabs (dock.tsx). Those of every workspace shown stay open (and mounted) while
+// another is shown. A host's own are the sidebar's (use-spaces.ts).
 import { useEffect, useRef, useState } from 'react'
 
 import { termLabel } from '../../client/look.ts'
@@ -24,7 +24,7 @@ export interface OpenTerm extends TermPlace {
   label?: string // an ended one's name: its terminal is gone, the name goes to the one that restart starts
 }
 
-const DYING_MS = 5000
+export const DYING_MS = 5000
 const GONE_MS = 10_000 // a terminal that ended here: a list read before that may still name it
 
 // list: the place's terminals as its host has them (null: not read): those another client, or this one before its

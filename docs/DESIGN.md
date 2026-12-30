@@ -563,6 +563,9 @@ the window is hidden, under Settings, and in a closed drawer.
   60vw.
 - The right column folds to a 42px strip of vertical tabs. A dock group folds to its tab row and keeps its terminals.
 - Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
+- A space's page (Terminals) uses the same groups. Its top bar has the space's name, its hosts, Split right and Split
+  down. Each group has `+` and ⋯ after its tabs. A split starts a new terminal on the same host, in the same folder. A
+  tab of another host names it. A phone shows one group of all the tabs.
 - Chat width is a setting (`data-chat-width`): narrow 780, medium 1100, or none.
 - No client of the app has a status bar. Hosts are in the host popover. Limits, processes, keys and settings are in the
   rail foot.
@@ -596,7 +599,7 @@ square caps and miter joins. Pass `size` only for an exception: 12px in rows and
 
 | Group | Icons |
 |---|---|
-| Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
+| Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `rows2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
 | Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `keyboard`, `messageSquare`, `quote` |
 | Git | `github`, `gitlab`, `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
 | Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `eye`, `squareEqual`, `volumeX`, `logIn` |
@@ -776,6 +779,10 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
 - Work, Factory, Automations and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`,
   600. Factory and Feed show only when they are on.
+- Terminals: a row is a space (`.nav-it.space`). A space of one terminal has one line: its name, then its state. A
+  space of several has the `layers` icon and a second line: the count, then the hosts. The row shows one mark, the most
+  urgent one of its terminals. A terminal or a row dropped on a row joins its space. Dropped between rows, it gets a
+  row of its own.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
 - Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
@@ -1280,6 +1287,8 @@ and the hosts whose chats run commands there. Stop, delete and end access ask fi
 - ⇧F10 on a focused element opens its right-click menu. A text field keeps the key.
 - What a drag orders, a menu orders too. A sidebar row has Move up and Move down under Move. A queued ticket has them
   in its menu. A tab has Move left, Move right and Move to. A preview tab has Keep open.
+- The Terminals page has keys of its own, and the keymap dialog lists them. On a Mac they use ⌘, elsewhere Ctrl+Shift,
+  because Ctrl belongs to the program.
 - In the Spend chart, ← and → go along the columns and show each one's values. Home and End go to the ends.
 - In a menu, → goes into a row's own buttons, ← and → move along them, and ← at the first goes back to the row.
 - A whole row is one button (`.hit` / `.hit-main`). Its focus ring draws on the row's frame.
