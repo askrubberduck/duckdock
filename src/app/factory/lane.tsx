@@ -402,7 +402,7 @@ export function EventCard({ c }: { c: Card }) {
       data-card={c.k}
     >
       <button
-        className="btn eh ghost"
+        className="row list-row"
         aria-expanded={body ? open : undefined}
         onClick={() => body && setOpen(!open)}
       >

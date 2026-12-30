@@ -68,10 +68,6 @@ button.tok {
 }
 /* a step names a whole task */
 .fac-talk .btn {
-  height: auto;
-  min-height: var(--h-xs);
-  max-width: 100%;
-  white-space: normal;
   text-align: left;
 }
 .fac-log {

@@ -631,6 +631,8 @@ menu row, 0.4 for a switch, checkbox and segment, and 0.5 for a pick-list row.
 - `.ghost`: no edge, no shadow, `--fg-muted`, padding 0 `--sp-2`.
 - `.plan`: `--mode-plan` fill, `--bg` text, 600; hover opacity 0.9.
 - `.sm`: `--h-sm`, `--t-xs`. `.sm.icon-only`: a `--h-sm` square.
+- `.wrap`: a label that can be longer than its place takes more lines. Each answer of a decision
+  (`.decision-actions`) wraps without the class.
 - `.on`, `aria-pressed="true"`, an open menu button: `--selected`, no edge.
 - `.split-btn`: one framed control of mono `--t-xs` parts, with a ↗ part on a `--border` divider.
 
@@ -807,7 +809,10 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - One-line fold (`.fold-line`): the chat's source and context, its ticket, a run's brief. The name in `--fg` shrinks.
   The facts stay muted. The body opens in `.group-body`.
 - Prose (`.prose`): `--t-sm`, line 1.5 on desktop. Headings `--t-md` 600; from the fourth level `--t-sm` muted.
-  Links `--accent-text`. Inline code on `--surface-2`. Code blocks and tables sit in frames on `--surface-1`.
+  Links `--accent-text`. Inline code on `--surface-2`. Code blocks and tables sit in frames on `--surface-1`. A
+  table's text starts at the left, whatever the markup says. A column that the markup aligns right stays right.
+- Alignment: text starts at the left. Only a short label is centred: a button, an empty chat, a marker line. What does
+  not fit wraps or ends in "…".
 - Tool step (`.tool-line`): one `--t-xs` `--fg-muted` line with a 16px state slot, the verb, the target in `--fg`,
   and meta up to 35% wide. It opens to its input and output, indented by `--indent`. A log is up to 300px. A
   running step pulses in muted grey, not green. A failed step is `--err`.
@@ -950,7 +955,8 @@ The factory has four views: Floor, Board, Causes and Line. The foreman has its o
 - Steps (`.lane`): a 12px node a station with a 2px connector. Done and current are `--ok`; current has a 4px halo at
   25%. Held is an `--ok` ring. Waiting is `--accent` with a `--fg` outline. Failed is `--err`. Ahead is a dashed ring
   with `--fg-muted` text. In the side column the nodes are 8px.
-- Event card (`.ecard`): a 16px round icon, a bold title and a body that opens.
+- Event card (`.ecard`): a `.list-row` head with a 16px round icon and a bold title, and a body that opens. A long
+  title or link wraps.
 
 ### 7.8 Feed
 
