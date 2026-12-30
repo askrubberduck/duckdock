@@ -14,6 +14,7 @@ import { typed } from '../../lib/term-control.ts'
 import { tmuxAttach } from '../../lib/tmux.ts'
 import { isKind } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
+import { links } from '../chat/markdown.tsx'
 import { MAC } from '../keys.ts'
 import { usePhone } from '../phone/phone.tsx'
 import { prefs } from '../prefs.ts'
@@ -80,10 +81,29 @@ export const ctrled = (d: string) =>
 // event xterm takes.
 // readOnly: keys other than copy pass by xterm (Esc, Tab, ⌘Enter keep working in a dialog); xterm would cancel them.
 // find: ⌘F (Ctrl+Shift+F off Mac).
-function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions, readOnly = false, find?: () => void) {
+// link: how a URL in its text opens (none: such a URL is no link). A program's own link (OSC 8) always goes by
+// Settings › Links: without a handler xterm asks and opens it itself. xterm follows a link on any button and at the end
+// of a selection made in it: only a plain left click opens one.
+function mount(
+  box: HTMLElement,
+  o: ITerminalOptions & ITerminalInitOnlyOptions,
+  link: () => ((url: string) => void) | undefined,
+  readOnly = false,
+  find?: () => void,
+) {
   // proposed API: the search's marks and the character widths. Contrast: a program picks its colours for a dark
   // background, and ours may be light; WCAG AA's ratio.
-  const term = new Terminal({ ...o, theme: theme(box), allowProposedApi: true, minimumContrastRatio: 4.5 })
+  const follow = (e: MouseEvent, url: string) => e.button === 0 && !term.hasSelection() && (link() ?? links.app)(url)
+  const term = new Terminal({
+    ...o,
+    theme: theme(box),
+    allowProposedApi: true,
+    minimumContrastRatio: 4.5,
+    linkHandler: { activate: follow },
+  })
+  term.registerLinkProvider({
+    provideLinks: (y, done) => done(link() && linksAt(term, y, follow)),
+  })
   // Most emoji take two columns, as programs and tmux count them; xterm's own table (Unicode 6) gives them one.
   term.loadAddon(new Unicode11Addon())
   term.unicode.activeVersion = '11'
@@ -201,7 +221,7 @@ const SCROLLBACK = 10_000 // a log's lines kept to scroll back to: an apt or car
 // A URL wrapped over rows (isWrapped) is one string: the logical line's rows joined at full width, so a string index
 // maps to a cell. ponytail: a wide character (CJK, emoji) before a URL shifts its hit area left; map by cell width if
 // it shows.
-function linksAt(term: Terminal, y: number, open: (url: string) => void) {
+function linksAt(term: Terminal, y: number, activate: (e: MouseEvent, url: string) => void) {
   const b = term.buffer.active,
     cols = term.cols
   let top = y - 1
@@ -214,7 +234,7 @@ function linksAt(term: Terminal, y: number, open: (url: string) => void) {
     .map((x) => ({
       text: x[0],
       range: { start: cell(x.index), end: cell(x.index + x[0].length - 1) },
-      activate: () => open(x[0]),
+      activate,
     }))
     .filter((l) => l.range.start.y <= y && l.range.end.y >= y)
 }
@@ -241,21 +261,16 @@ export function LogView({ text, rows = 16, onLink }: { text: string; rows?: numb
     const m = mount(
       el.current!,
       { fontFamily, fontSize, rows: 1, scrollback: SCROLLBACK, disableStdin: true, convertEol: true },
+      () => link.current,
       true,
     )
     ref.current = { term: m.term, fit: m.fit, shown: '' }
     m.term.write(HIDE_CURSOR)
-    const links = m.term.registerLinkProvider({
-      provideLinks: (y, done) => {
-        const on = link.current
-        done(on ? linksAt(m.term, y, on) : undefined)
-      },
-    })
     const ro = new ResizeObserver(() => el.current?.offsetWidth && size())
     ro.observe(el.current!)
     // Opened hidden (a closed <details>): xterm measures its cell once shown, then renders; size it then.
     const shown = m.term.onRender(() => m.term.cols !== m.fit.proposeDimensions()?.cols && size())
-    return () => void (ro.disconnect(), shown.dispose(), links.dispose(), m.unmount(), (ref.current = null))
+    return () => void (ro.disconnect(), shown.dispose(), m.unmount(), (ref.current = null))
   }, [])
   useEffect(() => {
     const r = ref.current
@@ -337,6 +352,7 @@ export function Term({
     const { term, fit, unmount } = mount(
       el.current!,
       { fontFamily, fontSize, scrollback: kept(scrollback), cursorBlink: true },
+      () => (url) => links.host(url, host, relay ? pty.current?.id : undefined),
       false,
       back && (() => setFind(true)),
     )
