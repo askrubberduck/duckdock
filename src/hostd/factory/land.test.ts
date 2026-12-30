@@ -45,7 +45,7 @@ import { createFactoryStore } from './store/store.ts'
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
 
-// Merge by rule ([factory.merge], factory/factory.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
+// Merge by rule ([factory.merge], factory/merge.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
 // on the ticket's status; all met, hostd readies and squash-merges the PR at the run's sha. Scripted agents, a fake gh.
 describe('the merge facts', () => {
   const URL = 'https://github.com/o/r/pull/7'

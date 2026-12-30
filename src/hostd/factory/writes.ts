@@ -1,3 +1,5 @@
+// A line chat's tracker writes: the [[factory.writes]] rules, the write batch at the gate and its apply, and the line's
+// own writes kept apart from another's (mine).
 import {
   because,
   FACTORY_WRITE_OPS,
@@ -136,8 +138,6 @@ const writesText = (ws: FactoryWrite[]) =>
 // A ticket as a write batch row holds it (FactoryWrite.was): its version (updatedAt) and its text.
 const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.title, body: v.body })
 
-// A line chat's tracker writes: the [[factory.writes]] rules, the write batch at the gate and its apply, and the line's
-// own writes kept apart from another's (mine).
 export function createWrites(cx: Deps, mods: () => Ctx) {
   const { chat, config, get, log, logHere, transition, raw, send, patch, store, ticketOf, writeOf } = cx
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),

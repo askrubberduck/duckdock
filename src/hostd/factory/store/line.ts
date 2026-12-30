@@ -1,3 +1,4 @@
+// The store of the line itself: items, runs, the log, events, verdicts, results and providers.
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {

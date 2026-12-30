@@ -296,7 +296,7 @@ export interface FactoryFact {
   detail: string
   writes?: true
 }
-// brief: the ticket's part of the prompt the builder gets (trackers/tickets.ts draftOf; tracker text, untrusted; read again at
+// brief: the ticket's part of the prompt the builder gets (trackers/shared.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
 // (with why) and similar: instruction (the line's), kind (the kind's own
 // instruction, the owner's), why (the epic it serves and the project's goal), similar (past tasks like it); an empty

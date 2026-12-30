@@ -1,3 +1,4 @@
+// What the agents over ACP (Agent Client Protocol) share: the process, the updates mapped to events, permissions.
 import { capDiff, content, hunk } from '../lib/diff.ts'
 import { limits } from '../node/limits.ts'
 import { exitOf, killGroup } from '../node/proc.ts'

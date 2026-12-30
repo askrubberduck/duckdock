@@ -1,3 +1,4 @@
+// A host's load as both frontends show it: levels, rows and history cells.
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
 import { heatAt } from './agents/models.ts'

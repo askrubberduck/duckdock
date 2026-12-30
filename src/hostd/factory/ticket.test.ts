@@ -12,7 +12,7 @@ import { putAt, act, aTick, cleanup, fakeGh, line, polls, temp, until, worded } 
 afterEach(cleanup)
 fakeGh()
 
-// Why a run exists (factory/factory.ts whyBlock): its ticket's epic, key and title as the tracker gives them, stored with the
+// Why a run exists (factory/prompt.ts whyBlock): its ticket's epic, key and title as the tracker gives them, stored with the
 // item, and the project's goal, both in the builder's first message after the constant parts, redacted.
 describe("a run's why", () => {
   const SECRET = 'tok-s3cr3t-9931'

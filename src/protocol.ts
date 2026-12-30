@@ -1,5 +1,7 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
-// Change this file first; every user follows in the same change.
+// This file only gathers them: the types and the shared rules are in protocol/, one file a subject, the methods with their
+// params and results in protocol/rpc/, the factory line in protocol/factory/. A type with a schema is in schema/.
+// Change the contract first; every user follows in the same change.
 
 export * from './protocol/base.ts'
 export * from './protocol/turn.ts'

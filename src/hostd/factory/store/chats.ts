@@ -60,8 +60,7 @@ export function chatStore({ raw }: StoreCtx) {
     // A removed chat let go of by each binding.
     unbind: (id: SessionId) =>
       raw.query('UPDATE factory_chats SET session = NULL, agent = NULL, fallback = NULL WHERE session = ?').run(id),
-    // A chat the line still needs: a run not off the line binds it. A prune keeps its events (server/server.ts
-    // pruneChats).
+    // A chat the line still needs: a run not off the line binds it. A prune keeps its events (archive/prune.ts).
     namesChat: (id: SessionId) =>
       !!raw
         .query(`

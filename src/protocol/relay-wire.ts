@@ -1,5 +1,5 @@
 // The meeting service (relay/): a phone outside the machine's networks finds the machine there and gets keys for
-// Cloudflare's TURN. Shared by the service, the machine (remote/relay.ts) and the page (client/rtc-socket.ts): no zod, no node.
+// Cloudflare's TURN. Shared by the service, the machine (serve/remote/relay.ts) and the page (client/rtc-socket.ts): no zod, no node.
 // The service is trusted with addresses and traffic volume, never with a token or a pairing code.
 export const RELAY_HOST = 'relay.duckdock.dev'
 export const relayUrl = (host: string, room: string, as: 'machine' | 'phone') =>

@@ -1,3 +1,4 @@
+// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -70,7 +71,6 @@ type Port = {
 const BOX_RULES =
   "The human chose to run this chat's commands in a container, on this host or on another one, and may change where at any time. Run builds, tests and all other commands with duckdock's box_run tool, not with your own shell. Keep your own shell for git, and your own tools to read and edit files. The first line of box_run's answer says where the command ran. If box_run fails, never run a command that was meant for a sandbox with your own shell: tell the human."
 
-// A chat's agent process: its adapter's start, resume and stop, its options (configure), its names and settings drift.
 export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, factory, settings, scripts, mcp, memory, helpers, must, redact, broadcast } = cx
   const {

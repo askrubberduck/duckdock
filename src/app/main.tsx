@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // Desktop app UI (Tauri webview, or a browser in dev). Talks only to `duckdock serve` through ws.ts;
-// state lives in the TUI's store. Layout: the current host's projects > workspaces, its switcher on top |
+// state lives in client/store.ts and client/scope.ts, as the TUI's. Layout: the current host's projects > workspaces, its switcher on top |
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
-// list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
+// list (items/commands.tsx) is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { useEffect, useRef, useState } from 'react'
 
 import { autoOfNote } from '../client/automations/automations.ts'

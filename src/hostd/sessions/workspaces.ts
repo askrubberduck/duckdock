@@ -1,3 +1,4 @@
+// Workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 import {
   copyFileSync,
   existsSync,
@@ -57,7 +58,6 @@ import { copyIgnored } from './copy-ignored.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createWorkspaceGit } from './workspace-git.ts'
 
-// Workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, scripts, redact, broadcast } = cx
   const mustWs = (id: WorkspaceId) => {

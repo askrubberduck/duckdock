@@ -1,4 +1,4 @@
-// The page and `serve --rtc` (remote/rtc.ts) over WebRTC with no signalling (libp2p's WebRTC Direct, v2): the page writes the
+// The page and `serve --rtc` (serve/remote/rtc.ts) over WebRTC with no signalling (libp2p's WebRTC Direct, v2): the page writes the
 // machine's answer itself from what its QR carried. Shared with the app bundle: no zod, no node.
 //
 // The machine's ufrag, which is its password too, is made by the page: it carries the page's own ice-pwd and certificate

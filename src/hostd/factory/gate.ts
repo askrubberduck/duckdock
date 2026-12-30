@@ -1,3 +1,5 @@
+// What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
+// item's class.
 import {
   type AgentKind,
   because,
@@ -55,8 +57,6 @@ type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit
   'do'
 >
 
-// What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
-// item's class.
 export function createGate(cx: Deps, mods: () => Ctx) {
   const {
     current,

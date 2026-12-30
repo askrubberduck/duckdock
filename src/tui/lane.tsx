@@ -1,7 +1,7 @@
 // oxlint-disable react/jsx-key -- cardText returns [icon, text] tuples, not rendered lists
 // The ticket lane in a TUI chat (DD-41, client/tickets/lane.ts): the pin as an inverted line under the title, the task box
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
-// (main.tsx laneAnswer).
+// (items/lane-answer.ts laneAnswer).
 import { MouseButton } from '@opentui/core'
 import { useState, type ReactNode } from 'react'
 
@@ -17,7 +17,7 @@ import { cut } from './keys.ts'
 import { TicketText } from './transcript/text.tsx'
 import { C, Click, TextLine } from './views.tsx'
 
-// The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.
+// The pin's needs-you and its key (^a answers it, items/lane-answer.ts laneAnswer); null: none.
 const needLine = (n: Shown | null | undefined) =>
   n && `${t('lane.needs', { what: needText(n) })}${n.kind === 'watch' || n.kind === 'push' ? '' : '  ^a'} `
 

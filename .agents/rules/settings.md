@@ -2,6 +2,8 @@
 paths:
   - "src/schema/settings.ts"
   - "src/hostd/settings/settings.ts"
+  - "src/protocol/settings.ts"
+  - "src/app/settings/{project,project-form,host,search}.ts*"
   - "src/node/settings-layers.ts"
   - "src/lib/env-over.ts"
   - "src/protocol/groups.ts"
@@ -23,6 +25,14 @@ paths:
 - `envOver` (`src/lib/env-over.ts`) owns the order of the env layers. The later one wins: process, shared
   (the host group's env, else `dock.env`), host, agent, repo, project file, project on the host, chat. Never spread
   env layers by hand.
+- A new project setting goes through these places, in this order:
+  1. its key and rule: `src/schema/settings.ts`;
+  2. its default and its layers: `effective` and `SOURCED` in `src/node/settings-layers.ts`. If a repo's file must not set
+     it, `checkProject` there drops it;
+  3. its inherited value, if a client shows it: `Inherited` in `src/protocol/settings.ts`, computed by `underOf` in
+     `src/node/settings-layers.ts`;
+  4. its row: `src/app/settings/project-form.tsx`, its search words in `search.ts`, its texts in `src/i18n`. The TUI edits
+     some of them in `src/tui/items/trust.ts`.
 - The shared env and MCP servers are a host group's (`HostGroup`, `src/protocol/groups.ts`). hostd keeps its group's
   (`settings.group`) over `dock.json`'s.
 - The shared env refuses the `EXEC_ENV` names and each agent's `homeEnv`. If a host lacks a secret

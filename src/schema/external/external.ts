@@ -1,4 +1,4 @@
-// External responses (D6): the shared rules of every src/external-*-schema.ts, and the inputs no such file holds yet
+// External responses (D6): the shared rules of every file of this folder, and the inputs that no other one holds
 // (subagent and hook inputs, nvidia-smi, the site, claude's settings env and channel, ask input and claude.ai content). Only the fields the code reads; one read with ?. or ?? is nullish here; objects are not
 // strict, so a vendor's extra fields pass.
 import { z } from 'zod'

@@ -1,3 +1,4 @@
+// A host over ssh: its config, the check, and duckdock's binary put there.
 import { existsSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'

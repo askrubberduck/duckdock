@@ -1,3 +1,5 @@
+// The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
+// here, and found by its session (bindingOf: the turn router's one lookup).
 import { type AgentConfig, type SessionId, type WorkspaceId } from '../../protocol.ts'
 import type { Db } from '../db.ts'
 import type { Deps } from './factory.ts'
@@ -9,8 +11,6 @@ type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 // binding's.
 const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) => !!(role === 'builder' ? o.factory : o.reviewer)
 
-// The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
-// here, and found by its session (bindingOf: the turn router's one lookup).
 export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat'>) {
   const { db, store, sessions, get, ownedChat } = cx
   // A reviewer's binding is its seat's; a builder has one.

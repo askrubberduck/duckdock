@@ -190,7 +190,7 @@ export type Pop = { up?: Pop } & (
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
   // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
-  // card: the head of the approval block (views.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
+  // card: the head of the approval block (cards.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
   // a report to see.
   | {
       k: 'choose'

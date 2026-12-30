@@ -1,3 +1,4 @@
+// The live chats' asks: approvals and questions, the dead ones a restart left, plans, the auto reviewer.
 import { traitsOf } from '../../agents.ts'
 import { maskAnswers } from '../../lib/redact.ts'
 import {
@@ -54,7 +55,6 @@ type Port = {
   }
 }
 
-// The live chats' asks: approvals and questions, the dead ones a restart left, plans, the auto reviewer.
 export function createAsks(cx: Deps, t: Port) {
   const { db, settings, mcp, must, redact, broadcast } = cx
   const { lives, live, append, setStatus, track, endTurn, setPlan, handle, cutShort, liveSession } = t

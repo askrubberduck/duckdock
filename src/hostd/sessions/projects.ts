@@ -1,3 +1,4 @@
+// Projects: add, clone, create, rename, order, remove and their branches; the folder picker's mkdir and gh's repos.
 import { type Dirent, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 
@@ -80,7 +81,6 @@ export function listDirs(p: Params<'fs.list'>): Result<'fs.list'> {
   return { path: real, home: userHome(), git: existsSync(join(real, '.git')), dirs, truncated }
 }
 
-// Projects: add, clone, create, rename, order, remove and their branches; the folder picker's mkdir and gh's repos.
 export function createProjects(cx: Deps, mods: () => Ctx) {
   const { db, settings, redact, broadcast } = cx
   const mustProject = (id: ProjectId) => {

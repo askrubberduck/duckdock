@@ -1,3 +1,5 @@
+// hostd's database: projects, workspaces, chats, their events and queues, and the settings, with the migrations. The
+// board's rows are board-store.ts's, the factory's factory/store/'s.
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
@@ -613,7 +615,7 @@ export function openDb(home: string) {
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
-    // The chats whose newest event is older than before: the prune's candidates (server/server.ts pruneChats).
+    // The chats whose newest event is older than before: the prune's candidates (hostd/archive/prune.ts).
     idleChats: (before: number) =>
       db
         .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE} ORDER BY rowid`)

@@ -1,3 +1,4 @@
+// The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 import type { ForgeCx, ForgePort, ForgePr } from '../../forges/forges.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { ttlCache } from '../../lib/cache.ts'
@@ -24,7 +25,6 @@ import { lastSeat } from './policy/verdict.ts'
 import type { Fetched } from './release.ts'
 import { keysOf, whyOf, type ItemRow } from './store/store.ts'
 
-// The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
   const {
     current,

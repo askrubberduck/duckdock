@@ -551,7 +551,7 @@ describe('move and copy', () => {
   test('copy: mid-turn up to seq, the source going on; a waiting message closed; another agent; a failed chat rolled back', async () => {
     const { src, a: first, aHostd, b, pb } = await twoHosts()
     const sa = await chat(first, src, 'worktree', { permission: 'ask' })
-    // A message waiting for its user, as session.start leaves one (sessions-peers queue(), the same row), written
+    // A message waiting for its user, as session.start leaves one (sessions/peers.ts queue(), the same row), written
     // while a is down. Not through session.start itself: that call makes its own new chat on a ticket's worktree,
     // through a tracker and a calling agent's token, and this copy needs the waiting message in the chat it set up.
     first.close()

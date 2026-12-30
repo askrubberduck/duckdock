@@ -1,3 +1,4 @@
+// The store of the decisions: the journal, the foreman's advice and rules, and the causes of failed reviews.
 import { type ForemanKind, RULE_REST, talkMove } from '../../../protocol.ts'
 import type { RuledKind, Talk, TalkBody, TalkSaid } from '../../../protocol.ts'
 import { type Bind } from '../../schema.ts'

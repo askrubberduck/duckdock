@@ -1,3 +1,4 @@
+// The processes of this host: read, summed into trees, and matched to the chats that started them.
 import { dlopen, FFIType } from 'bun:ffi'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'

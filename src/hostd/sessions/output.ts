@@ -1,3 +1,4 @@
+// The live output of a chat: its commands' and blocks' streams, and its background tasks' output.
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 
 import { capRedacted, redactStream, safeAt } from '../../lib/redact.ts'
@@ -34,7 +35,6 @@ function outputTail(text: string) {
 const TASK_TAIL = 16 << 10,
   AGENT_TAIL = 1 << 20
 
-// The live output of a chat: its commands' and blocks' streams, and its background tasks' output.
 export function createOutput(
   cx: Deps,
   mods: () => Ctx,

@@ -253,8 +253,8 @@ export type GateConfig = z.infer<typeof gateConfig>
 // archived (MAX_STARTS). maxUsd: the chat's and its subchats' dollars, asked before a start and a message (none).
 // native: the agent's own subagents (claude's Agent and Workflow, codex's spawn_agent): as-is (the default), they run
 // unchecked; agent, they run in the agent and the bounds above hold for them too
-// (hostd/sessions/peers.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
-// task matrix (hostd/sessions/peers.ts subagentAsk). tasks: the task matrix picks a start that names a task (default off; a
+// (hostd/sessions/subagents.ts subagentWhy); duckdock, as agent, and duckdock picks the model of a start that names none by the
+// task matrix (hostd/sessions/subagents.ts subagentAsk). tasks: the task matrix picks a start that names a task (default off; a
 // repo's file only turns it off).
 const spawn = table({
   mode: oneOf(['off', 'ask', 'on']),
@@ -315,7 +315,7 @@ const factoryKindSettings = table({
       && c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION),
   ),
 })
-// merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
+// merge: hostd merges a pr item by itself once all its facts hold (M1–M9, hostd/factory/merge.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
 // --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
 // protected path changed, M5), "always" (the human's accept on every one, M6: the act sign on the pr item).

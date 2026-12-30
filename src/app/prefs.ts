@@ -249,7 +249,7 @@ try {
 applyLang(hint ? langOf(hint) : 'auto')
 prefs() // the theme is set before the first render
 
-// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (files/diff.tsx, use-flip.ts) asks this.
+// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 // What the human read of a board and the labels muted (client/board/board.ts), the app's, in its prefs by "host/projectId".
 export const prefsMarks: MarksStore = {

@@ -184,7 +184,7 @@ export const WAIT_GLYPH = '⏸'
 export const BLOCKED_GLYPH = '⛔'
 // A released chat (session.release, till it is reclaimed): its mark in the TUI's lists.
 export const RELEASED_GLYPH = '◌'
-// A received message's source (board/board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
+// A received message's source (chat/note.ts): its glyph and its colour, a tokens.css name (the app's var(--x), the
 // TUI's C[x]); a failure's report is err. Never --mode-plan's blue: it is a plan's.
 export const FROM_LOOK = {
   factory: { glyph: '⚡', tone: 'accent' },

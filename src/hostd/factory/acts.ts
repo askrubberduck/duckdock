@@ -1,3 +1,4 @@
+// The human's acts on an item (factory.act): one check (refusalOf), one effect an act.
 import {
   ACTS,
   foremanKind,
@@ -21,7 +22,6 @@ export type Effects = {
   [K in ActId]: (r: ItemRow, a: Extract<FactoryAct, { do: K }>) => void | Promise<void>
 }
 
-// The human's acts on an item (factory.act): one check (refusalOf), one effect an act.
 export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, effects: Effects) {
   const run = <K extends ActId>(r: ItemRow, a: Extract<FactoryAct, { do: K }>, id: K) => effects[id](r, a)
   return {

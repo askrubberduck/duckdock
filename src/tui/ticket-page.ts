@@ -1,4 +1,4 @@
-// The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (app/work/work.tsx Item) as coloured lines. Header,
+// The TUI's ticket page (app.tsx showTicket): the app's blocks in its order (app/work/work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { currentTodo, todoCount } from '../client/chat/steps.ts'
 import { writeEditOf, writeText } from '../client/chat/tools.ts'

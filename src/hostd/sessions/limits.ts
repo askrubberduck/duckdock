@@ -1,3 +1,5 @@
+// A chat that hit its account's usage limit: kept with the chat, shown, and the chat resumed once the limit resets.
+// The limits themselves are read by agents/catalog.ts (agent.usage).
 import type { Lifetime } from '../../lib/lifetime.ts'
 import type { createImages } from '../../node/images.ts'
 import {

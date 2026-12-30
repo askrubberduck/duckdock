@@ -1,11 +1,11 @@
+// The human's helpers that the foreman asks before it advises: each reads the same case once, without tools, on its own
+// dollars. An opinion acts on nothing. One that fails is kept without its words: the human sees that it is missing.
 import { type ForemanKind, type Helper, MAX_ADVISERS, type Opinion } from '../../protocol.ts'
 import { backendOf } from '../decide.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { memoryFacts, roleCase, roleSays, roleSystem, type ForemanCase } from './policy/foreman.ts'
 import type { ItemRow } from './store/store.ts'
 
-// The human's helpers that the foreman asks before it advises: each reads the same case once, without tools, on its own
-// dollars. An opinion acts on nothing. One that fails is kept without its words: the human sees that it is missing.
 export function createRoles(cx: Deps, mods: () => Ctx) {
   const { helpers, memory } = cx
   async function one(r: ItemRow, x: Helper, c: ForemanCase, clean: <T>(v: T) => T): Promise<Opinion> {

@@ -1,3 +1,4 @@
+// Git as hostd runs it: the process and its limits, worktrees, checkpoints, diffs and signing.
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'

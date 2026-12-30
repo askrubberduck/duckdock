@@ -1,3 +1,5 @@
+// Why reviews fail: each failure's cause, named by the foreman's model from hostd's facts. A cause of CAUSE_TASKS tasks
+// becomes a proposal, a check or a rule for the project; the human's yes makes an ordinary task of it.
 import { gitLimits } from '../../node/git.ts'
 import { runFile } from '../../node/proc.ts'
 import {
@@ -29,8 +31,6 @@ import {
 } from './policy/causes.ts'
 import type { CauseRow, FailureRow, ItemRow, RunRow } from './store/store.ts'
 
-// Why reviews fail: each failure's cause, named by the foreman's model from hostd's facts. A cause of CAUSE_TASKS tasks
-// becomes a proposal, a check or a rule for the project; the human's yes makes an ordinary task of it.
 export function createCauses(cx: Deps, mods: () => Ctx) {
   const { get, raw, settings, store } = cx
   // A project's failures one after another: the next one may pick the cause that this one names.

@@ -1,3 +1,4 @@
+// Whose account an agent's login is, read from its files or its CLI.
 import { readFileSync } from 'node:fs'
 import { join, resolve as absolute } from 'node:path'
 

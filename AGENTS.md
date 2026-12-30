@@ -60,7 +60,8 @@ Open one level at a time, and stop when you have the answer:
 
 1. The map below names the zone and what to read first.
 2. A zone's folders are its domains. The file with the folder's name is the domain's main file. A comment at its top
-   says what the domain owns and where to go next. A folder without such a file holds equal parts.
+   says what the domain owns and where to go next. In a folder without such a file, start from the
+   file names: most files open with what they do.
 3. The rules of `.agents/rules` that match the path say what you must not break there.
 4. A folder inside a domain is its inside (`src/hostd/factory/{stage,store}`). Other domains do not import it, and the
    linter refuses that.
@@ -83,6 +84,12 @@ Open one level at a time, and stop when you have the answer:
 | `src/trackers`, `src/forges`, `src/messengers` | external systems, each behind its port       | `port.ts`; for forges `forges.ts` |
 | `src/kits`          | the kit format                                                          | `kit.ts` |
 | `src/schema`, `src/node`, `src/lib` | what the zones share                                    | "Folders" below |
+| `relay`             | the meeting service on Cloudflare, published by hand                    | `index.ts`, [docs/remote.md](docs/remote.md) |
+| `desktop`           | the app's native shell (Tauri) and its packages                         | [desktop/README.md](desktop/README.md) |
+
+Some names in the code differ from the screens. A bot is a `helper`. The project's feed is the `board`.
+
+To add a project setting, follow the list in `.agents/rules/settings.md`.
 
 ## Folders
 

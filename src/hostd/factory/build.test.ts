@@ -1076,7 +1076,7 @@ describe('an act after an await', () => {
   }, 30_000)
 })
 
-// An item's class (factory/factory.ts limitsOf, fixClass): set once at go without a decide model (the default), the human's
+// An item's class (factory/policy/line.ts limitsOf, factory/gate.ts fixClass): set once at go without a decide model (the default), the human's
 // kept, the built-in class's limits under the project's settings. Scripted agents.
 describe('the class at go', () => {
   test("no decide: the default class at go; the human's class takes its built-in limits; an unknown one is refused", async () => {

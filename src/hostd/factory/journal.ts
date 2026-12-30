@@ -1,9 +1,9 @@
+// The journal of decisions and the week cap's count.
 import type { FactoryDecision, Params, ProjectId } from '../../protocol.ts'
 import { gateEnv } from '../decide.ts'
 import type { Deps } from './factory.ts'
 import type { DecisionRow } from './store/store.ts'
 
-// The journal of decisions and the week cap's count.
 export function createJournal(cx: Deps) {
   const { db, raw, settings, store } = cx
   // The spent of the runs that went on without the human in the last 7 days.

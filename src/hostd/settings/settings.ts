@@ -230,7 +230,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const vault = { strays: (): [string, string][] => [], redaction: () => none }
   const kits = {
     instructions: (): string[] => [],
-    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits/kits.ts rootOf)
+    root: (_: AgentKind): string | null => null, // an agent's kit dir (kits/kits.ts)
     // the kits' MCP servers (kit: whose), under the app's and the host's
     mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }> => ({}),
   }
@@ -819,7 +819,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // project.remove's: the copy's cached origin goes with it.
     forget: (id: ProjectId) => void (origins.delete(id), snaps.delete(id)),
-    // The repo layers this host's projects get (usesRepo), by their origins (server/server.ts agentHomes).
+    // The repo layers this host's projects get (usesRepo), by their origins (server/server.ts roots).
     repoLayers: () =>
       (app().repos ? db.projects() : []).flatMap((p) => {
         const s = snap(p.id),

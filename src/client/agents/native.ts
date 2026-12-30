@@ -1,3 +1,4 @@
+// The agents' own CLIs as argv: sign in, sign out, an MCP server's sign-in, and a chat opened in its agent's own UI.
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { t } from '../../i18n/index.ts'
 import { envOver } from '../../lib/env-over.ts'

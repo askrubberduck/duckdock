@@ -576,7 +576,7 @@ input.rename {
   align-items: center;
   justify-content: flex-end;
 }
-/* a workspace row's hover card (sidebar.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
+/* a workspace row's hover card (row.tsx WsPeek); the reduced-motion rule (ui.css) drops its fade */
 .ws-peek {
   z-index: var(--z-pop);
   margin-left: var(--sp-3);
