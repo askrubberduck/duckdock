@@ -68,6 +68,12 @@ export const tmuxNew = (name: string, dir?: string, cmd: string[] = []) => [
   ...cmd,
   ...LATEST,
 ]
+// A terminal's id for as long as it runs: tmux numbers sessions anew with each server, and the start tells those apart.
+const ID = '#{session_id}-#{session_created}'
+export const termId = (v: string) => v.trim().slice(1) // without the session id's $
+// Starts it with no client on it and prints its id; it fails if one has the name.
+export const tmuxOpen = (name: string, dir?: string, cmd?: string[]) =>
+  tmuxNew(name, dir, cmd).flatMap((x) => (x === '-A' ? ['-d', '-P', '-F', ID] : [x]))
 // What a duckdock tmux argv does (the mocks fake it): new, attach or kill-session; undefined for any other argv.
 export const tmuxVerb = (argv: string[]) =>
   argv[0] === TMUX[0] && argv[2] === TMUX[2] ? (argv[3] === 'start' ? 'new' : argv[3]) : undefined
@@ -89,15 +95,29 @@ export const tmuxName = (argv: string[]) =>
 export const tmuxHas = (name: string) => ['sh', '-c', ALIVE, 'sh', name]
 // `=`: tmux takes a name's prefix too, and dd-w-1's is dd-w-10's.
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
-// Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its pid, whether it ended,
-// its last output (epoch seconds), whether its output is piped (tmuxPipe), its program's status (tmuxStatus, '' for none),
-// the command in it.
+// Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its id (termId), its pid, whether it ended, its last output (epoch seconds), whether its output is
+// piped (tmuxPipe), its program's status (tmuxStatus, '' for none), its label (tmuxLabel, '' for none), the command in it,
+// then ' /' and its folder (a command has no '/').
 export const tmuxList = [
   ...TMUX,
+  '-u', // a folder's name as it is, whatever the locale
   'list-sessions',
   '-F',
-  '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{pane_current_command}',
+  `#{session_name} ${ID} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{@dd_label} #{pane_current_command} /#{pane_current_path}`,
 ]
+// The human's name for a terminal, kept on its session with no space in it (labelOf reads it); '' unsets it.
+export const tmuxLabel = (name: string, v: string) => [
+  ...TMUX,
+  'set',
+  ...(v ? [] : ['-u']),
+  '-t',
+  `=${name}:`,
+  '@dd_label',
+  ...(v ? [encodeURIComponent(v)] : []),
+]
+export const labelOf = (v: string) => decodeURIComponent(v)
+// It fails if another has the name.
+export const tmuxRename = (name: string, to: string) => [...TMUX, 'rename-session', '-t', `=${name}`, to]
 // A terminal's output, as it comes, to cmd (a shell command), which tmux runs on the host.
 export const tmuxPipe = (name: string, cmd: string) => [...TMUX, 'pipe-pane', '-O', '-t', `=${name}:`, cmd]
 // A terminal's program status (OSC 7501, osc-status.ts statusText) kept on its pane; '' unsets it.

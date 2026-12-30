@@ -547,9 +547,9 @@ export const programWord = (p?: ProgramStatus) =>
     : p.kind
       ? t('program.blockedKind', { kind: t(`program.kind.${p.kind}`) })
       : t(`program.${p.state}`)
-// A terminal by its program's name, with its number where another of the list has that name.
+// A terminal by the human's name for it, else its program's, with its number where another of the list has that name.
 export const termLabel = (list: HostTerm[], x: HostTerm) =>
-  list.some((y) => y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name
+  x.label ?? (list.some((y) => !y.label && y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name)
 export const scriptState = (s: ScriptState) =>
   s.running
     ? t('script.running')

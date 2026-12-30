@@ -17,6 +17,7 @@ import {
   rule,
   sharedEnvSchema,
   str,
+  upTo,
 } from '../settings.ts'
 import {
   P,
@@ -76,7 +77,13 @@ export const HOST_PARAMS = {
     ],
     { error: 'params must be n, of a workspace or the host, or a session, and open' },
   ),
+  'term.open': P({
+    workspace: workspaceId.optional(),
+    dir: rule<string>('an absolute path', (v) => isStr(v) && v.startsWith('/') && v.length <= 4096).optional(),
+  }),
   'term.kill': P({ workspace: workspaceId.optional(), n: nonNeg, force: bool.optional() }),
+  'term.rename': P({ workspace: workspaceId.optional(), n: nonNeg, label: upTo(100) }),
+  'term.move': P({ workspace: workspaceId.optional(), n: nonNeg, to: workspaceId.optional() }),
   'host.load': P({ on: bool }),
   'host.here': P({ on: bool }),
   'git.signing': P({}),

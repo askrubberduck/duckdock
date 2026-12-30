@@ -263,7 +263,8 @@ test('terminals: refused until allowed; only a terminal of a workspace or a host
   const kill = { op: 'call', host: hosts[0]!.name, method: 'term.kill', params: { workspace: w.id, n: 1 } }
   const own = tmuxNew(termName(undefined, 1), '/elsewhere', ['rm', '-rf', '/'])
   for (const argv of [good, own]) expect((await open(c, argv)).error).toStartWith('refused:')
-  expect((await c.rpc(kill)).error).toStartWith('refused:')
+  for (const method of ['term.kill', 'term.rename', 'term.move'])
+    expect((await c.rpc({ ...kill, method })).error).toStartWith('refused:')
   await until(() => loadouts().at(-1) === false)
 
   expect(devices.setTerm(device, true)).toBe(true)

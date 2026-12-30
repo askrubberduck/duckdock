@@ -238,6 +238,18 @@ export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, 
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }
 
+// The human's name for a terminal, on its host; the list is read anew, so the name shows at once.
+export async function renameTerm(
+  call: Client['call'],
+  host: string,
+  x: Pick<HostTerm, 'workspace' | 'n'>,
+  label: string,
+) {
+  await call(host, 'term.rename', { ...x, label })
+  const { terms } = await call(host, 'host.terms', {})
+  await scope.emit('hosts.terms', { host, terms }).catch(report)
+}
+
 // A terminal's key in the terminal ends.
 export const endKey = (host: string, ws: WorkspaceId | undefined, n: number) => `${key(host, ws ?? '')}/${n}`
 // The lowest terminal number of a workspace, or of the host itself, that is not taken: listed or used by the caller,

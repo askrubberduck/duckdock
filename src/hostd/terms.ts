@@ -1,29 +1,35 @@
-// host.terms, term.kill: the terminals of the host, its workspaces and its chats. duckdock's own tmux server
-// (src/lib/tmux.ts) is their record: a session is named after its workspace (none: the host's own) and number, or its chat,
-// so the list outlives hostd and every client.
+// host.terms, term.open, term.kill, term.rename, term.move: the terminals of the host, its workspaces and its chats. duckdock's own
+// tmux server (src/lib/tmux.ts) is their record: a session is named after its workspace (none: the host's own) and number,
+// or its chat, so the list outlives hostd and every client.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 
 import { quote } from '../lib/shell-words.ts'
 import { Duration } from '../lib/time.ts'
 import {
+  labelOf,
   nativeName,
   nativeOf,
   noTerms,
   SHELL,
+  termId,
   termName,
   termOf,
   tmuxAttach,
   tmuxControl,
   tmuxKill,
+  tmuxLabel,
   tmuxList,
   tmuxNew,
+  tmuxOpen,
   tmuxPipe,
+  tmuxRename,
 } from '../lib/tmux.ts'
 import { self } from '../node/bridge.ts'
 import { limits } from '../node/limits.ts'
 import { killGroup, pipeWrite, runFile } from '../node/proc.ts'
 import {
+  cleanName,
   HostError,
   type HostTerm,
   type Params,
@@ -88,10 +94,17 @@ async function running() {
     throw failed(r)
   }
   return r.stdout.split('\n').flatMap((l) => {
-    const [, session = '', pid = '', dead, at, piped, status = '', name = ''] =
-      /^(\S+) (\d+) (\d) (\d+) (\d) (\S*) (.*)$/.exec(l) ?? []
+    const [, session = '', id = '', pid = '', dead, at, piped, status = '', label = '', name = '', dir = ''] =
+      /^(\S+) (\S+) (\d+) (\d) (\d+) (\d) (\S*) (\S*) (.*?) \/(.*)$/.exec(l) ?? []
     return dead === '0'
-      ? [{ session, name, pid, at: Math.floor(Number(at) / 60) * Duration.Minute, piped: piped === '1', status }]
+      ? [
+          {
+            ...{ session, id: termId(id), name, pid, status, dir },
+            at: Math.floor(Number(at) / 60) * Duration.Minute,
+            piped: piped === '1',
+            label: labelOf(label),
+          },
+        ]
       : []
   })
 }
@@ -99,6 +112,10 @@ async function running() {
 // Whether a program runs in each terminal: one of its own, or one its shell has in front.
 const busyIn = (rows: { pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
   rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
+
+// A terminal's reader (term-status.ts), in place of any it has.
+const readStatus = (session: string) =>
+  run(tmuxPipe(session, [...self(), 'hostd', '--osc', session].map(quote).join(' ')))
 
 // The terminals of these workspaces and the host's own.
 async function termsOf(
@@ -111,19 +128,21 @@ async function termsOf(
   })
   // A terminal not read yet gets its reader (term-status.ts): its program's status shows from the next list on.
   // ponytail: a status said before the first list is missed; a tmux hook at the session's start if that bites.
-  for (const x of rows)
-    if (!x.piped) void run(tmuxPipe(x.session, [...self(), 'hostd', '--osc', x.session].map(quote).join(' ')))
+  for (const x of rows) if (!x.piped) void readStatus(x.session)
   const front = await inFront(rows.map((x) => x.pid))
   const busy = busyIn(rows, front)
   const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
-    .map(({ workspace, n, at, status, name }, i) => {
+    .map(({ workspace, n, id, label, dir, at, status, name }, i) => {
       const said = statusOf(status),
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
       return {
         ...(workspace !== undefined && { workspace }),
         n,
+        id,
+        ...(label && { label }),
+        ...(dir && { dir }),
         name: shownName(args.get(leaders[i]!) ?? '', name),
         busy: busy[i]!,
         at,
@@ -152,6 +171,32 @@ export async function termKill(p: Params<'term.kill'>) {
   const r = await run(tmuxKill(termName(p.workspace, p.n)))
   if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
   return {}
+}
+export async function termRename(p: Params<'term.rename'>) {
+  const r = await run(tmuxLabel(termName(p.workspace, p.n), p.label.trim() && cleanName(p.label, 'label')))
+  if (r.code !== 0) throw failed(r)
+  return {}
+}
+// make with the lowest free number of a place: tmux refuses a taken name, so two at once get two.
+async function numbered(workspace: WorkspaceId | undefined, make: (name: string) => ReturnType<typeof run>) {
+  for (let n = 1; ; n++) {
+    const r = await make(termName(workspace, n))
+    if (r.code === 0) return { n, out: r.stdout }
+    if (!r.stderr.includes('duplicate session')) throw failed(r)
+  }
+}
+export async function termMove(p: Params<'term.move'>): Promise<Result<'term.move'>> {
+  if (p.to === p.workspace) throw new Error('the terminal is there already')
+  const { n } = await numbered(p.to, (name) => run(tmuxRename(termName(p.workspace, p.n), name)))
+  void readStatus(termName(p.to, n)) // its reader writes by the name it was given
+  return { n }
+}
+// dir: the workspace's own, for one of a workspace.
+export async function termOpen(p: Params<'term.open'>, dir?: string): Promise<Result<'term.open'>> {
+  const { n, out } = await numbered(p.workspace, (name) =>
+    runFile(tmuxOpen(name, p.dir ?? dir), { cwd: homedir(), env: loginEnv(), timeoutMs: 5000 }),
+  )
+  return { n, id: termId(out) }
 }
 // A chat's own TUI: none running is no error.
 export async function killNative(id: SessionId) {
@@ -222,6 +267,10 @@ const alive = (group: number) => {
 
 // The first terminal's start makes tmux's server, with its environment for all later ones: the login's, not hostd's own.
 const KEEP = /^(HOME|USER|LOGNAME|SHELL|PATH|LANG|LC_\w+|TMPDIR|TMUX_TMPDIR|XDG_\w+|SSH_AUTH_SOCK)$/
+const loginEnv = () => ({
+  ...Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, KEEP.test(k) ? v : undefined])),
+  TERM: 'xterm-256color',
+})
 // start: its folder and command (else a shell), for one it starts. Attached alone it needs none: its terminal outlives
 // the folder. No folder: the home.
 export function termProcess(p: Params<'term.attach'>, start: { dir?: string; cmd?: string[] } = {}) {
@@ -232,7 +281,7 @@ export function termProcess(p: Params<'term.attach'>, start: { dir?: string; cmd
   )
   return Bun.spawn(tmuxControl(p.open ? argv : tmuxAttach(argv)!), {
     cwd: homedir(),
-    env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => KEEP.test(k))), TERM: 'xterm-256color' },
+    env: loginEnv(),
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',

@@ -183,10 +183,15 @@ export interface WorkspacePort {
 // A terminal (host.terms) of a workspace, or of the host itself, in the home folder (no workspace): it runs in duckdock's
 // tmux server on the host, whichever client shows it. n: its number there. name: the program that runs in it, with its
 // first argument if that is a plain word; busy: not a shell at its prompt. at: its last output, a redraw after a resize
-// too, by hostd's clock in whole minutes (a printing program's list stays equal).
+// too, by hostd's clock in whole minutes (a printing program's list stays equal). id: its own for as long as it runs, in
+// whichever place (term.move); a number is another terminal's once it is free. label: the human's name for it. dir: the
+// folder its program is in. id and dir: none from a hostd before 0.18.0.
 export interface HostTerm {
   workspace?: WorkspaceId
   n: number
+  id?: string
+  label?: string
+  dir?: string
   name: string
   busy: boolean
   at: number

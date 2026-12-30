@@ -6197,6 +6197,7 @@ export const en = {
   'term.ended': 'Terminal exited',
   'term.restart': 'Restart',
   'term.rename': 'Rename terminal',
+  'term.old': 'duckdock on {host} is older and cannot do this with a terminal. Update it.',
   'queue.tuiMove': 'J/K move',
   'queue.tuiResume': 'r resume',
   'queue.tuiClear': 'C clear',

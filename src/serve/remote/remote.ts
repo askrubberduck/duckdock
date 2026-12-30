@@ -465,7 +465,7 @@ export async function main() {
               ? {
                   host: m.host,
                   ...(m.params as object),
-                  ...(m.method === 'term.kill' && { id: (m.params as { n?: unknown }).n }),
+                  ...(REMOTE_TERM.has(m.method) && { id: (m.params as { n?: unknown }).n }),
                 }
               : m.op === 'ticket.move'
                 ? { key: m.key, status: got?.state }

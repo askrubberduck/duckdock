@@ -6208,6 +6208,7 @@ export const ru: Record<keyof typeof en, string> = {
   'term.ended': 'Терминал завершился',
   'term.restart': 'Перезапустить',
   'term.rename': 'Переименовать терминал',
+  'term.old': 'На хосте {host} старая версия duckdock, она не умеет этого с терминалом. Обновите её.',
   'queue.tuiMove': 'J/K сдвинуть',
   'queue.tuiResume': 'r продолжить',
   'queue.tuiClear': 'C очистить',
