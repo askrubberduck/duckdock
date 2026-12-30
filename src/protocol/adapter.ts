@@ -70,7 +70,7 @@ export type AdapterEvent =
   // The agent's own name for its session, as it makes or changes one; hostd retitles the chat unless renamed there.
   | { type: 'title'; title: string }
   // The agent's guess at the user's next message, after a turn (claude's prompt suggestions); hostd keeps it as
-  // Session.suggestion till the next turn starts.
+  // Session.suggestion till the next message.
   | { type: 'suggestion'; text: string }
   // The agent's MCP servers as it reports them, whole each time (claude's init and mcpServerStatus, codex's startup
   // status, opencode's /api/mcp); hostd keeps the troubled ones as Session.mcp.

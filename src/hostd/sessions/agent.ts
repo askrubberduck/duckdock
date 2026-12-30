@@ -707,7 +707,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const l = lives.get(s.id)
       if (l) {
         l.secrets = secretsNow(l, secretsOf(to, s.workspace.projectId, db.sessionOpts(s.id))) // the old ones kept
-        l.suggestion = l.warm = l.opts = l.quietFailed = undefined // the old agent's
+        l.warm = l.opts = l.quietFailed = undefined // the old agent's
       }
       const was = n.model ?? db.ranOf(s.id, {})
       db.raw.transaction(() => {

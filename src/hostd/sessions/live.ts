@@ -52,7 +52,6 @@ export interface Live {
   ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
-  suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
   mcp?: McpTrouble[] // Session.mcp: its agent's troubled MCP servers, while the agent runs
   bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void> // running session.shell runs: what stops each

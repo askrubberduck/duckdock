@@ -46,9 +46,11 @@ const turnsOf = (es: SessionEvent[]) =>
         : [],
   )
 
-test("turns the agent starts itself: hostd opens one, numbers it, ends it once; one begun while a turn's end is recorded waits for it", async () => {
+test("turns the agent starts itself: hostd opens one, numbers it, ends it once; one begun while a turn's end is recorded waits for it; Session.suggestion outlives it and a restart", async () => {
   const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
+  const home = await temp(),
+    server = await start(home, m.factory)
+  let c = await client(server.path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: 'hi' })
   m.emit({ type: 'assistant_text', text: 'a' })
@@ -57,6 +59,7 @@ test("turns the agent starts itself: hostd opens one, numbers it, ends it once; 
   m.emit({ type: 'assistant_text', text: 'b' })
   m.emit({ type: 'turn_complete' })
   await waitStatus(c, s.id, 'idle')
+  m.emit({ type: 'suggestion', text: 'run the tests' })
   m.emit({ type: 'turn_started' }) // a task notification's turn, the chat idle
   expect((await c.call<Session[]>('session.list'))[0]!.status).toBe('working')
   m.emit({ type: 'turn_started' }) // one is open: nothing
@@ -72,6 +75,15 @@ test("turns the agent starts itself: hostd opens one, numbers it, ends it once; 
     'turn_start:3',
     'turn_end:3',
   ])
+  const guess = async () => (await c.call<Session[]>('session.list'))[0]!.suggestion
+  expect(await guess()).toBe('run the tests')
+  c.close()
+  await server.stop()
+  servers.splice(servers.indexOf(server), 1)
+  c = await client((await start(home, m.factory)).path)
+  expect(await guess()).toBe('run the tests')
+  await c.call('session.send', { session: s.id, text: 'next' })
+  expect(await guess()).toBeUndefined()
 })
 
 test('approving one of several pending approvals leaves the chat waiting for the others', async () => {
@@ -532,19 +544,6 @@ test('keep warm: a waiting chat with it on renews its cache before it lapses, on
   } finally {
     Object.assign(idleLimits, saved)
   }
-})
-
-test("Session.suggestion: the agent's guess after a turn, cleared as the next turn starts", async () => {
-  const c = await client((await start(await temp())).path)
-  const s = await chat(c, await temp(), 'folder')
-  await c.call('session.send', { session: s.id, text: '!suggest run the tests' })
-  await waitStatus(c, s.id, 'idle')
-  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
-  await until(() => last()?.suggestion === 'run the tests')
-  await c.call('session.send', { session: s.id, text: 'next' })
-  await waitStatus(c, s.id, 'idle')
-  expect(last().suggestion).toBeUndefined()
-  expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.suggestion).toBeUndefined()
 })
 
 // The chat shows the MCP servers its agent could not start or must sign in to, and only those, while the agent runs.
