@@ -52,6 +52,8 @@ export const clock = (ts: number) => {
   return fmt({ hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' }, ts)
 }
 export const clockWidth = () => Math.max(...[23, 12].map((h) => clock(new Date(2026, 0, 1, h, 59).getTime()).length))
+// A time of day with its seconds, for a log: 2:32:05 PM, 14:32:05.
+export const clockSec = (ts: number) => new Date(ts).toLocaleTimeString(locale())
 export const dateText = (ts: number) => new Date(ts).toLocaleDateString(locale())
 // A day in words: December 21, and the year when it is far.
 export const dayText = (ts: number) =>
