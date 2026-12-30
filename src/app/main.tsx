@@ -13,6 +13,7 @@ import type { BoxPick } from '../client/box/box.ts'
 import { parentOf } from '../client/chat/children.ts'
 import { inWorkspace } from '../client/chat/file-links.ts'
 import { foremenNeeds, useForemen } from '../client/factory/foremen.ts'
+import { FEEDBACK } from '../client/feedback.ts'
 import { followOps } from '../client/installs/installs.ts'
 import { due } from '../client/installs/update-offer.ts'
 import { followMoves } from '../client/kits/reads.ts'
@@ -159,7 +160,11 @@ function App({ client }: { client: WsClient }) {
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
   useEffect(() => {
-    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => id === 'check-update' && checkUpdate()
+    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => {
+      if (id === 'check-update') checkUpdate()
+      const kind = FEEDBACK.find((k) => id === `feedback-${k}`)
+      if (kind) feedback(kind)
+    }
   })
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
@@ -384,9 +389,8 @@ function App({ client }: { client: WsClient }) {
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   const foremen = useForemen(client, facLab)
-  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
-    { wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen },
-  )
+  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard, feedback } =
+    useOpeners({ wsRow, foremen: foremen.rows, setScreen, setDialog, setHostOpen })
   const autos = useAutomations(client, true)
   const bots = useHelpers(client, botLab)
   const openBot: OpenBot = (host, id) => (drawers.picked(), setScreen({ k: 'bot', host, id }))
@@ -829,6 +833,7 @@ function App({ client }: { client: WsClient }) {
       addHost,
       hostItems,
       checkUpdate,
+      feedback,
       hostCard,
       putWs,
       setFeed,
@@ -1185,6 +1190,7 @@ function App({ client }: { client: WsClient }) {
     openProject,
     newWsIn,
     addHost,
+    feedback,
     unpeek,
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.

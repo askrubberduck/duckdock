@@ -12,6 +12,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { acpAll, acpName } from '../../client/agents/acp.ts'
 import { loginName, type LoginKind } from '../../client/agents/native.ts'
+import type { Feedback } from '../../client/feedback.ts'
 import { AGENT_NAME, fmtTime } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { readSettings } from '../../client/scope.ts'
@@ -151,6 +152,7 @@ export function Settings({
   kitAgent,
   toAccounts,
   addHost,
+  feedback,
   reconnect,
   openFile,
   fileItems,
@@ -166,6 +168,7 @@ export function Settings({
   kitAgent?: Parameters<typeof KitsPage>[0]['agent']
   toAccounts?: () => void // the Usage page's accounts and limits
   addHost: () => void
+  feedback: (kind: Feedback) => void
   reconnect: (host: string) => void
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
   fileItems: (host: string, path: string) => MenuItems
@@ -697,6 +700,7 @@ export function Settings({
                 openFile={(path) => openFile('local', path)}
                 push={isRemote ? client.push : undefined}
                 checkUpdate={client.checkUpdate}
+                feedback={feedback}
               />
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}

@@ -119,6 +119,15 @@ shell command. In an unsafe project, permission mode defaults to `ask`. Every ag
 - [Protocol](src/protocol.ts) — wire contract between `hostd` and clients
 - [Desktop build](desktop/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
+## Feedback
+
+- [Report a bug](https://github.com/askrubberduck/duckdock/issues/new?template=bug.yml)
+- [Suggest an idea](https://github.com/askrubberduck/duckdock/issues/new?template=idea.yml)
+- [Ask a question](https://github.com/askrubberduck/duckdock/discussions/new?category=q-a)
+
+The same links are in the app: in Settings › General, in the command palette and in the Help menu. In the TUI, use
+`/report-bug`, `/suggest-idea` and `/ask-question`. A vulnerability goes to a private report: see [SECURITY.md](SECURITY.md).
+
 ## Known limits
 
 - Released desktop app: macOS Apple Silicon only. On Linux, build a `.deb` from source.

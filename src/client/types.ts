@@ -42,6 +42,7 @@ export interface HostState {
   version?: string // the connected hostd's VERSION (host.info), from its last connect
   home?: string // the hostd user's home dir (host.info), from its last connect; absent before the first
   machine?: MachineId // its lasting id (host.info), from its last connect
+  platform?: string // "linux-x64" (host.info), from its last connect
   root?: true // hostd runs as root (host.info), from its last connect
   trees?: true // a restore's trees not all back: host.info's at connect, then its trees notification
   error?: string // why the last connect failed before hostd answered; cleared on connect

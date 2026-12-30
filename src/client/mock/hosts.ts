@@ -451,7 +451,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       machine: cx.call(host, 'library.state', {}).id,
       pid: 0,
       busy: { sessions: cx.H(host).sessions.filter(atWork).length, scripts: 0 }, // the mock runs no scripts
-      platform: process.platform,
+      platform: host === 'local' ? 'darwin-arm64' : 'linux-x64',
       tools: {
         git: '2',
         tmux: '3',

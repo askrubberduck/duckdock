@@ -271,7 +271,10 @@ export function createMockClient(
   }
   void syncDock()
   if (demo) seedTalk()
-  for (const x of hosts) x.machine = cx.call(x.name, 'library.state', {}).id
+  for (const x of hosts) {
+    x.machine = cx.call(x.name, 'library.state', {}).id
+    x.platform = cx.call(x.name, 'host.info', {}).platform
+  }
   shown = structuredClone(hosts)
   return {
     dockChanged: syncDock,

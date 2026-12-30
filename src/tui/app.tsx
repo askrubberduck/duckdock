@@ -441,6 +441,7 @@ export function App({ deps }: { deps: AppDeps }) {
     list: scripts.list,
     setScriptIdx: scripts.setScriptIdx,
     drafts: comp.drafts,
+    openLink: links.openLink,
   })
   const actsChat = chatActs({
     archiveChat: wsOps.archiveChat,

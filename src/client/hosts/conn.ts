@@ -641,6 +641,7 @@ export function createClient(
           version: info!.version,
           home: info!.home,
           machine: info!.machine,
+          platform: info!.platform,
           root: info!.root,
           ...(!treesNoted && { trees: info!.trees }),
           hub: info!.hub?.map((m) => m.name),

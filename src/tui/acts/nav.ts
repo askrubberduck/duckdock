@@ -1,11 +1,13 @@
 import { type useRenderer } from '@opentui/react'
 
+import { type Feedback, feedbackUrl } from '../../client/feedback.ts'
 import { scope } from '../../client/scope.ts'
-import { flushSeen } from '../../client/store.ts'
+import { flushSeen, state } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type ArtView } from '../hooks/use-art-view.ts'
 import { type Changes } from '../hooks/use-changes.ts'
 import { type Composer } from '../hooks/use-composer.ts'
+import { type Links } from '../hooks/use-links.ts'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type Scripts } from '../hooks/use-scripts.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
@@ -38,6 +40,7 @@ type NavActsModel = Pick<
   & Pick<Changes, 'filePathRef' | 'files' | 'order' | 'setFilePath'>
   & Pick<Scripts, 'list' | 'setScriptIdx'>
   & Pick<Composer, 'drafts'>
+  & Pick<Links, 'openLink'>
   & Pick<ArtView, 'closeArt'> & { activity: string[]; lines: number; r: ReturnType<typeof useRenderer> }
 // The bindings that move: focus, tabs, the lists' cursor, scrolling, the filter, the palette, back and quit.
 export function navActs(m: NavActsModel) {
@@ -56,6 +59,7 @@ export function navActs(m: NavActsModel) {
     lines,
     list,
     mainRef,
+    openLink,
     order,
     pickWs,
     r,
@@ -94,6 +98,8 @@ export function navActs(m: NavActsModel) {
     r.destroy()
   } // the destroy listener exits
   const openPalette = () => setPop({ k: 'menu', kind: 'palette', q: '', idx: 0 })
+  const feedback = (kind: Feedback) =>
+    openLink(feedbackUrl(kind, { client: 'TUI', hosts: state.hosts, host: cur?.host.name ?? at?.h.name }), 'app')
   const ACT: Record<string, (id?: string) => unknown> = {
     // enter on a project row or a host's archive row folds or opens it (panel/ws.tsx)
     open: () => (w ? focusOn(w.parent ? 'changes' : 'composer') : wsCur && !filter?.q ? toggleRow(wsCur) : false), // a filter opens every row
@@ -128,6 +134,9 @@ export function navActs(m: NavActsModel) {
               ? focusOn('composer')
               : dismissShown(),
     log: () => setPop({ k: 'menu', kind: 'log', q: '', idx: Math.max(0, activity.length - 1) }),
+    reportBug: () => feedback('bug'),
+    suggestIdea: () => feedback('idea'),
+    askQuestion: () => feedback('question'),
     // /quit: asks first while a chat has an unsent draft or images (^c ^c does not).
     quit: () => {
       const n = new Set([

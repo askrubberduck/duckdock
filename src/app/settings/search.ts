@@ -1,4 +1,5 @@
 // The settings search's terms beyond each page's and tab's title.
+import { FEEDBACK } from '../../client/feedback.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../../protocol.ts'
 import { lab } from '../shared-prefs.ts'
@@ -12,6 +13,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('settings.about'),
     t('settings.openFile'),
     'about version build github prefs.json',
+    ...FEEDBACK.map((k) => t(`feedback.${k}`)),
+    'feedback issue',
     t('settings.app.language'),
     'English Русский language язык',
     t('settings.app.showCost'),
