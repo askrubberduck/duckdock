@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react'
 import { answerCause } from '../../client/factory/act.ts'
 import { causeCount, causeNow, causeSince } from '../../client/factory/foreman-feed.ts'
 import { msg } from '../../client/store.ts'
-import { locale, t } from '../../i18n/index.ts'
+import { dayMonth } from '../../client/time.ts'
+import { t } from '../../i18n/index.ts'
 import type { CauseMark, FactoryCause, FactoryCauseSeen, ProjectId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { Err } from '../settings/kit.tsx'
@@ -39,7 +40,7 @@ const TrailKey = () => (
     ))}
   </div>
 )
-const day = (ts: number) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
+const day = (ts: number) => dayMonth(ts, 'short')
 
 type Open = (key: string) => (() => void) | undefined // a ticket's card, if the line has it
 const failsList = (fails: FactoryCause['fails'], open: Open) => (

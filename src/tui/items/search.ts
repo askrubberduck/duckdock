@@ -1,4 +1,3 @@
-import { ago } from '../../client/format.ts'
 import { MARK_LOOK, markGlyph, agentName } from '../../client/look.ts'
 import {
   authorOf,
@@ -10,6 +9,7 @@ import {
   type MsgRow,
 } from '../../client/search.ts'
 import { hitPath } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { C } from '../views.tsx'
 import { type Cell, type Item, note } from './pop.ts'

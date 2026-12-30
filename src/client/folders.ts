@@ -19,10 +19,11 @@ import {
 import { readAllowed, readFolders, settlesFolders } from './domains/host.ts'
 import { hubPlaced, kitSlug, kitSource, lineDiff } from './kits/look.ts'
 import { useGroups, useHostGroups, useKitLib } from './kits/reads.ts'
-import { FOLDER_ROLE, fmtTime, folderWord, kilobytes, type Role } from './look.ts'
+import { FOLDER_ROLE, folderWord, kilobytes, type Role } from './look.ts'
 import { notify } from './notices.ts'
 import { readGroups, report, scope, useHostsLoad } from './scope.ts'
 import { state } from './store.ts'
+import { fmtTime } from './time.ts'
 import type { Client, HostState } from './types.ts'
 
 const local = () => state.hosts.find((h) => h.name === 'local' && h.connected)

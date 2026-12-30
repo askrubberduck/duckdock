@@ -3,9 +3,9 @@
 // the chat's mark and title, its model, permission and last activity; a chat that waits for the human has its badge.
 import { Fragment, useState } from 'react'
 
-import { ago } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import { chatMark, lastActive } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { Row } from '../app-types.ts'
 import { MarkGlyph } from '../marks.tsx'

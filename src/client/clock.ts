@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { timer } from './format.ts'
+import { timer } from './time.ts'
 
 export const TICK_MS = 150
 

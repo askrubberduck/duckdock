@@ -17,8 +17,9 @@ import {
   type ProjectId,
   type Result,
 } from '../protocol.ts'
-import { countText, dayText } from './look.ts'
+import { countText } from './look.ts'
 import { msg, state } from './store.ts'
+import { dayText } from './time.ts'
 import type { Client } from './types.ts'
 
 export type Notes = ReturnType<typeof useNotes>

@@ -1,5 +1,4 @@
 import { artName } from '../../client/artifacts.ts'
-import { ago } from '../../client/format.ts'
 import { gitOpWord, RELEASED_GLYPH, prWords, syncState, usd, agentName } from '../../client/look.ts'
 import { portWho } from '../../client/ports/ports.ts'
 import {
@@ -18,6 +17,7 @@ import { syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../../client/scope.ts'
 import { askOf, chatMark, key, setupText } from '../../client/store.ts'
 import { checksSum, taskTrees } from '../../client/task-folder.ts'
+import { ago } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type Artifact, type PullRequest, type Workspace, type WorkspaceStatus } from '../../protocol.ts'

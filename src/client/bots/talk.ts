@@ -1,6 +1,5 @@
 // A bot's conversation as both frontends show it: what of its transcript is for the human, a task's row, the times.
-import { locale, t } from '../../i18n/index.ts'
-import { daysBetween } from '../../lib/time.ts'
+import { t } from '../../i18n/index.ts'
 import {
   bareToolName,
   isSilent,
@@ -12,8 +11,8 @@ import {
 } from '../../protocol.ts'
 import { firstLine } from '../chat/tools.ts'
 import type { Ev } from '../chat/transcript.ts'
-import { clock, dayText } from '../look.ts'
 import { state } from '../store.ts'
+import { clock } from '../time.ts'
 
 const OWN_TOOLS = ['bot_task', 'bot_change']
 
@@ -71,18 +70,6 @@ export const botName = (e: Ev<'bot_call'>) => (e.helper ? e.name : t('foreman.na
 export const didLine = ({ title, done }: { title: string; done: boolean }) =>
   t(done ? 'factory.chat.did' : 'factory.chat.missed', { title })
 export const talkTime = (ts: number, by?: string) => [clock(ts), by].filter(Boolean).join(' · ')
-// Over the first message of a day: Today, Friday, December 12.
-export function dayLine(ts: number, now = Date.now()) {
-  const days = daysBetween(ts, now)
-  const text =
-    days < 2
-      ? new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-days, 'day')
-      : days < 7
-        ? new Intl.DateTimeFormat(locale(), { weekday: 'long' }).format(ts)
-        : dayText(ts)
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 export type TaskState = 'run' | 'warn' | 'ok' | 'err'
 // A task's row: its state, and its project with how it went. s: none once it is removed.
 export function taskRow(host: string, s: Session | undefined): { state: TaskState; sub: string } {

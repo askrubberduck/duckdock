@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // The sidebar's Archived section: every project's archived workspaces and chats, folded by default.
-import { ago } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import { archivedRows, type Group } from '../../client/sidebar.ts'
 import { key, wsLabel } from '../../client/store.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Chev } from '../ui/icons.tsx'

@@ -30,9 +30,10 @@ import {
   stationWord,
   outcomeText,
 } from '../client/factory/lane.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord } from '../client/look.ts'
 import { hasPr } from '../client/tickets/lane.ts'
 import { trackerLabel } from '../client/tickets/links.ts'
+import { when } from '../client/time.ts'
 import type { Card } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
 import {

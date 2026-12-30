@@ -15,9 +15,9 @@ import {
   readShut,
   readHeavyHead,
 } from '../../protocol.ts'
-import { timer } from '../format.ts'
 import { BG_DONE_GLYPH } from '../look.ts'
 import { isAgentTool } from '../store.ts'
+import { timer } from '../time.ts'
 import {
   changeOf,
   diffChange,

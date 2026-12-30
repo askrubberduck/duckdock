@@ -1,7 +1,8 @@
 // Tasks that one task off the line holds up, as one question to the human, for the app and the TUI: they wait for the
 // same decision, so nobody answers it for each of them.
-import { locale, t, tn } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import { atGate, deadBlockerOf, type FactoryItem, isDead, needOf, placeOf, waitingOn, waitOf } from '../../protocol.ts'
+import { dayMonth } from '../time.ts'
 import type { Client } from '../types.ts'
 import { doAct, enqueueAll } from './act.ts'
 import { foremanOf, type Foreman, type Views } from './foreman.ts'
@@ -81,7 +82,7 @@ export function heldBy({ i: lead, p }: Pick<ScreenTok, 'i' | 'p'>): HeldBy | nul
     reason: [
       byYou
         && t('factory.held.byYou', {
-          date: new Date(from.updatedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }),
+          date: dayMonth(from.updatedAt),
         }),
       tn('factory.held.reason', of),
     ]

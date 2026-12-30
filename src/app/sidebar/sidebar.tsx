@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { AutoRow } from '../../client/automations/automations.ts'
 import { openTodos, todoCount } from '../../client/chat/steps.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
-import { ago, summary } from '../../client/format.ts'
+import { summary } from '../../client/format.ts'
 import { agentName } from '../../client/look.ts'
 import {
   type ArchivedRow,
@@ -33,6 +33,7 @@ import {
   tilde,
 } from '../../client/store.ts'
 import { mergedSum, taskTrees } from '../../client/task-folder.ts'
+import { ago } from '../../client/time.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {

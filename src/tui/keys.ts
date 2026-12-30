@@ -4,10 +4,11 @@ import { placeOf } from '../client/chat/handoff.ts'
 import { TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
 import { changeOf, toolLabel, type Answer } from '../client/chat/tools.ts'
 import { SPIN } from '../client/clock.ts'
-import { span, summary, tokens } from '../client/format.ts'
+import { summary, tokens } from '../client/format.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { type StatusField } from '../client/prefs.ts'
 import { ctxLevel, ctxPct, MARKS, type Mark } from '../client/store.ts'
+import { span } from '../client/time.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   VERSION,

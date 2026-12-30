@@ -59,8 +59,9 @@ import type { ChildRow, ChildState } from './chat/child-list.ts'
 import { checkTitle, subchatAsks } from './chat/children.ts'
 import type { Step, StepKind } from './chat/steps.ts'
 import type { GitOp } from './domains/git-ops.ts'
-import { capped, ago, timer, tokens } from './format.ts'
+import { capped, tokens } from './format.ts'
 import { type Ask, type Mark } from './store.ts'
+import { ago, clock, dayText, fmtTime, timer } from './time.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -558,44 +559,11 @@ export const scriptState = (s: ScriptState) =>
         ? t('script.stopped')
         : t('script.exit', { code: s.code })
 
-const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts)
-// A day and time, as "Dec 20, 05:24 PM"; none: empty.
-export const when = (ms?: number) =>
-  ms
-    ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : ''
-// A time of day and a date in the interface language (en 2:32 PM, ru 09:32): the app, the TUI and the factory's. A 24 h
-// clock keeps two hour digits. clockWidth: its widest, for a column (the TUI board's).
-export const clock = (ts: number) => {
-  const h12 = new Intl.DateTimeFormat(locale(), { hour: 'numeric' }).resolvedOptions().hour12
-  return fmt({ hour: h12 ? 'numeric' : '2-digit', minute: '2-digit' }, ts)
-}
-export const clockWidth = () => Math.max(...[23, 12].map((h) => clock(new Date(2026, 0, 1, h, 59).getTime()).length))
 export const kilobytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(
     n && Math.max(0.1, n / 1024),
   )
 export const countText = (n: number) => new Intl.NumberFormat(locale()).format(n)
-export const dateText = (ts: number) => fmt({}, ts)
-// A day in words: December 21, and the year when it is far.
-export const dayText = (ts: number) =>
-  fmt(
-    {
-      day: 'numeric',
-      month: 'long',
-      ...(Math.abs(ts - Date.now()) > 300 * Duration.Day && { year: 'numeric' }),
-    },
-    ts,
-  )
-// Today: 14:32; within a week: Wed 14:32; else Oct 14, 14:32 (+ year when it differs).
-export function fmtTime(ts: number, now = Date.now()) {
-  const time = clock(ts)
-  const days = daysBetween(ts, now)
-  if (days === 0) return time
-  if (days > 0 && days < 7) return `${fmt({ weekday: 'short' }, ts)} ${time}`
-  const year = new Date(ts).getFullYear() !== new Date(now).getFullYear()
-  return `${fmt({ day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }, ts)}, ${time}`
-}
 export function usageLimitText(limit: UsageLimit) {
   if (limit.resuming) return t('usageLimit.resuming')
   if (limit.resetAt === null) return t('usageLimit.unknown')
@@ -613,7 +581,6 @@ export function usageLimitText(limit: UsageLimit) {
 export const providerOut = (p: ProviderOut) => ({
   text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
 })
-export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
 // The words of Settings › General's choices (lib/client-choices.ts) in the app and the TUI.
 export const langLabel = (l: PrefLang) =>

@@ -20,7 +20,8 @@ import {
   type BasePlace,
   baseOf,
 } from '../../protocol.ts'
-import { clock, usageLimitText } from '../look.ts'
+import { usageLimitText } from '../look.ts'
+import { clock } from '../time.ts'
 import { heldWindow, openBlockers, queueIn } from './lane.ts'
 
 export const PHASES = [

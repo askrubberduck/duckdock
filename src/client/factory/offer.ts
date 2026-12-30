@@ -1,7 +1,7 @@
 // The foreman's own proposal (FactoryOffer) in the words that its card shows, for the app, the TUI and the CLI.
 import { t, tn } from '../../i18n/index.ts'
 import type { FactoryOffer } from '../../protocol.ts'
-import { dayText } from '../look.ts'
+import { dayText } from '../time.ts'
 
 type Answer = { label: string; does: string }
 interface OfferText {

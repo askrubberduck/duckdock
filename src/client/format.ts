@@ -1,7 +1,5 @@
-// Values as the text that both frontends show: a duration, an age, a size, a cut line. It reads no state.
-import { t } from '../i18n/index.ts'
+// Values as the text that both frontends show: a size, a count, a cut line. It reads no state.
 import { shownCommand } from '../lib/shell-words.ts'
-import { Duration } from '../lib/time.ts'
 
 // A tool input's one line, cut at 60 characters with "…" as toolArg's.
 const cut60 = (s: string) => s.replace(/^(.{60}).+/s, '$1…')
@@ -35,41 +33,6 @@ export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`
 // 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
 export const tokens = (n: number) =>
   n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
-// A duration, two units at most: "37m", "3h46m", "2d4h".
-export function span(ms: number, separator = '') {
-  const m = Math.max(0, Math.round(ms / Duration.Minute)),
-    h = Math.floor(m / 60)
-  const u = (k: 'dur.m' | 'dur.h' | 'dur.d', n: number) => (n ? t(k, { n }) : '')
-  return m < 60
-    ? t('dur.m', { n: m })
-    : m < 1440
-      ? [u('dur.h', h), u('dur.m', m % 60)].filter(Boolean).join(separator)
-      : [u('dur.d', Math.floor(h / 24)), u('dur.h', h % 24)].filter(Boolean).join(separator)
-}
-
-// A running or finished step's or turn's time, one format everywhere: "35.2s", "2m 35.2s", "1h 2m". tenths: off
-// with reduced motion (whole seconds). Rounds once, so 59.96 s reads "1m 0.0s", never "60.0s".
-export function timer(ms: number, tenths = true) {
-  const per = tenths ? 10 : 1,
-    x = Math.max(0, Math.round((ms / 1000) * per)),
-    min = 60 * per
-  const s = (k: number) => (tenths ? (k / 10).toFixed(1) : String(k))
-  if (x < min) return t('dur.s', { s: s(x) })
-  if (x < 60 * min) return t('dur.ms', { m: Math.floor(x / min), s: s(x % min) })
-  return t('dur.hm', { h: Math.floor(x / (60 * min)), m: Math.floor(x / min) % 60 })
-}
-// Since when, in one unit: "now", "3m", "2h", "5d".
-export function ago(ms: number) {
-  const m = Math.floor(ms / Duration.Minute),
-    h = Math.floor(m / 60)
-  return m < 1
-    ? t('dur.now')
-    : m < 60
-      ? t('dur.m', { n: m })
-      : h < 24
-        ? t('dur.h', { n: h })
-        : t('dur.d', { n: Math.floor(h / 24) })
-}
 // The last n lines of a task's output tail, as plain text.
 export const lastLines = (s: string, n = 20) => s.replace(ANSI, '').trimEnd().split('\n').slice(-n).join('\n')
 // A size in bytes as both frontends show it. byteParts: the figure and its unit apart, the app sets the

@@ -8,8 +8,8 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 
-import { clock, dayText } from '../client/look.ts'
 import { askMachine, Away, type Machine, rtcSocket, type Why } from '../client/rtc-socket.ts'
+import { clock, dayText } from '../client/time.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { VERSION } from '../protocol.ts'

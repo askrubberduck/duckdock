@@ -17,7 +17,7 @@ import {
   waitIdOf,
   waitOf,
 } from '../../protocol.ts'
-import { dayText } from '../look.ts'
+import { dayText } from '../time.ts'
 
 // Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
 export const titleOf = (i: FactoryItem) => {

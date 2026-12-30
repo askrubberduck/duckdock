@@ -5,7 +5,7 @@ import { type CSSProperties, type ReactNode, useContext } from 'react'
 
 import { type Note, noteArrow } from '../../client/chat/note.ts'
 import { type OpenKey } from '../../client/chat/transcript.ts'
-import { fmtTime, fullTime } from '../../client/look.ts'
+import { fmtTime, fullTime } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { Chev } from '../ui/icons.tsx'
 import { Fold } from '../ui/ui.tsx'

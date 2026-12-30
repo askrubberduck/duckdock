@@ -1,7 +1,8 @@
 // The accounts page's model (app and TUI): every host's agent readings folded to one entry per account.
-import { locale, t } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import type { AgentKind, AgentUsage } from '../../protocol.ts'
 import { goodUsage } from '../domains/host.ts'
+import { dayMonth } from '../time.ts'
 import type { Client } from '../types.ts'
 
 export interface Reading {
@@ -58,8 +59,7 @@ export function accountsOf(rs: Reading[]): AccountEntry[] {
   return [...by.values()].sort((a, b) => a.agent.localeCompare(b.agent) || who(a).localeCompare(who(b)))
 }
 
-const day = (ts: number) =>
-  new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (ts: number) => dayMonth(ts, 'short', 'numeric')
 
 type Billing = NonNullable<NonNullable<AgentUsage['account']>['billing']>
 interface BillingParts {

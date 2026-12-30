@@ -19,7 +19,8 @@ import {
   whoOf,
   type Station,
 } from '../../client/factory/lane.ts'
-import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
+import { REWORK_GLYPH } from '../../client/look.ts'
+import { fmtTime } from '../../client/time.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
   builderOf,

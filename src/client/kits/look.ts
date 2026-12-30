@@ -23,9 +23,9 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../../protocol.ts'
-import { timer } from '../format.ts'
 import { AGENT_NAME, type Role } from '../look.ts'
 import { dockHub, state } from '../store.ts'
+import { timer } from '../time.ts'
 import type { HostState } from '../types.ts'
 import type { Moves, Stuck } from './sync.ts'
 

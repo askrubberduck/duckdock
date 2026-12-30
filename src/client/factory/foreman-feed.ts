@@ -1,6 +1,6 @@
 // The foreman's page around its questions, for the app and the TUI: the tickets that go on without the human, in plain
 // words, and those that got done today. No codes, no keys.
-import { locale, t } from '../../i18n/index.ts'
+import { t } from '../../i18n/index.ts'
 import { startOfDay } from '../../lib/time.ts'
 import {
   baseOf,
@@ -16,6 +16,7 @@ import {
   waitOf,
 } from '../../protocol.ts'
 import { trimDollars } from '../look.ts'
+import { dayMonth } from '../time.ts'
 import { foremanOf } from './foreman.ts'
 import { titleOf } from './lane.ts'
 import type { ScreenOther, ScreenTok } from './screen.ts'
@@ -66,7 +67,7 @@ export function causeCount(c: Pick<FactoryCause, 'trail'>) {
 export const causeSince = (c: Pick<FactoryCause, 'was' | 'landed'>) =>
   c.was && c.landed
     ? t(`factory.cause.since.${c.was}`, {
-        date: new Date(c.landed).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }),
+        date: dayMonth(c.landed),
       })
     : ''
 

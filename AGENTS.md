@@ -171,6 +171,8 @@ To add a project setting, follow the list in `.agents/rules/settings.md`.
 - Write minutes, hours and days with `Duration` (`src/lib/time.ts`): `5 * Duration.Minute`, `ms / Duration.Hour`, never
   `300_000`. A wait of seconds stays a number (`15_000`). Work with calendar days through the functions there
   (`startOfDay`, `daysBetween`, `isoDay`): a day is not always 24 hours.
+- A time that the app or the TUI shows comes from `src/client/time.ts` (`ago`, `span`, `clock`, `fmtTime`, `dayText`), never from
+  `toLocaleString` in a component. A new form goes there.
 - A constant's place follows from who reads it:
   - One file: that file, beside its use. One domain: the module that owns the topic, below its readers.
   - hostd and the clients: the topic's module in `src/protocol/`. The app and the TUI: `src/client`.

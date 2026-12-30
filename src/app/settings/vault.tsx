@@ -16,7 +16,6 @@ import {
 } from '../../client/kits/look.ts'
 import { useHostGroups } from '../../client/kits/reads.ts'
 import { takeFile } from '../../client/kits/sync.ts'
-import { dateText } from '../../client/look.ts'
 import { readKits } from '../../client/scope.ts'
 import {
   canDropCopy,
@@ -30,6 +29,7 @@ import {
   sourceDown,
 } from '../../client/settings/env-list.ts'
 import { state } from '../../client/store.ts'
+import { dateText } from '../../client/time.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type GroupId, type HostGroups, VAULT_FILE, type VaultEntry } from '../../protocol.ts'

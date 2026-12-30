@@ -8,15 +8,15 @@ import {
   limitLevel,
   primaryWindows,
   spentText,
-  resetText,
   usageNote,
   windowLabel,
 } from '../../client/agents/models.ts'
 import { useElapsed, useSlowTick } from '../../client/clock.ts'
 import { tokens } from '../../client/format.ts'
-import { AGENT_NAME, clock, ctxHint, ctxParts, usd } from '../../client/look.ts'
+import { AGENT_NAME, ctxHint, ctxParts, usd } from '../../client/look.ts'
 import { loadUsage, useDomainValue, useUp } from '../../client/scope.ts'
 import { ctxLevel, ctxPct } from '../../client/store.ts'
+import { clock, resetText } from '../../client/time.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { AgentId, AgentKind, AgentUsage, Session, UsageWindow } from '../../protocol.ts'

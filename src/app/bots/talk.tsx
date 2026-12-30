@@ -4,11 +4,11 @@
 import { createContext, type ReactNode, useContext, useState } from 'react'
 
 import { type HelperRow, ideas, useOffers } from '../../client/bots/helpers.ts'
-import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../../client/bots/talk.ts'
+import { botName, didLine, talkTime, taskRow, wokenBy } from '../../client/bots/talk.ts'
 import type { Ev, Item } from '../../client/chat/transcript.ts'
-import { timer } from '../../client/format.ts'
 import { run } from '../../client/notices.ts'
 import { key } from '../../client/store.ts'
+import { dayLine, timer } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { hasJob, type Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

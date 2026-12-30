@@ -9,7 +9,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { useTick } from '../../client/clock.ts'
-import { ago } from '../../client/format.ts'
 import {
   anywhere,
   devicePlaces,
@@ -25,6 +24,7 @@ import {
   wayOff,
 } from '../../client/look.ts'
 import { typedDomain, typedPort, typedRelay, useRemoteAccess } from '../../client/remote-access.ts'
+import { ago } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { bareHost } from '../../lib/https-origin.ts'

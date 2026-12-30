@@ -40,11 +40,12 @@ import {
   type Tool,
   callOf,
 } from '../../client/chat/transcript.ts'
-import { summary, timer } from '../../client/format.ts'
-import { FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
+import { summary } from '../../client/format.ts'
+import { FROM_LOOK, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
 import { loopback } from '../../client/ports/loopback.ts'
 import { answeredBy } from '../../client/settings/rules-edit.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, type Key, taskRuns } from '../../client/store.ts'
+import { fmtTime, timer, fullTime } from '../../client/time.ts'
 import { t, tn, locale } from '../../i18n/index.ts'
 import type { FactoryItem, SessionId } from '../../protocol.ts'
 import { BotAnswer, Talk, TaskRow } from '../bots/talk.tsx'

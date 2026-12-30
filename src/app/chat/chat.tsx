@@ -30,8 +30,7 @@ import {
 import { spinFrame, useTick } from '../../client/clock.ts'
 import type { PendingSend } from '../../client/domains/composer.ts'
 import type { Foreman } from '../../client/factory/foreman.ts'
-import { timer } from '../../client/format.ts'
-import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
+import { type copyHosts, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
 import {
   hasOlder as olderOf,
   pendingApproval,
@@ -47,6 +46,7 @@ import {
   taskRuns,
   compactOf,
 } from '../../client/store.ts'
+import { fmtTime, timer, fullTime } from '../../client/time.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { sameDay } from '../../lib/time.ts'
 import {
