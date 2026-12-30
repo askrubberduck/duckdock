@@ -77,8 +77,10 @@ import { createBlobs } from '../blob.ts'
 import { createOutbox } from '../board-store.ts'
 import { type BotChats, createBotChats } from '../bots/chats.ts'
 import { createHelpers } from '../bots/helpers.ts'
+import { createJournal } from '../bots/journal.ts'
 import { createBotLook } from '../bots/look.ts'
 import { createBotMail } from '../bots/mail.ts'
+import { createOffers } from '../bots/offers.ts'
 import { type BotTalk, createBotTalk } from '../bots/talk.ts'
 import { appleThere } from '../box/apple.ts'
 import { createBoxes } from '../box/box.ts'
@@ -338,6 +340,7 @@ export async function startServer(
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
   let automations: ReturnType<typeof createAutomations> | undefined // as remote
   let botChats: BotChats | undefined // as remote
+  let botLook: ReturnType<typeof createBotLook> | undefined // as remote
   let botTalk: BotTalk | undefined // as remote
   let notesAgent: ReturnType<typeof createNotesAgent> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
@@ -365,6 +368,7 @@ export async function startServer(
       line?.onSession(params as Session)
       automations?.onSession(params as Session)
       botChats?.onSession(params as Session)
+      botLook?.onSession(params as Session)
     }
     if (method === 'scriptExit') automations?.onScriptExit(params as Notifications['scriptExit'])
   }
@@ -736,15 +740,19 @@ export async function startServer(
     got: (kind) => botTalk?.got(kind),
     hint: (kind, lang) => botTalk?.hint(lang),
   })
+  const journal = createJournal({ db: db.raw, redact: (s) => settings.redact(s), redactStored: settings.redactStored }),
+    offers = createOffers({ db, settings })
   const bots = (botChats = createBotChats({
     ...{ db, home, settings, sessions, helpers, checkModel },
     changed: () => (botTalk?.meet(), broadcast('bots', {})),
+    did: journal.did,
   }))
-  const looks = createBotLook({
+  const looks = (botLook = createBotLook({
     ...{ db, settings, sessions, helpers, chats: bots },
     items: () => line.list({}).items,
     changed: () => broadcast('bots', {}),
-  })
+    did: journal.did,
+  }))
   const factories = () => db.projects().filter((p) => !!settings.effective(p.id).factory)
   const messengers = (botTalk = createBotTalk({
     ...{ db, mail, sessions, helpers, chats: bots },
@@ -1317,6 +1325,8 @@ export async function startServer(
     ...helpers.handlers,
     ...bots.handlers,
     ...looks.handlers,
+    'helper.did': ({ id }) => ({ deeds: journal.list(id) }),
+    'helper.offers': offers,
     ...notesHandlers(notes),
     ...notesAgent.handlers,
     ...botHandlers({ mail, talk: messengers, known: helpers.has }),

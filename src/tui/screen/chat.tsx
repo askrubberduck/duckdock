@@ -2,7 +2,7 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
 import { steersNow } from '../../agents.ts'
-import { botStatus } from '../../client/bots/helpers.ts'
+import { askTitle, botStatus, talkPlaceholder } from '../../client/bots/helpers.ts'
 import { boxDown, boxPickName, pickOf } from '../../client/box/box.ts'
 import { chipTag } from '../../client/chat/quotes.ts'
 import { omittedOf, openTodos } from '../../client/chat/steps.ts'
@@ -176,6 +176,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     Chat,
     | 'asker'
     | 'bot'
+    | 'offers'
     | 'briefSeq'
     | 'cleared'
     | 'evs'
@@ -201,6 +202,7 @@ export function transcriptView(m: TranscriptViewModel) {
     artsLab,
     asker,
     bot,
+    offers,
     briefSeq,
     cleared,
     cur,
@@ -350,7 +352,12 @@ export function transcriptView(m: TranscriptViewModel) {
             </text>
           </Click>
         )}
-        {bot && !turns.length && !showPending && <Greeting row={bot} />}
+        {bot && !turns.length && !showPending && (
+          <Greeting
+            row={bot}
+            offers={offers}
+          />
+        )}
         {cleared.rewound > 0 && (
           <Click
             flexShrink={0}
@@ -838,7 +845,7 @@ export function composerView(m: ComposerViewModel) {
           {asideRows(card)}
           {bot?.state?.ask && (
             <TextLine fg={C.accentText}>
-              {cut(`! ${t('helper.changeAsk')}`, aw - 12)}
+              {cut(`! ${askTitle(bot.state.ask)}`, aw - 12)}
               <span fg={C.dim}>{'  ^o'}</span>
             </TextLine>
           )}
@@ -966,7 +973,7 @@ export function composerView(m: ComposerViewModel) {
                   : asksHuman(cur.session)
                     ? t('factory.answerPrompt')
                     : bot
-                      ? t('helper.write')
+                      ? talkPlaceholder(bot)
                       : typing
                         ? queueHolds({ status: cur.session.status, queued: queued.length })
                           ? t(

@@ -5,8 +5,13 @@ import { type ReactNode, useEffect, useState } from 'react'
 
 import {
   advises,
+  asksLines,
+  boundsText,
   badMax,
   canAdvise,
+  deedText,
+  doesLines,
+  doneToday,
   dropHelper,
   helperForm,
   type HelperForm,
@@ -14,24 +19,33 @@ import {
   helperOwner,
   type HelperRow,
   lookText,
-  mayLines,
   nameTaken,
+  notSo,
   projectsOf,
   putHelper,
   renewed,
-  rhythms,
-  rhythmText,
   setAdvice,
+  spentText,
   takeNew,
-  wakeWhen,
+  useJournal,
   works,
 } from '../../client/bots/helpers.ts'
 import { flip } from '../../client/kits/look.ts'
+import { fmtTime } from '../../client/look.ts'
 import { notesView, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'
 import { loadModels } from '../../client/scope.ts'
+import { key, sessionOf } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, hasJob, type Helper, HELPER_CHARS, HUMAN_KINDS, type NoteKind, type Session } from '../../protocol.ts'
+import {
+  AGENTS,
+  hasJob,
+  type Helper,
+  HELPER_CHARS,
+  type HelperDeed,
+  HUMAN_KINDS,
+  type Session,
+} from '../../protocol.ts'
 import { ModelMenu } from '../agents/models.tsx'
 import type { WsClient } from '../app-types.ts'
 import { Part } from '../automations/form.tsx'
@@ -42,7 +56,7 @@ import { NotesPanel } from '../notes.tsx'
 import { undoable } from '../notices.ts'
 import { useSave } from '../settings/kit.tsx'
 import { isRemote } from '../tauri.ts'
-import { Seg, Select, Toggles } from '../ui/menu.tsx'
+import { Seg, Toggles } from '../ui/menu.tsx'
 import { Dialog, DialogX, Switch } from '../ui/ui.tsx'
 import { BotMail } from './bots.tsx'
 
@@ -111,13 +125,12 @@ export function BotAbout({
     next = renewed(row),
     wakes = row.state?.wakes ?? [],
     busy = [talk, ...row.tasks].filter((s) => s && works(s)),
-    [open, setOpen] = useState<'form' | 'notes' | 'text'>(),
+    [open, setOpen] = useState<'form' | 'notes' | 'text' | 'did'>(),
     close = () => setOpen(undefined)
   const notes = useNotes(call, host, helperOwner(x.id), String(talk?.lastSeq)),
     all = notes.v ? notesView(notes.v.notes).live : [],
-    of = (k: NoteKind) => all.filter((n) => n.kind === k),
     kept = all.filter((n) => HUMAN_KINDS.includes(n.kind)),
-    set = (y: { off?: boolean; every?: number }) => void run(call(host, 'helper.set', { id: x.id, ...y }))
+    deeds = useJournal(call, row)
   useEffect(() => void (up && loadModels(call, host, x.agent)), [up, host, x.agent])
   const take = () =>
     next
@@ -138,7 +151,7 @@ export function BotAbout({
     >
       {hasJob(x) && (
         <Sec
-          title={t('helper.what')}
+          title={t('helper.doing')}
           act={
             !isRemote && (
               <button
@@ -153,6 +166,15 @@ export function BotAbout({
           }
         >
           <p className="bot-what">{x.prompt}</p>
+          <p className="xs muted">{boundsText(host, x)}</p>
+          {row.tasks.filter(works).map((s) => (
+            <p
+              key={s.id}
+              className="xs muted"
+            >
+              {t('helper.nowDoing', { task: s.title.trim() || s.id })}
+            </p>
+          ))}
           {next && (
             <>
               <p className="xs warn">{`${t('helper.kitChanged')} ${t('helper.kitFormer')}`}</p>
@@ -167,18 +189,19 @@ export function BotAbout({
           )}
         </Sec>
       )}
-      {(['view', 'plan'] as const).map(
-        (k) =>
-          of(k).length > 0 && (
-            <Sec
-              key={k}
-              title={t(`notes.kinds.${k}`)}
-            >
-              {of(k).map((n) => (
-                <p key={n.id}>{n.text}</p>
-              ))}
-            </Sec>
-          ),
+      {row.state && hasJob(x) && (
+        <>
+          <Sec title={t('helper.doesAlone')}>
+            {doesLines(host, row.state, 'does').map((y) => (
+              <p key={y}>{y}</p>
+            ))}
+          </Sec>
+          <Sec title={t('helper.asksYou')}>
+            {asksLines(row.state).map((y) => (
+              <p key={y}>{y}</p>
+            ))}
+          </Sec>
+        </>
       )}
       <Sec
         title={t('helper.remembers')}
@@ -189,7 +212,7 @@ export function BotAbout({
               className="btn ghost sm"
               onClick={() => setOpen('notes')}
             >
-              {kept.length || isRemote ? t('helper.notesAll', { n: kept.length }) : t('notes.add')}
+              {all.length || isRemote ? t('helper.notesAll', { n: all.length }) : t('notes.add')}
             </button>
           )
         }
@@ -199,6 +222,27 @@ export function BotAbout({
         ))}
         {!kept.length && <p className="xs muted">{t('helper.noteNone')}</p>}
       </Sec>
+      <Sec
+        title={t('helper.todayTitle')}
+        act={
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => setOpen('did')}
+          >
+            {t('helper.journal')}
+          </button>
+        }
+      >
+        <Fact
+          name={t('helper.deeds')}
+          value={String(doneToday(deeds).length)}
+        />
+        <Fact
+          name={t('helper.spentLabel')}
+          value={spentText(row)}
+        />
+      </Sec>
       {row.state && hasJob(x) && (
         <section>
           <Choice
@@ -206,37 +250,11 @@ export function BotAbout({
             note={lookText(row) || t('helper.aloneNote')}
             on={!row.state.off}
             off={off}
-            set={() => set({ off: !row.state!.off })}
+            set={() => void run(call(host, 'helper.set', { id: x.id, off: !row.state!.off }))}
           />
-          {!row.state.off && (
-            <div className="bot-fact">
-              <span className="grow">{t('helper.looks')}</span>
-              <Select
-                label={t('helper.looks')}
-                value={String(row.state.every)}
-                options={rhythms(row.state.every).map((m) => ({ value: String(m), label: rhythmText(m) }))}
-                disabled={off}
-                onChange={(m) => set({ every: Number(m) })}
-              />
-            </div>
-          )}
-          {wakes.map((w) => (
-            <Fact
-              key={w.id}
-              name={w.text.split('\n')[0]!}
-              value={wakeWhen(host, w)}
-            />
-          ))}
+          <p className="xs muted">{t('helper.tellIt')}</p>
         </section>
       )}
-      <Sec title={t('helper.may')}>
-        {mayLines(host, x, row.today).map(([name, value]) => (
-          <Fact
-            key={name}
-            {...{ name, value }}
-          />
-        ))}
-      </Sec>
       <BotMail
         client={client}
         row={row}
@@ -300,6 +318,7 @@ export function BotAbout({
           take={off ? undefined : take}
         />
       )}
+      {open === 'did' && <Journal {...{ client, row, deeds, openChat, close }} />}
       {open === 'notes' && (
         <Dialog
           className="wide"
@@ -319,6 +338,76 @@ export function BotAbout({
         </Dialog>
       )}
     </aside>
+  )
+}
+
+// What the bot did by itself, and the human's word against any of it, which goes into the conversation.
+function Journal({
+  client,
+  row: { host, up, talk },
+  deeds,
+  openChat,
+  close,
+}: {
+  client: WsClient
+  row: HelperRow
+  deeds: readonly HelperDeed[]
+  openChat: (host: string, s: Session) => void
+  close: () => void
+}) {
+  const deny = (d: HelperDeed) => {
+    close()
+    void run(client.call(host, 'session.send', { session: talk!.id, text: notSo(d), rid: crypto.randomUUID() }))
+  }
+  return (
+    <Dialog
+      className="wide"
+      aria-label={t('helper.journal')}
+      onClose={close}
+    >
+      <div className="dialog-head">
+        <b className="grow">{t('helper.journal')}</b>
+        <DialogX />
+      </div>
+      {!deeds.length && <p className="muted">{t('helper.journalNone')}</p>}
+      <ul className="mem-notes">
+        {deeds.map((d) => {
+          const chat = sessionOf(key(host, d.chat))
+          return (
+            <li
+              key={d.id}
+              className="mem-note"
+            >
+              <div className="grow vstack">
+                {chat ? (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => (close(), openChat(host, chat))}
+                  >
+                    {deedText(d)}
+                  </button>
+                ) : (
+                  <span>{deedText(d)}</span>
+                )}
+                {d.text && <span className="xs muted">{d.text}</span>}
+              </div>
+              <span className="xs muted">{fmtTime(d.ts)}</span>
+              {talk && (
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  disabled={!up}
+                  onClick={() => deny(d)}
+                >
+                  {t('helper.notSo')}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Dialog>
   )
 }
 
@@ -370,6 +459,7 @@ export function BotForm({
   x,
   close,
   save,
+  go: label,
 }: {
   client: WsClient
   rows: readonly HelperRow[]
@@ -377,6 +467,7 @@ export function BotForm({
   x: Helper
   close: () => void
   save: (x: Helper) => Promise<unknown>
+  go?: string // the button's word, when the save does more
 }) {
   const [init] = useState(() => helperForm(host, x)),
     [f, setF] = useState(init),
@@ -504,7 +595,7 @@ export function BotForm({
           disabled={!whole || taken || busy}
           onClick={submit}
         >
-          {t('common.save')}
+          {label || t('common.save')}
         </button>
       </div>
     </Dialog>

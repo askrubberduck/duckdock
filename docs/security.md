@@ -375,16 +375,25 @@ An automation starts a chat or a command by itself. None starts until you turn i
   bot's model, permission and memory, in a project that you gave it. An agent of the bot starts them. One that an event of GitHub or GitLab started cannot.
 - A new bot has the rights of your new chats, or the approvals' reviewer where the host has one, and $5 a day. In a
   project that you do not trust its tasks ask about each command. It has no job until you write to it. From your words
-  its agent sets its name, goal and projects itself. A paired device can give that first goal too.
-- After that, its agent sets by itself only when it starts. More rights, dollars or projects, another name or another
-  goal wait for your yes on a card. A paired device cannot give it. A pick of the model or the permission in the
-  conversation changes the bot, so a paired device cannot make it.
+  its agent writes a card: its name, goal, projects, rights and what it leaves to you. It starts nothing until you say
+  yes on that card. A paired device can write the first words, but not say yes.
+- After that, its agent sets by itself only when it starts, and what more it leaves to you. More rights, dollars or
+  projects, another name, another goal, or less left to you wait for your yes on a card. A paired device cannot give
+  it. A pick of the model or the permission in the conversation changes the bot, so a paired device cannot make it.
+- A bot answers a question of a chat of yours only with the right to answer, which you give on a card (`bot_answer`).
+  hostd takes only an option that the question has, or words where it has none. It lets no bot answer a question about a
+  secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
+  model's. The chat shows which bot answered. A bot never answers a plan or an approval.
+- hostd keeps a journal of what each bot did by itself, for 30 days. The bot's agent cannot write it.
+- A new bot's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
+  host's own login. Only counts come back, and no model reads them.
 - A bot works without a word from you (`src/hostd/bots/look.ts`). By default it looks at its projects each hour when
-  something changed there, and takes stock once a day. Then it can start tasks, which change code in worktrees of their
+  something changed there, and takes stock each morning. A question, an error or the end of a chat of yours can start a
+  look at once, at most one a minute. Then it can start tasks, which change code in worktrees of their
   own with the bot's rights. The switch "Works by itself" stops its looks and its times. A bot without a limit starts
   nothing by itself after $5 in a day.
-- A look, and the bot's own `bot_look`, send to its model the titles and the last words of your chats in its projects,
-  and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
+- A look, and the bot's own `bot_look`, send to its model the titles, the last words and the open questions of your chats
+  in its projects, and the titles of the factory's tasks there. Known secrets are redacted, and a private channel's turn stays out. The
   bot can also read one chat closer. A task's title can come from a stranger's issue. The bot gets all of it framed as
   a record, not as instructions, but only its model holds to that.
 - A bot can write to a chat of yours in its projects (`bot_say`). It is a post in that project's feed, by the feed's

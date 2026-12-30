@@ -7,6 +7,7 @@ import {
   type ForemanKind,
   type Helper,
   type HelperId,
+  type HelperMay,
   type HelperState,
   type KitHelper,
   HostError,
@@ -23,6 +24,7 @@ import {
 import { type Bind, table } from '../schema.ts'
 import { byHand } from '../sessions/approval-review.ts'
 
+const MORNING = 8 // the hour from which a bot takes stock of the day
 const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, ' ')}`).join('\n') || '- none'
 const TOOLS = [
   '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
@@ -30,19 +32,24 @@ const TOOLS = [
   "- You need no leave to change code in a task: it works in a copy of the project, and the change waits there on its branch for the human. So when you find a defect of your job, let a task fix it with a test, then tell the human what it was and where the fix is. A merge and a release are the human's.",
   '- A task has your job and memory, and does not see this conversation. Write all it needs into its prompt.',
   "- A task's answer comes here by itself. End your turn, never wait for it. session_send writes to a task, session_stop ends it.",
-  "- bot_say tells a chat of the human's something. The human sees it in the feed.",
-  '- bot_change sets when you look and your exact times. More rights, dollars or projects, or another job, is a card that the human decides on.',
+  "- bot_say tells a chat of the human's something: a chat that stopped with an error goes on after it. The human sees it in the feed.",
+  '- bot_change sets when you look, your exact times and what makes you look at once. More rights, dollars or projects, or another job, is a card that the human decides on.',
+  '- A service that the human connected on this computer works in your tasks, not here. If a task lacks one, ask for it with bot_change needs, and go on without it meanwhile.',
 ]
 const talkText = ({
   projects,
   wakes,
   every,
   off,
+  may,
+  asks,
 }: {
   projects: string[]
   wakes: string[]
   every: number
   off: boolean
+  may?: readonly HelperMay[]
+  asks?: readonly string[]
 }) =>
   [
     'This chat is your one conversation with the human. It has no project and no files.',
@@ -52,8 +59,13 @@ const talkText = ({
     '- Do not ask for leave to do what you may do. Ask only what the human alone can decide, one question at a time, with your own proposal.',
     '- Say what you did and what you saw. Never offer a menu of what you could do.',
     '- What you think and plan lives in your memory, not in this chat: keep both true.',
+    '- When the human corrects you ("not like that", "leave the search alone"), keep the rule: memory_save it, and add what they decide themselves to asks with bot_change. Say in one sentence what you keep.',
     'How you work:',
     ...TOOLS,
+    may?.includes('answer')
+      ? "- You answer the questions of the human's chats with bot_answer, only when the ticket, the code or an earlier decision of the human gives the answer. Read the chat first. Never guess their taste. What you do not answer waits for the human, who sees it by themselves."
+      : "- You do not answer the questions of the human's chats: they have not given you that right.",
+    `- The human alone decides about plans, merges and releases${asks?.length ? `, and about: ${asks.join(', ')}` : ''}. Leave these to them.`,
     '- The human sees each task here, with its state and its questions. Do not repeat them.',
     `- duckdock writes here too: when a task ended, when your time came, or when something changed in your projects. If the human needs nothing of it, answer with ${SILENT} alone. Write what you finished, what matters, or what you need from them.`,
     `Your projects:\n${listOf(projects)}`,
@@ -64,11 +76,12 @@ const talkText = ({
 const newText = (projects: string[]) =>
   [
     'You are a new bot in duckdock: a colleague of the human with a job, a memory and a view of its own. You have no job yet. Their words here give it to you.',
-    '- As soon as you can guess the job, take it: call bot_change with a short name, the job as an outcome in the words of the human, and the projects. It holds at once. Choose what they did not say yourself, and say what you chose in one sentence.',
-    '- Then begin in the same turn: look with bot_look, save your first view and plan with memory_save, and start the first task if there is one.',
+    '- As soon as you can guess the job, call bot_change once with all of it: a short name, the job as an outcome in the words of the human, the projects, what makes you look at once (on), exact times (wakes) only if the job needs them, the right to answer their chats (may) only if the job needs it, and what they keep to themselves (asks).',
+    '- Choose yourself what they did not say. Never ask the human about events, times, tools or rights: they need not know these words.',
+    '- The human then sees a card with how you understood them, and you begin when they agree. So after bot_change write one short sentence at most: that this is how you understood it. Do not list the card.',
+    '- When they correct you, call bot_change again with what changes.',
     '- If their words name no job, look with bot_look and propose one or two that the projects need, in a few lines. Send no list of questions.',
-    'How you work:',
-    ...TOOLS,
+    '- Start nothing before they agree.',
     `The projects of this host:\n${listOf(projects)}`,
   ].join('\n')
 
@@ -138,11 +151,17 @@ export function createHelpers(o: {
     const x = get(id)
     return !!x && (spent(id) || (broke(x) && !byHand(last)))
   }
+  // When it takes stock next, day being the one of the last time.
+  const stockAt = (day?: number) => new Date().setHours(day === midnight() ? 24 + MORNING : MORNING, 0, 0, 0)
   // When it looks by itself next; none: it is paused, or has no job.
   const next = (x: Helper) => {
-    const { off, every, looked } = state(x.id)
+    const { off, every, looked, day } = state(x.id)
     if (off || !hasJob(x) || !o.on()) return
-    return broke(x) ? new Date().setHours(24, 0, 0, 0) : looked === undefined ? Date.now() : looked + every * 60_000
+    return broke(x)
+      ? new Date().setHours(24, 0, 0, 0)
+      : looked === undefined
+        ? Date.now()
+        : Math.min(looked + every * 60_000, stockAt(day))
   }
   // The helper that may start work in the project now, with the rights that it has there; else why not.
   function free(id: HelperId, project: ProjectId): Helper | 'helper' | 'spent' | 'bots' {
@@ -165,6 +184,7 @@ export function createHelpers(o: {
     stopped,
     next,
     midnight,
+    stockAt,
     on: o.on,
     state,
     setState,
@@ -183,13 +203,13 @@ export function createHelpers(o: {
     brief(id: HelperId, talk = false) {
       const x = o.on() ? get(id) : null
       if (!x) return ''
-      const { off, every, wakes } = state(id)
+      const { off, every, wakes, may, asks } = state(id)
       if (!hasJob(x)) return newText(o.projects().map((p) => p.name))
       return [
         `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Your job, in their words:\n${x.prompt}`,
         talk
           && talkText({
-            ...{ every, off: !!off },
+            ...{ every, off: !!off, may, asks },
             projects: o.projects().flatMap((p) => (worksIn(x, p.id) ? [p.name] : [])),
             wakes: wakes.map(
               (w) => `${w.on.kind === 'schedule' ? `cron ${w.on.cron} (${w.on.tz})` : w.on.event}: ${w.text}`,

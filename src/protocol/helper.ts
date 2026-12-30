@@ -6,20 +6,54 @@ import { HostError } from './rpc/rpc.ts'
 export type { HelperId } from '../schema/params/base.ts'
 export type { Helper, Wake } from '../schema/params/helper.ts'
 
+// How a bot works. every: the minutes between its own looks at what goes on. on: what makes it look at once. may: the
+// rights over the human's chats that hostd holds it to; none: it may not. asks: what it leaves to the human, in words
+// that go after "about".
+export type HelperRules = {
+  every: number
+  wakes: Wake[]
+  on?: HelperEvent[]
+  may?: HelperMay[]
+  asks?: string[]
+}
+export const HELPER_EVENTS = ['chat-waits', 'chat-failed', 'chat-done'] as const
+export type HelperEvent = (typeof HELPER_EVENTS)[number]
+export const HELPER_MAY = ['answer'] as const
+export type HelperMay = (typeof HELPER_MAY)[number]
 // Beside a bot's own row. talk: its one conversation with the human, a chat in a folder of its own; none till the first
 // word. off: the human paused it, so it starts nothing by itself. quiet: it writes nothing to the messenger by itself.
-// every: the minutes between its own looks at what goes on. next: when it looks next; absent: it looks at nothing. ask:
-// the change that its agent asks for, which the human alone makes (helper.decide).
-export type HelperState = {
+// next: when it looks next; absent: it looks at nothing. ask: what its agent asks for, which the human alone gives
+// (helper.decide).
+export type HelperState = HelperRules & {
   talk?: SessionId
   off?: true
   quiet?: true
-  every: number
   next?: number
   ask?: HelperAsk
-  wakes: Wake[]
 }
-export type HelperAsk = { at: number; helper: Helper }
+// first: a new bot tells how it understood its job, and begins on the human's yes. needs: a service that it lacks.
+export type HelperAsk = {
+  at: number
+  helper: Helper
+  rules?: Partial<HelperRules>
+  first?: true
+  needs?: HelperNeed
+}
+export type HelperNeed = { name: string; why: string }
+// What a bot did by itself, for its journal. say: a word to a chat; wake: one to a chat that had failed.
+export type HelperDeed = {
+  id: number
+  ts: number
+  kind: 'task' | 'say' | 'wake' | 'answer'
+  chat: SessionId
+  title: string
+  text: string
+}
+// What a new bot could take on, by what went on here in the last week: chats that waited for the human for over two
+// hours, open pull requests with failed checks, new issues.
+export type HelperOffer = { kind: 'chats'; n: number } | { kind: 'checks' | 'issues'; n: number; project: string }
+// A bot answers a chat only when it is at least so sure.
+export const SURE = 0.7
 export const LOOK_MINUTES = { least: 15, usual: 60, most: 1440 }
 // The dollars a day of a new bot. Also the most that one without a limit may have spent when it starts by itself.
 export const OWN_USD = 5

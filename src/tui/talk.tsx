@@ -2,12 +2,12 @@
 // an ordinary chat.
 import { type SyntaxStyle } from '@opentui/core'
 
-import type { HelperRow } from '../client/bots/helpers.ts'
+import { type HelperRow, ideas } from '../client/bots/helpers.ts'
 import { botName, dayLine, didLine, sameDay, talkTime, taskRow, type TaskState, wokenBy } from '../client/bots/talk.ts'
 import { type Ev, type Item } from '../client/chat/transcript.ts'
 import { key, sessionOf } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { hasJob, type SessionId } from '../protocol.ts'
+import { hasJob, type HelperOffer, type SessionId } from '../protocol.ts'
 import { cut } from './keys.ts'
 import { Gutter } from './transcript/parts.tsx'
 import { Md } from './transcript/text.tsx'
@@ -73,14 +73,33 @@ export function TurnTime({
     </text>
   )
 }
-export const Greeting = ({ row }: { row: HelperRow }) => (
-  <text
-    fg={hasJob(row.x) ? C.dim : C.text}
-    flexShrink={0}
-  >
-    {t(hasJob(row.x) ? 'helper.talkStart' : 'helper.greet')}
-  </text>
-)
+// The first words of a bot. A new one says what it could take on; the human answers in words.
+export function Greeting({ row, offers }: { row: HelperRow; offers?: readonly HelperOffer[] }) {
+  if (hasJob(row.x))
+    return (
+      <text
+        fg={C.dim}
+        flexShrink={0}
+      >
+        {t('helper.talkStart')}
+      </text>
+    )
+  return (
+    <box
+      flexDirection="column"
+      flexShrink={0}
+    >
+      <text>{t(!offers ? 'helper.offersWait' : offers.length ? 'helper.offersSeen' : 'helper.offersNone')}</text>
+      {offers
+        && ideas(offers).map((i) => (
+          <text key={i.id}>
+            {`· ${i.say}. `}
+            <span fg={C.dim}>{i.note}</span>
+          </text>
+        ))}
+    </box>
+  )
+}
 
 // The human's @call of a bot in a chat, and its answer once it came. The chat's own agent does not read them.
 export function BotAnswer({ i, syntax }: { i: Extract<Item, { k: 'bot' }>; syntax: SyntaxStyle }) {

@@ -62,7 +62,7 @@ export function sessionHandlers({
     'session.resumeLimit': sessions.resumeLimit,
     'session.scheduleLimit': sessions.scheduleLimit,
     'session.approve': sessions.approve,
-    'session.answer': sessions.answer,
+    'session.answer': (p) => sessions.answer(p),
     'session.deliver': sessions.deliver,
     'session.compact': sessions.compact,
     'session.commands': async (p) => {

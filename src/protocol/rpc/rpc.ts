@@ -92,6 +92,7 @@ export const AGENT_METHODS = [
   'helper.agent_ask',
   'helper.agent_look',
   'helper.agent_say',
+  'helper.agent_answer',
   'helper.agent_task',
   'mcp.agent_list',
   'mcp.agent_put',

@@ -614,7 +614,7 @@ const TOOLS = [
     bot: 'talk',
     method: 'helper.agent_look',
     description:
-      'See what goes on in your projects now: the chats of the human with their state and last words, and the tasks of the factory line. session_read reads one chat closer.',
+      'See what goes on in your projects now: the chats of the human with their state, last words and open questions, and the tasks of the factory line. session_read reads one chat closer.',
     args: PARAMS['helper.agent_look'].omit(noToken),
     send: (_, token) => ({ token }),
     text: (r) => r.text,
@@ -629,6 +629,17 @@ const TOOLS = [
     args: PARAMS['helper.agent_say'].omit(noToken),
     send: withToken,
     text: () => 'Said. Do not wait for an answer.',
+  }),
+  tool({
+    name: 'bot_answer',
+    for: 'chat',
+    bot: 'talk',
+    method: 'helper.agent_answer',
+    description:
+      "Answer the open question of a chat of the human's in their place, if they gave you that right. Do it only when the ticket, the code or an earlier decision of theirs gives the answer: read the chat first. duckdock refuses an answer that is unsure, hard to undo or the human's to give. Then leave the question: the human sees it by themselves.",
+    args: PARAMS['helper.agent_answer'].omit(noToken),
+    send: withToken,
+    text: () => 'Answered. The chat goes on, and shows that the answer is yours.',
   }),
   tool({
     name: 'bot_task',
@@ -647,12 +658,12 @@ const TOOLS = [
     bot: 'talk',
     method: 'helper.agent_ask',
     description:
-      'Change what you are. When you look (every) and your exact times (wakes, always the whole list) change at once. So do your name, job and projects while you have no job yet. Everything else is a card that the human decides on: more rights, dollars or projects, another job. Give only what changes. A new call replaces the last card.',
+      'Change what you are. When you look (every, on), your exact times (wakes) and what you leave to the human (asks) change at once; give each list whole. Everything else is a card that the human decides on: more rights, dollars or projects, another job, a service that you lack (needs). While you have no job yet, all of it is one card: the human sees how you understood them, and you begin on their yes. Give only what changes. A new call replaces the last card.',
     args: PARAMS['helper.agent_ask'].omit(noToken),
     send: withToken,
     text: (r) =>
       r.asks
-        ? 'The human sees a card for what only they change. That has not changed yet. The rest is done.'
+        ? 'The human sees a card for what only they give. Nothing of that holds yet: end your turn, their yes comes by itself. The rest is done.'
         : 'Done. Go on.',
   }),
   // Only in a chat with a memory, an automation's or a helper's (DUCKDOCK_MCP_MEMORY).

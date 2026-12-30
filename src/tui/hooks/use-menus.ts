@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { archiveRoot } from '../../client/archive/run.ts'
 import { threadOf } from '../../client/board/board.ts'
-import { dropHelper, newHelper } from '../../client/bots/helpers.ts'
+import { answerNeed, dropHelper, newHelper } from '../../client/bots/helpers.ts'
 import { journal } from '../../client/factory/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory/keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory/reads.ts'
@@ -588,6 +588,7 @@ export function useMenus(d: {
           open: m.helper,
           row: helpers.row,
           notes: helpers.notes,
+          deeds: helpers.deeds,
           wide: Math.min(cols, 72) - 8,
         },
         {
@@ -595,8 +596,16 @@ export function useMenus(d: {
           make: (host, o) => newHelper(call, host, loadout.slots ?? [], o).then((id) => open(host, id)),
           put: (host, helper, wakes) => call(host, 'helper.put', { helper, ...(wakes && { wakes: [...wakes] }) }),
           remove: (host, id) => dropHelper(call, host, id),
-          decide: ({ host, x, state }, yes) =>
-            call(host, 'helper.decide', { id: x.id, at: state!.ask!.at, ...(yes && { helper: state!.ask!.helper }) }),
+          decide: (r, yes) => {
+            const ask = r.state!.ask!
+            return ask.needs
+              ? answerNeed(call, r, ask, yes)
+              : call(r.host, 'helper.decide', {
+                  id: r.x.id,
+                  at: ask.at,
+                  ...(yes && { helper: ask.helper, rules: true }),
+                })
+          },
           anew: (host, id) => open(host, id, true),
           set: (host, id, x) => call(host, 'helper.set', { id, ...x }),
           stop: (host, ids) => Promise.all(ids.map((session) => call(host, 'session.interrupt', { session }))),

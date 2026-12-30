@@ -13,18 +13,17 @@ test('/bots makes a bot by words, and the human allows it more', async () => {
   await h.until('the hosts', (s) => s.includes('1 local'))
   h.later(1000) // a choice takes no key that was typed ahead
   await h.keys('1')
-  await h.until('the draft', (s) => s.includes('What shall I take on?') && s.includes('Write to the bot'))
+  await h.until('the draft', (s) => s.includes('What shall I take on?') && s.includes('Or say in your own words'))
   await h.type('Write the notes')
   await h.keys('Enter')
-  await h.until('its job', (s) => s.includes('I take it.') && !s.includes('What shall I take on?'))
+  await h.until('its card', (s) => s.includes('This is how I understood it: Write the notes'))
+  await h.keys('C-o', 'Enter', 'Escape')
+  await h.until('it begins', (s) => s.includes('I looked around.'))
   await h.type('more')
   await h.keys('Enter')
   await h.until('its card', (s) => s.includes('Allow the changes?'))
   await h.keys('C-o')
   await h.until('what it may do', (s) => s.includes('$20 at most') && s.includes('› Allow'))
-  await h.keys('Enter')
-  await h.until('it works', () => h.calls.some((x) => x[1] === 'helper.decide'))
-  expect(h.calls.find((x) => x[1] === 'helper.decide')![2]).toMatchObject({ helper: { prompt: 'Write the notes' } })
 })
 
 // Else an answer goes to the bot in place of its task, which waits on.

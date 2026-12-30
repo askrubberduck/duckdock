@@ -355,7 +355,7 @@ export interface FileRef {
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
-// masked as it is typed and in the transcript.
+// masked as it is typed and in the transcript. form: of a tool's own form, which can stand for an approval: no bot answers it.
 export interface Question {
   header?: string
   text: string
@@ -363,6 +363,7 @@ export interface Question {
   multi?: boolean
   custom?: boolean
   secret?: boolean
+  form?: true
 }
 
 // Who a user event is from when hostd sent it, not the human: a chat's message or task (task: the chat that started
@@ -527,8 +528,9 @@ export type AgentEvent =
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
   | { type: 'question'; id: string; questions: Question[] }
-  // by 'agent': the agent withdrew the questions (ask_closed), answers null.
-  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent' }
+  // by 'agent': the agent withdrew the questions (ask_closed), answers null. bot: the name of the bot that answered in
+  // the human's place (helper.agent_answer).
+  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent'; bot?: string }
   | { type: 'turn_start'; turn: number }
   | {
       type: 'turn_end'
