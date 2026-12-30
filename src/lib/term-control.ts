@@ -3,7 +3,7 @@
 //
 // tmux answers each command line with %begin … %end blocks and tells the rest as % lines. A block's arguments (time,
 // number, flags) close it, so a screen's own text that reads "%end" does not; flags 1 are this client's commands.
-import { tmuxName } from './tmux.ts'
+import { termOf, tmuxName } from './tmux.ts'
 
 const enc = new TextEncoder(),
   dec = new TextDecoder()
@@ -95,6 +95,7 @@ export function termControl(
   on: ControlEvents,
   size: { cols: number; rows: number; by: string },
 ) {
+  let session = '' // its id
   let at = '' // its pane: a program in it may split the window, and the rest is not ours to draw
   const early: string[] = [] // sent before the pane is known
   let refused = '' // what tmux said as it refused the command it was started with
@@ -181,6 +182,8 @@ export function termControl(
       if (dead === '1' && !code && !signal) return void (late ??= setTimeout(() => exit(128), 2000))
       if (dead === '1') return exit(code ? Number(code) : 128 + (Number(signal) || 0))
       told(Number(w), Number(h), by.join(','))
+    } else if (s.startsWith(`%session-renamed ${session} `) && termOf(s.slice(s.lastIndexOf(' ') + 1))) {
+      exit(0) // moved to another place (hostd's term.move): gone from this one
     } else if (s === '%exit' || s.startsWith('%exit ')) exit(late ? 128 : live ? null : -1, refused || undefined)
     else if (s && !s.startsWith('%')) refused = s // an error before any block: its command line did not parse
   }
@@ -205,14 +208,15 @@ export function termControl(
       rest = all.slice(from)
     },
     start() {
-      const what = '#{pane_id} #{window_width} #{window_height} #{@dd_by}'
+      const what = '#{pane_id} #{session_id} #{window_width} #{window_height} #{@dd_by}'
       send(`list-panes -s -t ${arg(`=${tmuxName(argv)}:`)} -F ${arg(what)}`, 1, (r) => {
         // the first one made: a program may have split the window, before it too
         const panes = (r?.[0] ?? []).map((l) => l.split(' '))
-        const [id = '', w, h, ...who] =
+        const [id = '', of = '', w, h, ...who] =
           panes.toSorted((a, b) => Number(a[0]!.slice(1)) - Number(b[0]!.slice(1)))[0] ?? []
         const by = who.join(' ')
         at = id
+        session = of
         if (!at) return exit(-1, refused || 'tmux: no terminal')
         send('refresh-client -f pause-after=3')
         if (!by || by === size.by || early.some(typed)) {

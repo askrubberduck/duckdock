@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import {
   existsSync,
   mkdirSync,
@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
-import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../lib/tmux.ts'
+import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew, tmuxOpen } from '../lib/tmux.ts'
 import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { startServer } from './server/server.ts'
@@ -23,7 +23,14 @@ import { startServer } from './server/server.ts'
 // Two words: tmux gives a single one to the login shell, which may stay in front of it (dash).
 const SHELL_CMD = ['sh', '-i']
 const was = process.env.TMUX_TMPDIR
+let tmp = '' // each test's own dir and tmux server; a socket path is short
+beforeEach(() => void (process.env.TMUX_TMPDIR = tmp = mkdtempSync('/tmp/dd-terms-')))
+const run = (argv: string[]) =>
+  Bun.spawnSync(argv, { env: { ...process.env, TMUX: undefined, TERM: 'xterm-256color' } })
+const open = (name: string, dir: string, cmd: string[]) => expect(run(tmuxOpen(name, dir, cmd)).exitCode).toBe(0)
 afterEach(async () => {
+  if (Bun.which('tmux')) run(['tmux', '-L', 'duckdock', 'kill-server'])
+  rmSync(tmp, { recursive: true, force: true })
   await cleanup()
   if (was === undefined) delete process.env.TMUX_TMPDIR
   else process.env.TMUX_TMPDIR = was
@@ -34,58 +41,46 @@ afterEach(async () => {
 test.skipIf(!Bun.which('tmux'))(
   'host.terms lists what runs in duckdock tmux; term.kill ends one, again without an error',
   async () => {
-    const tmp = mkdtempSync('/tmp/dd-terms-') // a socket path is short
-    process.env.TMUX_TMPDIR = tmp
-    const env = { ...process.env, TMUX: undefined, TERM: 'xterm-256color' }
-    const run = (argv: string[]) => Bun.spawnSync(argv, { env })
-    // as a client starts one, detached: -d before -A
-    const open = (name: string, cmd: string[]) =>
-      expect(run(tmuxNew(name, '/', cmd).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
-    try {
-      const dir = await repo()
-      const { call } = await client((await start(dir)).path)
-      const p = await call<Project>('project.add', { path: dir })
-      const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-      const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms
-      const shown = async () => (await list()).map((x) => x.busy && x.name?.replace(SHELL, 'sh')).join()
-      expect(await list()).toEqual([]) // no server yet
-      open(termName(ws.id, 1), SHELL_CMD)
-      open(termName(ws.id, 10), ['sleep', '60'])
-      open(`dd-${ws.id}-native`, ['sleep', '60'])
-      open('dd-gone-1', SHELL_CMD)
-      const want = [
-        { workspace: ws.id, n: 1, busy: false },
-        { workspace: ws.id, n: 10, name: 'sleep 60', busy: true },
-      ]
-      await until(async () => (await shown()) === 'false,sleep 60', 10_000, 'both run')
-      expect(await list()).toMatchObject(want)
-      for (const x of await list()) expect(Math.abs(Date.now() - x.at)).toBeLessThan(2 * 60_000)
-      await expect(call('term.kill', { workspace: ws.id, n: 10 })).rejects.toMatchObject({ kind: 'busy' })
-      await call('term.kill', { workspace: ws.id, n: 1 })
-      await call('term.kill', { workspace: ws.id, n: 1 })
-      expect(await list()).toMatchObject(want.slice(1))
-      expect(run(tmuxHas(termName(ws.id, 1))).exitCode).toBe(1)
-      // Only the first argument shows, as a plain word. cat waits on a FIFO of any name, so its name is the argument.
-      const shows: [args: string, name: string][] = [
-        ['key=hunter2', 'cat'],
-        ['-u hunter2', 'cat'],
-        ['https://x/hunter2', 'cat'],
-      ]
-      mkdirSync(join(tmp, 'https:/x'), { recursive: true })
-      const fifos = ['key=hunter2', 'hunter2', 'https:/x/hunter2'].map((f) => join(tmp, f))
-      expect(run(['mkfifo', ...fifos]).exitCode).toBe(0)
-      shows.forEach(([args], i) => open(termName(ws.id, 20 + i), ['sh', '-c', `cd ${tmp}; exec cat ${args}`]))
-      // in a shell: a group whose leader is gone keeps tmux's own name, the shell's
-      open(termName(ws.id, 40), SHELL_CMD)
-      const keys = ['send-keys', '-t', `=${termName(ws.id, 40)}:`, 'true | sleep 60', 'Enter']
-      expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
-      const all = ['sleep 60', ...shows.map(([, name]) => name), 'sh'].join()
-      await until(async () => (await shown()) === all, 10_000, 'all run by their names')
-      expect(JSON.stringify(await list())).not.toContain('hunter2')
-    } finally {
-      run(['tmux', '-L', 'duckdock', 'kill-server'])
-      rmSync(tmp, { recursive: true, force: true })
-    }
+    const dir = await repo()
+    const { call } = await client((await start(dir)).path)
+    const p = await call<Project>('project.add', { path: dir })
+    const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+    const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms
+    const shown = async () => (await list()).map((x) => x.busy && x.name?.replace(SHELL, 'sh')).join()
+    expect(await list()).toEqual([]) // no server yet
+    open(termName(ws.id, 1), '/', SHELL_CMD)
+    open(termName(ws.id, 10), '/', ['sleep', '60'])
+    open(`dd-${ws.id}-native`, '/', ['sleep', '60'])
+    open('dd-gone-1', '/', SHELL_CMD)
+    const want = [
+      { workspace: ws.id, n: 1, busy: false },
+      { workspace: ws.id, n: 10, name: 'sleep 60', busy: true },
+    ]
+    await until(async () => (await shown()) === 'false,sleep 60', 10_000, 'both run')
+    expect(await list()).toMatchObject(want)
+    for (const x of await list()) expect(Math.abs(Date.now() - x.at)).toBeLessThan(2 * 60_000)
+    await expect(call('term.kill', { workspace: ws.id, n: 10 })).rejects.toMatchObject({ kind: 'busy' })
+    await call('term.kill', { workspace: ws.id, n: 1 })
+    await call('term.kill', { workspace: ws.id, n: 1 })
+    expect(await list()).toMatchObject(want.slice(1))
+    expect(run(tmuxHas(termName(ws.id, 1))).exitCode).toBe(1)
+    // Only the first argument shows, as a plain word. cat waits on a FIFO of any name, so its name is the argument.
+    const shows: [args: string, name: string][] = [
+      ['key=hunter2', 'cat'],
+      ['-u hunter2', 'cat'],
+      ['https://x/hunter2', 'cat'],
+    ]
+    mkdirSync(join(tmp, 'https:/x'), { recursive: true })
+    const fifos = ['key=hunter2', 'hunter2', 'https:/x/hunter2'].map((f) => join(tmp, f))
+    expect(run(['mkfifo', ...fifos]).exitCode).toBe(0)
+    shows.forEach(([args], i) => open(termName(ws.id, 20 + i), '/', ['sh', '-c', `cd ${tmp}; exec cat ${args}`]))
+    // in a shell: a group whose leader is gone keeps tmux's own name, the shell's
+    open(termName(ws.id, 40), '/', SHELL_CMD)
+    const keys = ['send-keys', '-t', `=${termName(ws.id, 40)}:`, 'true | sleep 60', 'Enter']
+    expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
+    const all = ['sleep 60', ...shows.map(([, name]) => name), 'sh'].join()
+    await until(async () => (await shown()) === all, 10_000, 'all run by their names')
+    expect(JSON.stringify(await list())).not.toContain('hunter2')
   },
   60_000,
 )
@@ -95,86 +90,75 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   "archive and remove refuse a chat open in its agent's terminal; force ends it, and the workspace's terminals",
   async () => {
-    const tmp = mkdtempSync('/tmp/dd-ends-')
-    process.env.TMUX_TMPDIR = tmp
-    const env = { ...process.env, TMUX: undefined, TERM: 'xterm-256color' }
-    const run = (argv: string[]) => Bun.spawnSync(argv, { env })
-    const open = (name: string, dir: string, cmd: string[]) =>
-      expect(run(tmuxNew(name, dir, cmd).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
     const runs = (name: string) => run(tmuxHas(name)).exitCode === 0
-    try {
-      const { call } = await client((await start(await temp())).path)
-      const p = await call<Project>('project.add', { path: await repo() })
-      const released = async (workspace: string) => {
-        const s = await call<Session>('session.create', { workspace, agent: 'claude', permission: 'ask' })
-        await call('session.release', { session: s.id })
-        return s
-      }
-      // as an agent does on its hangup: its last files, then its end
-      const tui = (s: Session) => {
-        const dir = s.workspace.dir
-        open(nativeName(s.id), dir, [
-          'sh',
-          '-c',
-          `trap 'sleep 0.3; mkdir -p ${dir}/.omc; exit' HUP; touch ${dir}/up; while :; do sleep 0.05; done`,
-        ])
-      }
-      const up = (w: Workspace) => until(() => existsSync(join(w.dir, 'up')), 5000, 'the TUI runs')
-      const make = () => call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
-
-      const status = async (s: Session) => (await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status
-      const w = await make()
-      for (const method of ['session.archive', 'session.remove'] as const) {
-        const s = await released(w.id)
-        tui(s)
-        await up(w)
-        await expect(call(method, { session: s.id })).rejects.toMatchObject({ kind: 'busy' })
-        expect(runs(nativeName(s.id))).toBe(true)
-        await call(method, { session: s.id, force: true })
-        expect(runs(nativeName(s.id))).toBe(false)
-        if (method === 'session.archive') {
-          expect(await status(s)).toBe('idle') // released, its pane would start the TUI again
-          await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
-        }
-        rmSync(join(w.dir, 'up'))
-      }
-
-      open(termName(undefined, 1), '/', SHELL_CMD) // the host's own stays
-      for (const method of ['workspace.archive', 'workspace.remove'] as const) {
-        const x = await make(),
-          s = await released(x.id)
-        tui(s)
-        await up(x)
-        // a shell with a program in front that ignores the hangup
-        open(termName(x.id, 1), x.dir, SHELL_CMD)
-        const held = `sh -c 'trap "" HUP; echo $$ > held; while :; do mkdir -p ${x.dir}/.late; sleep 0.05; done'`
-        const keys = ['send-keys', '-t', `=${termName(x.id, 1)}:`, held, 'Enter']
-        expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
-        await until(() => existsSync(join(x.dir, '.late')), 5000, 'the program runs')
-        const pid = Number(readFileSync(join(x.dir, 'held'), 'utf8'))
-        await expect(call('workspace.export', { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
-        await expect(call(method, { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
-        expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([true, true, true])
-        await call(method, { id: x.id, force: true })
-        expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([false, false, false])
-        expect(() => process.kill(pid, 0)).toThrow()
-        if (method === 'workspace.archive') {
-          expect(await status(s)).toBe('idle')
-          await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
-        }
-      }
-      // a shell at its prompt holds nothing, and goes too
-      const idle = await make()
-      open(termName(idle.id, 1), idle.dir, SHELL_CMD)
-      const atPrompt = async () =>
-        (await call<{ terms: HostTerm[] }>('host.terms', {})).terms.some((t) => t.workspace === idle.id && !t.busy)
-      await until(atPrompt, 5000, 'the shell') // till it starts, tmux's own process is in front
-      await call('workspace.remove', { id: idle.id })
-      expect([runs(termName(idle.id, 1)), runs(termName(undefined, 1))]).toEqual([false, true])
-    } finally {
-      run(['tmux', '-L', 'duckdock', 'kill-server'])
-      rmSync(tmp, { recursive: true, force: true })
+    const { call } = await client((await start(await temp())).path)
+    const p = await call<Project>('project.add', { path: await repo() })
+    const released = async (workspace: string) => {
+      const s = await call<Session>('session.create', { workspace, agent: 'claude', permission: 'ask' })
+      await call('session.release', { session: s.id })
+      return s
     }
+    // as an agent does on its hangup: its last files, then its end
+    const tui = (s: Session) => {
+      const dir = s.workspace.dir
+      open(nativeName(s.id), dir, [
+        'sh',
+        '-c',
+        `trap 'sleep 0.3; mkdir -p ${dir}/.omc; exit' HUP; touch ${dir}/up; while :; do sleep 0.05; done`,
+      ])
+    }
+    const up = (w: Workspace) => until(() => existsSync(join(w.dir, 'up')), 5000, 'the TUI runs')
+    const make = () => call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+
+    const status = async (s: Session) => (await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status
+    const w = await make()
+    for (const method of ['session.archive', 'session.remove'] as const) {
+      const s = await released(w.id)
+      tui(s)
+      await up(w)
+      await expect(call(method, { session: s.id })).rejects.toMatchObject({ kind: 'busy' })
+      expect(runs(nativeName(s.id))).toBe(true)
+      await call(method, { session: s.id, force: true })
+      expect(runs(nativeName(s.id))).toBe(false)
+      if (method === 'session.archive') {
+        expect(await status(s)).toBe('idle') // released, its pane would start the TUI again
+        await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
+      }
+      rmSync(join(w.dir, 'up'))
+    }
+
+    open(termName(undefined, 1), '/', SHELL_CMD) // the host's own stays
+    for (const method of ['workspace.archive', 'workspace.remove'] as const) {
+      const x = await make(),
+        s = await released(x.id)
+      tui(s)
+      await up(x)
+      // a shell with a program in front that ignores the hangup
+      open(termName(x.id, 1), x.dir, SHELL_CMD)
+      const held = `sh -c 'trap "" HUP; echo $$ > held; while :; do mkdir -p ${x.dir}/.late; sleep 0.05; done'`
+      const keys = ['send-keys', '-t', `=${termName(x.id, 1)}:`, held, 'Enter']
+      expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
+      await until(() => existsSync(join(x.dir, '.late')), 5000, 'the program runs')
+      const pid = Number(readFileSync(join(x.dir, 'held'), 'utf8'))
+      await expect(call('workspace.export', { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
+      await expect(call(method, { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
+      expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([true, true, true])
+      await call(method, { id: x.id, force: true })
+      expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([false, false, false])
+      expect(() => process.kill(pid, 0)).toThrow()
+      if (method === 'workspace.archive') {
+        expect(await status(s)).toBe('idle')
+        await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
+      }
+    }
+    // a shell at its prompt holds nothing, and goes too
+    const idle = await make()
+    open(termName(idle.id, 1), idle.dir, SHELL_CMD)
+    const atPrompt = async () =>
+      (await call<{ terms: HostTerm[] }>('host.terms', {})).terms.some((t) => t.workspace === idle.id && !t.busy)
+    await until(atPrompt, 5000, 'the shell') // till it starts, tmux's own process is in front
+    await call('workspace.remove', { id: idle.id })
+    expect([runs(termName(idle.id, 1)), runs(termName(undefined, 1))]).toEqual([false, true])
   },
   60_000,
 )
@@ -184,38 +168,29 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   "a terminal's program says its status (OSC 7501): it shows while it runs, and done stays after it",
   async () => {
-    const tmp = mkdtempSync('/tmp/dd-osc-')
-    process.env.TMUX_TMPDIR = tmp
-    const env = { ...process.env, TMUX: undefined, TERM: 'xterm-256color' }
-    const run = (argv: string[]) => Bun.spawnSync(argv, { env })
-    try {
-      const dir = await repo()
-      const { call } = await client((await start(dir)).path)
-      const p = await call<Project>('project.add', { path: dir })
-      const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-      const name = termName(ws.id, 1)
-      const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms[0]
-      expect(run(tmuxNew(name, tmp, SHELL_CMD).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
-      await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
-      const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
-      const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
-      expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, cmd, 'Enter']).exitCode).toBe(0)
-      writeFileSync(join(tmp, 'go'), '')
-      // one list: between two sleeps of its loop the shell itself is in front, so the next list may say it is not busy
-      const working = await until(
-        async () => ((t) => (t?.status?.state === 'working' ? t : null))(await list()),
-        10_000,
-        'working',
-      )
-      expect(working).toMatchObject({ busy: true })
-      writeFileSync(join(tmp, 'end'), '')
-      await until(async () => (await list())?.status?.state === 'done', 10_000, 'done')
-      await until(async () => !(await list())?.busy, 5000, 'at the prompt')
-      expect((await list())?.status).toEqual({ state: 'done' })
-    } finally {
-      run(['tmux', '-L', 'duckdock', 'kill-server'])
-      rmSync(tmp, { recursive: true, force: true })
-    }
+    const dir = await repo()
+    const { call } = await client((await start(dir)).path)
+    const p = await call<Project>('project.add', { path: dir })
+    const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+    const name = termName(ws.id, 1)
+    const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms[0]
+    open(name, tmp, SHELL_CMD)
+    await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
+    const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
+    const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
+    expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, cmd, 'Enter']).exitCode).toBe(0)
+    writeFileSync(join(tmp, 'go'), '')
+    // one list: between two sleeps of its loop the shell itself is in front, so the next list may say it is not busy
+    const working = await until(
+      async () => ((t) => (t?.status?.state === 'working' ? t : null))(await list()),
+      10_000,
+      'working',
+    )
+    expect(working).toMatchObject({ busy: true })
+    writeFileSync(join(tmp, 'end'), '')
+    await until(async () => (await list())?.status?.state === 'done', 10_000, 'done')
+    await until(async () => !(await list())?.busy, 5000, 'at the prompt')
+    expect((await list())?.status).toEqual({ state: 'done' })
   },
   60_000,
 )
@@ -225,142 +200,149 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   'term.attach: a terminal over a hostd connection alone; a flood leaves the RPC one; gone and refused are told apart',
   async () => {
-    const tmp = mkdtempSync('/tmp/dd-terms-')
-    process.env.TMUX_TMPDIR = tmp
-    try {
-      const dir = await repo()
-      // the bridge is this process's child, as an agent would be: not to this hostd
-      const u = undefined
-      const hostd = (await startServer(
-        join(tmp, 'home'),
-        () => fake,
-        u,
-        u,
-        u,
-        u,
-        () => false,
-      ))!
-      const { path } = hostd
-      const { call } = await client(path)
-      const p = await call<Project>('project.add', { path: dir })
-      const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-      const all = () => call<Result<'host.terms'>>('host.terms', {})
-      const terms = async () => (await all()).terms
-      const argv = tmuxNew(termName(ws.id, 1), '/nowhere') // the dir is hostd's to say
-      const open = (a: string[], slow = false, bridge = [process.execPath, 'src/main.ts', 'hostd', '--bridge']) => {
-        const s = { text: '', code: undefined as number | undefined, why: '', slow }
-        const term = openTerm({
-          host: 'member',
-          wire: hostdWire(bridge, a, all, {
-            ...process.env,
-            DUCKDOCK_HOME: dirname(path),
-          }),
-          argv: a,
-          cols: 80,
-          rows: 24,
-          by: 'mac',
-          env: {},
-          data: (b) => (s.text = (s.text + new TextDecoder().decode(b)).slice(-200_000)),
-          size: () => {},
-          exit: (c, why = '') => ((s.code = c), (s.why = why)),
-          room: () => !s.slow,
-        })
-        return Object.assign(s, { term })
-      }
-      const none = open(tmuxAttach(argv)!)
-      await until(() => none.code !== undefined, 10_000, 'no such terminal')
-      expect([none.code, none.why]).toEqual([0, ''])
-      const a = open(argv)
-      a.term.input('pwd; echo HOME_IS_$DUCKDOCK_HOME.\r')
-      await until(() => a.text.includes('HOME_IS_.'), 10_000, "a shell without hostd's own env")
-      expect(a.text).toContain(dir)
-      expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
-      // the host's own terminal of the same number, in the home folder
-      const home = open(tmuxNew(termName(undefined, 1)))
-      home.term.input('echo AT_$(pwd -P)_; exec sleep 60\r')
-      await until(() => home.text.includes(`AT_${realpathSync(homedir())}_`), 10_000, 'a shell in the home folder')
-      const own = async () => (await terms()).filter((x) => x.workspace === undefined)
-      await until(async () => !!(await own())[0]?.busy, 10_000, 'its program listed')
-      expect(await own()).toMatchObject([{ n: 1, name: 'sleep 60' }])
-      await expect(call('term.kill', { n: 1 })).rejects.toMatchObject({ kind: 'busy' })
-      await call('term.kill', { n: 1, force: true })
-      expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
-      const b = open(argv)
-      await until(() => b.text.includes('HOME_IS_.'), 10_000, 'the second client')
-      b.slow = true
-      a.term.input('yes 0123456789012345678901234567890123456789 | head -c 30000000; echo; echo FI""N\r')
-      await until(() => /FIN\r?\n/.test(a.text.slice(-4000)), 30_000, 'the flood')
-      expect(await terms()).toHaveLength(1)
-      b.slow = false
-      await until(() => /FIN\r?\n/.test(b.text.slice(-4000)), 20_000, 'the slow one')
-      a.term.close()
-      expect([a.code, (await terms()).length]).toEqual([-1, 1])
-      b.term.input('exit 3\r')
-      await until(() => b.code !== undefined, 10_000, 'its exit')
-      expect(b.code).toBe(3)
-      // a hub that prints a banner: refused with its reason, not a crash
-      const noisy = open(argv, false, ['sh', '-c', 'echo; echo Welcome to the hub; sleep 5'])
-      await until(() => noisy.code !== undefined, 5000, 'the banner')
-      expect([noisy.code, noisy.why]).toEqual([-1, 'unreadable answer from the host'])
-      // the folder gone, its terminal runs on and is attached
-      const argv2 = tmuxNew(termName(ws.id, 2), '/nowhere') // 1 is still ending
-      const c = open(argv2)
-      c.term.input('echo re""ady\r')
-      await until(() => c.text.includes('ready'), 10_000, 'a new one')
-      c.term.close()
-      renameSync(dir, `${dir}-moved`)
-      const d = open(tmuxAttach(argv2)!)
-      await until(() => d.text.includes('ready'), 10_000, 'attached without its folder')
-      d.term.close()
-      renameSync(`${dir}-moved`, dir)
-      // a chat's agent in its own TUI: hostd's command, for a released chat alone
-      const exe = join(tmp, 'agent')
-      writeFileSync(exe, `#!/bin/sh\necho "$* IN $PWD" > ${exe}.ran\necho AGENT\nread x\nexit 6\n`, { mode: 0o755 })
-      await call('settings.setHost', { patch: { agents: { claude: { binary: exe } } } })
-      const s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'x' })
-      await until(async () => (await call<Session[]>('session.list')).some((x) => x.id === s.id && x.status === 'idle'))
-      const native = tmuxNew(nativeName(s.id), '/nowhere', ['touch', join(tmp, 'mine')]) // the command is hostd's to say
-      const early = open(native)
-      await until(() => early.code !== undefined, 10_000, 'not released')
-      expect([early.code, early.why]).toEqual([-1, `session ${s.id} is not released`])
-      const { agentSessionId, cmd } = await call<Result<'session.release'>>('session.release', { session: s.id })
-      // term.attach runs the argv release gave: the chat's MCP servers with it
-      const args = cmd!.slice(cmd!.indexOf(exe) + 1)
-      expect(args.slice(0, 3).join(' ')).toBe(`--resume ${agentSessionId} --mcp-config`)
-      const idle = open(tmuxAttach(native)!)
-      await until(() => idle.code !== undefined, 10_000, 'attach alone starts none')
-      expect([idle.code, (await all()).sessions]).toEqual([0, []])
-      const agent = open(native)
-      await until(() => agent.text.includes('AGENT'), 10_000, 'the agent')
-      expect(readFileSync(`${exe}.ran`, 'utf8')).toBe(`${args.join(' ')} IN ${realpathSync(dir)}\n`)
-      expect((await all()).sessions).toEqual([s.id])
-      agent.term.close()
-      expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, -1)).toBe(false)
-      const again = open(tmuxAttach(native)!)
-      await until(() => again.text.includes('AGENT'), 10_000, 'attached again')
-      again.term.input('\r')
-      await until(() => again.code !== undefined, 10_000, "the agent's exit")
-      expect([again.code, (await all()).sessions]).toEqual([6, []]) // its pane stays for the code, not live
-      expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, 6)).toBe(true)
-      expect((await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status).toBe('idle')
-      const late = open(native)
-      await until(() => late.code !== undefined, 10_000, 'taken back')
-      expect([late.code, late.why, existsSync(join(tmp, 'mine'))]).toEqual([
-        -1,
-        `session ${s.id} is not released`,
-        false,
-      ])
-      const both = { workspace: ws.id, n: 1, session: s.id, open: true }
-      for (const p of [both, { open: true }, { session: s.id, n: 1, open: true }])
-        await expect(call('term.attach', p)).rejects.toThrow(/must be/)
-      const bad = open(tmuxNew('dd-nows-1', '/'))
-      await until(() => bad.code !== undefined, 10_000, 'refused')
-      expect([bad.code, bad.why]).toEqual([-1, 'no workspace nows'])
-      await hostd.stop()
-    } finally {
-      Bun.spawnSync(['tmux', '-L', 'duckdock', 'kill-server'], { env: process.env })
-      rmSync(tmp, { recursive: true, force: true })
+    const dir = await repo()
+    // the bridge is this process's child, as an agent would be: not to this hostd
+    const u = undefined
+    const hostd = (await startServer(
+      join(tmp, 'home'),
+      () => fake,
+      u,
+      u,
+      u,
+      u,
+      () => false,
+    ))!
+    const { path } = hostd
+    const { call } = await client(path)
+    const p = await call<Project>('project.add', { path: dir })
+    const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+    const all = () => call<Result<'host.terms'>>('host.terms', {})
+    const terms = async () => (await all()).terms
+    const argv = tmuxNew(termName(ws.id, 1), '/nowhere') // the dir is hostd's to say
+    const open = (a: string[], slow = false, bridge = [process.execPath, 'src/main.ts', 'hostd', '--bridge']) => {
+      const s = { text: '', code: undefined as number | undefined, why: '', slow }
+      const term = openTerm({
+        host: 'member',
+        wire: hostdWire(bridge, a, all, {
+          ...process.env,
+          DUCKDOCK_HOME: dirname(path),
+        }),
+        argv: a,
+        cols: 80,
+        rows: 24,
+        by: 'mac',
+        env: {},
+        data: (b) => (s.text = (s.text + new TextDecoder().decode(b)).slice(-200_000)),
+        size: () => {},
+        exit: (c, why = '') => ((s.code = c), (s.why = why)),
+        room: () => !s.slow,
+      })
+      return Object.assign(s, { term })
     }
+    const none = open(tmuxAttach(argv)!)
+    await until(() => none.code !== undefined, 10_000, 'no such terminal')
+    expect([none.code, none.why]).toEqual([0, ''])
+    const a = open(argv)
+    a.term.input('pwd; echo HOME_IS_$DUCKDOCK_HOME.\r')
+    await until(() => a.text.includes('HOME_IS_.'), 10_000, "a shell without hostd's own env")
+    expect(a.text).toContain(dir)
+    expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
+    // the host's own terminal of the same number, in the home folder
+    const home = open(tmuxNew(termName(undefined, 1)))
+    home.term.input("echo AT_$(pwd -P)_; read x; printf '\\033]7501;state=blocked\\007'; exec sleep 60\r")
+    await until(() => home.text.includes(`AT_${realpathSync(homedir())}_`), 10_000, 'a shell in the home folder')
+    const own = async () => (await terms()).filter((x) => x.workspace === undefined)
+    // named and moved to the workspace, its program runs on there: its client ends, its status still arrives
+    const { id, dir: at } = (await own())[0]!
+    await call('term.rename', { n: 1, label: ' Дев  сервер ' })
+    expect(await call('term.move', { n: 1, to: ws.id })).toEqual({ n: 2 })
+    await until(() => home.code !== undefined, 10_000, 'moved')
+    expect([home.code, await own()]).toEqual([0, []])
+    const moved = open(tmuxAttach(tmuxNew(termName(ws.id, 2)))!)
+    moved.term.input('\r')
+    const there = async () => (await terms()).find((x) => x.workspace === ws.id && x.n === 2)
+    await until(async () => (await there())?.status?.state === 'blocked', 10_000, 'its status')
+    expect(await there()).toMatchObject({ id, dir: at, label: 'Дев сервер', name: 'sleep 60' })
+    const nowhere = await call('term.move', { n: 1, to: ws.id }).catch((e: Error) => e)
+    expect(String(nowhere)).toContain("can't find session")
+    const here = await call<Result<'term.open'>>('term.open', { dir: tmp }) // its folder a split's
+    const begun = async () => (await own()).some((x) => x.id === here.id && x.dir === realpathSync(tmp))
+    await until(begun, 10_000, 'it is there')
+    await call('term.kill', { n: here.n, force: true })
+    await call('term.move', { workspace: ws.id, n: 2 })
+    await until(async () => !!(await own())[0]?.busy, 10_000, 'its program listed')
+    expect(await own()).toMatchObject([{ n: 1, name: 'sleep 60' }])
+    await expect(call('term.kill', { n: 1 })).rejects.toMatchObject({ kind: 'busy' })
+    await call('term.kill', { n: 1, force: true })
+    expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
+    const b = open(argv)
+    await until(() => b.text.includes('HOME_IS_.'), 10_000, 'the second client')
+    b.slow = true
+    a.term.input('yes 0123456789012345678901234567890123456789 | head -c 30000000; echo; echo FI""N\r')
+    await until(() => /FIN\r?\n/.test(a.text.slice(-4000)), 30_000, 'the flood')
+    expect(await terms()).toHaveLength(1)
+    b.slow = false
+    await until(() => /FIN\r?\n/.test(b.text.slice(-4000)), 20_000, 'the slow one')
+    a.term.close()
+    expect([a.code, (await terms()).length]).toEqual([-1, 1])
+    b.term.input('exit 3\r')
+    await until(() => b.code !== undefined, 10_000, 'its exit')
+    expect(b.code).toBe(3)
+    // a hub that prints a banner: refused with its reason, not a crash
+    const noisy = open(argv, false, ['sh', '-c', 'echo; echo Welcome to the hub; sleep 5'])
+    await until(() => noisy.code !== undefined, 5000, 'the banner')
+    expect([noisy.code, noisy.why]).toEqual([-1, 'unreadable answer from the host'])
+    // the folder gone, its terminal runs on and is attached
+    const argv2 = tmuxNew(termName(ws.id, 2), '/nowhere') // 1 is still ending
+    const c = open(argv2)
+    c.term.input('echo re""ady\r')
+    await until(() => c.text.includes('ready'), 10_000, 'a new one')
+    c.term.close()
+    renameSync(dir, `${dir}-moved`)
+    const d = open(tmuxAttach(argv2)!)
+    await until(() => d.text.includes('ready'), 10_000, 'attached without its folder')
+    d.term.close()
+    renameSync(`${dir}-moved`, dir)
+    // a chat's agent in its own TUI: hostd's command, for a released chat alone
+    const exe = join(tmp, 'agent')
+    writeFileSync(exe, `#!/bin/sh\necho "$* IN $PWD" > ${exe}.ran\necho AGENT\nread x\nexit 6\n`, { mode: 0o755 })
+    await call('settings.setHost', { patch: { agents: { claude: { binary: exe } } } })
+    const s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'x' })
+    await until(async () => (await call<Session[]>('session.list')).some((x) => x.id === s.id && x.status === 'idle'))
+    const native = tmuxNew(nativeName(s.id), '/nowhere', ['touch', join(tmp, 'mine')]) // the command is hostd's to say
+    const early = open(native)
+    await until(() => early.code !== undefined, 10_000, 'not released')
+    expect([early.code, early.why]).toEqual([-1, `session ${s.id} is not released`])
+    const { agentSessionId, cmd } = await call<Result<'session.release'>>('session.release', { session: s.id })
+    // term.attach runs the argv release gave: the chat's MCP servers with it
+    const args = cmd!.slice(cmd!.indexOf(exe) + 1)
+    expect(args.slice(0, 3).join(' ')).toBe(`--resume ${agentSessionId} --mcp-config`)
+    const idle = open(tmuxAttach(native)!)
+    await until(() => idle.code !== undefined, 10_000, 'attach alone starts none')
+    expect([idle.code, (await all()).sessions]).toEqual([0, []])
+    const agent = open(native)
+    await until(() => agent.text.includes('AGENT'), 10_000, 'the agent')
+    expect(readFileSync(`${exe}.ran`, 'utf8')).toBe(`${args.join(' ')} IN ${realpathSync(dir)}\n`)
+    expect((await all()).sessions).toEqual([s.id])
+    agent.term.close()
+    expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, -1)).toBe(false)
+    const again = open(tmuxAttach(native)!)
+    await until(() => again.text.includes('AGENT'), 10_000, 'attached again')
+    again.term.input('\r')
+    await until(() => again.code !== undefined, 10_000, "the agent's exit")
+    expect([again.code, (await all()).sessions]).toEqual([6, []]) // its pane stays for the code, not live
+    expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, 6)).toBe(true)
+    expect((await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status).toBe('idle')
+    const late = open(native)
+    await until(() => late.code !== undefined, 10_000, 'taken back')
+    expect([late.code, late.why, existsSync(join(tmp, 'mine'))]).toEqual([-1, `session ${s.id} is not released`, false])
+    const both = { workspace: ws.id, n: 1, session: s.id, open: true }
+    for (const p of [both, { open: true }, { session: s.id, n: 1, open: true }])
+      await expect(call('term.attach', p)).rejects.toThrow(/must be/)
+    const bad = open(tmuxNew('dd-nows-1', '/'))
+    await until(() => bad.code !== undefined, 10_000, 'refused')
+    expect([bad.code, bad.why]).toEqual([-1, 'no workspace nows'])
+    await hostd.stop()
   },
   120_000,
 )

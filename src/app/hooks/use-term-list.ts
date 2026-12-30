@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { termLabel } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { clearEnds, endKey, goneUntil, pickTerm, setDying, setGone } from '../../client/scope.ts'
+import { clearEnds, endKey, goneUntil, pickTerm, renameTerm, setDying, setGone } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import { type HostTerm, isKind, type WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
@@ -21,7 +21,7 @@ export interface OpenTerm extends TermPlace {
   ended?: boolean // its program ended with an error: the tab stays to be read, the terminal is gone
   opened: boolean // shown here once: mounted and attached; another of the host's list is its tab alone
   run?: number // incremented on restart to remount Term
-  label?: string // human-set tab title
+  label?: string // an ended one's name: its terminal is gone, the name goes to the one that restart starts
 }
 
 const DYING_MS = 5000
@@ -60,10 +60,22 @@ export function useTermList(
   }, [list, at?.host, at?.id, again])
   const rowOf = (x: OpenTerm) => (here(x) ? list?.find((y) => y.n === x.n) : undefined)
   const nameOf = (x: OpenTerm) => {
-    if (x.label) return x.label
     const l = rowOf(x)
-    return l ? termLabel(list!, l) : t('tab.shell', { id: x.n })
+    return l ? termLabel(list!, l) : (x.label ?? t('tab.shell', { id: x.n }))
   }
+  const named = (tid: number, label?: string) => setTerms((ts) => ts.map((y) => (y.tid === tid ? { ...y, label } : y)))
+  const name = (x: OpenTerm, label: string) =>
+    renameTerm(client.call, x.host, { workspace: x.id, n: x.n }, label).catch((e) =>
+      notify(isKind(e, 'unknown_method') ? t('term.old', { host: x.host }) : e),
+    )
+  // one started again gets its name back once its host lists it
+  useEffect(() => {
+    for (const x of terms)
+      if (x.label && !x.ended && rowOf(x)) {
+        named(x.tid)
+        void name(x, x.label)
+      }
+  }, [list])
   return {
     terms,
     mine: terms.filter(here),
@@ -90,16 +102,14 @@ export function useTermList(
     // its terminal ended with an error
     end(x: OpenTerm) {
       setDying(id(x), Date.now() + DYING_MS)
-      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
+      const label = rowOf(x)?.label
+      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true, label } : y)))
     },
     restart(x: OpenTerm) {
       setGone(id(x), null)
       setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: false, run: (y.run ?? 0) + 1 } : y)))
     },
-    rename(x: OpenTerm, label: string) {
-      const nextLabel = label.trim() || undefined
-      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, label: nextLabel } : y)))
-    },
+    rename: (x: OpenTerm, label: string) => (x.ended ? named(x.tid, label.trim() || undefined) : name(x, label)),
     // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
     close(x: OpenTerm, exited = false) {
       const drop = () => (setTerms((ts) => ts.filter((y) => y.tid !== x.tid)), closed(x.tid))

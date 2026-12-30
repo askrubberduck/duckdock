@@ -82,8 +82,15 @@ export interface HostMethods {
   // and no RPC: a host that no ssh command reaches (behind a hub). No workspace: the host's own terminal. open: started if it is not there; else no such one.
   // session: that chat's agent in its own TUI. hostd builds its command, and starts it only for a released chat.
   'term.attach': {}
+  // A new terminal, which no client is on yet: in dir, else its workspace's folder, else the home. id: HostTerm's.
+  'term.open': { n: number; id: string }
   // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.
   'term.kill': {}
+  // The human's name for a terminal, for every client; an empty one gives it its program's name back.
+  'term.rename': {}
+  // A terminal to another place of the same host (to: a workspace; none: the host itself). Its program runs on, in its
+  // folder; a client on it learns that it ended there. n: its number in the new place.
+  'term.move': { n: number }
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
   'host.load': {}
   // on: the human is at this connection's computer (client/here.ts). here: at some connection's. A drop clears it.

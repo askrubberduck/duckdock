@@ -227,10 +227,13 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'vault.delete',
   'archive.list',
   'archive.read',
-  // No terminal on a device (but term.kill with its terminals on: REMOTE_TERM, wire.ts): a shell, nor a tool's install held for one (its queue would wait for no terminal).
+  // No terminal on a device (but those of REMOTE_TERM, wire.ts, with its terminals on): a shell, nor a tool's install held for one (its queue would wait for no terminal).
   'session.shell',
   'term.attach',
+  'term.open',
   'term.kill',
+  'term.rename',
+  'term.move',
   'tool.terminal',
   'tool.terminalDone',
   // Commands on another host: the connection between the two hostds, a call to any alias of this host's, and who may run

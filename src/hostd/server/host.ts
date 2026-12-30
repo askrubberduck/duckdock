@@ -32,7 +32,7 @@ import type { Sessions } from '../sessions/sessions.ts'
 import type { Broadcast, Settings } from '../settings/settings.ts'
 import { type End, splice } from '../splice.ts'
 import { hostProcs, hostSystem } from '../system.ts'
-import { hostTerms, termEnd, termKill, termProcess } from '../terms.ts'
+import { hostTerms, termEnd, termKill, termMove, termOpen, termProcess, termRename } from '../terms.ts'
 import { issuesApi } from '../trackers/issues-api.ts'
 import type { createScanner } from '../usage/scan.ts'
 import { usageByBranch, usageReport } from '../usage/usage.ts'
@@ -252,6 +252,12 @@ export function hostHandlers(d: HostDeps) {
       if (p.workspace !== undefined && !db.workspaces().some((w) => w.id === p.workspace))
         throw new Error(`no workspace ${p.workspace}`)
       return termKill(p)
+    },
+    'term.open': (p) => termOpen(p, p.workspace === undefined ? undefined : sessions.workspaceTerm(p.workspace).dir),
+    'term.rename': termRename,
+    'term.move': (p) => {
+      if (p.to !== undefined) sessions.workspaceTerm(p.to) // it takes a new terminal
+      return termMove(p)
     },
     'host.load': (p, s) => ((s.data.load = p.on), {}),
     'host.here': (p, s) => ((s.data.here = p.on), presence()),

@@ -54,7 +54,7 @@ export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M
 // module's helpers for the others (Ctx), built once below.
 export type Deps = {
   hosts: HostState[]
-  terms: (HostTerm & { host: string })[] // the terminals that run
+  terms: (HostTerm & { host: string; end?: () => void })[] // the terminals that run; end: lets their clients go
   natives: { host: string; session: SessionId; end?: () => void }[] // the chats' ones; end: its open terminal's
   endNatives(host: string, chats: readonly SessionId[]): void // as hostd's kill: their open terminals end
   H(host: string): HostState
@@ -327,17 +327,18 @@ export function createMockClient(
       const session = nativeOf(tmuxName(argv))
       const mine = (y: Deps['natives'][number]) => y.host === host && y.session === session
       if (session && !cx.natives.some(mine)) cx.natives.push({ host, session })
-      const at = x && cx.terms.find((y) => y.host === host && y.workspace === x.workspace && y.n === x.n)
-      if (x && !at) cx.terms.push({ ...x, host, name: 'sh', busy: false, at: Date.now() })
+      let at = x && cx.terms.find((y) => y.host === host && y.workspace === x.workspace && y.n === x.n)
+      if (x && !at)
+        cx.terms.push((at = { ...x, id: crypto.randomUUID(), host, name: 'sh', busy: false, at: Date.now() }))
       let line = '',
         done = false
       const end = (code: number) => {
         if (!done) ((done = true), exit(code))
       }
-      const own = session && cx.natives.find(mine)
+      const own = at ?? (session && cx.natives.find(mine))
       if (own) {
         const before = own.end
-        own.end = () => (before?.(), end(0)) // its session killed: each attached client ends
+        own.end = () => (before?.(), end(0)) // its session killed or moved: each attached client ends
       }
       const say = (s: string) => data(new TextEncoder().encode(s))
       setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer

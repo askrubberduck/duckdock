@@ -31,6 +31,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const { api: folders, syncFolders } = createFolders(cx, mods)
   const { api: transfer, ...blobs } = createTransfer(cx, mods, rows)
   const reviews = new Map<string, Review>() // by the reviewed chat
+  const termAt = (host: string, p: Pick<Params<'term.kill'>, 'workspace' | 'n'>) => {
+    const x = cx.terms.find((y) => y.host === host && y.workspace === p.workspace && y.n === p.n)
+    if (!x) throw new Error('no such terminal')
+    return x
+  }
+  const freeTerm = (host: string, at?: Workspace['id']) => {
+    let n = 1
+    while (cx.terms.some((y) => y.host === host && y.workspace === at && y.n === n)) n++
+    return n
+  }
   const cleared = new Set<string>() // screen.clear's, by host/project
   const syncs = new Map<string, { ahead: number; behind: number }>() // workspace.git's moves, by host/workspace
   const syncOf = (host: string, w: Workspace) => ({ ...(syncs.get(`${host}/${w.id}`) ?? { ahead: 0, behind: 2 }) })
@@ -323,7 +333,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     },
     // serve's mock runs a page's terminal as a plain shell, in no list
     'host.terms': (host) => ({
-      terms: cx.terms.filter((x) => x.host === host).map(({ host: _, ...x }) => x),
+      terms: cx.terms.filter((x) => x.host === host).map(({ host: _, end: __, ...x }) => x),
       sessions: cx.natives.filter((x) => x.host === host).map((x) => x.session),
     }),
     'term.attach': () => {
@@ -351,6 +361,27 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)
       return {}
+    },
+    'term.open': (host, p) => {
+      const at = p.workspace === undefined ? '/home/duck' : ws(host, p.workspace).dir
+      const x = { n: freeTerm(host, p.workspace), id: crypto.randomUUID() }
+      cx.terms.push({ ...x, workspace: p.workspace, dir: p.dir ?? at, host, name: 'sh', busy: false, at: Date.now() })
+      return x
+    },
+    'term.rename': (host, p) => {
+      const x = termAt(host, p)
+      if (p.label.trim()) x.label = cleanName(p.label, 'label')
+      else delete x.label
+      return {}
+    },
+    'term.move': (host, p) => {
+      const x = termAt(host, p)
+      if (p.to === p.workspace) throw new Error('the terminal is there already')
+      if (p.to !== undefined) ws(host, p.to)
+      const n = freeTerm(host, p.to)
+      x.end?.()
+      Object.assign(x, { workspace: p.to, n, end: undefined })
+      return { n }
     },
   } satisfies Partial<Handlers>
   return { api, ...blobs, syncFolders }
