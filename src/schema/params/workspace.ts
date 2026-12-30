@@ -2,6 +2,7 @@
 import { z } from 'zod'
 
 import { FORGE_KINDS, MAX_ASK, type Method, type SessionEvent, TRUST_MODES, dirName } from '../../protocol.ts'
+import { QUOTE_MAX } from '../../protocol/screen.ts'
 import { bool, HIDDEN, httpsUrl, isObj, isStr, oneOf, rule, str, typed, upTo } from '../settings.ts'
 import {
   P,
@@ -152,7 +153,7 @@ export const WORKSPACE_PARAMS = {
     ...ws,
     path: str,
     session: sessionId.optional(), // a new thread's chat; a note in thread goes to that thread's
-    quote: chars(1, 2000).optional(),
+    quote: chars(1, QUOTE_MAX).optional(),
     pin: screenPin.optional(), // path is a page of the workspace's screen
     shot: chars(1, MAX_SHOT).optional(), // its picture, a JPEG in base64
     thread: chars(1, 64).optional(),

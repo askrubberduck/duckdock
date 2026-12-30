@@ -11,6 +11,7 @@ import {
   placeOf,
   isJudging,
   FOREMAN_BY,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { still, type Effects } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -29,7 +30,7 @@ import {
   type ItemRow,
 } from './store/store.ts'
 
-const BY = { by: 'the human' },
+const BY = { by: HUMAN_BY },
   HUMAN = because('by', BY)
 
 export function createHuman(cx: Deps, mods: () => Ctx) {
@@ -215,14 +216,14 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       goingToPr: () => [...toPr.keys()].join(' '),
       halt(p: Params<'factory.halt'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-        if (p.on !== halted(p.project)) store.putEvent(p.project, p.on ? 'halt' : 'resume', null, 'the human')
-        flip(p.project, { halted: p.on ? { at: Date.now(), by: 'the human' } : undefined })
+        if (p.on !== halted(p.project)) store.putEvent(p.project, p.on ? 'halt' : 'resume', null, HUMAN_BY)
+        flip(p.project, { halted: p.on ? { at: Date.now(), by: HUMAN_BY } : undefined })
         if (!p.on) setTimeout(mods().tick)
         return {}
       },
       async providerResume(p: Params<'factory.providerResume'>) {
         if (!store.providerOut(p.key)) throw new Error(`no provider ${p.key.slice(0, 100)} out`)
-        await mods().clearOut(p.key, 'the human')
+        await mods().clearOut(p.key, HUMAN_BY)
         return {}
       },
     },

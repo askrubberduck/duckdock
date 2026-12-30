@@ -16,6 +16,7 @@ import {
   MERGED,
   type Result,
   titleOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { restsTill } from './policy/foreman.ts'
@@ -23,7 +24,7 @@ import { aloneRests } from './policy/merge.ts'
 import type { RuledRow } from './store/store.ts'
 
 const DAYS = 7, // how long an act shows
-  HUMAN = 'the human'
+  HUMAN = HUMAN_BY
 
 export function createDid(cx: Deps, mods: () => Ctx) {
   const { config, db, get, settings, store, transition } = cx

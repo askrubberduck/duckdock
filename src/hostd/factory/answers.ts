@@ -13,6 +13,7 @@ import {
   type ProjectId,
   waitOf,
   placeOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { COMMENT_MAX } from '../../trackers/tickets.ts'
 import type { Effects } from './acts.ts'
@@ -30,7 +31,7 @@ import {
   type ItemRow,
 } from './store/store.ts'
 
-const HUMAN = { by: 'the human' }
+const HUMAN = { by: HUMAN_BY }
 const DISPUTES = 2 // a run's at most
 // A builder's question with its options, as the journal keeps it.
 const askText = (q: { question: string; options?: AskOption[] }) =>
@@ -196,7 +197,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
   }
   // The human's verdict on the open dispute (disputeBy), journaled.
   function ruled(r: ItemRow, verdict: 'keep' | 'drop', note?: string) {
-    const i = disputeBy({ project: r.project, key: r.key, verdict, note }, 'the human'),
+    const i = disputeBy({ project: r.project, key: r.key, verdict, note }, HUMAN_BY),
       d = waitOf(i, 'dispute')!,
       now = must(r.project, r.key)
     const matter = `${d.criterion}: ${d.text}`
@@ -288,7 +289,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
         const note = a.note?.trim()
         patch(r, { signed: r.sha })
         logHere(r, `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
-          by: 'the human',
+          by: HUMAN_BY,
         })
       },
       // The human's answer to the builder's question (answerIn), journaled.

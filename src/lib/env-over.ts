@@ -2,6 +2,8 @@
 import type { AgentId, HostSettings } from '../protocol.ts'
 import { agentSettingsOf } from '../protocol/host.ts'
 
+export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
 // The env layers of a process, lowest first; the one owner of their order.
 type Env = Record<string, string>
 export const envOver = (l: {

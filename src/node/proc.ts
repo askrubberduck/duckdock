@@ -17,6 +17,8 @@ import { mark } from './watchdog.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
 export const procLimits = { pollMs: 1000, capMs: 10 * Duration.Minute, watchMs: 3000 }
+// A command's exit code for "nothing now, ask again later" (sysexits.h EX_TEMPFAIL).
+export const EX_TEMPFAIL = 75
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
 // onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
 export const procStats = {

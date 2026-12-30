@@ -11,12 +11,12 @@ import { dirname, join } from 'node:path'
 
 import { PREFS } from '../../client/prefs.ts'
 import { table } from '../../hostd/schema.ts'
+import { CODE_ALPHABET } from '../../lib/client-choices.ts'
 import type { WayId } from '../../lib/client-choices.ts'
 import { Duration } from '../../lib/time.ts'
 
 export const CODE_MS = 5 * Duration.Minute
 export const JOURNAL = { ms: 90 * Duration.Day, rows: 10_000 }
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
 // way: the one it paired by, the only one it gets in by (remote/front.ts). push: it has a Web Push subscription (remote/push.ts). term, screen: it may open terminals, workspaces' screens (off until set on the Mac).
 export interface Device {
   id: string
@@ -148,7 +148,7 @@ export function openDevices(dir = dirname(PREFS)) {
     // here; '': the device says it.
     issue(name: string, way: WayId, now = Date.now()) {
       let code = ''
-      while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += ALPHABET[b % 31] // 248 = 8 * 31: unbiased
+      while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += CODE_ALPHABET[b % 31] // 248 = 8 * 31: unbiased
       db.transaction(() => {
         db.run('DELETE FROM codes')
         db.run('DELETE FROM code_ways')

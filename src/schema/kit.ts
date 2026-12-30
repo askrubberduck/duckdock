@@ -6,6 +6,7 @@ import { KIT_AGENTS, PLUGIN_AGENTS } from '../agents.ts'
 import { PKG_NAME } from '../install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from '../kits/marketplaces.ts'
 import { SETUP_ITEMS, type SetupId } from '../kits/setup-kit.ts'
+import { ENV_NAME } from '../lib/env-over.ts'
 import type { AgentKind } from '../protocol.ts'
 import { folderPathOk } from '../protocol/folders.ts'
 import { SECRET_ONLY } from '../protocol/secret-ref.ts'
@@ -85,7 +86,7 @@ const kitPlugin = z.strictObject(
 const kitMcp = mcpServer.extend({
   env: z
     .record(
-      rule<string>('named like an environment variable', (k) => isStr(k) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)),
+      rule<string>('named like an environment variable', (k) => isStr(k) && ENV_NAME.test(k)),
       rule<string>('${secret:NAME}: a kit carries no values', (v) => isStr(v) && SECRET_ONLY.test(v)),
       TABLE,
     )

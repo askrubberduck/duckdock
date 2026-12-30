@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { ENV_NAME } from '../lib/env-over.ts'
 import { selfTest } from '../lib/rules.ts'
 import { validAlias } from '../lib/sshconfig.ts'
 import {
@@ -42,7 +43,6 @@ import {
   type TrackerKind,
 } from '../trackers/shared.ts'
 
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
 export const BRANCH_PREFIX_RULE = 'letters, digits, . _ / - (not leading -)'
 

@@ -9,11 +9,9 @@ import {
   type ScreenAhead,
   type ScreenInput,
 } from '../../protocol.ts'
+import { SLOWS, STOPS, TELL_MS } from './glide.ts'
 
-const TELL_MS = 100, // between two words to the host while the finger moves
-  SLOWS = 0.998, // a let go page's speed, each ms, as iOS has it
-  STOPS = 0.02, // px a ms
-  LOST_MS = 4000 // no word from the host: its pictures anyway
+const LOST_MS = 4000 // no word from the host: its pictures anyway
 
 export function screenScroll(o: { canvas: HTMLCanvasElement; send: (x: ScreenInput) => void }) {
   const { canvas } = o,

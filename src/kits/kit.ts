@@ -16,6 +16,7 @@ import {
   type KitShow,
   type KitTools,
   type Params,
+  KIT_PART,
 } from '../protocol.ts'
 import { kitManifest, type KitManifest } from '../schema/kit.ts'
 import { parse } from '../schema/settings.ts'
@@ -27,7 +28,6 @@ export type KitFiles = Map<string, KitFile>
 export type Kit = { manifest: KitManifest; files: KitFiles; version: string; exec: string }
 
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
-const PART = /^[A-Za-z0-9][\w.-]{0,63}$/ // a skill's, agent's or command's name
 const SEG = /^[\w@+.-]{1,100}$/ // a file name below a skill's dir
 
 // Where a path may sit in a kit: an error naming it, or null.
@@ -36,9 +36,9 @@ function kitPathError(p: string): string | null {
   if (p === 'kit.toml' || p === 'instructions.md' || p === 'install.sh') return null
   const s = p.split('/')
   if (s.some((x) => x === '.' || x === '..' || !SEG.test(x))) return bad
-  if (s[0] === 'skills') return s.length >= 3 && PART.test(s[1]!) ? null : bad
+  if (s[0] === 'skills') return s.length >= 3 && KIT_PART.test(s[1]!) ? null : bad
   if (s[0] === 'agents' || s[0] === 'commands' || s[0] === 'bots')
-    return s.length === 2 && s[1]!.endsWith('.md') && PART.test(s[1]!.slice(0, -3)) ? null : bad
+    return s.length === 2 && s[1]!.endsWith('.md') && KIT_PART.test(s[1]!.slice(0, -3)) ? null : bad
   return bad
 }
 // A dir entry: one a path above may need.
@@ -272,7 +272,7 @@ export function filesOf(dir: string, check?: (path: string, st: Stats) => void):
 }
 
 // A skill's, agent's or command's name as a kit holds it (no / and no ..): what a capture may take.
-export const partName = (n: string) => PART.test(n)
+export const partName = (n: string) => KIT_PART.test(n)
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
 

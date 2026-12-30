@@ -16,6 +16,7 @@ import {
   placeOf,
   waitIdOf,
   waitOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { dayText } from '../time.ts'
 
@@ -33,7 +34,7 @@ export const whyLine = (w: FactoryWhy | null | undefined) =>
   w
     ? t(`factory.why.${w.code}`, {
         ...w.args,
-        ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
+        ...(w.args.by === HUMAN_BY && { by: t('factory.why.who.human') }),
         ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
         ...(typeof w.args.till === 'number' && { till: dayText(w.args.till) }),
         ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),

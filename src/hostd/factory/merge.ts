@@ -18,6 +18,7 @@ import {
   FOREMAN_PAST_DAYS,
   MERGED,
   sizeOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import type { Ticket } from '../../trackers/tickets.ts'
 import { namedRun, runCheck } from '../scripts.ts'
@@ -179,7 +180,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
-        const by = r.signed === r.sha ? 'the human' : 'rule merge'
+        const by = r.signed === r.sha ? HUMAN_BY : 'rule merge'
         logHere(r, because(MERGED[last.size], { sha: r.sha! }), { by })
       } catch (e) {
         wait = because('ghFailed', { text: err(e) })

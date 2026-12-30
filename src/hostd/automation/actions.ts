@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { quote } from '../../lib/shell-words.ts'
 import { head } from '../../node/git.ts'
 import { limits } from '../../node/limits.ts'
+import { EX_TEMPFAIL } from '../../node/proc.ts'
 import {
   type Automation,
   type AutomationExec,
@@ -29,8 +30,6 @@ import type { Settings } from '../settings/settings.ts'
 import { ridOf, type RunChat } from './chats.ts'
 import { type Forge, forgeOf } from './forge.ts'
 import { type AutomationStore, NOTE, type RunPatch } from './store.ts'
-
-const NO_WORK = 75 // a check's exit code (EX_TEMPFAIL)
 
 // A failed command's end: what broke stays, whatever its output's length.
 const broke = (f: { name: string; how: string }, tail: string): RunPatch => {
@@ -206,7 +205,7 @@ export function createActions(o: ActionDeps & { store: AutomationStore; forge: F
   async function work(a: Automation, r: AutomationRun, project: () => Promise<Project>, exec: Exec): Promise<End> {
     if (a.check) {
       const { tail, failed } = await exec(a.check, await project(), r, limits.automationCheckMs)
-      if (failed?.code === NO_WORK) throw new Skip('nothing')
+      if (failed?.code === EX_TEMPFAIL) throw new Skip('nothing')
       if (failed) return broke(failed, tail)
       if (o.stopped()) return null // the next start reads it as unknown
     }

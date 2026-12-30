@@ -9,6 +9,7 @@ import {
   type ScreenPin,
   type ScreenState,
   SCREEN_FRAME,
+  SCREEN_LOG_MAX,
 } from '../../protocol.ts'
 import { pinAt, placesOf } from './device-pins.ts'
 import { createRefs, type DumpNode } from './device-tree.ts'
@@ -24,8 +25,7 @@ const KEY_MS = 700, // between two key frames that viewers ask for: each starts 
   REST_MS = 500, // after a change, before a look at where the pins stand
   PINS_MS = 3000 // between two such looks: each takes the device a second
 export const OPEN_MS = 20_000
-export const LOG_LINES = 200, // that a driver reads at most
-  LOG_MAX = 1500 // characters of one
+export const LOG_LINES = 200 // that a driver reads at most
 // Of an input's mods.
 const MODS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
 
@@ -206,7 +206,7 @@ export async function createDeviceScreen(
   }
   void ended.promise.then(lost)
 
-  const cut = (l: ScreenLog) => ({ ...l, text: l.text.slice(0, LOG_MAX) })
+  const cut = (l: ScreenLog) => ({ ...l, text: l.text.slice(0, SCREEN_LOG_MAX) })
   const tellLogs = async () => {
     if (![...views].some((v) => v.logs)) return
     const lines = (await device.logs(app.pkg)).map(cut),

@@ -26,6 +26,7 @@ import {
   type Need,
   type Quote,
   type Talk,
+  HUMAN_BY,
 } from '../../../protocol.ts'
 import {
   foremanAnswer,
@@ -47,7 +48,7 @@ const FACTS = 80, // the newest of a run
   TICKET_CHARS = 20_000,
   AMEND_CHARS = 1000 // the act's own limit
 // Not the human's: a rule's.
-const who = (by: string): Quote['from'] => (by === 'the human' ? 'human' : 'line')
+const who = (by: string): Quote['from'] => (by === HUMAN_BY ? 'human' : 'line')
 
 // The acts that the foreman's model may pick by itself on a failed review. Past FACTORY_LOOP.rounds none. Words did not
 // move a builder that changed nothing (sameWork: no round is counted either): another builder alone, and those run out.

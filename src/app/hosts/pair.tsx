@@ -6,13 +6,13 @@
 import { type ReactNode, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
+import { CODE_ALPHABET } from '../../lib/client-choices.ts'
 import { Icon } from '../ui/icons.tsx'
 
 export const TOKEN = 'duckdock.device'
 export type Who = { node: string | null; paired: boolean }
 // code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; offline: the Mac does not answer (asleep, serve --remote down).
 type PairState = 'code' | 'done' | 'error' | 'revoked' | 'offline'
-const ALPHABET = /[^A-HJKMNP-Z2-9]/g // devices.ts's: no 0/O, 1/I/L
 // What this device calls itself when it pairs: a browser does not tell the model. An iPad says it
 // is a Mac.
 export const isIPad = () =>
@@ -20,7 +20,11 @@ export const isIPad = () =>
 // Android's names Linux as well, and before itself.
 export const deviceName = () =>
   isIPad() ? 'iPad' : ['iPhone', 'Android', 'Mac', 'Windows', 'Linux'].find((x) => navigator.userAgent.includes(x))
-const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
+const typed = (s: string) =>
+  [...s.toUpperCase()]
+    .filter((c) => CODE_ALPHABET.includes(c))
+    .slice(0, 8)
+    .join('')
 
 // What fails throws: the human's proxy answers 502 while serve --remote is down.
 async function who(token?: string | null): Promise<Who> {

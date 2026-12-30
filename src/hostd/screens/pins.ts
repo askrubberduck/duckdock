@@ -7,12 +7,12 @@ import {
   type ScreenPins,
   type ScreenRect,
   type ScreenSpot,
+  SCREEN_LABEL_MAX,
+  QUOTE_MAX,
 } from '../../protocol.ts'
 import { screenPin } from '../../schema/params/screen.ts'
 import { parse } from '../../schema/settings.ts'
 
-const QUOTE_MAX = 2000, // artifact.comment's quote
-  LABEL_MAX = 60
 const wordCut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, s.lastIndexOf(' ', n) + 1).trim()}…`)
 // On one line, cut at a word: half a secret would pass redact.
 export const cutWords = (s: string, n: number) => {
@@ -178,8 +178,8 @@ export function spotOf(
   size: { width: number; height: number; touch?: boolean },
 ): NonNullable<ScreenSpot['found']> {
   const rect = round(at),
-    what = pin.name ?? (pin.text && pin.text.length <= LABEL_MAX ? pin.text : ''), // a longer one is of many elements
-    label = `${pin.role ?? pin.tag}${what ? ` «${wordCut(what, LABEL_MAX)}»` : ''}`
+    what = pin.name ?? (pin.text && pin.text.length <= SCREEN_LABEL_MAX ? pin.text : ''), // a longer one is of many elements
+    label = `${pin.role ?? pin.tag}${what ? ` «${wordCut(what, SCREEN_LABEL_MAX)}»` : ''}`
   const data: Record<string, unknown> = {
     ...told,
     screen: `${size.width}×${size.height}${size.touch === false ? '' : ' touch'}`,

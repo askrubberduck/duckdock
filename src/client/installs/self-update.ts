@@ -4,12 +4,13 @@
 import { existsSync } from 'node:fs'
 
 import pkg from '../../../package.json'
+import { SITE } from '../../lib/product.ts'
 import { Duration } from '../../lib/time.ts'
 import { newer, UA, viaOf } from '../../node/versions.ts'
 import { siteLatest } from '../../schema/external/external.ts'
 import type { SelfUpdate } from '../types.ts'
 
-const SITE = 'https://duckdock.dev/latest.json'
+const LATEST = `${SITE}/latest.json`
 const CASK = 'https://raw.githubusercontent.com/askrubberduck/homebrew-tap/main/Casks/duckdock.rb'
 const SELF_UPDATE_MS = Duration.Hour
 
@@ -35,7 +36,7 @@ const fromCask = (body: string) => /^\s*version "([^"]+)"/m.exec(body)?.[1]
 
 // The latest version when newer than this build's, else null; both sources failed is null too (asked again next time).
 export async function selfUpdate(get: typeof fetch = fetch, have = pkg.version): Promise<SelfUpdate | null> {
-  const v = (await read(get, SITE, fromSite)) ?? (await read(get, CASK, fromCask))
+  const v = (await read(get, LATEST, fromSite)) ?? (await read(get, CASK, fromCask))
   return v && newer(v, have) ? { latest: v, brew: brewOf() } : null
 }
 

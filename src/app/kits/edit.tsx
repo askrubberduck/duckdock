@@ -8,7 +8,6 @@ import {
   captureHosts,
   kitPicks,
   NO_PICKS,
-  PART_NAME,
   pathFor,
   PART_GROUP,
   PICK_GROUPS,
@@ -19,6 +18,7 @@ import {
 import { AGENT_NAME } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { KIT_PART } from '../../protocol.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { Err, useLoad } from '../settings/kit.tsx'
@@ -250,7 +250,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
   const [kind, setKind] = useState<(typeof WRITE_KINDS)[number]>('skills')
   const [name, setName] = useState('')
   const [text, setText] = useState('')
-  const okName = kind === 'instructions' || PART_NAME.test(name)
+  const okName = kind === 'instructions' || KIT_PART.test(name)
   return (
     <Dialog
       className="kit-edit wide"

@@ -22,6 +22,7 @@ import {
   type SessionId,
   type ScreenPins as Places,
   type Workspace,
+  SCREEN_LOGS_MAX,
 } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { SentImage } from '../chat/attach.tsx'
@@ -47,7 +48,6 @@ const taken = new WeakSet<ScreenAsk>()
 const ownSize = (): ScreenSizeName => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
 const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (schema/params/screen.ts)
 const RESIZE_MS = 200
-const LOGS_MAX = 300 // lines of the console
 
 export function ScreenPane({
   client,
@@ -175,7 +175,7 @@ export function ScreenPane({
       pins: setPlaces,
       logs: (x) => {
         setErrors(x.errors)
-        if (x.lines) setLogs((had) => had && [...(x.all ? [] : had), ...x.lines!].slice(-LOGS_MAX))
+        if (x.lines) setLogs((had) => had && [...(x.all ? [] : had), ...x.lines!].slice(-SCREEN_LOGS_MAX))
       },
       open: () => {
         up.current = true

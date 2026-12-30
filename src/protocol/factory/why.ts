@@ -1,6 +1,9 @@
 // Why a factory item is where it is: the codes, their args and hostd's English for them. Free of zod and node imports: the app bundles it.
 import { agentOffText } from '../host.ts'
 
+// The human as an author in the log and the talk (`by`), as FOREMAN_BY is the foreman (foreman.ts).
+export const HUMAN_BY = 'the human'
+
 // Why an item is where it is (FactoryItem.why), what its merge or its release waits for (WaitData): hostd's code and its
 // args, each code's arg names here. whyText says it in hostd's English (the log, its ticket's status); the clients say t(`factory.why.<code>`, args) and read the code, never the text. other: words that
 // are no code's (the human's, an agent's, an error's), shown as they are. M1–M9, R2–R5: the [factory.merge],
@@ -225,7 +228,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   reviewerChat: (a) => `reviewer chat ${a.status}`,
   stopped: () => 'stopped by the human',
   rejected: (a) => `rejected by ${a.by}`,
-  rejectedNote: (a) => (a.by === 'the human' ? `rejected: ${a.note}` : `rejected by ${a.by}: ${a.note}`),
+  rejectedNote: (a) => (a.by === HUMAN_BY ? `rejected: ${a.note}` : `rejected by ${a.by}: ${a.note}`),
   noBranch: () => 'the workspace has no branch',
   noSha: () => 'no candidate SHA',
   originChanged: () => "the project's origin changed; confirm it in settings",

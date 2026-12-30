@@ -13,6 +13,7 @@ import {
   rerank,
   type Result,
   titleOf,
+  HUMAN_BY,
 } from '../../protocol.ts'
 import { human } from '../sessions/approval-review.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -192,7 +193,7 @@ export function createOffers(cx: Deps, mods: () => Ctx) {
     if (!ranks) return false
     raw.transaction(() => {
       for (const y of ranks) store.setRank(project, y.key, y.rank)
-      logHere(must(project, key), reason, { by: 'the human' })
+      logHere(must(project, key), reason, { by: HUMAN_BY })
     })()
     return true
   }

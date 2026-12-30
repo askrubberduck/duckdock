@@ -24,6 +24,7 @@ import {
   whyText,
   deadBlockerOf,
   loggedAs,
+  HUMAN_BY,
 } from '../../../protocol.ts'
 import type { Bind } from '../../schema.ts'
 import { unready } from '../policy/policy.ts'
@@ -519,7 +520,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run)
-      return m?.from_state === 'hold' && (m.by === 'the human' || m.by === FOREMAN_BY)
+      return m?.from_state === 'hold' && (m.by === HUMAN_BY || m.by === FOREMAN_BY)
     },
     // Whether by moved the run since ts.
     movedSince: (r: Run, by: string, ts: number) =>
@@ -635,14 +636,14 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           SELECT l.project, l.ts,
             l.code IS 'mergedSmall' AND NOT EXISTS (
               SELECT 1 FROM factory_log e
-              WHERE ${sameRun('e')} AND e.by = 'the human' AND e.from_state = 'hold' AND e.to_state = 'build'
+              WHERE ${sameRun('e')} AND e.by = '${HUMAN_BY}' AND e.from_state = 'hold' AND e.to_state = 'build'
             ) AS taken,
             (SELECT max(ts) FROM factory_log e WHERE ${sameRun('e')} AND e.to_state = 'escaped') AS undone
           FROM factory_log l
           JOIN factory_items i ON i.project = l.project AND i.key = l.key AND i.run = l.run
           WHERE i.bot = ? AND (
-            (l.code = 'mergedSmall' AND l.by = 'the human')
-            OR (l.to_state = 'dropped' AND l.by = 'the human' AND (l.from_state = 'hold' OR ${inPr('l.from_state')}))
+            (l.code = 'mergedSmall' AND l.by = '${HUMAN_BY}')
+            OR (l.to_state = 'dropped' AND l.by = '${HUMAN_BY}' AND (l.from_state = 'hold' OR ${inPr('l.from_state')}))
             OR (l.to_state = 'closed' AND ${inPr('l.from_state')})
           )
           ORDER BY l.rowid DESC LIMIT 50
