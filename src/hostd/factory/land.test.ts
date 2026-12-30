@@ -154,11 +154,11 @@ describe('the merge facts', () => {
 
   // Else a bot merges what the human did not give it, or never gets to ask for it.
   test('a small change of a bot waits for the human; after eight that they took, it asks to merge such ones', async () => {
-    const { c, p, db, sha, view, waits, merges } = await atPr({ alone: 'small' }),
+    const { c, p, db, sha, view, waits, merges, fresh } = await atPr({ alone: 'small' }),
       bot = { id: asHelperId(crypto.randomUUID()), name: 'Watch', prompt: 'watch', agent: 'claude', permission: 'auto' }
     await c.call('helper.put', { helper: bot })
     db.query('UPDATE factory_items SET bot = ?').run(bot.id)
-    view()
+    await fresh().then(() => view())
     await waits(`M6 (Watch may not merge it: the human's accept on ${sha.slice(0, 12)})`)
     const store = createFactoryStore(db)
     for (let n = 1; n < 8; n++) {
