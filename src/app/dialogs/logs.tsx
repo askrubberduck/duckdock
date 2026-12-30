@@ -3,6 +3,7 @@
 import { installOf, toolName } from '../../client/installs/installs.ts'
 import { run } from '../../client/notices.ts'
 import { useDomainValue } from '../../client/scope.ts'
+import { clockSec } from '../../client/time.ts'
 import { t } from '../../i18n/index.ts'
 import { LogView } from '../term/term.tsx'
 import { Dialog } from '../ui/ui.tsx'
@@ -26,7 +27,7 @@ export function Notices({ close }: { close: () => void }) {
               className="line-row dense items-start"
             >
               <span>
-                <span className="meta">{new Date(x.ts).toLocaleTimeString()}</span>{' '}
+                <span className="meta">{clockSec(x.ts)}</span>{' '}
                 <span className={x.level === 'error' ? 'err' : undefined}>{x.text}</span>
               </span>
               {x.count > 1 && <span className="meta">×{x.count}</span>}
