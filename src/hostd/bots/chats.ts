@@ -258,9 +258,11 @@ export function createBotChats(o: {
       if (!helper) helpers.setState(id, was)
       else {
         if (helper.id !== id) throw new HostError('refused', 'another bot')
-        helpers.handlers['helper.put']({ helper }) // first: it may refuse the name
+        // A yes to merges is to that right alone: the human may have changed the bot since the card came.
+        if (!ask.merged) helpers.handlers['helper.put']({ helper }) // first: it may refuse the name
         // one that had no job looks at once then (bots/look.ts), and begins
-        const { may, asks, ...own } = ask.rules ?? {}
+        const { may: asked, asks, ...own } = ask.rules ?? {},
+          may = ask.merged ? [...new Set([...(was.may ?? []), 'merge-small' as const])] : asked
         helpers.setState(id, {
           ...{ ...was, ...own },
           // before 0.18.0 a client's card did not show these two: what it did not show is not given

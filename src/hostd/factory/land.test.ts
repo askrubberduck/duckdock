@@ -175,8 +175,11 @@ describe('the merge facts', () => {
     const state = async () => (await c.call<Result<'helper.list'>>('helper.list')).state![bot.id]!
     const ask = (await until(async () => (await state()).ask, 10_000, 'its card'))!
     expect(ask).toMatchObject({ merged: 8, rules: { may: ['merge-small'] } })
+    // The human lowered its limit while the card waited: a yes to merges does not take that back.
+    await c.call('helper.put', { helper: { ...bot, maxUsd: 2 } })
     await c.call('helper.decide', { id: bot.id, at: ask.at, helper: ask.helper, rules: true })
     expect((await state()).may).toEqual(['merge-small'])
+    expect((await c.call<Result<'helper.list'>>('helper.list')).helpers[0]).toMatchObject({ maxUsd: 2 })
     const row = () => takenRow(store.signedOf(bot.id)).length
     expect(row()).toBe(8)
     store.log({ project: p.id, key: 'FP-7', run: 1 }, 'hold', 'build', 'sent back', { by: 'the human' })
