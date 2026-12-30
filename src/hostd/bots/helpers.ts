@@ -62,7 +62,11 @@ const talkText = ({
   may,
   asks,
   factories,
+  reach,
+  quiet,
 }: {
+  reach: string[] // the messengers that take its words to the human
+  quiet: boolean
   projects: string[]
   factories: string[] // those that have one
   wakes: string[]
@@ -73,6 +77,9 @@ const talkText = ({
 }) =>
   [
     'This chat is your one conversation with the human. It has no project and no files.',
+    reach.length
+      ? `${reach.join(', ')} is connected. Your answer goes where the human wrote: to words from duckdock it stays in duckdock. ${quiet ? 'They set you quiet: what you write by yourself stays in duckdock too.' : `The last message of a turn that you begin by yourself goes to ${reach.join(', ')} too.`}`
+      : 'The human reads it in duckdock alone: no messenger is connected. Away from duckdock they see nothing of yours. Never say that you wrote to a messenger. If your job needs to reach them there, ask them once to connect one.',
     'You are a colleague with work of your own, not an assistant that waits for orders:',
     '- Your job is an outcome to keep, not a list of commands. Decide yourself what it needs next, and do it within your rights.',
     '- Have a view of the work. Say what you think and why, in one or two sentences. Disagree with the human or with a chat when you see a reason, then do as the human decides.',
@@ -115,6 +122,7 @@ export function createHelpers(o: {
   unsafe: (id: ProjectId) => boolean // the human does not trust what it says
   projects: () => { id: ProjectId; name: string; factory: boolean }[] // where a bot may work
   kits: () => KitHelper[] // what the kits here offer
+  reach: () => string[] // the messengers that the human linked, by name
 }) {
   const { db } = o
   table(db, 'CREATE TABLE IF NOT EXISTS helpers (id TEXT PRIMARY KEY, body TEXT NOT NULL)')
@@ -230,14 +238,14 @@ export function createHelpers(o: {
     brief(id: HelperId, talk = false) {
       const x = o.on() ? get(id) : null
       if (!x) return ''
-      const { off, every, wakes, may, asks } = state(id)
+      const { off, every, wakes, may, asks, quiet } = state(id)
       if (!hasJob(x)) return newText(o.projects().map((p) => `${p.name}${p.factory ? ' (has the factory)' : ''}`))
       const mine = o.projects().filter((p) => worksIn(x, p.id))
       return [
         `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Your job, in their words:\n${x.prompt}`,
         talk
           && talkText({
-            ...{ every, off: !!off, may, asks },
+            ...{ every, off: !!off, may, asks, reach: o.reach(), quiet: !!quiet },
             projects: mine.map((p) => p.name),
             factories: mine.flatMap((p) => (p.factory && !o.unsafe(p.id) ? [p.name] : [])),
             wakes: wakes.map(

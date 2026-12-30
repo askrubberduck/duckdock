@@ -27,6 +27,7 @@ import {
   channelOf,
   ALIVE,
   BOT_KINDS,
+  BOTS,
   type AdapterFactory,
   type AgentLogin,
   type AgentId,
@@ -629,6 +630,24 @@ export async function startServer(
       return false
     }
   }
+  // The messengers that the human linked, by name: a link stays while a connection is lost.
+  const reach = () => BOT_KINDS.filter((k) => mail.home(k)).map((k) => BOTS[k].name)
+  let reached = ''
+  const mail = createBotMail({
+    db: db.raw,
+    tokens: settings.botTokens,
+    on: settings.botsOn,
+    redact: (s) => settings.redact(s),
+    changed() {
+      broadcast('bots', {})
+      broadcast('automations', {})
+      const now = reach().join()
+      if (now !== reached) ((reached = now), botChats?.reached()) // the bots' instructions name them
+    },
+    got: (kind) => botTalk?.got(kind),
+    hint: (kind, lang) => botTalk?.hint(lang),
+  })
+  reached = reach().join()
   const helpers = createHelpers({
     db: db.raw,
     on: settings.botsOn,
@@ -642,6 +661,7 @@ export async function startServer(
         .filter((p) => !settings.isAuto(p))
         .map((p) => ({ ...p, factory: hasLine(p.id) })),
     kits: () => kits.helpers(),
+    reach,
   })
   const sessions = createSessions({
     db,
@@ -748,15 +768,6 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
-  const mail = createBotMail({
-    db: db.raw,
-    tokens: settings.botTokens,
-    on: settings.botsOn,
-    redact: (s) => settings.redact(s),
-    changed: () => (broadcast('bots', {}), broadcast('automations', {})),
-    got: (kind) => botTalk?.got(kind),
-    hint: (kind, lang) => botTalk?.hint(lang),
-  })
   const journal = createJournal({ db: db.raw, redact: (s) => settings.redact(s), redactStored: settings.redactStored }),
     offers = createOffers({ db, settings })
   const bots = (botChats = createBotChats({

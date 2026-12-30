@@ -43,6 +43,7 @@ const MOST = 30 // of the chats, and of the tasks of the line, in one look
 const SAID = 300 // of a chat's last words
 const ASKED = 600 // of a question, and of an option
 const LATELY = 3 * Duration.Day // what bot_look shows
+const IN_HAND = 30 * Duration.Minute // the human wrote in a chat so lately: they work in it
 
 const TAKE = `If the human needs nothing of it, answer with ${SILENT} alone.`
 const STOCK = [
@@ -53,13 +54,16 @@ const STOCK = [
 const ASKS = {
   first: `This is your first look. ${STOCK} Tell the human in a few lines what you see, what you think of it and what you began.`,
   day: `This is your first look today. ${STOCK} Tell the human in a few lines what you did since yesterday and what you do today. If you did nothing and see nothing, answer with ${SILENT} alone.`,
-  news: `Decide yourself whether any of it matters for your job. If so, act: a task, a word to a chat, a word to the human. If it changes what you think or plan, change your memory. The human sees by themselves what waits for their answer. ${TAKE}`,
+  news: `Decide yourself whether any of it matters for your job. If so, act: a task, a word to a chat, a word to the human. If it changes what you think or plan, change your memory. The human sees by themselves what waits for their answer, and a chat where they wrote in the last minutes is in their hands: tell them nothing of it, unless your job is to tell of it. ${TAKE}`,
 }
 
 export function createBotLook(o: {
   db: Db
   settings: Pick<Settings, 'redactStored'>
-  sessions: Pick<Sessions, 'answer' | 'asks' | 'send' | 'free' | 'peerResult' | 'boardTell' | 'boardReplies'>
+  sessions: Pick<
+    Sessions,
+    'answer' | 'asks' | 'pending' | 'privateTurn' | 'send' | 'free' | 'peerResult' | 'boardTell' | 'boardReplies'
+  >
   helpers: ReturnType<typeof createHelpers>
   chats: BotChats
   items: () => FactoryItem[]
@@ -77,6 +81,24 @@ export function createBotLook(o: {
     return undefined
   }
   const theirs = (q: Question) => !!q.secret || !!q.form
+  // What a chat's agent waits for the human's leave to do. A turn of a private channel that the bot is not in tells
+  // only that it waits.
+  const leave = (id: SessionId, reader: SessionId) =>
+    sessions
+      .pending(id)
+      .map((e) =>
+        sessions.privateTurn(id, e.seq, reader)
+          ? ". It waits for the human's leave"
+          : `. It waits for the human's leave to use ${e.tool}: ${flat(JSON.stringify(e.input) ?? '', ASKED)}`,
+      )
+      .join('')
+  // The human's own last word there, if it is so new: a chat that they work in needs no word about it.
+  const theirsAt = (id: SessionId, now: number) => {
+    let e = db.lastEvent(id, 'user')
+    while (e && !byHand(e) && now - e.ts <= IN_HAND) e = db.lastEvent(id, 'user', e.seq)
+    if (!e || !byHand(e) || now - e.ts > IN_HAND) return ''
+    return `, the human wrote there ${Math.round((now - e.ts) / Duration.Minute)} min ago`
+  }
   const asked = (id: SessionId) => {
     const q = questionOf(id)
     if (q?.questions.some(theirs)) return '. It asks the human what only they answer'
@@ -94,7 +116,8 @@ export function createBotLook(o: {
   // to their conversations, but for a task of this one that the human went on in.
   // also: chats that stirred it since, by more than a message.
   function news(x: Helper, reader: SessionId, since: number, also?: ReadonlySet<string>): string[] {
-    const names = new Map(chats.projectsOf(x).map((p) => [p.id, p.name]))
+    const names = new Map(chats.projectsOf(x).map((p) => [p.id, p.name])),
+      now = Date.now()
     const talks = db
       .list()
       .filter(
@@ -109,7 +132,7 @@ export function createBotLook(o: {
       .slice(0, MOST)
       .map((s) => {
         const said = sessions.peerResult(s.id, reader)
-        return `- ${s.helper ? 'your task, where the human wrote,' : 'chat'} ${s.id} "${flat(s.title, 100)}" in ${names.get(s.workspace.projectId)}: ${s.status}${said ? `. Its last words: ${flat(said, SAID)}` : ''}${asked(s.id)}`
+        return `- ${s.helper ? 'your task, where the human wrote,' : 'chat'} ${s.id} "${flat(s.title, 100)}" in ${names.get(s.workspace.projectId)}: ${s.status}${theirsAt(s.id, now)}${said ? `. Its last words: ${flat(said, SAID)}` : ''}${asked(s.id)}${leave(s.id, reader)}`
       })
     const items = o
       .items()

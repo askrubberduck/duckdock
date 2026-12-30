@@ -271,6 +271,7 @@ export type Ctx = Deps & {
   boardAs(me: Session, text: string): Post // a chat's post that hostd writes for it
   boardRemote(project: ProjectId): BoardChat[] // sessions/refs.ts: the origin's chats on other hosts
   peerResult(id: SessionId, reader: SessionId): string | null // sessions/refs.ts: a chat's snapshot
+  privateTurn(id: SessionId, seq: number, reader: SessionId): boolean // of a private channel that reader is not in
   botsText(s: Session): string // sessions/turns.ts send: what bots were told and said here
   refsText(s: Session, text: string): Promise<string> // sessions/turns.ts send: the snapshots of a message's tags
   // sessions/handles.ts: a chat's handle (lib/ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
@@ -398,6 +399,7 @@ export function createSessions({
     ...heavy,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     peerResult: (id: SessionId, reader: SessionId) => cx.peerResult(id, reader), // a bot's look
+    privateTurn: (id: SessionId, seq: number, reader: SessionId) => cx.privateTurn(id, seq, reader), // a bot's look
     folderWs: (project: ProjectId) => cx.folderWs(project), // an automation's chat in a project without git
     boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's

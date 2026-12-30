@@ -426,6 +426,10 @@ export function createBotChats(o: {
     projectsOf,
     caller,
     handlers,
+    // A messenger was linked or removed: each bot's conversation goes on with words that say so.
+    reached() {
+      for (const x of helpers.all()) moved(x.id)
+    },
     // The conversation of a removed bot goes away with a day's delay: the human may bring the bot back.
     sweep() {
       for (const s of db.list())
