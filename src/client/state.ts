@@ -20,8 +20,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { CONFIG } from './hosts/hosts.ts'
-import { newId, journal, sync, type Batch, type Journal, type Op } from './journal.ts'
-import type { Shelf, UserGroup } from './sidebar.ts'
+import { applyShelf, newId, journal, sync, type Batch, type Journal, type Op } from './journal.ts'
+import { NO_SHELF, type Shelf, type UserGroup } from './sidebar.ts'
+import type { Space } from './spaces.ts'
 
 const SCHEMA = 1
 export interface Snapshot {
@@ -117,6 +118,10 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         `)
         db.run('CREATE TABLE IF NOT EXISTS chat_order (ws TEXT PRIMARY KEY, keys TEXT NOT NULL)') // keys: a JSON array
         db.run('CREATE TABLE IF NOT EXISTS chat_pins (key TEXT PRIMARY KEY)')
+        // tree: a Layout's JSON
+        db.run(
+          'CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, tree TEXT NOT NULL, ord INTEGER NOT NULL)',
+        )
         if (!v) (setMeta('schema', String(SCHEMA)), setMeta('db_id', newId()))
         return false
       })
@@ -182,6 +187,11 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         id,
       ])
   }
+  const spaces = (): Space[] =>
+    db
+      .query<{ id: string; name: string; tree: string }, []>('SELECT id, name, tree FROM spaces ORDER BY ord, id')
+      .all()
+      .map((r) => ({ ...r, tree: JSON.parse(r.tree) }))
   function one(by: string, op: Op, now: number) {
     switch (op.t) {
       case 'seen':
@@ -235,6 +245,12 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         return op.on
           ? db.run('INSERT OR IGNORE INTO chat_pins VALUES (?)', [op.key])
           : db.run('DELETE FROM chat_pins WHERE key = ?', [op.key])
+      case 'space.put':
+        return applyShelf({ ...NO_SHELF, spaces: spaces() }, op).spaces.forEach((x, i) =>
+          db.run('INSERT OR REPLACE INTO spaces VALUES (?, ?, ?, ?)', [x.id, x.name, JSON.stringify(x.tree), i]),
+        )
+      case 'space.delete':
+        return db.run('DELETE FROM spaces WHERE id = ?', [op.id])
     }
   }
 
@@ -309,6 +325,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
               .query<{ key: string }, []>('SELECT key FROM chat_pins ORDER BY rowid')
               .all()
               .map((r) => r.key),
+            spaces: spaces(),
           },
         }
       })

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { journal, MAX_TEXT, type Batch, type Op } from '../client/journal.ts'
 import { dismiss, live } from '../client/notices.ts'
+import { NO_SHELF } from '../client/sidebar.ts'
 import { openState } from '../client/state.ts'
 import { state, versionOf } from '../client/store.ts'
 import { createWsClient, offline } from '../client/ws.ts'
@@ -352,7 +353,7 @@ const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: numb
   seen: {},
   drafts,
   lost: [],
-  shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] },
+  shelf: NO_SHELF,
 })
 
 test("F10: a queued edit's base is the rev of the text shown when typed (one of its own writes' after), never a newer snapshot's not shown", async () => {
@@ -558,6 +559,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
     pins: ['local/w8'],
     chatOrder: {},
     chatPins: [],
+    spaces: [],
   }
   for (const u of [
     { type: 'state', state: 1, dbId: 'f8' },

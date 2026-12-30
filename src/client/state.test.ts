@@ -9,6 +9,7 @@ import { until } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
 import { applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from './journal.ts'
 import { dismiss, live } from './notices.ts'
+import { NO_SHELF } from './sidebar.ts'
 import { openState, type State } from './state.ts'
 import { state } from './store.ts'
 
@@ -233,7 +234,7 @@ test("a batch resent after a lost reply changes nothing (F15); revs only for the
   expect(s.apply(b(app, 1, ...ops), again)).toBe(5) // the group stays deleted, the TUI's text stays
   expect(s.snapshot()).toEqual(once)
   expect(again).toEqual({}) // k is the TUI's now: its rev is no base of the app's
-  expect(once.shelf).toEqual({ pins: [], groups: [], chatOrder: {}, chatPins: [] })
+  expect(once.shelf).toEqual(NO_SHELF)
   const more = {}
   s.apply(b(app, 6, draft('k', 'mine!', 1)), more)
   expect(more).toEqual({ k: 3 })
@@ -335,7 +336,7 @@ test("chat tabs: one order per workspace, [] drops it; pins idempotent, in pin o
   s.apply(b('app', 1, ...ops))
   const { chatOrder, chatPins } = s.snapshot().shelf
   expect([chatOrder, chatPins]).toEqual([{ 'h/w': ['h/c2', 'h/c1'] }, ['x/c3']])
-  expect(ops.reduce(applyShelf, { groups: [], pins: [], chatOrder: {}, chatPins: [] })).toEqual(s.snapshot().shelf)
+  expect(ops.reduce(applyShelf, NO_SHELF)).toEqual(s.snapshot().shelf)
   expect([
     validOp(ops[0]),
     validOp({ t: 'chat.pin', key: 'h/c' }),

@@ -15,7 +15,7 @@ import {
   type Op,
 } from '../client/journal.ts'
 import { clear, notify } from '../client/notices.ts'
-import type { Shelf } from '../client/sidebar.ts'
+import { NO_SHELF, type Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
 import { bump, state, type SeenStore } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
@@ -36,7 +36,7 @@ let snap: Snapshot | undefined
 const mine = new Map<string, { text: string; rev: number }>()
 let shown = {
   drafts: new Map<string, string>(),
-  shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] } as Shelf,
+  shelf: NO_SHELF,
   lost: [] as Snapshot['lost'],
 }
 // Each shown drafts map's snapshot revs: an edit's base is the rev of the text the composer rendered, not of a newer
@@ -65,7 +65,7 @@ function push(...ops: Op[]) {
 }
 // seen: a seen moved too, one bump of both
 function show(seen = false) {
-  const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] }, lost: [] }
+  const at = snap ?? { drafts: {}, shelf: NO_SHELF, lost: [] }
   const d = new Map(
     Object.entries(at.drafts)
       .filter(([, x]) => x.text)

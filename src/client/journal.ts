@@ -1,5 +1,6 @@
 // Shared client state ops (state.ts applies them), a writer's journal of them and its sync loop. No node or DOM here: the app sends
 // them too.
+import { isLayout, panesOf, type Layout } from './layout.ts'
 import { place, placeOf, rekey, type Place, type Shelf, type UserGroup } from './sidebar.ts'
 import type { Snapshot } from './state.ts'
 
@@ -14,6 +15,9 @@ export type Op =
   | { t: 'lost.dismiss'; id: number }
   | { t: 'chat.order'; ws: string; keys: string[] } // the workspace's whole tab order; [] drops it
   | { t: 'chat.pin'; key: string; on: boolean }
+  // The whole space, a new one too; before: the space it goes before (null, one that is gone: the end), else its place.
+  | { t: 'space.put'; id: string; name: string; tree: Layout; before?: string | null }
+  | { t: 'space.delete'; id: string }
 // ops[i] has seq from + i.
 export interface Batch {
   client: string
@@ -178,6 +182,17 @@ export function validOp(o: any): o is Op {
       return str(o.ws) && keys(o.keys) && o.keys.length <= 500 // one workspace's tabs; delta resends the whole shelf
     case 'chat.pin':
       return str(o.key) && bool(o.on)
+    case 'space.put':
+      return (
+        str(o.id, 64)
+        && name(o.name)
+        && isLayout(o.tree)
+        && panesOf(o.tree).length <= 200
+        && keys(panesOf(o.tree))
+        && opt(o.before, (v) => v === null || str(v, 64))
+      )
+    case 'space.delete':
+      return str(o.id, 64)
   }
   return false
 }
@@ -226,6 +241,16 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
       return s.chatPins.includes(op.key) === op.on
         ? s
         : { ...s, chatPins: op.on ? [...s.chatPins, op.key] : s.chatPins.filter((k) => k !== op.key) }
+    case 'space.put': {
+      const { t: _, before, ...x } = op,
+        was = s.spaces.findIndex((y) => y.id === op.id),
+        rest = s.spaces.filter((y) => y.id !== op.id),
+        to = rest.findIndex((y) => y.id === before)
+      const at = before === undefined && was >= 0 ? was : to >= 0 ? to : rest.length
+      return { ...s, spaces: rest.toSpliced(at, 0, x) }
+    }
+    case 'space.delete':
+      return { ...s, spaces: s.spaces.filter((x) => x.id !== op.id) }
   }
   return s
 }
