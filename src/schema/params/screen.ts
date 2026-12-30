@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { type Method, SCREEN_PINS_MAX, SCREEN_SIZES, type ScreenSizeName } from '../../protocol.ts'
 import { bool, isNum, isStr, oneOf, rule, typed } from '../settings.ts'
-import { P, chars, int, nonNeg, projectId, token, workspaceId } from './base.ts'
+import { P, chars, description, int, nonNeg, projectId, token, workspaceId } from './base.ts'
 
 const between = (lo: number, hi: number) =>
   rule<number>(`a number from ${lo} to ${hi}`, (v) => isNum(v) && v >= lo && v <= hi)
@@ -42,7 +42,6 @@ const DEVICE_GO = ['back', 'home', 'apps'] as const
 const GO = ['back', 'forward', 'reload', 'home', 'apps'] as const
 // on the device that the human opened in the workspace: hostd asks the human before it, in every permission mode
 const device = bool.optional()
-const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
 
 // An element of a page, by all that tells it apart (hostd/screens/pins.ts). only: the keys that no other element had when
 // it was picked. kin: how many of its kind stand beside each step of css. part: the marked part of it.

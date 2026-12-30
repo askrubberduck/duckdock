@@ -33,6 +33,7 @@ import { TrustIcon } from '../settings/project.tsx'
 import { Rename } from '../sidebar/row.tsx'
 import { copy } from '../tauri.ts'
 import { Said } from '../term/calls.tsx'
+import { DriverMark } from '../term/driver.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
@@ -61,6 +62,7 @@ export type BarModel = {
     title: ReactNode
     mark?: string
     said?: Word // its program's (term/calls.tsx)
+    driver?: Session // the chat whose agent types in it (term/driver.tsx)
     panel?: boolean
     run?: boolean
     close?: () => void
@@ -556,6 +558,8 @@ export const tabRow = (
             >
               {x.panel ? null : x.mark ? (
                 <span className={`child-mark${x.mark === '◇' ? ' t-6' : ''}`}>{x.mark}</span>
+              ) : x.driver ? (
+                <DriverMark s={x.driver} />
               ) : (
                 <Icon
                   name="terminal"

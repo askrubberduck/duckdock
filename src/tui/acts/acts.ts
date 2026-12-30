@@ -44,6 +44,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'keep'
     | 'autoUpdate'
     | 'screen'
+    | 'agentTerms'
     | 'reread'
     | 'group'
     | 'setGroup'
@@ -100,6 +101,8 @@ export function acts(m: ActsModel) {
     reread,
     keep,
     autoUpdate,
+    screen,
+    agentTerms,
     group,
     setGroup,
     blocked,
@@ -244,6 +247,8 @@ export function acts(m: ActsModel) {
         terms,
         keep,
         autoUpdate,
+        screen,
+        agentTerms,
         group,
         blocked,
         missing,

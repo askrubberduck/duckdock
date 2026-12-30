@@ -15,6 +15,7 @@ import type {
   HostSystem,
   WorkspacePort,
   HostTerm,
+  AgentTerm,
 } from '../host.ts'
 import type { GoneChats, Session } from '../session.ts'
 import type { SettingsView, Trust } from '../settings.ts'
@@ -91,6 +92,17 @@ export interface HostMethods {
   // A terminal to another place of the same host (to: a workspace; none: the host itself). Its program runs on, in its
   // folder; a client on it learns that it ended there. n: its number in the new place.
   'term.move': { n: number }
+  // The human lets a chat's agent type in a terminal of its workspace; no session: takes it back. kind refused: this
+  // host's settings give agents no such access.
+  'term.give': {}
+  // The MCP tools of an agent, on its own workspace's terminals, by HostTerm.id. kind refused: this host's settings give
+  // agents no such access, a chat that only reads or plans would act, or the terminal is the human's; absent: it ended.
+  // mine: this chat's agent types there. text: as plain lines, the newest last. why: why the wait ended.
+  'term.agent_list': { terms: AgentTerm[] }
+  'term.agent_open': AgentTerm
+  'term.agent_send': {}
+  'term.agent_read': { term: AgentTerm; text: string }
+  'term.agent_wait': { term: AgentTerm; text: string; why: 'idle' | 'text' | 'said' | 'time' }
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
   'host.load': {}
   // on: the human is at this connection's computer (client/here.ts). here: at some connection's. A drop clears it.

@@ -895,6 +895,8 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - A dock group: tab row at `--h-tab`, then its body. Tabs: Run, terminals, files (mono, max 28ch), previews (italic).
 - Run list (`.run-row`): `--h-lg` rows. Scripts come first. A row's run button is an icon.
 - Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground. An exited dock terminal shows a banner with Restart; its tab menu also offers Rename.
+  Let an agent type here lists the workspace's chats. The agent's logo then replaces the tab's icon, and an
+  `.info-strip` under the terminal names the agent and its chat, with Take control. Typing in the terminal does the same.
 - Lists in the dock (changes, checks, files, artifacts): the highlight reaches both edges. Text starts at 12px.
 - Changes: one row a file. A row has a state dot (`FILE_ROLE`: A `--ok`, M `--warn`, D `--err`, R `--fg`), the name, the
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.

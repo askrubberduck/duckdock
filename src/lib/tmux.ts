@@ -96,14 +96,14 @@ export const tmuxHas = (name: string) => ['sh', '-c', ALIVE, 'sh', name]
 // `=`: tmux takes a name's prefix too, and dd-w-1's is dd-w-10's.
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
 // Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its id (termId), its pid, whether it ended, its last output (epoch seconds), whether its output is
-// piped (tmuxPipe), its program's status (tmuxStatus, '' for none), its label (tmuxLabel, '' for none), the command in it,
+// piped (tmuxPipe), its program's status (tmuxStatus, '' for none), its label (tmuxLabel, '' for none), the chat that controls it (tmuxAgent, '' for none), the command in it,
 // then ' /' and its folder (a command has no '/').
 export const tmuxList = [
   ...TMUX,
   '-u', // a folder's name as it is, whatever the locale
   'list-sessions',
   '-F',
-  `#{session_name} ${ID} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{@dd_label} #{pane_current_command} /#{pane_current_path}`,
+  `#{session_name} ${ID} #{pane_pid} #{pane_dead} #{window_activity} #{pane_pipe} #{@dd_status} #{@dd_label} #{@dd_agent} #{pane_current_command} /#{pane_current_path}`,
 ]
 // The human's name for a terminal, kept on its session with no space in it (labelOf reads it); '' unsets it.
 export const tmuxLabel = (name: string, v: string) => [
@@ -114,6 +114,41 @@ export const tmuxLabel = (name: string, v: string) => [
   `=${name}:`,
   '@dd_label',
   ...(v ? [encodeURIComponent(v)] : []),
+]
+// The chat whose agent may type in a terminal, kept on its session; none unsets it. The human's typing does too
+// (lib/term-control.ts). @dd_agents stays: what an agent began there may outlive its control (hostd/peer.ts).
+export const tmuxAgent = (name: string, chat?: SessionId) => {
+  const set = ['set', '-t', `=${name}:`]
+  return [
+    ...TMUX,
+    ...(chat ? [...set, '@dd_agents', '1', ';', ...set, '@dd_agent', chat] : [...set, '-u', '@dd_agent']),
+  ]
+}
+// The first process of each terminal's pane, and 1 if an agent ever had the terminal.
+export const tmuxPanes = [...TMUX, 'list-panes', '-a', '-F', '#{pane_pid} #{@dd_agents}']
+// One argument of a command that tmux parses itself. After a raw newline, in quotes too, it drops the indent and a # line.
+export const arg = (s: string) => `'${s.replaceAll("'", `'"'"'`).replaceAll('\n', `'"\\n"'`)}'`
+// Types text as it is, then presses the keys by tmux's names, if the terminal is the chat's as tmux gets to it: a human
+// who came meanwhile wins, and it prints 'taken'.
+export const tmuxType = (name: string, chat: SessionId, text: string, keys: string[]) => {
+  const send = `send-keys -t ${arg(`=${name}:`)}`
+  const all = [text && `${send} -l -- ${arg(text)}`, keys.length && `${send} -- ${keys.map(arg).join(' ')}`]
+  return [
+    ...[...TMUX, 'if-shell', '-F', '-t', `=${name}:`, `#{==:#{@dd_agent},${chat}}`],
+    ...[all.filter(Boolean).join(' ; '), 'display-message -p taken'],
+  ]
+}
+// Its screen and the lines above it, as plain text, a wrapped line whole.
+export const tmuxText = (name: string, above: number) => [
+  ...TMUX,
+  '-u',
+  'capture-pane',
+  '-p',
+  '-J',
+  '-t',
+  `=${name}:`,
+  '-S',
+  `-${above}`,
 ]
 export const labelOf = (v: string) => decodeURIComponent(v)
 // It fails if another has the name.

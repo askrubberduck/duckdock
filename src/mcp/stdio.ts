@@ -38,6 +38,7 @@ export async function main() {
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
     box = process.env.DUCKDOCK_MCP_BOX === '1',
     screen: false | ScreenAgents = SCREEN_AGENTS.find((x) => x === process.env.DUCKDOCK_MCP_SCREEN) ?? false,
+    terms: false | ScreenAgents = SCREEN_AGENTS.find((x) => x === process.env.DUCKDOCK_MCP_TERMS) ?? false,
     noted = process.env.DUCKDOCK_MCP_MEMORY,
     memory: false | 'read' | 'write' = noted === 'read' || noted === 'write' ? noted : false,
     as = process.env.DUCKDOCK_MCP_BOT,
@@ -59,6 +60,7 @@ export async function main() {
     subagents,
     box,
     screen,
+    terms,
     memory,
     bot,
   }

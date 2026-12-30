@@ -29,6 +29,7 @@ import { ScreenPane } from '../screen/screen.tsx'
 import { Err } from '../settings/kit.tsx'
 import { lab } from '../shared-prefs.ts'
 import { Seen } from '../term/calls.tsx'
+import { Driver } from '../term/driver.tsx'
 import { Term } from '../term/term.tsx'
 import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
 import { fileTabs } from './bar.tsx'
@@ -525,6 +526,13 @@ export const termPane = <T extends Shown>(
         row={d.rowOf(x)}
         on={on}
       />
+      {on && (
+        <Driver
+          call={client.call}
+          host={x.host}
+          row={d.rowOf(x)}
+        />
+      )}
     </>
   ),
 })

@@ -55,6 +55,7 @@ import {
   usesSecret,
   forgeInfo,
   screenSettings,
+  termAgents,
 } from '../../protocol.ts'
 import { agentOffText, agentSettingsOf } from '../../protocol/host.ts'
 import {
@@ -567,6 +568,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The Labs' bots (hostd/bots/helpers.ts), the same way: off, none works here.
     botsOn: () => db.settings('labs').bots === true,
     screen: () => screenSettings(host().screen),
+    termAgents: () => termAgents(host().terms),
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {

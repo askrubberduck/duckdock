@@ -178,17 +178,18 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   ])
   expect([hints('review_request').readOnlyHint, hints('review_read').readOnlyHint]).toEqual([false, true])
   expect(await w.close()).toBe(0)
-  // The screen: off, no tool of it; on, the agent looks unasked and is asked before it acts.
-  const eyed = (t: { name: string }) => /^(screen|device)_/.test(t.name)
+  // The screen and the terminals: off, no tool of them; on, the agent looks unasked and is asked before it acts.
+  const eyed = (t: { name: string }) => /^(screen|device|term)_/.test(t.name)
   expect(tools.some(eyed)).toBe(false)
-  const eyes = shim(me.mcp, { DUCKDOCK_MCP_SCREEN: 'act' })
+  const eyes = shim(me.mcp, { DUCKDOCK_MCP_SCREEN: 'act', DUCKDOCK_MCP_TERMS: 'act' })
   const seen = (await eyes.tools()).filter(eyed)
-  const acts = ['screen_open', 'screen_act', 'device_open', 'device_act']
-  expect(seen.map((t) => t.name)).toEqual(['screen_look', 'screen_logs', ...acts])
+  const acts = ['screen_open', 'screen_act', 'device_open', 'device_act', 'term_open', 'term_send'],
+    reads = ['screen_look', 'screen_logs', 'term_list', 'term_read', 'term_wait']
+  expect(new Set(seen.map((t) => t.name))).toEqual(new Set([...reads, ...acts]))
   expect(seen.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(acts)
   expect(await eyes.close()).toBe(0)
-  const looks = shim(me.mcp, { DUCKDOCK_MCP_SCREEN: 'look' })
-  expect((await looks.tools()).filter(eyed).map((t) => t.name)).toEqual(['screen_look', 'screen_logs'])
+  const looks = shim(me.mcp, { DUCKDOCK_MCP_SCREEN: 'look', DUCKDOCK_MCP_TERMS: 'look' })
+  expect((await looks.tools()).filter(eyed).map((t) => t.name)).toEqual(reads)
   expect(await looks.close()).toBe(0)
   // Without trackers: no ticket tool, none callable.
   const none = shim(me.mcp, { DUCKDOCK_MCP_TICKETS: '', DUCKDOCK_MCP_WRITE: '' })

@@ -117,6 +117,7 @@ export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>(
   'term.kill',
   'term.rename',
   'term.move',
+  'term.give',
 ])
 
 // The same while its screens are on (remote/devices.ts screen).

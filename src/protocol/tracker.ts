@@ -92,6 +92,9 @@ export const MCP_READ_TOOLS = [
   'mcp_relay_list',
   'screen_look',
   'screen_logs',
+  'term_list',
+  'term_read',
+  'term_wait',
 ] as const
 // The writes hostd asks the human itself, in every permission mode (a bypass chat's agent asks nobody, codex none for
 // a duckdock tool): the adapters let them through unasked, so the human is asked once.

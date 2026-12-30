@@ -16,6 +16,8 @@ servers. It talks to hostd over `hostd.sock` with a token. The token is valid wh
 | `session_stop`, `session_options` | stop a subchat it started; read the limits that you set for subchats | no |
 | `review_request` | an independent review of the chat's work; `review_read` reads the verdict | yes |
 | `box_run` | a command in a container, where you chose for this chat; listed while a choice is set | yes, but not in a sandbox |
+| `term_list`, `term_read`, `term_wait` | the terminals of the chat's workspace: what runs, the newest lines, wait for the end or for a text; listed while Settings › Permissions gives agents access to terminals | no |
+| `term_open`, `term_send` | start a terminal there; type in one that the agent opened or that you gave it | yes |
 | `open_url` | a card with a link in the chat; the link opens when you click it | no |
 | `ticket_get` | a Linear or Jira ticket, a GitHub or GitLab issue: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |

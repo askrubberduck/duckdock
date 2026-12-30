@@ -437,6 +437,7 @@ test('opencode rules and replies', () => {
     'duckdock_mcp_relay_list:allow',
     'duckdock_screen_look:allow',
     'duckdock_screen_logs:allow',
+    ...'list read wait'.split(' ').map((x) => `duckdock_term_${x}:allow`),
     'duckdock_mcp_relay_put:allow',
     'duckdock_device_open:allow',
     'duckdock_device_act:allow',

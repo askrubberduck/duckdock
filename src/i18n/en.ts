@@ -6218,6 +6218,11 @@ export const en = {
   'space.endAllAsk': 'End {n} terminal? Its program stops.|End {n} terminals? Their programs stop.',
   'space.away': 'no connection',
   'space.noHost': 'No connection to {host}',
+  'term.give': 'Let an agent type here',
+  'term.take': 'Take control',
+  'term.driven': '{agent} controls the terminal: {chat}',
+  'perm.termsHint':
+    'What a chat’s agent does in the terminals of its workspace. It types in those that it opened and in those that you gave it. A command there runs outside a sandbox and past the command rules above. Less access works at once. An open chat gets more after its agent restarts.',
   'term.old': 'duckdock on {host} is older and cannot do this with a terminal. Update it.',
   'queue.tuiMove': 'J/K move',
   'queue.tuiResume': 'r resume',

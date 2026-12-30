@@ -72,6 +72,11 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'screen.logs': [{ token, errors: 1 }, 'errors must be true or false'],
   'screen.open': [{ token, description: 'd', url: 'file:///etc/passwd' }, 'url must be an http or https address'],
   'screen.act': [{ token, description: 'd', do: 'eval' }, 'do must be one of click, type, key, scroll'],
+  'term.agent_open': [{ token }, 'description must be'],
+  // tmux types a name that it does not know as text
+  'term.agent_send': [{ token, description: 'd', terminal: '1-1', keys: ['Return'] }, 'keys[0] must be one of'],
+  'term.agent_read': [{ token, terminal: '1-1', lines: 0 }, 'lines must be a whole number'],
+  'term.agent_wait': [{ token, terminal: '1-1', seconds: 60 }, 'seconds must be a number from 1 to 50'],
 }
 
 test('every agent method refuses malformed params by path, before its handler; an extra key passes', async () => {
@@ -83,6 +88,7 @@ test('every agent method refuses malformed params by path, before its handler; a
     'kit.agent_list',
     'mcp.agent_list',
     'helper.agent_look',
+    'term.agent_list',
   ]
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)

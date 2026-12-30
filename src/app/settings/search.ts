@@ -186,6 +186,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('perm.rules'),
     t('perm.probe'),
     t('perm.reviewer'),
+    t('dock.terms'),
+    t('perm.termsHint'),
     'permissions rules allow deny ask auto approval reviewer guardian права правила ревьюер',
   ],
   subchats: () => [
