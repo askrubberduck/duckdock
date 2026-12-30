@@ -262,7 +262,8 @@ export const slugOf = (t: Pick<Ticket, 'key' | 'title'>) =>
     .slice(0, 60)
     .replace(/-$/, '')
 
-// The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
+const CRITERIA_HEAD = /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i
+const nextHead = (l: string) => /^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l) // or a bold label ("**Out of scope**")
 // The items of the list under a text's "Acceptance criteria" heading: what the factory's reviewer checks one by one.
 // The heading may be a bold label ("**Acceptance criteria:**"), as the next one may be; a line before the list (its intro) is passed over, and the
 // section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
@@ -272,10 +273,10 @@ const unfenced = (text: string) =>
   text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, '').replace(/^[ \t]*(```|~~~)[\s\S]*$/m, '') // one never closed: to the end
 export function acceptanceOf(text: string): string[] {
   const lines = unfenced(text).split('\n')
-  const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l))
+  const at = lines.findIndex((l) => CRITERIA_HEAD.test(l))
   const own: string[] = []
   for (const l of at < 0 ? [] : lines.slice(at + 1)) {
-    if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break // the next heading, or bold label ("**Out of scope**")
+    if (nextHead(l)) break
     const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(l)
     if (m) own.push(m[1]!.trim())
     else if (own.length && l.trim() && !/^\s/.test(l)) break // a line outside the list
@@ -287,6 +288,37 @@ export function acceptanceOf(text: string): string[] {
 // the foreman says it (hostd/factory/foreman.ts), else it is code. One that is no kind of the project (Kind: owner) is no work
 // for the line: the ticket stays off it (readOf).
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1]
+
+// A description's lines, its first Kind line (kindAt) and its criteria section ([at, end): the heading to its list's
+// end as acceptanceOf reads it, blank lines after it not its own), outside fenced code both; -1: none.
+export function sectionsOf(body: string) {
+  const lines = body.split('\n')
+  let fence = '',
+    kindAt = -1,
+    at = -1,
+    end = -1
+  for (const [i, l] of lines.entries()) {
+    const f = /^[ \t]*(```|~~~)/.exec(l)?.[1]
+    if (f && (!fence || fence === f)) {
+      fence = fence ? '' : f
+      continue
+    }
+    if (fence) continue
+    if (kindAt < 0 && /^Kind:[ \t]*\S+[ \t]*$/.test(l)) kindAt = i
+    if (at < 0 && CRITERIA_HEAD.test(l)) at = i
+  }
+  if (at >= 0) {
+    let items = 0
+    for (end = at + 1; end < lines.length; end++) {
+      const l = lines[end]!
+      if (nextHead(l)) break
+      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) items++
+      else if (items && l.trim() && !/^\s/.test(l)) break
+    }
+    while (end > at + 1 && !lines[end - 1]!.trim()) end--
+  }
+  return { lines, kindAt, at, end }
+}
 
 // A blocker's ticket no longer holds its dependent back: done or canceled.
 export const blockerCleared = (t: Pick<Ticket, 'category'>) => t.category === 'done' || t.category === 'canceled'
@@ -338,6 +370,7 @@ export function readyRowOf(
 // The first line of the factory's status comment on a ticket (statusText): the brief leaves that comment out.
 export const STATUS_HEAD = (key: string) => `duckdock factory: ${key}'s status (this comment is edited as it goes)`
 
+// The new chat's draft: never sent by itself (ticket text is untrusted: the human reads it first).
 export function draftOf(
   v: Pick<TicketView, 'ticket' | 'body' | 'comments' | 'blockedBy' | 'blocks' | 'related'>,
 ): string {

@@ -17,6 +17,7 @@ import {
 import { KEY, OP_ARGS } from '../../schema/params/params.ts'
 import { parse } from '../../schema/settings.ts'
 import { drafts, editOf, linkOf } from '../../trackers/acts.ts'
+import { sectionsOf } from '../../trackers/shared.ts'
 import { acceptanceOf, kindOfBody, type TicketView } from '../../trackers/tickets.ts'
 import { still } from './acts.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -46,20 +47,14 @@ function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
     throw new Error(`ticket_${op}: ${(e as Error).message}`)
   }
 }
-// A description without its Kind line and its acceptance criteria (the heading, its list), whitespace folded: what an
-// edit's body part is. ponytail: a list's end as acceptanceOf finds it, less its bold-label case.
+// A description without its Kind line and its criteria section, whitespace folded: what an edit's body part is.
 function restOf(body: string) {
-  const ls = body.split('\n').filter((l) => !/^Kind:[ \t]*\S+[ \t]*$/.test(l))
-  const at = ls.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l))
-  let end = at + 1,
-    list = false
-  for (; at >= 0 && end < ls.length; end++) {
-    const l = ls[end]!
-    if (/^\s*#/.test(l)) break
-    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) list = true
-    else if (list && l.trim() && !/^\s/.test(l)) break
-  }
-  return (at < 0 ? ls : [...ls.slice(0, at), ...ls.slice(end)]).join('\n').replace(/\s+/g, ' ').trim()
+  const { lines, kindAt, at, end } = sectionsOf(body)
+  return lines
+    .filter((_, i) => i !== kindAt && (i < at || i >= end))
+    .join('\n')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 // What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest.
 function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
