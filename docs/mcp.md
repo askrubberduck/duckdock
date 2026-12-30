@@ -24,10 +24,23 @@ servers. It talks to hostd over `hostd.sock` with a token. The token is valid wh
 | `factory_enqueue` | propose a ticket for the factory line; it waits for your go | yes |
 | `kit_list`, `kit_read` | read your kits | no |
 | `kit_save` | save a kit; it goes to no host until you approve it | yes |
-| `memory_save`, `memory_forget` | save, replace or drop a note for the next runs; only in a chat of an automation with a memory | no |
-| `chat_find` | search the chats of that automation | no |
+| `memory_save`, `memory_forget` | save, replace or drop a note for later chats; only in a chat of an automation with a memory, or of a bot | no |
+| `chat_find` | search the chats of that automation or bot | no |
 | `mcp_relay_list` | the MCP servers that the host runs for its chats | no |
 | `mcp_relay_put` | add, replace or remove such a server | always, in each mode |
+
+A bot's chats get these tools too, while Bots is on in Labs. They act within the rights and the projects that you gave the
+bot. [security.md](security.md) has the limits. The bot's conversation has no `session_start`, `session_options` or
+`automation_draft`: the bot works through its tasks.
+
+| Tool | Does | Where |
+|---|---|---|
+| `bot_look` | the state, last words and open questions of your chats, and the tasks of the factory line | its conversation |
+| `bot_say` | a post in a project's feed that wakes a chat of yours | its conversation |
+| `bot_answer` | the answer to a chat's open question, with the right to answer | its conversation |
+| `bot_change` | when the bot looks and what it leaves to you; more rights, dollars or projects wait for your yes on a card | its conversation |
+| `bot_task` | a task: a chat of the bot in one of its projects | its conversation and its tasks |
+| `bot_build` | a change of the code for the factory, with the right to build; a big one waits for you | its conversation and its tasks |
 
 The feed and artifacts add their own tools while they are on. Start is in Settings › Subchats. With Ask, each message
 waits until you deliver it.
