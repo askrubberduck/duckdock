@@ -1,10 +1,12 @@
 // The pool (Session.box pool): each heavy program (heavy/class.ts) that the chat's agent starts is timed, and runs on this
 // host or on another one of the pool, whichever ends first by the journal (heavy/log.ts). The wrapper on
 // the agent's PATH asks (heavy/shim.ts, mcp/heavy.ts). One that is not ready now gets ready for the next time
-// (sessions/box.ts boxQuick). With no place anywhere, the command waits at each host that it fits and takes the first.
+// (sessions/box.ts boxQuick). With no place here, the command waits for the first one, here and at each host that it fits.
+// A host that would end it later than this one gets it only after the time that it would lose there.
 import { existsSync, realpathSync, rmSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { relative } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { ttlCache } from '../../lib/cache.ts'
 import { errorHead } from '../../lib/redact.ts'
@@ -132,7 +134,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
     })
     const room = await cx.places.room(),
       home = { id: '', ms, room: p.taken ? { ...room, waiting: Math.max(1, room.waiting) } : room }
-    let got = choosePlace(need, home, spots, fresh)
+    let got = choosePlace(need, home, spots, limits.poolHomeMs, fresh)
     if (all || got.now[0] !== '') {
       const rooms = await Promise.all(
         spots.map(async (x): Promise<PoolSpot> => {
@@ -142,7 +144,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           return { ...x, room }
         }),
       )
-      got = choosePlace(need, home, rooms, fresh)
+      got = choosePlace(need, home, rooms, limits.poolHomeMs, fresh)
     }
     // How long the command waits for m to get ready, though it could begin here: half of what m saves it.
     const waitFor = (m: string) => {
@@ -174,6 +176,7 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
     clean: (x: string) => string,
     again: boolean, // with none of hosts ready there are others to try
     ms: number, // no longer for the place here
+    after: (m: string) => number, // ms for the place here alone, before m gets the command too
     begun: () => void,
   ): Promise<{ release: () => void } | { h: PeerHost; r: QuickEnd | null }> {
     const ctls = new Map(['', ...hosts.map((h) => h.machine)].map((m) => [m, new AbortController()]))
@@ -196,8 +199,11 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         (e: unknown) => (winner === undefined || x.signal.aborted) && fail(e),
       )
       for (const h of hosts) {
-        const m = h.machine
-        there(s, h, { ...x, signal: signalOf(m), claim: () => claim(m), stay: !again }, clean).then(
+        const m = h.machine,
+          signal = signalOf(m),
+          alone = after(m)
+        const start = () => there(s, h, { ...x, signal, claim: () => claim(m), stay: !again }, clean)
+        ;(alone ? sleep(alone, undefined, { signal }).then(start) : start()).then(
           (r) => (winner === m || (!r && again && claim(m))) && done({ h, r }),
           (e: unknown) => (winner === m || x.signal.aborted) && fail(e),
         )
@@ -229,11 +235,12 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
         let until = 0, // the end of its wait for a place here, over all its tries: from the first one elsewhere
           taken = false
         const left = () => Math.max(0, (until ||= Date.now() + limits.poolHomeMs) - Date.now())
+        const waited = () => limits.poolHomeMs - left()
         // One wait for all the hosts that are not ready, and a part of the time above.
-        const patience = (ms: number) => Math.min(ms, Math.max(0, left() - limits.poolHomeMs + limits.poolPatienceMs))
+        const patience = (ms: number) => Math.min(ms, Math.max(0, limits.poolPatienceMs - waited()))
         let release: (() => void) | undefined
         while (!release) {
-          const { now, queue, why, rows, need, waitFor } = await chosen({
+          const { now, queue, after, why, rows, need, waitFor } = await chosen({
             project,
             cmd,
             line,
@@ -280,10 +287,12 @@ export function createSessionHeavy(cx: Deps, mods: () => Ctx) {
           } else {
             setWait(s.id, id, { cmd: label.cmd, why: why['']! })
             try {
-              const at = now.length ? now.slice(0, 1) : queue.filter(Boolean),
-                over = () => setWait(s.id, id, null),
-                again = !!now.length && now.length + queue.length > 2 // another host than at
-              const got = await firstOf(s, at.map(host), x, need, label, clean, again, left(), over)
+              const alone = (m: string) => Math.max(0, (after[m] ?? 0) - waited()),
+                rest = [...now.slice(1), ...queue.filter(Boolean)],
+                again = !!now.length && rest.some((m) => !alone(m)), // another host than at can take it now
+                at = again ? now.slice(0, 1) : [...now, ...queue].filter(Boolean),
+                over = () => setWait(s.id, id, null)
+              const got = await firstOf(s, at.map(host), x, need, label, clean, again, left(), alone, over)
               if ('release' in got) {
                 release = got.release
                 break
