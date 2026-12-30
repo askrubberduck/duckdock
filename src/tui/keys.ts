@@ -1,4 +1,4 @@
-import { TICK_MS } from '../client/clock.ts'
+import { SPIN } from '../client/clock.ts'
 import { placeOf } from '../client/handoff.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
 import { limitLevel, primaryWindows, windowLabel } from '../client/models.ts'
@@ -655,8 +655,6 @@ export function statusSegs(
 // The terminal title from each chat's mark (store.ts chatMark). Chats working lead the title, after the spinner's
 // frame-th step. board: the posts tagging the human unseen on the boards not open (Project.boardYou), before and
 // now: more of them ring. A chat's call to the human is client/attention.ts.
-const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 const VER = `duckdock ${shortVer(VERSION)}`
 export function titleOf(marks: Map<string, Mark | undefined>, frame = 0, board?: { was?: number; now: number }) {

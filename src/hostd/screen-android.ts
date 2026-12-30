@@ -2,9 +2,10 @@
 // input go through scrcpy.ts, what an agent reads through uiautomator and logcat.
 
 import { HostError, type ScreenLog } from '../protocol.ts'
+import { quote } from '../shell-words.ts'
 import { readDump } from './android-tree.ts'
 import { runFile } from './proc.ts'
-import { type Adb, createAdb, createJar, quote, startScrcpy } from './scrcpy.ts'
+import { type Adb, createAdb, createJar, startScrcpy } from './scrcpy.ts'
 import { createDeviceScreen, LOG_LINES, LOG_MAX, OPEN_MS } from './screen-device.ts'
 import type { DevicePort, Screen } from './screens.ts'
 import { toolPath } from './tool-path.ts'

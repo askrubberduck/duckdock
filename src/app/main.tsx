@@ -73,7 +73,6 @@ import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { LaneSide } from './lane.tsx'
 import { mainArea, type MainAreaActions, type MainAreaModel } from './layout/main-area.tsx'
-import { links, TicketScope } from './markdown.tsx'
 import {
   boards,
   dialogs,
@@ -81,7 +80,8 @@ import {
   type BoardsModel,
   type DialogsActions,
   type DialogsModel,
-} from './menus/overlays.tsx'
+} from './layout/overlays.tsx'
+import { links, TicketScope } from './markdown.tsx'
 import { hostBrowsing, lab, loadout, offHosts, screens, type Slot } from './models.tsx'
 import { isPage, type MenuOn, type OpenBot, type OpenForeman, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel.tsx'

@@ -1,11 +1,11 @@
 import { type ReactNode } from 'react'
 
-import { useTick } from '../client/clock.ts'
+import { spinFrame, useTick } from '../client/clock.ts'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, type SettingsView, TRUST_MODES } from '../protocol.ts'
 import type { Cell, Item } from './items/pop.ts'
-import { choiceLine, cut, cutStart, spinFrame, windowStart } from './keys.ts'
+import { choiceLine, cut, cutStart, windowStart } from './keys.ts'
 import { bg, Click, C, Elapsed, mark, textRow, TextLine } from './views.tsx'
 
 export interface Field {

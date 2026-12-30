@@ -4,7 +4,7 @@
 import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { useElapsed } from '../client/clock.ts'
+import { spinFrame, useElapsed } from '../client/clock.ts'
 import type { ContextLine } from '../client/context.ts'
 import { fmtTime, stepLook } from '../client/look.ts'
 import { type Note, noteArrow } from '../client/note.ts'
@@ -13,7 +13,7 @@ import { type liveBlocks, state } from '../client/store.ts'
 import { planHead } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type SessionId } from '../protocol.ts'
-import { cut, spinFrame } from './keys.ts'
+import { cut } from './keys.ts'
 import { Md, TicketText } from './transcript-text.tsx'
 import { C, Click } from './views.tsx'
 

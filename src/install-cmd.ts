@@ -204,7 +204,7 @@ const APPLE = [
 
 // Not a Tool: host.status does not look for them, their state is the containers' engine's (box.list).
 const ENGINES = ['gvisor', 'apple-container'] as const
-export type EngineTool = (typeof ENGINES)[number]
+type EngineTool = (typeof ENGINES)[number]
 export const isEngineTool = (t: string): t is EngineTool => (ENGINES as readonly string[]).includes(t)
 export type Installable = Tool | EngineTool
 // What the host's queue takes: an agent over ACP from the catalog too (hostd/acp-registry.ts).
