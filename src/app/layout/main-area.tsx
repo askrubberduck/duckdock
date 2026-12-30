@@ -31,6 +31,7 @@ import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { terminals } from '../shared-prefs.ts'
 import { saidOn } from '../term/calls.tsx'
+import { driverOf } from '../term/driver.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import type { Docked } from './dock.tsx'
 import { paneBodies } from './pane-bodies.tsx'
@@ -106,7 +107,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
       may,
     })
   const keysOf = (g: Group) => [...(g === into ? ['compose'] : []), ...g.panes.flatMap(hostKey)]
-  const menu = paneMenuOf(m, a),
+  const menu = paneMenuOf(m, { ...a, call: client.call }),
     title = titleOf(m)
   const tabs: ChangesAndTermsModel = { ...m.tabs, on: (x) => shown.has(`t${x.id}`) }
   const bodies = paneBodies(m, a, { into, tab, tabs, shown, seen, chatOn, dp, may })
@@ -137,6 +138,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
                 pane: p,
                 title: dock.nameOf(x),
                 said: saidOn(x.host, dock.rowOf(x)),
+                driver: driverOf(x.host, dock.rowOf(x)),
                 run: dock.rowOf(x)?.busy,
                 close: () => dock.close(x),
                 rename: (v: string) => dock.rename(x, v),

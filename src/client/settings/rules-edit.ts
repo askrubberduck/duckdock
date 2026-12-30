@@ -14,7 +14,7 @@ import {
   type RuleDecision,
 } from '../../lib/rules.ts'
 import { quoted, words } from '../../lib/shell-words.ts'
-import { AGENTS, REVIEW_AGENT_ROUNDS, secretRef } from '../../protocol.ts'
+import { AGENTS, REVIEW_AGENT_ROUNDS, secretRef, termAgents } from '../../protocol.ts'
 import type {
   AgentKind,
   AskReview,
@@ -143,6 +143,7 @@ export type HostRules = {
   spawn?: SpawnSettings // the bounds of a chat's subchats, its layer's own
   appSpawn?: SpawnSettings // every host's, as app
   tasks?: Record<string, TaskRow> // the matrix, its layer's own
+  terms?: HostSettings['terms'] // what agents may do in terminals: a host's alone
   appTasks?: Record<string, TaskRow> // every host's, as app
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
@@ -171,6 +172,7 @@ export const hostRulesOf = ({ app, host: h }: Pick<SettingsView, 'app' | 'host'>
   spawn: h.spawn,
   appSpawn: app?.spawn,
   tasks: h.tasks,
+  terms: h.terms,
   appTasks: app?.tasks,
 })
 // Every host's permissions as HostRules holds them, in the TUI's All hosts rows.
@@ -213,6 +215,7 @@ export function permSummary(hr: Omit<HostRules, 'repos'>, all = false) {
     n && tn('perm.ownCount', n),
     hr.review !== undefined && reviewer,
     hr.agentRounds !== undefined && `${t('perm.agentRounds')}: ${hr.agentRounds}`,
+    hr.terms && `${t('dock.terms')}: ${t(`screen.agents.${termAgents(hr.terms)}`)}`,
   ].filter(Boolean)
   return own.length ? [...own, t('perm.restAll')].join(' · ') : t('perm.asAll')
 }

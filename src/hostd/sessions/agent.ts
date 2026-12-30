@@ -145,6 +145,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       screen,
       memory(s.id)?.may ?? false,
       s.helper ? (s.talk ? 'talk' : 'task') : false,
+      !mods().boxFor(s) && settings.termAgents(),
     )
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }

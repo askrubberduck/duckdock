@@ -437,3 +437,5 @@ export const rid = { rid: chars(1, 100).optional() }
 export const timeoutSec = typed(z.int, `an integer of 1 to ${MAX_WAIT_SEC}`, (v) => v >= 1 && v <= MAX_WAIT_SEC)
   .describe(`Seconds until it is stopped, at most ${MAX_WAIT_SEC}; 120 if unset`)
   .optional()
+// An agent's word on what a call does, beside its ask.
+export const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')

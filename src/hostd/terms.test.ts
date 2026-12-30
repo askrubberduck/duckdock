@@ -15,9 +15,10 @@ import { dirname, join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
-import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew, tmuxOpen } from '../lib/tmux.ts'
+import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew, tmuxOpen, tmuxSaid } from '../lib/tmux.ts'
 import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'
-import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { agent, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { inAgentTerm } from './peer.ts'
 import { startServer } from './server/server.ts'
 
 // Two words: tmux gives a single one to the login shell, which may stay in front of it (dash).
@@ -348,4 +349,71 @@ test.skipIf(!Bun.which('tmux'))(
     await hostd.stop()
   },
   120_000,
+)
+
+// The rights: an agent reads its own workspace's terminals as the host allows, and types only where it may.
+test.skipIf(!Bun.which('tmux'))(
+  "an agent types in a terminal that it opened or was given, till the human types there; never in another's, in plan mode or past the host's setting",
+  async () => {
+    const a = agent('commit'),
+      c = await client((await start(await temp(), a.factory)).path)
+    const p = await c.call<Project>('project.add', { path: await repo() })
+    const make = () => c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+    const [w, other] = [await make(), await make()]
+    const chat = { workspace: w.id, agent: 'claude', permission: 'bypass', prompt: 'x', plan: false }
+    const s = await c.call<Session>('session.create', chat)
+    await waitStatus(c, s.id, 'idle')
+    await c.call('secret.set', { name: 'API_TOKEN', value: 'hunter2hunter2' })
+    const token = a.tokens.at(-1)!,
+      as = <T>(m: string, x: object = {}) => c.call<T>(`term.agent_${m}`, { token, description: 'd', ...x })
+    const mine = await c.call<Result<'term.open'>>('term.open', { workspace: w.id }),
+      theirs = await c.call<Result<'term.open'>>('term.open', { workspace: other.id }),
+      terminal = mine.id
+    const type = (text: string, id = terminal) => as('send', { terminal: id, text, keys: ['Enter'] })
+    const may = (agents: string) => c.call('settings.setHost', { patch: { terms: { agents } } })
+    const give = () => c.call('term.give', { workspace: w.id, n: mine.n, session: s.id })
+
+    await expect(as('list')).rejects.toMatchObject({ kind: 'refused' }) // off until the human allows it
+    await may('look')
+    expect(await as('list')).toMatchObject({ terms: [{ id: terminal, mine: false }] })
+    for (const act of [as('open'), type('x'), give()]) await expect(act).rejects.toThrow('only look')
+    await may('act')
+    await expect(type('touch no')).rejects.toThrow('the human has this terminal')
+    await expect(as('read', { terminal: theirs.id })).rejects.toMatchObject({ kind: 'absent' })
+
+    await give()
+    await type("cat <<E\n  # in\nE\necho ty''ped; echo hunter2''hunter2;")
+    const seen = await as<Result<'term.agent_wait'>>('wait', { terminal, text: 'typed' })
+    expect([seen.why, seen.term.mine]).toEqual(['text', true])
+    const { text } = await as<Result<'term.agent_wait'>>('wait', { terminal })
+    expect([text.includes('  # in'), text.includes('hunter2hunter2')]).toEqual([true, false])
+    await c.call('session.configure', { session: s.id, plan: true })
+    await expect(type('touch no')).rejects.toThrow('plan mode')
+    await c.call('session.configure', { session: s.id, plan: false })
+
+    let drawn = false
+    const human = openTerm({
+      ...{ host: 'local', argv: tmuxAttach(tmuxNew(termName(w.id, mine.n)))!, cols: 80, rows: 24, by: 'mac', env: {} },
+      ...{ data: () => (drawn = true), size: () => {}, exit: () => {}, room: () => true },
+    })
+    await until(() => drawn, 10_000, "the human's client")
+    human.input('\x1b[I') // the focus alone takes nothing
+    await type('echo still')
+    const listed = async (id: string) => (await as<Result<'term.agent_list'>>('list')).terms.find((x) => x.id === id)!
+    human.input('l') // the first key does, at once
+    await until(async () => !(await listed(terminal)).mine, 10_000, 'taken back')
+    await expect(type('touch no')).rejects.toThrow('the human has this terminal')
+    human.close()
+    // hostd's clients there: an agent's still, and the human's in a terminal that no agent had
+    const pid = (x: string) => Bun.spawnSync([...tmuxSaid(x).slice(0, -1), '#{pane_pid}'], { env: process.env }).stdout
+    const had = [termName(w.id, mine.n), termName(other.id, theirs.n)].map((x) => inAgentTerm([Number(pid(x))]))
+    expect(had).toEqual([true, false])
+    const own = await as<Result<'term.agent_open'>>('open', { name: 'Dev' })
+    await type('exec sleep 60', own.id)
+    await until(async () => (await listed(own.id)).busy, 10_000, 'it runs')
+    await may('off')
+    await expect(type('x', own.id)).rejects.toMatchObject({ kind: 'refused' })
+    expect(existsSync(join(w.dir, 'no'))).toBe(false)
+  },
+  60_000,
 )

@@ -360,6 +360,23 @@ simulator that runs on the Mac. It is a beta feature, off by default (`src/hostd
   that you did not open.
 - duckdock hides known secrets in text only. The picture of a screen, an agent's or a comment's, shows them as they are.
 
+## Terminals for agents
+
+An agent's own commands run in its own shell. The `term_*` tools let it use the terminals of its workspace that you see
+(`src/hostd/server/term.ts`):
+
+- Settings › Permissions sets the access on a host: none, only look, or look and act. None is the default. hostd checks
+  it at each call. No project sets it.
+- An agent finds only the terminals of its own workspace. A host's own terminal belongs to no agent.
+- It types only in a terminal that it opened or that you gave it. Your first key there takes the terminal back. A
+  terminal that you move to another place goes back to you too.
+- To open a terminal or to type in one, it asks as the chat's permission mode says. A chat in plan mode and a chat that
+  only reads look and do not type. A chat whose commands run in a container gets no terminal of the host.
+- What the agent reads is marked as data, and known secrets are replaced.
+- Only you give a terminal, from your own computer or from a paired device that has its terminals on. An agent cannot.
+- A process in a terminal that an agent once had counts as an agent's for hostd, after you take the terminal back too. So
+  run `duckdock` itself in another terminal.
+
 ## Automations
 
 An automation starts a chat or a command by itself. None starts until you turn it on or run it (`src/hostd/automation/automation.ts`):

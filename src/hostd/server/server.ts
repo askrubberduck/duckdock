@@ -142,6 +142,7 @@ import { boardHandlers, hubHandlers } from './hub.ts'
 import { kitsHandlers } from './kits.ts'
 import { screenHandlers } from './screen.ts'
 import { sessionHandlers } from './session.ts'
+import { termHandlers } from './term.ts'
 import { workspaceHandlers } from './workspace.ts'
 
 interface Conn {
@@ -1359,6 +1360,17 @@ export async function startServer(
       reads: (s) => readsOnly(db.sessionOpts(s.id)),
       clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
       ask: (s, tool, input) => sessions.hostAsk(s.id, `mcp__duckdock__${tool}`, input),
+    }),
+    ...termHandlers({
+      agents: settings.termAgents,
+      caller: (t) => db.get(sessions.chatCaller(t))!,
+      chat: (id) => (db.sessionOpts(id).factory ? undefined : db.get(id)),
+      reads: (s) => readsOnly(db.sessionOpts(s.id)),
+      boxed: sessions.boxed,
+      dir: (s) => sessions.workspaceTerm(s.workspace.id).dir,
+      clean: (s, x) => redact(x, sessions.liveSecrets(s.id) ?? {}),
+      watch: terms.watch,
+      changed: () => broadcast('terms', {}),
     }),
   }
   hub.start() // it places its kits here through handlers

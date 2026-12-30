@@ -357,6 +357,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'screen.logs': noAgents,
     'screen.open': noAgents,
     'screen.act': noAgents,
+    'term.agent_list': noAgents,
+    'term.agent_open': noAgents,
+    'term.agent_send': noAgents,
+    'term.agent_read': noAgents,
+    'term.agent_wait': noAgents,
+    'term.give': (host, p) => {
+      const x = termAt(host, p)
+      if (p.session) x.agent = p.session
+      else delete x.agent
+      return {}
+    },
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)
@@ -380,7 +391,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
       if (p.to !== undefined) ws(host, p.to)
       const n = freeTerm(host, p.to)
       x.end?.()
-      Object.assign(x, { workspace: p.to, n, end: undefined })
+      Object.assign(x, { workspace: p.to, n, end: undefined, agent: undefined })
       return { n }
     },
   } satisfies Partial<Handlers>

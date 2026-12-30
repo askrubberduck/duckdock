@@ -464,10 +464,11 @@ export function hostItems(
     terms,
     autoUpdate,
     screen,
+    agentTerms,
     boxes,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'boxes'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'autoUpdate' | 'screen' | 'agentTerms' | 'boxes'>>,
   {
     call,
     run,
@@ -531,7 +532,30 @@ export function hostItems(
         ...rootItems({ host, blocked }, { call, run, reread }),
       ],
     ],
-    [t('dock.terms'), openTerm ? termItems(host, terms ?? [], openTerm) : []],
+    [
+      t('dock.terms'),
+      [
+        ...(openTerm ? termItems(host, terms ?? [], openTerm) : []),
+        ...(agentTerms?.host === host
+          ? [
+              {
+                id: 'term/agents',
+                left: `${t('screen.set.agents')}: ${t(`screen.agents.${agentTerms.may}`)}`,
+                right: '↻',
+                keep: true,
+                run: () => {
+                  const v = SCREEN_AGENTS[(SCREEN_AGENTS.indexOf(agentTerms.may) + 1) % SCREEN_AGENTS.length]!
+                  void run(
+                    call(host, 'settings.setHost', { patch: { terms: v === 'off' ? null : { agents: v } } }).then(() =>
+                      reread(host),
+                    ),
+                  )
+                },
+              },
+            ]
+          : []),
+      ],
+    ],
     [
       t('settings.page.agents'),
       [

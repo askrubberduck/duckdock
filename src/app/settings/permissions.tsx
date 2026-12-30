@@ -30,7 +30,16 @@ import {
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { ruleText } from '../../lib/rules.ts'
-import { type DockSettings, REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../../protocol.ts'
+import {
+  type DockSettings,
+  REVIEW_AGENT_ROUNDS,
+  REVIEW_MS,
+  REVIEW_STOP,
+  RISKS,
+  reviewVerdict,
+  SCREEN_AGENTS,
+  termAgents,
+} from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'
 import { gateMenu } from '../agents/models.tsx'
 import { isRemote } from '../tauri.ts'
@@ -415,6 +424,26 @@ export function PermissionsPage({
               </p>
             </>
           )}
+        </Sec>
+      )}
+      {hs && !app && (
+        <Sec
+          id="agentTerms"
+          title={t('dock.terms')}
+        >
+          <Row
+            id="agentTermsMay"
+            title={t('screen.set.agents')}
+            desc={t('perm.termsHint')}
+          >
+            <Seg
+              name="agentTerms"
+              label={t('screen.set.agents')}
+              value={termAgents(hs.terms)}
+              onChange={(v) => void s.go(() => write({ terms: v === 'off' ? null : { agents: v } }))}
+              options={SCREEN_AGENTS.map((value) => ({ value, label: t(`screen.agents.${value}`) }))}
+            />
+          </Row>
         </Sec>
       )}
     </>

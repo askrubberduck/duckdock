@@ -2,7 +2,15 @@
 import { z } from 'zod'
 
 import { hasInstall, INSTALLS, type Updatable } from '../../install-cmd.ts'
-import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, isAcpId, ISSUE_METHODS, type Method } from '../../protocol.ts'
+import {
+  ARCHIVE_CLEAN_MAX,
+  FORGE_KINDS,
+  isAcpId,
+  ISSUE_METHODS,
+  type Method,
+  TERM_READ_MAX,
+  TERM_WAIT_MAX,
+} from '../../protocol.ts'
 import { ISSUE_TRACKERS } from '../../trackers/shared.ts'
 import {
   autoUpdate,
@@ -17,6 +25,7 @@ import {
   rule,
   sharedEnvSchema,
   str,
+  typed,
   upTo,
 } from '../settings.ts'
 import {
@@ -33,8 +42,11 @@ import {
   project,
   projectId,
   refresh,
+  description,
   session,
+  sessionId,
   sha256Hex,
+  token,
   workspaceId,
 } from './base.ts'
 
@@ -43,6 +55,25 @@ const updatable = rule<Updatable>(
   (v) => isAcpId(v) || (isStr(v) && hasInstall(v)),
 )
 const stamp = rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) // an archive's
+const agentTerm = { terminal: chars(1, 60).describe('Its id from term_list or term_open') },
+  // a key as tmux names it: it types a name that it does not know as text
+  termKey = typed(
+    (e) => z.string(e),
+    'one of Enter, Escape, Tab, BTab, BSpace, Space, DC, IC, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1 to F12 or a character, with C-, M- or S- before it',
+    (v) =>
+      /^([CMS]-)*(Enter|Escape|B?Tab|BSpace|Space|DC|IC|Up|Down|Left|Right|Home|End|Page(Up|Down)|F([1-9]|1[0-2])|[!-:<-~])$/.test(
+        v,
+      ),
+  ),
+  termLines = {
+    lines: typed(
+      (e) => z.number(e),
+      `a whole number from 1 to ${TERM_READ_MAX}`,
+      (v) => Number.isInteger(v) && v >= 1 && v <= TERM_READ_MAX,
+    )
+      .describe('The newest lines to give. Unset: 100')
+      .optional(),
+  }
 export const HOST_PARAMS = {
   'host.info': P({}),
   // acp: nothing reads it; a client sends it to a hostd before 0.18.0
@@ -84,6 +115,39 @@ export const HOST_PARAMS = {
   'term.kill': P({ workspace: workspaceId.optional(), n: nonNeg, force: bool.optional() }),
   'term.rename': P({ workspace: workspaceId.optional(), n: nonNeg, label: upTo(100) }),
   'term.move': P({ workspace: workspaceId.optional(), n: nonNeg, to: workspaceId.optional() }),
+  'term.give': P({ workspace: workspaceId, n: nonNeg, session: sessionId.optional() }),
+  'term.agent_list': P(token),
+  'term.agent_open': P({
+    ...token,
+    description,
+    name: chars(1, 100).describe("The terminal's name, for the human, like Dev server").optional(),
+  }),
+  'term.agent_send': P({
+    ...token,
+    description,
+    ...agentTerm,
+    text: chars(1, 4000).describe('Typed as it is, with no Enter after it').optional(),
+    keys: z
+      .array(termKey, { error: 'a list of keys' })
+      .min(1)
+      .max(50)
+      .describe('Pressed after the text, in this order: ["Enter"], ["C-c"], ["Up", "Enter"]')
+      .optional(),
+  }),
+  'term.agent_read': P({ ...token, ...agentTerm, ...termLines }),
+  'term.agent_wait': P({
+    ...token,
+    ...agentTerm,
+    text: chars(1, 500).describe('Wait for this text on the screen. Not a part of your own command').optional(),
+    seconds: typed(
+      (e) => z.number(e),
+      `a number from 1 to ${TERM_WAIT_MAX}`,
+      (v) => v >= 1 && v <= TERM_WAIT_MAX,
+    )
+      .describe(`At most. Unset: ${TERM_WAIT_MAX}`)
+      .optional(),
+    ...termLines,
+  }),
   'host.load': P({ on: bool }),
   'host.here': P({ on: bool }),
   'git.signing': P({}),

@@ -32,6 +32,7 @@ import {
   type HostProcs,
   type HostSystem,
   screenSettings,
+  termAgents,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -174,6 +175,7 @@ export function useHostInfo(m: HostInfoModel) {
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
   const screen = sysHost && sv && labOn('browser') ? { host: sysHost, c: screenSettings(sv.host.screen) } : null
+  const agentTerms = sysHost && sv ? { host: sysHost, may: termAgents(sv.host.terms) } : null
   const boxE = useHostLoad(sysHost ?? '', 'boxes', !!sysHost && labOn('boxes'))
   const boxes =
     sysHost && boxE?.up && labOn('boxes')
@@ -226,6 +228,7 @@ export function useHostInfo(m: HostInfoModel) {
     keep,
     autoUpdate,
     screen,
+    agentTerms,
     boxes,
     // a change of the host's settings there: its answer read again
     reread: (h: string) => pv.read(h).then(() => {}),

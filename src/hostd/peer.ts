@@ -1,8 +1,10 @@
-// Whether a hostd.sock client is a process this hostd started (an agent, its shell, a script), by the peer's pid
-// and its parents. ponytail: a same-user process that detaches (setsid + double fork, launchd, cron, ssh localhost)
+// Whether a hostd.sock client is a process this hostd started (an agent, its shell, a script) or runs in a terminal
+// that an agent had, by the peer's pid and its parents. ponytail: a same-user process that detaches (setsid + double fork, launchd, cron, ssh localhost)
 // is no longer under us and passes; only a separate user or an OS sandbox for agents closes that.
 import { dlopen, FFIType, ptr } from 'bun:ffi'
 import { readFileSync } from 'node:fs'
+
+import { noTerms, tmuxPanes } from '../lib/tmux.ts'
 
 const linux = process.platform === 'linux'
 const libc = (() => {
@@ -43,6 +45,18 @@ function parents(): (pid: number) => number {
   }
 }
 
+// A terminal is tmux's process, not ours: what an agent typed in one (server/term.ts) would pass as the human's.
+export function inAgentTerm(pids: number[]) {
+  if (!Bun.which('tmux')) return false
+  const r = Bun.spawnSync(tmuxPanes, { timeout: 2000, env: process.env })
+  if (r.exitCode !== 0) return !noTerms(r.exitCode, r.stderr.toString())
+  const theirs = r.stdout
+    .toString()
+    .split('\n')
+    .filter((l) => l.endsWith(' 1'))
+  return theirs.some((l) => pids.includes(Number.parseInt(l)))
+}
+
 // Unknown (no libc to ask, the peer or a parent gone mid-walk) counts as ours: refused rather than trusted.
 export function startedByUs(fd: number): boolean {
   if (!libc) return true
@@ -50,9 +64,10 @@ export function startedByUs(fd: number): boolean {
   if (pid === null) return true
   if (pid === process.pid) return false // in-process: tests
   try {
-    const up = parents()
-    for (let p = up(pid), n = 0; p > 0; p = up(p)) if (p === process.pid || ++n > 4096) return true // a chain that long: refused
-    return false
+    const up = parents(),
+      chain = [pid]
+    for (let p = up(pid); p > 0; p = up(p)) if (p === process.pid || chain.push(p) > 4096) return true // a chain that long: refused
+    return inAgentTerm(chain)
   } catch {
     return true
   }

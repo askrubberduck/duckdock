@@ -670,6 +670,7 @@ export const hostSettings = table({
   box,
   // A workspace's screen here (protocol/screen.ts screenSettings)
   screen: table({ agents: oneOf(SCREEN_AGENTS), browser: oneOf(BROWSER_IDS), idle: intRange(1, 1440) }),
+  terms: table({ agents: oneOf(SCREEN_AGENTS) }), // its agents and the terminals (protocol/host.ts termAgents)
   // How this host answers its agents' approval requests (lib/rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
   spawn, // over every host's, key by key

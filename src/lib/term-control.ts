@@ -3,7 +3,7 @@
 //
 // tmux answers each command line with %begin … %end blocks and tells the rest as % lines. A block's arguments (time,
 // number, flags) close it, so a screen's own text that reads "%end" does not; flags 1 are this client's commands.
-import { termOf, tmuxName } from './tmux.ts'
+import { arg, termOf, tmuxName } from './tmux.ts'
 
 const enc = new TextEncoder(),
   dec = new TextDecoder()
@@ -21,7 +21,6 @@ type ControlEvents = {
 // A terminal's lines to scroll back to: an apt or cargo install passes xterm's 1000.
 export const SCROLLBACK = 10_000
 const CHUNK = 800 // characters of one send-keys: tmux reads a command line whole
-const arg = (s: string) => `'${s.replaceAll("'", `'"'"'`)}'`
 // %output's data: octal for a control byte and a backslash, the rest as it is
 function unescape(l: Uint8Array) {
   const o = new Uint8Array(l.length)
@@ -194,7 +193,17 @@ export function termControl(
     // watched anew: another client may take the size back before tmux's next report, and tmux tells only a change
     send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows} ; ${WATCH}`, 3)
   }
-  const input = (s: string) => keys(at, s).forEach((k) => send(k))
+  const input = (s: string) => {
+    // The human's hand takes it from an agent (lib/tmux.ts tmuxAgent) before the key: tmux knows whose it is, a flag kept
+    // here would be a second old.
+    if (typed(s))
+      send(
+        `display-message -p -t ${at} '#{@dd_agent}' ; set-option -u -t ${at} @dd_agent`,
+        2,
+        (r) => r?.[0]?.[0] && send('wait-for -S dd-said'),
+      )
+    keys(at, s).forEach((k) => send(k))
+  }
   return {
     // tmux's stdout
     feed(b: Uint8Array) {

@@ -15,6 +15,7 @@ import {
   termId,
   termName,
   termOf,
+  tmuxAgent,
   tmuxAttach,
   tmuxControl,
   tmuxKill,
@@ -25,6 +26,8 @@ import {
   tmuxPipe,
   tmuxRename,
   tmuxStatus,
+  tmuxText,
+  tmuxType,
   tmuxWait,
 } from '../lib/tmux.ts'
 import { self } from '../node/bridge.ts'
@@ -43,6 +46,7 @@ import {
   saidText,
   type WorkspaceId,
 } from '../protocol.ts'
+import { asSessionId } from '../protocol/ids.ts'
 import type { End } from './splice.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
@@ -98,8 +102,20 @@ async function running() {
     throw failed(r)
   }
   return r.stdout.split('\n').flatMap((l) => {
-    const [, session = '', id = '', pid = '', dead, at, piped, status = '', label = '', name = '', dir = ''] =
-      /^(\S+) (\S+) (\d+) (\d) (\d+) (\d) (\S*) (\S*) (.*?) \/(.*)$/.exec(l) ?? []
+    const [
+      ,
+      session = '',
+      id = '',
+      pid = '',
+      dead,
+      at,
+      piped,
+      status = '',
+      label = '',
+      chat = '',
+      name = '',
+      dir = '',
+    ] = /^(\S+) (\S+) (\d+) (\d) (\d+) (\d) (\S*) (\S*) (\S*) (.*?) \/(.*)$/.exec(l) ?? []
     return dead === '0'
       ? [
           {
@@ -107,6 +123,7 @@ async function running() {
             at: Math.floor(Number(at) / 60) * Duration.Minute,
             piped: piped === '1',
             label: labelOf(label),
+            agent: chat ? asSessionId(chat) : undefined,
           },
         ]
       : []
@@ -150,7 +167,7 @@ async function termsOf(
   const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
-    .map(({ session, workspace, n, id, label, dir, at, status, name }, i) => {
+    .map(({ session, workspace, n, id, label, agent, dir, at, status, name }, i) => {
       const { status: said, call } = readSaid(status),
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
       if (said && !shown) stale(session, id, call?.note ? { call } : {})
@@ -160,6 +177,7 @@ async function termsOf(
         n,
         id,
         ...(label && { label }),
+        ...(agent && { agent }),
         ...(dir && { dir }),
         name: shownName(args.get(leaders[i]!) ?? '', name),
         busy: busy[i]!,
@@ -217,6 +235,24 @@ export async function termRename(p: Params<'term.rename'>) {
   if (r.code !== 0) throw failed(r)
   return {}
 }
+// Lets the chat's agent type in it; no session: only the human does.
+export async function termGive(p: Params<'term.give'>) {
+  const r = await run(tmuxAgent(termName(p.workspace, p.n), p.session))
+  if (r.code !== 0) throw failed(r)
+  return {}
+}
+// Whether it was still that chat's to type in.
+export async function termType(x: Pick<HostTerm, 'workspace' | 'n'>, chat: SessionId, text: string, keys: string[]) {
+  const r = await run(tmuxType(termName(x.workspace, x.n), chat, text, keys))
+  if (r.code !== 0) throw failed(r)
+  return r.stdout.trim() !== 'taken'
+}
+// Its screen and the lines above it, as plain text.
+export async function termText(x: Pick<HostTerm, 'workspace' | 'n'>, above: number) {
+  const r = await run(tmuxText(termName(x.workspace, x.n), above))
+  if (r.code !== 0) throw failed(r)
+  return r.stdout.trimEnd()
+}
 // make with the lowest free number of a place: tmux refuses a taken name, so two at once get two.
 async function numbered(workspace: WorkspaceId | undefined, make: (name: string) => ReturnType<typeof run>) {
   for (let n = 1; ; n++) {
@@ -228,6 +264,7 @@ async function numbered(workspace: WorkspaceId | undefined, make: (name: string)
 export async function termMove(p: Params<'term.move'>): Promise<Result<'term.move'>> {
   if (p.to === p.workspace) throw new Error('the terminal is there already')
   const { n } = await numbered(p.to, (name) => run(tmuxRename(termName(p.workspace, p.n), name)))
+  await run(tmuxAgent(termName(p.to, n))) // an agent types in its own workspace alone
   void readStatus(termName(p.to, n)) // its reader writes by the name it was given
   return { n }
 }

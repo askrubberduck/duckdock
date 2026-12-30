@@ -68,7 +68,8 @@ type Mcp = {
     screen?: false | ScreenAgents,
     memory?: false | 'read' | 'write',
     bot?: false | 'talk' | 'task',
-  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too
+    terms?: false | ScreenAgents,
+  ): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder; subagents: spawn.native's tools; box: box_run; screen: the screen_* tools; memory: memory_save, memory_forget (write) and chat_find; bot: bot_task, in a talk bot_change too; terms: the term_* tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -399,6 +400,7 @@ export function createSessions({
     boxPicked: (c: BoxChoice) => cx.boxPicked(c), // an automation's
     dropFiles: (s: Session) => cx.dropFiles(s), // the prune's
     liveSecrets: (id: SessionId) => cx.liveSecrets(id), // the screen's tools
+    boxed: (s: Session) => !!cx.boxFor(s), // the terminals'
     async stopAll() {
       cx.down = true
       endWaits() // a turn that waits for a subchat gets its answer as a message after the restart

@@ -542,6 +542,7 @@ export function App({ deps }: { deps: AppDeps }) {
     keep: host.keep,
     autoUpdate: host.autoUpdate,
     screen: host.screen,
+    agentTerms: host.agentTerms,
     group: host.group,
     setGroup: host.setGroup,
     blocked: host.blocked,

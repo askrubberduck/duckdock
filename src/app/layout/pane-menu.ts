@@ -1,11 +1,15 @@
 // A pane's tab as the menus and the folded column show it: its name, its tab menu.
 import { artName } from '../../client/artifacts.ts'
 import { chatOf, chatPane, dockKind, isSide } from '../../client/layout.ts'
+import { agentName } from '../../client/look.ts'
+import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import type { HostTerm } from '../../protocol.ts'
 import { childOf, panelOf, tabsOf } from '../hooks/panes-area.ts'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import { paneMenu } from '../items/panes.ts'
 import { childTab } from '../panes/sub.tsx'
+import { driverOf, giveTerm } from '../term/driver.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import type { MainAreaActions, MainAreaModel } from './main-area.tsx'
 
@@ -37,10 +41,33 @@ export const orderTab = (a: Pick<MainAreaActions, 'orderChat'>, pane: string, to
   if (k && at) a.orderChat(k, at, after)
 }
 
+// A terminal to an agent of its workspace, or back from it.
+const agentMenu = (
+  d: OpenTerm,
+  row: HostTerm | undefined,
+  chats: MainAreaModel['bar']['chats'],
+  call: Client['call'],
+): MenuItems => {
+  if (!row || d.ended) return []
+  if (driverOf(d.host, row)) return [{ label: t('term.take'), act: () => void giveTerm(call, d.host, row) }]
+  const to = chats.flatMap(({ host, session: s }) =>
+    host.name === d.host && s.workspace.id === d.id && !s.archivedAt
+      ? [
+          {
+            label: s.title.trim() || s.id,
+            aside: agentName(s.agent),
+            act: () => void giveTerm(call, d.host, row, s.id),
+          },
+        ]
+      : [],
+  )
+  return to.length ? [{ label: t('term.give'), sub: to }] : []
+}
+
 // A tab's menu (items/panes.ts).
 export function paneMenuOf(
   m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops' | 'panel'>,
-  a: Pick<MainAreaActions, 'panes' | 'tabs' | 'bar' | 'orderChat' | 'toTerms'>,
+  a: Pick<MainAreaActions, 'panes' | 'tabs' | 'bar' | 'orderChat' | 'toTerms'> & Pick<Client, 'call'>,
 ): (pane: string) => MenuItems {
   const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)
   const canClose = (p: string) => !m.tops.has(p) && !isSide(p)
@@ -89,6 +116,7 @@ export function paneMenuOf(
     const extra: MenuItems = [
       ...(d.ended ? [{ label: t('term.restart'), act: () => m.dock.restart(d) }] : []),
       { label: t('term.rename'), act: () => a.bar.setRenaming(pane) },
+      ...agentMenu(d, m.dock.rowOf(d), m.bar.chats, a.call),
     ]
     return [
       ...extra,
