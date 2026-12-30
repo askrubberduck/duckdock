@@ -33,6 +33,35 @@ export const kbd = (k?: string) =>
   k
   && `${MOD}${k === 'Backspace' ? '⌫' : k === '?' ? `${SHIFT}/` : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`
 
+// What a key does on the terminals' page: ⌘ on a Mac; elsewhere Ctrl+Shift, as Ctrl alone is the program's.
+export type SpaceKey =
+  | { k: 'split'; dir: 'row' | 'col' }
+  | { k: 'tab' | 'close' }
+  | { k: 'toward' | 'swap'; side: 'left' | 'right' | 'top' | 'bottom' }
+  | { k: 'step'; by: 1 | -1 }
+const SIDE: Record<string, 'left' | 'right' | 'top' | 'bottom'> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'top',
+  ArrowDown: 'bottom',
+}
+export function spaceKey(e: Mods & { code: string; shiftKey: boolean }, mac: boolean): SpaceKey | undefined {
+  if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || !e.shiftKey || e.metaKey) return
+  const side = SIDE[e.key]
+  if (side) {
+    if (mac && !e.altKey) return
+    return { k: (mac ? e.shiftKey : e.altKey) ? 'swap' : 'toward', side }
+  }
+  if (e.altKey) return
+  if (e.code === 'BracketLeft' || e.code === 'BracketRight')
+    return e.shiftKey ? { k: 'step', by: e.code === 'BracketLeft' ? -1 : 1 } : undefined
+  const c = keyChar(e)
+  if (c === 'd') return { k: 'split', dir: mac && e.shiftKey ? 'col' : 'row' }
+  if (c === 'e' && !mac) return { k: 'split', dir: 'col' }
+  if (mac && e.shiftKey) return
+  return c === 't' ? { k: 'tab' } : c === 'w' ? { k: 'close' } : undefined
+}
+
 // What a bare key answers for a pending approval: y allow, n deny, s deny and stop, a opens "Always", ⇧N never (only
 // where the request says what always grants). Never while a text field has focus (the composer too), never with
 // another modifier.

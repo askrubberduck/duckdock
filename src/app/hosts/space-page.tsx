@@ -1,0 +1,201 @@
+/** @jsxImportSource react */
+// A space's page: its terminals in groups (layout/split.tsx), each group its tabs over the one it shows. A phone has one
+// group of all of them. Every terminal opened stays mounted while its host lists it, on whatever page.
+import { type ReactNode, useEffect, useRef } from 'react'
+
+import { type Group, isGroup, type Layout, panesOf } from '../../client/layout.ts'
+import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
+import { shellHost } from '../../client/spaces.ts'
+import { t } from '../../i18n/index.ts'
+import type { ProgramStatus } from '../../protocol.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
+import { termMenu } from '../items/spaces.ts'
+import { dragTab, Drop, dropBeside, PaneHosts, Slot, SplitView } from '../layout/split.tsx'
+import type { MenuOn } from '../overlay.ts'
+import { termPane } from '../panes/registry.tsx'
+import { Rename } from '../sidebar/row.tsx'
+import { Icon } from '../ui/icons.tsx'
+import { MenuButton } from '../ui/menu.tsx'
+import { Boundary, Empty, IconButton, Tab, Tabs } from '../ui/ui.tsx'
+
+// A program's own word on its state; idle says nothing.
+export const Said = ({ s }: { s?: ProgramStatus }) => {
+  const word = programWord(s)
+  return s && word ? <span className={`meta ${PROGRAM_ROLE[s.state]}`}>{word}</span> : null
+}
+
+export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNode; phone: boolean; menuOn: MenuOn }) {
+  const { row, on, acts, drag, opened } = m
+  const tree: Layout | undefined = row && (phone ? { panes: panesOf(row.tree), active: on! } : row.tree)
+  const seen = phone && on ? [on] : m.shown
+  for (const p of row ? seen : []) if (m.term(p)) opened.add(p)
+  const live = new Set(m.rows.flatMap((r) => panesOf(r.tree)))
+  for (const p of opened) if (!live.has(p)) opened.delete(p)
+
+  // Each terminal that comes into view takes the focus as it does; the picked one has the last word.
+  const page = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const group = row && page.current?.querySelector('.pane-group[data-on]')
+    if (!group) return
+    group.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()
+    group.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    group.querySelector('.tabs')?.scrollTo({ top: 0 }) // the underline's pixel
+  }, [on, seen.join()])
+
+  const menu = (pane: string) => termMenu({ ...m, phone }, { ...acts, setRenaming: m.setRenaming }, pane)
+  const tab = (pane: string, g: Group) => {
+    if (m.renaming === pane)
+      return (
+        <Rename
+          key={pane}
+          value={m.nameOf(pane)}
+          label={t('term.rename')}
+          done={() => m.setRenaming(null)}
+          save={async (v) => acts.rename(pane, v)}
+        />
+      )
+    const x = m.term(pane),
+      drop = dropBeside(pane, drag.over, drag.overTab, drag.tab)
+    return (
+      <Tab
+        key={pane}
+        on={g.active === pane}
+        onClick={() => acts.open(pane)}
+        onDoubleClick={() => m.setRenaming(pane)}
+        close={() => acts.close(pane)}
+        closeLabel={t('term.end')}
+        {...menuOn(() => menu(pane))}
+        {...(!phone && { ...dragTab(pane, drag.drag), ...drop.on })}
+        className={[drop.mark, x?.busy && !m.offline(pane) && 'run'].filter(Boolean).join(' ')}
+      >
+        <Icon
+          name="terminal"
+          size={14}
+        />
+        {m.nameOf(pane)}
+        {shellHost(pane) !== m.host && <span className="meta">{shellHost(pane)}</span>}
+        <Said s={x?.status} />
+      </Tab>
+    )
+  }
+  const group = (g: Group) => {
+    const picked = !!on && g.panes.includes(on)
+    return (
+      <div
+        className="pane-group"
+        data-on={picked || undefined}
+      >
+        <div className={picked ? 'bar' : 'bar chrome'}>
+          <Tabs>{g.panes.map((p) => tab(p, g))}</Tabs>
+          <IconButton
+            icon="plus"
+            label={t('dock.newTerm')}
+            disabled={m.offline(g.active)}
+            onClick={() => acts.tab(g.active)}
+          />
+          <MenuButton
+            className="icon-btn"
+            label={t('menu.more')}
+            items={() => menu(g.active)}
+          >
+            <Icon name="more" />
+          </MenuButton>
+        </div>
+        <div className="pane-body">
+          <Slot
+            keys={g.panes.filter((p) => opened.has(p))}
+            className="terms"
+            style={{ display: opened.has(g.active) ? 'flex' : 'none' }}
+            enter={() => acts.enter(g.active)}
+          />
+          {!opened.has(g.active) && <Empty>{t('space.noHost', { host: shellHost(g.active) })}</Empty>}
+          {drag.carried && (
+            <Drop
+              ok={(z) => drag.can(g.active, z)}
+              drop={(z) => drag.group(g.active, z)}
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+  const body = (pane: string): [string, ReactNode] => {
+    const x = m.term(pane)!
+    return [
+      pane,
+      <Boundary
+        key={pane}
+        close={() => acts.close(pane)}
+      >
+        {termPane(
+          { tid: 0, host: shellHost(pane), n: x.n, dir: x.dir, opened: true, ended: m.ended(pane) },
+          !!row && seen.includes(pane),
+          {
+            client: m.client,
+            d: {
+              nameOf: () => m.nameOf(pane),
+              close: () => acts.exit(pane, 0),
+              end: () => acts.exit(pane, 1),
+              restart: () => void acts.restart(pane),
+              seen: m.seen,
+            },
+          },
+        ).render()}
+      </Boundary>,
+    ]
+  }
+  const shown = new Set(tree ? panesOf(tree) : [])
+  return (
+    <section
+      ref={page}
+      className="work"
+      hidden={!row}
+    >
+      <PaneHosts
+        bodies={[...opened].map(body)}
+        parked={[...opened].filter((p) => !shown.has(p))}
+      />
+      {row && tree && on && (
+        <>
+          <header
+            className="topbar"
+            data-tauri-drag-region
+          >
+            <div className="hrow gap-2">
+              {nav}
+              <div className="hrow gap-3 items-baseline">
+                <h1 className="title trunc">{m.rowName(row)}</h1>
+                <span className="xs muted">{m.hostsOf(row).join(' · ')}</span>
+              </div>
+            </div>
+            {!phone && (
+              <div className="hrow gap-2">
+                <IconButton
+                  icon="columns2"
+                  label={t('pane.splitRight')}
+                  disabled={m.offline(on)}
+                  onClick={() => acts.split(on, 'row')}
+                />
+                <IconButton
+                  icon="rows2"
+                  label={t('pane.splitDown')}
+                  disabled={m.offline(on)}
+                  onClick={() => acts.split(on, 'col')}
+                />
+              </div>
+            )}
+          </header>
+          {isGroup(tree) ? (
+            group(tree)
+          ) : (
+            <SplitView
+              l={tree}
+              group={group}
+              resize={acts.resize}
+            />
+          )}
+        </>
+      )}
+    </section>
+  )
+}

@@ -2,10 +2,21 @@
 // The keymap dialog.
 import { t } from '../../i18n/index.ts'
 import { SLOT_KEY } from '../agents/models.tsx'
-import { ALT, kbd, MAC, MOD } from '../keys.ts'
+import { ALT, kbd, MAC, MOD, SHIFT } from '../keys.ts'
 import { Dialog, IconButton } from '../ui/ui.tsx'
 
-// The keymap: the commands with a key, then the keys that are no command.
+// The terminals' page (keys.ts spaceKey).
+const T = MAC ? MOD : `${MOD}${SHIFT}`,
+  ARROWS = '← → ↑ ↓'
+const TERMS = [
+  [MAC ? `${T}D ${T}⇧D` : `${T}D ${T}E`, 'keys.split'],
+  [`${T}T`, 'dock.newTerm'],
+  [`${T}W`, 'keys.endTerm'],
+  [`${MAC ? `${ALT}${T}` : T}${ARROWS}`, 'keys.toward'],
+  [`${MAC ? `${ALT}${SHIFT}${T}` : `${T}${ALT}`}${ARROWS}`, 'keys.swap'],
+] as const
+
+// The keymap: the commands with a key, the keys that are no command, then the terminals' page's own.
 export function Keymap({
   cmds,
   close,
@@ -34,6 +45,7 @@ export function Keymap({
         ] as const
       ).map(([k, m]) => [k, k, t(m)] as const),
     ],
+    ['dock.terms', TERMS.map(([k, m]) => [k, k, t(m)] as const)],
   ] as const
   // onboarding.html: the head, then a group's label and a row a key: what it does, its key at the right
   return (

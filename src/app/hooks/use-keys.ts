@@ -14,7 +14,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row, WsClient } from '../app-types.ts'
 import type { TextBox } from '../chat/chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
-import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
+import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC, spaceKey, type SpaceKey } from '../keys.ts'
 import type { Screen, Dialog, SetDialog, SetScreen } from '../overlay.ts'
 import { focusComposer } from '../phone/phone.tsx'
 type KeysModel = {
@@ -42,6 +42,7 @@ type KeysActions = {
   navBack: () => void
   navForward: () => void
   cmd: (id: string) => Cmd
+  onSpace: (k: SpaceKey) => void // on the terminals' page (use-spaces.ts)
 }
 // The keys' reads of the chat whose pane has the focus (panes/chat-pane.tsx): its composer and what waits in it.
 // view: a child's, its chat in view wherever its pane is.
@@ -83,6 +84,7 @@ export function useKeys(
     navBack,
     navForward,
     cmd,
+    onSpace,
   }: KeysActions,
   chat: () => ChatKeys | undefined,
 ) {
@@ -130,6 +132,8 @@ export function useKeys(
         if (!ov && !inTerm && view === 'chat') pickSlot(Number(e.code.slice(5)) - 1)
         return
       }
+      const sk = ov?.k === 'term' && !modal && (inTerm || !editable) ? spaceKey(e, MAC) : undefined
+      if (sk) return (e.preventDefault(), e.stopPropagation(), onSpace(sk))
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined
       // open settings take ⌘, (to close); Add project takes ⌘N (a new folder)
       if (c && !(c.id === 'settings' && ov?.k === 'settings') && !(ov?.k === 'project' && k === 'n')) {

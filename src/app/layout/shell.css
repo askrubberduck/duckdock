@@ -533,7 +533,7 @@ input.rename {
   position: relative;
 }
 .project:is(.drop-t, .drop-b)::before,
-.nav-it.ws:is(.drop-t, .drop-b)::before {
+.nav-it:is(.ws, .space):is(.drop-t, .drop-b)::before {
   content: "";
   position: absolute;
   left: var(--sp-2);
@@ -547,11 +547,23 @@ input.rename {
 .project.drop-b::before {
   bottom: -2px;
 }
-.nav-it.ws.drop-t::before {
+.nav-it:is(.ws, .space).drop-t::before {
   top: -1px;
 }
-.nav-it.ws.drop-b::before {
+.nav-it:is(.ws, .space).drop-b::before {
   bottom: -1px;
+}
+/* a space of several terminals: its name over their count and hosts */
+.nav-it.space {
+  position: relative;
+}
+.space-name {
+  display: grid;
+  min-width: 0;
+  padding: var(--sp-1) 0;
+}
+.space-name > .meta {
+  font-weight: 400;
 }
 .project.archived {
   margin-top: var(--sp-4);

@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { focusIn, lastChatOf, sideIn, type WsLayout } from './domains/layout.ts'
 import {
+  beside,
   close,
   columnOf,
   fit,
@@ -17,6 +18,7 @@ import {
   resizeIn,
   split,
   strands,
+  swap,
   type Group,
   type Layout,
 } from './layout.ts'
@@ -124,6 +126,12 @@ const cases: [string, Layout, Layout][] = [
     row([0.5, 0.25, 0.25], g('a', 'a'), g('b', 'b'), g('c', 'c')),
   ],
   ['prune all: one empty group', prune(two, new Set()), g('')],
+  // swap: the groups go whole, the shares stay their places'
+  [
+    'swap: each group in the other place',
+    swap(row([0.7, 0.3], g('a', 'a', 'b'), g('c', 'c')), 'b', 'c'),
+    row([0.7, 0.3], g('c', 'c'), g('a', 'a', 'b')),
+  ],
   // resize, rename
   [
     'resize: the shares of the node at the path, summing to 1',
@@ -139,6 +147,18 @@ const cases: [string, Layout, Layout][] = [
 
 test('layout: open, split, move, moveAt, close, prune, resize and rename keep one pane in one group', () => {
   for (const [name, got, want] of cases) expect({ name, got }).toEqual({ name, got: want })
+})
+
+test('layout: the group beside another is the nearest one on that side that lines up with it', () => {
+  // a | b over c | d
+  const l = row([0.4, 0.3, 0.3], g('a', 'a'), col([0.3, 0.7], g('b', 'b'), g('c', 'c')), g('d', 'd'))
+  const at = (p: string) => (['left', 'right', 'top', 'bottom'] as const).map((s) => beside(l, p, s)?.active)
+  expect(['a', 'b', 'c', 'd'].map(at)).toEqual([
+    [undefined, 'c', undefined, undefined],
+    ['a', 'd', undefined, 'c'],
+    ['a', 'd', 'b', undefined],
+    ['c', undefined, undefined, undefined],
+  ])
 })
 
 // fit: a workspace's chats are panes it derives (live: its tabbed chats; kept: what the app keeps live, a disconnected

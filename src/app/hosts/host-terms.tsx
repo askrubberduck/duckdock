@@ -1,53 +1,128 @@
 /** @jsxImportSource react */
-// The sidebar's Terminals (the current host's own, and every host's running commands) and the page of the one picked,
-// in place of the chat. An opened one stays mounted behind other pages: an unmounted command is a killed one.
-import type { ReactNode } from 'react'
+// The sidebar's Terminals: the spaces of every host's own terminals, each a row (hooks/use-spaces.ts), and the hosts'
+// running commands; and the page of the one picked, in place of the chat (space-page.tsx, or a command's). An opened one
+// stays mounted behind other pages: an unmounted command is a killed one.
+import { type DragEvent, type ReactNode, useState } from 'react'
 
 import { useTick } from '../../client/clock.ts'
-import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
+import { panesOf } from '../../client/layout.ts'
+import { programWord } from '../../client/look.ts'
+import { type SpaceRow, urgent } from '../../client/spaces.ts'
 import { ago } from '../../client/time.ts'
-import { t } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import type { HostTerm } from '../../protocol.ts'
-import type { HostTerms } from '../hooks/use-host-terms.ts'
+import type { Spaces } from '../hooks/use-spaces.ts'
+import { spaceMenu } from '../items/spaces.ts'
+import { dragTab } from '../layout/split.tsx'
+import type { MenuOn } from '../overlay.ts'
 import { tabNote } from '../panes/chat.tsx'
-import { commandPane, termPane } from '../panes/registry.tsx'
+import { commandPane } from '../panes/registry.tsx'
 import { terminals } from '../shared-prefs.ts'
+import { Rename } from '../sidebar/row.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
+import { Said, SpacePage } from './space-page.tsx'
 
-// A row's end: its program's own word, else that it runs, else how long ago it printed.
+// A terminal's row's end: its program's own word, else that it runs, else how long ago it printed.
 function Meta({ row }: { row?: HostTerm }) {
   useTick(!!row && !row.busy, true)
   if (!row) return null
-  const said = row.status && programWord(row.status)
-  return (
-    <span className={`meta${said ? ` ${PROGRAM_ROLE[row.status!.state]}` : ''}`}>
-      {said || (row.busy ? t('dock.busy') : ago(Date.now() - row.at))}
-    </span>
-  )
+  if (row.status && programWord(row.status)) return <Said s={row.status} />
+  return <span className="meta">{row.busy ? t('dock.busy') : ago(Date.now() - row.at)}</span>
 }
 
-export function SideTerms({ m }: { m: HostTerms }) {
+// Where on a row the pointer drags: its upper or lower quarter, between it and the next; else on it.
+const zoneOf = (e: DragEvent) => {
+  const r = e.currentTarget.getBoundingClientRect(),
+    y = (e.clientY - r.top) / r.height
+  return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'on'
+}
+
+// menuOn: none on a phone's drawer that has no right click; its page has the menu.
+export function SideTerms({ m, menuOn }: { m: Spaces; menuOn: MenuOn }) {
+  const [over, setOver] = useState<{ id: string; z: ReturnType<typeof zoneOf> } | null>(null)
   if (!terminals() || !m.host) return null
-  const row = (pane: string, icon: 'terminal' | 'logIn', name: string, open: () => void, end: ReactNode) => (
-    <button
-      key={pane}
-      type="button"
-      className={`nav-it${m.on === pane ? ' on' : ''}`}
-      onClick={open}
-    >
-      <span className="lead">
-        <span className="ic-slot">
-          <Icon
-            name={icon}
-            size={14}
-          />
+  const { drag, acts } = m
+  const at = drag.dragged && over
+  const space = (r: SpaceRow, i: number) => {
+    const panes = panesOf(r.tree),
+      [one, more] = panes,
+      k = m.rowKey(r.id),
+      hosts = m.hostsOf(r)
+    if (m.renaming === k)
+      return (
+        <Rename
+          key={r.id}
+          value={m.rowName(r)}
+          label={t(more ? 'space.rename' : 'term.rename')}
+          done={() => m.setRenaming(null)}
+          save={async (v) => acts.renameRow(r, v)}
+        />
+      )
+    const away = panes.some(m.offline)
+    const z = at && at.id === r.id && (at.z !== 'on' || drag.canJoin(r)) ? at.z : undefined
+    return (
+      <button
+        key={r.id}
+        type="button"
+        className={`nav-it space${m.row?.id === r.id || z === 'on' ? ' on' : ''}${z === 'before' ? ' drop-t' : z === 'after' ? ' drop-b' : ''}`}
+        onClick={() => acts.open(panes.find((p) => m.shown.includes(p)) ?? one!)}
+        onDoubleClick={() => m.setRenaming(k)}
+        {...menuOn(() =>
+          spaceMenu(
+            r,
+            { at: i, of: m.rows.length },
+            {
+              close: acts.close,
+              rename: () => m.setRenaming(k),
+              endAll: () => acts.closeAll(r),
+              order: (to) => acts.order(r, to),
+            },
+          ),
+        )}
+        {...dragTab(k, drag.drag)}
+        onDragOver={(e) => {
+          if (!drag.dragged) return
+          const now = zoneOf(e)
+          if (now !== 'on' || drag.canJoin(r)) e.preventDefault()
+          if (over?.id !== r.id || over.z !== now) setOver({ id: r.id, z: now })
+        }}
+        onDragLeave={() => setOver(null)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setOver(null)
+          const now = zoneOf(e)
+          if (now === 'on') drag.join(r)
+          else drag.order(now === 'before' ? i : i + 1)
+        }}
+      >
+        <span className="lead">
+          <span className="ic-slot">
+            <Icon
+              name={more ? 'layers' : 'terminal'}
+              size={14}
+            />
+          </span>
+          {more ? (
+            <span className="space-name">
+              <span className="trunc">{m.rowName(r)}</span>
+              <span className="meta trunc">{`${tn('space.count', panes.length)} · ${hosts.join(', ')}`}</span>
+            </span>
+          ) : (
+            <span className="trunc">{m.rowName(r)}</span>
+          )}
         </span>
-        <span className="trunc">{name}</span>
-      </span>
-      {end}
-    </button>
-  )
+        {!more && hosts[0] !== m.host && <span className="meta">{hosts[0]}</span>}
+        {away ? (
+          <span className="meta">{t('space.away')}</span>
+        ) : more ? (
+          <Said s={urgent(panes.map((p) => m.term(p)?.status))} />
+        ) : (
+          <Meta row={m.term(one!)} />
+        )}
+      </button>
+    )
+  }
   return (
     <div className="rail-group">
       <div className="spread">
@@ -59,86 +134,91 @@ export function SideTerms({ m }: { m: HostTerms }) {
           onClick={() => void m.add()}
         />
       </div>
-      {m.list.mine.map((x) =>
-        row(`d${x.tid}`, 'terminal', m.list.nameOf(x), () => m.open(x.tid), <Meta row={m.list.rowOf(x)} />),
-      )}
-      {m.cmds.map((x) =>
-        row(
-          `t${x.id}`,
-          x.relay ? 'logIn' : 'terminal',
-          t(...x.title),
-          () => m.openCmd(x.id),
-          x.code !== undefined ? (
+      {m.rows.map(space)}
+      {m.cmds.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          className={`nav-it${m.on === `t${x.id}` ? ' on' : ''}`}
+          onClick={() => m.openCmd(x.id)}
+        >
+          <span className="lead">
+            <span className="ic-slot">
+              <Icon
+                name={x.relay ? 'logIn' : 'terminal'}
+                size={14}
+              />
+            </span>
+            <span className="trunc">{t(...x.title)}</span>
+          </span>
+          {x.code !== undefined ? (
             <span className={x.code ? 'err' : 'meta'}>{t('shell.exit', { code: x.code })}</span>
           ) : (
             x.host !== m.host && <span className="meta">{x.host}</span>
-          ),
-        ),
-      )}
+          )}
+        </button>
+      ))}
     </div>
   )
 }
 
 // nav: the sidebar's toggle, where it is a drawer.
-export function HostTermPages({ m, nav }: { m: HostTerms; nav?: ReactNode }) {
-  const page = (pane: string, name: string, host: string, act: string, close: () => void, body: ReactNode) => (
-    <section
-      key={pane}
-      className="work"
-      hidden={m.on !== pane}
-    >
-      <header
-        className="topbar"
-        data-tauri-drag-region
-      >
-        <div className="hrow gap-2">
-          {nav}
-          <div className="hrow gap-3 items-baseline">
-            <h1 className="title trunc">{name}</h1>
-            <span className="xs muted">{host}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn sm"
-          onClick={close}
-        >
-          {act}
-        </button>
-      </header>
-      <div className="pane-body">
-        <Boundary close={close}>{body}</Boundary>
-      </div>
-    </section>
-  )
-  const d = { ...m.list, seen: m.seen }
+export function HostTermPages({
+  m,
+  nav,
+  phone,
+  menuOn,
+}: {
+  m: Spaces
+  nav?: ReactNode
+  phone: boolean
+  menuOn: MenuOn
+}) {
   return (
     <>
-      {m.list.terms
-        .filter((x) => x.opened && terminals())
-        .map((x) =>
-          page(
-            `d${x.tid}`,
-            m.list.nameOf(x),
-            x.host,
-            t(x.ended ? 'settings.close' : 'term.end'),
-            () => m.list.close(x),
-            termPane(x, m.on === `d${x.tid}`, { client: m.client, d }).render(),
-          ),
-        )}
-      {m.cmds.map((x) =>
-        page(
-          `t${x.id}`,
-          t(...x.title),
-          x.host,
-          t('settings.close'),
-          () => m.closeTab(x.id),
-          <>
-            {commandPane(x, m.on === `t${x.id}`, m)}
-            {tabNote(x)}
-          </>,
-        ),
-      )}
+      <SpacePage
+        m={m}
+        nav={nav}
+        phone={phone}
+        menuOn={menuOn}
+      />
+      {m.cmds.map((x) => {
+        const pane = `t${x.id}`,
+          close = () => m.closeTab(x.id)
+        return (
+          <section
+            key={pane}
+            className="work"
+            hidden={m.on !== pane}
+          >
+            <header
+              className="topbar"
+              data-tauri-drag-region
+            >
+              <div className="hrow gap-2">
+                {nav}
+                <div className="hrow gap-3 items-baseline">
+                  <h1 className="title trunc">{t(...x.title)}</h1>
+                  <span className="xs muted">{x.host}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={close}
+              >
+                {t('settings.close')}
+              </button>
+            </header>
+            <div className="pane-body">
+              <Boundary close={close}>
+                {commandPane(x, m.on === pane, m)}
+                {tabNote(x)}
+              </Boundary>
+            </div>
+          </section>
+        )
+      })}
     </>
   )
 }

@@ -242,6 +242,33 @@ export function place(l: Layout, pane: string, to: string, side: Side): Layout {
 export const split = (l: Layout, pane: string, dir: Split['dir']) =>
   place(l, pane, pane, dir === 'row' ? 'right' : 'bottom')
 
+// The group on a side of pane's own: the nearest one there that shares an edge's length with it, the longest shared first.
+export function beside(l: Layout, pane: string, side: Side): Group | undefined {
+  const all = boxes(l),
+    me = all.find((x) => x.g.panes.includes(pane))
+  if (!me) return
+  const flat = side === 'left' || side === 'right',
+    back = side === 'left' || side === 'top'
+  const span = (b: Box, along: boolean) => (along ? [b.x, b.x + b.w] : [b.y, b.y + b.h]) as [number, number]
+  const [from, to] = span(me.b, flat),
+    [lo, hi] = span(me.b, !flat)
+  return all
+    .flatMap(({ g, b }) => {
+      const [p, q] = span(b, flat),
+        [r, s] = span(b, !flat)
+      const gap = back ? from - q : p - to,
+        shared = Math.min(hi, s) - Math.max(lo, r)
+      return g !== me.g && gap > -1e-6 && shared > 1e-6 ? [{ g, gap, shared }] : []
+    })
+    .sort((a, b) => a.gap - b.gap || b.shared - a.shared)[0]?.g
+}
+// The groups of a and b in each other's places.
+export function swap(l: Layout, a: string, b: string): Layout {
+  const x = groupOf(l, a),
+    y = groupOf(l, b)
+  return x && y && x !== y ? mapGroups(l, (g) => (g === x ? y : g === y ? x : g)) : l
+}
+
 // The node at path (kid indexes from the root) given new shares.
 function resize(l: Layout, path: number[], at: number[]): Layout {
   if (isGroup(l)) return l
