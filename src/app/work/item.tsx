@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { currentTodo, todoCount } from '../../client/chat/steps.ts'
 import { doAct, askForeman } from '../../client/factory/act.ts'
-import { foremanOf } from '../../client/factory/foreman.ts'
+import { foremanOf, mainAct } from '../../client/factory/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -468,7 +468,7 @@ export function Item({
                             <>
                               {need.kind === 'hold'
                                 && !foreman?.act
-                                && resolveActs(i).map((x, k) => {
+                                && resolveActs(i).map((x) => {
                                   if (x === 'amend')
                                     return (
                                       <AmendAct
@@ -481,7 +481,9 @@ export function Item({
                                   return (
                                     <button
                                       key={x}
-                                      className={x === 'drop' ? 'btn danger sm' : k === 0 ? 'btn sm solid' : 'btn sm'}
+                                      className={
+                                        x === 'drop' ? 'btn danger sm' : x === mainAct(i) ? 'btn sm solid' : 'btn sm'
+                                      }
                                       onClick={() => (x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go())}
                                     >
                                       {resolveLabel(i, x)}

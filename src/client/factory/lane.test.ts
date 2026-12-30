@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { because, landed, type FactoryItem, type Place } from '../../protocol.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../protocol/ids.ts'
+import { mainAct } from './foreman.ts'
 import { heldBy } from './held-by.ts'
 import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
 import {
@@ -254,7 +255,7 @@ test("a key's item: the card's own project first, else the latest", () => {
 })
 
 // One set of a card's acts for the app and the TUI, by the TUI's rules (the human, 2026-11-29): a row a case.
-test("a factory card's acts (actsFor): one row a case", () => {
+test("a factory card's acts (actsFor) and its main one: one row a case", () => {
   const p = asProjectId('p1'),
     now = 1_000_000,
     sid = asSessionId('c1'),
@@ -357,6 +358,18 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
   ]
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
+  // the main one, the same on each screen (the human, 2026-12-30): never To PR by itself
+  const main = rows.flatMap(([name, x]) => (mainAct(x) ? [[name, mainAct(x)]] : []))
+  expect(Object.fromEntries(main)).toEqual({
+    'a failed review': 'rework',
+    'done already': 'already',
+    'its builder chat failed for good': 'requeue',
+    'stopped, its commits and chat there': 'rework',
+    'a document handed in, its chat gone': 'requeue',
+    'a document handed in, its workspace gone': 'requeue',
+    "at a project's step before its merge, yours": 'rerun',
+    "landed, at a project's step, yours": 'rerun',
+  })
 })
 
 // What the common question would drop is only what hostd drops with it, and it goes once the blocker is back.

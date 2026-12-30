@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 
 import { doAct, askForeman } from '../../client/factory/act.ts'
-import { foremanOf } from '../../client/factory/foreman.ts'
+import { foremanOf, mainAct } from '../../client/factory/foreman.ts'
 import {
   chainOf,
   needText,
@@ -14,6 +14,7 @@ import {
   failedReview,
   type PlainAct,
   resolveActs,
+  resolveLabel,
   type Shown,
   titleOf,
   outcomeText,
@@ -120,7 +121,9 @@ export const inboxOf = (
         builder = builderOf(i)?.session,
         n: Shown | undefined = going === k ? PUSH : need,
         parked = resolveActs(i),
-        rework = parked.includes('rework'),
+        main = mainAct(i),
+        press = (x: PlainAct, f: () => unknown) =>
+          x === main ? { className: 'btn sm solid', onClick: prim(f) } : { className: 'btn sm', onClick: f },
         noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),
         advised = n === need ? foremanOf(i) : null, // a To PR under way hides it
         words = notes[k] ?? advised?.note ?? '', // the foreman's draft, till the human writes
@@ -276,26 +279,20 @@ export const inboxOf = (
               !advised?.act
               && parked.length > 0 && (
                 <>
-                  {rework && (
+                  {parked.includes('rework') && (
                     <>
                       {noteField}
-                      <button
-                        className="btn sm solid"
-                        onClick={prim(reworks)}
-                      >
-                        {t('factory.rework')}
-                      </button>
+                      <button {...press('rework', reworks)}>{t('factory.rework')}</button>
                     </>
                   )}
-                  {(['swap', 'reviewAgain'] as const)
+                  {(['swap', 'already', 'reviewAgain'] as const)
                     .filter((x) => parked.includes(x))
                     .map((x) => (
                       <button
                         key={x}
-                        className="btn sm"
-                        onClick={() => resolve(p.host, k, i, x)}
+                        {...press(x, () => resolve(p.host, k, i, x))}
                       >
-                        {t(`factory.${x}`)}
+                        {resolveLabel(i, x)}
                       </button>
                     ))}
                   {parked.includes('amend') && (
@@ -306,23 +303,16 @@ export const inboxOf = (
                   )}
                   {(['rerun', 'skip'] as const)
                     .filter((x) => parked.includes(x))
-                    .map((x) => {
-                      const f = () => resolve(p.host, k, i, x)
-                      return (
-                        <button
-                          key={x}
-                          className={x === 'rerun' ? 'btn sm solid' : 'btn sm'}
-                          onClick={x === 'rerun' ? prim(f) : f}
-                        >
-                          {t(`factory.${x}`)}
-                        </button>
-                      )
-                    })}
+                    .map((x) => (
+                      <button
+                        key={x}
+                        {...press(x, () => resolve(p.host, k, i, x))}
+                      >
+                        {t(`factory.${x}`)}
+                      </button>
+                    ))}
                   {parked.includes('requeue') && (
-                    <button
-                      className={rework ? 'btn sm' : 'btn sm solid'}
-                      onClick={prim(() => resolve(p.host, k, i, 'requeue'))}
-                    >
+                    <button {...press('requeue', () => resolve(p.host, k, i, 'requeue'))}>
                       {t('factory.requeue')}
                     </button>
                   )}
