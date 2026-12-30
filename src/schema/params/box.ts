@@ -73,6 +73,11 @@ export type ImageParts = z.infer<typeof imageParts> // what an image is made of
 // machine. from: whose it is, as the one that joins says.
 export const boxHop = z.discriminatedUnion('op', [op('relay', { to: machineId }), op('from', { machine: machineId })])
 export type BoxHop = z.infer<typeof boxHop>
+const cells = z.number().int().min(1).max(5000),
+  ttySize = { cols: cells, rows: cells }
+// What goes to a terminal in a container: what is typed, in base64, or its new size.
+export const boxTyped = z.union([P({ typed: z.string() }), P(ttySize)])
+export type BoxTyped = z.infer<typeof boxTyped>
 export const boxAsk = z.discriminatedUnion(
   'op',
   [
@@ -108,6 +113,9 @@ export const boxAsk = z.discriminatedUnion(
       ms: size.max(Duration.Day),
       stdin: size.optional(),
     }),
+    // argv in a terminal of its own: a boxTyped a line comes after the ask, and what it shows after the answer. It goes on
+    // with no place, and ends with the stream
+    op('tty', { name, dir, argv: z.array(z.string()).min(1).max(1000), ...ttySize }),
     // then stdin's bytes; after the answer, what argv writes
     op('out', { name, dir, argv: z.array(z.string()).min(1).max(1000), stdin: size }),
     // then the bytes of the network (hostd/box/net.ts): of a container, or of the making of its image

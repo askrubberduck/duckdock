@@ -897,6 +897,7 @@ network (`.lflow`) have no full load: two rates and a chart, no ticks. `.lcd` is
 - Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground. An exited dock terminal shows a banner with Restart; its tab menu also offers Rename.
   Let an agent type here lists the workspace's chats. The agent's logo then replaces the tab's icon, and an
   `.info-strip` under the terminal names the agent and its chat, with Take control. Typing in the terminal does the same.
+  A terminal in a container has the strip too: it says Sandbox if it is one, then the host if that is another one.
 - Lists in the dock (changes, checks, files, artifacts): the highlight reaches both edges. Text starts at 12px.
 - Changes: one row a file. A row has a state dot (`FILE_ROLE`: A `--ok`, M `--warn`, D `--err`, R `--fg`), the name, the
   folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.

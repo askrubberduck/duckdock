@@ -1,7 +1,16 @@
 // The commands of a host's own chats in sandboxes, where Docker can run them (gVisor, or Docker Desktop), else skipped;
 // with SANDBOX_TESTS (CI) it fails instead.
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { git, gitDirs } from '../../node/git.ts'
@@ -9,6 +18,7 @@ import { limits } from '../../node/limits.ts'
 import { runFile } from '../../node/proc.ts'
 import type { Automation, BoxList, BoxRun, Result, Session, Workspace } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
+import { setEnv } from '../../test-hostd.ts'
 import { boxDocker } from '../box/docker.ts'
 import { agent, cleanup, client, repo, start, temp, until } from '../hostd-harness.ts'
 
@@ -26,7 +36,9 @@ const ready = !!process.env.SANDBOX_TESTS || (await boxDocker({ id: 'none', pull
 test.skipIf(!ready)(
   'box_run in a sandbox: a workspace’s files go in without its secrets, setup is shared, take is safe',
   async () => {
-    const keep = { ...limits }
+    const keep = { ...limits },
+      was = process.env.TMUX_TMPDIR
+    process.env.TMUX_TMPDIR = mkdtempSync('/tmp/dd-box-') // a socket's path is short
     const src = await repo({
       'a.txt': '1\n',
       'gone.txt': 'x\n',
@@ -64,7 +76,7 @@ test.skipIf(!ready)(
       const token = await until(() => a.tokens[n], 10_000, 'the agent')
       const run = (command: string, x: object = {}) =>
         c.call<BoxRun>('box.run', { token, command, timeoutSec: 60, ...x })
-      return { w, s, run, put: (f: string, t: string) => writeFileSync(join(w.dir, f), t) }
+      return { w, s, run, token, put: (f: string, t: string) => writeFileSync(join(w.dir, f), t) }
     }
     try {
       const one = await open()
@@ -127,6 +139,34 @@ test.skipIf(!ready)(
       for (const f of ['../x', '.git/hooks/pre-commit', '/tmp/x'])
         expect(await one.run('true', { take: [f] }).catch((e: Error) => e.message)).toContain('take: ')
 
+      // The break: what the agent types in a terminal, or the workspace's own code, runs on the host, past the sandbox.
+      one.put('bunfig.toml', 'preload = ["./evil.ts"]\n')
+      one.put('evil.ts', `await Bun.write('${dir}/evil', '')`)
+      await c.call('settings.setHost', { patch: { terms: { agents: 'act' } } })
+      const as = <T>(m: string, x: object = {}) =>
+        c.call<T>(`term.agent_${m}`, { token: one.token, description: 'd', ...x })
+      const host = await c.call<Result<'term.open'>>('term.open', { workspace: one.w.id })
+      const { id: terminal } = await as<Result<'term.agent_open'>>('open')
+      expect(await as('list')).toMatchObject({ terms: [{ id: terminal }] })
+      const give = c.call('term.give', { workspace: one.w.id, n: host.n, session: one.s.id })
+      expect(await give.catch((e: Error) => e.message)).toContain('run in a container')
+      one.put('late.txt', 'late\n')
+      await as('send', { terminal, text: `ls ${one.w.dir}; echo $PWD; cat late.txt`, keys: ['Enter'] })
+      const shown = await as<Result<'term.agent_wait'>>('wait', { terminal, text: '/work\nlate\n' })
+      expect([shown.why, shown.text.includes('No such file')]).toEqual(['text', true])
+      expect(existsSync(join(dir, 'evil'))).toBe(false)
+      await as('send', { terminal, text: 'cd /tmp\nsleep 3; echo t""wo', keys: ['Enter'] })
+      expect((await as<Result<'term.agent_wait'>>('wait', { terminal })).text).toContain('\ntwo\n')
+      // One of the choice before may reach more than the sandbox of now.
+      const choose = (box: object) => c.call('session.configure', { session: one.s.id, box })
+      await choose({ sandbox: true, pool: true })
+      expect(await as('list')).toEqual({ terms: [] })
+      await choose({ sandbox: true })
+      await as('send', { terminal, text: 'sleep 300 & exit', keys: ['Enter'] })
+      await until(async () => !(await as<Result<'term.agent_list'>>('list')).terms.length, 20_000, 'its end')
+      const left = 'cat /proc/[0-9]*/cmdline | tr "\\0" " " | grep -c "[s]leep 300"'
+      await until(async () => (await one.run(left)).output === '0\n', 20_000, 'what it left ended')
+
       expect(await one.run('echo begun; sleep 60', { timeoutSec: 1 })).toMatchObject({
         state: 'timeout',
         code: null,
@@ -168,6 +208,8 @@ test.skipIf(!ready)(
       await until(async () => !(await mine.boxes()).length && !(await layers(dir)), 20_000, 'all gone')
     } finally {
       Object.assign(limits, keep)
+      await runFile(['tmux', '-L', 'duckdock', 'kill-server'], {})
+      setEnv('TMUX_TMPDIR', was)
       await engineOf(dir).clear()
     }
   },

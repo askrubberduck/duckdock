@@ -83,6 +83,7 @@ export const AGENT_METHODS = [
   'screen.logs',
   'screen.open',
   'screen.act',
+  'term.box',
   'term.agent_list',
   'term.agent_open',
   'term.agent_send',

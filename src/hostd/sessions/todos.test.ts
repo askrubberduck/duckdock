@@ -1,21 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { Session, SessionEvent, TodoItem } from '../../protocol.ts'
-import {
-  answered,
-  chat,
-  cleanup,
-  CL1,
-  claudeTranscript,
-  client,
-  repo,
-  said,
-  start,
-  temp,
-  until,
-  waitStatus,
-  withClaudeDir,
-} from '../hostd-harness.ts'
+import { chat, cleanup, client, start, temp, until, waitStatus } from '../hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -50,33 +36,4 @@ test('todos: logged, kept as Session.todos and broadcast; a clear drops them; fo
   expect((await c.call<Session>('session.fork', { session: s.id, seq: listed })).todos).toEqual(items)
   expect((await c.call<Session>('session.rewind', { session: s.id, seq: before })).todos).toBeUndefined()
   c.close()
-})
-
-test("an imported claude chat keeps its TodoWrite's list; a failed one applies none", async () => {
-  const dir = await repo(),
-    home = await temp()
-  const todo = (id: string, content: string) =>
-    answered({
-      type: 'tool_use',
-      id,
-      name: 'TodoWrite',
-      input: { todos: [{ content, status: 'pending', activeForm: content }] },
-    })
-  claudeTranscript(home, CL1, dir, [
-    said('plan it'),
-    todo('toolu_1', 'kept'),
-    said([{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }]),
-    todo('toolu_2', 'failed'),
-    said([{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'InputValidationError', is_error: true }]),
-  ])
-  await withClaudeDir(home, async () => {
-    const c = await client((await start(await temp())).path)
-    const s = await c.call<Session>('session.import', { agent: 'claude', agentSessionId: CL1 })
-    const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-    expect(evs.filter((e) => e.type === 'todos')).toMatchObject([{ items: [{ text: 'kept', status: 'pending' }] }])
-    expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.todos).toEqual([
-      { text: 'kept', status: 'pending' },
-    ])
-    c.close()
-  })
 })

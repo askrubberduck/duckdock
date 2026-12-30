@@ -552,7 +552,7 @@ const TOOLS = [
     terms: true,
     method: 'term.agent_open',
     description:
-      'Start a terminal in the folder of your workspace, on the host itself. The human sees it live. Use it for what outlives one command: a dev server, a watcher, a program that asks questions. For a command that ends, use your own shell. Refused in plan mode.',
+      'Start a terminal in the folder of your workspace. It runs where your commands must run: on the host itself, or in the container of box_run if you have that tool. There it begins once the container is ready, and gets the files of the workspace then and with each line that you send, except while a box_run runs. A box_run that is cut or fresh ends it, and nothing outside a sandbox reaches its server. The human sees it live. Use it for what outlives one command: a dev server, a watcher, a program that asks questions. For a command that ends, use box_run if you have it, else your own shell. Refused in plan mode.',
     args: PARAMS['term.agent_open'].omit(noToken),
     send: withToken,
     text: (r) => `Started. term_send types in it.\n${termLine(r)}`,
@@ -566,7 +566,8 @@ const TOOLS = [
       'Type text and press keys in a terminal that you opened or that the human gave you. A command needs keys ["Enter"] after its text. When the human types there, the terminal is theirs and your calls are refused until they give it back. Never type a password: ask the human to type it. Refused in plan mode.',
     args: PARAMS['term.agent_send'].omit(noToken),
     send: withToken,
-    text: () => 'Sent. term_wait or term_read shows what came of it.',
+    text: (r) =>
+      `Sent. term_wait or term_read shows what came of it.${r.old ? ' The container runs another call, so the files there may be older than those of the workspace.' : ''}`,
   }),
   tool({
     name: 'term_read',

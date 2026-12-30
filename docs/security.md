@@ -374,7 +374,11 @@ An agent's own commands run in its own shell. The `term_*` tools let it use the 
 - It types only in a terminal that it opened or that you gave it. Your first key there takes the terminal back. A
   terminal that you move to another place goes back to you too.
 - To open a terminal or to type in one, it asks as the chat's permission mode says. A chat in plan mode and a chat that
-  only reads look and do not type. A chat whose commands run in a container gets no terminal of the host.
+  only reads look and do not type.
+- In a chat whose commands run in a container, a terminal opens inside that container (`src/hostd/box-terms.ts`), with the
+  same bounds as `box_run`. Such a chat sees no terminal of the host, and you cannot give it one. If you choose another place for
+  the commands, the agent loses the terminals of the old one. The terminal ends if its container stops. It never goes on
+  as a shell of the host.
 - Your permission rules hold for what it types, in `bypass` too (`src/hostd/term-rules.ts`). hostd reads each line that it
   ends with Enter. A deny rule refuses the call, and an ask rule asks you. An allow rule for a command answers nothing
   there, because the line can go to another program. The rules see the typed text only, not a line that the shell

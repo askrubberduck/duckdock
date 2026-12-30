@@ -1,6 +1,6 @@
 // The port of what runs containers on a host, and what its two implementations share: box/docker.ts (Docker) and
 // box/apple.ts (Apple's container, a VM for each). Both are a program whose exec reaches into a container.
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 import { Duration } from '../../lib/time.ts'
 import { exitOf, killGroup, runFile } from '../../node/proc.ts'
@@ -26,6 +26,12 @@ export const folders = (dir: string, work?: string) => [
   ...['sh', dir, HOME, work ?? ''],
 ]
 const TAIL = 64 << 10
+const SHOWN_MAX = 1 << 20 // bytes of a terminal that wait for their reader
+// The client's end leaves its program there: its id, in a file, ends it with all of its terminal.
+const LEAD = 'echo $$ >"$0" && exec "$@"'
+const LED = `p=$(cat "$0") || exit; rm -f "$0"; kill -HUP "$p" 2>/dev/null && sleep 1
+for f in /proc/[0-9]*/stat; do read -r l <"$f" || continue; set -- \${l##*) }
+[ "$4" = "$p" ] && f=\${f#/proc/} && kill -9 "\${f%/stat}"; done`
 const CALL_MS = Duration.Minute
 export const mb = (gb: number) => Math.ceil(gb * 1024)
 export const LONG_MS = 10 * Duration.Minute
@@ -39,6 +45,13 @@ type ExecOpts = {
   ms: number
   signal?: AbortSignal
   dir: string
+}
+type TtyOpts = { dir: string; cols: number; rows: number }
+export type BoxTty = {
+  shows: AsyncIterable<Uint8Array>
+  type(b: Uint8Array): void
+  size(cols: number, rows: number): void
+  kill(): void
 }
 // memory: GB
 export type Size = { memory: number; cpus: number }
@@ -82,6 +95,8 @@ export type BoxEngine = {
   // argv in it, as its user. Past ms all in it is killed: it stops, its files stay. Its output: the last
   // bytes.
   exec(name: string, argv: string[], o: ExecOpts): Promise<BoxExec>
+  // argv in it, in a terminal. kill, after its end too: what it left there in that terminal ends.
+  tty(name: string, argv: string[], o: TtyOpts): BoxTty
   // What argv writes goes to the source; a failure cuts the stream.
   out(name: string, argv: string[], dir: string, stdin: string, source: End): Promise<void>
 }
@@ -197,6 +212,55 @@ export function engineCli(bin: 'docker' | 'container') {
       const done = r.catch(() => {}).finally(() => running.get(name) === done && running.delete(name))
       running.set(name, done)
       return r
+    },
+    tty(at: string[], argv: string[], { dir, cols, rows }: TtyOpts): BoxTty {
+      const lead = `${HOME}/.duckdock-tty-${randomBytes(6).toString('hex')}`,
+        q: Uint8Array[] = []
+      let size = 0,
+        held = false,
+        over = false,
+        killed = false,
+        wake = () => {}
+      const p = Bun.spawn(
+        [bin, 'exec', '-it', '-w', dir, '-e', 'TERM=xterm-256color', ...at, 'sh', '-c', LEAD, lead, ...argv],
+        {
+          terminal: {
+            ...{ cols, rows },
+            data(_, b) {
+              q.push(new Uint8Array(b))
+              // the client waits with its reader: nothing else holds back a program that never stops writing
+              if ((size += b.length) > SHOWN_MAX && !held) ((held = true), p.kill('SIGSTOP'))
+              wake()
+            },
+          },
+        },
+      )
+      void exitOf(p).then(async () => {
+        await Bun.sleep(100) // its last bytes
+        over = true
+        wake()
+      })
+      return {
+        shows: (async function* () {
+          for (;;) {
+            const b = q.shift()
+            if (b) {
+              size -= b.length
+              if (held && size < SHOWN_MAX / 2) ((held = false), p.kill('SIGCONT'))
+              yield b
+            } else if (over) return
+            else await new Promise<void>((r) => (wake = r))
+          }
+        })(),
+        type: (b) => void (over || p.terminal!.write(b)),
+        size: (c, r) => void (over || p.terminal!.resize(c, r)),
+        kill() {
+          if (killed) return
+          killed = true
+          p.kill('SIGKILL')
+          void cli(['exec', ...at, 'sh', '-c', LED, lead]) // with no container it has ended
+        },
+      }
     },
     async out(at: string[], argv: string[], dir: string, stdin: string, source: End) {
       const p = Bun.spawn([bin, 'exec', '-i', '-w', dir, ...at, ...argv], {

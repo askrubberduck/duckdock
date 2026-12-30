@@ -116,6 +116,7 @@ export const HOST_PARAMS = {
   'term.rename': P({ workspace: workspaceId.optional(), n: nonNeg, label: upTo(100) }),
   'term.move': P({ workspace: workspaceId.optional(), n: nonNeg, to: workspaceId.optional() }),
   'term.give': P({ workspace: workspaceId, n: nonNeg, session: sessionId.optional() }),
+  'term.box': P({ ...token, cols: nonNeg, rows: nonNeg }),
   'term.agent_list': P(token),
   'term.agent_open': P({
     ...token,

@@ -47,7 +47,6 @@ import {
   liveEvents,
   agentSwitch,
   branchLine,
-  BOX_TOOL,
 } from '../../protocol.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, unfenced, writers } from '../../protocol/handoff.ts'
 import { MAX_SEND } from '../../schema/params/params.ts'
@@ -81,6 +80,8 @@ export const idleLimits = { idleMs: 10 * Duration.Minute, sweepMs: 30_000, warmL
 
 const KEEP_TASKS = 20
 
+// What an agent runs in its chat's container.
+const IN_BOX = new Set(['box_run', 'term_open', 'term_send'])
 export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, event, settings, usage, mcp, must, redact, broadcast, tick, blobs } = cx
   const lives = new Map<SessionId, Live>()
@@ -508,7 +509,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? denial(v.rule) : undefined))
       }
       // Nothing to ask the human in a sandbox: what take writes is refused in a chat that asks (sessions/box.ts).
-      if (ours && !v && BOX_TOOL.test(e.tool) && mods().boxFor(must(id))?.sandbox)
+      if (ours && !v && IN_BOX.has(bareToolName(e.tool) ?? '') && mods().boxFor(must(id))?.sandbox)
         return void l.adapter?.then((a) => a.approve(e.id, 'allow'))
       // An auto chat's reviewer answers what no rule matched (sessions/approval-review.ts): a rule's ask is the human's. The ask
       // stays out of the log till it does, then its allow or deny goes there with the call, its ask (or none in time)

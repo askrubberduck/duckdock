@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-// A terminal that a chat's agent types in (HostTerm.agent): whose it is, on its tab, and the way back to the human.
+// A terminal that a chat's agent types in (HostTerm.agent): whose it is, on its tab, and the way back to the human. Its
+// container too (HostTerm.box), after the human took it as well.
 import { isAgent } from '../../agents.ts'
-import { agentName } from '../../client/look.ts'
+import { agentName, termPlace } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { readTerms } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
@@ -35,11 +36,15 @@ export const DriverMark = ({ s }: { s: Session }) =>
     />
   )
 export function Driver({ call, host, row }: { call: Client['call']; host: string; row: HostTerm | undefined }) {
-  const s = driverOf(host, row)
+  const s = driverOf(host, row),
+    place = row && termPlace(row)
+  if (!s && !place) return null
   return (
-    s && (
-      <div className="info-strip">
-        <span className="trunc">{t('term.driven', { agent: agentName(s.agent), chat: s.title })}</span>
+    <div className="info-strip">
+      <span className="trunc">
+        {[place, s && t('term.driven', { agent: agentName(s.agent), chat: s.title })].filter(Boolean).join(' · ')}
+      </span>
+      {s && (
         <button
           type="button"
           className="btn ghost"
@@ -47,7 +52,7 @@ export function Driver({ call, host, row }: { call: Client['call']; host: string
         >
           {t('term.take')}
         </button>
-      </div>
-    )
+      )}
+    </div>
   )
 }

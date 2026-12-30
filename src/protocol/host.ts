@@ -187,6 +187,7 @@ export interface WorkspacePort {
 // too, by hostd's clock in whole minutes (a printing program's list stays equal). id: its own for as long as it runs, in
 // whichever place (term.move); a number is another terminal's once it is free. label: the human's name for it. dir: the
 // folder its program is in. id and dir: none from a hostd before 0.18.0.
+// box: it runs in a container, of that host if not of this one; none from a hostd before 0.18.0.
 // agent: the chat whose agent types in it (term.give), till the human types there; none from a hostd before 0.18.0.
 export interface HostTerm {
   workspace?: WorkspaceId
@@ -200,6 +201,7 @@ export interface HostTerm {
   status?: ProgramStatus // its program's own word on its state (OSC 7501); working and blocked only while it runs
   call?: ProgramSaid['call'] // by status, or by a notification; none from a hostd before 0.18.0
   agent?: SessionId
+  box?: { sandbox: boolean; host?: string }
 }
 // A terminal as an agent's tools name it (rpc/host.ts term.agent_*). name: the human's for it, else its program's.
 export type AgentTerm = Pick<HostTerm, 'name' | 'busy' | 'status' | 'dir'> & { id: string; mine: boolean }

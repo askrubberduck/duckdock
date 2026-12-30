@@ -73,6 +73,13 @@ const WORK = '/work' // a sandbox's folder: no path of the host's
 const LATELY = Duration.Week
 const PROJECTS = 3 // that a host of the pool gets ready for, the last ones
 
+const FILL_MS = 40_000 // the ask waits so long: an agent's MCP client gives up at 60 s
+// The mark of a prompt (OSC 133;A) tells hostd that no program runs. No rc file of the image's: it may set another one.
+const TERM_SHELL = [
+  ...['sh', '-c'],
+  `m=$(printf '\\033]133;A\\007'); command -v bash >/dev/null && PS1="\\[$m\\]\\w $ " exec bash --norc --noprofile -i; PS1="$m$ " exec sh -i`,
+]
+
 // One stream, so the output keeps its order.
 const shell = (cmd: string) => ['sh', '-c', 'exec sh -c "$1" 2>&1', 'sh', cmd]
 const setupIn = (b: BoxAt, at: string, cmd: string, signal: AbortSignal) =>
@@ -216,7 +223,7 @@ function createCalls() {
       clearTimeout(timer)
     }
   }
-  return { runs, call }
+  return { runs, call, turn: inTurn }
 }
 
 // f with a place on port's host, which lasts as long as f does.
@@ -279,7 +286,7 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   const complain = (err: unknown) =>
     void (cx.down || console.error(`duckdock hostd: containers: ${errorHead(err, (x) => redact(x))}`))
 
-  const { runs, call } = createCalls()
+  const { runs, call, turn } = createCalls()
   const ports = new Map<string, BoxPort>()
   const streamTo = async (to?: PeerHost) => {
     if (!cx.boxes) throw new HostError('disconnected', 'this host runs no containers')
@@ -566,6 +573,86 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
   const projectOf = (w: Workspace, to?: PeerHost) =>
     `${db.project(w.projectId)?.name ?? ''}${to ? ` / ${w.name}` : ''}`.slice(0, 300) || w.name
 
+  // The container of a chat that chose c: of its own for each choice, for two chats of one workspace may have chosen
+  // differently. k: its state's file here.
+  const nameOf = (w: Workspace, c: BoxChoice) => {
+    const sandbox = !!c.sandbox,
+      pool = sandbox && !!c.pool,
+      name = `${boxName(w)}${pool ? '-pool' : sandbox ? '' : '-open'}`
+    return { sandbox, pool, name, k: `${pool ? 'pool' : (c.host?.machine ?? 'here')}-${name}` }
+  }
+  const its = (s: Session, c: BoxChoice) => {
+    const w = mods().liveWs(s.workspace.id)
+    mods().holdsHome(w)
+    for (const x of mods().partsOf(w))
+      if (!gitDirs(x.w.dir)) throw new HostError('refused', 'the workspace must be a git repository')
+    const at = mods().dirOf(w),
+      { sandbox, pool, name, k } = nameOf(w, c)
+    return {
+      ...{ w, at, sandbox, pool, k },
+      there(to?: PeerHost) {
+        const port = portOf(to)
+        return {
+          port,
+          b: port.at(name, { dir: sandbox ? WORK : at, sandbox, sites: sitesOf(projectsIn(w)) }),
+          a: { name, project: projectOf(w, to), workspace: w.id, sandbox },
+        }
+      },
+    }
+  }
+  // A terminal in the container of the chat's commands, ready with the workspace's files. fill brings them again; false:
+  // a command holds the container, with the files as of its start.
+  async function boxTerm(s: Session, size: { cols: number; rows: number }, signal: AbortSignal) {
+    const c = boxFor(s)
+    if (!c) throw new HostError('refused', "this chat's commands run in no container now")
+    const { w, pool, k, there } = its(s, c)
+    // The terminal's end cuts only the wait: a cut preparation stops the container, with the others' terminals.
+    const during = <T>(f: (run: Run) => Promise<T>) => {
+      const run: Run = { box: k, to: c.host, ctl: new AbortController(), at: 'queue', late: false },
+        end = () => void (run.at === 'queue' && run.ctl.abort(signal.reason))
+      runs.add(run)
+      signal.addEventListener('abort', end, { once: true })
+      if (signal.aborted) end()
+      return turn(k, async () => (run.ctl.signal.throwIfAborted(), f(run))).finally(() => {
+        runs.delete(run)
+        signal.removeEventListener('abort', end)
+      })
+    }
+    let held: string[] = []
+    const ready = async <T>(run: Run, to: PeerHost | undefined, f: (b: BoxAt) => Promise<T>) => {
+      const { port, b, a } = there(to)
+      return placed(port, run, a, async (up) => {
+        held = (await prepare(port, b, k, w, { there: up, to, signal: run.ctl.signal, kept: pool })) ?? []
+        return f(b)
+      })
+    }
+    let on: PeerHost | undefined
+    const end = await during((run) => {
+      const open = (to?: PeerHost) => ((on = to), ready(run, to, (b) => b.tty(TERM_SHELL, size)))
+      return pool ? onSite(s.workspace.projectId, run, () => read(k), open) : open(c.host)
+    })
+    let filling: Promise<void> | undefined // a failed one stays till a call says why
+    return {
+      ...{ end, held, box: { sandbox: !!c.sandbox, ...(on && { host: on.name }) } },
+      async fill() {
+        if (!filling && [...runs].some((r) => r.box === k)) return false
+        const late = Bun.sleep(FILL_MS).then(() => true)
+        const once = async () => {
+          filling ??= during((run) => ready(run, on, async () => {})).then(() => void (filling = undefined))
+          const over = await Promise.race([filling, late]).catch((e: unknown) => {
+            filling = undefined
+            throw e
+          })
+          if (over)
+            throw new HostError('busy', 'nothing is typed: the container still gets ready with the files. Call again')
+        }
+        if (filling) await once() // it began with the files of an earlier call
+        await once()
+        return true
+      },
+    }
+  }
+
   // take writes to the workspace with no ask: only for a chat whose own edits need none.
   const noTake = (s: Session) => {
     const o = db.sessionOpts(s.id)
@@ -635,22 +722,13 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
         throw new HostError('refused', "this chat's commands run on its own host: use your own shell")
       if (!mayRun(s, c) || (s.plan && !c.sandbox))
         throw new HostError('refused', 'this chat only reads: it runs commands in a sandbox alone')
-      const w = mods().liveWs(s.workspace.id)
-      mods().holdsHome(w)
-      for (const x of mods().partsOf(w))
-        if (!gitDirs(x.w.dir)) throw new HostError('refused', 'the workspace must be a git repository')
+      const { w, at, sandbox, pool, k, there: thereOn } = its(s, c)
       const names = p.take ?? []
       const no = names.length ? noTake(s) : null
       if (no) throw new HostError('refused', no)
       const bad = names.find((x) => !treePath(x))
       if (bad) throw new HostError('refused', `take: ${bad} is no path inside the workspace, outside .git`)
 
-      const sandbox = !!c.sandbox,
-        pool = sandbox && !!c.pool,
-        at = mods().dirOf(w)
-      // Of its own for each choice: two chats of one workspace may have chosen differently.
-      const name = `${boxName(w)}${pool ? '-pool' : sandbox ? '' : '-open'}`,
-        k = `${pool ? 'pool' : (c.host?.machine ?? 'here')}-${name}`
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
       const who = { by: s.id, box: k, to: c.host }
       const start = () =>
@@ -669,10 +747,8 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
       type Ran = Exclude<BoxRun, None>
       async function ranOn(to: PeerHost | undefined, run: Run, began: number, answer: (r: Ran) => void) {
         const { signal } = run.ctl
-        const project = projectOf(w, to),
-          port = portOf(to),
-          b = port.at(name, { dir: sandbox ? WORK : at, sandbox, sites: sitesOf(projectsIn(w)) })
-        return placed(port, run, { name, project, workspace: w.id, sandbox }, async (there): Promise<Ran | null> => {
+        const { port, b, a } = thereOn(to)
+        return placed(port, run, a, async (there): Promise<Ran | null> => {
           const t0 = Date.now()
           const held = (await prepare(port, b, k, w, { there: there && !p.fresh, to, signal, kept: pool })) ?? []
           if (run.late || signal.aborted) return null
@@ -1016,6 +1092,12 @@ export function createSessionBox(cx: Deps, mods: () => Ctx) {
 
   return {
     api,
+    boxTerm,
+    // the terminals': key: its container's
+    boxed(s: Session) {
+      const c = boxFor(s)
+      return c && { sandbox: !!c.sandbox, key: nameOf(mods().liveWs(s.workspace.id), c).k }
+    },
     boxQuick,
     async filesNow(s: Session) {
       const all = await Promise.all(

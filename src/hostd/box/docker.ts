@@ -44,7 +44,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
     tag = (image: string) => `${repo}:${sha(image)}`
   const NET = tag(['net', NET_BASE, ...NET_ADD].join(' '))
   const mine = `duckdock.host=${id}`
-  const { cli, must: docker, quietly, lines, net, over, exec, out } = engineCli('docker')
+  const { cli, must: docker, quietly, lines, net, over, exec, tty, out } = engineCli('docker')
   const USED = /no such|not found|conflict|is being used/i // a container took the image meanwhile
 
   type Facts = Awaited<ReturnType<BoxEngine['state']>> & { vm: boolean }
@@ -326,6 +326,7 @@ export function boxDocker({ id, pulls }: { id: string; pulls: boolean }): BoxEng
         await quietly(['image', 'rm', '-f', i], USED)
     },
     exec: (name, argv, o) => exec([box(name)], argv, o),
+    tty: (name, argv, o) => tty([box(name)], argv, o),
     out: (name, argv, dir, stdin, source) => out([box(name)], argv, dir, stdin, source),
   }
   return self

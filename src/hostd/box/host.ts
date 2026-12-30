@@ -30,7 +30,7 @@ import { type BoxSettings, machineId, parse } from '../../schema/settings.ts'
 import { available, cpuMeter } from '../system.ts'
 import { appleFits, appleThere, boxApple } from './apple.ts'
 import { boxDocker } from './docker.ts'
-import type { BoxEngine } from './engine.ts'
+import type { BoxEngine, BoxTty } from './engine.ts'
 import { turns } from './in-turn.ts'
 
 const GB = 2 ** 30
@@ -170,6 +170,10 @@ export function createBoxHost(o: {
   }
   const held = new Map<string, Held>()
   const key = (w: Owner, name: string) => `${w} ${name}`
+  // The terminals in each, by the same key. They hold no place: they stay for hours. Their container stays up, so only as
+  // many containers as commands may run here at one time have any.
+  const ttys = new Map<string, Set<BoxTty>>()
+  const used = (k: string) => held.has(k) || ttys.has(k)
   // One that is up though this hostd gave it no place may still run a command of the hostd before: it stops.
   const known = new Set<string>()
   const freed = new Set<() => void>()
@@ -375,7 +379,7 @@ export function createBoxHost(o: {
           if (own === k) there = true
           if (!b.up) continue
           if (!known.has(own)) await engineOf(x).down(b.name)
-          else if (!held.has(own)) idle.push({ owner: x, name: b.name, at: timeOf(x, b.name) ?? 0 })
+          else if (!used(own)) idle.push({ owner: x, name: b.name, at: timeOf(x, b.name) ?? 0 })
         }
       idle.sort((x, y) => x.at - y.at)
       if (!build)
@@ -481,6 +485,28 @@ export function createBoxHost(o: {
     const memory = Math.min(l.memory, h.need.memory / GB)
     return { memory, cpus: Math.min(l.cpus, Math.max(2, Math.ceil(h.need.cores * 1.5))) }
   }
+  // A program in a terminal there. It begins while its asker has a place, and goes on without one.
+  async function tty(w: Owner, name: string, ...a: [string[], Parameters<BoxEngine['tty']>[2]]) {
+    const k = key(w, name),
+      { max } = await allow()
+    check(w, name)
+    if (!ttys.has(k) && ttys.size >= max)
+      throw new HostError('refused', `that host has terminals in ${max} containers already: end those of one first`)
+    const t = engineOf(w).tty(name, ...a),
+      its = ttys.get(k) ?? new Set()
+    ttys.set(k, its.add(t))
+    return {
+      ...t,
+      ended() {
+        t.kill()
+        its.delete(t)
+        if (its.size) return
+        ttys.delete(k)
+        const now = new Date()
+        if (timeOf(w, name) !== undefined) utimesSync(file(w, name), now, now) // idle from now on
+      },
+    }
+  }
   async function end(w: Owner, name: string, why: HostError) {
     const h = held.get(key(w, name))
     if (h) h.why ??= why
@@ -536,7 +562,7 @@ export function createBoxHost(o: {
     for (const b of kept(w)) {
       const up = there.get(b.name)
       there.delete(b.name)
-      const busy = held.has(key(w, b.name)),
+      const busy = used(key(w, b.name)),
         gone = !!b.workspace && !o.alive(b.workspace),
         idle = Date.now() - b.at
       if (gone || (!busy && idle > keepDays * Duration.Day)) await remove(w, b.name)
@@ -567,7 +593,7 @@ export function createBoxHost(o: {
         ...(stats.get(name) ?? { cpu: 0, rss: 0 }),
       })
       for (const { name, project, workspace, sandbox, at } of kept(w)) {
-        const state = held.has(key(w, name)) ? 'run' : up.has(name) ? 'idle' : 'stopped'
+        const state = used(key(w, name)) ? 'run' : up.has(name) ? 'idle' : 'stopped'
         out.push({ ...more(name), project, ...(workspace && { workspace }), sandbox, state, at })
       }
       for (const h of held.values())
@@ -599,6 +625,7 @@ export function createBoxHost(o: {
     allow,
     place,
     check,
+    tty,
     room,
     reserve,
     reserveNow,
@@ -629,7 +656,7 @@ export function createBoxHost(o: {
       end(w, name, new HostError('refused', 'the human of the host that runs it stopped the command')),
     // The human's: a list may be old, so never one that runs a command.
     async drop(w: Owner, name: string) {
-      if (held.has(key(w, name))) throw new HostError('busy', 'a command runs there: stop it first')
+      if (used(key(w, name))) throw new HostError('busy', 'a command runs there: stop it first')
       await remove(w, name)
     },
     start(life: Lifetime) {

@@ -73,6 +73,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'screen.open': [{ token, description: 'd', url: 'file:///etc/passwd' }, 'url must be an http or https address'],
   'screen.act': [{ token, description: 'd', do: 'eval' }, 'do must be one of click, type, key, scroll'],
   'term.agent_open': [{ token }, 'description must be'],
+  'term.box': [{ token, cols: 0.5, rows: 24 }, 'cols must be a non-negative integer'],
   // tmux types a name that it does not know as text
   'term.agent_send': [{ token, description: 'd', terminal: '1-1', keys: ['Return'] }, 'keys[0] must be one of'],
   'term.agent_read': [{ token, terminal: '1-1', lines: 0 }, 'lines must be a whole number'],
