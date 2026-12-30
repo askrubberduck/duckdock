@@ -1,7 +1,9 @@
-// What a chat tells the human about: the one set of rules and texts for the desktop's notifications and serve --remote's
-// pushes. Read from the chats' rows, which reach every client; a chat's events reach its subscribers alone.
+// What a chat or a terminal tells the human about: the one set of rules and texts for the desktop's notifications and
+// serve --remote's pushes. Read from the chats' rows, which reach every client; a chat's events reach its subscribers alone.
 import { type Lang, t } from '../i18n/index.ts'
-import { ownChat, restOf, type Session, watchRest } from '../protocol.ts'
+import { type HostTerm, ownChat, restOf, type Session, watchRest } from '../protocol.ts'
+import { programWord, type Said, termLabel } from './look.ts'
+import { shellPane } from './spaces.ts'
 import { type Client, type Key, key, wsLabel } from './types.ts'
 
 export type Attention = 'approval' | 'question' | 'turn' | 'error' | 'message' // message: another chat's waits for Deliver
@@ -78,5 +80,78 @@ export function noteOf(host: string, s: Session, kind: Attention, lang?: Lang) {
     title: `${s.title.trim() || s.id} · ${where}`,
     body: kind === 'turn' && s.said ? `${text}\n${s.said}` : text,
     key: key(host, s.id),
+  }
+}
+
+// What a terminal's program says to the human now: its notification till seen, else its status; done and error go once
+// seen too. seen: when its last seen call was (the seen marks, by its pane).
+export function termSaid({ status, call }: HostTerm, seen = 0): Said | undefined {
+  const fresh = !!call && call.at > seen
+  if (call?.note && fresh && status?.state !== 'error') return { state: 'note' }
+  return call && !fresh && (status?.state === 'done' || status?.state === 'error') ? undefined : status
+}
+
+export type TermCall = { host: string; row: HostTerm; terms: HostTerm[] } // terms: its host's
+// The notifications switch that a terminal's call goes by, as a chat's: it waits, it is done, it failed.
+export const callSwitch = ({ row: { status, call } }: TermCall) =>
+  switchOf(call?.note || status?.state === 'blocked' ? 'approval' : status?.state === 'error' ? 'error' : 'turn')
+
+// fn: each call of a terminal that began while its host was up here. read: the host's list, asked as the host comes and
+// each time it says that a program said something new. last: each terminal's row as last read.
+export function watchCalls(
+  client: Pick<Client, 'hosts' | 'on'>,
+  read: (host: string) => Promise<HostTerm[]>,
+  fn: (pane: string, x: TermCall) => void,
+) {
+  const last = new Map<string, TermCall>(),
+    known = new Set<string>() // hosts whose first list came: those calls are where it starts
+  const reads = new Map<string, Promise<void>>() // by host, one after another: an older list never lands last
+  const look = (host: string) => {
+    const next = (reads.get(host) ?? Promise.resolve()).then(() => lookNow(host))
+    reads.set(host, next)
+  }
+  const lookNow = async (host: string) => {
+    const terms = await read(host).catch(() => undefined) // no terminals for this client, or its link dropped: none
+    if (!terms) return
+    const first = !known.has(host)
+    known.add(host)
+    const was = new Map(last)
+    for (const [k, x] of was) if (x.host === host) last.delete(k)
+    for (const row of terms) {
+      const pane = shellPane(host, row),
+        x = { host, row, terms }
+      last.set(pane, x)
+      if (!first && (row.call?.at ?? 0) > (was.get(pane)?.row.call?.at ?? 0)) fn(pane, x)
+    }
+  }
+  const up = new Set<string>()
+  const start = () => {
+    const now = client.hosts().flatMap((h) => (h.connected ? [h.name] : []))
+    for (const h of up) if (!now.includes(h)) (up.delete(h), known.delete(h))
+    for (const h of now) if (!up.has(h)) (up.add(h), look(h))
+  }
+  start()
+  const off = client.on((u) => {
+    if (u.type === 'terms') look(u.host)
+    else if (u.type === 'hosts' && !u.change) start()
+  })
+  // again: a host's list read now
+  return { last, off, again: (host: string) => (look(host), reads.get(host)!) }
+}
+
+// Never the program's own words: they may hold a secret. key: its pane.
+export function noteOfCall(pane: string, { host, row, terms }: TermCall, lang?: Lang) {
+  return {
+    title: [
+      termLabel(
+        terms.filter((x) => x.workspace === row.workspace),
+        row,
+      ),
+      host !== 'local' && host,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    body: programWord(row.call?.note ? { state: 'note' } : row.status, lang),
+    key: pane,
   }
 }

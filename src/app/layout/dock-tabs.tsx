@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 
 import { useSlowTick, useTick } from '../../client/clock.ts'
 import { ANSI } from '../../client/format.ts'
-import { PROGRAM_ROLE, programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../../client/look.ts'
+import { programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../../client/look.ts'
 import { macUrl } from '../../client/ports/loopback.ts'
 import { portUrl, portWho } from '../../client/ports/ports.ts'
 import { readScripts, useScriptList, useScriptLogs, useStarts } from '../../client/ports/scripts.ts'
@@ -20,6 +20,7 @@ import { linkVia } from '../dialogs/open-ask.tsx'
 import { kbd } from '../keys.ts'
 import { isPhone } from '../phone/phone.tsx'
 import { copy } from '../tauri.ts'
+import { Said, saidOn } from '../term/calls.tsx'
 import { LogView } from '../term/term.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Chev } from '../ui/icons.tsx'
@@ -166,21 +167,15 @@ export function ScriptRow({
   )
 }
 
-// A program's own word on its state (OSC 7501) in its role's colour, a script's or a terminal's; idle says nothing.
-function Said({ s, lead = '' }: { s?: ProgramStatus; lead?: string }) {
-  const word = programWord(s)
-  return s && word ? <span className={PROGRAM_ROLE[s.state]}>{lead + word}</span> : null
-}
-
 // The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
-export function TermState({ row }: { row?: HostTerm }) {
+export function TermState({ host, row }: { host: string; row?: HostTerm }) {
   useTick(!!row && !row.busy, true)
   if (!row) return undefined
   return (
     <>
       {` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`}
       <Said
-        s={row.status}
+        s={saidOn(host, row)}
         lead=" · "
       />
     </>

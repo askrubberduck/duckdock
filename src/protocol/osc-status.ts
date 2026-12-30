@@ -31,10 +31,60 @@ function report(body: string): ProgramStatus | null | undefined {
 // idle stay till the next report.
 export const outlives = (s: ProgramStatus) => s.state !== 'working' && s.state !== 'blocked'
 
-// A status as one word (`blocked:auth`), as hostd keeps a terminal's on its tmux pane (terms.ts), and back: '' and any
-// word that is no status read as none.
-export const statusText = (s: ProgramStatus | null) => (s ? [s.state, s.kind].filter(Boolean).join(':') : '')
-export const statusOf = (v: string) => (v ? (report(`state=${v.replace(':', ':kind=')}`) ?? undefined) : undefined)
+// What a terminal's program last said. call: when it last asked for the human (hostd's clock, ms), by its status (calls)
+// or, note, by a notification of its own (OSC 9, 777).
+export type ProgramSaid = { status?: ProgramStatus; call?: { at: number; note?: true } }
+const calls = (s: ProgramStatus) => s.state !== 'working' && s.state !== 'idle'
+
+// It as one word (`blocked:auth@<at>`, a notification's `@<at>!`), as hostd keeps a terminal's on its tmux pane
+// (terms.ts), and back: what is no status or no call reads as none.
+export const saidText = ({ status: s, call }: ProgramSaid) =>
+  [s?.state, s?.kind].filter(Boolean).join(':') + (call ? `@${call.at}${call.note ? '!' : ''}` : '')
+export function readSaid(v: string): ProgramSaid {
+  const [, word = '', at, note] = /^([^@]*)(?:@(\d+)(!?))?$/.exec(v) ?? []
+  const status = word ? report(`state=${word.replace(':', ':kind=')}`) : undefined
+  return { ...(status && { status }), ...(at && { call: { at: Number(at), ...(note && { note: true as const }) } }) }
+}
+
+const GAP = 3000 // what a program says within it is one call: a ring in a loop, or one with a status
+// A terminal's output, chunk by chunk, to what its program says from then on; undefined: nothing new.
+export function programSaid(was: ProgramSaid) {
+  const osc = programStatus(),
+    noted = programNote()
+  let told = 0 // its last report
+  return (chunk: string, now: number): ProgramSaid | undefined => {
+    let next = was
+    for (const part of chunk.split(/(?=\x1b\]7501;)/)) {
+      const { status } = osc(part)
+      if (status === undefined) continue
+      const same = status?.state === next.status?.state && status?.kind === next.status?.kind,
+        // one more command that ended the same way
+        again = status && outlives(status) && calls(status) && now - told >= GAP
+      told = now
+      if (same && !again) continue
+      const { call: last } = next,
+        ringing = last?.note && last
+      const call = status && calls(status) ? { at: ringing && now - ringing.at < GAP ? ringing.at : now } : ringing
+      next = { ...(status && { status }), ...(call && { call }) }
+    }
+    if (noted(chunk) && next.status?.state !== 'blocked' && now - (next.call?.at ?? 0) >= GAP)
+      next = { ...next, call: { at: now, note: true } }
+    return next === was ? undefined : (was = next)
+  }
+}
+// OSC 9 (iTerm2's) and 777 notify, in tmux's passthrough too. An OSC 9 with a number first is ConEmu's: progress and such.
+const NOTE = /\x1b\](?:9;(?!\d+;)|777;notify;)[^\x07\x1b]*(?:\x07|\x1b+\\)/
+// Whether a chunk of a stream ends a notification; one split across chunks counts at its end.
+function programNote() {
+  let held = ''
+  return (chunk: string) => {
+    const s = held + chunk
+    const at = s.lastIndexOf('\x1b]'),
+      open = at >= 0 && s.length - at <= MAX && !/\x07|\x1b\\/.test(s.slice(at))
+    held = open ? s.slice(at) : s.endsWith('\x1b') ? '\x1b' : ''
+    return NOTE.test(s)
+  }
+}
 
 // A stream's reader: each chunk's text without its 7501 reports, and the last report's status in it (undefined: none;
 // null: cleared). A report split across chunks waits for its end. end: the stream is over, what waits goes out as text.

@@ -129,6 +129,7 @@ import { type Broadcast, createSettings } from '../settings/settings.ts'
 import { createVault } from '../settings/vault.ts'
 import type { End } from '../splice.ts'
 import { sampleHist } from '../system.ts'
+import { termsWatch } from '../terms.ts'
 import { issuesApi } from '../trackers/issues-api.ts'
 import { createTrackers } from '../trackers/trackers.ts'
 import { createScanner } from '../usage/scan.ts'
@@ -820,6 +821,8 @@ export async function startServer(
   life.every(PRUNE_MS, notes.sweep, { unref: true, name: 'timer notes' })
   const look = createNotesLook({ db, notes, sessions, settings, remembers })
   life.add(look.stop)
+  const terms = termsWatch(() => broadcast('terms', {}))
+  life.add(terms.stop)
   life.every(limits.notesTickMs, () => void look.tick(), { unref: true, name: 'timer look back' })
   life.every(limits.botCardsTickMs, messengers.tick, { unref: true, name: 'timer bot cards' })
   life.every(limits.botLookTickMs, () => void looks.tick(), { unref: true, name: 'timer bot looks' })
@@ -1253,6 +1256,7 @@ export async function startServer(
       broadcast,
       stop: () => server.stop(),
       onShutdown,
+      terms,
       drop,
       raw,
       updates,

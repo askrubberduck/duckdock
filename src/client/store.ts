@@ -98,6 +98,11 @@ export function see(k: Key | null) {
   if (k && markSeen(k)) bump('tree')
 }
 
+// A terminal's call (attention.ts) that the human saw, on every client: k its pane, at its time.
+export function seeCall(k: string, at: number) {
+  if (markSeen(k, at)) bump('tree')
+}
+
 export const fuzzy = (q: string, s: string) => {
   let i = 0
   for (const ch of s.toLowerCase()) if (ch === q[i]) i++
@@ -465,8 +470,7 @@ export interface SeenStore {
   save(seen: Record<Key, number>): void
 }
 let seenStore: SeenStore | undefined, saving: ReturnType<typeof setTimeout> | undefined
-function markSeen(k: Key) {
-  const n = lastReply(k)
+function markSeen(k: Key, n = lastReply(k)) {
   if (n <= (state.seen.get(k) ?? 0)) return false
   state.seen.set(k, n)
   clearTimeout(saving)

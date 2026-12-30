@@ -568,6 +568,10 @@ the window is hidden, under Settings, and in a closed drawer.
   down and the quick terminal. Each group has `+`, Zoom and ⋯ after its tabs. Zoom shows the group alone, and the top
   bar then has Show all splits. A split starts a new terminal on the same host, in the same folder. A
   tab of another host names it. A phone shows one group of all the tabs.
+- A terminal's tab and row have its program's own word (`Said`). Waits for you is `--warn`, an error `--err`, done
+  `--ok`, a notification `--accent`. The focus on the terminal clears a notification, done and an error. Waits for you
+  stays until the program goes on. While another terminal waits, the top bar has Go to waiting, a `.warn` button with
+  the `bell` icon.
 - The quick terminal (`.quick-term`) floats over any page: 90% wide, 45% high, `--shadow-dialog`, under a dialog. ⌃`
   shows and hides it, and its program runs on. On a phone it takes 60% of what the keyboard leaves. Keep makes it a row of Terminals.
 - Chat width is a setting (`data-chat-width`): narrow 780, medium 1100, or none.

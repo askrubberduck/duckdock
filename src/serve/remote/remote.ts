@@ -200,6 +200,7 @@ export async function main() {
     client,
     subs: devices.subs,
     pageOn: (device) => [...socks].some((ws) => ws.data.device === device && ws.data.here),
+    termOn: devices.term,
     seen: (k) => read[k],
     send: (sub, p) => void deliver(sub, () => sendPush(sub, p, vapid()), devices.unsubscribe),
   })

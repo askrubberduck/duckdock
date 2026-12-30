@@ -4,25 +4,18 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 
 import { type Group, groupOf, groups, isGroup, type Layout, panesOf } from '../../client/layout.ts'
-import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
 import { shellHost } from '../../client/spaces.ts'
 import { t } from '../../i18n/index.ts'
-import type { ProgramStatus } from '../../protocol.ts'
 import type { Spaces } from '../hooks/use-spaces.ts'
 import { termMenu } from '../items/spaces.ts'
 import { dragTab, Drop, dropBeside, PaneHosts, Slot, SplitView } from '../layout/split.tsx'
 import type { MenuOn } from '../overlay.ts'
 import { termPane } from '../panes/registry.tsx'
 import { Rename } from '../sidebar/row.tsx'
+import { Said } from '../term/calls.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'
 import { Boundary, Empty, IconButton, Tab, Tabs } from '../ui/ui.tsx'
-
-// A program's own word on its state; idle says nothing.
-export const Said = ({ s }: { s?: ProgramStatus }) => {
-  const word = programWord(s)
-  return s && word ? <span className={`meta ${PROGRAM_ROLE[s.state]}`}>{word}</span> : null
-}
 
 export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNode; phone: boolean; menuOn: MenuOn }) {
   const { row, on, acts, drag, opened } = m
@@ -77,7 +70,10 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         />
         {m.nameOf(pane)}
         {shellHost(pane) !== m.host && <span className="meta">{shellHost(pane)}</span>}
-        <Said s={x?.status} />
+        <Said
+          s={m.said(pane)}
+          className="meta"
+        />
       </Tab>
     )
   }
@@ -144,6 +140,7 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
             client: m.client,
             d: {
               nameOf: () => m.nameOf(pane),
+              rowOf: () => m.term(pane),
               close: () => acts.exit(pane, 0),
               end: () => acts.exit(pane, 1),
               restart: () => void acts.restart(pane),
@@ -179,36 +176,48 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
                 <span className="xs muted">{m.hostsOf(row).join(' · ')}</span>
               </div>
             </div>
-            {!phone && (
-              <div className="hrow gap-2">
-                {m.zoomed && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => acts.zoom(on)}
-                  >
-                    {t('space.unzoom')}
-                  </button>
-                )}
-                <IconButton
-                  icon="columns2"
-                  label={t('pane.splitRight')}
-                  disabled={m.offline(on)}
-                  onClick={() => acts.split(on, 'row')}
-                />
-                <IconButton
-                  icon="rows2"
-                  label={t('pane.splitDown')}
-                  disabled={m.offline(on)}
-                  onClick={() => acts.split(on, 'col')}
-                />
-                <IconButton
-                  icon="zap"
-                  label={t('cmd.quickTerm')}
-                  onClick={acts.quick}
-                />
-              </div>
-            )}
+            <div className="hrow gap-2">
+              {m.waiting && (
+                <button
+                  type="button"
+                  className="btn sm warn"
+                  onClick={() => acts.show(m.waiting!)}
+                >
+                  <Icon name="bell" />
+                  {t('space.next')}
+                </button>
+              )}
+              {!phone && (
+                <>
+                  {m.zoomed && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => acts.zoom(on)}
+                    >
+                      {t('space.unzoom')}
+                    </button>
+                  )}
+                  <IconButton
+                    icon="columns2"
+                    label={t('pane.splitRight')}
+                    disabled={m.offline(on)}
+                    onClick={() => acts.split(on, 'row')}
+                  />
+                  <IconButton
+                    icon="rows2"
+                    label={t('pane.splitDown')}
+                    disabled={m.offline(on)}
+                    onClick={() => acts.split(on, 'col')}
+                  />
+                  <IconButton
+                    icon="zap"
+                    label={t('cmd.quickTerm')}
+                    onClick={acts.quick}
+                  />
+                </>
+              )}
+            </div>
           </header>
           {isGroup(tree) ? (
             group(tree)

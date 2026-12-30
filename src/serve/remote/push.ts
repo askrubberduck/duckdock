@@ -14,8 +14,20 @@ import {
 } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 
-import { type Attention, attentionOf, noteOf, switchOf, unread, watchAttention } from '../../client/attention.ts'
+import {
+  type Attention,
+  attentionOf,
+  callSwitch,
+  noteOf,
+  noteOfCall,
+  switchOf,
+  type TermCall,
+  unread,
+  watchAttention,
+  watchCalls,
+} from '../../client/attention.ts'
 import { lateAsks, needsYou } from '../../client/factory/lane.ts'
+import { isShell, shellHost } from '../../client/spaces.ts'
 import { type Client, type Key, key } from '../../client/types.ts'
 import { secretStore } from '../../hostd/settings/secrets.ts'
 import { langOf, tn } from '../../i18n/index.ts'
@@ -62,6 +74,10 @@ export function chatPush(host: string, s: Session, kind: Attention, lang: string
   const { title, body, key } = noteOf(host, s.said ? { ...s, said: cut(s.said, 200) } : s, kind, langOf(lang))
   // an ask stops the chat till the human answers (the human, 2026-12-23)
   return { title, body, tag: key, open: `/?chat=${encodeURIComponent(key)}`, loud: switchOf(kind) === 'approval' }
+}
+export function callPush(pane: string, x: TermCall, lang: string): Push {
+  const { title, body } = noteOfCall(pane, x, langOf(lang))
+  return { title, body, tag: pane, open: `/?chat=${encodeURIComponent(pane)}`, loud: callSwitch(x) === 'approval' }
 }
 export const needsPush = (n: number, lang: string): Push => ({
   title: tn('push.needs', n, undefined, langOf(lang)),
@@ -215,19 +231,21 @@ export function pusher(
 
 // A client or hostd that comes back says again that the human is here: gone for less is not away.
 export const SETTLE_MS = 5000
-// What the chats tell, to each device: at once, or held while the human is at a computer (host.here) or has the
+// What the chats and the terminals tell, to each device: at once, or held while the human is at a computer (host.here) or has the
 // device's page open. A held chat goes at a flush once that ends (remote/remote.ts, each 10 s), with what it waits for then; none if it was read meanwhile.
 export function chatPushes({
   client,
   subs,
   pageOn,
+  termOn,
   seen,
   send,
 }: {
   client: Pick<Client, 'hosts' | 'on' | 'call'>
   subs: () => PushSub[]
   pageOn: (device: string) => boolean
-  seen: (chat: Key) => number | undefined
+  termOn: (device: string) => boolean // terminals are allowed there
+  seen: (k: Key) => number | undefined // a chat's, or a terminal's by its pane
   send: (s: PushSub, p: Push) => void
 }) {
   const here = new Map<string, boolean>(), // by host
@@ -248,6 +266,14 @@ export function chatPushes({
           if (!kind || !wants(sub, kind) || (switchOf(kind) !== 'approval' && !unread(s, seen(k)))) continue
           send(sub, chatPush(h.name, s, kind, sub.lang))
         }
+      // read again: one that ended meanwhile said nothing of it
+      for (const pane of chats)
+        if (isShell(pane) && termOn(sub.device))
+          void calls.again(shellHost(pane)).then(() => {
+            const x = calls.last.get(pane)
+            if (x && sub[callSwitch(x)] && (x.row.call?.at ?? 0) > (seen(pane) ?? 0))
+              send(sub, callPush(pane, x, sub.lang))
+          })
     }
   }
   const set = (host: string, on: boolean) => {
@@ -260,7 +286,20 @@ export function chatPushes({
       () => set(host, false),
     )
   for (const h of client.hosts()) if (h.connected) void ask(h.name)
+  const keep = (sub: PushSub, k: Key) => held.set(sub.device, (held.get(sub.device) ?? new Set()).add(k))
+  const calls = watchCalls(
+    client,
+    async (host) => (await client.call(host, 'host.terms', {})).terms,
+    (pane, x) => {
+      for (const sub of subs()) {
+        if (!sub[callSwitch(x)] || !termOn(sub.device)) continue
+        if (away() && !pageOn(sub.device)) send(sub, callPush(pane, x, sub.lang))
+        else keep(sub, pane)
+      }
+    },
+  )
   const offs = [
+    calls.off,
     client.on((u) => {
       if (u.type === 'here') set(u.host, u.here)
       else if (u.type === 'hosts' && !u.change) {
@@ -274,7 +313,7 @@ export function chatPushes({
       for (const sub of subs()) {
         if (!wants(sub, kind)) continue
         if (away() && !pageOn(sub.device)) send(sub, chatPush(host, s, kind, sub.lang))
-        else held.set(sub.device, (held.get(sub.device) ?? new Set()).add(key(host, s.id)))
+        else keep(sub, key(host, s.id))
       }
     }),
   ]

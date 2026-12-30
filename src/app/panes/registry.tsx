@@ -8,6 +8,7 @@ import { wsLabel } from '../../client/store.ts'
 import { type Client, split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { tmuxNew, termName } from '../../lib/tmux.ts'
+import type { HostTerm } from '../../protocol.ts'
 import type { TermTab } from '../acts/tabs.ts'
 import type { WsClient } from '../app-types.ts'
 import { ChangesList, loadDiff } from '../files/changes.tsx'
@@ -27,6 +28,7 @@ import type { usePrView } from '../pr/parts.tsx'
 import { ScreenPane } from '../screen/screen.tsx'
 import { Err } from '../settings/kit.tsx'
 import { lab } from '../shared-prefs.ts'
+import { Seen } from '../term/calls.tsx'
 import { Term } from '../term/term.tsx'
 import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
 import { fileTabs } from './bar.tsx'
@@ -456,7 +458,10 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
                   <span className="strong trunc">{d.nameOf(x)}</span>
                   <span className="muted trunc">
                     {[x.host, wsLabel(ws)].join(' · ')}
-                    <TermState row={d.rowOf(x)} />
+                    <TermState
+                      host={x.host}
+                      row={d.rowOf(x)}
+                    />
                   </span>
                 </button>
                 <IconButton
@@ -484,6 +489,7 @@ export const termPane = <T extends Shown>(
     client: WsClient
     d: Record<'end' | 'restart', (x: T) => void> & {
       nameOf: (x: T) => string
+      rowOf: (x: T) => HostTerm | undefined
       close: (x: T, exited?: boolean) => void
       seen: () => void
     }
@@ -512,6 +518,12 @@ export const termPane = <T extends Shown>(
         active={on}
         onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
         onSettle={d.seen}
+      />
+      <Seen
+        key={`seen ${x.run ?? 0}`}
+        host={x.host}
+        row={d.rowOf(x)}
+        on={on}
       />
     </>
   ),

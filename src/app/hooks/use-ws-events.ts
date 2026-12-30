@@ -2,8 +2,18 @@
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
 import { useEffect, type Dispatch, useRef, type SetStateAction } from 'react'
 
-import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
+import {
+  type Attention,
+  callSwitch,
+  noteOf,
+  noteOfCall,
+  switchOf,
+  type TermCall,
+  watchAttention,
+  watchCalls,
+} from '../../client/attention.ts'
 import { scriptDone } from '../../client/ports/scripts.ts'
+import { readTerms } from '../../client/scope.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
 import { setTrackers } from '../../client/tickets/links.ts'
@@ -14,7 +24,9 @@ import type { Project, Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { useScripts } from '../layout/dock.tsx'
 import { prefs } from '../prefs.ts'
+import { terminals } from '../shared-prefs.ts'
 import { invoke } from '../tauri.ts'
+import { inView } from '../term/calls.tsx'
 import type { WsRow } from './use-workspace.ts'
 
 // Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
@@ -28,6 +40,10 @@ function onAttention(host: string, s: Session, kind: Attention) {
   if (kind === 'error') toldErrors.set(k, true)
   // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
   invoke('notify', noteOf(host, s, kind))
+}
+
+function onCall(pane: string, x: TermCall) {
+  if (prefs().notify[callSwitch(x)] && !(inView.has(pane) && document.hasFocus())) invoke('notify', noteOfCall(pane, x))
 }
 
 // A run script ending (client scriptDone) while the window is in the background, as enabled in app prefs.
@@ -73,6 +89,10 @@ export function useWsEvents({
   useEffect(() => {
     const off = watchAttention(client, onAttention)
     return () => void off()
+  }, [])
+  useEffect(() => {
+    const read = (host: string) => (terminals() ? readTerms(client.call, host) : Promise.resolve([]))
+    return watchCalls(client, read, onCall).off as () => void
   }, [])
   // tick also moves on a script exit here, after run/stop, and as the project's trust changes (its file's scripts appear or go)
   useEffect(() => setTick((n) => n + 1), [project?.trustColor, project?.trustMode])

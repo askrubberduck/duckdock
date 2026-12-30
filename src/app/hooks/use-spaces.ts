@@ -17,7 +17,7 @@ import {
 } from '../../client/layout.ts'
 import { termLabel } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { endKey, pickTerm, renameTerm, setDying, useHostsTerms } from '../../client/scope.ts'
+import { endKey, pickTerm, readTerms, renameTerm, setDying, useHostsTerms } from '../../client/scope.ts'
 import {
   apart,
   ended,
@@ -43,6 +43,7 @@ import type { SpaceKey } from '../keys.ts'
 import type { LeaveScreen, Screen, SetDialog, SetScreen } from '../overlay.ts'
 import { offHosts, terminals } from '../shared-prefs.ts'
 import * as shared from '../shared.ts'
+import { saidOn } from '../term/calls.tsx'
 import { useDragged } from './use-pane-drag.ts'
 import { DYING_MS } from './use-term-list.ts'
 
@@ -190,6 +191,14 @@ export function useSpaces({
     return r ? joined(cur.current, pane, r, spot, newId) : []
   }
 
+  const said = (pane: string) => saidOn(shellHost(pane), known.get(pane)?.row)
+  // the terminal beside the focused one that waits for the human the longest
+  const callAt = (pane: string) => known.get(pane)?.row.call?.at ?? 0
+  const waiting = rows
+    .flatMap((r) => panesOf(r.tree))
+    .concat(quick && !quick.open ? quick.pane : [])
+    .filter((p) => p !== at && ['blocked', 'note'].includes(said(p)?.state ?? ''))
+    .sort((a, b) => callAt(a) - callAt(b))[0]
   const nameOf = (pane: string) => {
     const x = known.get(pane)
     if (!x) return shellHost(pane)
@@ -251,6 +260,21 @@ export function useSpaces({
     return pane
   }
 
+  const show = (pane: string) => (pane === quick?.pane ? setQuick({ ...quick, open: true }) : open(pane))
+  // A clicked notification's terminal, here or in its workspace's dock; false: its host is not up yet.
+  function goTo(pane: string) {
+    const h = hosts.find((x) => x.name === shellHost(pane) && x.connected)
+    if (!h) return false
+    // the shared list first: a page opened by the click has none
+    void readTerms(client.call, h.name).then((terms) => {
+      const x = terms.find((y) => shellPane(h.name, y) === pane),
+        ws = h.workspaces.find((w) => w.id === x?.workspace)
+      if (ws) arrived(h.name, ws, x!.n)
+      else if (x) show(pane)
+    }, notify)
+    return true
+  }
+
   // Ends a terminal, for every client; one whose program runs asks first (force: asked).
   const end = (pane: string, force: boolean): Promise<unknown> => {
     const x = known.get(pane)
@@ -271,6 +295,7 @@ export function useSpaces({
 
   const acts = {
     open,
+    show, // the quick one too
     // A terminal took the focus. One that has it already stays: a page set again closes the dialog over it.
     enter: (pane: string) => last.current !== pane && open(pane),
     split: (pane: string, dir: 'row' | 'col') => (
@@ -412,6 +437,8 @@ export function useSpaces({
     hostsOf: (r: SpaceRow) => [...new Set(panesOf(r.tree).map(shellHost))],
     term: (pane: string) => known.get(pane)?.row, // none: its host is offline and was not read here
     opened,
+    said,
+    waiting,
     ended: (pane: string) => !!own[pane]?.ended,
     offline: (pane: string) => !hosts.some((h) => h.name === shellHost(pane) && h.connected),
     zoomed,
@@ -456,6 +483,7 @@ export function useSpaces({
     },
     cmds: tabs.filter(isHostTab),
     seen,
+    goTo,
     closeTab,
     patchTab,
     openCmd: (id: number) => setScreen({ k: 'term', pane: `t${id}` }),

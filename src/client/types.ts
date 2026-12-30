@@ -83,6 +83,7 @@ const PASSTHROUGH = [
   'hostOps',
   'load',
   'here',
+  'terms',
   'automations',
   'bots',
 ] as const satisfies readonly (keyof Notifications)[]

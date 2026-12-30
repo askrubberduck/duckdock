@@ -6,7 +6,7 @@ import type { HostSettings, MachineId } from '../schema/settings.ts'
 import { isAcpId, type AcpId, type AgentId, type AgentKind, type Tool } from './base.ts'
 import type { ForgeAuth, ForgeKind } from './forge.ts'
 import type { HubEpoch } from './hub.ts'
-import type { ProgramStatus } from './osc-status.ts'
+import type { ProgramSaid, ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
 export interface HostInfo {
@@ -196,6 +196,7 @@ export interface HostTerm {
   busy: boolean
   at: number
   status?: ProgramStatus // its program's own word on its state (OSC 7501); working and blocked only while it runs
+  call?: ProgramSaid['call'] // by status, or by a notification; none from a hostd before 0.18.0
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).

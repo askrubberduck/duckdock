@@ -30,6 +30,7 @@ import { tabNote, type ChangesAndTermsActions, type ChangesAndTermsModel } from 
 import { dockPanes } from '../panes/registry.tsx'
 import { childTab, type ChatPaneDeps } from '../panes/sub.tsx'
 import { terminals } from '../shared-prefs.ts'
+import { saidOn } from '../term/calls.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import type { Docked } from './dock.tsx'
 import { paneBodies } from './pane-bodies.tsx'
@@ -135,6 +136,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
               {
                 pane: p,
                 title: dock.nameOf(x),
+                said: saidOn(x.host, dock.rowOf(x)),
                 run: dock.rowOf(x)?.busy,
                 close: () => dock.close(x),
                 rename: (v: string) => dock.rename(x, v),

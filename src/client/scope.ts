@@ -269,8 +269,13 @@ export async function renameTerm(
   label: string,
 ) {
   await call(host, 'term.rename', { ...x, label })
+  await readTerms(call, host)
+}
+// A host's terminals now, for those who watch its list too.
+export async function readTerms(call: Client['call'], host: string) {
   const { terms } = await call(host, 'host.terms', {})
   await scope.emit('hosts.terms', { host, terms }).catch(report)
+  return terms
 }
 
 // A terminal's key in the terminal ends.

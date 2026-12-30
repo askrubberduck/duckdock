@@ -120,7 +120,7 @@ export const labelOf = (v: string) => decodeURIComponent(v)
 export const tmuxRename = (name: string, to: string) => [...TMUX, 'rename-session', '-t', `=${name}`, to]
 // A terminal's output, as it comes, to cmd (a shell command), which tmux runs on the host.
 export const tmuxPipe = (name: string, cmd: string) => [...TMUX, 'pipe-pane', '-O', '-t', `=${name}:`, cmd]
-// A terminal's program status (OSC 7501, osc-status.ts statusText) kept on its pane; '' unsets it.
+// What a terminal's program says (osc-status.ts saidText), kept on its pane; '' unsets it.
 export const tmuxStatus = (name: string, v: string) => [
   ...TMUX,
   'set',
@@ -131,6 +131,9 @@ export const tmuxStatus = (name: string, v: string) => [
   '@dd_status',
   ...(v ? [v] : []),
 ]
+export const tmuxSaid = (name: string) => [...TMUX, 'display-message', '-p', '-t', `=${name}:`, '#{@dd_status}']
+// Ends once some terminal's reader says so (tell), at once if one did since the last wait; it fails with tmux's server.
+export const tmuxWait = (tell = false) => [...TMUX, 'wait-for', ...(tell ? ['-S'] : []), 'dd-said']
 // Terminal n of a workspace, or of the host itself (none): its session's name, and back (a chat's, nativeName's, is none).
 export const termName = (workspace: WorkspaceId | undefined, n: number) =>
   workspace === undefined ? `ddhost-${n}` : `dd-${workspace}-${n}`

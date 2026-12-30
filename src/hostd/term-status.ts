@@ -1,17 +1,23 @@
-// `duckdock hostd --osc <session>`: tmux runs it on a workspace terminal's output (tmuxPipe, terms.ts). Each change of
-// the program's OSC 7501 status goes onto the pane (tmuxStatus), where hostd's list of terminals reads it. One small
-// process a terminal, which ends with the terminal's output.
-import { tmuxStatus } from '../lib/tmux.ts'
-import { programStatus, statusText } from '../protocol.ts'
+// `duckdock hostd --osc <session>`: tmux runs it on a terminal's output (tmuxPipe, terms.ts). Each change of what the
+// program says (osc-status.ts) goes onto the pane (tmuxStatus), where hostd's list of terminals reads it, and wakes the
+// hostd that waits for it (tmuxWait). One small process a terminal, which ends with the terminal's output.
+import { tmuxSaid, tmuxStatus, tmuxWait } from '../lib/tmux.ts'
+import { programSaid, readSaid, saidText } from '../protocol.ts'
+
+const tmux = async (argv: string[]) => {
+  const p = Bun.spawn(argv, { stdin: 'ignore', stderr: 'ignore' })
+  const text = await new Response(p.stdout).text()
+  await p.exited
+  return text.trim()
+}
 
 export async function main(session: string) {
-  const osc = programStatus(),
+  const says = programSaid(readSaid(await tmux(tmuxSaid(session)))), // an earlier reader's
     dec = new TextDecoder()
-  let last = ''
   for await (const b of Bun.stdin.stream()) {
-    const { status } = osc(dec.decode(b, { stream: true }))
-    if (status === undefined || statusText(status) === last) continue
-    last = statusText(status)
-    await Bun.spawn(tmuxStatus(session, last), { stdio: ['ignore', 'ignore', 'ignore'] }).exited
+    const said = says(dec.decode(b, { stream: true }), Date.now())
+    if (!said) continue
+    await tmux(tmuxStatus(session, saidText(said)))
+    await tmux(tmuxWait(true))
   }
 }
