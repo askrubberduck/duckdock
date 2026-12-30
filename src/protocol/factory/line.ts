@@ -34,7 +34,8 @@ export const FACTORY_DEFAULTS = {
   heldDays: 7,
   weekUsd: 20 as number | false,
 }
-export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
+// FactorySettings.protected when unset: the CI and each file that hostd reads as a project's settings (settings/file.ts).
+export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**', '.conductor/settings.toml', 'conductor.json']
 // An item's loop: retries, defects (no commits, uncommitted work, no result document), failed checks, reviews or
 // acceptances sent back to its builder before the human; stallTurns, a code item's turns in a row that change no file
 // before the human; rounds, a run's failed review rounds before the human, over every

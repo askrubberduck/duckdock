@@ -333,7 +333,7 @@ describe('the readiness card', () => {
         wip: 1,
         queued: 0,
         halted: false,
-        protected: ['.github/**', '.duckdock/**'],
+        protected: ['.github/**', '.duckdock/**', '.conductor/settings.toml', 'conductor.json'],
       },
     })
     expect(facts(one.rows[0]!)).toEqual({
