@@ -52,13 +52,14 @@ export const mergeFirstWait = (
   return null
 }
 // What of a change with every fact before it met waits for the human's accept (M5, M6), else null. hit: seats.ts touched;
-// lines: null, git cannot tell. bot: the one that put it on the line, up to what size it may merge. rests: till when the
+// lines: null, git cannot tell; binary: they leave a file out. bot: the one that put it on the line, up to what size it may merge. rests: till when the
 // merges of its size rest.
 export const acceptWait = (x: {
   sha: string
   rule: FactoryMerge
   hit: FactoryWhy | null
   lines: number | null
+  binary: boolean
   near: boolean
   deep: boolean
   bot: { name: string; up: MergesAlone } | null | undefined
@@ -71,6 +72,7 @@ export const acceptWait = (x: {
   if (up === 'none') return because('M6', { sha })
   if (x.near) return because('M6near', { sha })
   if (x.deep) return because('M6deep', { sha })
+  if (x.binary) return because('M6binary', { sha })
   const size = sizeOf(x.lines, x.rule)
   if (!mayAlone(size, up)) return because('M6big', { sha, lines: x.lines, most: sizeLines(x.rule)[up] })
   if (x.bot && !mayAlone(size, x.bot.up)) return because('M6bot', { sha, name: x.bot.name })

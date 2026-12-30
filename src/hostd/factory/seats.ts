@@ -63,8 +63,10 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     const rows = out.split('\0').flatMap((l) => (l ? [l.split('\t')] : []))
     return {
       paths: rows.map((x) => x.slice(2).join('\t')),
-      lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0), // a binary's: -
-    } satisfies ReturnType<typeof diffOf>
+      lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0),
+      // git counts no lines of a binary, nor of a file that .gitattributes calls one
+      binary: rows.some(([a]) => a === '-'),
+    } satisfies ReturnType<typeof diffOf> & { binary: boolean }
   }
   const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
     const asks = cx.stepsIn(r).some((s) => readsDiff(s.only))
@@ -92,7 +94,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       changed(r, base, sha),
       escapedIn(r.project),
     ])
-    return { hit, lines: diff?.lines ?? null, near: !!diff && isNear(diff.paths, escaped) }
+    return { hit, lines: diff?.lines ?? null, binary: !!diff?.binary, near: !!diff && isNear(diff.paths, escaped) }
   }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,

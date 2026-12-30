@@ -784,6 +784,7 @@ describe('merge facts', () => {
     ['M6', { ...small, rule: {} }], // the default
     ['M6near', { ...small, near: true }],
     ['M6deep', { ...small, deep: true }],
+    ['M6binary', { ...small, binary: true }],
     ['M6big', { ...small, lines: 151 }],
     ['M6big', { ...usual, lines: 501 }],
     ['M6big', { ...usual, rule: { alone: 'usual', usual: 400 } }],
@@ -793,7 +794,9 @@ describe('merge facts', () => {
     ['M6big', { ...usual, rule: { alone: 'small' }, ...bot('usual') }], // the project's rule goes over the bot's
     ['M6rest', { ...small, rests: 9 }],
   ])("what waits for the human's accept: %s", (code, x) =>
-    expect<string | null>(acceptWait({ ...small, bot: null, rests: undefined, ...x })?.code ?? null).toBe(code),
+    expect<string | null>(
+      acceptWait({ ...small, binary: false, bot: null, rests: undefined, ...x })?.code ?? null,
+    ).toBe(code),
   )
   test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
     const day = 86_400_000,

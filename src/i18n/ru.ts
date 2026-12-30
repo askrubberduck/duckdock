@@ -4759,6 +4759,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.M5unlisted': 'M5: не удалось получить изменённые пути: нужно ваше принятие на {sha}',
   'factory.why.M6': 'M6: нужно ваше принятие на {sha}',
   'factory.why.M6big': 'M6: строк {lines}, больше {most}: нужно ваше принятие на {sha}',
+  'factory.why.M6binary': 'M6: в правке двоичный файл, её размер неизвестен: нужно ваше принятие на {sha}',
   'factory.why.M6near': 'M6: рядом недавно откатили правку: нужно ваше принятие на {sha}',
   'factory.why.M6deep': 'M6: глубокая задача: нужно ваше принятие на {sha}',
   'factory.why.M6rest':

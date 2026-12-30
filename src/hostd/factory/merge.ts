@@ -60,7 +60,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const base = v.base || db.workspace(r.workspace!)?.baseBranch || 'main',
       sha = r.sha!,
       x = await mods().sizeFacts(r, `${settings.remote(r.project)}/${base}`, sha),
-      size = sizeOf(x.lines ?? Infinity, m)
+      size = sizeOf(x.binary ? Infinity : (x.lines ?? Infinity), m)
     if (r.signed === sha) return { size, wait: null }
     const by = r.bot && helpers.get(r.bot),
       now = Date.now()
