@@ -339,7 +339,7 @@ function Line({
     <button
       key={label}
       type="button"
-      className={`btn sm${look}`}
+      className={`btn sm wrap${look}`}
       disabled={busy}
       onClick={go}
     >

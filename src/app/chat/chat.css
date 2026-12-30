@@ -461,7 +461,7 @@ summary.tool-line:hover {
   margin: 0;
   max-height: 300px;
 }
-.decision pre {
+:is(.decision, .ecard) pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
