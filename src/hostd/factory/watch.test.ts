@@ -24,7 +24,7 @@ import {
 afterEach(cleanup)
 const { ghReset } = fakeGh()
 
-// The factory line's watchdog and Needs you (factory/factory.ts watchOf, ask, outage, the act stop): on scripted agents.
+// The factory line's watchdog and Needs you (factory/chats.ts watchOf, ask, outage, the act stop): on scripted agents.
 describe('the watchdog', () => {
   const OVERLOADED = 'claude: API Error: 529 overloaded'
 

@@ -1,6 +1,6 @@
-import type { Slot } from '../client/agents/models.ts'
 // The preferences that the app shares with the TUI through serve's file (client/prefs.ts): the models' slots, the language,
 // links, labs and what this device may open. prefs.ts holds the ones of this window alone (localStorage).
+import type { Slot } from '../client/agents/models.ts'
 import { prefsOf } from '../client/domains/prefs.ts'
 import { notify } from '../client/notices.ts'
 import type { Links } from '../client/prefs.ts'

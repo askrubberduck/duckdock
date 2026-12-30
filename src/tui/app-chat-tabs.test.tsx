@@ -5,7 +5,7 @@ import { appHarness, fresh } from './app-harness.tsx'
 // The TUI's zones and keys in-process (app-harness.tsx): tab between the workspaces list and the main view's tabs,
 // the composer's keys and esc, the palette's bursts. The demo's TUI opens on the chat "add request logging".
 
-// One burst: open another chat from the palette, then run a chat action from it at once (tui-harness.ts burstFrom).
+// One burst: open another chat from the palette, then run a chat action from it at once (app-harness.tsx burst).
 async function burstFrom(action: string) {
   const h = await fresh()
   await h.keys('C-k')

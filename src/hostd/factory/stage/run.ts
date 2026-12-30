@@ -1,3 +1,4 @@
+// A project's own steps ([factory.steps.<name>]): each one's command run, and where its outcome takes the item.
 import { constants, mkdtempSync, rmSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -33,7 +34,6 @@ const NOT_YET = 75 // a command's exit code: ask again later (EX_TEMPFAIL)
 const EVERY_S = 60
 const HUMAN = { by: 'the human' }
 
-// A project's own steps ([factory.steps.<name>]): each one's command run, and where its outcome takes the item.
 export function createStepRun(cx: Deps, mods: () => Ctx) {
   const { current, advance, apply, config, db, get, gitEnv, halted, hold, leads, log, patch } = cx
   const { sessions, settings, stepsIn, store, transition } = cx

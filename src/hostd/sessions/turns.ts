@@ -1,3 +1,4 @@
+// The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 import { basename } from 'node:path'
 
 import { zeroTokens } from '../../adapters/turn-usage.ts'
@@ -78,7 +79,6 @@ export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 30_000, warmLeadMs: 60
 
 const KEEP_TASKS = 20
 
-// The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, event, settings, usage, mcp, must, redact, broadcast, tick, blobs } = cx
   const lives = new Map<SessionId, Live>()

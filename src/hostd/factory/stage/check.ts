@@ -1,11 +1,11 @@
+// The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers, or
+// before the PR of an item with none.
 import { limits } from '../../../node/limits.ts'
 import { because } from '../../../protocol.ts'
 import { runCheck } from '../../scripts.ts'
 import type { Ctx, Deps } from '../factory.ts'
 import type { ItemRow } from '../store/store.ts'
 
-// The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers, or
-// before the PR of an item with none.
 export function createCheck(cx: Deps, mods: () => Ctx) {
   const { db, leads, logHere, hold, raw, patch, settings, apply, store } = cx
   // A pass goes on (its tail in the reviewer's brief), a failure or the cap back to the builder. A restart mid-run runs it again. A flake (runCheck) passes, its files recorded.

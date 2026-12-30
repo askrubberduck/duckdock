@@ -1,3 +1,4 @@
+// workspace.git: fetch, push, pull and the stack rebase, one op at a time per workspace.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -16,7 +17,6 @@ type Port = {
   wsStatus: (id: WorkspaceId) => Promise<WorkspaceStatus>
 }
 
-// workspace.git: fetch, push, pull and the stack rebase, one op at a time per workspace.
 export function createWorkspaceGit(cx: Deps, mods: () => Ctx, w: Port) {
   const { settings, redact } = cx
   const { serial, mustWs, dirOf, busyWhy, checkedOut, wsStatus } = w

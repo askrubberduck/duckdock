@@ -1,3 +1,6 @@
+// The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
+// dispute. The human's button acts, or hostd itself where the human's level for the kind is
+// rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 import { flights } from '../../lib/cache.ts'
 import {
   ACTS,
@@ -76,9 +79,6 @@ import { clarifying, holdId } from './waits.ts'
 const EARLIER = 5,
   NEAR = 3 // the open tasks most like a ticket, read with their text
 
-// The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
-// dispute. The human's button acts, or hostd itself where the human's level for the kind is
-// rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 export function createForeman(cx: Deps, mods: () => Ctx) {
   const { bindings, config, get, halted, logHere, must, on, sessions, settings, store, verdictOf, transition } = cx
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.

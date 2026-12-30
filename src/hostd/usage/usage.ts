@@ -1,5 +1,7 @@
 // What the agents' turns cost: the table of tokens and dollars, one row a turn and model, and the reports over it.
 // scan.ts adds the turns that duckdock did not run, from the agents' own transcripts.
+// An account's limits are not here: agent.usage reads them (agents/catalog.ts), and a chat that hit one waits in
+// sessions/limits.ts.
 import type { Database } from 'bun:sqlite'
 
 import { zeroTokens } from '../../adapters/turn-usage.ts'

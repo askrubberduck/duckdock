@@ -1,3 +1,4 @@
+// What the line says to its agents: a run's first prompt, a reviewer's brief, a failed review's rework.
 import { type FactoryVerdict } from '../../protocol.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { agentText, gist } from './policy/policy.ts'
@@ -22,7 +23,6 @@ export const amendNote = (r: ItemRow) => {
     : ''
 }
 
-// What the line says to its agents: a run's first prompt, a reviewer's brief, a failed review's rework.
 export function createPrompt(cx: Deps, mods: () => Ctx) {
   const { bindings, config, kindsOf, resultOf, sessions, settings, store } = cx
   // The kind's instruction (the owner's), after the standard one: the same for every task of the kind.

@@ -1,5 +1,5 @@
 // The client's eddy scope, one a process, and its hooks for the app and the TUI. New client state goes here as a
-// domain (AGENTS.md).
+// domain (client/domains/, .agents/rules/client.md).
 import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'

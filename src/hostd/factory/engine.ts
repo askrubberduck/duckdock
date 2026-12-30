@@ -1,3 +1,7 @@
+// The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
+// an item to its stage (factory/stage/review.ts). Each stage reads its facts, asks its decide in
+// factory/steps.ts, and applies it through the machine. A run's start and its builder's judgment are
+// factory/stage/build.ts's, the project's check factory/stage/check.ts's.
 import { limits } from '../../node/limits.ts'
 import {
   because,
@@ -25,10 +29,6 @@ import { tickOf } from './steps.ts'
 import { isDoc } from './store/rows.ts'
 import { whyOf, type ItemRow } from './store/store.ts'
 
-// The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
-// an item to its stage (factory/stage/review.ts). Each stage reads its facts, asks its decide in
-// factory/steps.ts, and applies it through the machine. A run's start and its builder's judgment are
-// factory/stage/build.ts's, the project's check factory/stage/check.ts's.
 export function createEngine(cx: Deps, mods: () => Ctx) {
   const { advance, bindings, chat, config, db, get, halted, hold, leads, sessions, stepsIn, store, walks } = cx
   // The item's chats mid-turn (builder, its seat's reviewer): what a stop interrupts.

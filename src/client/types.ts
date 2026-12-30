@@ -1,3 +1,4 @@
+// What each frontend sees of the hosts: Client, HostState and the small helpers over their keys.
 import type {
   HubEpoch,
   Method,

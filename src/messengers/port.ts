@@ -1,7 +1,6 @@
+// A messenger's port: what duckdock needs of one, the same of each. Implemented in slack.ts, discord.ts and telegram.ts,
+// listed in bots.ts, used by hostd/bots/mail.ts alone.
 import type { z } from 'zod'
-
-// A messenger's port: what duckdock needs of one, the same of each. Implemented in bot-<messenger>.ts, listed in messengers/bots.ts,
-// used by hostd/bots/mail.ts alone.
 
 // thread: the message that a dialog hangs on. by: how the human goes on there: writes in its thread, mentions the bot in
 // it, or replies to a message of the dialog, where the messenger has no threads. thread '': the message begins one.

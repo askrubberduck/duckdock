@@ -1,3 +1,4 @@
+// The rows of the project board (sessions/board.ts decides over them), and a hub member's posts that wait for the hub.
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 

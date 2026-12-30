@@ -1,3 +1,4 @@
+// A chat's shell runs (the `!` shell): their start, output, end and stop, and their text for the next send.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
@@ -21,7 +22,6 @@ type Port = Pick<ReturnType<typeof createOutput>, 'liveOut' | 'outEnd'> & {
   secretsOf: (a: AgentId, project: ProjectId, o: object) => Record<string, string>
 }
 
-// A chat's shell runs (the `!` shell): their start, output, end and stop, and their text for the next send.
 export function createShells(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, settings, scripts, redact } = cx
   const { lives, live, append, liveSession, notReleased, secretsOf, liveOut, outEnd } = t

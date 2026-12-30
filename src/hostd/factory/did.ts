@@ -1,3 +1,4 @@
+// What the foreman did by its rules, how each kind went, and the human's way back.
 import {
   because,
   didUndo,
@@ -21,7 +22,6 @@ import type { RuledRow } from './store/store.ts'
 const DAYS = 7, // how long an act shows
   HUMAN = 'the human'
 
-// What the foreman did by its rules, how each kind went, and the human's way back.
 export function createDid(cx: Deps, mods: () => Ctx) {
   const { config, db, get, settings, store, transition } = cx
   // What the human may still do about it: the run is the item's own, at a place that the way back starts from. A stop is

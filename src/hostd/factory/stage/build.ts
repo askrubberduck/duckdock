@@ -1,3 +1,6 @@
+// The build stage: a run's start (its worktree, its builder chat), its builder's
+// turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
+// tools (factory_result, factory_already).
 import { builtIn } from '../../../agents.ts'
 import { gitRun } from '../../../node/git.ts'
 import {
@@ -49,9 +52,6 @@ import {
   type ItemRow,
 } from '../store/store.ts'
 
-// The build stage: a run's start (its worktree, its builder chat), its builder's
-// turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
-// tools (factory_result, factory_already).
 export function createBuild(cx: Deps, mods: () => Ctx) {
   const {
     apply,
@@ -160,7 +160,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         bindings.unbind(r)
         if (!current(r)) return
       }
-      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (trackers/tickets.ts draftOf)
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (trackers/shared.ts draftOf)
       if (!r.workspace) {
         const pr = await openPr(r)
         if (!current(r)) return

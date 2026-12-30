@@ -1,5 +1,5 @@
 // A tracker's port and the requests every one goes through: the pace, a rate limit's pause, the credentials' redaction,
-// what a refusal was. Implemented in trackers/linear.ts, -jira.ts, -github.ts and -gitlab.ts; used by trackers/tickets.ts.
+// what a refusal was. Implemented in linear.ts, jira.ts, github.ts and gitlab.ts; used by tickets.ts.
 import type { z } from 'zod'
 
 import { redact } from '../lib/redact.ts'

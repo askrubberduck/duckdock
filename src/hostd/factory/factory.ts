@@ -1,12 +1,9 @@
-// The factory line (protocol.ts factory.*): a human enqueues a ticket by key (or its tracker status brings it in,
-// [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
-// chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only factory/machine.ts moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
-// factory_ask are checked like any input. A proposal waits in the gate (proposed) for the
-// human's go. A document kind's done is its builder's factory_result (stored, judged by the
-// reviewer, accepted by the human). A builder's question goes to the human; the
-// builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
-// disputes (factory_dispute).
+// The factory line (protocol.ts factory.*): tickets that chats of the line build, review and merge. createFactory builds
+// the modules of this folder and joins them. Read Ctx first: it lists each module with what it gives the others.
+// engine.ts steps an item to its stage (stage/), and only machine.ts moves it. policy/ decides without I/O, store/ holds
+// the rows. docs/factory.md tells what the human sees.
+// hostd judges a claim of done by artifacts (commits ahead, a clean tree), never by what the agent says, and checks the
+// agents' tools (factory_verdict, factory_propose, factory_ask, factory_result, factory_dispute) like any input.
 import type { Changes } from 'bun:sqlite'
 
 import type { ForgeCx, ForgePort, ForgePr } from '../../forges/forges.ts'

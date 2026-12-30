@@ -1,3 +1,4 @@
+// A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
 import { AGENT_TRAITS, boxDefault, boxSet, traitsOf } from '../../agents.ts'
 import { defaultNamed } from '../../lib/ducks.ts'
 import type { checkImages } from '../../node/images.ts'
@@ -46,7 +47,6 @@ type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'hel
     }
   }
 
-// A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
 export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, settings, helpers, must, redact, broadcast } = cx
   const { lives, live, append, liveSession, syncTodos, adapterFor, attachmentsOf, firstTitle, turns } = t

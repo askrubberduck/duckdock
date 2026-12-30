@@ -98,7 +98,7 @@
 .fac-verdict[data-pass="false"] summary {
   color: var(--err);
 }
-/* the legend (? in the bar, legend.ts): a row's marks in their roles' colours, then what they mean */
+/* the legend (? in the bar, factory.tsx vocab): a row's marks in their roles' colours, then what they mean */
 
 .fac-key {
   width: 460px;

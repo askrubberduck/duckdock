@@ -46,7 +46,7 @@ export function Tabs({
   const ms = ss.map((s) => chatMark(h.name, s))
   const at = keys.indexOf(open ?? '')
   const xw = extra.reduce((n, x) => n + cols(extraText(x)) + 1, 0) // each after a │
-  // a checker (store.ts checkOf) follows its chat: ↳ and its title less that chat's
+  // a checker (client/chat/children.ts checkOf) follows its chat: ↳ and its title less that chat's
   const name = (s: Session) => {
     const of = checkOf(s)
     return of

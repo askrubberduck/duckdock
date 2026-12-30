@@ -1,3 +1,4 @@
+// A workspace's files: list and read, and the guard that keeps duckdock's own files out of every workspace read.
 import { closeSync, constants, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
@@ -12,7 +13,6 @@ import type { Ctx, Deps } from './sessions.ts'
 const MAX_FILES = 20000
 export const MAX_READ = 1 << 20
 
-// A workspace's files: list and read, and the guard that keeps duckdock's own files out of every workspace read.
 export function createFiles(cx: Deps, mods: () => Ctx) {
   const { home } = cx
   // duckdock's own files (secrets.json, the db) never leave through a workspace; its worktrees are workspaces.

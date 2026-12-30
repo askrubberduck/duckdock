@@ -1,3 +1,5 @@
+// The comment threads on a workspace's files (artifacts.html step 5): a quote (empty: the whole file), its chat, its
+// notes in order.
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
@@ -32,8 +34,6 @@ const thread = (r: ThreadRow): ArtifactThread => ({
   notes: JSON.parse(r.notes) as ThreadNote[],
 })
 
-// The comment threads on a workspace's files (artifacts.html step 5): a quote (empty: the whole file), its chat, its
-// notes in order.
 export function createThreadStore(raw: Database) {
   table(
     raw,

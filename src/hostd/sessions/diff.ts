@@ -1,3 +1,4 @@
+// Workspace.diff, workspace.diff and workspace.revert.
 import { lstatSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -45,7 +46,6 @@ export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
 // origin: the project remote's copy (settings.remote), whatever its name.
 export type Base = { name: string; local: string | null; origin: string | null }
 
-// Workspace.diff, workspace.diff and workspace.revert.
 export function createDiff(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, must, redact, broadcast } = cx
   // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its

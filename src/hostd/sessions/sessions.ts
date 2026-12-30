@@ -180,7 +180,7 @@ export type Ctx = Deps & {
   bgOf(id: SessionId): number
   dropFiles(s: Session): void // a chat's images and attachments
   imageOf(id: SessionId, image: string): Result<'session.image'>
-  nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions-peers' check)
+  nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions/peers.ts' check)
   holdSub(id: SessionId, call: string): void // an allowed one, counted as running till its result
   shellsOf(id: SessionId): number
   clearQueue(id: SessionId, tell?: boolean): void
@@ -192,7 +192,7 @@ export type Ctx = Deps & {
   addProject(path: string): Promise<Project>
   // sessions/files.ts: a workspace's files, duckdock's own kept out.
   ownFile(real: string): boolean
-  fileIn(w: Workspace, path: string): { root: string; real: string } // sessions-artifacts' publish
+  fileIn(w: Workspace, path: string): { root: string; real: string } // sessions/artifacts.ts' publish
   holdsHome(w: Workspace): void
   // sessions/artifacts.ts: the Labs' artifacts for an agent's start, its copies' folder excluded from git.
   artifactsFor(s: Session): false | { copy?: string }
@@ -232,7 +232,7 @@ export type Ctx = Deps & {
   partsOf(w: Workspace): { w: Workspace; at: string }[] // the trees its chats edit; at: a repository's folder in its task
   checkpointAll(w: Workspace, name: string): Promise<string | null> // of its tree, or of each repository of a task
   turnEdited(id: SessionId, n: number): void // the agent edited in turn n: Session.turnStat is read again
-  runningTurn(id: SessionId): number | undefined // sessions-turns: the turn its live agent runs now
+  runningTurn(id: SessionId): number | undefined // sessions/turns.ts: the turn its live agent runs now
   turnEnded(id: SessionId): void
   turnStatOf(id: SessionId): { turn: number; stat: DiffStat[] } | undefined
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>

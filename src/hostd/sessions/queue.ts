@@ -1,3 +1,7 @@
+// Session.queue: the human's sends that wait in queued_messages while a turn runs or messages wait before them. A row
+// goes only in the transaction that writes its user event (send's fromQueue), or by the human's delete or edit. Its
+// head goes on setStatus idle (drain) and on the human's enqueue or steer, one at a time a chat (delivering). An
+// interrupt, an error and a hostd start pause it; only the human's enqueue or steer resumes it.
 import { randomUUID } from 'node:crypto'
 
 import { canSteerQueued, steersNow } from '../../agents.ts'
@@ -37,10 +41,6 @@ type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {
   attachments: ReturnType<typeof createFiles>
 }
 
-// Session.queue: the human's sends that wait in queued_messages while a turn runs or messages wait before them. A row
-// goes only in the transaction that writes its user event (send's fromQueue), or by the human's delete or edit. Its
-// head goes on setStatus idle (drain) and on the human's enqueue or steer, one at a time a chat (delivering). An
-// interrupt, an error and a hostd start pause it; only the human's enqueue or steer resumes it.
 export function createMessageQueue({
   db,
   redact,

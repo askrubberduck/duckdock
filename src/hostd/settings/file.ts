@@ -1,3 +1,4 @@
+// A project's own settings file, <project>/.duckdock/settings.toml or Conductor's: the repo's content, so untrusted.
 import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'

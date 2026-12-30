@@ -11,7 +11,7 @@ export interface KitMethods {
   // name replaced, its groups kept; groups: set them too); assign: its groups ([] none), kept taken off; remove: its
   // file and groups.
   // Each change sends kits {library: true}. Nothing here approves anything.
-  // pending: the library moves here from that host (a hub's move, client/kits/sync.ts copyLibrary): till its copy
+  // pending: the library moves here from that host (a hub's move, client/kits/sync.ts moveLibrary): till its copy
   // lands, kit-sync drops nothing anywhere.
   'kit.list': { dir: string; kits: LibraryKit[] } & LibraryState
   // get: the ready version (current: the folder's, to edit it; export: the folder's to give away, refused when

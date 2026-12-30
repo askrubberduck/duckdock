@@ -1,3 +1,4 @@
+// Codex's notifications as adapter events, its tokens and limits.
 import { capDiff, content, unified } from '../lib/diff.ts'
 import { type AdapterEvent, type AgentUsage, type FileDiff, type TokenCounts, type UsageWindow } from '../protocol.ts'
 import {

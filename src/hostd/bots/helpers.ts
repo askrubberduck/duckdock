@@ -1,4 +1,5 @@
-// The human's bots on this host (helpers in the code), in hostd's database. Only the human makes or changes one.
+// The human's bots on this host, in hostd's database. A bot is a helper in the code. chats.ts holds its conversations,
+// mail.ts its messengers, foreman.ts the foreman's. Only the human makes or changes one.
 import type { Database } from 'bun:sqlite'
 
 import {

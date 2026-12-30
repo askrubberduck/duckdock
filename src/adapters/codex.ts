@@ -1,3 +1,5 @@
+// Codex through its app-server: a chat's process, models, usage and policy. codex-app-server.ts holds the connection,
+// codex-events.ts maps its notifications, codex-approvals.ts its requests.
 import os from 'node:os'
 import { join } from 'node:path'
 

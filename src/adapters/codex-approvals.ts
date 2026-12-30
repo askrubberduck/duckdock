@@ -1,3 +1,4 @@
+// Codex's requests for an approval or an answer, and the replies.
 import { type ApprovalDecision } from '../protocol.ts'
 import { CODEX_REQUESTS, codexRequest, type CodexItem, type CodexRequest } from '../schema/external/codex.ts'
 import { parse } from '../schema/settings.ts'

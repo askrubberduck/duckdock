@@ -1,3 +1,4 @@
+// A chat's lifecycle: rewound, renamed, released and reclaimed, archived and restored, removed.
 import type { flights } from '../../lib/cache.ts'
 import { renamed } from '../../lib/ducks.ts'
 import { nativeCmd } from '../../native-cmd.ts'
@@ -47,7 +48,6 @@ type Port = Pick<
     changed: (id: SessionId) => Session
   }
 
-// A chat's lifecycle: rewound, renamed, released and reclaimed, archived and restored, removed.
 export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
   const { db, settings, must, redact, broadcast, mcp } = cx
   const { lives, removingSessions, live, append, liveSession, notReleased, notMidTurn, eventAt, syncTodos } = t

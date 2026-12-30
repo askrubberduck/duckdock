@@ -1,3 +1,5 @@
+// The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
+// seat takes, the builder's family last.
 import { AGENT_TRAITS } from '../../agents.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from '../../node/git.ts'
 import {
@@ -16,8 +18,6 @@ import { type FactoryConfig } from './policy/policy.ts'
 import { isDoc } from './store/rows.ts'
 import { type diffOf, type ItemRow } from './store/store.ts'
 
-// The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
-// seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
   const { db, judgesOf, logHere, must, settings, store } = cx
   // Both diffs below are read in the project's checkout: its worktree may be archived, and the objects are one store.

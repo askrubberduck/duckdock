@@ -4,7 +4,7 @@ paths:
   - "src/client/factory/**"
   - "src/hostd/factory/{shown,waits}.ts"
   - "src/app/factory/**"
-  - "src/tui/{lane.tsx,ticket-page*.ts}"
+  - "src/tui/{lane*.tsx,ticket-page*.ts}"
   - "src/tui/items/{factory,factory-*,foreman,lane-*}.ts"
 ---
 # Factory: what the screens show

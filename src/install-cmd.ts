@@ -332,7 +332,7 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays with
 // its installer (npm's goes to ~/.local where npm's own prefix is closed). tag: the npm dist-tag it follows
-// (hostd/agents/updates.ts distTag).
+// (hostd/agents/updates.ts readChannel).
 export function updateCmd(
   t: Updatable,
   via?: ToolStatus['via'],
