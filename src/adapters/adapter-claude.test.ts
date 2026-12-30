@@ -5,10 +5,10 @@ import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
-import { childList } from '../client/child-list.ts'
-import { stepOf } from '../client/steps.ts'
-import { subagentOf } from '../client/subagents.ts'
-import { groupTurns } from '../client/transcript.ts'
+import { childList } from '../client/chat/child-list.ts'
+import { stepOf } from '../client/chat/steps.ts'
+import { subagentOf } from '../client/chat/subagents.ts'
+import { groupTurns } from '../client/chat/transcript.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type {
   AdapterEvent,

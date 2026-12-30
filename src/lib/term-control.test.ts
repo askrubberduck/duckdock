@@ -2,7 +2,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { nativeEnded } from '../client/native.ts'
+import { nativeEnded } from '../client/agents/native.ts'
 import { openTerm } from '../client/terms.ts'
 import type { Client } from '../client/types.ts'
 import { hostTerms } from '../hostd/terms.ts'

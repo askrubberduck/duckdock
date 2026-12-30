@@ -9,7 +9,7 @@ import {
   withBox,
   type BoxesNow,
   type BoxPick,
-} from '../../client/box.ts'
+} from '../../client/box/box.ts'
 import { notify } from '../../client/notices.ts'
 import { selectedRow, state } from '../../client/store.ts'
 import { msg, type Client } from '../../client/types.ts'

@@ -1,5 +1,5 @@
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
-import { isSubchat, ofBot, parentOf, rowless, tabbed, withChecks } from './children.ts'
+import { isSubchat, ofBot, parentOf, rowless, tabbed, withChecks } from './chat/children.ts'
 import { chatMark, key, lastActive, MARKS } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'

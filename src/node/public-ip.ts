@@ -1,5 +1,5 @@
 // Where another's word may send this host's packets: a sandbox's connections (hostd/box/net.ts), and the first packets to
-// a phone (serve/relay.ts).
+// a phone (serve/remote/relay.ts).
 import { BlockList, isIPv6 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 

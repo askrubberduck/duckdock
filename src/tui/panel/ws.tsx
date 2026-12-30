@@ -1,6 +1,6 @@
-import { rowless } from '../../client/children.ts'
+import { rowless } from '../../client/chat/children.ts'
 import { hostLook, RELEASED_GLYPH, TRUST_LOOK } from '../../client/look.ts'
-import { prOf } from '../../client/prs.ts'
+import { prOf } from '../../client/prs/prs.ts'
 import { peekPrs } from '../../client/scope.ts'
 import { archivedRows, hostProjects, wsOrder } from '../../client/sidebar.ts'
 import {

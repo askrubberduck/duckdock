@@ -1,20 +1,9 @@
 /** @jsxImportSource react */
 // Settings › Environment, in the design's three tabs: the shared list (the groups' variables, the vault's secrets) with
-// each one's sync on its hosts; the vault's files; a host's effective values. The rules of the list are client/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
+// each one's sync on its hosts; the vault's files; a host's effective values. The rules of the list are client/settings/env-list.ts'; the vault's files keep theirs: a host's own file in the way is the human's call, take
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
-import {
-  canDropCopy,
-  envCan,
-  envList,
-  envWrite,
-  type EnvRow,
-  type HostEnv,
-  hostEnv,
-  rowCan,
-  sourceDown,
-} from '../../client/env-list.ts'
 import {
   groupList,
   groupName,
@@ -30,9 +19,20 @@ import { useGroups, useHostGroups } from '../../client/kits/reads.ts'
 import { takeFile } from '../../client/kits/sync.ts'
 import { dateText } from '../../client/look.ts'
 import { readGroups, readKits } from '../../client/scope.ts'
+import {
+  canDropCopy,
+  envCan,
+  envList,
+  envWrite,
+  type EnvRow,
+  type HostEnv,
+  hostEnv,
+  rowCan,
+  sourceDown,
+} from '../../client/settings/env-list.ts'
+import { vaultLoad } from '../../client/settings/vault.ts'
 import { state } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
-import { vaultLoad } from '../../client/vault.ts'
 import { t } from '../../i18n/index.ts'
 import {
   type GroupId,

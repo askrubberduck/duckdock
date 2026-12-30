@@ -2,13 +2,13 @@
 // restoring and removing workspaces; adding and removing projects; the sidebar's groups.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { tabbed } from '../../client/children.ts'
+import { tabbed } from '../../client/chat/children.ts'
 import { lastChatOf } from '../../client/domains/layout.ts'
 import { unlessBusy } from '../../client/force.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
 import { notify, run } from '../../client/notices.ts'
-import { switchPr as switchPrFlow } from '../../client/prs.ts'
+import { switchPr as switchPrFlow } from '../../client/prs/prs.ts'
 import { labOn, scope } from '../../client/scope.ts'
 import { addToHost, landing, placeOf, wsOrder, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
@@ -91,7 +91,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
     setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) })
-    // its chats with tabs (children.ts tabbed): a reviewer's reply never reopens over the human's chat; a pinned one does
+    // its chats with tabs (client/chat/children.ts tabbed): a reviewer's reply never reopens over the human's chat; a pinned one does
     const here = rows().filter(
       (r) =>
         r.host.name === host

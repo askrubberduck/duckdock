@@ -1,8 +1,8 @@
-// What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
+// What serve (main.ts) and serve --remote (remote/remote.ts) answer alike. Each side runs its own checks (remote/remote.ts's
 // REMOTE_DENIED_OPS, REMOTE_DENIED) before calling in here.
 import type { ServerWebSocket } from 'bun'
 
-import { findBrowsers } from '../client/browser.ts'
+import { findBrowsers } from '../client/hosts/browser.ts'
 import { createClient } from '../client/hosts/conn.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
@@ -208,7 +208,7 @@ async function applyState(store: State, m: Extract<ToServe, { op: 'state.apply' 
   }
 }
 
-// The ops serve and serve --remote answer alike: each side checks its own first (remote.ts's denials), then calls sharedOp.
+// The ops serve and serve --remote answer alike: each side checks its own first (remote/remote.ts's denials), then calls sharedOp.
 const SHARED_OPS = [
   'host.reconnect',
   'workspace.move',

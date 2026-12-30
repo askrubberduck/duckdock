@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// A released chat's body: its agent's own TUI (client/native.ts) in the chat's place. Back to chat takes the chat back,
+// A released chat's body: its agent's own TUI (client/agents/native.ts) in the chat's place. Back to chat takes the chat back,
 // and hostd ends that TUI; the agent's own exit does the same. A dropped connection leaves it running: Reconnect
 // attaches again.
 import { useEffect, useRef, useState } from 'react'
 
+import { nativeArgv, nativeEnded } from '../../client/agents/native.ts'
 import { agentName } from '../../client/look.ts'
-import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { clear, notify } from '../../client/notices.ts'
 import { t } from '../../i18n/index.ts'
 import type { Row, WsClient } from '../app-types.ts'

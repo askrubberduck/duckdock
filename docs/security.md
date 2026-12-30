@@ -49,7 +49,7 @@ separate OS user or a sandbox limits that.
 - **The relay service.** It is off by default. A machine proves its room with the key of its certificate. A device
   proves its token with an HMAC of a random challenge. Both proofs name the service and the room, so another service
   cannot use them. The process that reads packets from the network asks the panel to check a proof. It never opens the
-  devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/relay.ts`).
+  devices' database. It sends packets only to public addresses, at most eight for each call (`src/serve/remote/relay.ts`).
 - **The static page.** Its CSP lets it open a WebSocket to any host, because the relay can be your own. A CSP does not
   limit WebRTC, so it is not the page's protection against data that leaves.
 
@@ -252,7 +252,7 @@ Another host (`src/hostd/box/link.ts`, `src/hostd/box/serve.ts`, `src/hostd/box/
 - The names of the hosts are labels. The machine's id decides. Whoever can SSH into a host as you can claim any id there,
   as with every other method.
 
-The pool (`src/hostd/box/pool.ts`, `src/client/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
+The pool (`src/hostd/box/pool.ts`, `src/client/box/pool-sync.ts`, `src/hostd/sessions/heavy.ts`):
 
 - While the beta is on, each host that you have in duckdock can run containers on each other one, with no more questions.
   Add only machines of your own.

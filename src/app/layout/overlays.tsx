@@ -4,10 +4,10 @@
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import type { Automations } from '../../client/automations/reads.ts'
-import type { Helpers } from '../../client/helpers.ts'
+import type { Helpers } from '../../client/bots/helpers.ts'
 import { movingName } from '../../client/hosts/move-project.ts'
-import { localUrl } from '../../client/loopback.ts'
 import { run, notify } from '../../client/notices.ts'
+import { localUrl } from '../../client/ports/loopback.ts'
 import { key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
@@ -544,7 +544,7 @@ export const dialogs = (
 )
 
 // Tauri ignores target=_blank: serve opens links in the system browser. host: the link's; a remote one's loopback link
-// opens through a forward of its port (client/loopback.ts).
+// opens through a forward of its port (client/ports/loopback.ts).
 export function sysOpen(client: WsClient, url: string, host?: string) {
   const open = (u: string) => (tauri ? void run(client.openUrl(u)) : void window.open(u, '_blank', 'noopener'))
   const forwarded = localUrl(url, linkVia(host), (h, p, v6) => client.forwardPort(h, p, v6))

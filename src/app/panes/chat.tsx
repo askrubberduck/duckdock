@@ -2,18 +2,18 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
-import { download } from '../../client/attach.ts'
+import { botRows, helperAt } from '../../client/bots/helpers.ts'
+import { download } from '../../client/chat/attach.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
 import type { PendingSend } from '../../client/domains/composer.ts'
 import { doAct } from '../../client/factory/act.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
 import { kindLine, type KindLine } from '../../client/factory/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/factory/line-threads.ts'
-import { botRows, helperAt } from '../../client/helpers.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
-import { addHostRule } from '../../client/rules-edit.ts'
+import { addHostRule } from '../../client/settings/rules-edit.ts'
 import { canResume, openApprovals, wsLabel, tilde } from '../../client/store.ts'
-import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {

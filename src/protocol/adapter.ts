@@ -215,7 +215,7 @@ export interface Adapter {
   stop(): Promise<void>
 }
 // An agent's MCP server: ok (connected or off), starting, failed (error: the agent's words) or auth (waits for a sign-in,
-// `<agent> mcp login <name>`, src/client/native.ts mcpLoginCmd).
+// `<agent> mcp login <name>`, src/client/agents/native.ts mcpLoginCmd).
 export type McpServer = { name: string; state: 'ok' | 'starting' | 'failed' | 'auth'; error?: string }
 export type McpTrouble = McpServer & { state: 'failed' | 'auth' }
 export const mcpTrouble = (ss: McpServer[]): McpTrouble[] =>

@@ -4,6 +4,7 @@ import type { Subprocess } from 'bun'
 
 import { t } from '../../i18n/index.ts'
 import { exitOf } from '../../node/proc.ts'
+import { keeperFile, keeperOf, startKeeper } from './browse-keeper.ts'
 import {
   browserArgv,
   browserProfile,
@@ -12,9 +13,8 @@ import {
   showBrowser,
   spawnBrowser,
   type HostBrowser,
-} from '../browser.ts'
-import { alive, ending, logins, logUrl, stop } from '../held.ts'
-import { keeperFile, keeperOf, startKeeper } from './browse-keeper.ts'
+} from './browser.ts'
+import { alive, ending, logins, logUrl, stop } from './held.ts'
 
 // The holder stopped, then its keeper (true: either was there, tabs to restore): never the keeper first, a browser
 // without its port's owner could leave the host. No holder: a keeper still there (another host's, its browser still

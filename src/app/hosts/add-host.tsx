@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { notify } from '../../client/notices.ts'
-import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
+import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { aliasOf } from '../../lib/sshconfig.ts'

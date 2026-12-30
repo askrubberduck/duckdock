@@ -8,7 +8,7 @@ import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
-import { installedBrowsers } from '../../client/browser.ts'
+import { installedBrowsers } from '../../client/hosts/browser.ts'
 import { killGroup, quiet, within } from '../../node/proc.ts'
 import {
   type BrowserId,

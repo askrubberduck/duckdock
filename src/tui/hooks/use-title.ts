@@ -3,8 +3,8 @@ import { useRef, useEffect } from 'react'
 
 import { watchAttention } from '../../client/attention.ts'
 import { onTick, TICK_MS } from '../../client/clock.ts'
+import { scriptDone } from '../../client/ports/scripts.ts'
 import { prefsRead } from '../../client/scope.ts'
-import { scriptDone } from '../../client/scripts.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
 import { type Client, key } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -35,7 +35,7 @@ export function useTitle(m: TitleModel) {
     process.stdout.write(notifySeq(text, bell))
   }
   // The chat or the workspace's scripts on screen: a popup over them still shows them. A chat calls by
-  // client/attention.ts's rule, a script's end by client/scripts.ts's.
+  // client/attention.ts's rule, a script's end by client/ports/scripts.ts's.
   const onScreen = {
     away,
     shown: view === 'chats' && !covered ? cur?.key : undefined,

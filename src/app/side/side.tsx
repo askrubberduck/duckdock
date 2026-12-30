@@ -3,6 +3,7 @@
 import { useState } from 'react'
 
 import type { AutoRow } from '../../client/automations/automations.ts'
+import { openTodos, todoCount } from '../../client/chat/steps.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { agentName } from '../../client/look.ts'
 import {
@@ -16,7 +17,6 @@ import {
   type UserGroup,
   type waitingOf,
 } from '../../client/sidebar.ts'
-import { openTodos, todoCount } from '../../client/steps.ts'
 import {
   ago,
   askOf,

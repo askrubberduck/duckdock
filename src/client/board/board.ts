@@ -28,6 +28,7 @@ import {
   type Project,
   type Workspace,
 } from '../../protocol.ts'
+import { disputeCallOf, firstLine, verdictCallOf } from '../chat/tools.ts'
 import { type BoardMarks, type Page } from '../domains/board.ts'
 import { duckLabel } from '../ducks.ts'
 import { useFactoryList } from '../factory/reads.ts'
@@ -35,7 +36,6 @@ import { clear, notify } from '../notices.ts'
 import { labOn, report, scope, useDomainValue } from '../scope.ts'
 import { groups } from '../sidebar.ts'
 import { ANSI, rows, state } from '../store.ts'
-import { disputeCallOf, firstLine, verdictCallOf } from '../tools.ts'
 import type { Client, HostState } from '../types.ts'
 
 // The board's views, filters of its one feed. all: a muted label's posts stay out; chat: a thread whole when one of

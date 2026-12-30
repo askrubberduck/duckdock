@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { type OffLine, offLine, offText } from '../../client/board/feed.ts'
-import { didLine, sameDay, talkTime } from '../../client/bot-talk.ts'
+import { didLine, sameDay, talkTime } from '../../client/bots/talk.ts'
 import { didText } from '../../client/factory/foreman-did.ts'
 import { type HostTalk, keepers, type TalkRow, talkRows, useLineTalk } from '../../client/factory/line-talk.ts'
 import { projectName, type ScreenProject } from '../../client/factory/screen.ts'

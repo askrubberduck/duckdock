@@ -120,7 +120,7 @@ export type BoxRun =
     }
 // BoxRun.host where that is the chat's own.
 export const THIS_HOST = 'this host'
-// The first line of box_run's answer, which the agent reads and the chat's row shows (client/steps.ts).
+// The first line of box_run's answer, which the agent reads and the chat's row shows (client/chat/steps.ts).
 const secs = (ms: number) => Math.round(ms / 1000)
 export const boxHead = (r: Extract<BoxRun, { host: string }>) =>
   `${r.state === 'done' ? `Exit code ${r.code}` : r.state === 'timeout' ? 'Stopped at its timeout, with all that ran there,' : 'Stopped'} ${r.sandbox ? 'in a sandbox ' : ''}on ${r.host}. Command ${secs(r.ms.command)} s, files ${secs(r.ms.files)} s. Files taken: ${r.taken?.length ?? 0}.`

@@ -133,7 +133,7 @@ test("/env: Shared first (a secret's value typed hidden, space into all chats), 
 })
 
 // Regression: the TUI built a host's own lines by name alone, so an own secret with no shared name was not listed;
-// now hostRows (src/client/env-list.ts) builds them, as the app's host tab does
+// now hostRows (src/client/settings/env-list.ts) builds them, as the app's host tab does
 test("/env: a host's own-only secret shows; its new value is typed hidden, its removal asks first", () => {
   did.length = 0
   at.pop = null

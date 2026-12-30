@@ -1,4 +1,4 @@
-import { checkOf, checkTitle } from '../../client/children.ts'
+import { checkOf, checkTitle } from '../../client/chat/children.ts'
 import { RELEASED_GLYPH, tabRole } from '../../client/look.ts'
 import { askOf, chatMark, isUnread, key, type Key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

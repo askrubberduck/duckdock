@@ -3,10 +3,10 @@
 // first words; and a bot's answer in an ordinary chat. The page around it is bots/page.tsx.
 import { createContext, type ReactNode, useContext } from 'react'
 
-import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../../client/bot-talk.ts'
-import type { HelperRow } from '../../client/helpers.ts'
+import type { HelperRow } from '../../client/bots/helpers.ts'
+import { botName, dayLine, didLine, talkTime, taskRow, wokenBy } from '../../client/bots/talk.ts'
+import type { Ev, Item } from '../../client/chat/transcript.ts'
 import { key, timer } from '../../client/store.ts'
-import type { Ev, Item } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { hasJob, type Session } from '../../protocol.ts'
 import { Markdown } from '../chat/markdown.tsx'

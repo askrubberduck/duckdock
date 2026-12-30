@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { claudeOptions } from '../../adapters/claude.ts'
 import { approvalOf } from '../../adapters/codex-approvals.ts'
 import { opencodeRules } from '../../adapters/opencode.ts'
-import { duckdockAsk } from '../../client/tools.ts'
+import { duckdockAsk } from '../../client/chat/tools.ts'
 import {
   AGENT_METHODS,
   originKey,

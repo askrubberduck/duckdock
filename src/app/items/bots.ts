@@ -1,6 +1,6 @@
 // The menu of a new bot: a blank one on a host, or one that a kit offers.
-import type { Helpers, Offer } from '../../client/helpers.ts'
-import { offerNote } from '../../client/helpers.ts'
+import type { Helpers, Offer } from '../../client/bots/helpers.ts'
+import { offerNote } from '../../client/bots/helpers.ts'
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 

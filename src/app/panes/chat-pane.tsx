@@ -4,12 +4,12 @@
 // shows its /btw cards and its ⑂ list, the selected one its lane too; a child's (child, panes/sub.tsx) shows beside it.
 import { useEffect, useRef } from 'react'
 
-import { boxProjects, type BoxPick } from '../../client/box.ts'
-import { asidesOf } from '../../client/children.ts'
+import { boxProjects, type BoxPick } from '../../client/box/box.ts'
+import { asidesOf } from '../../client/chat/children.ts'
+import { planOf } from '../../client/chat/tools.ts'
 import { FOLDER, placeRepos, type Placed } from '../../client/new-ws.ts'
 import { notify } from '../../client/notices.ts'
 import { key, state, subagentBrief, type Key } from '../../client/store.ts'
-import { planOf } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type PermissionMode } from '../../protocol.ts'
 import { type Ticket, ticketId } from '../../trackers/shared.ts'

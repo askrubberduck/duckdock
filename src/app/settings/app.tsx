@@ -256,7 +256,7 @@ const asSub = (j: PushSubscriptionJSON) => {
     notify: { approval, turn, error },
   }
 }
-// Web Push to this device (DD-53; serve --remote, push.ts): the browser's subscription, told to the panel. Needs the
+// Web Push to this device (DD-53; serve --remote, serve/remote/push.ts): the browser's subscription, told to the panel. Needs the
 // service worker and a push manager: on iOS only in the app added to the Home Screen.
 async function pushOn(api: WsClient['push']) {
   if ((await Notification.requestPermission()) !== 'granted') throw new Error(t('settings.app.pushDenied'))

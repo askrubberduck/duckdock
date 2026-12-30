@@ -13,7 +13,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { nativeEnded } from '../client/native.ts'
+import { nativeEnded } from '../client/agents/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
 import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../lib/tmux.ts'
 import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'

@@ -555,7 +555,7 @@ test('verdict: replace only an older build; leave a newer one; from source too',
   expect(verdict(S, A)).toBe('newer')
 })
 
-// A hidden install (client/installs.ts) ends with its process: a background child that keeps the pipes open does not
+// A hidden install (client/installs/installs.ts) ends with its process: a background child that keeps the pipes open does not
 // hold it, and the run has no terminal to wait on.
 test('hidden: resolves at the exit though a child holds the pipes; no terminal', async () => {
   const c = createClient([])

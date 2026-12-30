@@ -1,7 +1,7 @@
+import { answersOf, ANSWER_KEY, type Answer } from '../../client/chat/tools.ts'
 import { MARK_LOOK } from '../../client/look.ts'
 import { live as liveNotices, noticeActs } from '../../client/notices.ts'
 import { pendingApproval, pendingQuestion } from '../../client/store.ts'
-import { answersOf, ANSWER_KEY, type Answer } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import { type Acts } from '../acts/acts.ts'
 import { type Chat } from '../hooks/use-chat.ts'

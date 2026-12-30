@@ -1,18 +1,23 @@
 import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { uploaded } from '../../client/attach.ts'
-import type { takenBack } from '../../client/attach.ts'
-import { boxesOn } from '../../client/box.ts'
-import { isAsideOf, reviewedOf } from '../../client/children.ts'
-import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
+import { agentGap } from '../../client/agents/models.ts'
+import { botCalled, callBot } from '../../client/bots/helpers.ts'
+import { boxesOn } from '../../client/box/box.ts'
+import { uploaded } from '../../client/chat/attach.ts'
+import type { takenBack } from '../../client/chat/attach.ts'
+import { isAsideOf, reviewedOf } from '../../client/chat/children.ts'
+import { fileAtt, type LocalAtt } from '../../client/chat/clip-files.ts'
+import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/chat/quotes.ts'
+import { blank, held, routeSend } from '../../client/chat/send-route.ts'
+import { slashAt } from '../../client/chat/slash.ts'
+import { freeN, kept, tag } from '../../client/chat/tags.ts'
+import { answerPlan, planOf } from '../../client/chat/tools.ts'
+import { recall, sentTexts } from '../../client/chat/transcript.ts'
 import { attOf, type Att } from '../../client/domains/composer.ts'
 import { doAct } from '../../client/factory/act.ts'
-import { botCalled, callBot } from '../../client/helpers.ts'
 import { agentName } from '../../client/look.ts'
-import { agentGap } from '../../client/models.ts'
 import { notify, run } from '../../client/notices.ts'
-import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import {
   composerOf,
   isSending,
@@ -23,8 +28,6 @@ import {
   sweepComposers,
   useComposerSlot,
 } from '../../client/scope.ts'
-import { blank, held, routeSend } from '../../client/send-route.ts'
-import { slashAt } from '../../client/slash.ts'
 import {
   type Key,
   btwOf,
@@ -37,9 +40,6 @@ import {
   pendingApproval,
   compactOf,
 } from '../../client/store.ts'
-import { freeN, kept, tag } from '../../client/tags.ts'
-import { answerPlan, planOf } from '../../client/tools.ts'
-import { recall, sentTexts } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
@@ -73,7 +73,7 @@ export function useComposer(m: ComposerModel) {
   const [formRows, setFormRows] = useState(1)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
   // Images and files waiting to go with each chat's next message (client/domains/composer.ts), each named by its placeholder
-  // in the draft (client/tags.ts); numbered per chat for the session.
+  // in the draft (client/chat/tags.ts); numbered per chat for the session.
   const attsOf = (k: Key) => composerOf(k).atts ?? []
   const setAtts = (k: Key, xs: Att[]) => putComposer(k, (s) => ({ ...s, atts: xs.length ? xs : undefined }))
   const picN = useRef(new Map<Key, number>())
@@ -90,7 +90,7 @@ export function useComposer(m: ComposerModel) {
     else drafts.current.set(k, text + tag(p))
   }
   // Quotes from the transcript (use-quote-sel.ts), per chat: each added one a [Quote #n] tag in the draft, one reply
-  // over it; they go out as markdown (client/quotes.ts).
+  // over it; they go out as markdown (client/chat/quotes.ts).
   const [quotes, setQuotesState] = useState(new Map<Key, Quotes>())
   const quotesRef = useRef(quotes)
   const setQuotes = (k: Key, q: Quotes) => setQuotesState((quotesRef.current = new Map(quotesRef.current).set(k, q)))
@@ -123,7 +123,7 @@ export function useComposer(m: ComposerModel) {
     ta.replaceText(v.slice(0, i) + v.slice(i + s.length))
     ta.cursorOffset = o > i ? Math.max(i, o - s.length) : o
   }
-  // A long paste (bigPaste) as its tag at the cursor; it goes out as a fenced block (client/quotes.ts).
+  // A long paste (bigPaste) as its tag at the cursor; it goes out as a fenced block (client/chat/quotes.ts).
   function pasteIn(s: string) {
     if (!cur) return
     const ta = inputRef.current
@@ -200,7 +200,7 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(text)) // setText of the same text fires no change
     setSlash(isShell(text) ? null : slashAt(text, text.length))
   }
-  // A queued message taken back (client/attach.ts takenBack): its text at once at k's draft's end, its tags numbered
+  // A queued message taken back (client/chat/attach.ts takenBack): its text at once at k's draft's end, its tags numbered
   // anew; each file joins as read gives it. read's answer: how many did not come.
   function putBack(
     k: Key,

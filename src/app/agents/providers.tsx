@@ -39,7 +39,7 @@ type Props = {
 
 const Mark = ({ name }: { name: string }) => <span className="prov-mark">{name.slice(0, 1).toUpperCase()}</span>
 
-// Where a key goes: the shared list (every host) or this host's own (client/env-list.ts saveKey). A moved panel's copy
+// Where a key goes: the shared list (every host) or this host's own (client/settings/env-list.ts saveKey). A moved panel's copy
 // of dock.json (Ctx.copy) takes this host's alone: the shared list is read-only there.
 function useKeyScope() {
   const copy = !!useContext(Ctx)?.copy

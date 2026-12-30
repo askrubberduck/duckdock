@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { stepOf } from '../client/steps.ts'
+import { stepOf } from '../client/chat/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'

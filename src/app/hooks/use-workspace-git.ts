@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 
-import { diffBases, prOf, stackOf } from '../../client/prs.ts'
+import { diffBases, prOf, stackOf } from '../../client/prs/prs.ts'
 import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import type { Project, ProjectId, Workspace } from '../../protocol.ts'

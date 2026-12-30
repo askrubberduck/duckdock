@@ -3,7 +3,7 @@
 import { useEffect, type Dispatch, useRef, type SetStateAction } from 'react'
 
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
-import { scriptDone } from '../../client/scripts.ts'
+import { scriptDone } from '../../client/ports/scripts.ts'
 import { beside, key, loadPrs, rows, state } from '../../client/store.ts'
 import { rowWs, taskTrees } from '../../client/task-folder.ts'
 import { setTrackers } from '../../client/tickets/links.ts'

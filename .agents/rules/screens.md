@@ -68,7 +68,7 @@ paths:
 - `Page.captureScreenshot` can fail or never answer while the page navigates. `Page.navigate` in a tab whose
   `about:blank` is not in place yet can crash it.
 - A paired device sees a screen only with its own permission (`devices.ts` `screen`, `REMOTE_SCREEN`).
-- Over WebRTC a page's delta frame goes on a channel that may lose it (`rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on
+- Over WebRTC a page's delta frame goes on a channel that may lose it (`serve/remote/rtc-wire.ts` `SCREEN_CHANNEL`). All else stays on
   the first channel, a device's delta too: no still comes after its last one. A frame's `video` number shows the gap: the viewer waits for a late one, then asks `again`.
 - A viewer counts an input's place in the picture's pixels. Chrome counts in the page's: `place` divides by the page's
   scale, which is not 1 on a phone's page with no layout for it.

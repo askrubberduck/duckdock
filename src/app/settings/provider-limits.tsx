@@ -1,9 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { accountsOf, type Reading } from '../../client/accounts.ts'
-import { useSlowTick } from '../../client/clock.ts'
-import { AGENT_NAME } from '../../client/look.ts'
+import { accountsOf, type Reading } from '../../client/agents/accounts.ts'
 import {
   creditsText,
   limitScale,
@@ -14,7 +12,9 @@ import {
   spentText,
   usageNote,
   windowLabel,
-} from '../../client/models.ts'
+} from '../../client/agents/models.ts'
+import { useSlowTick } from '../../client/clock.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { loadStatus, useDomainValue } from '../../client/scope.ts'
 import { span } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'

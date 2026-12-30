@@ -1,4 +1,4 @@
-// What makes the web app a page of its own, installable and locked to its origin: the panel's (remote.ts) and the static
+// What makes the web app a page of its own, installable and locked to its origin: the panel's (remote/remote.ts) and the static
 // one a device connects from directly (scripts/page.ts).
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }

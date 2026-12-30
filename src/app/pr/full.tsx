@@ -6,7 +6,7 @@ import { useState } from 'react'
 
 import { prState } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { prOf, forgeName, prPage } from '../../client/prs.ts'
+import { prOf, forgeName, prPage } from '../../client/prs/prs.ts'
 import { ago } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'

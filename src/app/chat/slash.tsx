@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands;
-// while it is an @ or # word in a chat's or a new chat's composer, what it may name (client/complete.ts), in the same popup.
+// while it is an @ or # word in a chat's or a new chat's composer, what it may name (client/chat/complete.ts), in the same popup.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
 import {
@@ -11,8 +11,8 @@ import {
   useMentions,
   type Mention,
   type MentionAt,
-} from '../../client/complete.ts'
-import { askSlash, peekSlash, slashAt, slashKey, slashList, type SlashSrc } from '../../client/slash.ts'
+} from '../../client/chat/complete.ts'
+import { askSlash, peekSlash, slashAt, slashKey, slashList, type SlashSrc } from '../../client/chat/slash.ts'
 import { msg } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

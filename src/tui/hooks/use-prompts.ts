@@ -1,9 +1,18 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { handoffOf } from '../../client/handoff.ts'
+import { handoffOf } from '../../client/chat/handoff.ts'
+import {
+  planOf,
+  type PlanAct,
+  answerPlan,
+  answerParams,
+  answersOf,
+  alwaysOf,
+  ANSWER_KEY,
+} from '../../client/chat/tools.ts'
 import { notify, run } from '../../client/notices.ts'
-import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
+import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/settings/rules-edit.ts'
 import {
   rows,
   sessionOf,
@@ -14,7 +23,6 @@ import {
   state,
   type Key,
 } from '../../client/store.ts'
-import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Question } from '../../protocol.ts'

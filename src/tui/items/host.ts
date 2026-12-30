@@ -1,21 +1,21 @@
 import { AGENT_TRAITS } from '../../agents.ts'
-import { allows, deviceRow, policyNote } from '../../client/agent-login.ts'
+import { allows, deviceRow, policyNote } from '../../client/agents/login.ts'
+import { canLogout, loginAuth, LOGINS, loginName } from '../../client/agents/native.ts'
 import { bytes } from '../../client/archive/rule.ts'
-import { loginLog } from '../../client/held.ts'
 import { hostBrowse } from '../../client/hosts/browse.ts'
+import { loginLog } from '../../client/hosts/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { newerOf, toolName, updateAll, versionLook } from '../../client/installs.ts'
+import { newerOf, toolName, updateAll, versionLook } from '../../client/installs/installs.ts'
+import { byHand, offer, unwait, wait } from '../../client/installs/update-offer.ts'
 import { groupList, groupName } from '../../client/kits/look.ts'
 import { AGENT_NAME, autoUpdateWord, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
-import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
-import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { peekUpdates } from '../../client/scope.ts'
+import { fixRoot, type RootFix } from '../../client/settings/rules-edit.ts'
 import { ago, dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
-import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import {
   type AcpId,
@@ -66,7 +66,7 @@ export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): It
     run: () => (brew ? run(selfUpdate(latest, brew)) : notify(byHand(latest))),
   }
   if (!brew) return [row]
-  // The update box's wait (client/update-offer.ts): once no chat works, or called off.
+  // The update box's wait (client/installs/update-offer.ts): once no chat works, or called off.
   return [
     row,
     offer.waiting === latest
@@ -410,7 +410,7 @@ export function installRow(
   x: { version?: string | null } | null | undefined,
   go: () => unknown,
 ): Item {
-  // The app's Version (client/installs.ts versionLook): ↓ a newer one or missing, a spinner and the target while it
+  // The app's Version (client/installs/installs.ts versionLook): ↓ a newer one or missing, a spinner and the target while it
   // runs, a red ! with the error once it failed (enter: its log).
   const v = versionLook(host, tool, x)
   const cur = v.current ?? '—',

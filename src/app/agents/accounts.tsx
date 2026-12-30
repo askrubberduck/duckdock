@@ -12,7 +12,7 @@ import {
   ymd,
   type AccountEntry,
   type Reading,
-} from '../../client/accounts.ts'
+} from '../../client/agents/accounts.ts'
 import { useSlowTick } from '../../client/clock.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { loadUsage } from '../../client/scope.ts'

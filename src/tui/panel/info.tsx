@@ -1,9 +1,9 @@
 import { artName } from '../../client/artifacts.ts'
 import { gitOpWord, RELEASED_GLYPH, prWords, syncState, usd, agentName } from '../../client/look.ts'
-import { portWho } from '../../client/ports.ts'
-import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, stackSum } from '../../client/prs.ts'
+import { portWho } from '../../client/ports/ports.ts'
+import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, stackSum } from '../../client/prs/prs.ts'
+import { syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts'
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../../client/scope.ts'
-import { syncKey, syncPlace, useStackSync } from '../../client/stack-sync.ts'
 import { ago, askOf, chatMark, key, setupText } from '../../client/store.ts'
 import { checksSum, taskTrees } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
@@ -57,7 +57,7 @@ export function WsInfo({
     const x = holderOf(p, w.projectId, h.workspaces, w.id)
     return x?.id === w.id ? undefined : x
   }
-  // a stack sync under way (client/stack-sync.ts): its place, and the layer whose workspace moves it now
+  // a stack sync under way (client/prs/stack-sync.ts): its place, and the layer whose workspace moves it now
   const sync = useStackSync(syncKey(h.name, stack ?? [])),
     // the workspaces a layer Rebase runs in, as one string: the panel draws again only when that set changes
     rebasing = useDomainValue('gitOps', (s) =>

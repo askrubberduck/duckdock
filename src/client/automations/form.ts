@@ -17,9 +17,9 @@ import {
   type SessionId,
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
-import { type BoxPick, boxPickName } from '../box.ts'
+import { type Slot, slotOf } from '../agents/models.ts'
+import { type BoxPick, boxPickName } from '../box/box.ts'
 import { AGENT_NAME } from '../look.ts'
-import { type Slot, slotOf } from '../models.ts'
 import { autoLine, placesText, type Repo } from './automations.ts'
 import { cronOf, myZone, scheduleText, WHEN, type When, whenOf } from './when.ts'
 // The automation's form: its fields, the automation that they make, the sentence under them, and the templates.

@@ -141,7 +141,7 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   m.done()
 })
 
-// The Ports tab (client/ports.ts, hostd host.ports): shown while the workspace listens, its pane lists the ports;
+// The Ports tab (client/ports/ports.ts, hostd host.ports): shown while the workspace listens, its pane lists the ports;
 // the last port gone, the dock is back on Run.
 test('the dock shows a Ports tab while its workspace listens, and goes back to Run when it stops', async () => {
   const m = await mount(w1)

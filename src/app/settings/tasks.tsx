@@ -2,7 +2,7 @@
 // The matrix (spawn.tasks): what a subchat that a chat starts by a task name runs. All hosts', a host's and a project's.
 import { useState, type ReactNode } from 'react'
 
-import { configName, configOf, slotOf } from '../../client/models.ts'
+import { configName, configOf, slotOf } from '../../client/agents/models.ts'
 import { taskName, taskPatch, tasksUnder, typesPut, typesText, type Tasks } from '../../client/tasks.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

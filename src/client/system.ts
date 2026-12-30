@@ -1,6 +1,6 @@
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
-import { heatAt } from './models.ts'
+import { heatAt } from './agents/models.ts'
 import { span } from './store.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'

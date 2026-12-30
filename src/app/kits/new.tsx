@@ -4,7 +4,7 @@
 // by src/client/kits/edit.ts (a new kit: captured on the reading host, put from pack, then edited).
 import { useEffect, useState } from 'react'
 
-import { download, uploaded } from '../../client/attach.ts'
+import { download, uploaded } from '../../client/chat/attach.ts'
 import {
   captureHosts,
   draftOf,

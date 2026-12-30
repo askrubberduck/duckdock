@@ -14,7 +14,7 @@ import {
   withBox,
   type BoxesNow,
   type BoxPick,
-} from '../client/box.ts'
+} from '../client/box/box.ts'
 import { state } from '../client/store.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'

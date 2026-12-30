@@ -49,17 +49,17 @@ import {
 } from '../protocol.ts'
 import type { RelayTrouble, RemoteStatus } from '../schema/serve.ts'
 import type { AgentSettings, ArchiveSettings, AutoUpdate } from '../schema/settings.ts'
-import { acpName } from './acp.ts'
+import { acpName } from './agents/acp.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive/rule.ts'
 import type { AutoState } from './automations/automations.ts'
 import type { ChangedFile } from './changes.ts'
-import type { ChildRow, ChildState } from './child-list.ts'
-import { checkTitle, subchatAsks } from './children.ts'
+import type { ChildRow, ChildState } from './chat/child-list.ts'
+import { checkTitle, subchatAsks } from './chat/children.ts'
+import type { Step, StepKind } from './chat/steps.ts'
+import { capped } from './chat/tools.ts'
 import type { GitOp } from './domains/git-ops.ts'
 import type { WayId } from './prefs.ts'
-import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
-import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -93,7 +93,7 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
 // none: the tab's own (a waiting tab shows its mark only, so no title reads as focus).
 export const tabRole = (t: { away: boolean; released: boolean; error: boolean; unread: boolean }) =>
   t.away || t.released ? 'muted' : t.error ? 'err' : t.unread ? 'text' : undefined
-// A finished background task's step (steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
+// A finished background task's step (chat/steps.ts doneStep): not the chat's running dot (MARK_LOOK.bg).
 export const BG_DONE_GLYPH = '◑'
 // A mark's glyph; an input mark's says what it asks (ask, store.ts askOf; absent: an approval).
 export const markGlyph = (m: Mark, ask: Ask = 'approval') => (m === 'input' ? ASK_GLYPH[ask] : MARK_LOOK[m].glyph)
@@ -741,7 +741,7 @@ export const panelDown = (st: RemoteStatus): Down | undefined =>
 export const servingWays = (st: RemoteStatus): Way[] =>
   st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !w.cause && !w.why) : []
 // What is wrong with a way that is on while the panel runs, beside the setting it is about (at). warn: a device pairs all
-// the same, but the domain was not seen to lead here (front.ts doubt).
+// the same, but the domain was not seen to lead here (serve/remote/front.ts doubt).
 export type Trouble = Down & { at: 'port' | 'proxy' | 'direct' | 'anywhere'; tone: 'err' | 'warn' }
 function relayTrouble(r: RelayTrouble) {
   if (r.kind === 'udp') return t('devices.anywhere.udp')
@@ -857,7 +857,7 @@ export const subMarks = (s: Session) =>
   ]
     .filter(Boolean)
     .join(' · ')
-// A child's row (child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
+// A child's row (chat/child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
 // marked), a checker (its name less the chat's (of) and its round, its agent and checkWord), a subagent (its text, status and step).
 const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,

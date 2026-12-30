@@ -6,9 +6,7 @@ import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { createContext, memo, useContext, type ReactNode } from 'react'
 
 import { boardRuns } from '../../client/board/board.ts'
-import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, stepLook, turnFoot } from '../../client/look.ts'
-import { factoryNote, postNote } from '../../client/note.ts'
-import { answeredBy } from '../../client/rules-edit.ts'
+import { factoryNote, postNote } from '../../client/chat/note.ts'
 import {
   agentNow,
   callRuns,
@@ -23,9 +21,8 @@ import {
   readNote,
   runEnd,
   stepOf,
-} from '../../client/steps.ts'
-import { isAgentTool, key, report, sessionOf, summary } from '../../client/store.ts'
-import { changeAt, toolArg, toolLabel } from '../../client/tools.ts'
+} from '../../client/chat/steps.ts'
+import { changeAt, toolArg, toolLabel } from '../../client/chat/tools.ts'
 import {
   type Ev,
   type Group,
@@ -42,7 +39,10 @@ import {
   omittedIn,
   planItem,
   verdictCall,
-} from '../../client/transcript.ts'
+} from '../../client/chat/transcript.ts'
+import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, stepLook, turnFoot } from '../../client/look.ts'
+import { answeredBy } from '../../client/settings/rules-edit.ts'
+import { isAgentTool, key, report, sessionOf, summary } from '../../client/store.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId } from '../../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval } from '../cards.tsx'
@@ -80,7 +80,7 @@ export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(un
 // The Labs' artifacts, as App read them on the last prefs change: a context, so a memo'd entry follows a toggle.
 export const ArtifactsLab = createContext(false)
 
-// A transcript entry: an item of the shared model (client/transcript.ts), a run of back-to-back steps (collapse), or a
+// A transcript entry: an item of the shared model (client/chat/transcript.ts), a run of back-to-back steps (collapse), or a
 // run of board posts with one chat (boardRuns), one line at its last member (foldThreads).
 export type Shown = Item | Group | Thread
 // The transcript's turns, each with its shown items, and prev: the latest earlier turn's model (look.ts turnFoot names
@@ -759,7 +759,7 @@ export const Omitted = ({ evs, dump }: { evs: SessionEvent[]; dump: (seq: number
   ))
 
 // A turn's footer: its number, how long it took, when it ended, its model when it changed, its cost and changes.
-// ms: its duration (client/transcript.ts duration).
+// ms: its duration (client/chat/transcript.ts duration).
 export function TurnFoot({ e, ms, prev }: { e: Ev<'turn_end'>; ms: number; prev?: string }) {
   const f = turnFoot(e, ms, prev)
   const parts = [

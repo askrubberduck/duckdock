@@ -1,5 +1,5 @@
 // How this machine reaches a host's hostd: one route each, chosen by the host's `#duckdock via=` marker in duckdock's
-// ssh_config. hosts/conn.ts and the remote panel (serve/panel.ts) ask the route and never branch on its way. Another way is
+// ssh_config. hosts/conn.ts and the remote panel (serve/remote/panel.ts) ask the route and never branch on its way. Another way is
 // another constructor here, and a case in routeOf for its marker.
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

@@ -1,12 +1,12 @@
+import { limitLevel, primaryWindows, windowLabel } from '../client/agents/models.ts'
+import { placeOf } from '../client/chat/handoff.ts'
+import { TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
+import { changeOf, toolLabel, type Answer } from '../client/chat/tools.ts'
 import { SPIN } from '../client/clock.ts'
-import { placeOf } from '../client/handoff.ts'
 import { MARK_LOOK, usd, agentName } from '../client/look.ts'
-import { limitLevel, primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
-import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { ctxLevel, ctxPct, MARKS, span, summary, tokens, type Mark } from '../client/store.ts'
-import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
   VERSION,
@@ -600,7 +600,7 @@ export function statusSegs(
     now: number
     bg?: number
     plan?: boolean
-    box?: string // where its commands run, if not on its host as they are (client/box.ts boxPickName)
+    box?: string // where its commands run, if not on its host as they are (client/box/box.ts boxPickName)
     boxDown?: boolean // that host is down: they fail
     newSettings?: boolean // Session.newSettings
     mcp?: string[] // Session.mcp's servers: down or waiting for a sign-in (the palette restarts or signs in)

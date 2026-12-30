@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
+import { helperAt, helperOwner, useHelpers as useList } from '../../client/bots/helpers.ts'
 import { useForemen } from '../../client/factory/foremen.ts'
-import { helperAt, helperOwner, useHelpers as useList } from '../../client/helpers.ts'
 import { useNotes } from '../../client/notes.ts'
 import { labOn, loadModels } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'

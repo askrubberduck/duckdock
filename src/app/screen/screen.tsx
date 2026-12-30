@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { callable, threadActs, threadsOn, useThreads } from '../../client/artifacts.ts'
-import { installKey, installOf } from '../../client/installs.ts'
+import { installKey, installOf } from '../../client/installs/installs.ts'
 import { msg } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'

@@ -421,7 +421,7 @@ export function reviewText(r: KitReview) {
 // there yet; conflict: the host's own file is there (take or keep); kept: the human kept it; edited: the vault's
 // changed there by hand (left as it is); own: the host's own secret acts over it; reserved: a name of duckdock's, on no
 // host; ok: as the vault has it. refused: a path this host refuses (a link on its way, a folder there). missing: a shared
-// variable names a secret the host lacks (env-list.ts).
+// variable names a secret the host lacks (settings/env-list.ts).
 export type VaultLook = {
   k:
     | 'none'

@@ -1,17 +1,17 @@
 import { homedir } from 'node:os'
 
 import { traitsOf } from '../../agents.ts'
-import { readBack, takenBack } from '../../client/attach.ts'
-import { boxesOn } from '../../client/box.ts'
-import { chatFile, exportChat } from '../../client/chat-md.ts'
-import { retryOf, retrySend } from '../../client/chat-turns.ts'
-import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
-import { asidesOf, parentOf, reviewedOf } from '../../client/children.ts'
-import { handoffOf } from '../../client/handoff.ts'
+import { boxesOn } from '../../client/box/box.ts'
+import { readBack, takenBack } from '../../client/chat/attach.ts'
+import { archiveFinished, type ChildRow } from '../../client/chat/child-list.ts'
+import { asidesOf, parentOf, reviewedOf } from '../../client/chat/children.ts'
+import { handoffOf } from '../../client/chat/handoff.ts'
+import { chatFile, exportChat } from '../../client/chat/markdown.ts'
+import { withReply } from '../../client/chat/quotes.ts'
+import { pagerCmd } from '../../client/chat/steps.ts'
+import { retryOf, retrySend } from '../../client/chat/turns.ts'
 import { notify, run } from '../../client/notices.ts'
-import { withReply } from '../../client/quotes.ts'
 import { hideSubs } from '../../client/scope.ts'
-import { pagerCmd } from '../../client/steps.ts'
 import {
   subagentBrief,
   lastAssistantText,

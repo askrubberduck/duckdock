@@ -4,7 +4,7 @@
 import { useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { checkOf, checkTitle } from '../../client/children.ts'
+import { checkOf, checkTitle } from '../../client/chat/children.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { chatOf, chatPane } from '../../client/layout.ts'
 import { tabRole, agentName } from '../../client/look.ts'

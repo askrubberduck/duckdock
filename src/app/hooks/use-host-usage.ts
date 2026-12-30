@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent } from 'react'
 
-import type { Reading } from '../../client/accounts.ts'
+import type { Reading } from '../../client/agents/accounts.ts'
 import { loadUsage, useDomainValue, type scope } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { AGENTS } from '../../protocol.ts'

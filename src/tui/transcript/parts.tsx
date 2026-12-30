@@ -4,13 +4,13 @@
 import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
+import type { ContextLine } from '../../client/chat/context.ts'
+import { type Note, noteArrow } from '../../client/chat/note.ts'
+import { liveLines, runEnd, type StepKind } from '../../client/chat/steps.ts'
+import { planHead } from '../../client/chat/tools.ts'
 import { spinFrame, useElapsed } from '../../client/clock.ts'
-import type { ContextLine } from '../../client/context.ts'
 import { fmtTime, stepLook } from '../../client/look.ts'
-import { type Note, noteArrow } from '../../client/note.ts'
-import { liveLines, runEnd, type StepKind } from '../../client/steps.ts'
 import { type liveBlocks, state } from '../../client/store.ts'
-import { planHead } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type SessionId } from '../../protocol.ts'
 import { cut } from '../keys.ts'
@@ -38,7 +38,7 @@ export const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; to
     </box>
   </box>
 )
-// A message that came to the chat or left it (client/note.ts): ┃ in its source's colour down its head and its text, 3
+// A message that came to the chat or left it (client/chat/note.ts): ┃ in its source's colour down its head and its text, 3
 // rows until open; one that only reminds or informs is one row, a tool's. raw: the text as the agent got it, frame and
 // all, shown open; foot: a line under it. A click on the other chat opens it (go).
 const FOLD = 3
@@ -317,7 +317,7 @@ export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: stri
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
-// Where a chat or a message came from (client/context.ts): one line, its text on a click.
+// Where a chat or a message came from (client/chat/context.ts): one line, its text on a click.
 export function CtxRow({
   c,
   open,

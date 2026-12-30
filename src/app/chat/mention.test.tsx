@@ -7,7 +7,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactElement, type ReactNode } from 'react'
 
-import { chatAt } from '../../client/complete.ts'
+import { chatAt } from '../../client/chat/complete.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { connect, key, resetStore, rows } from '../../client/store.ts'
 import { until } from '../../test-hostd.ts'

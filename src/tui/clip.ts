@@ -1,4 +1,4 @@
-// The client machine's clipboard text, links in its browser, and file paths a terminal pasted (client/clip-files.ts
+// The client machine's clipboard text, links in its browser, and file paths a terminal pasted (client/chat/clip-files.ts
 // reads the files).
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'

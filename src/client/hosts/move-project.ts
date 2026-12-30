@@ -2,7 +2,7 @@
 // goes one workspace or chat at a time.
 import { t } from '../../i18n/index.ts'
 import type { Project, ProjectId, Session, Workspace } from '../../protocol.ts'
-import { parentOf } from '../children.ts'
+import { parentOf } from '../chat/children.ts'
 import type { MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from '../move.ts'
 import { msg, wsLabel } from '../store.ts'
 import type { HostState } from '../types.ts'

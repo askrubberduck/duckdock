@@ -86,7 +86,7 @@ export function kitsHandlers({
     'vault.put': vault.put,
     'vault.secrets': (p) => {
       const moved = settings.secretShare(p)
-      // kits: a client waits for the host's copy (env-list.ts saveKey)
+      // kits: a client waits for the host's copy (client/settings/env-list.ts saveKey)
       if (moved.length) (mcpChanged({}, ...moved), factorySeen(true), broadcast('kits', { library: false }))
       return {}
     },

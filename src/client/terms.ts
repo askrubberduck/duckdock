@@ -31,7 +31,7 @@ export const spawnWire = (argv: string[], env?: Record<string, string | undefine
   }
 }
 
-// A panel that systemd runs (remote-cli.ts unit) takes what it started with it as it stops: a tmux server started there
+// A panel that systemd runs (serve/remote/cli.ts unit) takes what it started with it as it stops: a tmux server started there
 // goes to a scope of its own, or a restart of the panel ends every terminal of the host.
 const scoped = (argv: string[]) => (process.env.INVOCATION_ID ? userScope(argv) : argv)
 

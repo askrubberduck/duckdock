@@ -1,8 +1,8 @@
-// /factory's m: the numbers (client/metrics.ts) over every project of every connected host, in monospace: a section's
+// /factory's m: the numbers (client/factory/metrics.ts) over every project of every connected host, in monospace: a section's
 // title, a row a project (its label LABEL_W wide, all's last) and its facts, each padded to its width; a week's meter a
 // bar of METER_W, a host's sparks its last host.system answers. Zero faint, an escape or a closed PR err, hot warn.
 import { lineProjects } from '../../client/factory/lane.ts'
-import { metricsSections, type MetFact, type MetricsData, type MetSection } from '../../client/metrics.ts'
+import { metricsSections, type MetFact, type MetricsData, type MetSection } from '../../client/factory/metrics.ts'
 import { t } from '../../i18n/index.ts'
 import { type ProjectId, type Result, placeOf } from '../../protocol.ts'
 import { C } from '../views.tsx'

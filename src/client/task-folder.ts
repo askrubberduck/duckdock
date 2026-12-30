@@ -3,7 +3,7 @@
 import { t } from '../i18n/index.ts'
 import { landRepos, taskRepos, type Project, type ProjectId, type PullRequest, type Workspace } from '../protocol.ts'
 import type { GhRole } from './look.ts'
-import { prOf } from './prs.ts'
+import { prOf } from './prs/prs.ts'
 import { peekPrs } from './scope.ts'
 import type { Client, HostState } from './types.ts'
 

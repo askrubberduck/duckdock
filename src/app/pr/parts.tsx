@@ -17,9 +17,9 @@ import {
   stackPlace,
   stackSum,
   type StackHold,
-} from '../../client/prs.ts'
+} from '../../client/prs/prs.ts'
+import { stopSync, syncKey, syncPlace, useStackSync } from '../../client/prs/stack-sync.ts'
 import { useGitBusy } from '../../client/scope.ts'
-import { stopSync, syncKey, syncPlace, useStackSync } from '../../client/stack-sync.ts'
 import { loadPrView, wsLabel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
-// tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
+// tag in the text (client/chat/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
 // as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
 import { createContext, type ReactNode, type RefObject, useContext, useRef } from 'react'
 
@@ -15,7 +15,7 @@ import {
   type Replied,
   type Quotes,
   quotesOut,
-} from '../../client/quotes.ts'
+} from '../../client/chat/quotes.ts'
 import { report, scope, useDomainValue } from '../../client/scope.ts'
 import { tn } from '../../i18n/index.ts'
 import { useDraftValue } from '../drafts.ts'

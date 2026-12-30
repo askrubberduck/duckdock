@@ -3,7 +3,7 @@
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import type { Quotes } from '../quotes.ts'
+import type { Quotes } from '../chat/quotes.ts'
 
 type ChipsState = { by: Record<string, Quotes> }
 type ChipsActions = { set: Reduce<Record<string, Quotes>> }

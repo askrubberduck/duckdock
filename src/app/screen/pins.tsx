@@ -4,7 +4,7 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
 
 import { waitsAgent } from '../../client/artifacts.ts'
-import type { MentionSrc } from '../../client/complete.ts'
+import type { MentionSrc } from '../../client/chat/complete.ts'
 import { t } from '../../i18n/index.ts'
 import {
   type ArtifactThread,

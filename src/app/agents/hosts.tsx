@@ -2,12 +2,12 @@
 // Every host's install and login of an agent or a forge CLI: the table and its rows.
 import { type ReactNode } from 'react'
 
-import { acpAuth, acpSettings, catalogOf } from '../../client/acp.ts'
-import { allows, deviceRow } from '../../client/agent-login.ts'
+import { acpAuth, acpSettings, catalogOf } from '../../client/agents/acp.ts'
+import { allows, deviceRow } from '../../client/agents/login.ts'
+import { canLogout, loginAuth, loginCmd, loginName, logoutCmd, type LoginKind } from '../../client/agents/native.ts'
 import { useSlowTick } from '../../client/clock.ts'
-import { installOf, installKey, toInstall } from '../../client/installs.ts'
+import { installOf, installKey, toInstall } from '../../client/installs/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../../client/look.ts'
-import { canLogout, loginAuth, loginCmd, loginName, logoutCmd, type LoginKind } from '../../client/native.ts'
 import { peekModels } from '../../client/scope.ts'
 import { ago } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

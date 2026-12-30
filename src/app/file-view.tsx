@@ -2,9 +2,9 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { callable, readFile, threadActs, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
+import { artQuote } from '../client/chat/quotes.ts'
 import type { LineRange, LineThread } from '../client/factory/line-threads.ts'
 import { notify, clear } from '../client/notices.ts'
-import { artQuote } from '../client/quotes.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, isHtml, type Workspace } from '../protocol.ts'

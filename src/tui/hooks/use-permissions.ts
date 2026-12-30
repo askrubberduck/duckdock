@@ -9,7 +9,7 @@ import {
   rulePatch,
   setCodexServer,
   type HostRules,
-} from '../../client/rules-edit.ts'
+} from '../../client/settings/rules-edit.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GateConfig } from '../../protocol.ts'

@@ -7,10 +7,10 @@ import { homedir } from 'node:os'
 
 import { t } from '../../i18n/index.ts'
 import { exitOf } from '../../node/proc.ts'
-import { findBrowser, type HostBrowser } from '../browser.ts'
-import { ending, logins, logUrl } from '../held.ts'
 import { endBrowse, hostBrowse } from './browse.ts'
+import { findBrowser, type HostBrowser } from './browser.ts'
 import { terminalArgv } from './conn.ts'
+import { ending, logins, logUrl } from './held.ts'
 
 const OSC = '\x1b]1337;Duckdock'
 const OPENERS = ['open', 'xdg-open', 'sensible-browser', 'x-www-browser', 'www-browser']

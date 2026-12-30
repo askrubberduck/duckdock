@@ -1,10 +1,13 @@
 /** @jsxImportSource react */
-// Settings › MCP Relay: the relay servers of every host in one table (client/env-list.ts relayRows), a row a name, with
+// Settings › MCP Relay: the relay servers of every host in one table (client/settings/env-list.ts relayRows), a row a name, with
 // the hosts that have it and where it is set: a group (HostGroup.mcp, group.put on the kits' source), a host's own layer
 // (HostSettings.mcp, settings.setHost) or a kit (read-only here). A host that lacks a secret of one does not run it
 // there (SettingsView.mcpMissing). A new server can be taken from an agent's own (mcp.found) and serves all repos ("*").
 import { useEffect, useState } from 'react'
 
+import { groupList, kitSource } from '../../client/kits/look.ts'
+import { useGroups } from '../../client/kits/reads.ts'
+import { readGroups, useViewReads } from '../../client/scope.ts'
 import {
   envCan,
   foundRows,
@@ -14,10 +17,7 @@ import {
   putMcp,
   relayRows,
   type RelayRow,
-} from '../../client/env-list.ts'
-import { groupList, kitSource } from '../../client/kits/look.ts'
-import { useGroups } from '../../client/kits/reads.ts'
-import { readGroups, useViewReads } from '../../client/scope.ts'
+} from '../../client/settings/env-list.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

@@ -2,8 +2,8 @@
 // The panel's head: the workspace's PR in one row, over every tab. The main area's PR tab is pr/full.tsx, their shared
 // parts pr/parts.tsx.
 import { prRole } from '../../client/look.ts'
-import { forgeName, holdWords } from '../../client/prs.ts'
-import { syncDue, syncKey, syncOn } from '../../client/stack-sync.ts'
+import { forgeName, holdWords } from '../../client/prs/prs.ts'
+import { syncDue, syncKey, syncOn } from '../../client/prs/stack-sync.ts'
 import { t } from '../../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { links } from '../chat/markdown.tsx'

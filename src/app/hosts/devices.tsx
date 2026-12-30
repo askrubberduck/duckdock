@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 // Settings › Remote access: the devices that open duckdock through the remote panel (serve --remote, devices.ts), on
-// serve's machine. Access: on or off (remote-cli.ts setRemote) and where it runs, this Mac or one connected host (panel.ts
+// serve's machine. Access: on or off (serve/remote/cli.ts setRemote) and where it runs, this Mac or one connected host (panel.ts
 // move, asked first; what the host lacks listed, then nothing moved). Devices: Add a device makes a one-time code (one
 // device, five minutes) in a card on the page, with a QR of its link (the device: hosts/pair.tsx, direct.tsx); it goes once a
 // device pairs. Each paired one opens to its name, its terminal (asked before it goes on) and Revoke. Connection, folded: the port,
-// the own domain, direct access, the external IP and the own relay (remote-cli.ts setAddr), always the same rows; what is wrong with one
+// the own domain, direct access, the external IP and the own relay (serve/remote/cli.ts setAddr), always the same rows; what is wrong with one
 // stands under it (look.ts troubles) and opens the fold once.
 import { type ReactNode, useEffect, useState } from 'react'
 
@@ -28,10 +28,10 @@ import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { bareHost } from '../../lib/https-origin.ts'
 import type { RemoteAddr } from '../../schema/serve.ts'
-import type { Device } from '../../serve/devices.ts'
-import type { Moved } from '../../serve/panel.ts'
-import { RELAY_HOST } from '../../serve/relay-wire.ts'
-import type { RemoteStatus } from '../../serve/remote-cli.ts'
+import type { RemoteStatus } from '../../serve/remote/cli.ts'
+import type { Device } from '../../serve/remote/devices.ts'
+import type { Moved } from '../../serve/remote/panel.ts'
+import { RELAY_HOST } from '../../serve/remote/relay-wire.ts'
 import type { Issued } from '../../serve/wire.ts'
 import { lab } from '../agents/models.tsx'
 import { qr } from '../qr.ts'

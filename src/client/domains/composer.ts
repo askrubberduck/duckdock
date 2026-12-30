@@ -5,8 +5,8 @@ import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type { ImageMime } from '../../protocol.ts'
-import type { LocalAtt } from '../clip-files.ts'
-import type { Handoff } from '../handoff.ts'
+import type { LocalAtt } from '../chat/clip-files.ts'
+import type { Handoff } from '../chat/handoff.ts'
 
 // An image the agents take (mime, url: its preview), else a file hostd writes into the worktree; n: its tag's number.
 export type Att = { name: string; bytes: number; data: string; n: number } & (

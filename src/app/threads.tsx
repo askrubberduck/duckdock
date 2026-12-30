@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { callable, noteBy, waitsAgent } from '../client/artifacts.ts'
-import type { MentionSrc } from '../client/complete.ts'
+import type { MentionSrc } from '../client/chat/complete.ts'
 import type { LineThread } from '../client/factory/line-threads.ts'
 import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'

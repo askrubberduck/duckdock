@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Admin, CheckStep, Step } from '../../client/hosts/deploy.ts'
-import type { RootFix } from '../../client/rules-edit.ts'
+import type { RootFix } from '../../client/settings/rules-edit.ts'
 import { t } from '../../i18n/index.ts'
 import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'

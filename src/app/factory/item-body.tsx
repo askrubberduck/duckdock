@@ -4,13 +4,10 @@
 import { type CSSProperties, type ReactNode, createContext, useContext, useState } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { sentRefs } from '../../client/complete.ts'
-import { type ContextLine, contextLine, forkLine } from '../../client/context.ts'
-import { FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
-import { loopback } from '../../client/loopback.ts'
-import { factoryNote, heldNote, originNote, postNote, sentNote } from '../../client/note.ts'
-import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../../client/steps.ts'
-import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../../client/store.ts'
+import { sentRefs } from '../../client/chat/complete.ts'
+import { type ContextLine, contextLine, forkLine } from '../../client/chat/context.ts'
+import { factoryNote, heldNote, originNote, postNote, sentNote } from '../../client/chat/note.ts'
+import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../../client/chat/steps.ts'
 import {
   type Item,
   type Ev,
@@ -22,7 +19,10 @@ import {
   openKey,
   ctxKey,
   type OpenKey,
-} from '../../client/transcript.ts'
+} from '../../client/chat/transcript.ts'
+import { FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
+import { loopback } from '../../client/ports/loopback.ts'
+import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type SessionId } from '../../protocol.ts'
 import { lab, openLinks } from '../agents/models.tsx'
@@ -277,7 +277,7 @@ function TagText({ s, session, link }: { s: string; session: SessionId; link?: L
   )
 }
 
-// Where a chat or a message came from (client/context.ts): one line, its text on a click. No text: the line alone.
+// Where a chat or a message came from (client/chat/context.ts): one line, its text on a click. No text: the line alone.
 function CtxRow({ at, c, link }: { at: OpenKey; c: ContextLine; link?: Link }) {
   const open = c.chat?.id && link?.(c.chat.id).open
   const head = (

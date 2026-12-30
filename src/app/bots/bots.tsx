@@ -2,8 +2,8 @@
 // The messenger of the human's bots: its part of a bot's panel, and the dialog that connects one.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { botLack, botSetup, healthText, lackAct, lackText, unsentText } from '../../client/bots.ts'
-import type { HelperRow } from '../../client/helpers.ts'
+import { botLack, botSetup, healthText, lackAct, lackText, unsentText } from '../../client/bots/bots.ts'
+import type { HelperRow } from '../../client/bots/helpers.ts'
 import { run } from '../../client/notices.ts'
 import { labOn } from '../../client/scope.ts'
 import { locale, t, tn } from '../../i18n/index.ts'

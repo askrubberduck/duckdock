@@ -1,6 +1,6 @@
 // The workspace App shows: the picked one (or the selected chat's), its project, its chats in their tab order and the open
 // chat.
-import { checkOf, parentOf, withChecks, tabbed } from '../../client/children.ts'
+import { checkOf, parentOf, withChecks, tabbed } from '../../client/chat/children.ts'
 import { chatPane } from '../../client/layout.ts'
 import { key, rows, selectedRow, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -46,7 +46,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     shelfOp({ t: 'chat.order', ws: wsKey, keys: ks })
   }
   const cur = chats.find((r) => r.key === state.selected)
-  // the chats with a tab (children.ts tabbed), each in a pane of its own (tops, layout.ts chatPane): a child only pinned or
+  // the chats with a tab (client/chat/children.ts tabbed), each in a pane of its own (tops, layout.ts chatPane): a child only pinned or
   // with no parent here. Another child opens beside its parent (use-children.ts) and has no tab, the open one too.
   const chatTabs = chats.filter((c) => {
     const p = parentOf(c.session),

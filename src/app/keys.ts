@@ -1,5 +1,5 @@
 // Key gating shared by the window handler (main.tsx), pure so it is tested without a DOM.
-import { ANSWER_KEY } from '../client/tools.ts'
+import { ANSWER_KEY } from '../client/chat/tools.ts'
 type Mods = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }
 // The pressed key as a character: what it types on a Latin layout (Dvorak, AZERTY: e.key), its US position (e.code)
 // only where it types no Latin character (a Russian layout types "н" on y). Digits by position: AZERTY types "&" on 1.

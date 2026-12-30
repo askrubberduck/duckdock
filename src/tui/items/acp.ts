@@ -1,8 +1,8 @@
 // The host popup's agents over ACP: a row for each one there, with its acts, and the two ways to add one:
 // the catalog's menu and the human's own command.
-import { acpHere, acpName, acpSettings, addOwn, argvOf, ownId } from '../../client/acp.ts'
-import { versionLook } from '../../client/installs.ts'
-import { agentGap } from '../../client/models.ts'
+import { acpHere, acpName, acpSettings, addOwn, argvOf, ownId } from '../../client/agents/acp.ts'
+import { agentGap } from '../../client/agents/models.ts'
+import { versionLook } from '../../client/installs/installs.ts'
 import { loadModels, loadStatus, peekModels, readHost, readModels, readSettings, scope } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

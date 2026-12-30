@@ -3,9 +3,9 @@
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type KeyboardEvent, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
+import { type Change, changeAt } from '../../client/chat/tools.ts'
 import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role } from '../../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../../client/scope.ts'
-import { type Change, changeAt } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import type { AskOption, Place } from '../../protocol.ts'
 import type { PermissionRule } from '../../schema/settings.ts'

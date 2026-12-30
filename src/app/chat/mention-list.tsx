@@ -2,7 +2,7 @@
 // The @ and # completion of a plain field (the feed's, a comment's): the list over it, whose first one Tab or Enter picks.
 import { type KeyboardEvent, type RefObject, useState } from 'react'
 
-import { complete, pickMention, type Mention, type MentionSrc } from '../../client/complete.ts'
+import { complete, pickMention, type Mention, type MentionSrc } from '../../client/chat/complete.ts'
 
 export function useMentionList(o: {
   box: RefObject<HTMLTextAreaElement | null>

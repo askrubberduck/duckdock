@@ -3,8 +3,8 @@
 import { Fragment } from 'react'
 
 import { type Foreman, type Plain, type PlainAnswer, starts, type Views } from '../../client/factory/foreman.ts'
+import { type HeldAnswer, type HeldBy, shortTitle } from '../../client/factory/held-by.ts'
 import { whyLine } from '../../client/factory/lane.ts'
-import { type HeldAnswer, type HeldBy, shortTitle } from '../../client/held-by.ts'
 import { t } from '../../i18n/index.ts'
 import { isReviewFail, needOf, type FactoryItem } from '../../protocol.ts'
 import { Chev } from '../ui/icons.tsx'

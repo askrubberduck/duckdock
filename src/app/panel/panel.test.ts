@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { prRole, prWords } from '../../client/look.ts'
-import { diffBases as withHints } from '../../client/prs.ts'
+import { diffBases as withHints } from '../../client/prs/prs.ts'
 import type { PullRequest } from '../../protocol.ts'
 import { prMain } from '../pr/parts.tsx'
 

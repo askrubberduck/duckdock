@@ -18,7 +18,7 @@ import {
   titleOf,
   outcomeText,
 } from '../../client/factory/lane.ts'
-import { offerText } from '../../client/offer.ts'
+import { offerText } from '../../client/factory/offer.ts'
 import { t } from '../../i18n/index.ts'
 import {
   builderOf,

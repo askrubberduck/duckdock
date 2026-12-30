@@ -126,7 +126,7 @@ export const SESSION_PARAMS = {
     message: upTo(MAX_SEND).optional(),
     // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
     to: sessionId.optional(),
-    // to's host, when it is another one (client/handoff.ts): hostd does not see that chat
+    // to's host, when it is another one (client/chat/handoff.ts): hostd does not see that chat
     host: filled.optional(),
     // with deny: the turn stops too ("Deny and stop"); never a plan's
     stop: z.literal(true).optional(),

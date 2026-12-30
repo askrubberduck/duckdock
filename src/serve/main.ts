@@ -4,8 +4,8 @@ import { posix } from 'node:path'
 import type { ServerWebSocket, Subprocess } from 'bun'
 
 import { archiveRunner } from '../client/archive/run.ts'
-import { clipAtts } from '../client/clip-files.ts'
-import { endLogins, loginLog } from '../client/held.ts'
+import { poolSyncClient } from '../client/box/pool-sync.ts'
+import { clipAtts } from '../client/chat/clip-files.ts'
 import { tellHere } from '../client/here.ts'
 import { hostBrowse } from '../client/hosts/browse.ts'
 import { terminalArgv } from '../client/hosts/conn.ts'
@@ -21,14 +21,15 @@ import {
   trustKey,
 } from '../client/hosts/deploy.ts'
 import { hostForward, hostUnforward } from '../client/hosts/forward.ts'
+import { endLogins, loginLog } from '../client/hosts/held.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts/hosts.ts'
 import { hostLogin, type Relay } from '../client/hosts/login.ts'
 import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
-import { upgradeCmd } from '../client/install.ts'
+import { upgradeCmd } from '../client/installs/install.ts'
+import { pollSelfUpdate } from '../client/installs/self-update.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kits/sync.ts'
 import { mockSsh } from '../client/mock.ts'
-import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   dockRead,
@@ -45,7 +46,6 @@ import {
   writeLoadout,
 } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
-import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Screen, SelfUpdate, Terminal } from '../client/types.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
@@ -72,8 +72,8 @@ import {
   sharedOp,
 } from './handlers.ts'
 import { createHtmlPages } from './html-page.ts'
-import { panel } from './panel.ts'
 import { prepArgv, setupKitToml, tailnetName } from './prep.ts'
+import { panel } from './remote/panel.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -401,7 +401,7 @@ export async function main() {
       case 'pty.open': {
         if (m.host !== 'local') known(client, m.host) // local runs here: no hostd needed (the self-update with local off)
         const id = ++ptyId
-        // hidden (duckdock's own update, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
+        // hidden (duckdock's own update, client/installs/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
         // it would run. Its page gone, it runs to its end: a brew or apt cut midway is worse than a retry's lock.
         if (m.hidden) {
           const data = (s: string) => sendFrame(by, ptyFrame(id, Buffer.from(s)))

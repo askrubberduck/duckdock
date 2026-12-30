@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { otherAgent, unavailable } from '../../client/models.ts'
+import { otherAgent, unavailable } from '../../client/agents/models.ts'
 import type { ClientUpdate } from '../../client/types.ts'
 import type { HostStatus } from '../../protocol.ts'
 import { loadout, setLoadout, syncLoadout, type Slot } from './models.tsx'

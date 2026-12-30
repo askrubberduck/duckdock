@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
+import { heldMessages } from '../../client/chat/transcript.ts'
 import { sessionOf, state, versionOf, subscribeTo, type Key, type Slice } from '../../client/store.ts'
-import { heldMessages } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import type { SessionEvent } from '../../protocol.ts'
 

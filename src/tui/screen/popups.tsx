@@ -3,15 +3,15 @@ import { type ReactNode } from 'react'
 
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board/board.ts'
-import { placeOf } from '../../client/handoff.ts'
-import { installOf, toolName, logText } from '../../client/installs.ts'
+import { placeOf } from '../../client/chat/handoff.ts'
+import { todoCount } from '../../client/chat/steps.ts'
+import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/chat/tools.ts'
+import { installOf, toolName, logText } from '../../client/installs/installs.ts'
 import { clock, agentName } from '../../client/look.ts'
 import { run } from '../../client/notices.ts'
 import { GROUP } from '../../client/running.ts'
 import { labOn } from '../../client/scope.ts'
-import { todoCount } from '../../client/steps.ts'
 import { lastLines } from '../../client/store.ts'
-import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
@@ -513,7 +513,7 @@ export function popupView(m: PopupViewModel) {
       </Popup>
     )
   } else if (pop?.k === 'log') {
-    // A failed install's log (client/installs.ts): its command and exit, then its output, scrolled.
+    // A failed install's log (client/installs/installs.ts): its command and exit, then its output, scrolled.
     const x = installOf(pop.key)
     popup = x && (
       <Popup

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { KIT_AGENTS } from '../../agents.ts'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../../kits/kit.ts'
 import type { GroupId, HostGroups, LibraryKit, Method, Params } from '../../protocol.ts'
-import { download, uploaded } from '../attach.ts'
+import { download, uploaded } from '../chat/attach.ts'
 import { hostNames } from '../prefs.ts'
 import { groupList, groupsWord, kitSlug, kitSource, reviewText } from './look.ts'
 

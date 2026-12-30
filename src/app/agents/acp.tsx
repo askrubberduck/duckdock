@@ -3,8 +3,8 @@
 // catalog of the hosts or by the human's own command.
 import { useEffect, useState } from 'react'
 
-import { acpAll, acpName, addOwn, argvOf, catalogOf, ownId } from '../../client/acp.ts'
-import { install } from '../../client/installs.ts'
+import { acpAll, acpName, addOwn, argvOf, catalogOf, ownId } from '../../client/agents/acp.ts'
+import { install } from '../../client/installs/installs.ts'
 import { readHost, readSettings, useDomainValue } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'

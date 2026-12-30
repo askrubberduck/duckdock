@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { ChildRow } from '../../client/child-list.ts'
+import type { ChildRow } from '../../client/chat/child-list.ts'
 import { setLang } from '../../i18n/index.ts'
 import type { BgTask, Session } from '../../protocol.ts'
 import type { Nav } from '../hooks/use-nav.ts'
@@ -23,7 +23,7 @@ const sessions = [
 ]
 const cur = (session: Session) => ({ host: { name: 'h', sessions }, session }) as unknown as Nav['cur']
 
-// /subs over each kind of child (client/child-list.ts), by group: a subchat, an aside and a live checker open as the
+// /subs over each kind of child (client/chat/child-list.ts), by group: a subchat, an aside and a live checker open as the
 // chat and archive on a (an archived checker is not listed); a subagent's enter opens its steps (none without its Agent
 // call: its call is not loaded), tab continues it, a hides it and x stops a background one. A archives the finished
 // children from any row (the idle aside and checker here), none while none is. A builder has /subs for its reviewer, and no tab on its

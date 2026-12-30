@@ -1,4 +1,3 @@
-import { clock, ctxHint, ctxParts } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
@@ -9,7 +8,8 @@ import {
   usageNote,
   windowLabel,
   windowTicks,
-} from '../../client/models.ts'
+} from '../../client/agents/models.ts'
+import { clock, ctxHint, ctxParts } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { loadUsage } from '../../client/scope.ts'
 import { CTX_AT, ctxLevel, ctxPct, tokens } from '../../client/store.ts'

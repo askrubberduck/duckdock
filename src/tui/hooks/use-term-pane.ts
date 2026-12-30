@@ -3,7 +3,7 @@ import { hostname } from 'node:os'
 import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
-import { nativeArgv, nativeEnded } from '../../client/native.ts'
+import { nativeArgv, nativeEnded } from '../../client/agents/native.ts'
 import { notify, clear, run } from '../../client/notices.ts'
 import { reattach } from '../../client/reattach.ts'
 import { pickTerm, useTerms } from '../../client/scope.ts'

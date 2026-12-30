@@ -74,7 +74,7 @@ export function useLoad<T>(
 }
 
 // host.status for a settings page from the hosts domain: read as it opens (an install there reads it too,
-// client/installs.ts), a fresh one when the human presses Refresh; a failure shows while none is known.
+// client/installs/installs.ts), a fresh one when the human presses Refresh; a failure shows while none is known.
 export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
   useEffect(() => void loadStatus(client.call, host).catch(() => {}), [host, connected])
   // a status kept from before a drop is not live till a read after the return lands (usePageRead's rule)

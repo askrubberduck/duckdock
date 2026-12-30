@@ -15,8 +15,8 @@ import {
   poolRuns,
   poolRunText,
   poolSize,
-} from '../../client/box.ts'
-import { installKey, installOf } from '../../client/installs.ts'
+} from '../../client/box/box.ts'
+import { installKey, installOf } from '../../client/installs/installs.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'

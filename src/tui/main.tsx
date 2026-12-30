@@ -3,10 +3,10 @@ import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
 import { archiveRunner } from '../client/archive/run.ts'
-import { endLogins } from '../client/held.ts'
+import { poolSyncClient } from '../client/box/pool-sync.ts'
+import { endLogins } from '../client/hosts/held.ts'
 import { kitSyncClient } from '../client/kits/sync.ts'
 import { notify } from '../client/notices.ts'
-import { poolSyncClient } from '../client/pool-sync.ts'
 import {
   DOCK,
   followHosts,
@@ -30,7 +30,7 @@ import { setTrackers } from '../client/tickets/links.ts'
 import { type Client } from '../client/types.ts'
 import { t, setLang, tn } from '../i18n/index.ts'
 import { procStats } from '../node/proc.ts'
-import { panel } from '../serve/panel.ts'
+import { panel } from '../serve/remote/panel.ts'
 import { type Tickets, createTickets } from '../trackers/tickets.ts'
 import { logged } from './activity.ts'
 import { App } from './app.tsx'

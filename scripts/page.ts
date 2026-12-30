@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import pkg from '../package.json'
 import { FRAME_PATH } from '../src/client/html-page.ts'
 import { csp, FRAME, FRAME_CSP, HEAD, ICONS, manifest } from '../src/serve/page.ts'
-import { SW } from '../src/serve/push.ts'
+import { SW } from '../src/serve/remote/push.ts'
 
 const root = join(import.meta.dir, '..'),
   out = join(root, 'dist/page')

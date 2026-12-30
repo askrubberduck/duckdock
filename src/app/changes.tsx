@@ -15,7 +15,7 @@ import {
 } from '../client/changes.ts'
 import type { LineRange } from '../client/factory/line-threads.ts'
 import { FILE_ROLE } from '../client/look.ts'
-import { defaultPick, type DiffBase } from '../client/prs.ts'
+import { defaultPick, type DiffBase } from '../client/prs/prs.ts'
 import { sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { useDiff } from '../client/use-ws-git.ts'
@@ -37,10 +37,10 @@ export const loadDiff = () => import('./diff.tsx')
 // at: what the diff is of; undefined (no workspace) or on false (neither the panel's Changes nor the main view shown):
 // nothing fetched. chat: the selected chat; what is not committed, one of the branch's commits (hostd lists them) or
 // one of its turns can be picked instead of the whole branch. bases: what else the branch can be compared with
-// (client/prs.ts diffBases), the default first among them unvalued. A file of the branch view goes back to how it is at
+// (client/prs/prs.ts diffBases), the default first among them unvalued. A file of the branch view goes back to how it is at
 // that base (workspace.revert) where hostd says it can (revertable), after a confirm; not in a folder workspace
 // (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff. pr: the branch's;
-// merged, its own changes are the default view (client/prs.ts defaultPick).
+// merged, its own changes are the default view (client/prs/prs.ts defaultPick).
 export function useChanges({
   client,
   at,

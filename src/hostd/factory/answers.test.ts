@@ -2,7 +2,7 @@
 // meanwhile unjudged. Scripted agents (held: the test ends each turn).
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { lineReplyOf } from '../../client/tools.ts'
+import { lineReplyOf } from '../../client/chat/tools.ts'
 import { git } from '../../node/git.ts'
 import {
   placeOf,

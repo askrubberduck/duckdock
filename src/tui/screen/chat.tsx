@@ -2,20 +2,35 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
 import { steersNow } from '../../agents.ts'
-import { boxDown, boxPickName, pickOf } from '../../client/box.ts'
+import { botStatus } from '../../client/bots/helpers.ts'
+import { boxDown, boxPickName, pickOf } from '../../client/box/box.ts'
+import { chipTag } from '../../client/chat/quotes.ts'
+import { omittedOf, openTodos } from '../../client/chat/steps.ts'
+import { tag } from '../../client/chat/tags.ts'
+import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/chat/tools.ts'
+import {
+  callsInView,
+  cardAt,
+  ctxKey,
+  planKey,
+  TASK_KEY,
+  duration,
+  omittedIn,
+  openKey,
+  pendingMatched,
+  type OpenKey,
+  turnLine,
+} from '../../client/chat/transcript.ts'
 import { spinFrame, useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
 import { kindLine } from '../../client/factory/kind-line.ts'
 import { needText } from '../../client/factory/lane.ts'
-import { botStatus } from '../../client/helpers.ts'
 import { childChip, mcpName, shortModel, subMarks, usageLimitText, agentName } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
-import { prOf } from '../../client/prs.ts'
-import { chipTag } from '../../client/quotes.ts'
-import { reviewText } from '../../client/rules-edit.ts'
+import { prOf } from '../../client/prs/prs.ts'
 import { summary } from '../../client/running.ts'
 import { peekPrs, prefsRead } from '../../client/scope.ts'
-import { omittedOf, openTodos } from '../../client/steps.ts'
+import { reviewText } from '../../client/settings/rules-edit.ts'
 import {
   canResume,
   state,
@@ -30,23 +45,8 @@ import {
   taskRuns,
   pendingApproval,
 } from '../../client/store.ts'
-import { tag } from '../../client/tags.ts'
 import { hasChanges } from '../../client/task-folder.ts'
 import { TicketsSeen } from '../../client/tickets/links.ts'
-import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import {
-  callsInView,
-  cardAt,
-  ctxKey,
-  planKey,
-  TASK_KEY,
-  duration,
-  omittedIn,
-  openKey,
-  pendingMatched,
-  type OpenKey,
-  turnLine,
-} from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { midTurn, queueHolds, ranModel, SILENT, type UsageWindow } from '../../protocol.ts'

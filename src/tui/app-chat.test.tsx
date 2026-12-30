@@ -361,7 +361,7 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
   await h.until('no card', (s) => !s.includes('⑂ Side question'))
 })
 
-// The composer's @ completion (client/complete.ts) in the slash menu's look: `@ma` lists the project's other chat by
+// The composer's @ completion (client/chat/complete.ts) in the slash menu's look: `@ma` lists the project's other chat by
 // its handle, Enter puts `@mallard ` in the text as plain text.
 test('@ in the composer: the chats of the project, enter inserts the tag and a space', async () => {
   const h = await fresh()

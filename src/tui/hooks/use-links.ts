@@ -1,10 +1,10 @@
-import { loginLog } from '../../client/held.ts'
 import { hostBrowse } from '../../client/hosts/browse.ts'
 import { hostForward, hostUnforward } from '../../client/hosts/forward.ts'
+import { loginLog } from '../../client/hosts/held.ts'
 import { type LinkKind, linkWay } from '../../client/links.ts'
-import { macUrl } from '../../client/loopback.ts'
 import { notify, run } from '../../client/notices.ts'
-import { bindForwards } from '../../client/port-forwards.ts'
+import { bindForwards } from '../../client/ports/forwards.ts'
+import { macUrl } from '../../client/ports/loopback.ts'
 import { readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
 import { TICKET_KEY } from '../../client/tickets/links.ts'
 import { t } from '../../i18n/index.ts'
@@ -44,7 +44,7 @@ export function useLinks(m: LinksModel) {
     })
   }
   // The ask's choices by letter: h through the host (when there is one), b the system browser, c the clipboard.
-  // b, the system browser: a remote host's loopback link through a forward of its port (client/loopback.ts)
+  // b, the system browser: a remote host's loopback link through a forward of its port (client/ports/loopback.ts)
   const linkWays = (u: string, viaHost?: () => unknown, host?: string) => ({
     ...(viaHost && { h: viaHost }),
     b: () =>

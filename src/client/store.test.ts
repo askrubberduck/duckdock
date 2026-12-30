@@ -12,7 +12,7 @@ import {
 import { asProjectId, asSessionId } from '../protocol/ids.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../trackers/tickets.ts'
-import { tabbed } from './children.ts'
+import { tabbed } from './chat/children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {

@@ -2,7 +2,7 @@
 // other chat's), and which child pane has the focus (its composer takes the keys and the dropped files).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { parentOf } from '../../client/children.ts'
+import { parentOf } from '../../client/chat/children.ts'
 import { chatOf } from '../../client/layout.ts'
 import { key, rows, select, type Key } from '../../client/store.ts'
 import type { Row } from '../app-types.ts'
