@@ -1,4 +1,4 @@
-import { same, slotOf } from '../../client/models.ts'
+import { same, slotOf } from '../../client/agents/models.ts'
 import {
   nativeHint,
   SPAWN_MODES,

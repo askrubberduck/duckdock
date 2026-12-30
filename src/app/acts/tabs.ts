@@ -3,7 +3,7 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { pagerCmd } from '../../client/steps.ts'
+import { pagerCmd } from '../../client/chat/steps.ts'
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'

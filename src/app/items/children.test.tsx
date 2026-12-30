@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 
-import { childList, type ChildRow } from '../../client/child-list.ts'
+import { childList, type ChildRow } from '../../client/chat/child-list.ts'
 import type { BgTask, Session } from '../../protocol.ts'
 import { childMenu } from './children.tsx'
 

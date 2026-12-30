@@ -84,7 +84,7 @@ export const ACTS: Record<ActId, ActRow> = {
   drop: {
     on: 'hold',
     from: (p) => p === 'queued' || hasPr(p),
-    // queued: it waits for another task and goes with it (client/held-by.ts). No screen offers it by itself.
+    // queued: it waits for another task and goes with it (client/factory/held-by.ts). No screen offers it by itself.
     when: (i) => parked.when(i) || hasPr(placeOf(i)) || !!waitOf(i, 'blockers'),
     only: 'only a parked item, a blocked one or one with an open PR is dropped',
     offer: (i) => hasPr(placeOf(i)) || (parked.when(i) && !waitOf(i, 'dispute')),

@@ -3,7 +3,7 @@
 // sites that were shut to it.
 import { type ReactNode, useState } from 'react'
 
-import { boxNet, boxProjects, openSite } from '../client/box.ts'
+import { boxNet, boxProjects, openSite } from '../client/box/box.ts'
 import { state } from '../client/store.ts'
 import { msg } from '../client/types.ts'
 import { t } from '../i18n/index.ts'

@@ -5,14 +5,23 @@ import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { contextLine, forkLine } from '../../client/context.ts'
-import { fromChat } from '../../client/handoff.ts'
+import { contextLine, forkLine } from '../../client/chat/context.ts'
+import { fromChat } from '../../client/chat/handoff.ts'
+import { heldNote, originNote, sentNote } from '../../client/chat/note.ts'
+import { commentAt, msgSegs } from '../../client/chat/quotes.ts'
+import {
+  agentWho,
+  bgEnd,
+  doneStep,
+  doneTitle,
+  thinkStep,
+  TODO_GLYPH,
+  todoCount,
+  withWho,
+} from '../../client/chat/steps.ts'
+import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/chat/transcript.ts'
 import { msgHead, msgState, stepLook, agentName } from '../../client/look.ts'
-import { heldNote, originNote, sentNote } from '../../client/note.ts'
-import { commentAt, msgSegs } from '../../client/quotes.ts'
-import { agentWho, bgEnd, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../../client/steps.ts'
 import { imgExt, kb, noticeLine, report, summary, switchLine } from '../../client/store.ts'
-import { ctxKey, planKey, rowKey, type OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type SessionId } from '../../protocol.ts'
 import { QChip, ReviewCard } from '../cards.tsx'
@@ -205,7 +214,7 @@ export function eventEntry({
               backgroundColor={C.userBg}
               flexShrink={0}
             >
-              {/* quotes from the transcript (client/quotes.ts): a dim line each, its first; a long paste a line a click
+              {/* quotes from the transcript (client/chat/quotes.ts): a dim line each, its first; a long paste a line a click
                   opens */}
               <box flexDirection="column">
                 {msgSegs(said).map((x, i) =>

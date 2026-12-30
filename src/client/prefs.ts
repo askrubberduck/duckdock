@@ -20,11 +20,11 @@ import {
   trackersFile,
   type Trackers,
 } from '../schema/settings.ts'
+import { normalize, type Slot } from './agents/models.ts'
 import type { BoardMarks, MarksStore } from './board/board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts/hosts.ts'
 import type { LastStore } from './last.ts'
 import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
-import { normalize, type Slot } from './models.ts'
 import type { Client } from './types.ts'
 
 export { type Lab }
@@ -89,7 +89,7 @@ export const tuiLang = () => {
 // a CI check, a tracker's ticket.
 export const readOpenLinks = (file = PREFS) => oneOf(OPEN_LINKS, prefs(file).openLinks, 'ask')
 export const readOpenGitLinks = () => oneOf(OPEN_LINKS, prefs(PREFS).openGitLinks, 'ask')
-// Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
+// Through the host (Settings › General): which browser (hosts/browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
   const p = prefs(file)
@@ -101,7 +101,7 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
 // undefined: never set here, or a file that does not read. The hosts then keep theirs (hosts/conn.ts).
 export const readLabs = (file = PREFS): Lab[] | undefined =>
   ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : undefined))(prefs(file).labs)
-// Whose pool list this machine's clients give (pool-sync.ts): one word for serve and the TUI, made once.
+// Whose pool list this machine's clients give (box/pool-sync.ts): one word for serve and the TUI, made once.
 export function clientId() {
   const file = join(dirname(PREFS), 'client-id')
   if (!existsSync(file)) {
@@ -150,9 +150,9 @@ export const writeLinks = (v: Links, file = PREFS) => {
   writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }
 
-// serve --remote (serve/remote.ts). port ("remotePort"): UDP for a direct connection (serve/front-rtc.ts), TCP on
-// 127.0.0.1 for the human's own proxy (front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
-// the host alias the panel runs on (serve/panel.ts), absent: this machine.
+// serve --remote (serve/remote/remote.ts). port ("remotePort"): UDP for a direct connection (serve/remote/front-rtc.ts), TCP on
+// 127.0.0.1 for the human's own proxy (serve/remote/front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
+// the host alias the panel runs on (serve/remote/panel.ts), absent: this machine.
 // remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (lib/https-origin.ts).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
 // host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
@@ -161,9 +161,9 @@ export const remoteHostOk = (v: string) =>
     ? v.split('.').every((n) => Number(n) <= 255)
     : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
 // proxy ("remoteProxy"): the origin of the human's own domain, an HTTPS proxy that leads to the port.
-// ways: how phones reach the panel (serve/front.ts), the first a code's by default. The domain once it is set; directly
+// ways: how phones reach the panel (serve/remote/front.ts), the first a code's by default. The domain once it is set; directly
 // unless turned off ("remoteDirect": false), which takes a domain: never none.
-// anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/relay.ts); relay
+// anywhere ("remoteAnywhere"): direct access from other networks too, by the meeting service (serve/remote/relay.ts); relay
 // ("remoteRelay"): the origin of the human's own, absent: duckdock's.
 export const WAYS = ['proxy', 'rtc'] as const
 export type WayId = (typeof WAYS)[number]
@@ -318,7 +318,7 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     return undefined
   }
 }
-// A moved panel's dock.json here is a copy of another computer's: read, never sent nor edited. Its mark (remote-cli.ts
+// A moved panel's dock.json here is a copy of another computer's: read, never sent nor edited. Its mark (serve/remote/cli.ts
 // take), void once the file is gone.
 export const dockCopyMark = (file = DOCK) => `${file}.copy`
 export const dockCopied = (file = DOCK) => existsSync(dockCopyMark(file)) && existsSync(file)
@@ -384,7 +384,7 @@ export function prefsNow(log?: (s: string) => void) {
     browserProfile,
     labs: readLabs(),
     off: readOff(),
-    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (transcript.ts collapse)
+    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (chat/transcript.ts collapse)
     steer: steersOn(readDock()), // a send mid-turn goes into the running turn: for the composer's hint
     dockCopy: dockCopied(),
   }

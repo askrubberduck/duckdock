@@ -1,7 +1,15 @@
 import { permissionFixed, traitsOf } from '../../agents.ts'
-import { agentsOn } from '../../client/acp.ts'
+import { agentsOn } from '../../client/agents/acp.ts'
+import {
+  agentWaits,
+  OTHER_AGENT,
+  otherAgent,
+  rereadNote,
+  type Slot,
+  same,
+  nextEffort,
+} from '../../client/agents/models.ts'
 import { agentName } from '../../client/look.ts'
-import { agentWaits, OTHER_AGENT, otherAgent, rereadNote, type Slot, same, nextEffort } from '../../client/models.ts'
 import { configure } from '../../client/pick.ts'
 import { modelsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'

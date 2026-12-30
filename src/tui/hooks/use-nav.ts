@@ -1,7 +1,7 @@
 import { type ScrollBoxRenderable } from '@opentui/core'
 import { useState, useRef } from 'react'
 
-import { withChecks, tabbed } from '../../client/children.ts'
+import { withChecks, tabbed } from '../../client/chat/children.ts'
 import { reopen } from '../../client/last.ts'
 import { key, type Key, selectedRow, chatMark, select } from '../../client/store.ts'
 import { hasChanges } from '../../client/task-folder.ts'

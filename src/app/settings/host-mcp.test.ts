@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { mcpEditable } from '../../client/env-list.ts'
+import { mcpEditable } from '../../client/settings/env-list.ts'
 import type { Client } from '../../client/types.ts'
 import { asGroupId } from '../../protocol/ids.ts'
 import { mcpPatch, saveMcp, type Draft } from './host-mcp.tsx'

@@ -4,7 +4,7 @@ import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { stepOf } from '../client/steps.ts'
+import { stepOf } from '../client/chat/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import {
   type AdapterEvent,

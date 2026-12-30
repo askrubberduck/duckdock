@@ -342,14 +342,14 @@ export interface ImageRef {
   mime: ImageMime
   bytes: number
   name?: string // the file it was, as the client named it
-  n?: number // its tag's number in the text ("[Image #n]", client/tags.ts)
+  n?: number // its tag's number in the text ("[Image #n]", client/chat/tags.ts)
 }
 // id: the stored file's name in the chat's attachments directory.
 export interface FileRef {
   id: string
   name: string
   bytes: number
-  n?: number // its tag's number in the text ("[File #n]", client/tags.ts)
+  n?: number // its tag's number in the text ("[File #n]", client/chat/tags.ts)
 }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.

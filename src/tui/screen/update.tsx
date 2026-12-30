@@ -1,9 +1,9 @@
-import { checkTitle } from '../../client/children.ts'
+import { checkTitle } from '../../client/chat/children.ts'
 import { spinFrame, useTick } from '../../client/clock.ts'
-import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
+import { dropInstall, installOf, SELF, type Install } from '../../client/installs/installs.ts'
+import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/installs/update-offer.ts'
 import { workState } from '../../client/look.ts'
 import { type SelfUpdate } from '../../client/types.ts'
-import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
@@ -26,7 +26,7 @@ const btn = (label: string, click: () => void, kind: 'pri' | 'sec' | 'dim' = 'se
     </text>
   </Click>
 )
-// The newer duckdock's offer (client/update-offer.ts), bottom right over the main view, as the app's: install now, or
+// The newer duckdock's offer (client/installs/update-offer.ts), bottom right over the main view, as the app's: install now, or
 // once the chats go quiet (the wait lists them); not by brew: what to run, by hand. × hides this version. No keys (the
 // composer has them): its buttons are clicks, and the ? menu has its rows (items/host.ts updateItems).
 export function updateBox(
@@ -101,7 +101,7 @@ export function updateBox(
   )
 }
 
-// The hidden update (client/installs.ts SELF) in the offer's place: its spinner, or its failure with Retry, the log
+// The hidden update (client/installs/installs.ts SELF) in the offer's place: its spinner, or its failure with Retry, the log
 // and this terminal; × drops the failure.
 function selfRun(x: Install) {
   const code = x.code,

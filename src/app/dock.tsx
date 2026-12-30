@@ -7,11 +7,11 @@ import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState 
 import { useSlowTick, useTick } from '../client/clock.ts'
 import { DOCK_KINDS, dockPane } from '../client/layout.ts'
 import { PROGRAM_ROLE, programWord, SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
-import { macUrl } from '../client/loopback.ts'
 import { notify } from '../client/notices.ts'
-import { portUrl, portWho } from '../client/ports.ts'
+import { macUrl } from '../client/ports/loopback.ts'
+import { portUrl, portWho } from '../client/ports/ports.ts'
+import { readScripts, useScriptList, useScriptLogs, useStarts } from '../client/ports/scripts.ts'
 import { waitPort } from '../client/scope.ts'
-import { readScripts, useScriptList, useScriptLogs, useStarts } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -528,12 +528,12 @@ const RunStop = ({ running, run, stop }: { running: boolean; run: () => void; st
     />
   )
 
-// A port's URL to copy: on a remote host, the forwarded one (client/loopback.ts).
+// A port's URL to copy: on a remote host, the forwarded one (client/ports/loopback.ts).
 const copyPort = (client: Pick<WsClient, 'forwardPort'>, host: string, p: WorkspacePort) =>
   void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))
 
 // The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
-// open. On a remote host, open forwards it (client/loopback.ts).
+// open. On a remote host, open forwards it (client/ports/loopback.ts).
 export function Ports({ client, host, ports }: { client: WsClient; host: string; ports: WorkspacePort[] }) {
   return (
     <div className="scripts">

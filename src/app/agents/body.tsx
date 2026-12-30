@@ -3,12 +3,12 @@
 import { type ReactNode, useState } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { allows, policyNote } from '../../client/agent-login.ts'
-import { saveKey } from '../../client/env-list.ts'
+import { allows, policyNote } from '../../client/agents/login.ts'
+import { loginCmd } from '../../client/agents/native.ts'
 import { AGENT_NAME, agentName, COMPACT_PICKS, compactAtLabel } from '../../client/look.ts'
-import { loginCmd } from '../../client/native.ts'
-import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../../client/rules-edit.ts'
 import { loadUpdates, peekUpdates, usePageRead } from '../../client/scope.ts'
+import { saveKey } from '../../client/settings/env-list.ts'
+import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../../client/settings/rules-edit.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, type MsgKey } from '../../i18n/index.ts'
 import {

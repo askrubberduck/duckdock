@@ -10,7 +10,7 @@ paths:
   - "src/hostd/kits/marketplaces.ts"
   - "src/hostd/agents/updates.ts"
   - "src/hostd/usage/scan.ts"
-  - "src/client/native.ts"
+  - "src/client/agents/native.ts"
   - "src/native-cmd.ts"
 ---
 # Agent adapters
@@ -44,7 +44,7 @@ paths:
 4. Add a fake CLI (`src/adapters/fixtures/fake-<agent>.ts`), a recorded fixture, and its row in `RIGS`
    (`src/adapters/conformance.test.ts`). It passes the conformance suite.
 5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` and `LOGOUT_ARGS`
-   (`src/client/native.ts`), `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/agents/accounts.ts`), `MARKETS`,
+   (`src/client/agents/native.ts`), `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/agents/accounts.ts`), `MARKETS`,
    `LISTS` and `PRESENT` (`src/hostd/kits/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/agents/host-status.ts`), and
    the mock's hosts and seed (`src/client/mock/`).
 6. Add its look: `AGENT_NAME` and `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its

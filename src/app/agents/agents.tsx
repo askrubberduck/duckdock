@@ -6,9 +6,9 @@
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { acpAll, acpSettings } from '../../client/acp.ts'
+import { acpAll, acpSettings } from '../../client/agents/acp.ts'
+import { type LoginKind } from '../../client/agents/native.ts'
 import { AGENT_NAME, agentName, TYPESAFE_NAME } from '../../client/look.ts'
-import { type LoginKind } from '../../client/native.ts'
 import {
   loadModels,
   loadUpdates,

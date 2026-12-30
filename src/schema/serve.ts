@@ -71,7 +71,7 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remotePort, remoteHost, remoteProxy, remoteDirect, remoteAnywhere and remoteRelay (remote-cli.ts setAddr): remote.addr's, and
+// prefs.json's remotePort, remoteHost, remoteProxy, remoteDirect, remoteAnywhere and remoteRelay (serve/remote/cli.ts setAddr): remote.addr's, and
 // `duckdock remote addr`'s stdin.
 // An origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
 const httpsOrigin = rule<string>(
@@ -93,8 +93,8 @@ export const remoteAddr = z.object({
 })
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
-// Remote access's status (remote-cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
-// names a path to copy. Cause kinds as remote-cli.ts says them.
+// Remote access's status (serve/remote/cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
+// names a path to copy. Cause kinds as serve/remote/cli.ts says them.
 const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), log: str }),
   z.object({ kind: z.literal('udp'), port: panelPort }),
@@ -108,7 +108,7 @@ const remoteDoubt = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('other'), text: str }),
 ])
 export type RemoteDoubt = z.infer<typeof remoteDoubt>
-// Why no phone gets here from another network (serve/relay.ts), while the way itself serves. checking: the service was
+// Why no phone gets here from another network (serve/remote/relay.ts), while the way itself serves. checking: the service was
 // asked just now; silent: no word from it; udp: this network lets no UDP out; limit: the traffic is used up.
 const relayTrouble = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('checking') }),
@@ -119,7 +119,7 @@ const relayTrouble = z.discriminatedUnion('kind', [
 export type RelayTrouble = z.infer<typeof relayTrouble>
 // What `serve --rtc` prints for serve --remote after its first line.
 export const rtcSays = z.object({ relay: relayTrouble.nullable() })
-// A way's state file (serve/way-state.ts). busy: another program has its port.
+// A way's state file (serve/remote/way-state.ts). busy: another program has its port.
 export const wayState = z.object({
   pid: z.number(),
   busy: z.literal(true).optional(),
@@ -157,13 +157,13 @@ export const remoteStatus = z.object({
 })
 export type RemoteStatus = z.infer<typeof remoteStatus>
 
-// A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
-// open's z: the page reads compressed messages (rtc-wire.ts Z); absent: a browser that cannot.
+// A page's first messages to `serve --rtc` (serve/remote/rtc.ts), before the panel's socket. who: whether its token still pairs.
+// open's z: the page reads compressed messages (serve/remote/rtc-wire.ts Z); absent: a browser that cannot.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 // POST /pair, by any way. name: what the device calls itself (app/hosts/pair.tsx deviceName).
 export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)
 export const pairAsk = z.object({ code: str, name: deviceName.optional() })
-// POST /call, from `serve --rtc`: whether the panel knows the phone that made this HMAC (relay-wire.ts callMac).
+// POST /call, from `serve --rtc`: whether the panel knows the phone that made this HMAC (serve/remote/relay-wire.ts callMac).
 export const callAsk = z.object({ mac: str, fresh: bool, host: str, room: str, challenge: str })
 export const rtcAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('who'), token: token.optional() }),
@@ -251,7 +251,7 @@ const request = z.discriminatedUnion(
     req('links.set', links.shape), // the keys given, into the prefs file; sent back as a loadout message
     // Writes client/prefs.ts's file, which the TUI shares.
     req('loadout.set', { loadout }),
-    // The update check ran now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
+    // The update check ran now (client/installs/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
     req('selfUpdate.check', {}),
     // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
     // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Denied to a device.
@@ -295,7 +295,7 @@ const request = z.discriminatedUnion(
     // hub, {members: {name, ok, why?}[]}; set: hub (null: none; own and behind: moveHub's, as confirmed), {} once set up, else an error naming the members left out.
     req('hub.check', { hub: str }),
     req('hub.set', { hub: str.nullable(), own: bool.optional(), behind: bool.optional() }),
-    // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
+    // Remote access on serve's machine (serve/remote/cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
     req('remote.status', {}),
     req('remote.set', { on: bool }),
     // Its port, domain, external IP and direct access in that machine's prefs (remoteAddr), then the same status. Denied to
@@ -304,9 +304,9 @@ const request = z.discriminatedUnion(
     // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
     // missing, what the target lacks (then nothing moved), else the status there.
     req('remote.move', { to: str }),
-    // This page has the human: the desktop's, input in its window (client/here.ts); a device's, visible (push.ts). {}.
+    // This page has the human: the desktop's, input in its window (client/here.ts); a device's, visible (serve/remote/push.ts). {}.
     req('here', { on: bool }),
-    // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
+    // serve --remote only (serve/remote/push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
     // PushSubscription's endpoint and keys, base64url; lang: its phrase's; notify: what it wants), replacing an earlier
     // one, {}; none, {}.
     req('push.key', {}),

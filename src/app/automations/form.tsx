@@ -3,6 +3,8 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 
 import { traitsOf } from '../../agents.ts'
+import { slotOf } from '../../client/agents/models.ts'
+import { loginName } from '../../client/agents/native.ts'
 import { hostsText, placeText, type Repo, sameRepo } from '../../client/automations/automations.ts'
 import {
   asOf,
@@ -33,12 +35,10 @@ import {
   weekday,
   type When,
 } from '../../client/automations/when.ts'
-import { type BoxPick, boxPickName } from '../../client/box.ts'
-import { useHelpers } from '../../client/helpers.ts'
+import { useHelpers } from '../../client/bots/helpers.ts'
+import { type BoxPick, boxPickName } from '../../client/box/box.ts'
 import { flip, groupList } from '../../client/kits/look.ts'
 import { agentName } from '../../client/look.ts'
-import { slotOf } from '../../client/models.ts'
-import { loginName } from '../../client/native.ts'
 import { readHost } from '../../client/scope.ts'
 import { msg, state } from '../../client/store.ts'
 import { type MsgKey, t, tn } from '../../i18n/index.ts'

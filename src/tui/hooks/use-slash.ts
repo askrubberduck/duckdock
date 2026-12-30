@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { traitsOf } from '../../agents.ts'
-import { boxesOn } from '../../client/box.ts'
-import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
+import { boxesOn } from '../../client/box/box.ts'
+import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/chat/complete.ts'
 import {
   askSlash,
   peekSlash,
@@ -11,7 +11,7 @@ import {
   slashList as listOf,
   unlisted,
   type SlashSrc,
-} from '../../client/slash.ts'
+} from '../../client/chat/slash.ts'
 import { msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -25,7 +25,7 @@ import { type Nav } from './use-nav.ts'
 import { type Prompts } from './use-prompts.ts'
 
 // The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own; in the composer an @
-// or # word's candidates (client/complete.ts) in the same menu, and in the form's message.
+// or # word's candidates (client/chat/complete.ts) in the same menu, and in the form's message.
 const TAG_HL = 1 // the composer's tag highlights, as one ref
 type SlashModel = Pick<ChatForm, 'formPrompt'>
   & Pick<Nav, 'cur' | 'focus' | 'pop' | 'popRef'>
@@ -98,7 +98,7 @@ export function useSlash(m: SlashModel) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash])
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
-  // unlisted (client/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
+  // unlisted (client/chat/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
   // /run (alike too) with its lab, or a choice made with it on, for an agent that has the tool.
   // /remote (name and binding alike) only on a chat that takes it: hostd refuses it on another agent's.
   const hidden = (name: string, q: string) =>

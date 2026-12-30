@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 // A tool's install on a host as one button, through its whole run.
-import { installKey, installOf } from '../../client/installs.ts'
+import { installKey, installOf } from '../../client/installs/installs.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 
-// The install goes on hidden (client/installs.ts); one that stops at a password goes on in a terminal.
+// The install goes on hidden (client/installs/installs.ts); one that stops at a password goes on in a terminal.
 export function InstallButton({
   host,
   tool,

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { stepOf } from '../client/steps.ts'
+import { stepOf } from '../client/chat/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import { decide } from '../lib/rules.ts'
 import type { AdapterEvent, AdapterStart, SessionEvent } from '../protocol.ts'

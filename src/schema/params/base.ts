@@ -195,7 +195,7 @@ export const askOptions = typed(
 )
 // An attachment's bytes: data (base64, inline: claude.ai's Remote Control) or token (a blob the client wrote first).
 // token: a blob the client wrote first, one for all of a message's attachments; this one is its size bytes from at.
-// n: the number of its tag in the text ("[Image #n]", client/tags.ts).
+// n: the number of its tag in the text ("[Image #n]", client/chat/tags.ts).
 const bytes = {
   data: rule<string>('base64', isStr).optional(),
   token: str.optional(),

@@ -111,7 +111,7 @@ export const pipText = (i: FactoryItem) =>
 
 // The facts waiting on the human: M1 (no review passed), M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M1', 'M5', 'M6', 'R5']
-// The tasks parked for one blocker that never lands wait for one decision: the first stands for them all (held-by.ts).
+// The tasks parked for one blocker that never lands wait for one decision: the first stands for them all (factory/held-by.ts).
 export function oncePerBlocker<T>(
   xs: readonly T[],
   of: (x: T) => Pick<FactoryItem, 'project' | 'waits'>,

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { fresh } from './app-harness.tsx'
 
 // A mouse selection in the transcript (use-quote-sel.ts): ^r replies to it, ^l adds it at the cursor; the message
-// goes out as markdown quotes (client/quotes.ts).
+// goes out as markdown quotes (client/chat/quotes.ts).
 test('a transcript selection becomes a reply quote and a quote chip, sent as markdown', async () => {
   const h = await fresh()
   const what = 'See Bun.serve' // the turn's last text: an earlier one folds with its steps

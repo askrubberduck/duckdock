@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 
+import { pollSelfUpdate, selfUpdate } from '../../client/installs/self-update.ts'
+import { due } from '../../client/installs/update-offer.ts'
 import { notify } from '../../client/notices.ts'
-import { pollSelfUpdate, selfUpdate } from '../../client/self-update.ts'
 import { type SelfUpdate } from '../../client/types.ts'
-import { due } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from './use-away.ts'
 
-// A newer duckdock (client/self-update.ts): asked at start and each 1 h, offered in the update box (screen/update.tsx);
+// A newer duckdock (client/installs/self-update.ts): asked at start and each 1 h, offered in the update box (screen/update.tsx);
 // check: asked now, by hand, which always says what it found. The update waited for runs once no chat works.
 export function useSelfUpdate({ selfUpdate: install, away }: Pick<Away, 'selfUpdate' | 'away'>) {
   const [update, setUpdate] = useState<SelfUpdate | null>(null)

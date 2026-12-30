@@ -4,32 +4,12 @@
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { boardRuns } from '../../client/board/board.ts'
-import { sameDay, talkEvents } from '../../client/bot-talk.ts'
-import { poolWaits } from '../../client/box.ts'
-import { useCleared } from '../../client/cleared.ts'
-import { spinFrame, useTick } from '../../client/clock.ts'
-import type { PendingSend } from '../../client/domains/composer.ts'
-import type { Foreman } from '../../client/factory/foreman.ts'
-import type { HandoffAt, PlaceAt } from '../../client/handoff.ts'
-import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
-import { omittedOf, todoCount } from '../../client/steps.ts'
-import {
-  hasOlder as olderOf,
-  pendingApproval,
-  isAgentTool,
-  turnSince,
-  release,
-  forkSeqOf,
-  see,
-  seeBeside,
-  state,
-  type Key,
-  timer,
-  setInView,
-  taskRuns,
-  compactOf,
-} from '../../client/store.ts'
-import { lineCall, planMirror } from '../../client/tools.ts'
+import { sameDay, talkEvents } from '../../client/bots/talk.ts'
+import { poolWaits } from '../../client/box/box.ts'
+import { useCleared } from '../../client/chat/cleared.ts'
+import type { HandoffAt, PlaceAt } from '../../client/chat/handoff.ts'
+import { omittedOf, todoCount } from '../../client/chat/steps.ts'
+import { lineCall, planMirror } from '../../client/chat/tools.ts'
 import {
   type Group,
   type Item,
@@ -46,7 +26,27 @@ import {
   callsInView,
   type OpenKey,
   pendingMatched,
-} from '../../client/transcript.ts'
+} from '../../client/chat/transcript.ts'
+import { spinFrame, useTick } from '../../client/clock.ts'
+import type { PendingSend } from '../../client/domains/composer.ts'
+import type { Foreman } from '../../client/factory/foreman.ts'
+import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot, agentName } from '../../client/look.ts'
+import {
+  hasOlder as olderOf,
+  pendingApproval,
+  isAgentTool,
+  turnSince,
+  release,
+  forkSeqOf,
+  see,
+  seeBeside,
+  state,
+  type Key,
+  timer,
+  setInView,
+  taskRuns,
+  compactOf,
+} from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
   midTurn,

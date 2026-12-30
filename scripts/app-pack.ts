@@ -1,5 +1,5 @@
 // dist/app (bun run app:build) -> dist/app.pack: one gzipped JSON {path: base64}, embedded in the CLI binary for
-// `serve --remote` (src/serve/remote.ts). Bun embeds a .js file given to --compile as code, so the app goes as one blob.
+// `serve --remote` (src/serve/remote/remote.ts). Bun embeds a .js file given to --compile as code, so the app goes as one blob.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'

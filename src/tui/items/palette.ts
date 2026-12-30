@@ -1,7 +1,7 @@
 import { decisionRow, type journal } from '../../client/decisions.ts'
 import { MARK_LOOK, markGlyph, agentName } from '../../client/look.ts'
 import { mcpText } from '../../client/look.ts'
-import { portUrl } from '../../client/ports.ts'
+import { portUrl } from '../../client/ports/ports.ts'
 import { peekPorts } from '../../client/scope.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

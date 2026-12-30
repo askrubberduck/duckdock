@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// ⚙ the Factory's numbers over the projects shown (client/metrics.ts, read by its useMetrics), then its
+// ⚙ the Factory's numbers over the projects shown (client/factory/metrics.ts, read by its useMetrics), then its
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
 import { useState, type CSSProperties } from 'react'
 
 import { byteParts } from '../../client/archive/rule.ts'
+import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../../client/factory/metrics.ts'
 import { fmtTime } from '../../client/look.ts'
-import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../../client/metrics.ts'
 import { cpuParts, procNames, procRows } from '../../client/procs.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

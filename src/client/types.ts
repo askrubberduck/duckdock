@@ -14,9 +14,9 @@ import type {
   WorkspaceId,
 } from '../protocol.ts'
 import type { ArchiveStatus } from '../protocol.ts'
+import type { Slot } from './agents/models.ts'
 import type { Ask } from './hosts/login.ts'
 import type { StateMsg } from './journal.ts'
-import type { Slot } from './models.ts'
 import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from './prefs.ts'
 
 // A refusal's text: an Error's message, else the value itself.
@@ -126,7 +126,7 @@ export type ClientUpdate =
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)
   | { type: 'ptyExit'; pty: number } // ws.ts only: serve's PTY pty ended (its login's asks are moot)
 
-// A newer duckdock (self-update.ts); brew: how this one was installed, null when not by brew (no install button).
+// A newer duckdock (installs/self-update.ts); brew: how this one was installed, null when not by brew (no install button).
 export type SelfUpdate = { latest: string; brew: 'cask' | 'formula' | null }
 
 export type TerminalOpts = {
@@ -173,7 +173,7 @@ export interface Client {
   // Looks at a workspace's screen (screens.ts); none over serve (its openScreen). kind browser, sandbox: no Chrome there,
   // or one that may not start its sandbox.
   screen?(o: ScreenOpts): Promise<Screen>
-  // Runs argv on the host hidden (duckdock's own update, client/installs.ts SELF): no terminal for the human, its output to
+  // Runs argv on the host hidden (duckdock's own update, client/installs/installs.ts SELF): no terminal for the human, its output to
   // onData; resolves to its exit code, -1 when the exit is lost.
   hidden(host: string, argv: string[], onData: (s: string) => void): Promise<number>
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good). addHost of a known host that is

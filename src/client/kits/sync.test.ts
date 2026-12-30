@@ -38,7 +38,7 @@ test('kit-sync sends no version that runs something before its approval; after i
   const log: string[] = []
   const s = kitSync({ client: c, log: (l) => log.push(l) })
   const { encodeKit } = await import('../../kits/kit.ts')
-  const { uploaded } = await import('../attach.ts')
+  const { uploaded } = await import('../chat/attach.ts')
   const text = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
   const b = encodeKit(
     new Map([

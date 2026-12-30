@@ -3,10 +3,8 @@
 // the todo strip.
 import { Fragment, type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 
-import type { HandoffAt } from '../../client/handoff.ts'
-import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../../client/rules-edit.ts'
-import { keptAnswer, useKeepAnswer } from '../../client/scope.ts'
-import { TODO_GLYPH, todoCount } from '../../client/steps.ts'
+import type { HandoffAt } from '../../client/chat/handoff.ts'
+import { TODO_GLYPH, todoCount } from '../../client/chat/steps.ts'
 import {
   approvalQuestion,
   askChanges,
@@ -17,8 +15,17 @@ import {
   type PlanAct,
   planOf,
   ticketEditOf,
-} from '../../client/tools.ts'
-import type { Ev } from '../../client/transcript.ts'
+} from '../../client/chat/tools.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
+import { keptAnswer, useKeepAnswer } from '../../client/scope.ts'
+import {
+  alwaysDraft,
+  alwaysWords,
+  firstCut,
+  reviewText,
+  ruleOf,
+  type RuleDraft,
+} from '../../client/settings/rules-edit.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { RuleDecision } from '../../lib/rules.ts'
 import { type TodoItem } from '../../protocol.ts'

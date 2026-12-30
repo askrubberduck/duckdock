@@ -5,10 +5,10 @@
 import { MouseButton } from '@opentui/core'
 import { useState, type ReactNode } from 'react'
 
+import { currentTodo, TODO_GLYPH, todoCount } from '../client/chat/steps.ts'
 import type { ChatRef, KindLine } from '../client/factory/kind-line.ts'
 import { needText, type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/factory/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
-import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, taskScore, taskText } from '../client/tickets/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'

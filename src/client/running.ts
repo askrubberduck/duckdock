@@ -1,7 +1,7 @@
 // What runs in a chat now, one line each, counted on the line above its composer (TUI and app): background shell tasks
 // and its workspace's running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd
-// gives no start time for them. Its children (subchats, subagents, checkers) are not here: child-list.ts has them.
-// inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
+// gives no start time for them. Its children (subchats, subagents, checkers) are not here: chat/child-list.ts has them.
+// inView: the calls the transcript shows now (chat/transcript.ts callsInView); a command whose row shows there is not here.
 import { tn, type MsgKey } from '../i18n/index.ts'
 import type { BgTask, Session } from '../protocol.ts'
 import { taskList } from './store.ts'

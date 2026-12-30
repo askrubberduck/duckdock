@@ -184,7 +184,7 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
     result: (it) => ({
       type: 'tool_result',
       id: it.id,
-      // The rows of duckdock's own tools read their text (client/steps.ts). A picture's bytes are the agent's alone: they
+      // The rows of duckdock's own tools read their text (client/chat/steps.ts). A picture's bytes are the agent's alone: they
       // do not go into the chat's history.
       output:
         (it.server === 'duckdock' && !it.error && McpText.safeParse(it.result).data)

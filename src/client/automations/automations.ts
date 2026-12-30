@@ -19,7 +19,7 @@ import {
   samePlace,
 } from '../../protocol.ts'
 import { asAutomationId } from '../../protocol/ids.ts'
-import { boxPickName } from '../box.ts'
+import { boxPickName } from '../box/box.ts'
 import { groupsWord } from '../kits/look.ts'
 import { AGENT_NAME, fmtTime } from '../look.ts'
 import { ago, waits } from '../store.ts'

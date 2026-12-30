@@ -96,7 +96,7 @@ export interface AgentTraits {
   latest: { npm: string | null } | null
   // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/agents/login-loss.ts).
   loginFields: readonly string[]
-  // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
+  // Its CLI's argv to sign in to an MCP server (client/agents/native.ts); null: it says nothing of its servers.
   mcpLogin: string[] | null
   // A kit's setup items for it (kits/setup-kit.ts): codegraph's --target is its name, rtk init -g takes these flags
   // (codex's refuses --auto-patch);

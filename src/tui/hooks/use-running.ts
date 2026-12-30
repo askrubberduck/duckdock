@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 
+import { readScripts, useScriptList } from '../../client/ports/scripts.ts'
 import { runningOf, tasksOf, pollTask, type Detail } from '../../client/running.ts'
-import { readScripts, useScriptList } from '../../client/scripts.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type Nav } from './use-nav.ts'

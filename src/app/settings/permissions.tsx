@@ -5,7 +5,8 @@
 // reviewer that answers auto chats' asks next.
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { configLabel, typesafeOf } from '../../client/models.ts'
+import { configLabel, typesafeOf } from '../../client/agents/models.ts'
+import { useViewReads } from '../../client/scope.ts'
 import {
   DECISIONS,
   draftOf,
@@ -25,8 +26,7 @@ import {
   permSummary,
   type RuleDraft,
   type RuleRow,
-} from '../../client/rules-edit.ts'
-import { useViewReads } from '../../client/scope.ts'
+} from '../../client/settings/rules-edit.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { ruleText } from '../../lib/rules.ts'

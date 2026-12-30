@@ -4,7 +4,7 @@
 import type { ScreenPin } from '../schema/params/params.ts'
 import type { HostSettings } from '../schema/settings.ts'
 
-// The Chromium-family browsers, by id, in the order of the search for one (client/browser.ts).
+// The Chromium-family browsers, by id, in the order of the search for one (client/hosts/browser.ts).
 export const BROWSER_NAMES = {
   chrome: 'Google Chrome',
   chromium: 'Chromium',

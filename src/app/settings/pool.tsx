@@ -3,7 +3,7 @@
 // any; a row opens to its commands and its own settings.
 import type { ReactNode } from 'react'
 
-import { poolFree, poolRuns, poolRunText, poolSize, poolState } from '../../client/box.ts'
+import { poolFree, poolRuns, poolRunText, poolSize, poolState } from '../../client/box/box.ts'
 import { useDomainValue, useHostLoad } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'

@@ -29,8 +29,9 @@ import {
   type HelperId,
 } from '../protocol.ts'
 import { type Ticket, type TicketList } from '../trackers/shared.ts'
+import { listedName } from './agents/models.ts'
 import { unread } from './attention.ts'
-import { tabbed, workProjects } from './children.ts'
+import { tabbed, workProjects } from './chat/children.ts'
 import { bindHosts } from './domains/host.ts'
 import {
   append,
@@ -45,7 +46,6 @@ import {
   type Target,
 } from './events.ts'
 import { shortModel, agentName } from './look.ts'
-import { listedName } from './models.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { needSettings, peekModels, peekPrs, peekTickets, report as lost, scope } from './scope.ts'
 import { ticketIdIn } from './tickets/links.ts'

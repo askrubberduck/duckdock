@@ -14,7 +14,7 @@ import {
   type Params,
   type Result,
 } from '../../protocol.ts'
-import { withBoxOn } from '../box.ts'
+import { withBoxOn } from '../box/box.ts'
 import { kitSource } from '../kits/look.ts'
 import { useGroups, useHostGroups } from '../kits/reads.ts'
 import { readGroups, readHost, readKits, useDomainValue } from '../scope.ts'

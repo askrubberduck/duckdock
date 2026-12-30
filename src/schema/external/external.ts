@@ -66,7 +66,7 @@ export const nvidiaSmiGpu = z
   }))
 export type HostGpu = z.output<typeof nvidiaSmiGpu>
 
-// duckdock.dev's /latest.json, the update check's first source (client/self-update.ts). The site may add
+// duckdock.dev's /latest.json, the update check's first source (client/installs/self-update.ts). The site may add
 // fields; only version is read.
 export const siteLatest = obj({
   version: rule<string>('a version X.Y.Z', (v) => isStr(v) && /^\d+\.\d+\.\d+$/.test(v)),

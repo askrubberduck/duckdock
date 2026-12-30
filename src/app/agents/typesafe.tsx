@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // Settings › Agents › TypeSafe: a decision model on every host, a row per host with its key and model.
-import { saveKey } from '../../client/env-list.ts'
-import { typesafeOf } from '../../client/models.ts'
+import { typesafeOf } from '../../client/agents/models.ts'
 import { usePageRead } from '../../client/scope.ts'
+import { saveKey } from '../../client/settings/env-list.ts'
 import { state } from '../../client/store.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

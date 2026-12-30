@@ -4,7 +4,7 @@ name: relay
 
 on:
   pull_request:
-    paths: &paths [relay/**, src/schema/relay.ts, src/serve/relay-wire.ts, .github/workflows/relay.yml]
+    paths: &paths [relay/**, src/schema/relay.ts, src/serve/remote/relay-wire.ts, .github/workflows/relay.yml]
   push:
     branches: [main]
     paths: *paths

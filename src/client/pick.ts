@@ -9,8 +9,8 @@ import {
   type Session,
   type SessionEvent,
 } from '../protocol.ts'
-import { botRows, helperAt, putHelper } from './helpers.ts'
-import { otherAgent, type Slot } from './models.ts'
+import { otherAgent, type Slot } from './agents/models.ts'
+import { botRows, helperAt, putHelper } from './bots/helpers.ts'
 import type { Call } from './move.ts'
 import type { HostState } from './types.ts'
 

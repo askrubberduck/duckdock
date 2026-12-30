@@ -10,10 +10,10 @@
 // except the loadout (agents/models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { acpAll, acpName } from '../../client/acp.ts'
+import { acpAll, acpName } from '../../client/agents/acp.ts'
+import { MAX_SLOTS } from '../../client/agents/models.ts'
+import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import { AGENT_NAME, fmtTime } from '../../client/look.ts'
-import { MAX_SLOTS } from '../../client/models.ts'
-import { loginName, type LoginKind } from '../../client/native.ts'
 import { notify } from '../../client/notices.ts'
 import { readSettings } from '../../client/scope.ts'
 import { currentHost, groups, originOf, type Group } from '../../client/sidebar.ts'

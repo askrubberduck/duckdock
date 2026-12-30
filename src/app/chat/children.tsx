@@ -3,7 +3,7 @@
 // of them: how many children), and their list on a click (items/children.tsx). No children: no chip.
 import { useState } from 'react'
 
-import { childList, type ChildRow } from '../../client/child-list.ts'
+import { childList, type ChildRow } from '../../client/chat/child-list.ts'
 import { childChip } from '../../client/look.ts'
 import { hideSubs, useHidden } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'

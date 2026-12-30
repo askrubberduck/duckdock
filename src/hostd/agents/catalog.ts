@@ -3,7 +3,7 @@
 
 import { modules } from '../../adapters/index.ts'
 import { AGENT_TRAITS } from '../../agents.ts'
-import { byEffort } from '../../client/models.ts'
+import { byEffort } from '../../client/agents/models.ts'
 import { sha256 } from '../../kits/kit.ts'
 import { flights, ttlCache } from '../../lib/cache.ts'
 import { limits } from '../../node/limits.ts'

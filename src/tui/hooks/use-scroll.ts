@@ -9,9 +9,9 @@ import {
 import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
+import { foldPreview, openKey, type Group, type Thread } from '../../client/chat/transcript.ts'
 import { notify } from '../../client/notices.ts'
 import { pinned, hasOlder, loadOlder, release, state, taskRuns, type Key } from '../../client/store.ts'
-import { foldPreview, openKey, type Group, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn } from '../../protocol.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'

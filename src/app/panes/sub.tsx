@@ -4,13 +4,13 @@
 // kind, its mark and chip; then its body: a chat pane (chat-pane.tsx), or a subagent's steps.
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 
-import { checkOf, checkTitle, parentOf } from '../../client/children.ts'
+import { checkOf, checkTitle, parentOf } from '../../client/chat/children.ts'
+import { callRuns } from '../../client/chat/steps.ts'
+import { subagentOf } from '../../client/chat/subagents.ts'
+import type { OpenKey } from '../../client/chat/transcript.ts'
 import { subMarks, agentName } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
-import { callRuns } from '../../client/steps.ts'
 import { key, rows, select, sessionOf, taskRuns, type Key } from '../../client/store.ts'
-import { subagentOf } from '../../client/subagents.ts'
-import type { OpenKey } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'

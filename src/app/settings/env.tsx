@@ -2,10 +2,10 @@
 // Settings › a host's Environment tab: its group's shared names and its own.
 import { useEffect, useState } from 'react'
 
-import { envList, type HostRow, hostRowId, hostRows } from '../../client/env-list.ts'
 import { groupName } from '../../client/kits/look.ts'
 import { useHostGroups } from '../../client/kits/reads.ts'
 import { readKits, usePageRead } from '../../client/scope.ts'
+import { envList, type HostRow, hostRowId, hostRows } from '../../client/settings/env-list.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'

@@ -28,7 +28,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
     // spinner or pulse runs.
     const hidden = () => document.documentElement.toggleAttribute('data-hidden', document.hidden)
     document.addEventListener('visibilitychange', hidden)
-    // Whether this page has the human: a device's, visible (serve/push.ts); the desktop's, input in its window
+    // Whether this page has the human: a device's, visible (serve/remote/push.ts); the desktop's, input in its window
     // (client/here.ts), told once a minute.
     let told = 0
     const here = () => {

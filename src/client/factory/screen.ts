@@ -19,8 +19,8 @@ import {
   takesWip,
 } from '../../protocol.ts'
 import { board, fmt, type Fmt, type FmtCtx } from '../fmt.ts'
-import { offerText } from '../offer.ts'
 import { lineProjects, owedOf, needText, oncePerBlocker, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
+import { offerText } from './offer.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
 export type ScreenChat = Pick<Session, 'id' | 'status' | 'workspace' | 'title'>

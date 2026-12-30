@@ -1,6 +1,6 @@
 // The open chat's /btw cards over its composer, as the app's (panes/aside.tsx): the older asides a row each, the
 // newest open with its question, the tail of hostd's reply (Session.reply) and its tip. A bare /btw gives its keys.
-import { asidesOf } from '../../client/children.ts'
+import { asidesOf } from '../../client/chat/children.ts'
 import { agentName } from '../../client/look.ts'
 import { key, type Key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'

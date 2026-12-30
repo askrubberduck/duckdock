@@ -2,11 +2,11 @@
 // Put a ticket on the gate: the enqueue form and its readiness card (factory.ready), and a write batch's rows.
 import { useEffect, useRef, useState } from 'react'
 
+import { writeEditOf, writeText } from '../../client/chat/tools.ts'
 import { refusalText, whyLine } from '../../client/factory/lane.ts'
 import { readReady } from '../../client/factory/reads.ts'
 import { briefParts, fixesOf, fixLine, lineTags, position } from '../../client/ready.ts'
 import { state, msg } from '../../client/store.ts'
-import { writeEditOf, writeText } from '../../client/tools.ts'
 import { kindName, t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryWrite, waitOf } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'

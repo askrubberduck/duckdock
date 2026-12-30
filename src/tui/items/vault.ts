@@ -1,3 +1,5 @@
+import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kits/look.ts'
+import { dateText } from '../../client/look.ts'
 import {
   canDropCopy,
   envCan,
@@ -8,9 +10,7 @@ import {
   hostRows,
   hostSum,
   rowCan,
-} from '../../client/env-list.ts'
-import { groupName, groupsWord, vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kits/look.ts'
-import { dateText } from '../../client/look.ts'
+} from '../../client/settings/env-list.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GroupId, HostGroups, Result, VaultEntry, VaultHostState } from '../../protocol.ts'

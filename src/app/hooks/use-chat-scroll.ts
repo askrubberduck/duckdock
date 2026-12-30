@@ -1,8 +1,8 @@
 import { type UIEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { type Group, type Item, type Thread } from '../../client/chat/transcript.ts'
 import { notify } from '../../client/notices.ts'
 import { hasOlder, loadOlder, pinned, release, state, type Key } from '../../client/store.ts'
-import { type Group, type Item, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import type { SessionEvent } from '../../protocol.ts'
 

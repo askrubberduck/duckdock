@@ -16,7 +16,7 @@ import {
   type TicketAt,
   type TicketList,
 } from '../trackers/shared.ts'
-import { prOf } from './prs.ts'
+import { prOf } from './prs/prs.ts'
 import { peekLists } from './scope.ts'
 import { groups, originOf, type Group } from './sidebar.ts'
 import { waits } from './store.ts'

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useContext } from 'react'
 
+import { foldPreview, type Group, groupLine, openKey } from '../../client/chat/transcript.ts'
 import { taskRuns } from '../../client/store.ts'
-import { foldPreview, type Group, groupLine, openKey } from '../../client/transcript.ts'
 import { ItemView } from '../factory/item-body.tsx'
 import { Chev, Icon } from '../ui/icons.tsx'
 import { Stat } from '../ui/ui.tsx'

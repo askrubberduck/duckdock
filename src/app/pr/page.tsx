@@ -4,7 +4,7 @@
 // `tick`, a refresh or its list row moved meanwhile.
 import { useRef } from 'react'
 
-import { stackOf } from '../../client/prs.ts'
+import { stackOf } from '../../client/prs/prs.ts'
 import { peekPrs } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

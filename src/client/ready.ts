@@ -4,8 +4,8 @@ import type { FactoryFact, FactoryReady, FactoryReadyRow, Place } from '../proto
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
 import { isTracker, stopsReady } from '../trackers/shared.ts'
+import { configName } from './agents/models.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
-import { configName } from './models.ts'
 import { trackerLabel } from './tickets/links.ts'
 
 export function factText(f: FactoryFact): { label: string; text: string } {

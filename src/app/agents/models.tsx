@@ -4,9 +4,7 @@
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { acpSettings, agentsOf } from '../../client/acp.ts'
-import { prefsOf } from '../../client/domains/prefs.ts'
-import { agentName } from '../../client/look.ts'
+import { acpSettings, agentsOf } from '../../client/agents/acp.ts'
 import {
   agentGap,
   agentWaits,
@@ -24,7 +22,9 @@ import {
   slotOf,
   unavailable,
   type Slot,
-} from '../../client/models.ts'
+} from '../../client/agents/models.ts'
+import { prefsOf } from '../../client/domains/prefs.ts'
+import { agentName } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import type { Links } from '../../client/prefs.ts'
 import {
@@ -61,7 +61,7 @@ import { type Anchor, Menu, Popover, Seg, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, Switch } from '../ui/ui.tsx'
 
 type Call = Client['call']
-export { nextEffort, type Slot } from '../../client/models.ts'
+export { nextEffort, type Slot } from '../../client/agents/models.ts'
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change (the prefs domain); none set: empty.

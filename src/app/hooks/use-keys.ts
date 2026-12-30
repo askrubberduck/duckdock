@@ -3,10 +3,10 @@
 // Esc, ⌥↑/↓ and the approval keys.
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
-import type { BoxPick } from '../../client/box.ts'
+import type { BoxPick } from '../../client/box/box.ts'
+import type { Ev } from '../../client/chat/transcript.ts'
 import { run } from '../../client/notices.ts'
 import { rows, state } from '../../client/store.ts'
-import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'

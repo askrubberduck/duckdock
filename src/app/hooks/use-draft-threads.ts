@@ -3,8 +3,8 @@
 // file again only when its comments change.
 import { useRef } from 'react'
 
+import type { Chip } from '../../client/chat/quotes.ts'
 import type { LineThread } from '../../client/factory/line-threads.ts'
-import type { Chip } from '../../client/quotes.ts'
 import type { useQuotes } from '../chat/quote.tsx'
 
 type Comment = ReturnType<typeof useQuotes>['comments'][number]

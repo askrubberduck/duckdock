@@ -1,17 +1,17 @@
 /** @jsxImportSource react */
 // Images and files: chips in the composer's text (paste, drop, the + menu) and in a sent message's (loaded
-// through session.image and session.file). An attachment stands in the text as its tag (client/tags.ts).
+// through session.image and session.file). An attachment stands in the text as its tag (client/chat/tags.ts).
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
-import type { takenBack } from '../client/attach.ts'
-import type { LocalAtt } from '../client/clip-files.ts'
+import type { takenBack } from '../client/chat/attach.ts'
+import type { LocalAtt } from '../client/chat/clip-files.ts'
+import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/chat/quotes.ts'
+import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../client/chat/tags.ts'
 import { type Att, attOf } from '../client/domains/composer.ts'
 import { newId } from '../client/journal.ts'
 import { notify } from '../client/notices.ts'
-import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/quotes.ts'
 import { composerOf, putComposer, useComposerSlot } from '../client/scope.ts'
 import { imgExt, kb } from '../client/store.ts'
-import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
 import {
   cleanFileName,
@@ -260,7 +260,7 @@ export function useAttachments(
     byTag: (s: string) => mine.find((a) => tag(a) === s),
     tags: mine.map(tag),
     clear: (to = k) => to && putComposer(to, (s) => (s.atts ? { ...s, atts: undefined } : s)),
-    // A queued message taken back (client/attach.ts takenBack): write puts its text at once, its tags numbered free;
+    // A queued message taken back (client/chat/attach.ts takenBack): write puts its text at once, its tags numbered free;
     // each file joins as read gives it. read's answer: how many did not come.
     putBack: (
       to: string,

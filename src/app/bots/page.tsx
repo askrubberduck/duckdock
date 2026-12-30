@@ -3,10 +3,10 @@
 // (bots/about.tsx). Its rows are bots/talk.tsx's.
 import { type ReactNode, useEffect, useState } from 'react'
 
-import { askLines, botStatus, type HelperRow, helperAt, taskAsks } from '../../client/helpers.ts'
+import { askLines, botStatus, type HelperRow, helperAt, taskAsks } from '../../client/bots/helpers.ts'
+import { answerParams, approvalQuestion, planOf } from '../../client/chat/tools.ts'
 import { run } from '../../client/notices.ts'
 import { key, rows as chats } from '../../client/store.ts'
-import { answerParams, approvalQuestion, planOf } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import type { Helper, HelperAsk, HelperId, Session } from '../../protocol.ts'
 import type { Row, WsClient } from '../app-types.ts'

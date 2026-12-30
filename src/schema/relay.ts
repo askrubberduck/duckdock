@@ -1,5 +1,5 @@
 // The messages of the meeting service (relay/room.ts), parsed once by each side that reads them: the service, and the
-// machine (serve/relay.ts). Not for the app bundle (zod): the page imports the types alone.
+// machine (serve/remote/relay.ts). Not for the app bundle (zod): the page imports the types alone.
 import { z } from 'zod'
 
 const hex = (n: number) => z.string().regex(new RegExp(`^[0-9a-f]{${n}}$`))
@@ -24,7 +24,7 @@ export const limit = z.discriminatedUnion('of', [
 export type RelayLimit = z.infer<typeof limit>
 
 // A phone's ICE side and addresses, for the machine to send its own requests to. mine: the machine's ufrag, as the
-// phone made it (rtc-wire.ts).
+// phone made it (serve/remote/rtc-wire.ts).
 const cands = z.object({
   op: z.literal('cands'),
   ufrag: z.string().regex(/^[A-Za-z0-9+/]{4,256}$/),

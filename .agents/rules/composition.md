@@ -8,7 +8,7 @@ paths:
   - "src/client/hosts/conn.ts"
   - "src/lib/lifetime.ts"
   - "src/serve/main.ts"
-  - "src/serve/remote.ts"
+  - "src/serve/remote/remote.ts"
 ---
 # Composition roots
 

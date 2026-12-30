@@ -12,7 +12,7 @@ import {
   type ToMachine,
   type ToPhone,
 } from '../src/schema/relay.ts'
-import { proof, roomOf } from '../src/serve/relay-wire.ts'
+import { proof, roomOf } from '../src/serve/remote/relay-wire.ts'
 
 type Tag = {
   as: 'machine' | 'phone'

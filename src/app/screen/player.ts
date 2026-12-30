@@ -146,7 +146,7 @@ export function screenPlayer(o: {
     }
     decoder?.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: seq, data }))
   }
-  // A direct connection may lose a delta, or pass one over another (rtc-wire.ts SCREEN_CHANNEL). A delta needs all video
+  // A direct connection may lose a delta, or pass one over another (serve/remote/rtc-wire.ts SCREEN_CHANNEL). A delta needs all video
   // before it: later ones wait in held, for the late one or for a key frame.
   const held = new Map<number, ScreenFrame>()
   let upto = 0, // the last one decoded

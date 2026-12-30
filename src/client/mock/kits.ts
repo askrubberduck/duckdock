@@ -705,14 +705,14 @@ export function createKits(cx: Deps, mods: () => Ctx, demo: boolean) {
       const group = mods().hostOf(host)?.group
       return { kits: [...placedOf(host).values()], ...(group && { group }) }
     },
-    // The vault as hostd's (vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
+    // The vault as hostd's (settings/vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
     'vault.list': (host) => {
       rules.notWiped(libOf(host).marks)
       return { entries: [...vaultOf(host).values()].map((x) => x.e) }
     },
     'vault.set': (host, p) => {
       notPending(host)
-      // hostd's checks, in its order (vault.ts set)
+      // hostd's checks, in its order (settings/vault.ts set)
       if (p.kind === 'secret') {
         if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
         if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)

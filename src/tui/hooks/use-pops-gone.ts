@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { installOf } from '../../client/installs.ts'
+import { installOf } from '../../client/installs/installs.ts'
 import { pendingApproval } from '../../client/store.ts'
 import { findProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'

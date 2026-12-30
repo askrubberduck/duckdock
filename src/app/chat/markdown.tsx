@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { fileRef, fileSpans, linkRef } from '../../client/file-links.ts'
+import { fileRef, fileSpans, linkRef } from '../../client/chat/file-links.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { itemWord } from '../../client/look.ts'
 import {

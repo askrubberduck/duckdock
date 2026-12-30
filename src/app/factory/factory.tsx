@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../../client/board/feed.ts'
 import { answerOffer, enqueueAll, doAct, askForeman, sendTold } from '../../client/factory/act.ts'
 import { foremanOf } from '../../client/factory/foreman.ts'
+import { heldBy } from '../../client/factory/held-by.ts'
 import {
   actsFor,
   backlogOf,
@@ -33,6 +34,7 @@ import {
   outcomeText,
   titleOf,
 } from '../../client/factory/lane.ts'
+import { useMetrics } from '../../client/factory/metrics.ts'
 import { onLanded, readFactory, useFactoryLists } from '../../client/factory/reads.ts'
 import {
   failing,
@@ -44,9 +46,7 @@ import {
   type ScreenTok,
 } from '../../client/factory/screen.ts'
 import { PHASES, CONDS } from '../../client/fmt.ts'
-import { heldBy } from '../../client/held-by.ts'
 import { placeWord, providerOut } from '../../client/look.ts'
-import { useMetrics } from '../../client/metrics.ts'
 import { peekTickets, readSettings } from '../../client/scope.ts'
 import { msg, state, ticketIdOf } from '../../client/store.ts'
 import { ticketIdIn } from '../../client/tickets/links.ts'

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { type Slot, modelLabel } from '../../client/models.ts'
+import { type Slot, modelLabel } from '../../client/agents/models.ts'
 import { run } from '../../client/notices.ts'
 import { pickModel } from '../../client/pick.ts'
 import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'

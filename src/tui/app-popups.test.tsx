@@ -256,7 +256,7 @@ test('the ticket page comments (then esc still goes back to its list), moves, li
 
 // /devices: serve --remote's devices, from remote.db beside this TUI's prefs (PREFS_DIR).
 test("/devices: access off, then on; pair shows the code and the link as text; a device's row revokes it after y", async () => {
-  const { openDevices } = await import('../serve/devices.ts') // after app-harness.tsx set the mock's dirs
+  const { openDevices } = await import('../serve/remote/devices.ts') // after app-harness.tsx set the mock's dirs
   const db = openDevices(PREFS_DIR)
   db.pair(db.issue('Old phone', 'proxy'), 'proxy')
   const h = await appHarness({

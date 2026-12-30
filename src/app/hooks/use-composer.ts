@@ -1,6 +1,6 @@
 import { type RefObject, useEffect } from 'react'
 
-import type { Handoff } from '../../client/handoff.ts'
+import type { Handoff } from '../../client/chat/handoff.ts'
 import {
   isSending,
   putComposer,

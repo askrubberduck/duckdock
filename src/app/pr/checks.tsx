@@ -5,7 +5,7 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { CHECK_ROLE } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
-import { checkTiming } from '../../client/prs.ts'
+import { checkTiming } from '../../client/prs/prs.ts'
 import { msg } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

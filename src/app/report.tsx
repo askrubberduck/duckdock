@@ -3,7 +3,7 @@
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { ymd } from '../client/accounts.ts'
+import { ymd } from '../client/agents/accounts.ts'
 import { TYPESAFE_NAME, usd, agentName } from '../client/look.ts'
 import { msg } from '../client/store.ts'
 import {

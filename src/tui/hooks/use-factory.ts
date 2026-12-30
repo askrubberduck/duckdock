@@ -1,6 +1,6 @@
+import { useMetrics } from '../../client/factory/metrics.ts'
 import { readFactory, useFactoryLists } from '../../client/factory/reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory/screen.ts'
-import { useMetrics } from '../../client/metrics.ts'
 import { run } from '../../client/notices.ts'
 import { type Client } from '../../client/types.ts'
 import { type Result } from '../../protocol.ts'
@@ -27,7 +27,7 @@ export function useFactory(m: FactoryModel) {
   // a dropped host's list goes with its drop (client/domains/host.ts), so its reconnect is a first read (nothing moves)
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   const fac = useFactoryLists(client, connectedHosts(), facOpen)
-  // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
+  // m: the numbers (client/factory/metrics.ts useMetrics) of each connected host while they show; closed: gone.
   const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
 
   // each connected host's calls (calls: its list's), then its list again

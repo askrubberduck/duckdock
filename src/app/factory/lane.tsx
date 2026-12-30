@@ -5,6 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
+import { rowKey, TASK_KEY } from '../../client/chat/transcript.ts'
 import { doAct } from '../../client/factory/act.ts'
 import { adviceLine, foremanOf } from '../../client/factory/foreman.ts'
 import type { ChatRef, KindLine } from '../../client/factory/kind-line.ts'
@@ -38,7 +39,6 @@ import {
   taskScore,
   taskText,
 } from '../../client/tickets/lane.ts'
-import { rowKey, TASK_KEY } from '../../client/transcript.ts'
 import { useChatLane } from '../../client/use-chat-lane.ts'
 import { t } from '../../i18n/index.ts'
 import {

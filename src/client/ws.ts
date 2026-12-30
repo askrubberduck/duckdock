@@ -7,10 +7,10 @@ import { type DockSettings, HostError, type Method, type Params, type Result } f
 import type { ArchiveStatus, WorkspaceId } from '../protocol.ts'
 import type { ClipboardFiles } from '../schema/client.ts'
 import type { PushKinds, RemoteAddr } from '../schema/serve.ts'
-import type { Device } from '../serve/devices.ts'
-import type { Moved } from '../serve/panel.ts'
 import type { Prep } from '../serve/prep.ts'
-import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { RemoteStatus } from '../serve/remote/cli.ts'
+import type { Device } from '../serve/remote/devices.ts'
+import type { Moved } from '../serve/remote/panel.ts'
 import {
   type FromServe,
   type Issued,
@@ -32,12 +32,12 @@ import type {
   TrackersPatch,
   TrackersView,
 } from '../trackers/tickets.ts'
-import type { LocalAtt } from './clip-files.ts'
+import type { Slot } from './agents/models.ts'
+import type { LocalAtt } from './chat/clip-files.ts'
 import type { CheckStep } from './hosts/deploy.ts'
 import { createLink } from './hosts/link.ts'
 import { applyRow } from './hosts/rows.ts'
 import type { Batch } from './journal.ts'
-import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveChatOpts, MoveChatResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links, WayId } from './prefs.ts'
 import { RTC_OPEN_MS, type SocketLike } from './rtc-socket.ts'
@@ -404,7 +404,7 @@ export function createWsClient(
         rpc({ op: 'remote.move', to })
       ),
     },
-    // serve --remote's Web Push for this device (push.ts).
+    // serve --remote's Web Push for this device (serve/remote/push.ts).
     push: {
       key: (): Promise<{ key: string }> => rpc({ op: 'push.key' }),
       subscribe: (s: {

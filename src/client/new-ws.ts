@@ -1,7 +1,7 @@
 import { t, type MsgKey } from '../i18n/index.ts'
 import type { Project, ProjectId, Result, Workspace } from '../protocol.ts'
 import { decomposeDraft, slugOf, type Ticket, type TicketView, type Tracker } from '../trackers/shared.ts'
-import { prOf } from './prs.ts'
+import { prOf } from './prs/prs.ts'
 import { state, type ChatPlace } from './store.ts'
 import { linkOf } from './tickets/workspace-ticket.ts'
 

@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
-// The composer's text field: plain text where each attachment stands as its tag (client/tags.ts), drawn as a chip.
+// The composer's text field: plain text where each attachment stands as its tag (client/chat/tags.ts), drawn as a chip.
 // A contenteditable (plaintext-only) holding text nodes and non-editable chip shells, one end <br>; React draws each
 // chip into its shell through a portal. Its element reads as a textarea in that text (value, selectionStart/End,
 // setSelectionRange, insert), so the slash menu, history recall and the keys treat it as one.
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { tagBeside } from '../../client/tags.ts'
+import { tagBeside } from '../../client/chat/tags.ts'
 import { t } from '../../i18n/index.ts'
 
 export type TextBox = HTMLDivElement & {
@@ -75,7 +75,7 @@ export function ChipText({
   value: string
   onChange: (v: string) => void
   tags: string[] // the live ones: drawn as chips; any other is text
-  marks?: readonly (readonly [number, number])[] // spans [from, to) of value to highlight (client/complete.ts tagSpans)
+  marks?: readonly (readonly [number, number])[] // spans [from, to) of value to highlight (client/chat/complete.ts tagSpans)
   chip: (tag: string, x: ReactNode) => ReactNode // x: its remove button, last inside the chip
   input: RefObject<TextBox | null>
   placeholder: string

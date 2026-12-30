@@ -60,7 +60,7 @@ export type Dialog =
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
-  | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs.ts), by its key
+  | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs/installs.ts), by its key
   | { k: 'usage' } // the chat's usage popover
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; what: Moving; to: string }

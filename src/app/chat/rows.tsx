@@ -3,11 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, open event).
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
-import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
-import { adviceLine, type Foreman } from '../../client/factory/foreman.ts'
-import type { HandoffAt } from '../../client/handoff.ts'
-import { stepLook } from '../../client/look.ts'
-import { answeredBy } from '../../client/rules-edit.ts'
+import type { HandoffAt } from '../../client/chat/handoff.ts'
 import {
   agentNow,
   callRuns,
@@ -25,9 +21,8 @@ import {
   type StepKind,
   stepOf,
   thinkStep,
-} from '../../client/steps.ts'
-import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key, timer } from '../../client/store.ts'
-import { planHead } from '../../client/tools.ts'
+} from '../../client/chat/steps.ts'
+import { planHead } from '../../client/chat/tools.ts'
 import {
   type Item,
   type Ev,
@@ -37,7 +32,12 @@ import {
   openKey,
   rowKey,
   type OpenKey,
-} from '../../client/transcript.ts'
+} from '../../client/chat/transcript.ts'
+import { type PendingSend, sendPct } from '../../client/domains/composer.ts'
+import { adviceLine, type Foreman } from '../../client/factory/foreman.ts'
+import { stepLook } from '../../client/look.ts'
+import { answeredBy } from '../../client/settings/rules-edit.ts'
+import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key, timer } from '../../client/store.ts'
 import { locale, t, tn } from '../../i18n/index.ts'
 import { type AgentId, type Session, type SessionEvent, type SessionStatus, SILENT } from '../../protocol.ts'
 import { AttChip } from '../attach.tsx'

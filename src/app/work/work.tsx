@@ -6,7 +6,7 @@
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
 import { notify, run } from '../../client/notices.ts'
-import { forgeName } from '../../client/prs.ts'
+import { forgeName } from '../../client/prs/prs.ts'
 import { peekLists, peekPrs } from '../../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../../client/sidebar.ts'
 import { loadPrs, loadTickets, state, waits, wsLabel } from '../../client/store.ts'

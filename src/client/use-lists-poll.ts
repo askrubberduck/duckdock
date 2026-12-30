@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { settled } from '../protocol.ts'
 import type { TicketList } from '../trackers/shared.ts'
-import { workProjects } from './children.ts'
+import { workProjects } from './chat/children.ts'
 import { key, loadPrs, loadTickets, state } from './store.ts'
 import type { Client } from './types.ts'
 

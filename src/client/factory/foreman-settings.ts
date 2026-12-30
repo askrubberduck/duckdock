@@ -20,8 +20,8 @@ import {
   type SettingsView,
 } from '../../protocol.ts'
 import type { FactorySettings } from '../../schema/settings.ts'
+import { configName } from '../agents/models.ts'
 import { trimDollars, dayText } from '../look.ts'
-import { configName } from '../models.ts'
 import { tasksUnder } from '../tasks.ts'
 import type { From } from './keys.ts'
 

@@ -1,5 +1,4 @@
-import { botLack, healthText, lackText, unsentText } from '../../client/bots.ts'
-import { type ForemanRow, foremenNeeds } from '../../client/factory/foremen.ts'
+import { botLack, healthText, lackText, unsentText } from '../../client/bots/bots.ts'
 import {
   advises,
   askLines,
@@ -28,7 +27,8 @@ import {
   takeNew,
   wakeWhen,
   works,
-} from '../../client/helpers.ts'
+} from '../../client/bots/helpers.ts'
+import { type ForemanRow, foremenNeeds } from '../../client/factory/foremen.ts'
 import { lineDiff } from '../../client/kits/look.ts'
 import type { Notes } from '../../client/notes.ts'
 import { t } from '../../i18n/index.ts'

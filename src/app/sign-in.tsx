@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// An agent's sign-in that hostd runs (client/agent-login.ts), as a dialog: its account kind first when the agent takes
+// An agent's sign-in that hostd runs (client/agents/login.ts), as a dialog: its account kind first when the agent takes
 // one (AGENT_TRAITS.loginWays), then its page and code while it waits, the page's code typed back when it takes one,
 // then how it ended. A browser one opens its page here once; closing the dialog cancels a sign-in still open.
 import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { accountLine, loginHow, signIn, type SignIn } from '../client/agent-login.ts'
+import { accountLine, loginHow, signIn, type SignIn } from '../client/agents/login.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, LoginWays } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 
-import { installedBrowsers } from '../../client/browser.ts'
+import { installedBrowsers } from '../../client/hosts/browser.ts'
 import { afterAnswer, rpcLine } from '../../lib/lines.ts'
 import { limits } from '../../node/limits.ts'
 import {

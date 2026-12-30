@@ -23,7 +23,7 @@ import {
   there,
 } from '../../client/automations/automations.ts'
 import type { Automations } from '../../client/automations/reads.ts'
-import { asleep } from '../../client/helpers.ts'
+import { asleep } from '../../client/bots/helpers.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import type { Notes } from '../../client/notes.ts'
 import { type Key, key } from '../../client/store.ts'

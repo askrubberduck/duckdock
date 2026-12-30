@@ -17,7 +17,7 @@ import {
   toolsWith,
 } from '../../kits/setup-kit.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../../protocol.ts'
-import { download, uploaded } from '../attach.ts'
+import { download, uploaded } from '../chat/attach.ts'
 import type { Call } from '../move.ts'
 import type { HostState } from '../types.ts'
 import { hubPlaced, flip } from './look.ts'

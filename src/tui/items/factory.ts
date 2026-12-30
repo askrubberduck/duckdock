@@ -11,10 +11,11 @@ import {
   type FeedRow,
   type OffLine,
 } from '../../client/board/feed.ts'
-import { didLine } from '../../client/bot-talk.ts'
+import { didLine } from '../../client/bots/talk.ts'
 import { answerCause, answerOffer, doAct, enqueueAll, sendTold } from '../../client/factory/act.ts'
 import { didsOf, didText, undoDid } from '../../client/factory/foreman-did.ts'
 import { adviceLine, foremanOf, type Told } from '../../client/factory/foreman.ts'
+import { heldBy, shortTitle } from '../../client/factory/held-by.ts'
 import {
   actsFor,
   type CardAct,
@@ -35,6 +36,7 @@ import {
   type ResolveAct,
 } from '../../client/factory/lane.ts'
 import { askLine, type HostTalk, lineAct, type LineTalkView, readTalk } from '../../client/factory/line-talk.ts'
+import { offerText } from '../../client/factory/offer.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory/reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -52,10 +54,8 @@ import {
   projectName,
 } from '../../client/factory/screen.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
-import { heldBy, shortTitle } from '../../client/held-by.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import { fmtTime, REWORK_GLYPH, trimDollars } from '../../client/look.ts'
-import { offerText } from '../../client/offer.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
@@ -769,7 +769,7 @@ function historyLines({ i, p }: Tok): Cell[][] {
   })
 }
 
-// One question for all the tasks that one task off the line holds up (held-by.ts); null: a card of its own.
+// One question for all the tasks that one task off the line holds up (client/factory/held-by.ts); null: a card of its own.
 function heldCard(x: Tok, a: FactoryActions, now: number): Extract<Pop, { k: 'choose' }> | null {
   const h = heldBy(x)
   if (!h) return null

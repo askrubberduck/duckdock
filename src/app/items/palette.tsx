@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
+import { loginName, type LoginKind } from '../../client/agents/native.ts'
 import { prRole, prWords, agentName } from '../../client/look.ts'
-import { loginName, type LoginKind } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
-import { holderOf } from '../../client/prs.ts'
+import { holderOf } from '../../client/prs/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { hostProjects } from '../../client/sidebar.ts'
 import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'

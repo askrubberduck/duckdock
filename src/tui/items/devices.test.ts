@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { RemoteStatus } from '../../serve/remote-cli.ts'
+import type { RemoteStatus } from '../../serve/remote/cli.ts'
 import { devicesItems } from './devices.ts'
 import type { Pop } from './pop.ts'
 

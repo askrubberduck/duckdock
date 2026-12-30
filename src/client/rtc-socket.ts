@@ -1,14 +1,25 @@
-// The page's end of `serve --rtc` (serve/rtc.ts, rtc-wire.ts): a machine it knows from its QR, asked and connected to over
+// The page's end of `serve --rtc` (serve/remote/rtc.ts, serve/remote/rtc-wire.ts): a machine it knows from its QR, asked and connected to over
 // WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
 import type { FromPhone, RelayNo, ToPhone } from '../schema/relay.ts'
 import type { RtcAsk } from '../schema/serve.ts'
-import { callMac, RELAY_HOST, relayUrl, roomOf, sha256 } from '../serve/relay-wire.ts'
-import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, SCREEN_CHANNEL, type Told, Z } from '../serve/rtc-wire.ts'
+import { callMac, RELAY_HOST, relayUrl, roomOf, sha256 } from '../serve/remote/relay-wire.ts'
+import {
+  BIN,
+  control,
+  CTL,
+  FIN,
+  machineAnswer,
+  piece,
+  PIECE,
+  SCREEN_CHANNEL,
+  type Told,
+  Z,
+} from '../serve/remote/rtc-wire.ts'
 
 // relay: the host of the meeting service it is on, as far as the page knows.
 export type Machine = { fingerprint: string; port: number; addrs: string[]; relay?: string }
 
-const OPEN_MS = 10_000 // for the channel to open, and for each answer; as the machine gives a page (rtc.ts loginMs)
+const OPEN_MS = 10_000 // for the channel to open, and for each answer; as the machine gives a page (serve/remote/rtc.ts loginMs)
 export const FAR = {
   host: RELAY_HOST, // of a machine that names no other
   afterMs: 1000, // its own addresses first: at home nothing goes by the service

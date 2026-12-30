@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { type Moving, movingOf } from '../../client/hosts/move-project.ts'
 import { run } from '../../client/notices.ts'
-import { forgeName } from '../../client/prs.ts'
+import { forgeName } from '../../client/prs/prs.ts'
 import {
   type ArchivedRow,
   type chatRows,

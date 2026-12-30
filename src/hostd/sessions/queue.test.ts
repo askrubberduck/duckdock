@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readBack, takenBack } from '../../client/attach.ts'
+import { readBack, takenBack } from '../../client/chat/attach.ts'
 import type { Client } from '../../client/types.ts'
 import { MAX_QUEUED, type AdapterEvent, type AdapterFactory, type Session, type SessionEvent } from '../../protocol.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from '../hostd-harness.ts'

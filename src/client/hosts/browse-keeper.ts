@@ -6,8 +6,8 @@ import type { Subprocess } from 'bun'
 
 import { self } from '../../node/bridge.ts'
 import { freePort, lines } from '../../node/proc.ts'
-import { proxyFlag } from '../browser.ts'
-import { alive, commandOf, loginLog } from '../held.ts'
+import { proxyFlag } from './browser.ts'
+import { alive, commandOf, loginLog } from './held.ts'
 import { tunnel } from './tunnel.ts'
 
 // `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (hosts/browse.ts launch).

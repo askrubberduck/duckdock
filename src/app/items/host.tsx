@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { allows, deviceRow } from '../../client/agent-login.ts'
+import { allows, deviceRow } from '../../client/agents/login.ts'
+import { loginAuth, LOGINS } from '../../client/agents/native.ts'
 import { hostLook, restartText } from '../../client/look.ts'
-import { loginAuth, LOGINS } from '../../client/native.ts'
 import { run } from '../../client/notices.ts'
 import { urgentChat, waitingOf } from '../../client/sidebar.ts'
 import { chatMark, MARKS, state } from '../../client/store.ts'

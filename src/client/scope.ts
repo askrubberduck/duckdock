@@ -22,6 +22,8 @@ import {
   type WorkspaceStatus,
   type HostTerm,
 } from '../protocol.ts'
+import { byEffort, offered } from './agents/models.ts'
+import { kept } from './chat/tags.ts'
 import { answers, type AnswerDraft } from './domains/answers.ts'
 import { board } from './domains/board.ts'
 import { chips } from './domains/chips.ts'
@@ -38,12 +40,10 @@ import { notices } from './domains/notices.ts'
 import { prefs, type Prefs } from './domains/prefs.ts'
 import { stackSyncs } from './domains/stack-sync.ts'
 import { termEnds } from './domains/term-ends.ts'
-import { byEffort, offered } from './models.ts'
 import { notify } from './notices.ts'
-import { portForwards } from './port-forwards.ts'
-import { portUrl, wsPorts } from './ports.ts'
-import { scriptPorts } from './script-ports.ts'
-import { kept } from './tags.ts'
+import { portForwards } from './ports/forwards.ts'
+import { portUrl, wsPorts } from './ports/ports.ts'
+import { scriptPorts } from './ports/script-ports.ts'
 import { key, msg, type Client } from './types.ts'
 
 export const scope = createScope({
@@ -525,7 +525,7 @@ export function useViewReads<K extends 'settings' | 'secrets'>(
   return { known, read }
 }
 
-// A script this client starts: its first listening port within a minute is said, with Open (script-ports.ts). A
+// A script this client starts: its first listening port within a minute is said, with Open (ports/script-ports.ts). A
 // restart's old process may still listen a moment: its pids, as last read, are not the new run's.
 export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
   scope

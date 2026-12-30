@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../../agents.ts'
-import { download, uploaded } from '../../client/attach.ts'
+import { download, uploaded } from '../../client/chat/attach.ts'
 import { folderActs, useFolders } from '../../client/folders.ts'
 import { captureHosts, dec, draftOf, saveDraft } from '../../client/kits/edit.ts'
 import { kitSlug, kitSource } from '../../client/kits/look.ts'

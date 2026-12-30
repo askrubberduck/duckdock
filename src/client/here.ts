@@ -1,4 +1,4 @@
-// Whether the human works at this computer: serve --remote holds its pushes while they do (serve/push.ts). serve and the
+// Whether the human works at this computer: serve --remote holds its pushes while they do (serve/remote/push.ts). serve and the
 // TUI tell every host (host.here). On a Mac the system says it, whatever app is in front (the human, 2026-12-23);
 // elsewhere the input in duckdock's own window does.
 import type { Client } from './types.ts'

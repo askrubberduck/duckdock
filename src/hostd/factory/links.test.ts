@@ -3,9 +3,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { heldBy } from '../../client/factory/held-by.ts'
 import { needsYou } from '../../client/factory/lane.ts'
 import { factoryScreen } from '../../client/factory/screen.ts'
-import { heldBy } from '../../client/held-by.ts'
 import type { Client } from '../../client/types.ts'
 import { git } from '../../node/git.ts'
 import { deadBlockerOf, type FactoryItem, type Method, type Project, type TicketDraft, waitOf } from '../../protocol.ts'

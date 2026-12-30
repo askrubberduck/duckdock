@@ -1,6 +1,6 @@
 import { type KeyEvent } from '@opentui/core'
 
-import { installOf } from '../client/installs.ts'
+import { installOf } from '../client/installs/installs.ts'
 import { run } from '../client/notices.ts'
 import { ANSI } from '../client/store.ts'
 import { type Client } from '../client/types.ts'

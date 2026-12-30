@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Dialogs that show a log or a list: recent notices, a failed install's log.
-import { installOf, toolName } from '../client/installs.ts'
+import { installOf, toolName } from '../client/installs/installs.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
@@ -38,7 +38,7 @@ export function Notices({ close }: { close: () => void }) {
   )
 }
 
-// A failed hidden install's or update's log (client/installs.ts): its command and exit, the output; Open in terminal
+// A failed hidden install's or update's log (client/installs/installs.ts): its command and exit, the output; Open in terminal
 // runs it the old way, Retry hidden again. Gone (a retry that succeeded): nothing.
 export function InstallLog({ id, close }: { id: string; close: () => void }) {
   const x = installOf(id)

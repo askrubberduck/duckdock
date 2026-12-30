@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 
-import type { MentionSrc } from '../client/complete.ts'
-import type { Chip, Replied } from '../client/quotes.ts'
+import type { MentionSrc } from '../client/chat/complete.ts'
+import type { Chip, Replied } from '../client/chat/quotes.ts'
 import { t } from '../i18n/index.ts'
 import { useMentionList } from './chat/mention-list.tsx'
 import { imeKey, MAC, MOD } from './keys.ts'

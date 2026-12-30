@@ -1,3 +1,5 @@
+import { currentTodo, todoCount } from '../client/chat/steps.ts'
+import { writeEditOf, writeText } from '../client/chat/tools.ts'
 import { advisedFirst, foremanOf } from '../client/factory/foreman.ts'
 import {
   blockersOf,
@@ -27,10 +29,8 @@ import {
   outcomeText,
 } from '../client/factory/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
-import { currentTodo, todoCount } from '../client/steps.ts'
 import { hasPr } from '../client/tickets/lane.ts'
 import { trackerLabel } from '../client/tickets/links.ts'
-import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (app/work/work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.

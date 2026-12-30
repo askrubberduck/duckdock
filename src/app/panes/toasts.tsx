@@ -2,13 +2,13 @@
 // The toasts and the update's offer.
 import type { HTMLAttributes, ReactNode } from 'react'
 
-import { checkTitle } from '../../client/children.ts'
-import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
+import { checkTitle } from '../../client/chat/children.ts'
+import { dropInstall, installOf, SELF, type Install } from '../../client/installs/installs.ts'
+import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/installs/update-offer.ts'
 import { workState } from '../../client/look.ts'
 import { dismiss, hold, noticeActs } from '../../client/notices.ts'
 import { useDomainValue } from '../../client/scope.ts'
 import type { SelfUpdate } from '../../client/types.ts'
-import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { Link } from '../chat/markdown.tsx'
 import { shown as shownNotices } from '../notices.ts'
@@ -17,7 +17,7 @@ import { Icon } from '../ui/icons.tsx'
 import { IconButton } from '../ui/ui.tsx'
 import { UpdateMark } from '../ui/version.tsx'
 
-// The newer duckdock's offer, bottom right (client/update-offer.ts): install now, or once the chats go quiet (the wait
+// The newer duckdock's offer, bottom right (client/installs/update-offer.ts): install now, or once the chats go quiet (the wait
 // lists them); not by brew or a paired device: what to do, by hand. × hides this version; selfUpdate takes it too.
 type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
 type UpdateToastActions = { selfUpdate: (latest: string, brew: 'cask' | 'formula') => void }
@@ -129,7 +129,7 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
   )
 }
 
-// The hidden update (client/installs.ts SELF) in the offer's place: its progress, or its failure with Retry, the
+// The hidden update (client/installs/installs.ts SELF) in the offer's place: its progress, or its failure with Retry, the
 // log and the terminal tab; × drops the failure.
 function selfRun(x: Install, current?: string) {
   const v = x.version ?? '',

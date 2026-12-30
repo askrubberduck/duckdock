@@ -28,7 +28,7 @@ import { HIDDEN } from '../../schema/settings.ts'
 import { termText } from '../board/board.ts'
 import { causeCount, causeNow } from '../board/feed.ts'
 import { decisionLine } from '../decisions.ts'
-import { offerText } from '../offer.ts'
+import { offerText } from './offer.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]

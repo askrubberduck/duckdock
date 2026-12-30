@@ -1,8 +1,8 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
-import { clipAtts } from '../client/clip-files.ts'
+import { clipAtts } from '../client/chat/clip-files.ts'
+import { bigPaste, finderMatches } from '../client/chat/quotes.ts'
 import { notify, run } from '../client/notices.ts'
-import { bigPaste, finderMatches } from '../client/quotes.ts'
 import { selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { clipText } from './clip.ts'

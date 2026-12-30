@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 
 import { changedFiles, watchEdits, fileOrder, diffPicks, liveTurn, pickOnChatSwitch } from '../../client/changes.ts'
 import { notify } from '../../client/notices.ts'
-import { diffBases, defaultPick } from '../../client/prs.ts'
+import { diffBases, defaultPick } from '../../client/prs/prs.ts'
 import { state, loadPrs } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useDiff, useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'

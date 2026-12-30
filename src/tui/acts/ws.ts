@@ -1,6 +1,6 @@
 import { wsFeedOff } from '../../client/board/board.ts'
-import { findBrowsers } from '../../client/browser.ts'
 import { renameChat, renameValue } from '../../client/ducks.ts'
+import { findBrowsers } from '../../client/hosts/browser.ts'
 import { defaultPlace, spots } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock } from '../../client/prefs.ts'

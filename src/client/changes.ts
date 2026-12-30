@@ -46,7 +46,7 @@ export const pickOnChatSwitch = (pick: string, def: string) => (pick.startsWith(
 
 // The running turn whose files hostd names (Session.turnStat): the one a changes view can open, its key and hint live.
 export const liveTurn = (s?: Session) => (s?.turnStat?.stat.length ? s.turnStat.turn : undefined)
-// The picks a changes view offers, in order: a merged PR's own changes (def, client/prs.ts defaultPick), the branch
+// The picks a changes view offers, in order: a merged PR's own changes (def, client/prs/prs.ts defaultPick), the branch
 // (branch: "" or one per base), what is not committed, the commits as hostd lists them, then the chat's turns: 1 to
 // the last one ended, then the running one once Session.turnStat names it (hostd diffs it against its start
 // checkpoint). A picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end). A

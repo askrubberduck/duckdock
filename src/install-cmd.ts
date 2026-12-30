@@ -2,7 +2,7 @@
 // terminal tab there (so sudo and installer prompts work). It finds the platform and package manager itself. Agents
 // and gh go into the user's home without sudo; git and tmux need the package manager, and without sudo the user is
 // told what to ask an admin for. Each script is one line with no "!": a csh login shell rejects newlines and expands
-// "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/install.ts). Zod- and
+// "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/installs/install.ts). Zod- and
 // node-free: the app bundles it.
 import { AGENT_TRAITS, isAgent } from './agents.ts'
 import type { Manager } from './install-argv.ts'
@@ -354,6 +354,6 @@ export function updateCmd(
 }
 
 // After an install or update and a fresh PATH: ok once the tool is there (an update needs exit 0 too), missing when it
-// exited 0 and still is not, else failed. hostd's op (hostd/host-ops.ts) and a terminal run's (client/install.ts).
+// exited 0 and still is not, else failed. hostd's op (hostd/host-ops.ts) and a terminal run's (client/installs/install.ts).
 export const installResult = (present: boolean, code: number, update: boolean): 'ok' | 'missing' | 'failed' =>
   present && (!update || code === 0) ? 'ok' : code === 0 ? 'missing' : 'failed'

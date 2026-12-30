@@ -25,12 +25,12 @@ switch (cmd) {
     await (await import('../mcp/heavy.ts')).heavy(rest)
     break
   case 'serve':
-    if (rest[0] === '--remote') await (await import('../serve/remote.ts')).main()
-    else if (rest[0] === '--rtc') await (await import('../serve/rtc.ts')).main(rest.slice(1))
+    if (rest[0] === '--remote') await (await import('../serve/remote/remote.ts')).main()
+    else if (rest[0] === '--rtc') await (await import('../serve/remote/rtc.ts')).main(rest.slice(1))
     else usage()
     break
   case 'remote':
-    await (await import('../serve/remote-cli.ts')).main(rest)
+    await (await import('../serve/remote/cli.ts')).main(rest)
     break
   default:
     usage()

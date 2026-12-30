@@ -12,7 +12,7 @@ import {
 import { useRenderer } from '@opentui/react'
 import { memo, useEffect, useRef } from 'react'
 
-import { sentRefs } from '../../client/complete.ts'
+import { sentRefs } from '../../client/chat/complete.ts'
 import { ticketSpans, useTicketsSeen } from '../../client/tickets/links.ts'
 import { type SessionId } from '../../protocol.ts'
 import { mdNode, ticketMd } from '../md.ts'

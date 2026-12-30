@@ -1,22 +1,33 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { traitsOf } from '../../agents.ts'
-import { readBack, takenBack, uploaded } from '../../client/attach.ts'
-import { type BoxPick, withBox } from '../../client/box.ts'
-import { exportChat } from '../../client/chat-md.ts'
-import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
-import { runningSubs } from '../../client/children.ts'
+import { agentWaits, otherAgent } from '../../client/agents/models.ts'
+import { botCalled, callBot } from '../../client/bots/helpers.ts'
+import { type BoxPick, withBox } from '../../client/box/box.ts'
+import { readBack, takenBack, uploaded } from '../../client/chat/attach.ts'
+import { archiveFinished, type ChildRow } from '../../client/chat/child-list.ts'
+import { runningSubs } from '../../client/chat/children.ts'
+import {
+  fromChat,
+  type Handoff,
+  handoffOf,
+  handoffWs,
+  startHandoff,
+  type HandoffAt,
+} from '../../client/chat/handoff.ts'
+import { exportChat } from '../../client/chat/markdown.ts'
+import { withReply } from '../../client/chat/quotes.ts'
+import { routeSend } from '../../client/chat/send-route.ts'
+import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/chat/tools.ts'
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
+// Remote.
+import { recall, sentTexts } from '../../client/chat/transcript.ts'
 import { unlessBusy } from '../../client/force.ts'
-import { fromChat, type Handoff, handoffOf, handoffWs, startHandoff, type HandoffAt } from '../../client/handoff.ts'
-import { botCalled, callBot } from '../../client/helpers.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
-import { agentWaits, otherAgent } from '../../client/models.ts'
 import type { Placed } from '../../client/new-ws.ts'
 import { notify, run } from '../../client/notices.ts'
 import { configure as configureChat, pickModel } from '../../client/pick.ts'
-import { withReply } from '../../client/quotes.ts'
 import { peekModels, unhideSubs } from '../../client/scope.ts'
-import { routeSend } from '../../client/send-route.ts'
 import {
   btwOf,
   key,
@@ -30,10 +41,6 @@ import {
   state,
   compactOf,
 } from '../../client/store.ts'
-import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
-// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
-// Remote.
-import { recall, sentTexts } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
@@ -660,7 +667,7 @@ export function chatActs(deps: ChatDeps) {
     void run(
       deps.call(h, 'workspace.review', { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }),
     )
-  // The chat as a Markdown download, every event read (client/chat-md.ts).
+  // The chat as a Markdown download, every event read (client/chat/markdown.ts).
   const exportMd = (r: Row) =>
     void exportChat(r.host, r.session).then(
       ({ name, md }) => {

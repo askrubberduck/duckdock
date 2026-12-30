@@ -25,7 +25,7 @@ import {
   canRemember,
 } from '../../client/automations/automations.ts'
 import { autoActs, type Automations, pickedOf, useAutoRuns, useForgeItems } from '../../client/automations/reads.ts'
-import { helperAt, useHelpers, asleep } from '../../client/helpers.ts'
+import { helperAt, useHelpers, asleep } from '../../client/bots/helpers.ts'
 import { AUTO_LOOK } from '../../client/look.ts'
 import { automationOwner, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'

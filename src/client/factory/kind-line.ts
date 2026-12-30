@@ -4,7 +4,7 @@
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../../i18n/index.ts'
 import { builderOf, type Session, type SessionId, placeOf } from '../../protocol.ts'
-import { checkOf, checkTitle, lastRound, withRound } from '../children.ts'
+import { checkOf, checkTitle, lastRound, withRound } from '../chat/children.ts'
 import { itemWord, placeLook, type Role } from '../look.ts'
 import type { LaneData } from '../tickets/lane.ts'
 import { roundLine, type Shown } from './lane.ts'

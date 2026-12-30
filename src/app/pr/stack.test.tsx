@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { syncKey } from '../../client/prs/stack-sync.ts'
 import { scope } from '../../client/scope.ts'
-import { syncKey } from '../../client/stack-sync.ts'
 import { t } from '../../i18n/index.ts'
 import type { PullRequest, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'

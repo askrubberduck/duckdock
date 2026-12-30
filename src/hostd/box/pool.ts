@@ -1,7 +1,7 @@
 // The pool as this hostd knows it (protocol/rpc/box.ts box.pool): the other hosts that may run commands here, and that the
 // chats here may run theirs on. A client gives its list, and the hub gives its members another one: each is whole, and
 // takes the place of the giver's own list alone. A host that left them all is out. Each giver says its list again every
-// day (client/pool-sync.ts): the list of one that is gone for good ends by itself.
+// day (client/box/pool-sync.ts): the list of one that is gone for good ends by itself.
 import type { MachineId, Params, PeerHost, PoolGiver, PoolHost } from '../../protocol.ts'
 
 // Who gives a hub's list. A host has one hub at most, so the list of the next one takes the place of the last one's.

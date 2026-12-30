@@ -7,9 +7,9 @@ import {
   tierText,
   ymd,
   type AccountEntry,
-} from '../../client/accounts.ts'
+} from '../../client/agents/accounts.ts'
+import { spentText } from '../../client/agents/models.ts'
 import { AGENT_NAME, COMPACT_PICKS, compactAtLabel } from '../../client/look.ts'
-import { spentText } from '../../client/models.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'

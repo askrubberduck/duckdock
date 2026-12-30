@@ -15,7 +15,7 @@ import {
 import { join } from 'node:path'
 
 import { fakeSends } from '../../adapters/fake.ts'
-import { uploaded } from '../../client/attach.ts'
+import { uploaded } from '../../client/chat/attach.ts'
 import { moveWorkspace } from '../../client/move.ts'
 import type { Session, SessionEvent, Workspace } from '../../protocol.ts'
 import {

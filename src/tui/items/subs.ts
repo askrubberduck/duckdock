@@ -1,13 +1,13 @@
-// /subs: the open chat's children (client/child-list.ts) by group, as the app's children chip lists them. Enter opens a
+// /subs: the open chat's children (client/chat/child-list.ts) by group, as the app's children chip lists them. Enter opens a
 // chat child (/parent comes back) or a subagent's steps; a archives a subchat or a checker and hides a subagent; A
 // archives the finished ones (client finished); tab continues a subagent in a subchat; x stops a background one.
-import { CHILD_GROUP, childList, type ChildRow } from '../../client/child-list.ts'
-import { checkOf } from '../../client/children.ts'
+import { CHILD_GROUP, childList, type ChildRow } from '../../client/chat/child-list.ts'
+import { checkOf } from '../../client/chat/children.ts'
+import { stepOf } from '../../client/chat/steps.ts'
+import { subagentOf } from '../../client/chat/subagents.ts'
 import { childRow } from '../../client/look.ts'
 import { hiddenOf } from '../../client/scope.ts'
-import { stepOf } from '../../client/steps.ts'
 import { key, state } from '../../client/store.ts'
-import { subagentOf } from '../../client/subagents.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
 import { type Nav } from '../hooks/use-nav.ts'

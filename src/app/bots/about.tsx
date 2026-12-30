@@ -25,7 +25,7 @@ import {
   takeNew,
   wakeWhen,
   works,
-} from '../../client/helpers.ts'
+} from '../../client/bots/helpers.ts'
 import { flip } from '../../client/kits/look.ts'
 import { notesView, useNotes } from '../../client/notes.ts'
 import { run } from '../../client/notices.ts'
