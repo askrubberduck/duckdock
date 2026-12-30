@@ -497,10 +497,12 @@ export function Term({
     if (!term) return
     if (send === null) {
       ;((ctrlOn.current = false), setCtrl(false)) // the text goes as it is
-      navigator.clipboard?.readText().then(
-        (s) => ref.current?.term.paste(s),
-        () => notify(t('term.noPaste'), 'error'),
-      ) ?? notify(t('term.noPaste'), 'error') // no clipboard on a page without https
+      void (
+        navigator.clipboard?.readText().then(
+          (s) => ref.current?.term.paste(s),
+          () => notify(t('term.noPaste'), 'error'),
+        ) ?? notify(t('term.noPaste'), 'error')
+      ) // no clipboard on a page without https
     } else if (!send) setCtrl(!ctrl)
     else term.input(typeof send === 'string' ? send : send(term.modes.applicationCursorKeysMode))
     term.focus()
