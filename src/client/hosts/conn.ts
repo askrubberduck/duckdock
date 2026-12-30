@@ -631,7 +631,7 @@ export function createClient(
         // acp: a hostd before 0.18.0 hides the chats of agents over ACP without it
         info = await rpc('host.bootstrap', { acp: true, ...(via && { chatsOnly: true }) }, (r) => {
           treesNoted = memberNoted = false // a trees or member notification before the reply is older
-          set({ sessions: r.sessions, projects: r.projects, workspaces: r.workspaces })
+          set({ sessions: r.sessions, projects: r.projects, workspaces: r.workspaces, gone: r.gone })
         })
         const v = verdict(info!.version)
         if (v === 'ok') replaced = deployed = false

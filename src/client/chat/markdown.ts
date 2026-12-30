@@ -5,6 +5,7 @@ import { t } from '../../i18n/index.ts'
 import { liveEvents } from '../../protocol.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../../protocol.ts'
 import { artName } from '../artifacts.ts'
+import { chatNamed } from '../hosts/rows.ts'
 import { agentName } from '../look.ts'
 import { allEvents, switchLine } from '../store.ts'
 import type { HostState } from '../types.ts'
@@ -201,7 +202,7 @@ export async function exportChat(host: Pick<HostState, 'name' | 'sessions'>, s: 
       workspace: s.workspace.name,
       branch: s.workspace.branch ?? undefined,
       at,
-      titleOf: (id) => host.sessions.find((x) => x.id === id)?.title,
+      titleOf: (id) => chatNamed(host, id)?.title,
     },
     await allEvents(host.name, s.id),
   )
