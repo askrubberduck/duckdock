@@ -8,7 +8,8 @@ import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { host, mockClient, text } from '../phone/harness.tsx'
-import { Loadout, syncLoadout } from './models.tsx'
+import { syncLoadout } from '../shared-prefs.ts'
+import { Loadout } from './models.tsx'
 
 syncLoadout({ on: () => () => {}, setLoadout: async () => {} })
 

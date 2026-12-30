@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs'
 
 import pkg from '../../../package.json'
-import { newer, UA, viaOf } from '../../hostd/agents/updates.ts'
+import { newer, UA, viaOf } from '../../node/versions.ts'
 import { siteLatest } from '../../schema/external/external.ts'
 import type { SelfUpdate } from '../types.ts'
 

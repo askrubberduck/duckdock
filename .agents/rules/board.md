@@ -1,6 +1,6 @@
 ---
 paths:
-  - 'src/protocol/board.ts'
+  - 'src/protocol/{board,spawn}.ts'
   - 'src/protocol/hub-policy.ts'
   - 'src/protocol/rpc/board.ts'
   - 'src/schema/params/board.ts'
@@ -49,11 +49,11 @@ paths:
 ## Subchats
 
 - A chat starts subchats (`session.start`) inside the human's bounds (`SpawnSettings`, the human, 2026-12-04).
-  `spawnBounds` and `spawnPick` (`src/protocol/board.ts`) are the one rule. A repo's file only narrows the bounds.
+  `spawnBounds` and `spawnPick` (`src/protocol/spawn.ts`) are the one rule. A repo's file only narrows the bounds.
 - The task matrix (`spawn.tasks`, the human, 2026-12-17) picks the agent of `session.start`'s `task`. `taskPick`
-  (`src/protocol/board.ts`) is its one owner. A preset names no model. A named agent goes over the matrix, never over
+  (`src/protocol/spawn.ts`) is its one owner. A preset names no model. A named agent goes over the matrix, never over
   the bounds. A repo's file only turns the matrix off.
-- `anthropicRun` (`src/protocol/board.ts`) tells the model family, for the matrix and for a review.
+- `anthropicRun` (`src/protocol/spawn.ts`) tells the model family, for the matrix and for a review.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. A subchat that writes gets a
   workspace of its own. Its permission is its parent's. A plan-mode parent starts only readers. A subchat starts none.
 - Mode `on` sends a subchat's task at once. Mode `ask` holds each task for the human's Deliver. Mode `off` refuses.

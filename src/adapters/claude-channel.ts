@@ -12,8 +12,8 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-import { newer } from '../hostd/agents/updates.ts'
 import { agentHome } from '../node/proc.ts'
+import { newer } from '../node/versions.ts'
 import type { AgentChannel, AgentModule } from '../protocol.ts'
 import { claudeChannel, claudeSettingsFile } from '../schema/external/external.ts'
 

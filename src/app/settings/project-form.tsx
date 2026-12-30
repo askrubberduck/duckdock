@@ -19,8 +19,8 @@ import {
   BOX_IMAGE,
   type BoxNet,
 } from '../../protocol.ts'
-import { lab } from '../agents/models.tsx'
 import { BoxNetRows } from '../box-net.tsx'
+import { lab } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Seg } from '../ui/menu.tsx'

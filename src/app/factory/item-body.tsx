@@ -25,7 +25,6 @@ import { loopback } from '../../client/ports/loopback.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type FactoryItem, type SessionId } from '../../protocol.ts'
-import { lab, openLinks } from '../agents/models.tsx'
 import { BotAnswer, Talk, TaskRow } from '../bots/talk.tsx'
 import { type LoadFile, type LoadImage, MsgText, remember } from '../chat/attach.tsx'
 import { AskCard, Verdict, HostDown } from '../chat/cards.tsx'
@@ -65,6 +64,7 @@ import {
   type Link,
 } from '../chat/rows.tsx'
 import { linkVia } from '../dialogs/open-ask.tsx'
+import { lab, openLinks } from '../shared-prefs.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Chev, Icon } from '../ui/icons.tsx'
 

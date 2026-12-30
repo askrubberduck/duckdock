@@ -2,8 +2,9 @@
 import type { BlobInfo, SessionId, TaskMeta } from '../../schema/params/params.ts'
 import type { SlashCommand, SubagentAnswer } from '../adapter.ts'
 import type { AgentKind } from '../base.ts'
-import type { Peer, SpawnBounds } from '../board.ts'
+import type { Peer } from '../board.ts'
 import type { DiffStat, FileRef, ImageMime, ImageRef, MessageHit, Review, Session, SessionEvent } from '../session.ts'
+import type { SpawnBounds } from '../spawn.ts'
 import type { SessionStatus } from '../turn.ts'
 
 export interface SessionMethods {

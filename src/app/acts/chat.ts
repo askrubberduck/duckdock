@@ -54,7 +54,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
-import { fastOf, loadout, nextEffort, type Slot } from '../agents/models.tsx'
+import { fastOf, nextEffort, type Slot } from '../agents/models.tsx'
 import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../chat/attach.tsx'
 import type { ForkAt } from '../chat/chat.tsx'
@@ -66,6 +66,7 @@ import { imeKey } from '../keys.ts'
 import { undoable } from '../notices.ts'
 import type { SetDialog } from '../overlay.ts'
 import { setPrefs } from '../prefs.ts'
+import { loadout } from '../shared-prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
 // What chatActs reads from App.

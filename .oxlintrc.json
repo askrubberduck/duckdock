@@ -162,8 +162,7 @@
                   "**/client/**",
                   "**/serve/**",
                   "**/app/**",
-                  "**/tui/**",
-                  "!**/hostd/agents/updates.ts"
+                  "**/tui/**"
                 ],
                 "message": "A lower layer never imports a higher one (AGENTS.md, Folders). Move the shared code down."
               }
@@ -186,7 +185,6 @@
                   "**/serve/**",
                   "**/app/**",
                   "**/tui/**",
-                  "!**/hostd/agents/updates.ts",
                   "!**/serve/remote/devices.ts",
                   "!**/serve/remote/panel.ts",
                   "!**/serve/prep.ts",
@@ -252,7 +250,6 @@
                   "!**/client/hosts/hosts.ts",
                   "!**/client/kits/sync.ts",
                   "!**/client/look.ts",
-                  "!**/client/agents/models.ts",
                   "!**/client/box/pool-sync.ts",
                   "!**/client/hosts/route.ts",
                   "!**/client/types.ts"

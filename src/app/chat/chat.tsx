@@ -57,12 +57,12 @@ import {
   type SessionId,
   type SessionStatus,
 } from '../../protocol.ts'
-import { groupSteps } from '../agents/models.tsx'
 import { DayLine, Greeting, Talk, TurnTime } from '../bots/talk.tsx'
 import { ItemView, ThreadRow } from '../factory/item-body.tsx'
 import { useChatScroll } from '../hooks/use-chat-scroll.ts'
 import { turnMenu } from '../items/turn.tsx'
 import { prefs, reduced } from '../prefs.ts'
+import { groupSteps } from '../shared-prefs.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton } from '../ui/menu.tsx'

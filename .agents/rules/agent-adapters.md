@@ -9,6 +9,7 @@ paths:
   - "src/hostd/agents/host-status.ts"
   - "src/hostd/kits/marketplaces.ts"
   - "src/hostd/agents/updates.ts"
+  - "src/node/versions.ts"
   - "src/hostd/usage/scan.ts"
   - "src/client/agents/native.ts"
   - "src/native-cmd.ts"

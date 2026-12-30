@@ -1,5 +1,5 @@
 // The prefs domain (eddy): the loadout, the language, links, labs and dock.json's switches, one view for the app and
-// the TUI. The app sets it from serve's loadout message (app/agents/models.tsx syncLoadout); the TUI from the files
+// the TUI. The app sets it from serve's loadout message (app/shared-prefs.ts syncLoadout); the TUI from the files
 // (client/prefs.ts prefsNow), again on each change of prefs.json or dock.json.
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'

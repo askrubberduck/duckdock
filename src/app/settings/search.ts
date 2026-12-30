@@ -1,7 +1,7 @@
 // The settings search's terms beyond each page's and tab's title.
 import { t } from '../../i18n/index.ts'
 import { AGENTS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../../protocol.ts'
-import { lab } from '../agents/models.tsx'
+import { lab } from '../shared-prefs.ts'
 import { isRemote } from '../tauri.ts'
 import type { HostTab } from './host.tsx'
 import type { Sub } from './project.tsx'
