@@ -35,9 +35,9 @@ const openly = (s: string) =>
 // In code: a name such as mcp__x__y is Markdown too.
 const toolOf = (s: string) => `\`${s.replace(/[^\w.:/ -]/g, '').slice(0, 100)}\``
 
-// A question that a tap or a line of text can answer.
-export const plainQuestion = (qs: readonly Question[]) =>
-  qs.length === 1 && !qs[0]!.secret && !qs[0]!.multi ? qs[0]! : undefined
+// A question that a tap or a line of text can answer. A tool's form can stand for an approval, so it needs approve too.
+export const plainQuestion = (qs: readonly Question[], approve: boolean) =>
+  qs.length === 1 && !qs[0]!.secret && !qs[0]!.multi && (approve || !qs[0]!.form) ? qs[0]! : undefined
 const questionText = (qs: readonly Question[]) =>
   qs
     .map((q) =>
@@ -66,7 +66,7 @@ function body(e: AskEvent, room: AskRoom, say: Say): Outbound & { whole: boolean
 export function askOut(e: AskEvent, room: AskRoom, say: Say): Outbound {
   const { whole, ...m } = body(e, room, say)
   if (e.type === 'question') {
-    const q = plainQuestion(e.questions)
+    const q = plainQuestion(e.questions, room.approve)
     if (!q || !whole || q.options.length > 25) return { ...m, note: say('bot.askThere') }
     return {
       ...m,

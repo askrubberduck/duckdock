@@ -336,7 +336,7 @@ export function createBotTalk(o: {
   // The words answer that question, if it still waits and words may.
   async function answer(kind: BotKind, e: Message, session: SessionId, id: string) {
     const qs = o.db.has(session) && sessions.asks(session).find(([y]) => y === id)?.[1],
-      q = qs && plainQuestion(qs),
+      q = qs && plainQuestion(qs, !!may(kind)?.approve),
       picked = q && optionOf(q, e.text)
     if (!picked) return false
     mail.done(kind, e.id) // first: an answer that is lost is asked again, one that comes twice answers another question
