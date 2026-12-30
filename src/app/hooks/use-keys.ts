@@ -42,7 +42,7 @@ type KeysActions = {
   navBack: () => void
   navForward: () => void
   cmd: (id: string) => Cmd
-  onSpace: (k: SpaceKey) => void // on the terminals' page (use-spaces.ts)
+  onSpace: (k: SpaceKey, quick: boolean) => void // on the terminals' page, or in the quick terminal (use-spaces.ts)
 }
 // The keys' reads of the chat whose pane has the focus (panes/chat-pane.tsx): its composer and what waits in it.
 // view: a child's, its chat in view wherever its pane is.
@@ -132,8 +132,21 @@ export function useKeys(
         if (!ov && !inTerm && view === 'chat') pickSlot(Number(e.code.slice(5)) - 1)
         return
       }
-      const sk = ov?.k === 'term' && !modal && (inTerm || !editable) ? spaceKey(e, MAC) : undefined
-      if (sk) return (e.preventDefault(), e.stopPropagation(), onSpace(sk))
+      // ⌃`, a program's too: the quick terminal, over any page
+      if (
+        e.code === 'Backquote'
+        && e.ctrlKey
+        && !e.metaKey
+        && !e.altKey
+        && !e.shiftKey
+        && !modal
+        && !cmd('quickTerm').off
+      )
+        return (e.preventDefault(), e.stopPropagation(), void (e.repeat || cmd('quickTerm').run()))
+      // the quick terminal's keys never act on the page under it
+      const quick = !!t.closest?.('.quick-term')
+      const sk = (quick || ov?.k === 'term') && !modal && (inTerm || !editable) ? spaceKey(e, MAC) : undefined
+      if (sk) return (e.preventDefault(), e.stopPropagation(), onSpace(sk, quick))
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined
       // open settings take ⌘, (to close); Add project takes ⌘N (a new folder)
       if (c && !(c.id === 'settings' && ov?.k === 'settings') && !(ov?.k === 'project' && k === 'n')) {
@@ -155,6 +168,7 @@ export function useKeys(
       if (
         e.key === 'Escape'
         && ov
+        && !quick
         && ov.k !== 'settings'
         && !(ov.k === 'bot' && view === 'chat') // a chat of its own: its Esc is the composer's
         && !(ov.k === 'term' && (inTerm || t.closest?.('.term-find'))) // its program's, its find line's
@@ -162,7 +176,7 @@ export function useKeys(
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
         return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
-      if ((ov && ov.k !== 'bot') || inTerm || modal) return // y in a dialog never answers the chat under it; a bot's page is one
+      if ((ov && ov.k !== 'bot') || quick || inTerm || modal) return // y in a dialog never answers the chat under it; a bot's page is one
       // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat/chat-composer.tsx)
       const n = keyChar(e)
       if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {

@@ -98,6 +98,10 @@ export function useSpaces({
   // read (its tab in its place); one that it ended, still listed.
   const [own, setOwn] = useState<Record<string, Known & { ended?: true }>>({})
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  // the quick terminal (hosts/quick-term.tsx), a row of its own once kept; open: it shows, over any page
+  const [quick, setQuick] = useState<{ pane: string; open: boolean; back?: HTMLElement } | null>(null)
+  const starting = useRef(false) // it was asked for
+  const [zoom, setZoom] = useState<string | null>(null) // the space that shows its focused group alone
   const [renaming, setRenaming] = useState<string | null>(null) // a pane, or a row by rowKey
   const known = useRef(new Map<string, Known>()).current // an offline host's too, as last read
   const opened = useRef(new Set<string>()).current // attached here (hosts/space-page.tsx)
@@ -137,19 +141,17 @@ export function useSpaces({
   const off = offHosts()
   const away = (host: string) => !lists[host] && (off.includes(host) || hosts.some((h) => h.name === host))
   const spaces = shared.shelf().spaces
-  const stored = may
-    ? rowsOf(
-        spaces,
-        listed.filter((p) => !gone.has(p)),
-        away,
-      ).map((r) => ({ ...r, tree: front(r.tree) }))
-    : []
+  const live = listed.filter((p) => !gone.has(p))
+  const place = (panes: string[]) => (may ? rowsOf(spaces, panes, away) : [])
+  const stored = place(live.filter((p) => p !== quick?.pane)).map((r) => ({ ...r, tree: front(r.tree) }))
   const rows = stored.filter((r) => panesOf(r.tree).some((p) => !off.includes(shellHost(p))))
-  const kept = useRef(stored)
-  kept.current = stored
+  // with the quick one: another client may have put it in a space
+  const kept = useRef<SpaceRow[]>([])
+  kept.current = place(live)
   const cur = useRef(rows)
   cur.current = rows
   const row = at ? rowOf(rows, at) : undefined
+  const zoomed = !!row && zoom === row.id && groups(row.tree).length > 1
 
   const write = (ops: Op[]) => {
     if (ops.length) shared.shelfOp(...ended(shared.shelf().spaces, kept.current), ...ops)
@@ -194,7 +196,12 @@ export function useSpaces({
     return x.row.name || x.row.label ? termLabel(lists[x.host] ?? [], x.row) : t('tab.shell', { id: x.row.n })
   }
   // A new terminal on a host, in dir (none: the home): put: where it goes, as ops.
-  async function start(host: string, dir: string | undefined, put: (pane: string) => Op[] = () => []) {
+  async function start(
+    host: string,
+    dir: string | undefined,
+    put: (pane: string) => Op[] = () => [],
+    show: (pane: string) => void = open,
+  ) {
     const fresh = { name: '', busy: false, at: Date.now(), ...(dir && { dir }) }
     let x: HostTerm
     try {
@@ -214,10 +221,11 @@ export function useSpaces({
     ending.delete(pane)
     setOwn((o) => ({ ...o, [pane]: { host, row: x } }))
     write(put(pane))
-    open(pane)
+    show(pane)
     return x
   }
   const forget = (pane: string) => {
+    setQuick((q) => (q?.pane === pane ? null : q))
     known.delete(pane)
     opened.delete(pane)
     setGone((g) => new Set([...g, pane]))
@@ -265,8 +273,27 @@ export function useSpaces({
     open,
     // A terminal took the focus. One that has it already stays: a page set again closes the dialog over it.
     enter: (pane: string) => last.current !== pane && open(pane),
-    split: (pane: string, dir: 'row' | 'col') =>
-      void start(shellHost(pane), known.get(pane)?.row.dir, (p) => into(p, pane, { to: pane, side: SPLIT[dir] })),
+    split: (pane: string, dir: 'row' | 'col') => (
+      setZoom(null),
+      void start(shellHost(pane), known.get(pane)?.row.dir, (p) => into(p, pane, { to: pane, side: SPLIT[dir] }))
+    ),
+    // pane's group alone in the page, or all of them again
+    zoom: (pane: string) => {
+      const r = rowOf(cur.current, pane)
+      setZoom(!zoomed && r && groups(r.tree).length > 1 ? r.id : null)
+      open(pane)
+    },
+    quick: () => {
+      const back = document.activeElement as HTMLElement // where the focus goes once it hides
+      if (quick) setQuick({ pane: quick.pane, open: !quick.open, back })
+      else if (!starting.current) {
+        starting.current = true
+        const show = (pane: string) => setQuick({ pane, open: true, back })
+        void start(curHost, undefined, undefined, show).finally(() => (starting.current = false))
+      }
+    },
+    // a row of its own from now on
+    keep: () => quick && (setQuick(null), open(quick.pane)),
     tab: (pane: string) =>
       void start(shellHost(pane), known.get(pane)?.row.dir, (p) => {
         const last = groupOf(rowOf(cur.current, pane)?.tree ?? { panes: [], active: '' }, pane)?.panes.at(-1)
@@ -311,10 +338,15 @@ export function useSpaces({
     restart: async (pane: string) => {
       const x = known.get(pane)
       if (!x) return
-      const r = await start(x.host, x.row.dir, (p) => {
-        const s = rowOf(cur.current, pane)
-        return s && !s.loose ? retree(s, rename(s.tree, pane, p), newId) : []
-      })
+      const r = await start(
+        x.host,
+        x.row.dir,
+        (p) => {
+          const s = rowOf(cur.current, pane)
+          return s && !s.loose ? retree(s, rename(s.tree, pane, p), newId) : []
+        },
+        quick?.pane === pane ? (p) => setQuick({ pane: p, open: true }) : open,
+      )
       if (!r) return
       forget(pane)
       if (x.row.label) await label(x.host, r.n, x.row.label)
@@ -352,7 +384,8 @@ export function useSpaces({
     },
   }
   // a key on the page (keys.ts spaceKey)
-  const key = (x: SpaceKey) => {
+  const key = (x: SpaceKey, inQuick: boolean) => {
+    if (inQuick) return void (x.k === 'close' && quick && acts.close(quick.pane))
     if (!row || !at) return
     if ('side' in x) acts[x.k](at, x.side)
     else if (x.k === 'split') acts.split(at, x.dir)
@@ -381,7 +414,9 @@ export function useSpaces({
     opened,
     ended: (pane: string) => !!own[pane]?.ended,
     offline: (pane: string) => !hosts.some((h) => h.name === shellHost(pane) && h.connected),
-    shown: row ? groups(row.tree).map((g) => g.active) : [],
+    zoomed,
+    quick,
+    shown: row ? (zoomed ? [at!] : groups(row.tree).map((g) => g.active)) : [],
     renaming,
     setRenaming,
     rowKey,

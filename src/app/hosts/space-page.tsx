@@ -3,7 +3,7 @@
 // group of all of them. Every terminal opened stays mounted while its host lists it, on whatever page.
 import { type ReactNode, useEffect, useRef } from 'react'
 
-import { type Group, isGroup, type Layout, panesOf } from '../../client/layout.ts'
+import { type Group, groupOf, groups, isGroup, type Layout, panesOf } from '../../client/layout.ts'
 import { PROGRAM_ROLE, programWord } from '../../client/look.ts'
 import { shellHost } from '../../client/spaces.ts'
 import { t } from '../../i18n/index.ts'
@@ -26,10 +26,13 @@ export const Said = ({ s }: { s?: ProgramStatus }) => {
 
 export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNode; phone: boolean; menuOn: MenuOn }) {
   const { row, on, acts, drag, opened } = m
-  const tree: Layout | undefined = row && (phone ? { panes: panesOf(row.tree), active: on! } : row.tree)
+  const tree: Layout | undefined =
+    row && (phone ? { panes: panesOf(row.tree), active: on! } : (m.zoomed && groupOf(row.tree, on!)) || row.tree)
+  const quick = m.quick?.pane
   const seen = phone && on ? [on] : m.shown
   for (const p of row ? seen : []) if (m.term(p)) opened.add(p)
-  const live = new Set(m.rows.flatMap((r) => panesOf(r.tree)))
+  if (quick && m.term(quick)) opened.add(quick)
+  const live = new Set([...m.rows.flatMap((r) => panesOf(r.tree)), quick])
   for (const p of opened) if (!live.has(p)) opened.delete(p)
 
   // Each terminal that comes into view takes the focus as it does; the picked one has the last word.
@@ -93,6 +96,13 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
             disabled={m.offline(g.active)}
             onClick={() => acts.tab(g.active)}
           />
+          {!phone && groups(row!.tree).length > 1 && (
+            <IconButton
+              icon={m.zoomed ? 'minimize' : 'maximize'}
+              label={t(m.zoomed ? 'space.unzoom' : 'space.zoom')}
+              onClick={() => acts.zoom(g.active)}
+            />
+          )}
           <MenuButton
             className="icon-btn"
             label={t('menu.more')}
@@ -127,20 +137,25 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
         key={pane}
         close={() => acts.close(pane)}
       >
-        {termPane({ host: shellHost(pane), n: x.n, dir: x.dir, ended: m.ended(pane) }, !!row && seen.includes(pane), {
-          client: m.client,
-          d: {
-            nameOf: () => m.nameOf(pane),
-            close: () => acts.exit(pane, 0),
-            end: () => acts.exit(pane, 1),
-            restart: () => void acts.restart(pane),
-            seen: m.seen,
+        {termPane(
+          { host: shellHost(pane), n: x.n, dir: x.dir, ended: m.ended(pane) },
+          pane === quick ? m.quick!.open : !!row && seen.includes(pane),
+          {
+            client: m.client,
+            d: {
+              nameOf: () => m.nameOf(pane),
+              close: () => acts.exit(pane, 0),
+              end: () => acts.exit(pane, 1),
+              restart: () => void acts.restart(pane),
+              seen: m.seen,
+            },
           },
-        }).render()}
+        ).render()}
       </Boundary>,
     ]
   }
   const shown = new Set(tree ? panesOf(tree) : [])
+  if (quick && m.quick!.open) shown.add(quick)
   return (
     <section
       ref={page}
@@ -166,6 +181,15 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
             </div>
             {!phone && (
               <div className="hrow gap-2">
+                {m.zoomed && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => acts.zoom(on)}
+                  >
+                    {t('space.unzoom')}
+                  </button>
+                )}
                 <IconButton
                   icon="columns2"
                   label={t('pane.splitRight')}
@@ -177,6 +201,11 @@ export function SpacePage({ m, nav, phone, menuOn }: { m: Spaces; nav?: ReactNod
                   label={t('pane.splitDown')}
                   disabled={m.offline(on)}
                   onClick={() => acts.split(on, 'col')}
+                />
+                <IconButton
+                  icon="zap"
+                  label={t('cmd.quickTerm')}
+                  onClick={acts.quick}
                 />
               </div>
             )}

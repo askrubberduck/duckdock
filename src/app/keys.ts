@@ -36,7 +36,7 @@ export const kbd = (k?: string) =>
 // What a key does on the terminals' page: ⌘ on a Mac; elsewhere Ctrl+Shift, as Ctrl alone is the program's.
 export type SpaceKey =
   | { k: 'split'; dir: 'row' | 'col' }
-  | { k: 'tab' | 'close' }
+  | { k: 'tab' | 'close' | 'zoom' }
   | { k: 'toward' | 'swap'; side: 'left' | 'right' | 'top' | 'bottom' }
   | { k: 'step'; by: 1 | -1 }
 const SIDE: Record<string, 'left' | 'right' | 'top' | 'bottom'> = {
@@ -55,6 +55,7 @@ export function spaceKey(e: Mods & { code: string; shiftKey: boolean }, mac: boo
   if (e.altKey) return
   if (e.code === 'BracketLeft' || e.code === 'BracketRight')
     return e.shiftKey ? { k: 'step', by: e.code === 'BracketLeft' ? -1 : 1 } : undefined
+  if (e.key === 'Enter') return e.shiftKey ? { k: 'zoom' } : undefined
   const c = keyChar(e)
   if (c === 'd') return { k: 'split', dir: mac && e.shiftKey ? 'col' : 'row' }
   if (c === 'e' && !mac) return { k: 'split', dir: 'col' }

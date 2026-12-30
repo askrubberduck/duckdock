@@ -6213,6 +6213,11 @@ export const ru: Record<keyof typeof en, string> = {
   'space.apart': 'Отдельная строка',
   'space.toWs': 'В воркспейс',
   'space.toTerms': 'В «Терминалы»',
+  'space.zoom': 'Развернуть',
+  'space.unzoom': 'Вернуть панели',
+  'space.keep': 'Оставить',
+  'space.hide': 'Скрыть',
+  'cmd.quickTerm': 'Быстрый терминал',
   'space.endAll': 'Завершить все',
   'space.endAllAsk':
     'Завершить {n} терминал? Его программа остановится.|Завершить {n} терминала? Их программы остановятся.|Завершить {n} терминалов? Их программы остановятся.',

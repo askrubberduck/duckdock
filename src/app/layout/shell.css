@@ -553,6 +553,32 @@ input.rename {
 .nav-it:is(.ws, .space).drop-b::before {
   bottom: -1px;
 }
+/* the quick terminal: over any page, under a dialog */
+.quick-term {
+  position: fixed;
+  z-index: var(--z-pop);
+  bottom: var(--sp-6);
+  left: 5%;
+  display: flex;
+  flex-direction: column;
+  width: 90%;
+  height: 45%;
+  background: var(--bg);
+  box-shadow: var(--shadow-dialog);
+}
+.quick-term > .terms {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* over the keyboard: what it leaves of the screen (phone.css) */
+html.phone .quick-term {
+  top: calc(var(--vvt, 0px) + var(--vvh, 100dvh) * 0.4);
+  bottom: auto;
+  left: 0;
+  width: 100%;
+  height: calc(var(--vvh, 100dvh) * 0.6);
+}
 /* a space of several terminals: its name over their count and hosts */
 .nav-it.space {
   position: relative;

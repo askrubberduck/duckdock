@@ -62,6 +62,7 @@ test('a page left hides, its terminal stays mounted', () => {
     rows: [],
     shown: [],
     opened: new Set(),
+    quick: null,
     acts: {},
     drag: {},
     client: {},

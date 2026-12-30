@@ -21,22 +21,15 @@ test("a terminal's page stays while its host is away, while a busy program is as
     const [screen, setScreen] = useState<Screen | null>(null)
     up = set
     m = useSpaces({
-      client: client as never,
-      hosts: ['a', 'b'].map((name) => ({ name, connected: names.includes(name) })) as never,
+      client,
+      hosts: ['a', 'b'].map((name) => ({ name, connected: names.includes(name) })),
       curHost: 'a',
-      curH: undefined,
       tabs: [],
       screen,
       setScreen,
-      leaveScreen: (when) => setScreen((s) => (s && when(s) ? null : s)),
-      setDialog: (d) => void asked.push(d),
-      seen: () => {},
-      closeTab: () => {},
-      patchTab: () => {},
-      guest: undefined,
-      endDrag: () => {},
-      arrived: () => {},
-    })
+      leaveScreen: (when: (s: Screen) => boolean) => setScreen((s) => (s && when(s) ? null : s)),
+      setDialog: (d: unknown) => void asked.push(d),
+    } as never)
     return <text>x</text>
   }
   const s = await testRender(<Probe />, { width: 10, height: 1 })

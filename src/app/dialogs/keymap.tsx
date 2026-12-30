@@ -10,6 +10,7 @@ const T = MAC ? MOD : `${MOD}${SHIFT}`,
   ARROWS = '← → ↑ ↓'
 const TERMS = [
   [MAC ? `${T}D ${T}⇧D` : `${T}D ${T}E`, 'keys.split'],
+  [`${MAC ? '⇧' : ''}${T}${MAC ? '↩' : 'Enter'}`, 'space.zoom'],
   [`${T}T`, 'dock.newTerm'],
   [`${T}W`, 'keys.endTerm'],
   [`${MAC ? `${ALT}${T}` : T}${ARROWS}`, 'keys.toward'],
