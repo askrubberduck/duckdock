@@ -3,11 +3,11 @@
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
 // factory.list of the chat's project is read while the chat shows a ticket (client/use-chat-lane.ts), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
-import { Fragment, useEffect, type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
 import { rowKey, TASK_KEY } from '../../client/chat/transcript.ts'
-import { doAct } from '../../client/factory/act.ts'
-import { adviceLine, foremanOf, mainAct } from '../../client/factory/foreman.ts'
+import { doAct, sendNoted } from '../../client/factory/act.ts'
+import { adviceLine, foremanOf } from '../../client/factory/foreman.ts'
 import type { ChatRef, KindLine } from '../../client/factory/kind-line.ts'
 import {
   classTip,
@@ -17,18 +17,14 @@ import {
   pipsTitle,
   reviewLine,
   dropAsk,
-  resolveActs,
-  resolveLabel,
-  gateVerdicts,
   needText,
-  short,
   roundLine,
   whyLine,
-  outcomeText,
 } from '../../client/factory/lane.ts'
 import { readFactory } from '../../client/factory/reads.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, placeWord } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
+import { useItemDrafts } from '../../client/scope.ts'
 import {
   briefOf,
   type Card,
@@ -50,7 +46,6 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
-  type WaitOf,
   prNumber,
   placeOf,
 } from '../../protocol.ts'
@@ -63,13 +58,13 @@ import { Row } from '../chat/rows.tsx'
 import { useAsk } from '../hooks/use-ask.ts'
 import { Chev } from '../ui/icons.tsx'
 import { ConfirmDialog } from '../ui/ui.tsx'
-import { AmendAct } from './foreman.tsx'
+import { answerActs } from './answer.tsx'
 import { ItemVerdict } from './parts.tsx'
 
-type Act = (a: FactoryAct) => Promise<unknown>
+type Act = (a: FactoryAct, k?: string) => Promise<unknown> // k: the form whose note goes with it
 
-// subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
-export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
+// k: its item's drafts (host/project/key); subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
+export type Lane = LaneData & { act: Act; k: string; subtasks: Ticket[]; items: FactoryItem[] }
 
 // The chat's lane, or null when it belongs to no ticket.
 export function useLane(
@@ -81,15 +76,21 @@ export function useLane(
   const { lane: d, view, fl } = useChatLane(client, client.tickets.view, host, s, opts)
   if (!d) return null
   // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
-  const act: Act = (a) =>
-    doAct(client.call, host, d.item!, a).then(
+  const act: Act = (a, k) =>
+    (k ? sendNoted(client.call, host, k, d.item!, a) : doAct(client.call, host, d.item!, a)).then(
       () => void readFactory(client.call, host, s?.workspace.projectId).catch(() => {}),
       (e: Error) => {
         notify(e)
         throw e
       },
     )
-  return { ...d, act, subtasks: view?.children ?? [], items: fl?.items ?? [] }
+  return {
+    ...d,
+    act,
+    k: `${host}/${d.item?.project}/${d.item?.key}`,
+    subtasks: view?.children ?? [],
+    items: fl?.items ?? [],
+  }
 }
 
 // The pips of the item's steps (client/factory/lane.ts; i: none, a ticket off the line), the chat's pin, the Ticket tab and the Factory's queue alike.
@@ -449,147 +450,29 @@ export function EventCard({ c }: { c: Card }) {
   )
 }
 
-// The buttons of a need that the Factory screen has a form of its own for: the gate's verdicts, the merge's
-// accept. A write batch goes on only there, where its rows show. ask: a kill, asked first.
-export function NeedActs({
-  i,
-  n,
-  act,
-  ask,
-  busy,
-}: {
-  i: FactoryItem
-  n: WaitOf<'go' | 'merge'>
-  act: (a: FactoryAct) => unknown
-  ask: (a: ReturnType<typeof dropAsk>) => void
-  busy?: boolean
-}) {
-  const f = foremanOf(i),
-    draft = f?.pick === 'clarify' ? f.note : undefined,
-    [typed, setNote] = useState<string | null>(null), // null: not touched, the foreman's draft stands
-    note = typed ?? draft ?? ''
-  const btn = (key: string, label: string, f: () => unknown, cls = 'btn sm') => (
-    <button
-      key={key}
-      disabled={busy}
-      className={cls}
-      onClick={f}
-    >
-      {label}
-    </button>
-  )
-  if (n.kind === 'merge')
-    return btn('sign', t('factory.accept.sha', { sha: short(n.id) }), () => act({ do: 'sign' }), 'btn sm solid')
-  const main = f?.pick ?? 'go',
-    Field = draft ? 'textarea' : 'input',
-    // an untouched draft goes with the act that it is for alone
-    noted = (v: string) => ((v === 'clarify' ? note : (typed ?? '')).trim() ? { note } : {})
-  return (
-    <>
-      <Field
-        className="input"
-        aria-label={t('factory.note')}
-        placeholder={t('factory.note')}
-        value={note}
-        onChange={(e: { target: { value: string } }) => setNote(e.target.value)}
-      />
-      {!i.writes
-        && btn(
-          'go',
-          t('factory.enqueue'),
-          () => act({ do: 'go', ...noted('go') }),
-          main === 'go' ? 'btn sm solid' : 'btn sm',
-        )}
-      {gateVerdicts(i).map((v) => {
-        const go = () => act({ do: v, ...noted(v) })
-        return v === 'kill'
-          ? btn(
-              v,
-              t('factory.kill'),
-              () => ask({ text: t('factory.killAsk', { key: i.key }), label: t('factory.kill'), act: go }),
-              'btn danger sm',
-            )
-          : btn(v, t(`factory.${v}`), go, v === main ? 'btn sm solid' : 'btn sm')
-      })}
-    </>
-  )
-}
-
 // The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat/cards.tsx): the
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // question's card too, else the asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
-  const [typed, setText] = useState<string | null>(null), // null: not touched, the foreman's draft stands
+  const drafts = useItemDrafts(),
     [busy, setBusy] = useState(false),
     asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${placeOf(lane.item)}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
-  // what was typed for one wait is no answer to the next
-  useEffect(() => setText(null), [n?.kind, n?.id])
   if (!i || !n || n.kind === 'approval' || n.kind === 'watch') return null // approval: the chat's own question card answers it
   const f = needOf(i) === n ? foremanOf(i) : null, // a To PR under way hides it
-    text = typed ?? f?.note ?? ''
-  const note: { note?: string } = text.trim() ? { note: text } : {},
-    acts = resolveActs(i),
-    main = mainAct(i),
     asking = asks.live()
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
-  const fire: Act = (a) => (
+  const send: Act = (a, k) => (
     setBusy(true),
     lane
-      .act(a)
+      .act(a, k)
       .catch(() => {})
       .finally(() => setBusy(false))
   )
-  const Field = f?.note ? 'textarea' : 'input' // a draft is read before it goes: whole
-  const field = (label: string) => (
-    <Field
-      className="input"
-      aria-label={label}
-      placeholder={label}
-      value={text}
-      onChange={(e: { target: { value: string } }) => setText(e.target.value)}
-    />
-  )
   const foot = (
     <>
-      {n.kind === 'hold'
-        && acts.map((x) => {
-          if (x === 'amend')
-            return (
-              <AmendAct
-                key={`${x}/${n.id}`}
-                i={i}
-                send={fire}
-              />
-            )
-          return (
-            <Fragment key={x}>
-              {x === 'rework' && field(t('factory.reworkNote'))}
-              <button
-                disabled={busy}
-                className={x === 'drop' ? 'btn danger sm' : x === main ? 'btn sm solid' : 'btn sm'}
-                onClick={() => {
-                  const go = () => fire({ do: x, ...(x === 'rework' && note) })
-                  if (x === 'drop') asks.ask(dropAsk(i.key, go))
-                  else void go()
-                }}
-              >
-                {resolveLabel(i, x)}
-              </button>
-            </Fragment>
-          )
-        })}
-      {(n.kind === 'go' || n.kind === 'merge') && (
-        <NeedActs
-          key={n.id}
-          i={i}
-          n={n}
-          act={fire}
-          ask={asks.ask}
-          busy={busy}
-        />
-      )}
+      {answerActs({ i, k: lane.k, drafts, send, confirm: asks.ask, busy }, n)}
       {asking && (
         <ConfirmDialog
           text={asking.text}
@@ -597,40 +480,6 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           act={asking.act}
           close={asks.close}
         />
-      )}
-      {n.kind === 'dispute' && (
-        <>
-          {field(t('factory.disputeNote'))}
-          <button
-            disabled={busy}
-            className={f?.pick === 'dropCriterion' ? 'btn sm' : 'btn sm solid'}
-            onClick={() => fire({ do: 'keep', ...note })}
-          >
-            {t('factory.keep')}
-          </button>
-          <button
-            disabled={busy}
-            className={f?.pick === 'dropCriterion' ? 'btn sm solid' : 'btn sm'}
-            onClick={() => fire({ do: 'dropCriterion', ...note })}
-          >
-            {t('factory.dropCriterion')}
-          </button>
-        </>
-      )}
-      {n.kind === 'step' && (
-        <>
-          {field(t('factory.rejectNote'))}
-          {n.outcomes.map((outcome, k) => (
-            <button
-              key={outcome}
-              disabled={busy}
-              className={k ? 'btn sm' : 'btn sm solid'}
-              onClick={() => fire({ do: 'choose', outcome, ...note })}
-            >
-              {outcomeText(outcome)}
-            </button>
-          ))}
-        </>
       )}
     </>
   )

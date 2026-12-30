@@ -6,6 +6,7 @@ import { act, type ReactNode } from 'react'
 import { kindLine, type KindLine } from '../../client/factory/kind-line.ts'
 import { kindChats, stand } from '../../client/factory/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
+import { typeNote } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { chatLane } from '../../client/tickets/lane.ts'
 import { because, needOf, type FactoryItem, type FactoryReview, type Session } from '../../protocol.ts'
@@ -188,19 +189,13 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
     },
   }
   expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="btn sm solid">Rework</)
+  await typeNote(lane.k, 'mind the edge', '1') // begun on another screen
   let el: ReactNode
   function C() {
     el = NeedCard({ lane })
     return <text>c</text>
   }
   const r = await testRender(<C />, { width: 20, height: 2 })
-  const redraw = () => act(async () => void (await r.renderOnce()))
-  await act(async () =>
-    all(el)
-      .find((e) => e.type === 'input')!
-      .props.onChange({ target: { value: 'mind the edge' } }),
-  )
-  await redraw()
   await act(async () =>
     all(el)
       .find((e) => e.type === 'button' && e.props.children === 'Rework')!

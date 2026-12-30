@@ -4,12 +4,14 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactNode } from 'react'
 
 import { item, log, view } from '../../client/factory/lane-fixture.ts'
+import { readFactory } from '../../client/factory/reads.ts'
 import { createMockClient, mockTickets } from '../../client/mock.ts'
-import { scope } from '../../client/scope.ts'
+import { scope, typeNote } from '../../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../../client/store.ts'
-import { needOf, waitIdOf } from '../../protocol.ts'
+import { type Need, needOf, waitIdOf } from '../../protocol.ts'
 import { asProjectId, asWorkspaceId } from '../../protocol/ids.ts'
-import { LineQuestion } from '../chat/cards.tsx'
+import { Dispute, LineQuestion } from '../chat/cards.tsx'
+import { Answer } from '../factory/answer.tsx'
 import { all } from '../factory/harness.tsx'
 import { setLinks } from '../shared-prefs.ts'
 import { Select } from '../ui/menu.tsx'
@@ -25,6 +27,8 @@ function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (
   keep(f(p))
   return <text>page</text>
 }
+const draw = (f: unknown, p: object, keep: (x: ReactNode) => void) =>
+  testRender(<Probe {...{ f: f as never, p, keep }} />, { width: 20, height: 2 })
 // App's confirm: what the board asked, a yes takes it
 const asked: { label: string; act: () => Promise<unknown> }[] = []
 const yes = (label: string) => {
@@ -242,14 +246,7 @@ test('the ticket page: an answer goes to the wait it shows, and the need goes wi
   expect(by('data-need').map((e) => e.props['data-need'])).toEqual(['question'])
   // the question's own card (chat/cards.tsx LineQuestion, as Needs you's), its field and button
   let qel: ReactNode
-  const q = await testRender(
-    <Probe
-      f={LineQuestion as never}
-      p={all(el).find((e) => e.type === LineQuestion)!.props}
-      keep={(x) => (qel = x)}
-    />,
-    { width: 20, height: 2 },
-  )
+  const q = await draw(LineQuestion, all(el).find((e) => e.type === LineQuestion)!.props, (x) => (qel = x))
   const qframe = () =>
     act(async () => {
       await Bun.sleep(20)
@@ -266,6 +263,33 @@ test('the ticket page: an answer goes to the wait it shows, and the need goes wi
     { project: 'p1', key: 'DD-29', wait: waitIdOf(asked, 'answer'), act: { do: 'answer', text: 'fork it' } },
   ])
   q.renderer.destroy()
+  expect(by('data-need')).toEqual([])
+
+  // a dispute: the note begun on the Factory page stands here and goes with the answer
+  const dispute = {
+    kind: 'dispute',
+    by: 'human',
+    id: 'd1',
+    criterion: 'c1',
+    text: 'two runs green',
+    why: 'one will do',
+  }
+  it = { ...item({ asking: null }), waits: [dispute as Need] }
+  await typeNote('local/p1/DD-29/dispute', 'both runs count', 'd1')
+  await act(async () => void (await readFactory((async () => list()) as never, 'local')))
+  await frame()
+  let form: ReactNode
+  const d = await draw(
+    Answer,
+    all(all(el).find((e) => e.type === Dispute)!.props.foot).find((e) => e.type === Answer)!.props,
+    (x) => (form = x),
+  )
+  expect(all(form).find((e) => e.type === 'input')!.props.value).toBe('both runs count')
+  const keep = all(form).find((e) => e.type === 'button')!
+  await act(async () => keep.props.onClick())
+  await frame()
+  expect(answered.at(-1)).toMatchObject({ wait: 'd1', act: { do: 'keep', note: 'both runs count' } })
+  d.renderer.destroy()
   expect(by('data-need')).toEqual([])
   await act(async () => by('data-blocker')[0]!.props.onClick())
   await frame()
@@ -434,21 +458,18 @@ test("the ticket's dialogue: a message goes to its builder, shows in the thread 
   const read = async () => (await mock.call('local', 'factory.list', {})).items.find((x) => x.key === 'ENG-167')!
   const i = await read()
   let el: ReactNode, form: ReactNode
-  const s = await testRender(
-    <Probe
-      f={TicketTalk as never}
-      p={{
-        client: mock,
-        host: 'local',
-        i,
-        need: needOf(i),
-        sessions: state.hosts[0]!.sessions,
-        off: false,
-        children: 'NEED',
-      }}
-      keep={(x) => (el = x)}
-    />,
-    { width: 20, height: 2 },
+  const s = await draw(
+    TicketTalk,
+    {
+      client: mock,
+      host: 'local',
+      i,
+      need: needOf(i),
+      sessions: state.hosts[0]!.sessions,
+      off: false,
+      children: 'NEED',
+    },
+    (x) => (el = x),
   )
   const frame = (r: typeof s) =>
     act(async () => {
