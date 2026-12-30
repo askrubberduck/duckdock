@@ -37,6 +37,9 @@ making of an image does, and only for public base images and packages.
   and Alpine. All other sites are closed. Change this in the project's settings, under Scripts › Internet:
   - **Packages only** is the default. Add more sites there, for example for the browsers of Playwright, for Electron or
     for a dependency from GitHub. Commands can download from such a site and send to it.
+    Some packages lie on GitHub, not in a registry, and GitHub stays closed by default. The Gradle wrapper needs
+    `github.com` and `release-assets.githubusercontent.com` for its distribution. Composer needs `api.github.com` and
+    `codeload.github.com` for most packages. You can also put Gradle or the packages into the project's image.
   - **All** opens the public internet. The code can then send the repository's content out.
   - **None** closes it. The setup installs the packages beforehand, from the default branch. New packages of a chat's branch
     do not install, and a task of several repositories gets none. Use it for secret code.
