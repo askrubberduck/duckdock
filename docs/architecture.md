@@ -185,8 +185,8 @@ You can release a chat to go on with it in the agent's own CLI. duckdock sends n
 
 ## The factory line
 
-The factory takes a ticket from your tracker to a merged PR. Before the line, a ticket waits for your go and then for a
-free place. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
+The factory takes a ticket from your tracker to a merged PR. Before the line, a task waits for your go and then for a
+free place. A small or a usual task of a bot needs no go, if you gave the bot that right. Each step ends with an outcome, and the outcome selects the next step. [factory.md](factory.md) tells what
 each step does.
 
 This is the line for code, with a project's check and automatic merge both on:

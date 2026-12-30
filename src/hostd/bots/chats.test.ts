@@ -93,6 +93,21 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
   await no(c.call('helper.agent_say', { token: own, chat, text: 'hi' }), 'refused')
   edit('UPDATE helper_spent SET usd = ?', 0)
 
+  // the factory: by the right alone, one task at work, a big one waits for the human
+  await c.call('settings.setLocal', { project: project.id, patch: { factory: { tracker: false } } })
+  await c.call('factory.halt', { project: project.id, on: true })
+  const task2 = { ...job, token: own, criteria: ['it holds'], size: 'big' }
+  await no(c.call('helper.agent_build', task2), 'refused')
+  edit("UPDATE helper_states SET body = json_insert(body, '$.may[#]', ?)", 'build')
+  expect(await c.call('helper.agent_build', task2)).toEqual({ key: 'FP-1', at: 'proposed' })
+  expect(await c.call('helper.agent_build', { ...task2, title: 'b', size: 'small' })).toMatchObject({ at: 'queued' })
+  await no(c.call('helper.agent_build', { ...task2, title: 'c', size: 'small' }), 'refused')
+  const { items } = await c.call<Result<'factory.list'>>('factory.list', { project: project.id })
+  expect(items.map((i) => [i.source, i.bot, i.class]).toSorted()).toEqual([
+    ['bot', id, 'deep'],
+    ['bot', id, 'light'],
+  ])
+
   // called in a chat: it answers there, and that chat's agent does not run
   await c.call('helper.call', { id, session: chat, text: 'write a note' })
   const said = await until(async () => (await events(chat)).find((e) => e.type === 'bot_said'))
@@ -119,7 +134,7 @@ test('a bot agrees on its job, looks around by itself, works in tasks, answers a
     bot: 'Watch',
   })
   const { deeds } = await c.call<Result<'helper.did'>>('helper.did', { id })
-  expect(deeds.map((d) => d.kind)).toEqual(['answer', 'task'])
+  expect(deeds.map((d) => d.kind)).toEqual(['answer', 'build', 'build', 'task'])
   await c.call('helper.set', { id, off: true })
   expect((await state()).next).toBeUndefined()
   // its model and rights are the bot's alone, which a paired device may not change

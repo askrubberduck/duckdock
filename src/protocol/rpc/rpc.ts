@@ -93,6 +93,7 @@ export const AGENT_METHODS = [
   'helper.agent_look',
   'helper.agent_say',
   'helper.agent_answer',
+  'helper.agent_build',
   'helper.agent_task',
   'mcp.agent_list',
   'mcp.agent_put',
@@ -391,8 +392,7 @@ export type ErrorKind =
   | 'installing'
   | 'browser'
   | 'sandbox'
-  // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a factory key's edit that
-  // another write made unsafe: keyMoved; a plan's hand-off whose plan no longer waits, or whose chat is not the one its
+  // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a plan's hand-off whose plan no longer waits, or whose chat is not the one its
   // hand-off made: handOffOk)
   | 'stale'
   // a settings or secrets file that does not read (hostd's secrets.json): nothing starts from it till it reads

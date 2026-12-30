@@ -1,4 +1,3 @@
-// JSON-RPC methods of the factory domain: name -> result (rpc/rpc.ts Methods).
 import type { ForemanFacts, ProjectId } from '../../schema/params/params.ts'
 import type { FactoryDecision } from '../factory/decisions.ts'
 import type { FactFail, ForemanDid, ForemanKind, ForemanPast } from '../factory/foreman.ts'
@@ -24,6 +23,8 @@ import type {
   PlaceNote,
   ProviderOut,
 } from '../factory/line.ts'
+// JSON-RPC methods of the factory domain: name -> result (rpc/rpc.ts Methods).
+import type { AlonePast } from '../factory/size.ts'
 import type { Place } from '../factory/steps.ts'
 import type { Talk } from '../factory/talk.ts'
 
@@ -122,7 +123,7 @@ export interface FactoryMethods {
   'factory.foreman_ask': FactoryItem
   // How it went with each kind of the foreman's decisions in this project (ForemanPast); week: the dollars of the week's
   // runs that it sent on without the human (weekUsd).
-  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; week: number; fails: FactFail[] }
+  'factory.foreman_past': { kinds: Record<ForemanKind, ForemanPast>; alone: AlonePast; week: number; fails: FactFail[] }
   // The human takes back what the foreman did by a rule (ForemanDid.undo; closed since: kind stale). text: the right answer,
   // for a question's. Never an agent's.
   'factory.foreman_undo': {}

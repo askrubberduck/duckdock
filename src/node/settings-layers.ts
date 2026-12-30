@@ -211,7 +211,7 @@ export const repoEnv = (env: Record<string, string> = {}, has: (secret: string) 
   return { env: Object.fromEntries(kept), missing: [...missing].sort() }
 }
 // A project's Factory tab writes these into a copy's local layer: alone they turn no line on.
-const TAB_KEYS = ['maxUsd', 'weekUsd', 'foreman']
+const TAB_KEYS = ['maxUsd', 'weekUsd', 'foreman', 'merge', 'protected']
 // Layers in order: default < app < host < repo < project (the gated file) < local. The repo layer applies to a trusted
 // copy only (createSettings layers); it turns the line on only by its factory.on, a project's own [factory] does by
 // being there.

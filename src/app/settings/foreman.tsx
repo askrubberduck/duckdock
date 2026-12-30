@@ -3,24 +3,29 @@
 import type { ReactNode } from 'react'
 
 import {
+  aloneWords,
   factName,
   failWords,
   fixedHint,
   fixedName,
   fixedWord,
   type ForemanTab,
+  globsOf,
+  globsWord,
   type Key,
   keySet,
   levelHint,
   levelWord,
   limitOf,
   limitWord,
+  mergeNote,
+  mergeWord,
   pastWords,
   weekWords,
 } from '../../client/factory/foreman-settings.ts'
 import { flip } from '../../client/kits/look.ts'
 import { t } from '../../i18n/index.ts'
-import { FACTORY_DEFAULTS, levelsOf, type Result } from '../../protocol.ts'
+import { FACTORY_DEFAULTS, levelsOf, MERGES_ALONE, type Result } from '../../protocol.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Seg, Toggles } from '../ui/menu.tsx'
 import { chip } from './host-factory.tsx'
@@ -125,6 +130,62 @@ export function ForemanSec({
             pastWords(k.kind, k.value, past?.kinds[k.kind]),
           ),
         )}
+      </Sec>
+      <Sec
+        id="merge"
+        title={t('merge.title')}
+        note={t('merge.hint')}
+      >
+        {mergeNote(tab) && <div className="banner">{mergeNote(tab)}</div>}
+        {row('merge-alone', t('merge.alone'), t('merge.aloneHint'), tab.merge.alone, mergeWord, (x) => (
+          <Seg
+            name="merge-alone"
+            label={t('merge.alone')}
+            value={x}
+            options={MERGES_ALONE.map((m) => ({ value: m, label: mergeWord(m) }))}
+            onChange={(m) => void s.go(() => write(keySet(tab.merge.alone, m)))}
+          />
+        ))}
+        {tab.merge.sizes.map((k) =>
+          row(
+            `merge-${k.id}`,
+            t(`merge.size.${k.id}`),
+            t('merge.lines'),
+            k,
+            String,
+            (x) => (
+              <AutoField
+                label=""
+                aria-label={t(`merge.size.${k.id}`)}
+                name={`merge-${k.id}`}
+                type="number"
+                min={1}
+                value={String(x)}
+                save={(v) => s.go(() => write(keySet(k, limitOf(v))))}
+              />
+            ),
+            aloneWords(past?.alone[k.id]),
+          ),
+        )}
+        <Row
+          id="merge-big"
+          title={t('merge.big')}
+          desc={t('merge.bigHint')}
+        >
+          <span className="hrow gap-2">
+            <Icon name="lock" />
+            <b>{t('foreman.level.human')}</b>
+          </span>
+        </Row>
+        {row('protected', t('merge.protected'), t('merge.protectedHint'), tab.merge.protected, globsWord, (xs) => (
+          <AutoField
+            label=""
+            aria-label={t('merge.protected')}
+            name="protected"
+            value={xs.join(', ')}
+            save={(v) => s.go(() => write(keySet(tab.merge.protected, globsOf(v))))}
+          />
+        ))}
       </Sec>
       <Sec
         id="yours"

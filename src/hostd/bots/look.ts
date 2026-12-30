@@ -10,6 +10,10 @@ import {
   HostError,
   LOOKED,
   hasJob,
+  hasWindow,
+  isEnd,
+  MERGES_TO_ASK,
+  mergesOf,
   needOf,
   type Params,
   type Question,
@@ -25,6 +29,7 @@ import {
   worksIn,
 } from '../../protocol.ts'
 import type { Db } from '../db.ts'
+import type { BotItem } from '../factory/factory.ts'
 import { data } from '../factory/policy/policy.ts'
 import { byHand } from '../sessions/approval-review.ts'
 import type { Sessions } from '../sessions/sessions.ts'
@@ -87,7 +92,7 @@ export function createBotLook(o: {
   // What the human's chats and the factory did in its projects since. The bots' own chats are no news: their words come
   // to their conversations, but for a task of this one that the human went on in.
   // also: chats that stirred it since, by more than a message.
-  function news(x: Helper, reader: SessionId, since: number, also?: ReadonlySet<SessionId>): string[] {
+  function news(x: Helper, reader: SessionId, since: number, also?: ReadonlySet<string>): string[] {
     const names = new Map(chats.projectsOf(x).map((p) => [p.id, p.name]))
     const talks = db
       .list()
@@ -112,7 +117,7 @@ export function createBotLook(o: {
       .slice(0, MOST)
       .map((i) => {
         const need = needOf(i)
-        return `- task ${i.key} "${flat(titleOf(i.prompt), 100)}" of the factory in ${names.get(i.project)}: ${placeOf(i)}${need ? `, waits for the human (${need.kind})` : ''}`
+        return `- ${i.bot === x.id ? 'your task' : 'task'} ${i.key} "${flat(titleOf(i.prompt), 100)}" of the factory in ${names.get(i.project)}: ${placeOf(i)}${need ? `, waits for the human (${need.kind})` : ''}`
       })
     const said = sessions.boardReplies(reader, since, MOST).filter((p) => names.has(p.project))
     const replies = said.map(({ author: a, text }) => {
@@ -157,7 +162,8 @@ export function createBotLook(o: {
 
   // What the human's chats were at last, while they work or wait: a change makes the bots look that chose to hear of it.
   const marks = new Map<SessionId, HelperEvent | 'works'>()
-  const stirred = new Map<HelperId, Set<SessionId>>()
+  const stirred = new Map<HelperId, Set<string>>() // the chats, and the factory's tasks of its own
+  const stir = (id: HelperId, by: string) => stirred.set(id, (stirred.get(id) ?? new Set()).add(by))
   function onSession(s: Session) {
     if (s.kind !== 'chat' || s.helper || s.parent) return
     const was = marks.get(s.id),
@@ -168,8 +174,29 @@ export function createBotLook(o: {
     if (at === 'works' && was) for (const [id, ids] of stirred) if (ids.delete(s.id) && !ids.size) stirred.delete(id)
     if (shelved(s) || at === was || at === 'works' || (at === 'chat-done' && !was) || !helpers.on()) return
     for (const x of helpers.all())
-      if (worksIn(x, s.workspace.projectId) && helpers.state(x.id).on?.includes(at))
-        stirred.set(x.id, (stirred.get(x.id) ?? new Set()).add(s.id))
+      if (worksIn(x, s.workspace.projectId) && helpers.state(x.id).on?.includes(at)) stir(x.id, s.id)
+  }
+  // Its own task of the factory came to an end, or waits for the human: it looks at once.
+  function onItem({ item: i, from, to, alone, taken }: BotItem) {
+    const x = helpers.get(i.bot)
+    if (!x || !helpers.on()) return
+    const landed = hasWindow(to) && !hasWindow(from) // a project's step after the merge moves it again
+    if (landed) {
+      if (alone) o.did(x.id, 'merge', { title: `${i.key} ${titleOf(i.prompt)}` }, '')
+      askToMerge(x, taken)
+    }
+    if (landed || to === 'hold' || (isEnd(to) && to !== 'kept')) stir(x.id, `${i.project}/${i.key}`)
+    o.changed()
+  }
+  // The human took its small changes as they were so many times in a row: hostd asks for it, not its agent. Their no
+  // holds for as many again.
+  function askToMerge(x: Helper, taken: number[]) {
+    const s = helpers.state(x.id)
+    if (s.ask || s.off || mergesOf(s.may) !== 'none') return
+    if (taken.filter((ts) => ts > (s.merges ?? 0)).length < MERGES_TO_ASK) return
+    const now = Date.now(),
+      rules = { may: [...(s.may ?? []), 'merge-small' as const] }
+    helpers.setState(x.id, { ...s, merges: now, ask: { at: now, helper: x, merged: MERGES_TO_ASK, rules } })
   }
   const due = (x: Helper, now: number) => {
     const at = helpers.next(x)
@@ -196,6 +223,7 @@ export function createBotLook(o: {
   let busy = false
   return {
     onSession,
+    onItem,
     // One after another: the starts of many agents at once would load the host.
     async tick() {
       if (busy || !helpers.on()) return

@@ -542,8 +542,11 @@ test("host [factory] without on fills in a project's own and turns no line on", 
   expect(effective(host).factory).toBeUndefined()
   expect(effective(host, {}).factory).toBeUndefined()
   expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 })
-  // A copy's limits and foreman alone turn no line on: the Factory tab writes them.
-  expect(effective(host, null, { factory: { weekUsd: 9, foreman: {} } }).factory).toBeUndefined()
+  // A copy's limits, foreman and merge rule alone turn no line on: the Factory tab writes them.
+  expect(
+    effective(host, null, { factory: { weekUsd: 9, foreman: {}, merge: { alone: 'small' }, protected: ['a'] } })
+      .factory,
+  ).toBeUndefined()
   // The host's wip is its shared places (tick), never a project's.
   expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, maxTurns: 9 })
   // All three layers: local over project over host, key by key.
@@ -704,31 +707,6 @@ test("settings.dock: the client's app layer, kept apart from the host's, under i
   const w = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
   expect(w.branch).toBe('me/a')
   await expect(h.call('settings.dock', { dock: { factory: { wip: 1 } } })).rejects.toThrow('dock.factory.wip')
-})
-
-test('settings.setLocal edit: one that another write made unsafe is refused (kind stale), nothing written', async () => {
-  const h = await hostd()
-  const project = await h.call<Project>('project.add', { path: await repo() })
-  const local = async () => (await h.call<SettingsView>('settings.get', { project: project.id })).local
-  const other = (merge: object | null) =>
-    h.call('settings.setLocal', { project: project.id, patch: { factory: { on: true, merge } } })
-  const edit = (path: string, x: unknown, seen = false) =>
-    h.call('settings.setLocal', { project: project.id, edit: { path, x, seen } }).catch((e: Error) => e)
-  // the page showed merging on; another client turned it off: the edit would turn it on again
-  await other({ signoff: 'always' })
-  await other(null)
-  expect([isKind(await edit('merge.signoff', 'protected'), 'stale'), await local()]).toEqual([
-    true,
-    { factory: { on: true } },
-  ])
-  // another client added a key: the reset drops its own key alone
-  await other({ signoff: 'always', serial: true })
-  await edit('merge.signoff', null)
-  expect(await local()).toEqual({ factory: { on: true, merge: { serial: true } } })
-  // the last key's reset turns merging off: refused unless the human saw the warning
-  expect(isKind(await edit('merge.serial', null), 'stale')).toBe(true)
-  await edit('merge.serial', null, true)
-  expect(await local()).toEqual({ factory: { on: true } })
 })
 
 test("settings.dock's repos: one origin's layer on every host's trusted copy, an untrusted one's or a folder's none", async () => {

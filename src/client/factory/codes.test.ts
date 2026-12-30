@@ -20,7 +20,7 @@ const sample = (code: FactoryWhyCode): FactoryWhy => ({
 const at = (state: Place, o: Partial<LineItem> = {}) => factoryItem(P, 'DD-1', state, NOW - 180_000, o)
 const ctx: FmtCtx = {
   now: NOW,
-  config: { merge: { signoff: 'protected' } } as never,
+  config: { merge: { alone: 'usual' } } as never,
   mergeQueue: ['DD-0', 'DD-1'],
   release: { next: 'v0.2.98', sha: '7c41d0e2a9b8', tags: [] },
 }

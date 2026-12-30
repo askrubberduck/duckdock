@@ -215,6 +215,7 @@ function change({ host, x }: HelperRow, m: HelperModel, a: HelperActions) {
 const DEEDS = 5 // of the journal's, the last ones
 const askRows = (r: HelperRow, ask: HelperAsk) => {
   if (ask.needs) return [ask.needs.why, t('helper.needWhere')]
+  if (ask.merged) return [t('helper.mergeWhy', { n: ask.merged })]
   if (!ask.first) return askLines(r, ask).map(([name, value]) => `${name}: ${value}`)
   const { job, does, asks, foot } = firstCard(r, ask)
   return [job, ...does.map((l) => `✓ ${l}`), `? ${asks}`, foot]
@@ -240,8 +241,14 @@ function sheet(r: HelperRow, m: HelperModel, a: HelperActions, text: (s: string,
             : ask.first
               ? [act(t('helper.begin'), () => a.run(a.decide(r, true)), ASK_ROW)]
               : [
-                  act(t(ask.needs ? 'helper.connected' : 'helper.allow'), () => a.run(a.decide(r, true)), ASK_ROW),
-                  act(t(ask.needs ? 'helper.without' : 'helper.refuse'), () => a.run(a.decide(r, false))),
+                  act(
+                    t(ask.needs ? 'helper.connected' : ask.merged ? 'helper.mergeYes' : 'helper.allow'),
+                    () => a.run(a.decide(r, true)),
+                    ASK_ROW,
+                  ),
+                  act(t(ask.needs ? 'helper.without' : ask.merged ? 'helper.mergeNo' : 'helper.refuse'), () =>
+                    a.run(a.decide(r, false)),
+                  ),
                 ]),
         ]
       : []),

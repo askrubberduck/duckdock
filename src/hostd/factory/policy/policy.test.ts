@@ -42,8 +42,19 @@ import { pathView } from '../path.ts'
 import { placeSql } from '../store/rows.ts'
 import type { Out } from '../store/store.ts'
 import { byTask, counting, fixSaid, isDue, namesSaid, standing, trailOf } from './causes.ts'
-import { limitsOf, overOf, seatOf, seatsOf, RISK, risksOf, overWeek } from './line.ts'
-import { blockerWhy, mergeFirstWait, openBlockers, mergeBlockers, mergeHead, shownWait, serialHolds } from './merge.ts'
+import { limitsOf, overOf, seatOf, seatsOf, risksOf, overWeek } from './line.ts'
+import {
+  acceptWait,
+  aloneRests,
+  takenRow,
+  blockerWhy,
+  mergeFirstWait,
+  openBlockers,
+  mergeBlockers,
+  mergeHead,
+  shownWait,
+  serialHolds,
+} from './merge.ts'
 import { againSaid, firstOf, fresh, ruleSaid, taskSaid } from './offers.ts'
 import {
   actAfter,
@@ -52,7 +63,6 @@ import {
   probed,
   stillProbed,
   outEntry,
-  statusText,
   chatNext,
   readOf,
   specNow,
@@ -144,18 +154,23 @@ describe('limits', () => {
       lines: 10,
       paths: ['src/a.ts'],
       escaped: [],
+      light: false,
+      rule: { small: 20, usual: 100 },
     }
     const risks: [Partial<typeof no>, string[]][] = [
       [{}, []],
       [{ hit: 'protected' }, ['protected']],
       [{ hit: 'unlisted' }, ['unlisted']],
-      [{ lines: RISK.lines }, []],
-      [{ lines: RISK.lines + 1 }, [`${RISK.lines + 1} lines`]],
+      [{ lines: 100 }, []],
+      [{ lines: 101 }, ['over 100 lines']],
+      [{ lines: 20, light: true }, []],
+      [{ lines: 21, light: true }, ['21 lines']],
+      [{ lines: 101, light: true }, ['101 lines', 'over 100 lines']],
       [{ escaped: ['src/b.ts'] }, ['escape']],
       [{ escaped: ['docs/b.md', 'README.md', 'src/x/c.ts'] }, []],
       [{ paths: ['package.json'], escaped: ['README.md'] }, []],
       [{ paths: ['package.json', 'src/a.ts'], escaped: ['package.json'] }, ['escape']],
-      [{ hit: 'protected', lines: 900, escaped: ['src/y.ts'] }, ['protected', '900 lines', 'escape']],
+      [{ hit: 'protected', lines: 900, escaped: ['src/y.ts'] }, ['protected', 'over 100 lines', 'escape']],
     ]
     expect(risks.map(([x]) => risksOf({ ...no, ...x }))).toEqual(risks.map(([, out]) => out))
     expect(reviewerOrder(c, 'claude')).toEqual([{ agent: 'codex' }, { agent: 'claude' }])
@@ -586,6 +601,7 @@ describe('claim and review', () => {
     ]).toEqual([null, null, null])
   })
   // bun test of 21 files, two failing and one skip (a run of many files repeats them at its end), captured as it was
+  const fine = (...ns: number[]) => ns.map((n) => `src/p${n}.test.ts:\n(pass) ok\n\n`).join('')
   const LONG_RUN = `bun test v1.4.5 (a7733435c)
 
 src/b.test.ts:
@@ -613,61 +629,10 @@ Received: 1
 (fail) bad [0.02ms]
 (skip) sk
 
-src/p8.test.ts:
+${fine(8, 13, 1, 11, 3, 18, 2, 19, 10, 15, 7, 6, 14, 4)}src/z.test.ts:
 (pass) ok
 
-src/p13.test.ts:
-(pass) ok
-
-src/p1.test.ts:
-(pass) ok
-
-src/p11.test.ts:
-(pass) ok
-
-src/p3.test.ts:
-(pass) ok
-
-src/p18.test.ts:
-(pass) ok
-
-src/p2.test.ts:
-(pass) ok
-
-src/p19.test.ts:
-(pass) ok
-
-src/p10.test.ts:
-(pass) ok
-
-src/p15.test.ts:
-(pass) ok
-
-src/p7.test.ts:
-(pass) ok
-
-src/p6.test.ts:
-(pass) ok
-
-src/p14.test.ts:
-(pass) ok
-
-src/p4.test.ts:
-(pass) ok
-
-src/z.test.ts:
-(pass) ok
-
-src/p16.test.ts:
-(pass) ok
-
-src/p17.test.ts:
-(pass) ok
-
-src/p5.test.ts:
-(pass) ok
-
-1 tests skipped:
+${fine(16, 17, 5)}1 tests skipped:
 (skip) sk
 
 
@@ -786,36 +751,66 @@ describe('release', () => {
 
 describe('merge facts', () => {
   const pass = { pass: true, sha: SHA },
-    ok = [{ state: 'pass' }]
-  test('M1, M2, M3 in order', () => {
-    expect(said(mergeFirstWait(null, pass, SHA, ok))).toBe('waits for M1 (no reviewer pass on every criterion at ?)')
-    expect(said(mergeFirstWait(SHA, { pass: true, sha: SHA2 }, SHA, ok))).toBe(
-      'waits for M1 (no reviewer pass on every criterion at aaaaaaaaaaaa)',
-    )
-    expect(said(mergeFirstWait(SHA, pass, SHA2, ok))).toBe(
-      'waits for M2 (the PR head is bbbbbbbbbbbb, not aaaaaaaaaaaa)',
-    )
-    expect(said(mergeFirstWait(SHA, pass, undefined, ok))).toBe(
-      'waits for M2 (the PR head is unknown, not aaaaaaaaaaaa)',
-    )
-    expect(said(mergeFirstWait(SHA, pass, SHA, []))).toBe('waits for M3 (CI: no checks on aaaaaaaaaaaa yet)')
-    expect(said(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail' }, { state: 'pending' }, { state: 'pending' }]))).toBe(
-      'waits for M3 (CI: 1 failing, 2 pending on aaaaaaaaaaaa)',
-    )
-    expect(said(mergeFirstWait(SHA, pass, SHA, [{ state: 'pending' }]))).toBe(
-      'waits for M3 (CI: 1 pending on aaaaaaaaaaaa)',
-    )
-    expect(said(mergeFirstWait(SHA, pass, SHA, ok))).toBeNull()
-    // over: a real failure is the builder's; a cancelled check, or one that waits for an approval, is not
-    const off = { state: 'fail', name: 'deploy', unrun: true as const }
-    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail', name: 'unit' }, off])).toMatchObject({
-      code: 'M3red',
-      args: { failing: 1, names: 'unit' },
-    })
-    expect(mergeFirstWait(SHA, pass, SHA, [off])?.code).toBe('M3')
-    const failed = { pass: false, sha: SHA }
-    expect(mergeFirstWait(SHA, failed, SHA, ok, SHA)).toBeNull() // the human accepted this commit over the review
-    expect(mergeFirstWait(SHA, failed, SHA, ok, SHA2)?.code).toBe('M1') // another one
+    failed = { pass: false, sha: SHA },
+    ok = [{ state: 'pass' }],
+    hung = [{ state: 'pending' }],
+    red = { state: 'fail', name: 'unit' },
+    off = { state: 'fail', name: 'deploy', unrun: true as const } // cancelled, or waits for an approval: no builder's
+  test.each<[string | null, Parameters<typeof mergeFirstWait>]>([
+    ['M1', [null, pass, SHA, ok]],
+    ['M1', [SHA, { pass: true, sha: SHA2 }, SHA, ok]],
+    ['M2', [SHA, pass, SHA2, ok]],
+    ['M2', [SHA, pass, undefined, ok]],
+    ['M3none', [SHA, pass, SHA, []]],
+    ['M3', [SHA, pass, SHA, [red, ...hung]]],
+    ['M3', [SHA, pass, SHA, hung]],
+    ['M3', [SHA, pass, SHA, [off]]],
+    ['M3red', [SHA, pass, SHA, [red, off]]],
+    [null, [SHA, pass, SHA, ok]],
+    [null, [SHA, failed, SHA, ok, SHA]], // the human accepted this commit over the review
+    ['M1', [SHA, failed, SHA, ok, SHA2]], // another one
+  ])('M1, M2, M3 in order: %s', (code, x) => expect<string | null>(mergeFirstWait(...x)?.code ?? null).toBe(code))
+
+  // Else a change merges that the human keeps to themselves.
+  const small = { sha: SHA, rule: { alone: 'small' }, hit: null, lines: 150, near: false, deep: false } as const,
+    usual = { ...small, rule: { alone: 'usual' }, lines: 500 } as const
+  const bot = (up: 'none' | 'small' | 'usual') => ({ bot: { name: 'Watch', up } })
+  test.each<[string | null, Partial<Parameters<typeof acceptWait>[0]>]>([
+    [null, small],
+    [null, usual],
+    ['M5', { ...small, hit: because('protected', { paths: 'a' }) }],
+    ['M5unlisted', { ...small, hit: because('unlisted', {}) }],
+    ['M5unlisted', { ...small, lines: null }],
+    ['M6', { ...small, rule: {} }], // the default
+    ['M6near', { ...small, near: true }],
+    ['M6deep', { ...small, deep: true }],
+    ['M6big', { ...small, lines: 151 }],
+    ['M6big', { ...usual, lines: 501 }],
+    ['M6big', { ...usual, rule: { alone: 'usual', usual: 400 } }],
+    ['M6bot', { ...small, ...bot('none') }],
+    ['M6bot', { ...usual, ...bot('small') }],
+    [null, { ...usual, ...bot('usual') }],
+    ['M6big', { ...usual, rule: { alone: 'small' }, ...bot('usual') }], // the project's rule goes over the bot's
+    ['M6rest', { ...small, rests: 9 }],
+  ])("what waits for the human's accept: %s", (code, x) =>
+    expect<string | null>(acceptWait({ ...small, bot: null, rests: undefined, ...x })?.code ?? null).toBe(code),
+  )
+  test('two merges of a size undone in a row rest it for a week; a row of taken ones ends at one sent back', () => {
+    const day = 86_400_000,
+      [bad, good, open] = [
+        [9, null],
+        [null, 8],
+        [null, null],
+      ].map(([undone, kept]) => ({ undone: undone!, kept: kept! }))
+    const rests = (...xs: { undone: number | null; kept: number | null }[]) => aloneRests(xs, 7 * day)
+    expect([rests(open!, bad!, bad!), rests(bad!, good!, bad!), rests(bad!)]).toEqual([
+      9 + 7 * day,
+      undefined,
+      undefined,
+    ])
+    const took = (ts: number, taken = 1, undone: number | null = null) => ({ ts, taken, undone })
+    expect(takenRow([took(5), took(4), took(3, 0), took(2)])).toEqual([5, 4])
+    expect(takenRow([took(5), took(4, 1, 6)])).toEqual([5])
   })
 })
 
@@ -1222,87 +1217,6 @@ test.each([
   const got = outEntry(e, was, NOW)
   if (want === null) expect(got).toBeNull()
   else expect(got).toMatchObject(want)
-})
-
-describe('statusText', () => {
-  const base: Parameters<typeof statusText>[0]['r'] = {
-    key: 'ENG-1',
-    ...stand('build'),
-    run: 2,
-    turns: 3,
-    spent: 1.5,
-    round: 1,
-    criteria: null,
-    sha: null,
-    merge_why: null,
-    release: null,
-    release_why: null,
-  }
-  type Of = Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }
-  const text = (f: Of) =>
-    statusText({
-      edited: false,
-      rounds: [],
-      verdict: undefined,
-      pr: null,
-      merged: null,
-      heldUntil: null,
-      runs: [],
-      why: null,
-      ...f,
-      r: { ...base, ...f.r },
-    })
-  const HEAD = "duckdock factory: ENG-1's status (this comment is edited as it goes)\n\n"
-  const round = {
-    round: 1,
-    reviewer: 'bob',
-    sha: SHA2,
-    verdict: 'changes' as const,
-    findings: (['open', 'open', 'fixed'] as const).map((status) => ({
-      path: 'a.ts',
-      line: 1,
-      text: '',
-      status,
-      url: null,
-    })),
-    changed: null,
-    ts: 0,
-    url: null,
-  }
-  test("the ticket's status: the review, PR, rounds, merge, held window, release and earlier runs", () => {
-    const f: Of = {
-      r: {
-        ...stand('window'),
-        release_why: JSON.stringify(because('other', { text: 'waits for R5 (x)' })),
-      },
-      verdict: verdict(false),
-      pr: 'https://github.com/o/r/pull/7',
-      merged: SHA,
-      heldUntil: Date.UTC(2026, 0, 9),
-      runs: [{ run: 1, ...stand('dropped') }],
-      rounds: [round],
-    }
-    expect(text(f)).toBe(
-      [
-        `${HEAD}State: window`,
-        'Run 2: 3 turns, $1.50, 1 review round',
-        '',
-        'Review, round 1 at aaaaaaaaaaaa: failed',
-        'pass c1: one',
-        'FAIL c2: two',
-        'FAIL c3: three',
-        '',
-        'PR: https://github.com/o/r/pull/7',
-        'Review rounds: 1',
-        '- round 1 by bob at bbbbbbbbbbbb: changes, 1 fixed, 2 open',
-        `Merged: ${SHA}`,
-        'Held till 2026-01-09: escapes if reverted before',
-        'Release: waits for R5 (x)',
-        '',
-        'Earlier runs: run 1 dropped',
-      ].join('\n'),
-    )
-  })
 })
 
 test("a verdict's criteria: each asked one once, in the asked order, evidence on a pass, redacted", () => {

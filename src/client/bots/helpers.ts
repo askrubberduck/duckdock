@@ -10,6 +10,7 @@ import type {
   HelperAsk,
   HelperDeed,
   HelperId,
+  HelperMay,
   HelperOffer,
   HelperRules,
   HelperState,
@@ -29,6 +30,7 @@ import {
   hasJob,
   kindsFor,
   LOOK_MINUTES,
+  mergesOf,
   midTurn,
   NO_JOB,
   OWN_USD,
@@ -265,29 +267,44 @@ export function askLines({ host, x, state: s }: HelperRow, ask: HelperAsk): [lab
     gone = asks && s?.asks?.filter((y) => !asks.includes(y))
   return [
     ...all(ask.helper).filter(([k, v]) => v !== was.get(k)),
-    ...(may ? [[t('helper.doesAlone'), t('helper.does.answer')] as [string, string]] : []),
+    ...(may
+      ? [
+          [
+            t('helper.doesAlone'),
+            mayWords(
+              may.filter((y) => !s?.may?.includes(y)),
+              'does',
+            ).join('. '),
+          ] as [string, string],
+        ]
+      : []),
     ...(gone?.length ? [[t('helper.asksNoMore'), listText(gone)] as [string, string]] : []),
   ]
 }
+const mayWords = (may: readonly HelperMay[], kind: 'will' | 'does') =>
+  // the greater right to merge says the lesser one
+  may.filter((y) => y !== 'merge-small' || !may.includes('merge-usual')).map((y) => t(`helper.${kind}.${y}`))
 // What a bot does by itself and what it leaves to the human, in words. The first card says it as a promise, About as a
 // fact (kind).
 export const doesLines = (host: string, s: Pick<HelperRules, 'may' | 'on' | 'wakes'>, kind: 'will' | 'does') => [
-  ...(s.may?.includes('answer') ? [t(`helper.${kind}.answer`)] : []),
+  ...mayWords(s.may ?? [], kind),
   ...(s.on?.includes('chat-failed') ? [t(`helper.${kind}.wake`)] : []),
   ...s.wakes.map((w) => `${wakeWhen(host, w)}: ${w.text.split('\n')[0]!}`),
   t(`helper.${kind}.morning`),
 ]
 const listText = (xs: readonly string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs)
-export const asksLines = ({ asks = [] }: Pick<HelperRules, 'asks'>) => [
+export const asksLines = ({ asks = [], may }: Pick<HelperRules, 'asks' | 'may'>) => [
   ...asks.map((what) => t('helper.asksAbout', { what })),
-  t('helper.asksAlways'),
+  t(`helper.asksAlways.${mergesOf(may)}`),
 ]
 export const askTitle = (ask: HelperAsk) =>
-  ask.first
-    ? `${t('helper.understood')}: ${ask.helper.name}`
-    : ask.needs
-      ? t('helper.need', { name: ask.needs.name })
-      : t('helper.changeAsk')
+  ask.merged
+    ? t('helper.mergeAsk')
+    : ask.first
+      ? `${t('helper.understood')}: ${ask.helper.name}`
+      : ask.needs
+        ? t('helper.need', { name: ask.needs.name })
+        : t('helper.changeAsk')
 // Where it works, and whether it asks about commands there.
 export const boundsText = (host: string, x: Helper) =>
   `${x.projects ? whereText(host, x) : t('helper.f.all')} · ${t('helper.commands')}: ${t(`helper.perm.${x.permission}`)}`
@@ -298,7 +315,9 @@ export function firstCard({ host, state: s }: HelperRow, ask: HelperAsk) {
   return {
     job: y.prompt,
     does: doesLines(host, rules, 'will'),
-    asks: t('helper.will.ask', { list: listText([...(rules.asks ?? []), t('helper.plans'), t('helper.merge')]) }),
+    asks: t('helper.will.ask', {
+      list: listText([...(rules.asks ?? []), t('helper.plans'), t(`helper.merge.${mergesOf(rules.may)}`)]),
+    }),
     foot: [
       boundsText(host, y),
       y.maxUsd === undefined ? t('helper.noMax') : t('helper.maxDay', { max: usd(y.maxUsd) }),

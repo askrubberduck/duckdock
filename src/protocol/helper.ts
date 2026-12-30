@@ -1,6 +1,7 @@
 // The helpers of a host (hostd/bots/helpers.ts). Free of zod and node imports: the app bundles it.
 import type { Helper, Wake } from '../schema/params/helper.ts'
 import type { ProjectId, SessionId } from '../schema/params/params.ts'
+import type { MergesAlone } from './factory/size.ts'
 import { HostError } from './rpc/rpc.ts'
 
 export type { HelperId } from '../schema/params/base.ts'
@@ -18,8 +19,14 @@ export type HelperRules = {
 }
 export const HELPER_EVENTS = ['chat-waits', 'chat-failed', 'chat-done'] as const
 export type HelperEvent = (typeof HELPER_EVENTS)[number]
-export const HELPER_MAY = ['answer'] as const
+// answer: the questions of the human's chats. build: small and usual tasks go on the factory without the human's go.
+// merge-…: such a task merges without them, up to that size, where the project's rule lets it (factory/size.ts).
+export const HELPER_MAY = ['answer', 'build', 'merge-small', 'merge-usual'] as const
 export type HelperMay = (typeof HELPER_MAY)[number]
+export const mergesOf = (may: readonly HelperMay[] | undefined): MergesAlone =>
+  may?.includes('merge-usual') ? 'usual' : may?.includes('merge-small') ? 'small' : 'none'
+// After so many small merges in a row that the human took as they were, a bot asks to merge such ones itself.
+export const MERGES_TO_ASK = 8
 // Beside a bot's own row. talk: its one conversation with the human, a chat in a folder of its own; none till the first
 // word. off: the human paused it, so it starts nothing by itself. quiet: it writes nothing to the messenger by itself.
 // next: when it looks next; absent: it looks at nothing. ask: what its agent asks for, which the human alone gives
@@ -38,14 +45,15 @@ export type HelperAsk = {
   rules?: Partial<HelperRules>
   first?: true
   needs?: HelperNeed
+  merged?: number // hostd asks for it: may it merge small changes itself, after so many that the human took
 }
 export type HelperNeed = { name: string; why: string }
 // What a bot did by itself, for its journal. say: a word to a chat; wake: one to a chat that had failed.
 export type HelperDeed = {
   id: number
   ts: number
-  kind: 'task' | 'say' | 'wake' | 'answer'
-  chat: SessionId
+  kind: 'task' | 'say' | 'wake' | 'answer' | 'build' | 'merge'
+  chat?: SessionId // none: a task of the factory
   title: string
   text: string
 }

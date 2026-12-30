@@ -16,6 +16,7 @@ import {
   needOf,
   lineConfig,
   lineModels,
+  mayAlone,
   reviewerOrder,
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
@@ -24,6 +25,7 @@ import {
   type AgentKind,
   type AgentUsage,
   type FactoryItem,
+  type HelperId,
   type FactoryCause,
   type FactoryOffer,
   type FactFail,
@@ -45,6 +47,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   waitOf,
+  type Place,
   placeOf,
   isJudging,
   isStep,
@@ -83,6 +86,7 @@ import { createMetrics } from './metrics.ts'
 import { createOffers } from './offers.ts'
 import { createOutage } from './outage.ts'
 import type { Failed } from './policy/causes.ts'
+import { takenRow } from './policy/merge.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './policy/policy.ts'
 import { createRelease, type Fetched } from './release.ts'
 import { createSeats } from './seats.ts'
@@ -117,7 +121,7 @@ export type Deps = {
   settings: Settings
   sessions: Sessions
   memory: Pick<MemoryPort, 'recall' | 'save' | 'list'> // the foreman's
-  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid'>
+  helpers: Pick<ReturnType<typeof createHelpers>, 'advisers' | 'paid' | 'get' | 'merges'>
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory/writes.ts) wraps them.
   answered: () => void // the foreman, to the human's question about the line
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
@@ -221,6 +225,12 @@ export type Ctx = Deps & {
     sha: string | null | undefined,
     globs: string[],
   ): Promise<FactoryWhy | null>
+  // what tells how big the change from base to sha is; lines null: git cannot say
+  sizeFacts(
+    r: ItemRow,
+    base: string | null | undefined,
+    sha: string,
+  ): Promise<{ hit: FactoryWhy | null; lines: number | null; near: boolean }>
   // what a when reads of its branch at sha, as its columns (none when no step of its line asks); null: git cannot say
   diffAt(r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined): Promise<{ diff?: string } | null>
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
@@ -343,6 +353,14 @@ export type Ctx = Deps & {
 // get), null when no mapped tracker has it here. released: sets its release version (trackers/trackers.ts release), as track.
 // writeOf: a line chat's tracker write (trackers/trackers.ts write), as track. probe: whether an out provider's agent (with the
 // project's env) is back, else till when its usage says; no model call (server/server.ts).
+// What a bot put on the line went on to a place. from: the one before. alone: hostd merged it with nobody's accept. taken: takenRow of its.
+export type BotItem = {
+  item: FactoryItem & { bot: HelperId }
+  from: Place
+  to: Place
+  alone: boolean
+  taken: number[]
+}
 type FactoryArgs = Pick<
   Deps,
   | 'db'
@@ -361,6 +379,7 @@ type FactoryArgs = Pick<
   | 'probe'
   | 'member'
 > & {
+  botItem: (e: BotItem) => void
   held?: boolean // host.shutdown's hold: every line halts before its first step
 }
 export function createFactory({
@@ -379,6 +398,7 @@ export function createFactory({
   writeOf,
   probe,
   member,
+  botItem,
   held = false,
 }: FactoryArgs) {
   const raw = db.raw
@@ -632,6 +652,21 @@ export function createFactory({
     if (CHAT_COLS.some((c) => c in f)) bindings.shown(r)
   })
   machine.on('move', (r, now, to) => {
+    const { bot } = r,
+      from = placeOf(now)
+    if (bot)
+      queueMicrotask(() =>
+        botItem({
+          item: { ...cx.lightView(must(r.project, r.key)), bot },
+          from,
+          to,
+          alone: store.mergedAlone(r),
+          // where no rule merges a small change, there is no right to ask for
+          taken: takenRow(
+            store.signedOf(bot).filter((x) => mayAlone('small', config(x.project)?.merge?.alone ?? 'none')),
+          ),
+        }),
+      )
     const s = bindings.of(r, 'builder')?.session
     // Let go: its waiting wakes go now; back to its build, after the turn of the line's message (its end drains them).
     if (s && holdsTree(placeOf(now)) && !holdsTree(to) && to !== 'build') queueMicrotask(() => sessions.boardWake(s))

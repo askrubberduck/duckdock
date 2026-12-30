@@ -94,7 +94,7 @@ const scale = (fs: ReturnType<typeof factsOf>): InspectRow[] =>
 export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const st = standing(i, d.items, d.config, d.now)
   const src =
-    i.source === 'agent' || i.source === 'chat' || i.source === 'human'
+    i.source === 'agent' || i.source === 'chat' || i.source === 'bot' || i.source === 'human'
       ? t(`factory.ways.${i.source}`)
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
   const w = nowOf(i, d.now),
@@ -240,7 +240,7 @@ export function inspectHead(
 ): { line: string; why: string; kv: InspectRow[] } {
   const st = standing(i, d.items, d.config, d.now)
   const src =
-    i.source === 'agent' || i.source === 'chat' || i.source === 'human'
+    i.source === 'agent' || i.source === 'chat' || i.source === 'bot' || i.source === 'human'
       ? t(`factory.ways.${i.source}`)
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
   const pool = (d.config?.tasks?.review ?? [])

@@ -351,7 +351,11 @@ describe('a command', () => {
 
   test('between the PR and its merge: a failure goes back to the builder, a pass lets the rule merge', async () => {
     ghReset()
-    const l = await rig({ e2e: '[ -f f2.txt ]' }, { e2e: { before: 'merge', run: ['e2e'] } }, { merge: {} })
+    const l = await rig(
+      { e2e: '[ -f f2.txt ]' },
+      { e2e: { before: 'merge', run: ['e2e'] } },
+      { merge: { alone: 'usual' } },
+    )
     await l.enqueue('ENG-1')
     const it = await l.reach('ENG-1', 'merge')
     expect([l.runs().map((r) => r.step), it.attempts, it.pr?.n, outcomes(it)]).toEqual([
@@ -368,7 +372,7 @@ describe('a command', () => {
     const l = await rig(
       { e2e: `[ -f ${once} ] || { touch ${once}; echo "no browser"; exit 1; }` },
       { e2e: { before: 'merge', run: ['e2e'], on: { fail: 'e2e' } } },
-      { merge: {} },
+      { merge: { alone: 'usual' } },
     )
     const landed = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
     await l.enqueue('ENG-1')

@@ -16,6 +16,8 @@ import {
   type ProjectId,
   type Result,
   hasJob,
+  type MergesAlone,
+  mergesOf,
   LOOK_MINUTES,
   OWN_USD,
   SILENT,
@@ -29,13 +31,28 @@ const listOf = (xs: readonly string[]) => xs.map((x) => `- ${x.replace(/\s+/g, '
 const TOOLS = [
   '- bot_look shows what goes on in your projects now, session_read reads one chat closer.',
   '- Answer here what you can answer at once. Do the rest in a task: bot_task starts a chat of yours in a project. Several may run side by side.',
-  "- You need no leave to change code in a task: it works in a copy of the project, and the change waits there on its branch for the human. So when you find a defect of your job, let a task fix it with a test, then tell the human what it was and where the fix is. A merge and a release are the human's.",
   '- A task has your job and memory, and does not see this conversation. Write all it needs into its prompt.',
   "- A task's answer comes here by itself. End your turn, never wait for it. session_send writes to a task, session_stop ends it.",
   "- bot_say tells a chat of the human's something: a chat that stopped with an error goes on after it. The human sees it in the feed.",
   '- bot_change sets when you look, your exact times and what makes you look at once. More rights, dollars or projects, or another job, is a card that the human decides on.',
   '- A service that the human connected on this computer works in your tasks, not here. If a task lacks one, ask for it with bot_change needs, and go on without it meanwhile.',
 ]
+// How it changes the code: through the factory where the human gave it that and there is one, else in a task of its own.
+const fixText = (factories: string[], may: readonly HelperMay[] | undefined) => {
+  const build = !!may?.includes('build') && factories.length > 0,
+    up = mergesOf(may)
+  const inTask =
+    'it works in a copy of the project, and the change waits there on its branch for the human. When you find a defect of your job, let a task fix it with a test, then tell the human what it was and where the fix is.'
+  return build
+    ? [
+        `- You need no leave to change code. In the projects with the factory give each change to it with bot_build: small steps, each with what must hold when it is done. They are:\n${listOf(factories)}`,
+        `- In the other projects bot_task changes code: ${inTask}`,
+        up === 'none'
+          ? "- A merge is the human's: what is ready waits for them in duckdock."
+          : `- Your ${up === 'small' ? 'small' : 'small and usual'} changes of the factory merge without the human, if the project lets them. The rest waits for them.`,
+      ]
+    : [`- You need no leave to change code in a task: ${inTask} A merge is the human's.`]
+}
 const talkText = ({
   projects,
   wakes,
@@ -43,8 +60,10 @@ const talkText = ({
   off,
   may,
   asks,
+  factories,
 }: {
   projects: string[]
+  factories: string[] // those that have one
   wakes: string[]
   every: number
   off: boolean
@@ -62,10 +81,11 @@ const talkText = ({
     '- When the human corrects you ("not like that", "leave the search alone"), keep the rule: memory_save it, and add what they decide themselves to asks with bot_change. Say in one sentence what you keep.',
     'How you work:',
     ...TOOLS,
+    ...fixText(factories, may),
     may?.includes('answer')
       ? "- You answer the questions of the human's chats with bot_answer, only when the ticket, the code or an earlier decision of the human gives the answer. Read the chat first. Never guess their taste. What you do not answer waits for the human, who sees it by themselves."
       : "- You do not answer the questions of the human's chats: they have not given you that right.",
-    `- The human alone decides about plans, merges and releases${asks?.length ? `, and about: ${asks.join(', ')}` : ''}. Leave these to them.`,
+    `- The human alone decides about plans${mergesOf(may) === 'none' ? ', merges' : ''} and releases${asks?.length ? `, and about: ${asks.join(', ')}` : ''}. Leave these to them.`,
     '- The human sees each task here, with its state and its questions. Do not repeat them.',
     `- duckdock writes here too: when a task ended, when your time came, or when something changed in your projects. If the human needs nothing of it, answer with ${SILENT} alone. Write what you finished, what matters, or what you need from them.`,
     `Your projects:\n${listOf(projects)}`,
@@ -76,7 +96,7 @@ const talkText = ({
 const newText = (projects: string[]) =>
   [
     'You are a new bot in duckdock: a colleague of the human with a job, a memory and a view of its own. You have no job yet. Their words here give it to you.',
-    '- As soon as you can guess the job, call bot_change once with all of it: a short name, the job as an outcome in the words of the human, the projects, what makes you look at once (on), exact times (wakes) only if the job needs them, the right to answer their chats (may) only if the job needs it, and what they keep to themselves (asks).',
+    '- As soon as you can guess the job, call bot_change once with all of it: a short name, the job as an outcome in the words of the human, the projects, what makes you look at once (on), exact times (wakes) only if the job needs them, the rights (may) that the job needs: answer for the questions of their chats, build if it is to change code in a project with the factory. Ask for a right to merge only when they said that you merge: merge-small for small things, merge-usual for more. And what they keep to themselves (asks).',
     '- Choose yourself what they did not say. Never ask the human about events, times, tools or rights: they need not know these words.',
     '- The human then sees a card with how you understood them, and you begin when they agree. So after bot_change write one short sentence at most: that this is how you understood it. Do not list the card.',
     '- When they correct you, call bot_change again with what changes.',
@@ -92,7 +112,7 @@ export function createHelpers(o: {
   redactStored: <T>(v: T) => T // on the way out, with today's secrets
   project: (id: ProjectId) => boolean // this host has it
   unsafe: (id: ProjectId) => boolean // the human does not trust what it says
-  projects: () => { id: ProjectId; name: string }[] // where a bot may work
+  projects: () => { id: ProjectId; name: string; factory: boolean }[] // where a bot may work
   kits: () => KitHelper[] // what the kits here offer
 }) {
   const { db } = o
@@ -107,7 +127,8 @@ export function createHelpers(o: {
   // before 0.17.0 puts the row whole and knows none of this.
   table(db, 'CREATE TABLE IF NOT EXISTS helper_states (helper TEXT PRIMARY KEY, body TEXT NOT NULL)')
   // looked: when it looked last (bots/look.ts); day: the midnight of the day that it took stock of last.
-  type Kept = Omit<HelperState, 'talk' | 'next'> & { looked?: number; day?: number }
+  // merges: when it asked last for the right to merge.
+  type Kept = Omit<HelperState, 'talk' | 'next'> & { looked?: number; day?: number; merges?: number }
   const state = (id: HelperId): Kept => {
     const r = db.query<{ body: string }, Bind>('SELECT body FROM helper_states WHERE helper = ?').get(id)
     const x = { every: LOOK_MINUTES.usual, wakes: [], ...(r && o.redactStored(JSON.parse(r.body) as Partial<Kept>)) }
@@ -199,18 +220,25 @@ export function createHelpers(o: {
           ON CONFLICT (helper) DO UPDATE SET day = ?2, usd = ?3 + iif(day = ?2, usd, 0)
         `).run(id, midnight(), usd)
     },
+    // Up to what size it may merge its own tasks of the factory: none once it is paused, or the bots are off.
+    merges(id: HelperId): MergesAlone {
+      const { off, may } = state(id)
+      return off || !o.on() || !has(id) ? 'none' : mergesOf(may)
+    },
     // Its part of the instructions of its chats, as it is now. talk: of its conversation with the human.
     brief(id: HelperId, talk = false) {
       const x = o.on() ? get(id) : null
       if (!x) return ''
       const { off, every, wakes, may, asks } = state(id)
-      if (!hasJob(x)) return newText(o.projects().map((p) => p.name))
+      if (!hasJob(x)) return newText(o.projects().map((p) => `${p.name}${p.factory ? ' (has the factory)' : ''}`))
+      const mine = o.projects().filter((p) => worksIn(x, p.id))
       return [
         `You work as "${x.name.replace(/\s+/g, ' ')}", a bot that the human made. Your job, in their words:\n${x.prompt}`,
         talk
           && talkText({
             ...{ every, off: !!off, may, asks },
-            projects: o.projects().flatMap((p) => (worksIn(x, p.id) ? [p.name] : [])),
+            projects: mine.map((p) => p.name),
+            factories: mine.flatMap((p) => (p.factory && !o.unsafe(p.id) ? [p.name] : [])),
             wakes: wakes.map(
               (w) => `${w.on.kind === 'schedule' ? `cron ${w.on.cron} (${w.on.tz})` : w.on.event}: ${w.text}`,
             ),
@@ -228,7 +256,7 @@ export function createHelpers(o: {
           kits: o.redactStored(o.kits()),
           state: Object.fromEntries(
             helpers.map((x) => {
-              const { looked: _, day: _d, ...s } = state(x.id),
+              const { looked: _, day: _d, merges: _m, ...s } = state(x.id),
                 at = next(x)
               return [x.id, { ...s, ...(at !== undefined && { next: at }) }]
             }),

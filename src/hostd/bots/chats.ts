@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  atGate,
   type AutomationId,
   type Automation,
   fitHelper,
@@ -15,10 +16,12 @@ import {
   MAX_TASKS,
   midTurn,
   type Params,
+  type Place,
   type ProjectId,
   type Result,
   type Session,
   type SessionId,
+  takesWip,
   settled,
   shelved,
   hasJob,
@@ -33,6 +36,7 @@ import { parse } from '../../schema/settings.ts'
 import { tidy } from '../automation/chats.ts'
 import { nextTimes } from '../automation/policy.ts'
 import type { Db } from '../db.ts'
+import type { BotTask } from '../factory/gate.ts'
 import type { Check, Sessions } from '../sessions/sessions.ts'
 import type { Settings } from '../settings/settings.ts'
 import type { createHelpers } from './helpers.ts'
@@ -54,6 +58,12 @@ export function createBotChats(o: {
   checkModel: Check
   changed: () => void // a bot, its talk or its card
   did: Journal['did']
+  // The factory: whether a project has one, a bot's task for it, and what this bot has on it that has not ended.
+  line: {
+    has: (id: ProjectId) => boolean
+    put: (t: BotTask) => { key: string; at: Place }
+    of: (id: HelperId) => { key: string; at: Place }[]
+  }
 }) {
   const { db, sessions, helpers } = o
   const must = (id: HelperId) => {
@@ -147,6 +157,18 @@ export function createBotChats(o: {
     const s = db.get(sessions.chatCaller(token))
     if (!s?.helper) throw new HostError('refused', "only a bot's chat has this tool")
     return { s, x: must(s.helper) }
+  }
+  // The bot of the chat s starts work in p now, with the rights that it has there; else refused.
+  function starts(s: Session, x: Helper, p: Row) {
+    // else a stranger's words would go on in a task that writes to the bot's memory
+    if (db.sessionOpts(s.id).memory?.read)
+      throw new HostError('refused', 'an event of GitHub or GitLab started this chat: it starts no task')
+    const may = helpers.free(x.id, p.id)
+    if (may === 'spent' || helpers.stopped(x.id, db.lastEvent(s.id, 'user')))
+      throw new HostError('refused', 'you have spent your limit of the day')
+    if (typeof may === 'string')
+      throw new HostError('refused', 'you have no job yet: tell the human one with bot_change, and wait for their yes')
+    return may
   }
   function askedWakes(asked: NonNullable<Params<'helper.agent_ask'>['wakes']>, among: readonly Row[]): Wake[] {
     const made = asked.map(({ text, cron, tz, event, project, author = 'team', branch, label }): Wake => {
@@ -290,7 +312,13 @@ export function createBotChats(o: {
       const all = projects(),
         { ask, ...was } = helpers.state(x.id),
         first = !hasJob(x)
+      // hostd asked for it, after eight merges: a card of the bot's own would lose it
+      const free = () => {
+        if (ask?.merged)
+          throw new HostError('refused', 'the human first answers the card about your merges: ask for this later')
+      }
       if (needs) {
+        free()
         if ([wakes, every, on, may, asks, ...Object.values(p)].some((y) => y !== undefined))
           throw new HostError('refused', 'give needs alone')
         if (first) throw new HostError('refused', 'tell the human your job first, with name and task')
@@ -334,6 +362,7 @@ export function createBotChats(o: {
         ...(was.asks?.some((y) => asks && !asks.includes(y)) && { asks }),
       }
       const wants = JSON.stringify(helper) !== JSON.stringify(x) || !!more.may || !!more.asks
+      if (wants) free()
       helpers.setState(x.id, {
         ...{ ...was, ...own, ...(may && !more.may && { may }), ...(asks && !more.asks && { asks }) },
         ...(wants
@@ -351,27 +380,13 @@ export function createBotChats(o: {
       prompt,
     }: Params<'helper.agent_task'>): Promise<Result<'helper.agent_task'>> {
       const { s, x } = caller(token)
-      // else a stranger's words would go on in a task that writes to the bot's memory
-      if (db.sessionOpts(s.id).memory?.read)
-        throw new HostError('refused', 'an event of GitHub or GitLab started this chat: it starts no task')
       const p = named(where, projectsOf(x))
-      const mine = () => {
-        const may = helpers.free(x.id, p.id)
-        if (may === 'spent' || helpers.stopped(x.id, db.lastEvent(s.id, 'user')))
-          throw new HostError('refused', 'you have spent your limit of the day')
-        if (typeof may === 'string')
-          throw new HostError(
-            'refused',
-            'you have no job yet: tell the human one with bot_change, and wait for their yes',
-          )
-        return may
-      }
-      mine()
+      starts(s, x, p)
       const t = s.talk ? s : await talk(x.id)
       room(t)
       const w = await placeIn(p, title)
       try {
-        const helper = mine() // the worktree's setup took a while
+        const helper = starts(s, x, p) // the worktree's setup took a while
         const task = await sessions.bear({ talk: t, workspace: w.id, helper, title, text: prompt }, o.checkModel)
         o.did(x.id, 'task', task, '')
         return task
@@ -379,6 +394,26 @@ export function createBotChats(o: {
         if (p.git) await sessions.workspaceRemove({ id: w.id, undoImport: true, force: true }).catch(() => {})
         throw e
       }
+    },
+    // hostd holds what goes without the human itself: a big task waits at the gate, and one works at a time, so that the
+    // bot's limit of the day stops the next one.
+    'helper.agent_build'({ token, where, ...task }: Params<'helper.agent_build'>): Result<'helper.agent_build'> {
+      const { s, x } = caller(token),
+        p = named(where, projectsOf(x)),
+        { off, may } = helpers.state(x.id)
+      starts(s, x, p)
+      if (off || !may?.includes('build'))
+        throw new HostError('refused', 'the human has not given you the factory: start a task with bot_task')
+      if (!o.line.has(p.id) || o.settings.unsafe(p.id))
+        throw new HostError('refused', `${p.name} has no factory: start a task with bot_task`)
+      const on = o.line.of(x.id),
+        busy = on.find((i) => i.at === 'queued' || takesWip(i.at))
+      if (busy) throw new HostError('refused', `your task ${busy.key} is at work on the factory: wait for it to end`)
+      if (on.filter((i) => atGate(i.at)).length >= MAX_TASKS)
+        throw new HostError('refused', `${MAX_TASKS} tasks of yours wait for the human already`)
+      const made = o.line.put({ ...task, bot: x.id, name: x.name, project: p.id })
+      o.did(x.id, 'build', { title: `${made.key} ${task.title}` }, '')
+      return made
     },
   }
 

@@ -1,5 +1,6 @@
 import type { SessionId } from '../../schema/params/params.ts'
 import type { BotKind } from '../bot.ts'
+import type { Place } from '../factory/steps.ts'
 import type { Helper, HelperDeed, HelperId, HelperOffer, HelperState, KitHelper } from '../helper.ts'
 import type { Session } from '../session.ts'
 
@@ -40,10 +41,11 @@ export interface HelperMethods {
   // The bot's agent, by its token. ask: what it sets by itself is done at once, the rest is a card for the human (true).
   // look: what goes on in its projects, as text for it. say: a word to a chat there, a post of the feed that tags it.
   // answer: an answer to the question of a chat there, by the rights that the human gave. task: a chat of its own in a
-  // project of its.
+  // project of its. build: a task of the factory; at: queued, or proposed, where it waits for the human.
   'helper.agent_ask': { asks: boolean }
   'helper.agent_look': { text: string }
   'helper.agent_say': {}
   'helper.agent_answer': {}
+  'helper.agent_build': { key: string; at: Place }
   'helper.agent_task': Session
 }

@@ -21,7 +21,7 @@ import { isDoc } from './store/rows.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './store/store.ts'
 
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, gone, halted, logHere, hold, sessions, patch, store, verdictOf } = cx
+  const { bindings, chat, config, db, gone, halted, helpers, logHere, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const quiet = new Map<SessionId, number>() // since when a chat's background tasks are over; Infinity: they run
   // Past its PR the item's limit stops no work: the spend counts for the week alone.
@@ -137,6 +137,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // The model its builder runs, as it reports it, on the run whose chat it is, whatever it does now (as charge).
     const at = bindings.bindingOf(e.session),
       mine = builtBy(at)
+    if (at?.r?.bot) helpers.paid(at.r.bot, chargeOf(e)) // of its own day too
     if (e.model && at?.b.role === 'builder') {
       if (mine) store.setBuilderModel(mine.project, mine.key, e.model) // no updated_at: the item did not move
       else store.setRunModel(at.b, e.model)

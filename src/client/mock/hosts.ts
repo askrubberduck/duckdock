@@ -63,17 +63,7 @@ import type {
   ToolStatus,
   Trust,
 } from '../../protocol.ts'
-import {
-  DEFAULT_REMOTE,
-  HostError,
-  hubJoins,
-  hubLeaves,
-  keyMoved,
-  keyPatch,
-  layoutOf,
-  SECRET_REF,
-  withCharge,
-} from '../../protocol.ts'
+import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, SECRET_REF, withCharge } from '../../protocol.ts'
 import { SECRET_NAME } from '../../schema/kit.ts'
 import { dockInput, knownDock, parse, quoted } from '../../schema/settings.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
@@ -174,7 +164,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   ])
   // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
   const localSettings = new Map<string, ProjectSettings>([
-    ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: ['test'], signoff: true } } }],
+    ['local/p1', { factory: { wip: 1, merge: { alone: 'small' }, release: { test: ['test'], signoff: true } } }],
     ['server-1/p2', { factory: { wip: 2, tasks: { code: [{ agent: 'codex' }] } } }],
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
@@ -991,17 +981,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
       return {}
     },
-    // As hostd's: an edit judged by the view as it is now.
     'settings.setLocal': (host, p) => {
       const x = proj(host, p.project)
-      let patch = p.patch
-      if (p.edit) {
-        const now = api['settings.get'](host, { project: x.id })
-        if (keyMoved(now, p.edit.path, p.edit.x, p.edit.seen, x.trustMode === 'unsafe'))
-          throw new HostError('stale', `factory.${p.edit.path} changed since it was shown: look again`)
-        patch = keyPatch(now, p.edit.path, 'local', p.edit.x)
-      }
-      const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, patch), 'local')
+      const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, p.patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
       relayout(host)
       return v

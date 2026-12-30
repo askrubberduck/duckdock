@@ -60,7 +60,7 @@ hostd started may call only the methods in `AGENT_METHODS` (`src/protocol/rpc/rp
 send, approve, deliver, trust, merge. hostd refuses them.
 
 - An agent in `bypass` cannot approve its own work. It cannot write to another chat as you.
-- What an agent puts on the factory line waits for your go, or for a rule that you set.
+- What an agent puts on the factory line waits for your go, for a rule that you set, or for a right that you gave a bot.
 - Once a day the factory's foreman, a model without tools, reads your short messages to the agents of a project with a
   factory line, and why its tasks stopped. duckdock hides known secrets first. A proposal changes nothing before your
   yes. `foreman.model = false` stops the reading.
@@ -384,6 +384,14 @@ An automation starts a chat or a command by itself. None starts until you turn i
   hostd takes only an option that the question has, or words where it has none. It lets no bot answer a question about a
   secret, or a form of a tool, which can stand for an approval. It refuses an answer that the bot itself calls unsure, hard to undo or yours to give. That judgment is its
   model's. The chat shows which bot answered. A bot never answers a plan or an approval.
+- A bot puts a task on the factory without your go only with the right to build, which you give on a card (`bot_build`).
+  The project must be yours, not one that you do not trust. A task that the bot calls big waits for you, and one works at a time. An
+  event of GitHub or GitLab, or a chat that it started, puts nothing on the line. The bot reads titles that strangers
+  wrote, so a stranger's words can reach a task through its model. The factory's reviewers check the change, and the
+  merge has its own rule.
+- A change merges without you only if the project's rule lets its size through (`[factory.merge]` `alone`, none by
+  default). hostd counts the lines from git, and does not take the size from an agent. A bot's change also needs the
+  bot's own right to merge. A protected path always waits for you. A paired device cannot give a bot these rights.
 - hostd keeps a journal of what each bot did by itself, for 30 days. The bot's agent cannot write it.
 - A new bot's page asks GitHub or GitLab for the failed checks and the new issues of up to five projects, through the
   host's own login. Only counts come back, and no model reads them.

@@ -377,15 +377,16 @@ function ChangeAsk({
       foot={
         !isRemote && (
           <>
-            {button(t('helper.allow'), () => void run(decide(ask.helper)), 'solid')}
-            {button(t('helper.editMay'), () => setEdit(true))}
-            {button(t('helper.refuse'), () => void run(decide()))}
+            {button(t(ask.merged ? 'helper.mergeYes' : 'helper.allow'), () => void run(decide(ask.helper)), 'solid')}
+            {!ask.merged && button(t('helper.editMay'), () => setEdit(true))}
+            {button(t(ask.merged ? 'helper.mergeNo' : 'helper.refuse'), () => void run(decide()))}
           </>
         )
       }
     >
+      {ask.merged && <p>{t('helper.mergeWhy', { n: ask.merged })}</p>}
       <div className="vstack gap-snug">
-        {askLines(row, ask).map(([name, value]) => (
+        {(ask.merged ? [] : askLines(row, ask)).map(([name, value]) => (
           <Fact
             key={name}
             {...{ name, value }}
